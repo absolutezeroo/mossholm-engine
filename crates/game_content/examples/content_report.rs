@@ -56,7 +56,7 @@ use game_content::{
         SkyPack,
         looks::{IMAGES, image_problem},
     },
-    skins::WardrobePack,
+    skins::{SkinsDef, WardrobePack},
 };
 
 #[path = "support/pack_files.rs"]
@@ -128,6 +128,7 @@ fn run() -> Result<bool, String> {
 
     // Before anything reads the screens: they show these.
     let worn_slots = settle_worn_slots(&packs, &mut loaded);
+    let character = read_character(&content, &packs, &loaded);
 
     // Appearances are client files: every pack's, checked together.
     let appearances = load_appearances(&packs, &loaded);
@@ -184,7 +185,13 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "player character",
-            result: check_character(&content, &packs, &loaded),
+            result: (character.as_ref())
+                .map_err(Clone::clone)
+                .map(|read| match read {
+                    None => "ok, none named".to_owned(),
+                    Some((_, 0)) => "ok".to_owned(),
+                    Some((_, added)) => format!("ok, {added} layers added to it by packs"),
+                }),
         },
         Check {
             name: "animations",
@@ -202,7 +209,11 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "items in the hand",
-            result: check_items_in_hand(&packs, &loaded),
+            result: check_items_in_hand(
+                &packs,
+                &loaded,
+                character.as_ref().ok().and_then(Option::as_ref),
+            ),
         },
         Check {
             name: "screens",
@@ -383,15 +394,15 @@ fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String
 }
 
 /// The game pack's player character with what the packs' wardrobes add to it, as the server reads it at
-/// start-up for the players' looks. The client reads the images themselves.
-fn check_character(
+/// start-up for the players' looks, and how many layers they add. The client reads the images themselves.
+fn read_character(
     content: &Path,
     packs: &[PackFolder],
     loaded: &LoadedPacks,
-) -> Result<String, String> {
+) -> Result<Option<(SkinsDef, usize)>, String> {
     let game = loaded.game_pack().map_err(|e| e.to_string())?;
     let Some(file) = game.character_file().map_err(|e| e.to_string())? else {
-        return Ok("ok, none named".to_owned());
+        return Ok(None);
     };
     let path = content.join(&game.id).join("characters").join(file);
     let shown = path.display().to_string();
@@ -434,10 +445,8 @@ fn check_character(
     let before = def.layers.len();
     game_content::skins::add_wardrobes(&mut def, &own, &characters, &wardrobes)
         .map_err(|e| e.to_string())?;
-    Ok(match def.layers.len() - before {
-        0 => "ok".to_owned(),
-        added => format!("ok, {added} layers added to it by packs"),
-    })
+    let added = def.layers.len() - before;
+    Ok(Some((def, added)))
 }
 
 /// The packs' kinds of harm, as a server reads them (ADR 0086).
@@ -773,9 +782,13 @@ fn check_animations(
     Ok(said)
 }
 
-/// What the packs' items look like in the hand (ADR 0023), and which have no look. The client reads
-/// the models and pictures themselves.
-fn check_items_in_hand(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+/// What the packs' items look like in the hand (ADR 0023) and on `character`, which have no look, and what the slots
+/// where they are worn show. The client reads the models and pictures themselves.
+fn check_items_in_hand(
+    packs: &[PackFolder],
+    loaded: &LoadedPacks,
+    character: Option<&(SkinsDef, usize)>,
+) -> Result<String, String> {
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
         let dir = pack.path.join("assets/items");
@@ -811,6 +824,35 @@ fn check_items_in_hand(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<Str
     for line in game_content::item_looks::check_item_looks(&looks, &loaded.items) {
         said.push_str(&format!("\n    {}", line?));
     }
+    for look in looks.values() {
+        let unknown = character.map(|(character, _)| character.unknown_to(&look.worn));
+        if let Some(line) = unknown.iter().flatten().next() {
+            return Err(format!("{}: `worn`: {line}", look.file));
+        }
+    }
+    let mut files = Vec::new();
+    for pack in packs {
+        let path = pack.path.join("assets/ui/worn_slots.ron");
+        if path.is_file() {
+            files.push((pack.dir.as_str(), manifest_of(pack, loaded)?, read(&path)?));
+        }
+    }
+    let files = files
+        .iter()
+        .map(|(dir, manifest, text)| (*dir, *manifest, text.as_str()));
+    let slots = game_content::worn_looks::load_worn_looks(files).map_err(|e| e.to_string())?;
+    for (slot, look) in &slots.slots {
+        let (pack, stem) = look.picture.split_once(':').unwrap_or_default();
+        let picture = format!("assets/textures/gui/{stem}.png");
+        let of = packs.iter().find(|one| one.id == pack);
+        if !of.is_some_and(|pack| pack.path.join(&picture).is_file()) {
+            return Err(format!("the empty slot `{slot}`: no file {pack}/{picture}"));
+        }
+    }
+    said.push_str(&format!(
+        "\n    {} empty slots have a picture",
+        slots.slots.len()
+    ));
     Ok(said)
 }
 

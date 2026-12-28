@@ -1,0 +1,20 @@
+// What this pack brings to the game's character (ADR 0082). Drawn by `tools/character_models/examples_worn.py`.
+(
+    character: "mossholm_survival:player",
+    // A category of its own, over the sleeves: gloves of a look, or of an item, go in it.
+    categories: {"gloves": (over: "torso")},
+    channels: {
+        "hide": [["#56221d", "#673325", "#79462e", "#8a5c38", "#9c7442", "#a9824f", "#b6905c", "#c39e6b"]],
+    },
+    layers: {
+        "gloves": (
+            category: "examples_worn:gloves",
+            shape: "slim",
+            image: "skins/gloves.png",
+            codes: ["examples_worn:hide"],
+        ),
+    },
+    parts: {
+        "straw_hat": (slot: "head", model: "models/straw_hat.glb", attach: "head_slot"),
+    },
+)

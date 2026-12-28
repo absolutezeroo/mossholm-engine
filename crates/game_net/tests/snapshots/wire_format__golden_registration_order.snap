@@ -42,3 +42,4 @@ components:
   10: game_sim::physics::statuses::Statuses
   11: game_net::seen::PlayerHurt
   12: game_sim::modes::PlayerMode
+  13: game_net::seen::PlayerWorn

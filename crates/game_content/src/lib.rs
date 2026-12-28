@@ -21,7 +21,8 @@
 //! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
 //! [`creature_looks::load_creature_looks`]), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
 //! [`catalogue::load_catalogue`], ADR 0099), and the slots where its players wear things
-//! (`worn_slots/<name>.ron`, [`worn::load_worn_slots`]).
+//! (`worn_slots/<name>.ron`, [`worn::load_worn_slots`]) with what they show while empty
+//! (`assets/ui/worn_slots.ron`, [`worn_looks::load_worn_looks`]).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -87,6 +88,7 @@ pub mod test_support;
 pub mod texture_meta;
 pub mod worldgen;
 pub mod worn;
+pub mod worn_looks;
 
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use program::{program_commit, program_version};

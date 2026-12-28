@@ -130,7 +130,7 @@ fn open_screen(
     OpenScreen {
         groups: groups.map(|group| (group.from, group.count)).collect(),
         worn: (screen.slots.iter())
-            .flat_map(|group| group.worn.iter().copied())
+            .flat_map(|group| group.worn.iter().map(|place| place.number))
             .collect(),
         grid,
         takes: Takes::of(works, session.current()),

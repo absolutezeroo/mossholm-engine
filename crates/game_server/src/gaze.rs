@@ -44,7 +44,7 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Whether it is the turn of `player` at `tick`.
-fn is_turn(player: Entity, tick: Tick, every: u32) -> bool {
+pub(crate) fn is_turn(player: Entity, tick: Tick, every: u32) -> bool {
     (tick.0.wrapping_add(player.index_u32())).is_multiple_of(every.max(1))
 }
 

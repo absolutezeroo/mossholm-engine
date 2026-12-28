@@ -1,0 +1,7 @@
+// What the slots of this pack show while empty: pictures of `assets/textures/gui/`.
+(
+    slots: {
+        "examples_worn:head": (picture: "slot_head"),
+        "examples_worn:hands": (picture: "slot_hands"),
+    },
+)

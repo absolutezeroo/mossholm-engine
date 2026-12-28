@@ -16,6 +16,8 @@ pub const FIRST_GRID_SLOT: u16 = 4096;
 /// The first of the slots where a player wears things, past any grid's: that of number 0 in the content. They
 /// are slots of [`Container::Player`] like the others.
 pub const FIRST_WORN_SLOT: u16 = 8192;
+/// The most things a player wears (`game_content::screens::MAX_WORN_SLOTS`, checked where both are known).
+pub const MAX_WORN: usize = 32;
 /// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
 /// whole inventory is several of them.
 pub const MAX_SLOT_CHANGES: usize = 42;

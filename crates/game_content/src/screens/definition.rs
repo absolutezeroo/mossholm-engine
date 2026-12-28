@@ -137,9 +137,18 @@ pub struct SlotGroup {
     /// of. One group at most leaves it out.
     #[serde(default, skip_serializing)]
     pub slots: Vec<String>,
-    /// The numbers of those slots, one for each of its `count`: found once every pack is read.
+    /// Those slots, one for each of its `count`: found once every pack is read.
     #[serde(skip_deserializing)]
-    pub worn: Vec<u16>,
+    pub worn: Vec<WornPlace>,
+}
+
+/// One of the slots where a player wears things, as a screen shows it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct WornPlace {
+    /// Its number in the content.
+    pub number: u16,
+    /// Its name, `pack:name`: several have one when there are several of it (`count` of its file).
+    pub slot: String,
 }
 
 impl SlotGroup {

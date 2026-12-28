@@ -178,8 +178,8 @@ mod tests {
             format!("const ROWS_AT: u32 = {ROWS_AT}u;"),
             format!("const RAMP_LAST: u32 = {}u;", RAMP_LEN - 1),
             format!(
-                "const MAX_SKIN_LAYERS: u32 = {}u;",
-                game_content::skins::MAX_SKIN_LAYERS
+                "const MAX_DRAWN_LAYERS: u32 = {}u;",
+                game_content::skins::MAX_DRAWN_LAYERS
             ),
             "(texel.r * RAMP_LAST + 127u) / 255u".into(),
             "skin_info.fixed_base + code - skin_info.channels".into(),

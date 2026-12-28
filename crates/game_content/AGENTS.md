@@ -150,7 +150,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Gauges: what is measured of a player, what a snapshot holds of them (ADR 0086) | `src/gauges.rs`, `src/gauges/` | Gauges |
 | Harms, what blocks do to bodies (ADR 0086) | `src/harms.rs`, `src/blocks/components/touch.rs` | Harms |
 | Structures players build around a core (ADR 0094) | `src/structures.rs`, `src/blocks/components/matches.rs` | Structures |
-| Slots where things are worn, what a worn item says (ADR 0100) | `src/worn.rs`, `src/items/worn.rs` | What is worn |
+| Slots where things are worn, what a worn item says, what is seen of it (ADR 0100) | `src/worn.rs`, `src/items/worn.rs`, `src/skins/dressed.rs`, `src/worn_looks.rs` | What is worn |
 | Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/statuses/` | Statuses |
 | How stacks lying in the world look and sound (ADR 0091) | `src/lying_looks.rs` | Items in the hand |
 | Creatures: their kinds and deeds, what they look like (ADR 0096, 0097) | `src/creatures.rs`, `src/creature_looks.rs` | Creatures |

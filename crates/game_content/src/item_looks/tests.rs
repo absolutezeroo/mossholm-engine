@@ -45,6 +45,23 @@ fn a_look_is_a_model_a_picture_or_the_block_placed() {
     assert_eq!(hand.offset, None);
 }
 
+#[test]
+fn a_look_says_what_is_seen_of_it_when_worn() {
+    let looks = load(&[
+        ("a.ron", "()"),
+        (
+            "b.ron",
+            r#"(worn: (layers: ["mod:gloves", "hands/iron"], parts: ["mod:crest"], hides: ["hair"]))"#,
+        ),
+    ])
+    .unwrap();
+    assert!(looks["mod:a"].worn.is_empty());
+    let worn = &looks["mod:b"].worn;
+    assert_eq!(worn.layers, ["mod:gloves", "hands/iron"]);
+    assert_eq!(worn.parts, ["mod:crest"]);
+    assert_eq!(worn.hides, ["hair"]);
+}
+
 /// What is said of one view is not said of the other: the reader falls back by itself.
 #[test]
 fn the_first_person_has_a_place_of_its_own() {
@@ -84,11 +101,21 @@ fn each_rule_refuses_and_names_the_file() {
             "of a block",
         ),
         ("a.ron", "(colour: 3)", "colour"),
+        (
+            "a.ron",
+            r#"(worn: (parts: ["Big Hat"]))"#,
+            "`worn`: `parts`: `Big Hat`",
+        ),
+        ("a.ron", r#"(worn: (hides: [""]))"#, "`worn`: `hides`"),
+        ("a.ron", r#"(worn: (colors: {}))"#, "colors"),
     ] {
         let said = refusal(name, src);
         assert!(said.contains(expected), "{src}: {said}");
         assert!(said.contains("content/mod/assets/items/"), "{src}: {said}");
     }
+    let many = "\"hair\",".repeat(crate::skins::MAX_WORN_NAMES + 1);
+    let said = refusal("a.ron", &format!("(worn: (hides: [{many}]))"));
+    assert!(said.contains("17 `hides`, at most 16"), "{said}");
     let long = " ".repeat(MAX_ITEM_LOOK_FILE_BYTES + 1);
     assert!(refusal("a.ron", &long).contains("at most"));
 }
@@ -108,6 +135,7 @@ fn what_is_never_seen_is_told() {
         name_color: None,
         breaks: None,
         light: None,
+        worn: crate::skins::WornLook::default(),
         file: "f.ron".to_owned(),
     };
     let told = |looks: &[(&str, ItemDrawn)]| {

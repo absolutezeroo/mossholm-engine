@@ -1,5 +1,5 @@
 //! What the other players see of one besides its movement (ADR 0074): where it looks
-//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]), what it does ([`PlayerAction`]), the emote it
+//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]) and wears ([`PlayerWorn`], ADR 0100), what it does ([`PlayerAction`]), the emote it
 //! plays ([`PlayerEmote`]) and the harm that struck it ([`PlayerHurt`], ADR 0086). Set by the server only, from the inputs and the intents it accepted;
 //! replicated, not predicted, and read by no rule.
 //!
@@ -8,7 +8,7 @@
 //! client that missed updates, or sees the player only from now on, has it right at the next one.
 
 use bevy::prelude::*;
-use game_protocol::{ContentName, EmoteName, ItemTypeId, MoveInput};
+use game_protocol::{BoundedList, ContentName, EmoteName, ItemTypeId, MAX_WORN, MoveInput};
 use game_sim::{MoveState, TICK_HZ, Tick};
 
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,16 @@ pub struct PlayerAction {
 pub struct PlayerHand {
     /// An item of the world's, or nothing.
     pub item: Option<ItemTypeId>,
+}
+
+/// What a player wears, for itself and the others to draw.
+///
+/// Wire format: postcard.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct PlayerWorn {
+    /// Items of the world's, in the order of the slots they are worn in: of two that would take one place on the
+    /// body, the first is seen.
+    pub items: BoundedList<ItemTypeId, MAX_WORN>,
 }
 
 /// The emote a player plays, for itself and the others to draw.

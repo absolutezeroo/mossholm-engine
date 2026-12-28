@@ -48,15 +48,15 @@ var<uniform> skin_info: SkinInfo;
 // `game_client::character::skin`'s row layout and `game_content::skins`' bounds.
 const LOOK_WORDS: u32 = 64u;
 const LAYERS_AT: u32 = 1u;
-const ROWS_AT: u32 = 9u;
+const ROWS_AT: u32 = 16u;
 const RAMP_LAST: u32 = 7u;
-const MAX_SKIN_LAYERS: u32 = 8u;
+const MAX_DRAWN_LAYERS: u32 = 15u;
 
 // The colour of the look's texel under `uv`, alpha 0 where no layer covers it.
 fn skin_texel(uv: vec2<f32>, look: u32) -> vec4<f32> {
     let at = min(vec2<u32>(floor(uv * vec2<f32>(skin_info.layout_size))), skin_info.layout_size - vec2(1u));
     let base = look * LOOK_WORDS;
-    var slot = min(looks[base], MAX_SKIN_LAYERS);
+    var slot = min(looks[base], MAX_DRAWN_LAYERS);
     loop {
         if slot == 0u {
             break;

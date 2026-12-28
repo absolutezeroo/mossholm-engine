@@ -52,19 +52,28 @@ Option 1.
 9. **Scripts** are asked before a player puts something on or takes it off, and may refuse the whole action
    (`items.on_wearing`, `on_taking_off`); what is worn otherwise than before is told after, whatever did it
    (`items.on_worn`, `on_taken_off`). No command puts anything on.
+10. **The others see it** (2026-12-28). The server tells who sees a player, and that player, which items it wears, by
+    their numbers (`PlayerWorn`), a few times a second at most. It knows nothing of how they look.
+11. **What is seen of an item is said by its look** (`assets/items/<name>.ron`, `worn`), as skin layers and parts of the
+    wardrobe (ADR 0082), put over the player's look: each in the place of the one the look has in its category or its
+    slot, the first of two in the order of the worn slots. It may hide others (`hides`), never the body. Fifteen layers
+    and twelve parts are drawn on one player: the body's, those of what is worn, then the look's own.
+12. **An empty slot has a name and a picture**: its name is sent with the screens; its picture is a look
+    (`assets/ui/worn_slots.ron`).
 
 ### Consequences
 
-- Positive: no migration, no new owner in the database, no new message. A pack taken out leaves its player its things.
+- Positive: no migration, no new owner in the database, no new message but the component the others draw by. A pack taken out leaves its player its things.
 - Positive: two screens of two packs show the same slots, each its own way.
 - Negative: whoever reads an inventory chooses between what is carried and all of it (`Inventory::iter`, `all`).
 - Negative: a player whose inventory is full may have something in a slot where it does nothing. It is shown there,
   and can be taken out.
-- What is not decided here: how it looks on a body, and the movements that it allows.
+- Negative: an item is made for the bodies its layers are laid out for; on another, only its parts are seen.
+- What is not decided here: the movements that it allows, and a player's choice not to show what it wears.
 
 ### Confirmation
 
-`game_content`'s `worn/tests.rs` and `items/tests/held.rs`; `game_server`'s `inventory/worn/tests.rs`, of which
+`game_content`'s `worn/tests.rs`, `items/tests/held.rs` and `skins/tests/dressed.rs`; `game_server`'s `inventory/worn/tests.rs`, of which
 `settling_keeps_every_stack` tries any stacks in any slots.
 
 ## The options not chosen

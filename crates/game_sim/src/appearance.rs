@@ -12,6 +12,7 @@ const _: () = assert!(
         && game_protocol::MAX_LOOK_COLORS == game_content::skins::MAX_TINT_CHANNELS
         && game_protocol::MAX_LOOK_NAME_BYTES == game_content::skins::MAX_LOOK_NAME_BYTES
         && game_protocol::MAX_LOOK_PARTS == game_content::skins::MAX_LOOK_PARTS
+        && game_protocol::MAX_WORN == game_content::screens::MAX_WORN_SLOTS as usize
 );
 
 /// The look `declared` resolves to on `def` (`game_content::skins::resolve_look`: never refused,

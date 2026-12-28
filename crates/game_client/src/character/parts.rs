@@ -1,4 +1,4 @@
-//! The parts of a player's look (ADR 0082): models the packs give, each hung from the bone or attach point
+//! The parts of a player's look (ADR 0082), and those of the items it wears (ADR 0100): models the packs give, each hung from the bone or attach point
 //! its file names, so that it follows every layer of the pose. What a look wears is its [`Worn`], written
 //! by `looks`; [`wear_parts`] keeps each character's model in step with it.
 //!
@@ -23,7 +23,7 @@ use super::light::tag_again;
 use super::material::{LitMaterials, Spawned};
 use super::spawn::{CharacterBones, CharacterModel};
 
-/// On a character: what its look asks of its model, all known here.
+/// On a character: what is asked of its model by its look and the items it wears, all known here.
 #[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
 pub(super) struct Worn {
     /// Its body shape, one that can be drawn.

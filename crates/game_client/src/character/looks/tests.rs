@@ -250,3 +250,101 @@ fn a_profile_from_another_pack_keeps_the_body_visible() {
     let local = game_content::skins::resolve_look(&def, &game_sim::look_of(&remote));
     assert!(local.layers.contains_key("base"), "body has no base layer");
 }
+
+/// What the packs say of the apple when it is worn, in place of what they said before.
+fn worn_as(look: &str) -> ItemLooks {
+    let pack = r#"(id: "mossholm_survival", version: "0.1.0", api_version: 1)"#;
+    let manifest = game_content::pack::parse_manifest(pack).unwrap();
+    let looks =
+        game_content::item_looks::load_item_looks(&[game_content::item_looks::ItemLookPack {
+            dir: "content/mossholm_survival",
+            manifest: &manifest,
+            files: &[("apple.ron", look)],
+        }]);
+    ItemLooks(crate::content::ItemsInHand {
+        looks: looks.unwrap(),
+        ..Default::default()
+    })
+}
+
+/// Put on, an item is seen over the look; taken off, the look is as before, its row given back. The packs' files
+/// read again change who wears it.
+#[test]
+fn what_a_player_wears_is_seen_over_its_look() {
+    use super::super::skin::{LAYERS_AT, SkinData};
+
+    let content = crate::content::default_content_dir();
+    let mut skins = crate::content::load_player_characters(&content)
+        .expect("the shipped player character")
+        .first;
+    let hat = game_content::skins::GeometryPart {
+        slot: "head".to_owned(),
+        model: "models/hat.glb".to_owned(),
+        attach: "head_slot".to_owned(),
+        hides: Vec::new(),
+        plays: BTreeMap::new(),
+        particles: Vec::new(),
+        sounds: Vec::new(),
+    };
+    skins.def.parts.insert("hat".to_owned(), hat);
+    let shape = skins.def.defaults.shape.clone();
+    let data = SkinData::build(&skins.def, &shape, &skins.images).unwrap();
+    let layer = |id: &str| data.layer_ids.iter().position(|known| known == id).unwrap() as u32;
+    let (short, long) = (layer("hair/short"), layer("hair/long"));
+    let default = data.look_row(&skins.def, &skins.def.defaults).unwrap();
+
+    let items = game_content::test_support::shipped().items;
+    let apple = items.id_of("mossholm_survival:apple").unwrap();
+    let mut app = App::new();
+    app.insert_resource(Items(items))
+        .insert_resource(worn_as(
+            r#"(worn: (layers: ["hair/long"], parts: ["hat"], hides: ["torso", "head_overlay"]))"#,
+        ))
+        .insert_resource(PlayerSkins(skins))
+        .insert_resource(SkinLooks {
+            materials: Vec::new(),
+            buffer: Handle::default(),
+            bodies: [(shape, data)].into(),
+            table: LookTable::new(default),
+        })
+        .add_systems(Update, wear_looks)
+        .add_observer(release_look);
+    let player = app.world_mut().spawn(Character).id();
+    let wear = |app: &mut App, items: &[ItemTypeId]| {
+        let items = game_protocol::BoundedList::new(items.to_vec()).unwrap();
+        app.world_mut()
+            .entity_mut(player)
+            .insert(PlayerWorn { items });
+        app.update();
+    };
+    // Its row, the layers in it, and what its model wears.
+    let seen = |app: &App| {
+        let world = app.world();
+        let slot = world.get::<LookSlot>(player).unwrap().0;
+        let row = world.resource::<SkinLooks>().table.rows()[usize::from(slot)];
+        let layers = row[LAYERS_AT..LAYERS_AT + row[0] as usize].to_vec();
+        (slot, layers, world.get::<Worn>(player).unwrap().clone())
+    };
+    app.update();
+    let (slot, own, bare) = seen(&app);
+    assert_eq!(slot, 0);
+    assert!(own.contains(&short) && bare.parts.is_empty());
+
+    wear(&mut app, &[apple]);
+    let (slot, layers, worn) = seen(&app);
+    assert_eq!(slot, 1);
+    assert!(layers.contains(&long) && !layers.contains(&short));
+    assert_eq!(layers.len(), own.len() - 1, "the shirt is hidden");
+    assert!(worn.parts.contains("hat"));
+    assert!(worn.overlays_hidden.contains("head_overlay"));
+
+    app.insert_resource(worn_as(r#"(worn: (parts: ["hat"]))"#));
+    app.update();
+    let (slot, layers, worn) = seen(&app);
+    assert_eq!((slot, layers), (0, own.clone()));
+    assert!(worn.parts.contains("hat"));
+
+    // Another of the world's items, which no pack here draws, and a number of none.
+    wear(&mut app, &[ItemTypeId(0), ItemTypeId(u16::MAX)]);
+    assert_eq!(seen(&app), (0, own, bare));
+}

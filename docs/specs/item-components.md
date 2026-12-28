@@ -3,7 +3,8 @@
 Plan, written 2026-12-27, asked by the owner the same day from a list of seventeen components, then from five
 improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
 `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
-tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), neither built nor tested yet. It follows ADR 0023 (one file per item,
+tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), then, 2026-12-28, the looks of what is worn, not built
+yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -451,7 +452,7 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
     worn: (slot: "mossholm_survival:head", gives: ["mossholm_survival:iron_head"], by_use: true),
 )
 // assets/items/iron_helmet.ron
-(worn: (parts: ["iron_helmet"], hides: ["hair_overlay"]))
+(worn: (parts: ["iron_helmet"], layers: ["iron_neck"], hides: ["head_overlay"]))
 ```
 
 - **Slots belong to packs.** The engine knows none; a mod adds `mymod:back` for its wings, in its own file. An
@@ -459,7 +460,8 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 - **Real slots**, saved: those of the player's inventory from 8192 on (ADR 0100). Their numbers follow the content and
   are never kept: what a change of packs moved is put back where its item says.
 - A group of a screen says `from: Worn`, with `slots: [...]` for some, or none for all of them in `order`: the
-  game's inventory then shows the slot of a mod it has never heard of. An empty slot shows the picture its pack gives.
+  game's inventory then shows the slot of a mod it has never heard of. An empty slot shows the picture its pack gives
+  (`assets/ui/worn_slots.ron`), and says its name.
 - **Looks**: the parts and skin layers of the wardrobe files (ADR 0082), named by the item's look. What is worn is
   replicated to who sees the player, as item types; the client does the rest. A `hides_worn` of the player's own
   settings of appearance is left for later.
@@ -493,13 +495,24 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 |---|---|---|
 | C4a | `held.gives`; `hands` with `mine` and `reach` | written 2026-12-27 |
 | C4b | `worn` and its slots, saved, on a screen, in the scripts; `costs.harmed` | written 2026-12-27 |
-| C4c | the looks of what is worn, told to who sees the player | after C4b |
+| C4c | the looks of what is worn, told to who sees the player | written 2026-12-28 |
 | C4d | `allows`: `fly`, `glide` | after C4b |
 
 As written, C4b differs from the first plan in this: no owner `Worn(player)`, no table of the world and no `accepts`
 (ADR 0100 says why); an item that `becomes` another while worn goes to its new slot or to the inventory, and with no
-room waits in its slot, giving nothing, where the plan threw it at the feet; `by_use` tells no script of a use. An empty
-slot shows no picture yet: it comes with the looks (C4c).
+room waits in its slot, giving nothing, where the plan threw it at the feet; `by_use` tells no script of a use.
+
+As written, C4c says this, which the plan left open:
+
+- An item's `worn` names layers and parts of the character, `pack:name` for those a pack brings in `wardrobes/`; each
+  takes the place of the look's own in its category or slot. A thing to wear over the clothes has a category of its own
+  (`categories: {"gloves": (over: "torso")}`).
+- Two worn things that take one place: the first in the order of the slots is seen. What one `hides`, it hides of the
+  others too.
+- A layer is laid out for one body: an item for several names one for each, and the one that fits is drawn.
+- Its colours are its layers': a player's own colours (`cloth_a`...) tint it only if its image is painted with them.
+- `content/examples_worn` wears a straw hat (a part) and gloves (a layer) on the game's character. The survival game
+  still has no slot of its own.
 
 `strike` and `recover` of `hands` come with C6, where something reads them. As written, C4a differs in this:
 

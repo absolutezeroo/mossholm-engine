@@ -1,0 +1,9 @@
+// What is worn, and how it looks on a body (ADR 0100): a straw hat, a part hung from the head, and work gloves, a layer
+// over the skin. An add-on, loaded beside the game only when `packs` of server.ron, or of a world, names it.
+(
+    id: "examples_worn",
+    version: "0.1.0",
+    api_version: 1,
+    // The game too: its character is the one dressed (`wardrobes/player.ron`).
+    depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
+)

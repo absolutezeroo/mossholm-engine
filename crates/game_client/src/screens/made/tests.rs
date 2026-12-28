@@ -1,14 +1,14 @@
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use game_content::screens::{Screen, SlotHolder};
+use game_content::screens::{Screen, SlotHolder, SlotLook, WornPlace};
 use game_content::test_support::{shipped, shipped_recipes};
 use game_protocol::{FIRST_GRID_SLOT, FIRST_WORN_SLOT, ItemId, SlotAction, WireStack};
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
-use super::super::slots::inventory_slot;
-use super::super::view::SlotNode;
+use super::super::slots::{EmptySlots, fill_slots, inventory_slot, worn_in};
+use super::super::view::{SlotNode, SlotStyle};
 use super::*;
 
 /// A screen of the shipped pack, without its look.
@@ -151,31 +151,103 @@ fn a_grids_slots_are_the_players_past_its_inventory() {
     assert_eq!(at("grid", 8), slot(FIRST_GRID_SLOT + 8));
 }
 
-/// Each by the number the content gave it, whatever their order on the screen.
-#[test]
-fn the_slots_of_what_is_worn_are_numbered_one_by_one() {
+/// A screen that shows the slots 5 and 1 of what is worn, both of them `ns:finger`.
+fn worn_screen() -> ScreenRoot {
     let mut root = screen("mossholm_survival:workbench");
     let mut definition = root.screen.definition.clone();
     let mut group = definition.slots.first().unwrap().clone();
     group.name = "worn".to_owned();
     group.from = SlotHolder::Worn;
-    (group.count, group.worn) = (2, vec![5, 1]);
+    let place = |number| WornPlace {
+        number,
+        slot: "ns:finger".to_owned(),
+    };
+    (group.count, group.worn) = (2, vec![place(5), place(1)]);
     definition.slots.insert(0, group);
     root.screen = Arc::new(Screen {
         definition,
         look: None,
     });
+    root
+}
+
+fn worn_node(index: u16) -> SlotNode {
+    SlotNode {
+        group: "worn".to_owned(),
+        index,
+    }
+}
+
+/// Each by the number the content gave it, whatever their order on the screen.
+#[test]
+fn the_slots_of_what_is_worn_are_numbered_one_by_one() {
+    let root = worn_screen();
     let mirror = InventoryMirror::default();
-    let at = |index| {
-        let node = SlotNode {
-            group: "worn".to_owned(),
-            index,
-        };
-        inventory_slot(&root, &node, &mirror).map(|at| at.slot)
-    };
+    let at = |index| inventory_slot(&root, &worn_node(index), &mirror).map(|at| at.slot);
     assert_eq!(at(0), Some(FIRST_WORN_SLOT + 5));
     assert_eq!(at(1), Some(FIRST_WORN_SLOT + 1));
     assert_eq!(at(2), None);
+    assert_eq!(worn_in(&root, &worn_node(1)), Some("ns:finger"));
+    assert_eq!(worn_in(&root, &worn_node(2)), None);
+    let carried = SlotNode {
+        group: "storage".to_owned(),
+        index: 0,
+    };
+    assert_eq!(worn_in(&root, &carried), None);
+}
+
+/// Its picture while nothing is in it, and the stack alone once something is.
+#[test]
+fn an_empty_slot_shows_the_picture_its_pack_gives() {
+    let mut app = App::new();
+    app.insert_resource(Items(shipped().items))
+        .insert_resource(InventoryMirror::default())
+        .init_resource::<Picked>()
+        .init_resource::<ItemIcons>()
+        .init_resource::<EmptySlots>()
+        .init_resource::<UiTheme>()
+        .add_systems(Update, fill_slots);
+    app.world_mut().spawn(worn_screen());
+    let [first, second, other] = [
+        worn_node(0),
+        worn_node(1),
+        SlotNode {
+            group: "storage".to_owned(),
+            index: 0,
+        },
+    ]
+    .map(|node| {
+        let style = SlotStyle(SlotLook::default());
+        app.world_mut().spawn((node, style)).id()
+    });
+    // Whether a picture, or the words of a stack without one, is in each.
+    let drawn = |app: &mut App| {
+        app.update();
+        let world = app.world();
+        [first, second, other].map(|slot| {
+            let inside = world
+                .get::<Children>(slot)
+                .map(|children| children.to_vec());
+            let inside = inside.unwrap_or_default();
+            let words = inside
+                .iter()
+                .any(|&child| world.get::<Text>(child).is_some());
+            (inside.len(), words)
+        })
+    };
+    assert_eq!(drawn(&mut app), [(0, false); 3]);
+    let looks = [("ns:finger".to_owned(), "ns:band".to_owned())];
+    app.insert_resource(EmptySlots(looks.into()));
+    assert_eq!(drawn(&mut app), [(1, false), (1, false), (0, false)]);
+    let stack = WireStack {
+        kind: kind("apple"),
+        item: ItemId::new(1).unwrap(),
+        count: NonZeroU16::MIN,
+        wear: 0,
+        mark: 0,
+    };
+    app.insert_resource(InventoryMirror::with(1, [(FIRST_WORN_SLOT + 1, stack)]));
+    assert_eq!(drawn(&mut app), [(1, false), (1, true), (0, false)]);
 }
 
 /// Pressed on what is made and let go over a slot: put there. Let go anywhere else: nothing.

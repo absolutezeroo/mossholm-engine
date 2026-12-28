@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v64 — 2026-12-28
+
+- What a player wears, for the others to draw (ADR 0100). A new component, `PlayerWorn`: a count, 32 at most, then the number of each item worn, a varint of 16 bits, in the order of the slots they are worn in. Set by the server alone, from what lies in its place in the player's inventory, and at that player's turn as `PlayerHand` is; replicated to who sees the player and to itself, not predicted. Registered last (component 13). What is seen of each item is the client's own files' to say; a number of no item is not drawn.
+- In the registry snapshot, each slot a screen's group shows of what is worn is its number, a varint of 16 bits, then its name, a string: an empty slot has a name and a picture. The client refuses one that is no `pack:name`. `CONTENT_HASH_VERSION` 33.
+- Goldens, for the owner's review: `golden_component_bytes` (two lines of `PlayerWorn` added); `golden_registration_order` (one line added); `the_preimage_layout_is_pinned` (the version byte `21`); `PROTOCOL_VERSION` 64: the LAN token request's and announcement's version byte becomes `40` (`tests/lan_golden.rs`).
+
 ## v63 — 2026-12-27
 
 - What a status changes of the hands (ADR 0086). In `Statuses` (component 10), each status ends with `hands`, after `body`: `mine`, a zigzag varint of 16 bits, how much faster in percent, then `reach`, a zigzag varint of 32 bits, how much further in 1/4096 of a block. The client works out how long it mines and what it reaches with the function the server judges by, which bounds their sum. Which statuses an item gives while it is held or worn is the server's alone.

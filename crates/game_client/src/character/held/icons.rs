@@ -11,7 +11,7 @@ use game_voxel::ItemTypeId;
 use super::{ItemLooks, shape};
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
-use crate::screens::{ItemIcons, ItemWords, WantedIcons, WordsOf};
+use crate::screens::{EmptySlots, ItemIcons, ItemWords, WantedIcons, WordsOf};
 use crate::shading::{ShadingLook, ShadingSettings};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
@@ -115,5 +115,15 @@ pub(super) fn say_words(
                 (id, of)
             })
         })
+        .collect();
+}
+
+/// Says what the slots where things are worn show while empty, when the packs' looks change.
+pub(super) fn show_empty_slots(looks: Res<'_, ItemLooks>, mut empty: ResMut<'_, EmptySlots>) {
+    if !looks.is_changed() {
+        return;
+    }
+    empty.0 = (looks.0.slots.slots.iter())
+        .map(|(slot, look)| (slot.clone(), look.picture.clone()))
         .collect();
 }

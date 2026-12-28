@@ -744,6 +744,10 @@ actions. **They are told** by `tell_worn`, once a frame after `put_in_place`: it
 what the player was known to wear (`WornKnown`), so whatever changed it is told, and runs only where scripts do
 (`WornHeard`). Tests: `inventory/worn/tests.rs`, `item_use/tests.rs`.
 
+**The others draw it** by `PlayerWorn`, the numbers of the items in their places, in the order of the slots. `show_worn`
+writes it at the player's turn, as `gaze` does the hand: a client that changes clothes at every message is heard no more
+often, and an inventory that does not change is not looked at (`WornToShow`). A broken item is still seen.
+
 ### What is made in a grid
 
 ADR 0092. A grid is slots of the **player**, from `FIRST_GRID_SLOT` on: its stacks move, are split and saved as the

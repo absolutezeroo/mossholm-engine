@@ -37,7 +37,7 @@ mod view;
 
 pub(crate) use figure::Figure;
 pub(crate) use slots::{
-    ItemIcons, ItemWords, Shown, SlotContent, WantedIcons, WordsOf, draw_stack, left,
+    EmptySlots, ItemIcons, ItemWords, Shown, SlotContent, WantedIcons, WordsOf, draw_stack, left,
 };
 pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
@@ -106,6 +106,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<catalogue::files::Reading>()
         .init_resource::<ItemIcons>()
         .init_resource::<ItemWords>()
+        .init_resource::<EmptySlots>()
         .init_resource::<WantedIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()

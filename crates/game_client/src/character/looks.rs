@@ -3,20 +3,26 @@
 //! - What this player declares: the game's defaults with the `appearance` section of
 //!   `client.ron` over them ([`AppearanceSettings`], today's stand-in for an account's profile),
 //!   kept as `net::appearance::DeclaredAppearance`, which the network sends.
-//! - What every player wears: the server's resolved `game_net::PlayerAppearance`, resolved again
+//! - What every player looks like: the server's resolved `game_net::PlayerAppearance`, resolved again
 //!   against this client's own files (another version of the pack may differ), drawn through
 //!   one row of the looks buffer per distinct look ([`LookTable`]: shared, counted, freed when
 //!   no character wears it; row 0 is the default and never freed). A character's row is its
 //!   [`LookSlot`], which `light` writes in the high bits of its meshes' `MeshTag`. The parts of its
 //!   look are its [`Worn`], which `parts` hangs from its bones, with its body shape, which `spawn` builds.
+//! - The items a player wears (`game_net::PlayerWorn`, ADR 0100) are seen over that look, each as its pack says
+//!   (`assets/items/`, `worn`): what is drawn is one look again, in a row of the same buffer.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_net::PlayerAppearance;
+use game_content::skins::WornLook;
+use game_net::{PlayerAppearance, PlayerWorn};
 use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS};
+use game_sim::Items;
+use game_voxel::ItemTypeId;
 
+use super::held::ItemLooks;
 use super::light::LOOK_ROWS;
 use super::parts::Worn;
 use super::skin::LookRow;
@@ -286,6 +292,7 @@ impl LookTable {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<AppearanceSettings>()
+        .init_resource::<ItemLooks>()
         .add_systems(
             Update,
             (
@@ -324,25 +331,36 @@ pub(super) fn declare_look(
     }
 }
 
-/// Gives each character the row of the look it wears, its body shape and its parts: the replicated one resolved
-/// against this client's files, the default without one. The default's row (0) when the skin cannot be
-/// drawn here.
+/// What each player looks like, and whether it was drawn so already.
+type Seen<'a> = (
+    Entity,
+    Option<Ref<'a, PlayerAppearance>>,
+    Option<Ref<'a, PlayerWorn>>,
+    Has<LookSlot>,
+);
+
+/// Gives each character the row of what is drawn of it, its body shape and its parts: its look, the replicated one
+/// resolved against this client's files (the default without one), and what it wears over it. The default's row (0)
+/// when the skin cannot be drawn here.
 pub(super) fn wear_looks(
     mut commands: Commands<'_, '_>,
     mut looks: ResMut<'_, SkinLooks>,
     skins: Res<'_, PlayerSkins>,
-    characters: Query<
-        '_,
-        '_,
-        (Entity, Option<&PlayerAppearance>),
-        (
-            With<Character>,
-            Or<(Changed<PlayerAppearance>, Without<LookSlot>)>,
-        ),
-    >,
+    (items, item_looks): (Option<Res<'_, Items>>, Res<'_, ItemLooks>),
+    characters: Query<'_, '_, Seen<'_>, With<Character>>,
 ) {
     let def = &skins.0.def;
-    for (character, appearance) in &characters {
+    // The numbers are of other items, or the items are worn otherwise.
+    let otherwise =
+        item_looks.is_changed() || items.as_ref().is_some_and(|items| items.is_changed());
+    for (character, appearance, worn, drawn) in &characters {
+        let changed = appearance.as_ref().is_some_and(|look| look.is_changed())
+            || (worn.as_ref()).is_some_and(|worn| {
+                worn.is_changed() || (otherwise && !worn.items.as_slice().is_empty())
+            });
+        if drawn && !changed {
+            continue;
+        }
         let look = appearance.map_or_else(
             || def.defaults.clone(),
             |appearance| game_content::skins::resolve_look(def, &game_sim::look_of(&appearance.0)),
@@ -354,22 +372,35 @@ pub(super) fn wear_looks(
             let shape = def.defaults.shape.clone();
             game_content::skins::resolve_look(def, &game_content::skins::Look { shape, ..look })
         };
+        let numbers = worn.iter().flat_map(|worn| worn.items.as_slice());
+        let on = numbers.filter_map(|number| worn_look(*number, items.as_deref(), &item_looks));
+        let dressed = def.dressed(&look, on);
         let row = (looks.bodies.get(&look.shape))
-            .and_then(|body| body.look_row(def, &def.drawn(&look)).ok());
+            .and_then(|body| body.drawn_row(def, &dressed.look).ok());
         // Acquired now, the old slot given back by `release_look` when this one replaces it
         // (later): a look worn again keeps its row.
         let index = row.map_or(0, |row| looks.table.acquire(&row));
         // A character despawned before this command applies (never today: replicated entities
         // go in `PreUpdate`) keeps its row counted: a row, never a wrong look.
         let worn = Worn {
-            overlays_hidden: def.hidden_by(&look).map(str::to_owned).collect(),
-            shape: look.shape,
-            parts: look.parts,
+            overlays_hidden: dressed.hidden,
+            shape: dressed.look.shape,
+            parts: dressed.look.parts,
         };
         commands
             .entity(character)
             .try_insert((LookSlot(index), worn));
     }
+}
+
+/// What the packs of this client say is seen of the item `number` on who wears it.
+fn worn_look<'a>(
+    number: ItemTypeId,
+    items: Option<&Items>,
+    looks: &'a ItemLooks,
+) -> Option<&'a WornLook> {
+    let item = items?.0.get(number)?;
+    Some(&looks.0.looks.get(&item.name)?.worn)
 }
 
 /// A slot replaced or removed (the character gone) gives its row back (`Discard`, Bevy 0.20's

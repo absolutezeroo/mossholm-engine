@@ -17,7 +17,7 @@ use lightyear::prelude::{
 };
 
 use crate::input::{self, MoveAction, MoveInputSequence};
-use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
+use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, PlayerWorn};
 use crate::tick;
 
 /// "VOXM" in the high 32 bits, so a server of another netcode.io game never accepts us.
@@ -228,6 +228,9 @@ impl Plugin for ProtocolPlugin {
 
         // 19. The mode a player is in (protocol v61, ADR 0099), as 16. Appended last.
         app.component::<PlayerMode>().replicate().predict();
+
+        // 20. What a player wears (protocol v64, ADR 0100), as 13. Appended last.
+        app.component::<PlayerWorn>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }
