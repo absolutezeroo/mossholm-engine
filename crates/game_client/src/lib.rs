@@ -385,6 +385,7 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
         bevy::render::view::Tonemapping::None,
         // Dithering is part of the tonemapping: without it Bevy warns that it does nothing.
         bevy::render::view::DebandDither::Disabled,
+        shading::no_clusters::GRID,
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
         // Its distances follow the view distance the server grants (`shading::fog`).
@@ -417,6 +418,17 @@ mod tests {
         };
         assert_eq!(perspective.near, NEAR_PLANE);
         assert_eq!(perspective.near_clip_plane.w, -NEAR_PLANE);
+    }
+
+    /// Bevy's own grid is thousands of cells, written whole each frame for lights we have none of.
+    #[test]
+    fn the_camera_asks_for_one_cell_of_lights() {
+        use bevy::light::cluster::ClusterConfig;
+        let mut app = App::new();
+        app.add_systems(Startup, spawn_camera).update();
+        let world = app.world_mut();
+        let mut grids = world.query_filtered::<&ClusterConfig, With<Camera3d>>();
+        assert!(matches!(grids.single(world), Ok(ClusterConfig::Single)));
     }
 
     /// A relative `content_dir` (`VOXEL_CONTENT_DIR=content`) roots the asset server where

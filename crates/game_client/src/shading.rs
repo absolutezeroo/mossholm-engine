@@ -13,6 +13,7 @@
 //! - [`held_light`]: the local player's held light (ADR 0042);
 //! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
 //! - [`particles`]: how particles are drawn (ADR 0083);
+//! - [`no_clusters`]: Bevy's grid of lights, which none of this uses, kept from costing a frame;
 //! - [`tints`]: the colours statuses and harms lay over characters (ADR 0086);
 //! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
 //!
@@ -22,6 +23,7 @@ pub mod fog;
 pub mod frame_light;
 pub mod held_light;
 pub mod lighting;
+pub(crate) mod no_clusters;
 pub mod particles;
 #[cfg(test)]
 mod shader_tests;
@@ -120,6 +122,7 @@ pub fn plugin(app: &mut App) {
         sky::falling::plugin,
         particles::plugin,
         fog::plugin,
+        no_clusters::plugin,
     ));
 }
 
