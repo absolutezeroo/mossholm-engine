@@ -22,7 +22,7 @@
 //!   (ADR 0086).
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
 //!   the tag's high bits name its look's row (`looks`) and that of the colour laid over it.
-//! - `looks`: the look this player declares (`client.ron`'s `appearance`) and the row of the
+//! - `looks`: the items each player wears over its look, the look this player declares (`client.ron`'s `appearance`) and the row of the
 //!   looks buffer each player's replicated look is drawn with.
 
 mod animation;
@@ -178,11 +178,31 @@ fn follow_the_worlds_game(
     }
 }
 
-/// A clip for an item or a class of items this world has none of: a name misspelt. Again when what
-/// the world's packs bring has been read.
-fn tell_what_plays_for_nothing(items: Res<'_, Items>, skins: Res<'_, PlayerSkins>) {
-    if !items.is_changed() && !skins.is_changed() {
+/// A clip for an item or a class of items this world has none of, or an item worn as something the character has
+/// not: a name misspelt. Again when what the world's packs bring has been read.
+fn tell_what_plays_for_nothing(
+    items: Res<'_, Items>,
+    skins: Res<'_, PlayerSkins>,
+    looks: Res<'_, ItemLooks>,
+) {
+    if !items.is_changed() && !skins.is_changed() && !looks.is_changed() {
         return;
+    }
+    for (_, item) in items.0.iter() {
+        let Some(look) = looks.0.looks.get(&item.name) else {
+            continue;
+        };
+        // What a pack brings to the character is there once it was read with that pack.
+        let here = |pack: &str| skins.0.packs.contains(pack);
+        let own = item
+            .name
+            .split_once(':')
+            .is_some_and(|(pack, _)| here(pack));
+        if own && game_content::skins::packs_of(&look.worn).all(here) {
+            for line in skins.0.def.unknown_to(&look.worn) {
+                warn!("{}: `worn`: {line}", look.file);
+            }
+        }
     }
     for line in skins.0.animations.about_nothing(&items.0) {
         warn!("{line} of this world");

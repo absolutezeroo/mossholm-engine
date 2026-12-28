@@ -3,6 +3,8 @@
 //! each holder follow one another from its first, in the definition's order. A grid's are the player's
 //! too, past those of its inventory.
 
+use std::collections::BTreeMap;
+
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::items::{Cooldown, ItemType};
@@ -16,7 +18,7 @@ use super::pick::Picked;
 use super::view::{SlotNode, SlotStyle};
 use crate::cooldowns::Cooldowns;
 use crate::net::inventory::InventoryMirror;
-use crate::ui::look::colour;
+use crate::ui::look::{colour, image};
 use crate::ui::theme::UiTheme;
 
 /// A stack's text height in look pixels, where the look says none (`SlotLook::count_size`).
@@ -32,6 +34,11 @@ pub(crate) struct ItemIcons(pub HashMap<ItemTypeId, Option<Handle<Image>>>);
 /// What the packs write of the items, by type, for those that say something. Filled as [`ItemIcons`] are.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct ItemWords(pub HashMap<ItemTypeId, WordsOf>);
+
+/// The texture that each slot where things are worn shows while nothing is in it, by the slot's name, for those that
+/// have one. Filled as [`ItemIcons`] are.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct EmptySlots(pub BTreeMap<String, String>);
 
 /// What a pack writes of an item.
 #[derive(Clone, Default, Debug)]
@@ -92,30 +99,7 @@ pub(crate) fn draw_stack(
 ) {
     let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
     if let Some(icon) = shown.icon {
-        let inset = px(style.item_inset.unwrap_or(0));
-        slot.spawn((
-            SlotContent,
-            // A click on what is drawn is a click on the slot.
-            Pickable::IGNORE,
-            Node {
-                position_type: PositionType::Absolute,
-                left: inset,
-                right: inset,
-                top: inset,
-                bottom: inset,
-                ..default()
-            },
-            ZIndex(-1),
-            children![(
-                Pickable::IGNORE,
-                ImageNode::new(icon.clone()),
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-            )],
-        ));
+        draw_picture(slot, icon.clone(), px(style.item_inset.unwrap_or(0)));
     }
     if let Some(cooldown) = shown.cooldown {
         let edge = style.cooldown_edge.unwrap_or(Direction::Down);
@@ -164,6 +148,33 @@ pub(crate) fn draw_stack(
     }
 }
 
+/// Draws `picture` over a slot, `inset` from its sides.
+fn draw_picture(slot: &mut ChildSpawnerCommands<'_>, picture: Handle<Image>, inset: Val) {
+    slot.spawn((
+        SlotContent,
+        // A click on what is drawn is a click on the slot.
+        Pickable::IGNORE,
+        Node {
+            position_type: PositionType::Absolute,
+            left: inset,
+            right: inset,
+            top: inset,
+            bottom: inset,
+            ..default()
+        },
+        ZIndex(-1),
+        children![(
+            Pickable::IGNORE,
+            ImageNode::new(picture),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+        )],
+    ));
+}
+
 /// What is left, from 0 to 1, of a tool of `uses` uses worn by `wear`; `None` for what is not
 /// worn or cannot be.
 pub(crate) fn left(uses: Option<u16>, wear: u16) -> Option<f32> {
@@ -186,21 +197,27 @@ pub(super) fn wipe(
 
 /// Draws each slot's stack in it, when the inventory or its pictures change or the slots are
 /// built: the item's picture (else its name), how many when more than one, and what is left of
-/// a worn tool, each as the slot's look says ([`SlotStyle`]). What is in hand is not in its slot.
+/// a worn tool, each as the slot's look says ([`SlotStyle`]). What is in hand is not in its slot. An empty one where
+/// something is worn shows what its pack says ([`EmptySlots`]).
 pub(super) fn fill_slots(
     screens: Query<'_, '_, &ScreenRoot>,
     slots: Query<'_, '_, (Entity, Ref<'_, SlotNode>, &SlotStyle, Option<&Children>)>,
     drawn: Query<'_, '_, (), With<SlotContent>>,
     (mirror, picked): (Option<Res<'_, InventoryMirror>>, Res<'_, Picked>),
     items: Option<Res<'_, Items>>,
-    icons: Res<'_, ItemIcons>,
+    (icons, empty, server): (
+        Res<'_, ItemIcons>,
+        Res<'_, EmptySlots>,
+        Option<Res<'_, AssetServer>>,
+    ),
     theme: Res<'_, UiTheme>,
     mut commands: Commands<'_, '_>,
 ) {
     let (Some(mirror), Ok(screen)) = (mirror, screens.single()) else {
         return;
     };
-    let changed = mirror.is_changed() || picked.is_changed() || icons.is_changed();
+    let changed =
+        mirror.is_changed() || picked.is_changed() || icons.is_changed() || empty.is_changed();
     if !changed && !slots.iter().any(|(_, slot, ..)| slot.is_added()) {
         return;
     }
@@ -208,6 +225,12 @@ pub(super) fn fill_slots(
         wipe(children, &drawn, &mut commands);
         let at = inventory_slot(screen, &slot, &mirror);
         let Some(stack) = at.and_then(|at| picked.leaves(&mirror, at)) else {
+            // Its name has its pack.
+            if let Some(texture) = worn_in(screen, &slot).and_then(|place| empty.0.get(place)) {
+                let picture = image(server.as_deref(), &screen.source, "", texture);
+                let inset = Val::Px(f32::from(style.item_inset.unwrap_or(0)) * screen.scale);
+                (commands.entity(entity)).with_children(|slot| draw_picture(slot, picture, inset));
+            }
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(stack.kind));
@@ -271,6 +294,14 @@ fn along(edge: Direction, length: Val, thick: Val) -> Node {
     node
 }
 
+/// The name of the slot where things are worn that `slot` shows, if it is one.
+pub(super) fn worn_in<'a>(screen: &'a ScreenRoot, slot: &SlotNode) -> Option<&'a str> {
+    let groups = &screen.screen.definition.slots;
+    let group = groups.iter().find(|group| group.name == slot.group)?;
+    let place = group.worn.get(usize::from(slot.index))?;
+    Some(&place.slot)
+}
+
 /// The slot `slot` shows: after those of the groups of the same holder listed before its own.
 /// `None` for a container's before the server told what it holds.
 pub(super) fn inventory_slot(
@@ -282,7 +313,7 @@ pub(super) fn inventory_slot(
     let group = groups.iter().find(|group| group.name == slot.group)?;
     let holder = group.from;
     if holder == SlotHolder::Worn {
-        let number = *group.worn.get(usize::from(slot.index))?;
+        let number = group.worn.get(usize::from(slot.index))?.number;
         return Some(SlotRef {
             container: Container::Player,
             slot: FIRST_WORN_SLOT.checked_add(number)?,

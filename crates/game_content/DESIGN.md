@@ -545,8 +545,16 @@ asked: a client says once which are not. The shipped pack's are held to it by
 ADR 0100. `load_worn_slots` (`src/worn.rs`) reads every pack's `worn_slots/` and numbers the slots by `order` then name.
 Then `settle`, before anything reads the screens, tells each group `from: Worn` the numbers it shows and each item
 those where it goes (`HeldItems::places_of`), or refuses a slot that no pack has. An item's section is `WornRules`
-(`src/items/worn.rs`), the server's alone; the numbers a group shows are sent and hashed with the screens. The harms of
+(`src/items/worn.rs`), the server's alone; the numbers a group shows, each with its slot's name, are sent and hashed with the screens. The harms of
 `costs.harmed` are checked with the harms. Tests: `src/worn/tests.rs`, `src/items/tests/held.rs`.
+
+What is seen of a worn item is `WornLook` (`src/skins/dressed.rs`), read with the item's look: names of layers, of parts and
+of what it hides. `SkinsDef::dressed` puts those of what a player wears over its resolved look and gives what is drawn: a
+look that may have more layers and parts than one a player declares (`MAX_DRAWN_LAYERS`, `MAX_DRAWN_PARTS`), and what is
+hidden. The body, then what is worn, then the look's own are kept past those. A layer of another body is passed
+over, as is a name the character has not: `unknown_to` tells those, for the client's log and the content report.
+What an empty slot shows is in `assets/ui/worn_slots.ron` (`src/worn_looks.rs`). Tests: `src/skins/tests/dressed.rs`,
+`src/worn_looks.rs`.
 
 ## Screens
 

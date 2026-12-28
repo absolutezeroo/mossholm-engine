@@ -128,6 +128,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<lying::ShownLying>()
         .init_resource::<crate::screens::WantedIcons>()
         .init_resource::<crate::screens::ItemWords>()
+        .init_resource::<crate::screens::EmptySlots>()
         .add_systems(
             Update,
             // What lies in the world before the hands: they count the frames nothing is held.
@@ -140,6 +141,7 @@ pub(super) fn plugin(app: &mut App) {
                 hold_items,
                 icons::draw_icons,
                 icons::say_words,
+                icons::show_empty_slots,
             )
                 .chain()
                 .in_set(HoldsItems)

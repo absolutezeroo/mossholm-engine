@@ -259,9 +259,12 @@ fn worn_problem(group: &SlotGroup) -> Option<String> {
     if usize::from(group.count) != group.worn.len() {
         return Some("a group `from: Worn` has as many slots as it shows: no `count`".to_owned());
     }
-    let numbers: BTreeSet<u16> = group.worn.iter().copied().collect();
+    let numbers: BTreeSet<u16> = group.worn.iter().map(|place| place.number).collect();
     if numbers.len() != group.worn.len() || numbers.iter().any(|slot| *slot >= MAX_WORN_SLOTS) {
         return Some(format!("shows a slot twice, or one past {MAX_WORN_SLOTS}"));
+    }
+    if !(group.worn.iter()).all(|place| is_valid_name(&place.slot)) {
+        return Some("shows a slot whose name is none".to_owned());
     }
     let names: BTreeSet<&str> = group.slots.iter().map(String::as_str).collect();
     let named = names.len() == group.slots.len()

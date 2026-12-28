@@ -35,7 +35,8 @@ pub use protocol::{
     WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
 pub use seen::{
-    Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, asks_to_move,
+    Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, PlayerWorn,
+    asks_to_move,
 };
 pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, MAX_UNCONFIRMED_UPDATES, UnconfirmedBytes};
 

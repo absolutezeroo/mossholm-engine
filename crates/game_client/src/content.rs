@@ -34,6 +34,7 @@ use game_content::{
     sounds::{MAX_RECORDING_BYTES, RECORDINGS, SoundPack, Sounds},
     status_looks::{StatusLookPack, StatusLooks},
     texture_meta::{MAX_ANIMATION_FRAMES, MAX_TILES, is_texture_meta},
+    worn_looks::WornSlotLooks,
 };
 use game_voxel::BlockRegistry;
 
@@ -762,11 +763,16 @@ fn load_items_in_hand(
     let every = (every.iter()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
     let every = game_content::item_looks::load_every_item(every)
         .context("loading what is said of every item")?;
+    let slots = of_each("assets/ui/worn_slots.ron")?;
+    let slots = (slots.iter()).map(|(dir, manifest, text)| (&**dir, *manifest, &**text));
+    let slots = game_content::worn_looks::load_worn_looks(slots)
+        .context("loading the looks of the slots where things are worn")?;
     Ok(ItemsInHand {
         looks,
         pictures,
         lying,
         every,
+        slots,
     })
 }
 
@@ -971,6 +977,8 @@ pub struct ItemsInHand {
     pub lying: LyingLooks,
     /// What is said of every item, over which its own look goes.
     pub every: EveryItem,
+    /// What the slots where they are worn show while empty.
+    pub slots: WornSlotLooks,
 }
 
 /// The player character of each game installed, a game built on another before it, each as its game

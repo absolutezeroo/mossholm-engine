@@ -10,6 +10,8 @@
 //! What a player asks that would put something on or take something off is asked of the mods' scripts before
 //! ([`WornJudge`]), and what is worn otherwise than before is told once a frame, whatever did it ([`tell_worn`]).
 //!
+//! The others are told which items a player wears, for them to draw ([`show_worn`]).
+//!
 //! What is worn takes its share of the harms its player takes (`durability`, `costs: (harmed: ...)`).
 
 use std::collections::BTreeMap;
@@ -19,12 +21,14 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::items::{HeldItems, ItemRegistry};
 use game_content::screens::MAX_WORN_SLOTS;
+use game_net::PlayerWorn;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
-use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
-use game_sim::{PlayModes, PlayerMode, VoxelWorld};
+use game_protocol::{BoundedList, FIRST_WORN_SLOT, ItemId, MAX_WORN, PlayerId};
+use game_sim::{Items, PlayModes, PlayerMode, Tick, VoxelWorld};
 
 use super::{HeldStack, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions};
 use crate::gauges::{BodyRules, GivenKinds, ItemsGive, Struck};
+use crate::gaze::{GazeLimits, is_turn};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -209,6 +213,42 @@ pub(super) fn tell_worn(
             }
         }
         known.0 = now;
+    }
+}
+
+/// On a player: its inventory changed since the others were told what it wears.
+#[derive(Component, Default, Debug)]
+#[require(PlayerWorn)]
+pub struct WornToShow(bool);
+
+/// Tells the others which items each player wears, those in their places alone, at that player's turn, as for what
+/// is in its hand (`crate::gaze`): changing clothes at every message is seen no more often than turning one's head.
+/// Nothing is looked at while an inventory stays as it is.
+pub(super) fn show_worn(
+    tick: Res<'_, Tick>,
+    limits: Res<'_, GazeLimits>,
+    (items, worn): (Option<Res<'_, Items>>, Option<Res<'_, WornItems>>),
+    mut players: Query<'_, '_, (Entity, Ref<'_, Inventory>, &mut WornToShow, &mut PlayerWorn)>,
+) {
+    let (Some(items), Some(worn)) = (items, worn) else {
+        return;
+    };
+    for (player, inventory, mut to_show, mut shown) in &mut players {
+        if inventory.is_changed() {
+            to_show.0 = true;
+        }
+        if !to_show.0 || !is_turn(player, *tick, limits.every) {
+            continue;
+        }
+        to_show.0 = false;
+        let numbers = in_their_places(&inventory, &worn.0)
+            .filter_map(|(_, held)| items.0.id_of(&held.name))
+            // The content has no more slots than that.
+            .take(MAX_WORN)
+            .collect();
+        shown.set_if_neq(PlayerWorn {
+            items: BoundedList::new(numbers).unwrap_or_default(),
+        });
     }
 }
 

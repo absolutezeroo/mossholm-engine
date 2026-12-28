@@ -3,7 +3,8 @@
 //! `assets/items/<name>.ron` is about the pack's own item `pack:name`: a model
 //! (`.glb`), or a picture the client gives thickness to, and how the hand holds it. An item that
 //! places a block needs no file: it is drawn as that block. The file also says what is written of the item under
-//! the pointer: a text of its own, and the colour of its name; the light its player sees by while holding it; and
+//! the pointer: a text of its own, and the colour of its name; the light its player sees by while holding it;
+//! what is seen of it on who wears it ([`WornLook`]); and
 //! what is heard and seen as it breaks, which `assets/ui/items.ron` ([`EveryItem`]) says of every item.
 //!
 //! Looks only: neither in the content hash nor sent to clients.
@@ -22,7 +23,7 @@ use serde::Deserialize;
 use crate::lying_looks::{LyingLook, LyingMoment};
 use crate::{
     ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, lang::is_text_key,
-    pack::PackManifest, parse_ron_with, screens::is_color,
+    pack::PackManifest, parse_ron_with, screens::is_color, skins::WornLook,
 };
 
 pub use every::{EveryItem, MAX_EVERY_ITEM_FILE_BYTES, load_every_item};
@@ -96,6 +97,9 @@ struct ItemLookFile {
     /// block away. An item that places a block has that block's when this is left out. None once worn out.
     #[serde(default)]
     light: Option<[u8; 3]>,
+    /// What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out.
+    #[serde(default)]
+    worn: WornLook,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -158,6 +162,8 @@ pub struct ItemLook {
     pub breaks: Option<LyingMoment>,
     /// The light it gives in the hand; `None`: that of the block it places.
     pub light: Option<Emission>,
+    /// On the body of who wears it.
+    pub worn: WornLook,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -271,6 +277,7 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
             })?)
         }
     };
+    (read.worn.check()).map_err(|wrong| refused(format!("`worn`: {wrong}")))?;
     let ground =
         (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
@@ -283,6 +290,7 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         name_color: read.name_color,
         breaks,
         light,
+        worn: read.worn,
         file: file.to_owned(),
     })
 }

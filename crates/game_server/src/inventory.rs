@@ -194,7 +194,8 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     RoomStock,
     OwedUses,
     lying::Footing,
-    crate::gauges::ItemsGive
+    crate::gauges::ItemsGive,
+    worn::WornToShow
 )]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
@@ -262,6 +263,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_observer(worn::wear_by_harm);
     app.init_resource::<InventoryLimits>()
         .init_resource::<SlotActionLimits>()
+        .init_resource::<crate::gaze::GazeLimits>()
         .init_resource::<PackScreens>()
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
@@ -413,6 +415,11 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(crate::lying::LyingTurn)
                 .after(crate::gauges::GaugeStep::Told)
                 .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            FixedPostUpdate,
+            // Once the dead left what they had. Every tick: none skips a player's turn.
+            worn::show_worn.after(crate::lying::LyingTurn),
         )
         .add_systems(
             Update,

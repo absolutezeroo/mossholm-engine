@@ -436,6 +436,72 @@ fn what_is_astray_waits_for_the_saves() {
     assert!(!game.app.world().entity(game.player).contains::<Unsettled>());
 }
 
+/// The others are told what lies in its place, broken or not, in the order of the slots: at its player's turn alone,
+/// and nothing while it wears the same.
+#[test]
+fn the_others_are_told_what_a_player_wears() {
+    const EVERY: u32 = 3;
+    // How many times that was written in `ticks`, the hat put on or taken off before each if `moving`.
+    fn told(game: &mut Game, ticks: u32, moving: bool) -> usize {
+        let written = |game: &Game| {
+            let player = game.app.world().entity(game.player);
+            player.get_ref::<PlayerWorn>().unwrap().last_changed()
+        };
+        let mut times = 0;
+        for _ in 0..ticks {
+            if moving {
+                let world = game.app.world_mut();
+                let mut held = world.get_mut::<Inventory>(game.player).unwrap();
+                let (from, to) = match held.get(0) {
+                    Some(_) => (0, on(0)),
+                    None => (on(0), 0),
+                };
+                let action = SlotAction::Move {
+                    from: seen(&held, from),
+                    to: here(to),
+                    count: NonZeroU16::MIN,
+                };
+                act(&mut held, &action).unwrap();
+            }
+            let before = written(game);
+            game.app.world_mut().resource_mut::<Tick>().0 += 1;
+            game.app.update();
+            times += usize::from(written(game) != before);
+        }
+        times
+    }
+    fn shown(game: &Game) -> Vec<&'static str> {
+        let worn = (game.app.world().get::<PlayerWorn>(game.player)).unwrap();
+        (worn.items.as_slice().iter())
+            .map(|&item| CONTENT.items.get(item).unwrap().name.as_str())
+            .collect()
+    }
+    let mut game = app(&[(0, HAT, 1), (2, PLAIN, 1), (on(1), RING, 1)]);
+    game.app
+        .init_resource::<Tick>()
+        .insert_resource(GazeLimits { every: EVERY })
+        .add_systems(Update, show_worn.after(put_in_place));
+    assert_eq!(told(&mut game, EVERY, false), 1);
+    assert_eq!(shown(&game), [RING]);
+    assert_eq!(told(&mut game, 10 * EVERY, false), 0);
+
+    // An even number of changes, more than are told: it ends as it began.
+    let times = told(&mut game, 10 * EVERY, true);
+    assert!((1..=10).contains(&times), "{times}");
+    told(&mut game, EVERY, false);
+    assert_eq!(shown(&game), [RING]);
+    let times = told(&mut game, 1, true) + told(&mut game, EVERY, false);
+    assert_eq!((times, shown(&game)), (1, vec![HAT, RING]));
+
+    // What is not in its place gives nothing, and is not seen.
+    let world = game.app.world_mut();
+    world.resource_mut::<ChunkSaves>().halt("test");
+    let mut held = world.get_mut::<Inventory>(game.player).unwrap();
+    *held = inventory(&[(on(0), RING, 1)]);
+    told(&mut game, EVERY, false);
+    assert!(shown(&game).is_empty());
+}
+
 struct Game {
     app: App,
     player: Entity,

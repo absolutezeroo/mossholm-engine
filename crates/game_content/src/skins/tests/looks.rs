@@ -188,8 +188,8 @@ fn what_a_part_hides_is_not_drawn() {
     let def = with_parts(0);
     let hat = wearing(&["hat/straw"]);
     assert_eq!(resolve_look(&def, &hat), hat);
-    let hidden: Vec<_> = def.hidden_by(&hat).collect();
-    assert_eq!(hidden, ["hair_overlay", "hair"]);
+    let hidden: Vec<_> = def.dressed(&hat, []).hidden.into_iter().collect();
+    assert_eq!(hidden, ["hair", "hair_overlay"]);
     let drawn = def.drawn(&hat);
     assert!(!drawn.layers.contains_key("hair"), "{drawn:?}");
     assert_eq!(validate_look(&def, &drawn), Ok(()));

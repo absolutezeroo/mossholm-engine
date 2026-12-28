@@ -93,7 +93,7 @@ fn there_are_so_many_slots_at_most_in_all() {
     );
 }
 
-/// The numbers each group of a screen `mymod:own` shows, or what is wrong with it.
+/// The numbers each group of a screen `mymod:own` shows, or what is wrong with it. Each has the name of its slot.
 fn shown(groups: &str, slots: &WornSlots) -> Result<Vec<(u16, Vec<u16>)>, String> {
     let screen: ScreenDef = ron::from_str(&format!("(slots: [{groups}])")).unwrap();
     let mut screens = ScreenDefs::new([("mymod:own".to_owned(), screen)].into());
@@ -103,7 +103,13 @@ fn shown(groups: &str, slots: &WornSlots) -> Result<Vec<(u16, Vec<u16>)>, String
             let (_, screen) = screens.get(0).unwrap();
             let groups = screen.slots.iter();
             Ok(groups
-                .map(|group| (group.count, group.worn.clone()))
+                .map(|group| {
+                    let numbers = group.worn.iter().map(|place| {
+                        assert_eq!(slots.name_of(place.number), Some(place.slot.as_str()));
+                        place.number
+                    });
+                    (group.count, numbers.collect())
+                })
                 .collect())
         }
         Err(LoadError::Invalid(errors)) => Err(errors
@@ -204,4 +210,31 @@ fn each_item_is_worn_where_its_slot_is() {
         "{}",
         told[0]
     );
+}
+
+/// What a hostile server may send in a screen, which the client checks by the same rules as a file.
+#[test]
+fn what_a_snapshot_says_of_the_slots_shown_is_checked() {
+    let refused = |count: u16, places: &[(u16, &str)]| {
+        let mut screen: ScreenDef =
+            ron::from_str(r#"(slots: [(name: "worn", from: Worn)])"#).unwrap();
+        let group = screen.slots.first_mut().unwrap();
+        group.count = count;
+        group.worn = (places.iter())
+            .map(|&(number, slot)| WornPlace {
+                number,
+                slot: slot.to_owned(),
+            })
+            .collect();
+        let mut errors = Vec::new();
+        crate::screens::check_definition("snapshot", &screen, &mut errors);
+        !errors.is_empty()
+    };
+    let last = MAX_WORN_SLOTS - 1;
+    assert!(!refused(2, &[(0, "a:head"), (last, "a:finger")]));
+    assert!(refused(1, &[(0, "a:head"), (1, "a:finger")]));
+    assert!(refused(2, &[(1, "a:head"), (1, "a:finger")]));
+    assert!(refused(1, &[(last + 1, "a:head")]));
+    assert!(refused(1, &[(0, "head")]));
+    assert!(refused(1, &[(0, "a:Head")]));
 }

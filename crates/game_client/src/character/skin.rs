@@ -10,16 +10,16 @@ use std::collections::BTreeMap;
 
 pub use crate::content::DecodedLayer;
 use game_content::skins::{
-    LookError, MAX_CHARACTER_CHANNELS, MAX_SKIN_LAYERS, RAMP_LEN, Ramp, SkinsDef,
+    LookError, MAX_CHARACTER_CHANNELS, MAX_DRAWN_LAYERS, RAMP_LEN, Ramp, SkinsDef,
 };
 
-/// Words (`u32`) in a look's row: the layer count, [`MAX_SKIN_LAYERS`] layer indices, the ramp
+/// Words (`u32`) in a look's row: the layer count, [`MAX_DRAWN_LAYERS`] layer indices, the ramp
 /// row of each of up to [`MAX_CHARACTER_CHANNELS`] channels, padding to a power of two.
 pub const LOOK_WORDS: usize = 64;
 /// Where the layer indices start in a look's row.
 pub const LAYERS_AT: usize = 1;
 /// Where the channels' ramp rows start in a look's row.
-pub const ROWS_AT: usize = LAYERS_AT + MAX_SKIN_LAYERS;
+pub const ROWS_AT: usize = LAYERS_AT + MAX_DRAWN_LAYERS;
 const _: () = assert!(ROWS_AT + MAX_CHARACTER_CHANNELS <= LOOK_WORDS);
 
 /// One look's row of words, as the shader's storage buffer holds it.
@@ -117,9 +117,19 @@ impl SkinData {
         look: &game_content::skins::Look,
     ) -> Result<LookRow, LookError> {
         game_content::skins::validate_look(def, look)?;
+        self.drawn_row(def, look)
+    }
+
+    /// The row of `look`, one that was resolved and that what is worn was put over (`SkinsDef::dressed`): it may
+    /// have more layers than a player declares, [`MAX_DRAWN_LAYERS`] at most.
+    pub fn drawn_row(
+        &self,
+        def: &SkinsDef,
+        look: &game_content::skins::Look,
+    ) -> Result<LookRow, LookError> {
         let mut row = [0; LOOK_WORDS];
         let mut count = 0;
-        for id in def.look_layers(look) {
+        for id in def.look_layers(look).take(MAX_DRAWN_LAYERS) {
             let index = self
                 .layer_ids
                 .iter()
@@ -150,7 +160,7 @@ impl SkinData {
         if usize::from(x) >= w || usize::from(y) >= h {
             return None;
         }
-        let count = (row[0] as usize).min(MAX_SKIN_LAYERS);
+        let count = (row[0] as usize).min(MAX_DRAWN_LAYERS);
         for slot in (0..count).rev() {
             let layer = row[LAYERS_AT + slot] as usize;
             let start = ((layer * h + usize::from(y)) * w + usize::from(x)) * 4;

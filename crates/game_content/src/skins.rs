@@ -8,6 +8,7 @@
 //! Plan and texel encoding: `docs/specs/characters.md`.
 
 mod composite;
+mod dressed;
 mod resolve;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,7 @@ use crate::{
 };
 
 pub use composite::{LayerPixels, Ramp, composite_texel, recode};
+pub use dressed::{Dressed, MAX_WORN_NAMES, WornLook, packs_of};
 pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
 pub use wardrobe::{
@@ -34,10 +36,14 @@ pub use wardrobe::{
 
 /// Colours in a ramp, dark to light. A layer texel's shade picks one of them.
 pub const RAMP_LEN: usize = 8;
-/// Layers in one look: the shader walks at most this many per pixel.
+/// Layers in one look, as a player declares it.
 pub const MAX_SKIN_LAYERS: usize = 8;
+/// Layers drawn on one player, those of what it wears among them: the shader walks at most this many per pixel.
+pub const MAX_DRAWN_LAYERS: usize = 15;
 /// Geometry parts in one look: each is a model of its own beside the body.
 pub const MAX_LOOK_PARTS: usize = 6;
+/// Geometry parts drawn on one player, those of what it wears among them.
+pub const MAX_DRAWN_PARTS: usize = 12;
 /// The most bytes of a part's `.glb`, checked before it is loaded.
 pub const MAX_PART_MODEL_BYTES: u64 = 4 * 1024 * 1024;
 /// The most bytes of a body shape's `.glb`, checked before it is loaded.
@@ -331,23 +337,11 @@ impl SkinsDef {
             .filter_map(|category| look.layers.get(category).map(String::as_str))
     }
 
-    /// What the parts of `look` hide: overlays of its shape, and layer categories.
-    pub fn hidden_by<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = &'a str> + 'a {
-        let parts = look.parts.iter().filter_map(|id| self.parts.get(id));
-        parts.flat_map(|part| part.hides.iter().map(String::as_str))
-    }
-
-    /// `look` without the layers its parts hide, but for its body: what is drawn of it. The layers stay in the look, and
-    /// are seen again once the part is off.
+    /// `look` without the layers its parts hide, but for its body: what is drawn of it when nothing is worn. The
+    /// layers stay in the look, and are seen again once the part is off.
     #[must_use]
     pub fn drawn(&self, look: &Look) -> Look {
-        let mut drawn = look.clone();
-        let body = self.shapes.get(&look.shape).map(|shape| &shape.body);
-        let hidden = self.hidden_by(look);
-        for hidden in hidden.filter(|hidden| !body.is_some_and(|body| body.contains_key(*hidden))) {
-            drawn.layers.remove(hidden);
-        }
-        drawn
+        self.dressed(look, []).look
     }
 }
 

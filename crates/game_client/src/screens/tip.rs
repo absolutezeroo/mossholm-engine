@@ -1,6 +1,6 @@
 //! The tooltip of the item under the pointer: its name, what its pack writes of it, what the game says of it by
 //! itself (`facts`), the lines and the bar mods write on it, as the slot's look says; under what a grid makes, or a recipe, what became of it when it was
-//! asked for.
+//! asked for. An empty slot where something is worn says its own name.
 
 mod facts;
 
@@ -20,7 +20,7 @@ use super::book::{BookNames, RecipeNode, TabNode};
 use super::catalogue::{CatalogueNames, CatalogueTab, DiscardNode, ItemNode};
 use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
-use super::slots::{ItemWords, inventory_slot};
+use super::slots::{ItemWords, inventory_slot, worn_in};
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
 use crate::texts::Texts;
@@ -131,6 +131,12 @@ pub(super) fn name_hovered(
             shown(&texts, name, None)
         } else if let Some(name) = catalogue.name_of(entity, &texts) {
             shown(&texts, name, None)
+        } else if let Some(place) = node.and_then(|node| {
+            let mirror = mirror.as_ref()?;
+            let at = inventory_slot(screen, node, mirror)?;
+            worn_in(screen, node).filter(|_| mirror.at(at).is_none())
+        }) {
+            shown(&texts, texts.name("slot", place), None)
         } else {
             let (kind, wear, label) = if let Some(node) = node {
                 let mirror = mirror.as_ref()?;

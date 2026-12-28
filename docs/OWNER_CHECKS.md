@@ -359,6 +359,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     leave and join. Then take the pack's file `worn_slots/finger.ron` and `ring.ron` out: the rings are in your inventory.
     A ring is bound to who first wears it (`scripts/bound.luau`): its tooltip says so, and a second player who puts it
     on, by dragging it, with Shift or by its use, is told why it stays in their inventory.
+11zzd. **What is worn is seen** (ADR 0100), neither built nor tested yet: a world with the pack `examples_worn`, `/give
+    examples_worn:straw_hat` and `/give examples_worn:gloves`. The two slots of the inventory show a faint hat and faint
+    gloves, and their names under the pointer. Put both on: the figure of the inventory has them, you too in third
+    person, and in first person the gloves are on your hands. Walk, sneak, swim, look up: does the hat hold? A second
+    player sees them, as they go on and off. Take them off by Shift: the hair and the sleeves are as before, and the slots
+    show their pictures again. Is the pack's drawing to your taste (`tools/character_models/examples_worn.py`)?
 
 ## The player (10 minutes)
 

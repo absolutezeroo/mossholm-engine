@@ -14,7 +14,9 @@ use serde::Deserialize;
 use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
 use crate::items::ItemError;
-use crate::screens::{MAX_SCREEN_SLOTS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs, SlotHolder};
+use crate::screens::{
+    MAX_SCREEN_SLOTS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs, SlotHolder, WornPlace,
+};
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// The most bytes one file may have, checked before it is parsed.
@@ -221,7 +223,8 @@ fn settle_screen(
                 (_, Some(numbers)) => {
                     for number in numbers {
                         if shown.insert(number) {
-                            group.worn.push(number);
+                            let slot = name.clone();
+                            group.worn.push(WornPlace { number, slot });
                         } else {
                             wrong.push(format!("`{}`: `{name}` is shown twice", group.name));
                             break;
@@ -240,6 +243,10 @@ fn settle_screen(
         }
         group.worn = (0..slots.count())
             .filter(|number| !shown.contains(number))
+            .filter_map(|number| {
+                let slot = slots.name_of(number)?.to_owned();
+                Some(WornPlace { number, slot })
+            })
             .collect();
     }
     for group in screen.slots.iter_mut().filter(|group| worn(group.from)) {

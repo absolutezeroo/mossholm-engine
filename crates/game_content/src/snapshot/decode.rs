@@ -35,7 +35,7 @@ use crate::recipes::{
 };
 use crate::screens::{
     Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs,
-    SlotGroup, SlotHolder, ValueDef, ValueKind, check_definition,
+    SlotGroup, SlotHolder, ValueDef, ValueKind, WornPlace, check_definition,
 };
 use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
@@ -915,7 +915,10 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
             let shown = reader.len("slots where things are worn", usize::from(MAX_WORN_SLOTS))?;
             let mut worn = Vec::with_capacity(shown);
             for _ in 0..shown {
-                worn.push(reader.take()?);
+                worn.push(WornPlace {
+                    number: reader.take()?,
+                    slot: reader.text()?,
+                });
             }
             slots.push(SlotGroup {
                 name,

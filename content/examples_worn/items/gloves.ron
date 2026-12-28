@@ -1,0 +1,2 @@
+// Worn on the hands. What is seen of them is said in `assets/items/gloves.ron`.
+(stack: (max: 1), worn: (slot: "examples_worn:hands", by_use: true))

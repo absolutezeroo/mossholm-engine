@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use game_net::{
     Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
-    PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt,
+    PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, PlayerWorn,
 };
 use game_protocol::{ContentName, EmoteName, MoveInput};
 use game_sim::{
@@ -266,6 +266,14 @@ fn golden_component_bytes() {
     for item in [None, Some(ItemTypeId(300))] {
         let hand = PlayerHand { item };
         dump += &format!("{hand:?} -> {}\n", hex(&hand));
+    }
+    // v64 (ADR 0100): what a player wears, a count and the items' numbers.
+    for numbers in [Vec::new(), vec![2, 300]] {
+        let items = numbers.iter().copied().map(ItemTypeId).collect();
+        let worn = PlayerWorn {
+            items: game_protocol::BoundedList::new(items).unwrap(),
+        };
+        dump += &format!("PlayerWorn {numbers:?} -> {}\n", hex(&worn));
     }
     let played = |since, still| EmotePlayed {
         emote: EmoteName::new("my_mod:bow").unwrap(),
