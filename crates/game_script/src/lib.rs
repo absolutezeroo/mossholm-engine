@@ -28,12 +28,13 @@ pub use bindings::{
     ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent,
     ItemsWornEvent, LabelLine, ModesChangedEvent, ModsMessageEvent, ModsSendCommand,
     NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, Recipe,
-    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
-    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    TransactionsOpenCommand, WeatherChangedEvent, WornStack,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, Stack,
+    StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, TransactionsOpenCommand, WeatherChangedEvent, WornStack,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};
+pub use kept::{scalar as read_scalar, value as stored_value};
 pub use limits::Limits;
 pub use script::{ScriptWorld, made_together};
 pub use storage::{Change, Space};

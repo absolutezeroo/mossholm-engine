@@ -13,6 +13,7 @@ mod judge;
 mod log;
 mod reload;
 mod run;
+mod screens;
 mod sky;
 mod tell;
 #[cfg(test)]
@@ -30,14 +31,15 @@ use std::sync::{Arc, Mutex};
 
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
+use game_content::blocks::ScriptParam;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
     HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsTakenOffEvent,
     ItemsUsedEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
-    StatusesStartedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
+    ScriptHost, StatusesEndedEvent, StatusesStartedEvent, stored_value,
 };
 use game_sim::{Blocks, GaugeNames, PlayModes, VoxelWorld};
 
@@ -594,7 +596,7 @@ fn news_event(player: u32, news: News, names: &GaugeNames, bodies: &BodyRules) -
 fn used_screen(
     used: On<'_, '_, ScreenUsed>,
     players: Query<'_, '_, &SessionPlayer>,
-    screens: Res<'_, PackScreens>,
+    pack: Res<'_, PackScreens>,
     frame: Option<ResMut<'_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
@@ -602,22 +604,37 @@ fn used_screen(
         return;
     };
     let player = session.player.get();
-    let Some((name, definition)) = screens.defs.get(used.screen) else {
+    let Some((name, definition)) = pack.defs.get(used.screen) else {
         return;
     };
     let screen = name.to_owned();
     let event = match &used.did {
         ScreenDid::Closed => Event::ScreensClosed(ScreensClosedEvent { player, screen }),
-        // Not told yet: the script API of the inputs comes with its own commit.
-        ScreenDid::Entered { .. } => return,
-        ScreenDid::Pressed { action, .. } => {
+        ScreenDid::Entered { input, value } => {
+            let input = definition.inputs.get(usize::from(*input));
+            let Some((input, value)) =
+                input.and_then(|input| Some((input, screens::param(input, value)?)))
+            else {
+                return;
+            };
+            Event::ScreensEntered(ScreensEnteredEvent {
+                player,
+                screen,
+                name: input.name.clone(),
+                value: stored_value(&value),
+            })
+        }
+        ScreenDid::Pressed { action, inputs } => {
             let Some(action) = definition.actions.get(usize::from(*action)) else {
                 return;
             };
+            let held = (!definition.inputs.is_empty())
+                .then(|| stored_value(&ScriptParam::Map(screens::named(definition, inputs))));
             Event::ScreensPressed(ScreensPressedEvent {
                 player,
                 screen,
                 action: action.clone(),
+                inputs: held,
             })
         }
     };

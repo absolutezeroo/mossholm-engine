@@ -377,7 +377,7 @@ The modes (`modes.*`, ADR 0099) go through `ModeSwitch`, which `/mode` uses too 
 
 The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeather` as `/time` and `/weather` do, in the tick's batch (`ItemSystem::saves`). `time.on_part` and `weather.on_changed` compare the sky at each run with what was last told; a script's own change takes note without telling.
 
-Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before.
+Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns an `InputValue` into what a script has and back); `on_pressed` carries what the inputs held as the action was pressed.
 
 ### What mods keep on stacks
 

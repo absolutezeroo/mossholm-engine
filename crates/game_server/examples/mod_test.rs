@@ -6,7 +6,7 @@
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
-//! (`Holds`, and `Hands` to another), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
+//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow, bail};
 use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
 use game_content::modes::{ModeRule, ModeTable};
+use game_content::screens::{InputDef, ScreenDefs};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_protocol::FIRST_WORN_SLOT;
@@ -33,9 +34,9 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsTakenOffEvent,
     ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
-    ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent,
-    WornStack,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    TransactionsEndedEvent, WornStack, read_scalar, stored_value,
 };
 use serde::Deserialize;
 
@@ -172,10 +173,20 @@ enum Step {
         #[serde(default)]
         admin: bool,
     },
+    /// A player pressed a button of the screen it has open, whose inputs hold what they do then.
     Pressed {
         player: u32,
         screen: String,
         action: String,
+    },
+    /// A player gives an input of the screen it has open another value: refused, nobody hears of it.
+    Entered {
+        player: u32,
+        name: String,
+        /// The key of an option.
+        value: String,
+        #[serde(default)]
+        refused: bool,
     },
     Closed {
         player: u32,
@@ -243,6 +254,15 @@ struct Carried {
     data: BTreeMap<String, Vec<u8>>,
 }
 
+/// The screen a player has open.
+struct Shown {
+    name: String,
+    /// What its inputs hold.
+    inputs: BTreeMap<String, ScriptParam>,
+    /// The options refused, by input.
+    refused: BTreeSet<(String, String)>,
+}
+
 /// The world a scenario plays in.
 #[derive(Default)]
 struct Played {
@@ -261,7 +281,9 @@ struct Played {
     /// The names of those where something is worn.
     places: BTreeMap<(u32, u32), String>,
     players: BTreeSet<u32>,
-    screens: BTreeMap<u32, String>,
+    /// The screens of the packs, and what each player has open.
+    screen_defs: ScreenDefs,
+    screens: BTreeMap<u32, Shown>,
     statuses: BTreeSet<(u32, String)>,
     /// The modes there are, and the number of the one each player was put in.
     modes: ModeTable,
@@ -308,15 +330,105 @@ impl Played {
         own.or_else(|| self.modes.first()).filter(|_| here)
     }
 
+    /// The input `name` of the screen named `screen`.
+    fn input(&self, screen: &str, name: &str) -> Option<&InputDef> {
+        let number = self.screen_defs.number_of(screen)?;
+        let (_, definition) = self.screen_defs.get(number)?;
+        definition.input(name).map(|(_, input)| input)
+    }
+
+    /// Opens a screen, each of its inputs as its file has it start; refused by the server when no pack has it.
+    fn open(&mut self, player: u32, screen: &str) {
+        let number = self.screen_defs.number_of(screen);
+        let Some((name, definition)) = number.and_then(|number| self.screen_defs.get(number))
+        else {
+            return;
+        };
+        let inputs = definition.inputs.iter().filter_map(|input| {
+            let option = input.options().get(usize::from(input.start()))?;
+            Some((input.name.clone(), ScriptParam::Text(option.clone())))
+        });
+        let shown = Shown {
+            name: name.to_owned(),
+            inputs: inputs.collect(),
+            refused: BTreeSet::new(),
+        };
+        self.screens.insert(player, shown);
+    }
+
+    /// The screen `screen` of `player`, if that is the one open.
+    fn shown(&mut self, player: u32, screen: &str) -> Option<&mut Shown> {
+        let shown = self.screens.get_mut(&player)?;
+        (shown.name == screen).then_some(shown)
+    }
+
+    /// Gives an input `value`, if it is one of its options.
+    fn set_input(&mut self, (player, screen): (u32, &str), name: &str, value: ScriptParam) -> bool {
+        let ScriptParam::Text(option) = &value else {
+            return false;
+        };
+        let known =
+            (self.input(screen, name)).is_some_and(|input| input.options().contains(option));
+        let Some(shown) = self.shown(player, screen).filter(|_| known) else {
+            return false;
+        };
+        shown.inputs.insert(name.to_owned(), value);
+        true
+    }
+
+    /// What the server answers a player who gives an input `value`: the event the scripts hear, `None` when it is
+    /// not taken.
+    fn enter(&mut self, player: u32, name: &str, option: &str) -> Option<Event> {
+        let shown = self.screens.get(&player)?;
+        if (shown.refused).contains(&(name.to_owned(), option.to_owned())) {
+            return None;
+        }
+        let screen = shown.name.clone();
+        let value = ScriptParam::Text(option.to_owned());
+        let taken = self.set_input((player, &screen), name, value.clone());
+        taken.then(|| {
+            Event::ScreensEntered(ScreensEnteredEvent {
+                player,
+                screen,
+                name: name.to_owned(),
+                value: stored_value(&value),
+            })
+        })
+    }
+
+    /// What the inputs of the screen `screen` hold for `player`, as an event has them.
+    fn held_inputs(&self, player: u32, screen: &str) -> Option<Vec<u8>> {
+        let shown = self.screens.get(&player)?;
+        let some = shown.name == screen && !shown.inputs.is_empty();
+        some.then(|| stored_value(&ScriptParam::Map(shown.inputs.clone())))
+    }
+
     /// Makes what `command` asks of what this world holds.
     fn make(&mut self, script: &str, command: &Command) {
         let pack = pack_of(script).to_owned();
         match command {
             Command::ScreensOpen(open) => {
-                self.screens.insert(open.player, open.screen.clone());
+                self.open(open.player, &open.screen);
             }
             Command::ScreensClose(close) => {
-                self.screens.remove(&close.player);
+                if self.shown(close.player, &close.screen).is_some() {
+                    self.screens.remove(&close.player);
+                }
+            }
+            Command::ScreensSetInput(set) => {
+                if let Some(value) = read_scalar(&set.value) {
+                    self.set_input((set.player, &set.screen), &set.name, value);
+                }
+            }
+            Command::ScreensRefuseOption(set) => {
+                if let Some(shown) = self.shown(set.player, &set.screen) {
+                    (shown.refused).insert((set.name.clone(), set.option.clone()));
+                }
+            }
+            Command::ScreensAllowOption(set) => {
+                if let Some(shown) = self.shown(set.player, &set.screen) {
+                    (shown.refused).remove(&(set.name.clone(), set.option.clone()));
+                }
             }
             Command::ModesSet(set) => {
                 // Refused by the server when no pack has it.
@@ -589,7 +701,13 @@ impl ScriptWorld for Played {
     }
 
     fn screen(&self, player: u32) -> Option<String> {
-        self.screens.get(&player).cloned()
+        self.screens.get(&player).map(|shown| shown.name.clone())
+    }
+
+    fn screen_input(&self, player: u32, screen: &str, input: &str) -> Option<ScriptParam> {
+        let shown = self.screens.get(&player)?;
+        let open = shown.name == screen;
+        open.then(|| shown.inputs.get(input).cloned())?
     }
 
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
@@ -623,6 +741,9 @@ fn name(command: &Command) -> &'static str {
         Command::ScreensSetFlag(_) => "screens.set_flag",
         Command::ScreensSetText(_) => "screens.set_text",
         Command::ScreensSetItem(_) => "screens.set_item",
+        Command::ScreensSetInput(_) => "screens.set_input",
+        Command::ScreensRefuseOption(_) => "screens.refuse_option",
+        Command::ScreensAllowOption(_) => "screens.allow_option",
         Command::AreasProtect(_) => "areas.protect",
         Command::AreasRelease(_) => "areas.release",
         Command::ItemsGive(_) => "items.give",
@@ -735,16 +856,12 @@ fn settle(
     bail!("the scripts had not heard everything after {MAX_TICKS} ticks")
 }
 
-fn play(
-    guest: &Guest,
-    scripts: &[PackScript],
-    (scripted, modes): (&BTreeMap<String, ScriptedBlock>, &ModeTable),
-    steps: Vec<Step>,
-) -> anyhow::Result<()> {
-    let mut host = load(guest, scripts)?;
+fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> anyhow::Result<()> {
+    let mut host = load(guest, &pack.scripts)?;
     let mut world = Played {
-        scripted: scripted.clone(),
-        modes: modes.clone(),
+        scripted: pack.rules.scripted.clone(),
+        modes: pack.modes.clone(),
+        screen_defs: pack.screens.defs.clone(),
         ..Played::default()
     };
     let mut asked = Vec::new();
@@ -1026,11 +1143,28 @@ fn play(
                 action,
             } => {
                 world.players.insert(player);
+                let inputs = world.held_inputs(player, &screen);
                 host.push(Event::ScreensPressed(ScreensPressedEvent {
                     player,
                     screen,
                     action,
+                    inputs,
                 }));
+            }
+            Step::Entered {
+                player,
+                name,
+                value,
+                refused,
+            } => {
+                let heard = world.enter(player, &name, &value);
+                if heard.is_none() != refused {
+                    let was = if refused { "taken" } else { "refused" };
+                    bail!("step {number}: {value:?} is {was} by the input {name}");
+                }
+                if let Some(event) = heard {
+                    host.push(event);
+                }
             }
             Step::Closed { player, screen } => {
                 world.screens.remove(&player);
@@ -1192,10 +1326,7 @@ fn main() -> anyhow::Result<()> {
         let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
         let played = ron::from_str::<Vec<Step>>(&text)
             .map_err(anyhow::Error::from)
-            .and_then(|steps| {
-                let known = (&pack.rules.scripted, &pack.modes);
-                play(&guest, &pack.scripts, known, steps)
-            });
+            .and_then(|steps| play(&guest, &pack, steps));
         match played {
             Ok(()) => println!("{}: passed", path.display()),
             Err(error) => {

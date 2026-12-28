@@ -1,0 +1,57 @@
+// How `screens/stall.ron` looks: every choice in sight, drawn here. Colours only, no picture.
+(
+    backdrop: "1c2026b3",
+    root: (
+        kind: Panel,
+        frame: (background: "3d444f", border: "77818f"),
+        layout: (direction: Column, gap: 6, padding: 12),
+        children: [
+            (kind: Text(text: "examples.screen.stall.title", color: "e6e9ee")),
+            (
+                kind: Radio(of: "quantity"),
+                layout: (direction: Row, gap: 4),
+                children: [
+                    (
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (direction: Column, center: true, width: Px(56), height: Px(30)),
+                        children: [
+                            (visible_if: "chosen", kind: Text(value: "choice", color: "ffd071")),
+                            (visible_if: "other", kind: Text(value: "choice")),
+                            // Why it cannot be chosen, in the player's language.
+                            (visible_if: "refused", kind: Text(value: "why", size: 7, color: "ff9a8a")),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 4),
+                children: [
+                    (kind: Text(text: "examples.screen.stall.price", color: "e6e9ee")),
+                    (kind: Text(value: "price", color: "ffd071")),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 4),
+                children: [
+                    (kind: Text(text: "examples.screen.stall.left", color: "e6e9ee")),
+                    (kind: Text(value: "left", color: "ffd071")),
+                ],
+            ),
+            (visible_if: "short", kind: Text(text: "examples.screen.stall.short", color: "ff9a8a")),
+            (visible_if: "quantity.refused", kind: Text(value: "quantity.why", color: "ff9a8a")),
+            // The game disables it whenever there is nothing to agree to.
+            (
+                kind: Button(on_click: [Action("buy")]),
+                layout: (center: true, width: Px(176), height: Px(18)),
+                children: [
+                    (visible_if: "buy.ready", kind: Text(text: "examples.screen.stall.buy")),
+                    (visible_if: "buy.due", kind: Text(text: "examples.screen.stall.wait")),
+                    (visible_if: "buy.sent", kind: Text(text: "examples.screen.stall.wait")),
+                    (visible_if: "buy.changed", kind: Text(text: "examples.screen.stall.changed")),
+                ],
+            ),
+        ],
+    ),
+)

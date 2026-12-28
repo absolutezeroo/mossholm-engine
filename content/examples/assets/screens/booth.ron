@@ -1,0 +1,27 @@
+// How `screens/booth.ron` looks: the choices in a list that opens, drawn as the menus' lists are.
+(
+    backdrop: "1c2026b3",
+    root: (
+        kind: Panel,
+        frame: (background: "4a3947", border: "8f7789"),
+        layout: (direction: Column, gap: 6, padding: 12),
+        children: [
+            (kind: Text(text: "examples.screen.booth.title", color: "eee6ec")),
+            (
+                kind: Panel,
+                layout: (gap: 6),
+                children: [
+                    (kind: Dropdown(of: "quantity"), layout: (width: Px(120))),
+                    (
+                        kind: Button(on_click: [Action("buy")]),
+                        layout: (center: true, width: Px(60), height: Px(18)),
+                        children: [
+                            (kind: Text(value: "price", color: "ffd071")),
+                        ],
+                    ),
+                ],
+            ),
+            (visible_if: "short", kind: Text(text: "examples.screen.booth.short", color: "ff9a8a")),
+        ],
+    ),
+)

@@ -801,6 +801,8 @@ interface types {
         screen: string,
         /// The action's name in the screen's file.
         action: string,
+        /// What each input held as it was pressed, by name; nothing for a screen without any.
+        inputs: option<stored-value>,
     }
     /// A player closed a screen. Not heard for one a script closed or replaced, nor for one who left.
     record screens-closed-event {
@@ -808,6 +810,17 @@ interface types {
         player: player,
         /// The screen, `pack:name`.
         screen: string,
+    }
+    /// A player gave an input of a screen another value, which the server took. Not heard for one a script set.
+    record screens-entered-event {
+        /// The player.
+        player: player,
+        /// The screen, `pack:name`.
+        screen: string,
+        /// The input's name in the screen's file.
+        name: string,
+        /// What it holds now, as its kind is: the key of the option, for a choice.
+        value: stored-value,
     }
     /// Opens a screen for a player, in place of the one it has open.
     record screens-open-command {
@@ -868,6 +881,41 @@ interface types {
         item: option<item-name>,
         /// How many, 1 or more.
         count: u32,
+    }
+    /// Sets an input of the open screen, also to an option refused to the player.
+    record screens-set-input-command {
+        /// The player.
+        player: player,
+        /// The screen, `pack:name`.
+        screen: string,
+        /// The input's name in the screen's file.
+        name: string,
+        /// What it is to hold, as its kind is: the key of an option, for a choice.
+        value: stored-value,
+    }
+    /// Refuses the player an option of the open screen, from now on. If it is the one made it stays made, but no action that commits to it can be pressed.
+    record screens-refuse-option-command {
+        /// The player.
+        player: player,
+        /// The screen, `pack:name`.
+        screen: string,
+        /// The input's name in the screen's file.
+        name: string,
+        /// The option's key in the screen's file.
+        option: string,
+        /// Why, one of the `reasons` of the input in the screen's file.
+        reason: string,
+    }
+    /// Allows an option of the open screen again.
+    record screens-allow-option-command {
+        /// The player.
+        player: player,
+        /// The screen, `pack:name`.
+        screen: string,
+        /// The input's name in the screen's file.
+        name: string,
+        /// The option's key in the screen's file.
+        option: string,
     }
     /// A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
     record gauges-reached-event {
@@ -1120,6 +1168,9 @@ interface types {
         screens-set-flag(screens-set-flag-command),
         screens-set-text(screens-set-text-command),
         screens-set-item(screens-set-item-command),
+        screens-set-input(screens-set-input-command),
+        screens-refuse-option(screens-refuse-option-command),
+        screens-allow-option(screens-allow-option-command),
         gauges-add(gauges-add-command),
         gauges-set(gauges-set-command),
         statuses-give(statuses-give-command),
@@ -1163,6 +1214,7 @@ interface types {
         timers-fired,
         screens-pressed,
         screens-closed,
+        screens-entered,
         gauges-reached,
         statuses-started,
         statuses-ended,
@@ -1327,9 +1379,11 @@ interface timers {
 
 /// The screens of the packs (`screens/<name>.ron`), shown to a player: what each holds is in its files, a script says which one opens and what its values are.
 interface screens {
-    use types.{player};
+    use types.{player, stored-value};
     /// The screen a player has open, nothing when it has none.
     shown: func(player: player) -> option<string>;
+    /// What an input of the open screen holds, as `on_entered` tells it; nothing if the player does not have that screen open.
+    input: func(player: player, screen: string, name: string) -> option<stored-value>;
 }
 
 /// What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
@@ -1388,7 +1442,7 @@ interface modes {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-changed-event, blocks-item-rested-event, blocks-neighbor-changed-event, blocks-signalled-event, blocks-matched-event, players-joined-event, players-left-event, items-used-event, items-consumed-event, items-wearing-event, items-taking-off-event, items-worn-event, items-taken-off-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, storage-upgrade-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, networks-changed-event, transactions-ended-event, mods-message-event, modes-changed-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-changed-event, blocks-item-rested-event, blocks-neighbor-changed-event, blocks-signalled-event, blocks-matched-event, players-joined-event, players-left-event, items-used-event, items-consumed-event, items-wearing-event, items-taking-off-event, items-worn-event, items-taken-off-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, storage-upgrade-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, screens-entered-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, networks-changed-event, transactions-ended-event, mods-message-event, modes-changed-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -1444,6 +1498,7 @@ world mod {
     export timers-fired: func(event: timers-fired-event) -> result<list<command>, string>;
     export screens-pressed: func(event: screens-pressed-event) -> result<list<command>, string>;
     export screens-closed: func(event: screens-closed-event) -> result<list<command>, string>;
+    export screens-entered: func(event: screens-entered-event) -> result<list<command>, string>;
     export gauges-reached: func(event: gauges-reached-event) -> result<list<command>, string>;
     export statuses-started: func(event: statuses-started-event) -> result<list<command>, string>;
     export statuses-ended: func(event: statuses-ended-event) -> result<list<command>, string>;

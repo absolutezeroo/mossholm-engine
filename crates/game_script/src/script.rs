@@ -119,6 +119,10 @@ pub trait ScriptWorld: 'static {
     fn players(&self) -> Vec<u32>;
     /// The screen a player has open, `pack:name`.
     fn screen(&self, player: u32) -> Option<String>;
+    /// What the input `input` of the screen `screen` holds; `None` if the player does not have it open.
+    fn screen_input(&self, _player: u32, _screen: &str, _input: &str) -> Option<ScriptParam> {
+        None
+    }
     /// What the `script` component of `block` gives `script`, `None` for a block without one or
     /// with another script's.
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam>;
@@ -252,6 +256,15 @@ fn bounded(command: &Command) -> bool {
         }
         Command::ScreensSetItem(set) => {
             name(&set.screen) && name(&set.name) && set.item.as_ref().is_none_or(name)
+        }
+        Command::ScreensSetInput(set) => {
+            name(&set.screen) && name(&set.name) && set.value.len() <= MAX_VALUE
+        }
+        Command::ScreensRefuseOption(set) => [&set.screen, &set.name, &set.option, &set.reason]
+            .into_iter()
+            .all(name),
+        Command::ScreensAllowOption(set) => {
+            [&set.screen, &set.name, &set.option].into_iter().all(name)
         }
         Command::ItemsGive(give) => name(&give.item) && value(&give.data) && label(&give.lines),
         Command::ItemsSetLabel(set) => label(&set.lines),
@@ -406,6 +419,16 @@ impl<W> commands::Host for State<W> {
 impl<W: ScriptWorld> screens::Host for State<W> {
     fn shown(&mut self, player: u32) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.screen(player))
+    }
+
+    fn input(
+        &mut self,
+        player: u32,
+        screen: String,
+        name: String,
+    ) -> wasmtime::Result<Option<Vec<u8>>> {
+        let found = self.read()?.screen_input(player, &screen, &name);
+        Ok(found.as_ref().map(kept::value))
     }
 }
 
@@ -950,6 +973,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::TransactionsEnded(event) => exports.call_transactions_ended(store, event),
             Event::NetworksChanged(event) => exports.call_networks_changed(store, event),
             Event::ScreensClosed(event) => exports.call_screens_closed(store, event),
+            Event::ScreensEntered(event) => exports.call_screens_entered(store, event),
             Event::CommandsTyped(event) => exports.call_commands_typed(store, event),
             Event::ServerRefused(event) => exports.call_server_refused(store, event),
             Event::TimersFired(event) => exports.call_timers_fired(store, event),

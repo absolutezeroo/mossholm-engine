@@ -142,7 +142,8 @@ with its first screen.
 
 ## 6. Steps
 
-Steps 1 to 4 are written on 2026-12-28, not compiled nor tested yet. Until step 5, a choice is held and answered, and no script hears of it.
+All six are written on 2026-12-28, not compiled nor tested yet. The stall's two looks are two screens with the same definition, `stall` (every choice in sight)
+and `booth` (a list), each opened by a block of its own: a screen has one look, and only its own pack gives it.
 
 1. One table of which element each context accepts (menu, server's screen, HUD), read by the loader and by a test that goes through every kind;
    today's looks as the fixture.

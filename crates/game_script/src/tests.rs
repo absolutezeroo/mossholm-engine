@@ -253,6 +253,11 @@ impl ScriptWorld for Flat {
         (player == 7).then(|| "ns:screen".to_owned())
     }
 
+    fn screen_input(&self, player: u32, screen: &str, input: &str) -> Option<ScriptParam> {
+        let own = player == 7 && screen == "ns:screen" && input == "way";
+        own.then(|| ScriptParam::Text("left".to_owned()))
+    }
+
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
         if script != "ns:test" || block != "ns:block" {
             return None;
@@ -369,7 +374,7 @@ fn a_screen_is_opened_filled_and_heard() {
     let mut host = loaded(
         r#"
         screens.on_pressed(function(event)
-            assert(event.screen == "ns:screen" and event.action == "buy")
+            assert(event.screen == "ns:screen" and event.action == "buy" and event.inputs == nil)
             assert(screens.shown(event.player) == "ns:screen")
             assert(screens.shown(99) == nil)
             screens.open(event.player, "ns:other")
@@ -388,6 +393,7 @@ fn a_screen_is_opened_filled_and_heard() {
         player: 7,
         screen: "ns:screen".to_owned(),
         action: "buy".to_owned(),
+        inputs: None,
     }));
     host.push(Event::ScreensClosed(ScreensClosedEvent {
         player: 7,
@@ -404,6 +410,81 @@ fn a_screen_is_opened_filled_and_heard() {
     assert!(matches!(asked[4], Command::ScreensSetItem(set) if set.count == 2));
     assert!(matches!(asked[5], Command::ScreensSetItem(set) if set.item.is_none()));
     assert!(matches!(asked[6], Command::ScreensClose(close) if close.screen == "ns:screen"));
+}
+
+/// An input reaches a script as its kind is, and comes back from it so.
+#[test]
+fn the_inputs_of_a_screen_are_heard_read_and_set() {
+    let mut host = loaded(
+        r#"
+        screens.on_entered(function(event)
+            assert(event.screen == "ns:screen" and event.name == "way" and event.value == "right")
+            assert(screens.input(event.player, event.screen, "way") == "left")
+            assert(screens.input(event.player, event.screen, "gone") == nil)
+            assert(screens.input(99, event.screen, "way") == nil)
+            screens.set_input(event.player, event.screen, "way", "left")
+            screens.set_input(event.player, event.screen, "count", 12)
+            screens.set_input(event.player, event.screen, "half", 0.5)
+            screens.refuse_option(event.player, event.screen, "way", "right", "shut")
+            screens.allow_option(event.player, event.screen, "way", "left")
+            for _, wrong in { {}, false } do
+                assert(pcall(screens.set_input, event.player, event.screen, "way", wrong) == not wrong)
+            end
+            assert(not pcall(screens.set_input, event.player, event.screen, "way"))
+            assert(not pcall(screens.refuse_option, event.player, event.screen, "way", "right"))
+        end)
+        screens.on_pressed(function(event)
+            assert(event.inputs.way == "right")
+            screens.close(event.player, event.screen)
+        end)
+        "#,
+    );
+    let right = ScriptParam::Text("right".to_owned());
+    host.push(Event::ScreensEntered(ScreensEnteredEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+        name: "way".to_owned(),
+        value: crate::stored_value(&right),
+    }));
+    let inputs = ScriptParam::Map([("way".to_owned(), right)].into());
+    host.push(Event::ScreensPressed(ScreensPressedEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+        action: "go".to_owned(),
+        inputs: Some(crate::stored_value(&inputs)),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    let set = |at: usize| match asked[at] {
+        Command::ScreensSetInput(set) => crate::read_scalar(&set.value),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(set(0), Some(ScriptParam::Text("left".to_owned())));
+    assert_eq!(set(1), Some(ScriptParam::Int(12)));
+    assert_eq!(set(2), None, "no kind takes a fraction");
+    assert!(matches!(asked[3], Command::ScreensRefuseOption(set) if set.reason == "shut"));
+    assert!(matches!(asked[4], Command::ScreensAllowOption(set) if set.option == "left"));
+    assert_eq!(set(5), Some(ScriptParam::Bool(false)));
+    assert!(matches!(asked[6], Command::ScreensClose(_)));
+    assert_eq!(asked.len(), 7);
+}
+
+/// What a guest hands over may be any bytes.
+#[test]
+fn a_damaged_scalar_is_none() {
+    let text = crate::stored_value(&ScriptParam::Text("left".to_owned()));
+    for end in 0..text.len() {
+        assert_eq!(crate::read_scalar(&text[..end]), None, "{end}");
+    }
+    let longer = [&text[..], &[0]].concat();
+    let table = crate::stored_value(&ScriptParam::List(Vec::new()));
+    let huge = [&[1, 3][..], &1e300_f64.to_le_bytes()].concat();
+    let none = [&[1, 3][..], &f64::NAN.to_le_bytes()].concat();
+    let bytes = vec![1, 4, 1, 0, 0, 0, 0xff];
+    for wrong in [longer, table, huge, none, bytes, vec![2, 1], vec![1, 9]] {
+        assert_eq!(crate::read_scalar(&wrong), None, "{wrong:?}");
+    }
 }
 
 #[test]

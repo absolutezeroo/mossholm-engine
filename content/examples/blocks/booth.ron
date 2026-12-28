@@ -1,0 +1,8 @@
+// Sells what the stall does, on a screen with the choices in a list: see `scripts/shop.luau`.
+(
+    color: (170, 90, 150),
+    components: [
+        interact(action: use),
+        script(id: "examples:shop", params: { "screen": "examples:booth", "price": 3 }),
+    ],
+)

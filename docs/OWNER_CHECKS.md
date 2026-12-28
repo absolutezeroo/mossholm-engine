@@ -527,6 +527,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     start `game_server` with `VOXEL_CONTENT_DIR` on the copy): the loading screen shows the bar,
     then the game; Cancel during a long download goes back to the title; leaving restores your
     own content.
+15b. **A screen that asks, then sells.** `cargo run -p game`, a new world with the pack `examples` and cheats. Give yourself
+    `examples:stall`, `examples:booth` and 40 `examples:coin`, place both blocks and use them. The stall: One, Five and Ten in sight;
+    each changes the price, "Buy" says "One moment..." until it is known, then sells once however fast you click. The booth: the same in
+    a list; Escape closes the list, then the screen; everything works with the keyboard alone. Buy until few are left: what
+    is too many is refused, and why is read (written in the stall, in a tip in the booth). `/restock` fills them again.
+    Look at both at "Interface size" 100 % and 150 %: nothing cut, the words of a choice within its button.
 
 ## Stopping (5 minutes)
 

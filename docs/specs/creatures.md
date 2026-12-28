@@ -1,7 +1,7 @@
 # Creatures: a living world, plan
 
 Plan, written 2026-12-27; steps V1 to V5 are written ("What V1 is" and the next ones, below), V3 to V5 neither compiled nor tested. The owner asked for it that day: the minds of creatures, so that the
-world lives. Two decisions, both Proposed: ADR 0096 (whose a creature is, how it moves, how clients know of it) and
+world lives. Three decisions, all Proposed: ADR 0102 (what a player does to one), ADR 0096 (whose a creature is, how it moves, how clients know of it) and
 ADR 0097 (how it decides). The sources are at the end.
 
 Everything about a creature is in `.ron` files of packs. The engine knows none: neither "wolf" nor "sheep", but a
@@ -231,7 +231,7 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V4 | They stay: saved with their chunk; come with the land and over time | A land that has its animals | V2, V3 |
 | V5 | Groups, calls, day and night, sounds, colours and sizes | Herds | V2 |
 | V6 | Harm: struck, dying, giving; then striking | Hunting, then being hunted | C6 of `item-components.md` |
-| V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item | A farm | V4, V5 |
+| V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item: planned in "V7: raising", ADR 0102 | A farm | V4, V5 |
 | V8 | Scripts | A mod's own creature | V2 |
 | V9 | In water and in the air | Fish, birds | V3 |
 | V10 | Populations by region: hunted out, coming back, moving on; its own decision record | Seasons that differ | V4, V7 |
@@ -320,6 +320,167 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   something, a storm cows too. Colours of eight kinds are pictures by the same generator, those of deer and boars are tints.
   The voices are computed by `tools/sounds/creatures.py`, but for the songs, which are recordings the game had.
 - Left for later: a call moves nothing of the body; a size by age (V7); `in_biome` (V10).
+
+## V7: raising (planned 2026-12-28, waits for the owner)
+
+ADR 0102. No word of farming in the engine: rules of a press (`takes`), gauges, trust, kinds that grow into others, traits. The numbers below are
+where the game's pack starts, all of them in its files.
+
+### What the player lives
+
+1. **Wild.** A sheep runs from who comes too near. One who holds what it eats and walks slowly is let nearer.
+2. **Fed by hand.** It takes it, chews, and trusts that player a little more, that one alone. It does so only when hungry: trust takes days, not
+   a stack of hay in a row.
+3. **Trusting.** It no longer runs from that player, follows who holds its food, lets itself be milked and shorn. Others are still strangers to it.
+4. **Breeding.** Two that are fed, at ease and not too crowded find each other; a young one is born, follows its mother and grows in one day of the game.
+5. **Choosing.** The young take after both parents: the calmest, or those that give the most wool, are worth keeping. After a few
+   generations the flock is the player's own.
+6. **Left alone.** Nothing is lost: hungry animals give nothing and have no young, and none dies of it.
+
+### The files
+
+```ron
+// creatures/grazer.ron, beside what it says today
+    gauges: {
+        // All that fills with time is a gauge: it is saved, bounded, and goes on while nobody is there.
+        "wool": (max: 100, start: 100, changes: [(each_s: 0.08, when: gauge(name: "hunger", at_least: 30))]),
+        "ease": (max: 100, start: 0),
+    },
+    traits: {
+        "timid": (from: 0.7, to: 1.4, moves: feels("fear")),    // what frightens it does so more, or less
+        "woolly": (from: 0.8, to: 1.3, moves: gives),           // what its `takes` give
+    },
+    feels: [
+        (of: stranger(under: 30), gauge: "fear", within: 4, each_s: 30, at_once: 5),
+    ],
+    takes: [
+        (name: "fed", of: ["#fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
+            adds: {"hunger": 30, "ease": 25}, trust: 6, act: "graze"),
+        (name: "shorn", of: ["#shears"], when: gauge(name: "wool", at_least: 100), trusts: 20,
+            adds: {"wool": -100}, gives: "ns:fleece"),
+        (name: "stroked", of: hand, trusts: 10, trust: 1, every_s: 300, act: "look"),
+    ],
+    does: [
+        (name: "tempted", rank: 4, when: knows(who: holding(["#fodder"]), within: 8),
+            do: follow(who: holding(["#fodder"]), least: 1.5, most: 2, s: (4, 10))),
+        (name: "breed", rank: 2, when: all([gauge(name: "ease", at_least: 60), knows(who: mate, within: 10)]),
+            do: approach(who: mate, stops: 1), then: [act(name: "nuzzle", s: 3), breed]),
+    ],
+    breeds: (with: ["grazer"], when: gauge(name: "ease", at_least: 60), adds: {"ease": -100},
+        young: "grazer_young", count: (1, 1), most: 12, within: 12),
+    shows: { "bare": gauge(name: "wool", under: 60) },
+
+// creatures/grazer_young.ron
+(
+    based_on: "grazer",
+    body: "grazer_young",
+    grows: (into: "grazer", after_s: (1100, 1300)),
+    without: ["breeds", "takes.shorn"],
+    does: [(name: "keep_up", rank: 3, when: not(knows(who: parent, within: 5)), do: approach(who: parent, stops: 2))],
+)
+```
+
+| Field | Says |
+|---|---|
+| `takes` | what a press on it does, 16 rules at most, the first that fits: `of` (items, `#tags`, a class of tool, `hand`), `takes` (how many go), `leaves` (what the player gets for it: a bucket, filled), `gives` (a table of `loot/`), `adds` to its gauges, `trusts` (the least it must trust that player), `trust` (what it gains, or loses), `every_s` for each player, `when`, `act`, `becomes` (another kind: tamed, cured), `ages_s` (a young one fed grows sooner) |
+| `who` gains | `trusted(least)`, `stranger(under)`, `holding(items)`, `mate`, `parent`, `young` |
+| `traits` | 8 at most: the least and the most, and what it multiplies: `feels(gauge)`, `needs(gauge)` (what time does to it) or `gives` |
+| `breeds` | with which kinds, when, what it costs both, which young and how many, and past how many of them around none is born |
+| `grows` | into which kind, and after how long |
+| `based_on`, `without` | another creature's file with what changes: an entry of a list of the same `name` replaces it, a new one is added |
+| `shows` | names that hold while a test does, 8 at most: its look says what they change (`shown: {"bare": (skin: ...)}`, or `hides` a part of the model) |
+| Steps `breed`, `lay(item)`, `eat_item(items, within)` | |
+
+A cow has no sexes; a doe and a stag are two kinds, and `with` says so. A tame wolf is `becomes: "tame_wolf"`: nothing more in the engine.
+
+### A press
+
+- Where a creature is nearer under the crosshair than the block, the press is for it, before the lines 1 to 6 of `item-components.md`. The client is told, with the
+  first creature of a kind it meets, which items that kind takes: **only those** go to it. With anything else in hand the press is what it was, so one eats or
+  places beside a herd.
+- A press that it refuses (not hungry, not trusted) does not fall to the next line. The animal shows it: it looks away. The player reads no number: how one stands,
+  comes or keeps away says how much it trusts.
+- A tool pays its `costs: (use: ..)`, as any use.
+
+### Saved
+
+One migration: `creature_trust (creature, player, value, fed)`, `creature_trait (creature, trait, value)`, and in `creature` its mother, since when it is of its kind, and
+the number its coat is drawn from, which the young take from one of the parents. Animals that exist already get their traits from their own number,
+always the same, and trust nobody yet. A press that moves a stack writes the creature in the same tick's batch.
+
+### Steps
+
+Each is usable alone.
+
+| Step | What | The owner sees |
+|---|---|---|
+| V7a | `UseOn`, `takes`, trust saved, `trusted`, `stranger`, `holding`; `/why` says it | An animal that eats from the hand, follows, and knows you after a restart |
+| V7b | `gives`, `leaves`, `shows`, `lay` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
+| V7c | `based_on`, `grows`, `breeds`, `traits`, `parent`, `mate` | Lambs, calves, chicks that take after their parents |
+| V7d | `eat_item`: what lies on the ground is eaten, without a gain of trust; the lab's scene `farm` | A farm fed by belts and droppers |
+
+**What the game's pack has not**: nothing to feed an animal with, for there are no crops yet. V7a adds the least of it: grass cut with a hoe leaves soil and gives **hay**, sometimes
+**seeds** (the existing `worked`); apples do for pigs, boars and deer. V7b: shears, a bucket of milk (drunk, it takes a poison away), wool, eggs. Cooking and fields
+stay for crops. First raised: cow, sheep, pig, hen, rabbit. The wild ones may be fed and trust, and have no young by hand.
+
+**Models**: calf, lamb, piglet, chick, kit and the shorn sheep, by the generator, with heads and legs of a young one, not an adult made small. **The picture is shown to the owner
+before V7c is written.**
+
+### Cases, each a test before the code
+
+| Case | What happens |
+|---|---|
+| Two feed the same one in one tick | One after the other: the second finds it as the first left it, and keeps the food if it is no longer hungry |
+| A press repeated, or a client that asks at every tick | 5 a second at most, as for uses; the gauge refuses the rest |
+| A creature named that is gone, far, behind a wall or never told to that client | Refused, counted; the client learns nothing by it |
+| Dead, a mode that may not interact, an area that keeps out | Refused, nothing taken |
+| The item left the hand since | Refused |
+| Bag full when the bucket fills or wool comes | It falls at the player's feet, as anything given does |
+| A stack of buckets | One is filled, the others stay |
+| Free builders | Nothing taken; what is given is given |
+| The server crashes just after | Both, or neither: no milk with a cow still full |
+| A table that gives nothing | The press is done; the pack is warned as it loads |
+| Shears worn out | They do nothing, as any tool |
+| A ninth player it would trust | The one it trusts least, and has not seen for longest, is forgotten |
+| A player removed from the world | Their rows go with them |
+| It trusts one player and fears the other beside them | It fears the stranger: fear outranks food |
+| Two hold its food | It follows the nearest, and keeps to that one until it is forgotten |
+| Tempted over a fence, into a drop, water | Its ways hold: it stops there |
+| A crowd follows one player | They keep apart as a herd does; the budget of thoughts holds |
+| Struck by one it trusts (V6) | It trusts that one much less; the others as before |
+| Its chunk goes in the middle of breeding | Nothing was born, nothing was paid |
+| One mate leaves, dies or is chosen by a third | The step fails, and it rests; never two births for one pair |
+| Too many around, or `creatures_most` reached | None is born, nothing is paid; `/why` says it |
+| No room for the young | Beside the mother, within two blocks; else none is born |
+| Parent and child, brother and sister | They may: herds are small. Traits stay within the file's bounds |
+| Born of two kinds | The young named by the one that `breeds`; the traits both have are shared, the others are its own |
+| Traits of a young one | Between its parents', a tenth of the range more or less; always within the bounds |
+| It grows and has no room | It waits, and tries each time it thinks: never in a wall |
+| It grows while nobody is there, or for a year | Grown as it comes back; through several ages if there are |
+| Its mother dies or is far | It follows the group; it grows all the same |
+| `grows` in a circle, `based_on` of itself, a kind that is not there | Refused as the pack loads, both files named; circles of `based_on` too |
+| A trait or `takes` that a pack takes away | Its saved values are kept and unread; back with the pack |
+| A kind that grew is of a pack now removed | Asleep, as any (V4) |
+| Unloaded for a week | Milk, wool: full, once. One egg at most: they are never heaped up by absence |
+| Eggs nobody picks up | They go as any lying stack; one is laid only with a player near |
+| Two want the same lying hay | One eats it; the other's step fails |
+| A client joins beside a shorn sheep | Told with it: bare from the first frame |
+| A look that has no `shown` for a name | Drawn as it is; the log says so once |
+| A hunter in the pen | As in the wild: a fence holds it too, unless its file says otherwise |
+
+### Tests under load
+
+The scene `farm`: 500 at rest in pens, all fed in one tick, then all with wool to take: wake-ups, longest tick, what is consumed (exactly 500), time to come
+back to rest. As the owner's guide asks.
+
+### Later
+
+Eggs that hatch, a nest; quality of what is given by how well it lives; names and leads (`name` of a stack is not there yet); a pregnancy that shows; a limit on
+kin; milking by a machine (a block that `takes`).
+
+Read on 2026-12-28, through a search's summaries: Vintage Story's husbandry (https://wiki.vintagestory.at/Animal_husbandry): tamer with each generation, fed at a trough, breeding
+costs food; Minecraft's (https://minecraft.wiki/w/breed): fed, then five minutes of rest, grown in twenty, a tenth sooner for each meal; Stardew Valley's (https://stardewvalleywiki.com/Animals): friendship and
+mood, which decide what is given, with numbers players dispute: hence no hidden score here, `/why` says it all.
 
 ## Cases, each a test before the code
 
