@@ -22,8 +22,8 @@ use super::lying::{Ground, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::worn::{WornChange, worn_changes};
 use super::{
-    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes, WornItems,
-    label_name,
+    HeldStack, Holders, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes,
+    WornItems, label_name,
 };
 use crate::edit::{
     BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
@@ -162,6 +162,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) ids: Option<ResMut<'w, ItemIds>>,
     pub(super) limits: Res<'w, InventoryLimits>,
     pub(super) worn: Option<Res<'w, WornItems>>,
+    pub(super) holders: Option<Res<'w, Holders>>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
     pub(super) ground: Ground<'w>,
@@ -953,6 +954,7 @@ impl ItemSystem<'_, '_> {
             slots,
             most,
             takes: &|_, _| true,
+            holders: self.holders.as_deref().map(|holders| &*holders.0),
         };
         let ops = inside::put(items, ids, inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
@@ -978,6 +980,7 @@ impl ItemSystem<'_, '_> {
             slots,
             most,
             takes: &|_, _| true,
+            holders: None,
         };
         let ops = inside::take_out(items, ids, inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);
@@ -1001,6 +1004,7 @@ impl ItemSystem<'_, '_> {
             slots: in_.slots,
             most: self.limits.inner_stacks,
             takes: &|_, _| true,
+            holders: self.holders.as_deref().map(|holders| &*holders.0),
         };
         let ops = inside::put(items, ids, in_.inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
@@ -1023,6 +1027,7 @@ impl ItemSystem<'_, '_> {
             slots: in_.slots,
             most: self.limits.inner_stacks,
             takes: &|slot, name| in_.takes.takes(slot, name, &items.0),
+            holders: None,
         };
         let ops = inside::take_out(items, ids, in_.inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);

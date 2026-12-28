@@ -10,6 +10,7 @@ use crate::{
 mod consumed;
 mod cooldown;
 mod held;
+mod holders;
 mod lying;
 mod wear;
 

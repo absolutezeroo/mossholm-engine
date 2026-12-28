@@ -146,6 +146,8 @@ containers.take_inside(at, slot, inner_slot, count)
 - A holder stacks to 1. A stack inside may pass its item's usual stack, up to `per_slot` (65535 at
   most), and comes out in stacks of the usual size. An item that stacks to 1 stays alone.
 - A holder that is not empty goes in no other holder, so nothing holds itself.
+- The type may say what goes in (`accepts`, `rejects`), a put of anything else being refused, and that what its player
+  picks up goes in first (`collects`): C5 of [`item-components.md`](item-components.md).
 - A holder that is not empty is destroyed by nothing: `take`, placing, consuming and wear leave it.
 - A holder may also be a stack lying on the ground (items in the world, roadmap I5):
   the server finds where a holder is as a player, a container or a chunk, and what changes inside

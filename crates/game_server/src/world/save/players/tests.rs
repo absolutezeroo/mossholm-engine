@@ -10,7 +10,7 @@ use game_persistence::{
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::Tick;
-use game_voxel::SubBlockPos;
+use game_voxel::{ChunkPos, SubBlockPos};
 
 use crate::world::ChunkMessages;
 use crate::world::save::{ChunkSaves, SaveSchedule};
@@ -205,6 +205,44 @@ fn a_stack_changed_keeps_its_holder_unconfirmed_until_its_commit() {
     assert_eq!(next.items, [created(2, 8)]);
     assert!(saves.on_reply(&committed(8)));
     assert!(!saves.is_player_unconfirmed(id(8)));
+}
+
+/// What a player picks up straight into a stack that holds stacks: nothing in the operation names the player.
+fn gathered(item: u64) -> ItemOp {
+    let at = |owner| ItemSlot { owner, slot: 0 };
+    ItemOp::Move {
+        from: Stack {
+            item: ItemId::new(item).unwrap(),
+            at: at(ItemOwner::Lying(ChunkPos::new(0, 0, 0))),
+            quantity: NonZeroU16::MIN,
+        },
+        to: at(ItemOwner::Item(ItemId::new(99).unwrap())),
+    }
+}
+
+/// Its player waits all the same, one gathered behind a carried batch included.
+#[test]
+fn what_is_gathered_keeps_its_player_unconfirmed_until_its_commit() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_gathered(gathered(1), id(8)));
+    assert!(saves.is_player_unconfirmed(id(8)));
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(saves.is_player_unconfirmed(id(8)), "the batch is carried");
+    assert!(saves.record_gathered(gathered(2), id(8)));
+    assert!(saves.record_gathered(gathered(3), id(9)));
+    assert_eq!(send(&mut saves, 7).unwrap().items, [gathered(1)]);
+    assert!(saves.on_reply(&committed(7)));
+    assert!(saves.is_player_unconfirmed(id(8)), "the second is not sent");
+    assert!(saves.is_player_unconfirmed(id(9)));
+    assert_eq!(
+        send(&mut saves, 8).unwrap().items,
+        [gathered(2), gathered(3)]
+    );
+    assert!(saves.is_player_unconfirmed(id(8)), "sent, not confirmed");
+    assert!(saves.on_reply(&committed(8)));
+    assert!(!saves.is_player_unconfirmed(id(8)) && !saves.is_player_unconfirmed(id(9)));
 }
 
 /// The tick-side guards (review of S4c-5a): rows the writer would refuse, halting the saves

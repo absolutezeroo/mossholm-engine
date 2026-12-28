@@ -214,7 +214,7 @@ impl ChunkSaves {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
                 self.confirmations.sent(id, chunks);
-                self.players.confirmations.sent(id, players);
+                self.players.sent(id, players);
                 self.surface_unconfirmed.sent(id, columns);
                 // A carried batch went: a chunk with a later row of its cells or stacks recorded meanwhile,
                 // still pending, is not confirmed by this request (as the columns below).

@@ -136,6 +136,9 @@ pub struct ServerRules {
     pub consumed: crate::items::ConsumedItems,
     /// What the items do for whoever has them in hand (ADR 0086).
     pub held: crate::items::HeldItems,
+    /// What goes into the items that hold stacks, their items named once the server has read the packs' tags
+    /// of them ([`crate::items::load_holders`]).
+    pub holders: crate::items::HolderItems,
     /// What becomes of the items that lie in the world (ADR 0091).
     pub lying: crate::items::LyingItems,
     /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
@@ -402,7 +405,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying, fuels, pouring, held, item_joins) =
+    let (items, consumed, lying, fuels, pouring, held, holders, item_joins) =
         load_items(&item_packs, &mut errors);
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
@@ -687,6 +690,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             statuses: crate::statuses::PackStatuses::default(),
             consumed,
             held,
+            holders,
             lying,
             scripted,
             containers,

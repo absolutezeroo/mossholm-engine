@@ -7,8 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::ItemTypeId;
 
 use crate::blocks::LoadedPacks;
-use crate::gauges::may_name;
-use crate::items::ItemTags;
+use crate::items::{self, ItemTags};
 use crate::recipes::RecipeTable;
 use crate::screens::{Accepts, SlotGroup, SlotHolder, SlotRules};
 use crate::{ContentError, LoadError};
@@ -78,34 +77,11 @@ fn named(
     errors: &mut Vec<ContentError>,
 ) -> BTreeSet<ItemTypeId> {
     let (pack, file) = screen.split_once(':').unwrap_or(("", screen));
-    let mut items = BTreeSet::new();
-    for name in names {
-        let tag = name.strip_prefix('#');
-        let (what, bare) = match tag {
-            Some(tag) => ("tag", tag),
-            None => ("item", name.as_str()),
-        };
-        let mut found: Vec<ItemTypeId> = Vec::new();
-        let known = match tag {
-            Some(tag) => tags.items(tag).map(|named| {
-                found.extend(named.filter_map(|item| loaded.items.id_of(item)));
-            }),
-            None => loaded.items.id_of(bare).map(|item| found.push(item)),
-        };
-        let may = loaded.manifest(pack).map(|pack| may_name(pack, what, bare));
-        let problem = match (may, known) {
-            (Some(Err(message)), _) => message,
-            (_, None) => format!("no loaded pack has the {what} `{bare}`"),
-            (_, Some(())) => {
-                items.extend(found);
-                continue;
-            }
-        };
-        errors.push(ContentError::Screen {
-            at: format!("{pack}/screens/{file}.ron"),
-            message: format!("`accepts`: {problem}"),
-        });
-    }
+    let (items, problems) = items::named(names, pack, loaded, tags);
+    errors.extend(problems.into_iter().map(|problem| ContentError::Screen {
+        at: format!("{pack}/screens/{file}.ron"),
+        message: format!("`accepts`: {problem}"),
+    }));
     items
 }
 

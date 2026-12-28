@@ -10,6 +10,7 @@ mod consumed;
 mod cooldown;
 mod fuel;
 mod held;
+mod holders;
 mod load;
 mod lying;
 mod pours;
@@ -32,9 +33,11 @@ pub use consumed::{
 pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub use held::{HeldItems, HeldRules, MAX_GIVEN};
+pub use holders::{HolderItems, MAX_HOLDER_NAMES, load_holders};
 pub(crate) use load::{ItemPack, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
+pub(crate) use tags::named;
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
 pub use worn::WornRules;
@@ -131,6 +134,8 @@ pub enum ItemError {
         "item `{0}`: `holds` takes 1 to {MAX_HOLD_SLOTS} `slots` and a `per_slot` of 1 or more"
     )]
     BadHolds(String),
+    #[error("item `{name}`: `holds`: {problem}")]
+    BadHolder { name: String, problem: String },
     #[error("item `{name}`: `durability`: {problem}")]
     BadWear { name: String, problem: String },
     #[error("item `{0}`: an item that `holds` stacks stacks to 1")]

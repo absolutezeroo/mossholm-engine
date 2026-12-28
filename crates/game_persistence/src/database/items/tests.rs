@@ -707,6 +707,64 @@ fn a_holder_keeps_its_stacks_and_is_neither_destroyed_nor_held_while_full() {
     });
 }
 
+/// Picked up straight into a stack that holds stacks: in parts, whole, and onto what is there.
+#[test]
+fn what_lies_in_the_world_goes_straight_into_a_holder() {
+    let temp = TempDir::new("items-gathered");
+    block_on(async {
+        let db = world(&temp).await;
+        let chunk = game_voxel::ChunkPos::new(1, 2, -3);
+        let lies = |item: u64, slot: u16, quantity: u16| Stack {
+            item: id(item),
+            at: ItemSlot {
+                owner: ItemOwner::Lying(chunk),
+                slot,
+            },
+            quantity: count(quantity),
+        };
+        let on_the_ground = |item, slot, quantity| ItemOp::Create {
+            stack: lies(item, slot, quantity),
+            name: STONE.to_owned(),
+        };
+        let first = vec![
+            create(1, ROD, 0, 1),
+            on_the_ground(2, 0, 9),
+            on_the_ground(3, 1, 5),
+        ];
+        commit(&db, of(first)).await;
+        let split = ItemOp::Split {
+            from: lies(2, 0, 9),
+            count: count(4),
+            into: id(4),
+            to: inside(1, 0),
+        };
+        let there = |quantity| Stack {
+            item: id(4),
+            at: inside(1, 0),
+            quantity: count(quantity),
+        };
+        let merge = ItemOp::Merge {
+            from: lies(2, 0, 5),
+            into: there(4),
+            count: count(5),
+        };
+        let whole = ItemOp::Move {
+            from: lies(3, 1, 5),
+            to: inside(1, 1),
+        };
+        commit(&db, of(vec![split, merge, whole])).await;
+        assert_eq!(
+            stacks(&db).await,
+            [
+                held(1, ROD, 1, 0),
+                held(3, STONE, 5, 1),
+                held(4, STONE, 9, 0)
+            ]
+        );
+        assert_eq!(unbalanced(&db).await, [0_i64; 0]);
+    });
+}
+
 /// So many of an item, owed to the first cell of a chunk.
 fn gives(name: &str, count: u32) -> OwedGive {
     OwedGive {

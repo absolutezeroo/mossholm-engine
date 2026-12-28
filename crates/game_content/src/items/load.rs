@@ -7,9 +7,9 @@ use serde::Deserialize;
 
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
-    FuelRules, HeldItems, HeldRules, Holds, ItemError, ItemJoins, ItemType, LyingItems, LyingRules,
-    MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems, PoursRules, UseCosts,
-    WornRules, check,
+    FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
+    LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems,
+    PoursRules, UseCosts, WornRules, check, holders::HolderRules,
 };
 use crate::blocks::BlockItem;
 use crate::gauges::may_name;
@@ -53,7 +53,7 @@ struct ItemFile {
     /// What its player waits for after a use of it, consumed or told to the scripts, before the next.
     #[serde(default)]
     cooldown: Option<CooldownRules>,
-    /// The stacks one of it holds, as a container does: what a mod moves in and out. It stacks to 1.
+    /// The stacks one of it holds, as a container does, and what goes in. It stacks to 1.
     #[serde(default)]
     holds: Option<HoldsSection>,
     /// What it does for whoever has it in hand.
@@ -88,6 +88,18 @@ struct HoldsSection {
     slots: u16,
     /// The most one of them holds, up to 65535, past its item's usual stack.
     per_slot: u16,
+    /// The items that go in, `pack:name` or `#pack:name` for those of a tag, 1 to 64; all of them without this.
+    /// It holds for every way in, scripts included. What is inside when a new version accepts less stays, and may
+    /// come out. An item that holds stacks goes in only while it is empty.
+    #[serde(default)]
+    accepts: Option<Vec<String>>,
+    /// The items that do not go in, written the same way, up to 64, whatever `accepts` says.
+    #[serde(default)]
+    rejects: Vec<String>,
+    /// Whether what its player picks up from the ground goes in first, when it is accepted: while its player
+    /// carries or wears it. What does not fit goes where it would without it.
+    #[serde(default)]
+    collects: bool,
 }
 
 #[derive(Deserialize)]
@@ -111,8 +123,8 @@ struct Most {
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
 /// a file changing the block item of its name; what consuming them does; what becomes of those
-/// that lie in the world; how long they burn; the fluids they hold; what they do in a hand; and the tags their
-/// files join. An item that breaks a rule is left out and reported in `errors`.
+/// that lie in the world; how long they burn; the fluids they hold; what they do in a hand; what goes
+/// into those that hold stacks; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
@@ -123,6 +135,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     FuelItems,
     PouringItems,
     HeldItems,
+    HolderItems,
     Vec<ItemJoins>,
 ) {
     let blocks: BTreeSet<&str> = packs
@@ -154,6 +167,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut fuels: BTreeMap<String, FuelRules> = BTreeMap::new();
     let mut pouring: BTreeMap<String, PoursRules> = BTreeMap::new();
     let mut held = HeldItems::default();
+    let mut holders = HolderItems::default();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -190,6 +204,23 @@ pub(crate) fn load_items<S: AsRef<str>>(
             }
             if let Some(rules) = read.pours.take() {
                 pouring.insert(name.clone(), rules);
+            }
+            if let Some(holds) = &mut read.holds {
+                let rules = HolderRules {
+                    accepts: holds.accepts.take(),
+                    rejects: std::mem::take(&mut holds.rejects),
+                    collects: holds.collects,
+                };
+                for problem in rules.problems() {
+                    let name = name.clone();
+                    errors.push(ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadHolder { name, problem },
+                    });
+                }
+                if rules.says_something() {
+                    holders.written.insert(name.clone(), rules);
+                }
             }
             if let Some(rules) = read.held.take() {
                 for problem in rules.problems(pack.manifest) {
@@ -320,6 +351,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         FuelItems(fuels),
         PouringItems(pouring),
         held,
+        holders,
         joins,
     )
 }

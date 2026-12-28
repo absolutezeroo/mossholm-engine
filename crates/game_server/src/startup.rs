@@ -424,6 +424,8 @@ pub fn load_content(
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let creatures = load_creatures(content_dir, &creature_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
+    loaded.rules.holders = game_content::items::load_holders(&loaded, &tags)
+        .context("loading what goes into the packs' items that hold stacks")?;
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
         .context("loading what the packs' blocks count")?;
     loaded.rules.movers = game_content::blocks::load_moved(&loaded, &tags)
@@ -1087,6 +1089,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
             .with_held(&rules.held);
     world.insert_resource(bodies);
     world.insert_resource(crate::inventory::WornItems(Arc::clone(&rules.held)));
+    world.insert_resource(crate::inventory::Holders(Arc::clone(&rules.holders)));
     let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
     world.insert_resource(lying);
     let mut distrusts = false;

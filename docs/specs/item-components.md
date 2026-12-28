@@ -4,7 +4,7 @@ Plan, written 2026-12-27, asked by the owner the same day from a list of sevente
 improvements of the sections that exist. Written so far, 2026-12-27: the first part of C1 (`costs` with `mine` and
 `use`, `at_end`, `mends` in a grid, `/repair`, `cooldown`, the words and the colour of a name) and C3, built and
 tested; then the first two parts of C4 (`held.gives`, `hands` of a status, `worn` and its slots), then, 2026-12-28, the looks of what is worn and what a status
-allows (`fly`, `glide`), not built yet. It follows ADR 0023 (one file per item,
+allows (`fly`, `glide`), and the first part of C5 (what goes into a holder, what collects), not built yet. It follows ADR 0023 (one file per item,
 optional sections) and starts once L2 of [`items-in-the-world.md`](items-in-the-world.md) is merged, both changing
 the same files.
 
@@ -565,6 +565,25 @@ with no script.
 - **What the client must know.** It is told nothing of the inside today. For each kind of item a `supplies` bag holds,
   its own player gets one number, how many, sent when it changes: enough to know that there is something to draw, to
   place, and to show it beside the hand. The stacks themselves are sent to who has its screen open.
+
+Cut in three:
+
+| Part | What | State |
+|---|---|---|
+| C5a | `accepts`, `rejects`, `collects` | written 2026-12-28 |
+| C5b | `screen`: a holder opened from the hand | to do |
+| C5c | `supplies`, and the counts its player is told | to do |
+
+As written, C5a says this, which the plan left open:
+
+- The lists hold 1 to 64 names, each once; their tags are looked up when the server starts. Hashed nowhere, sent to
+  nobody.
+- What collects does so while carried or worn, not from the grid of a screen. Several stacks of one kind inside count
+  as "some of it" only if they would be one stack (same wear, same data).
+- A holder that lies on the ground goes into another that accepts it only if it is empty, as when a script puts it there.
+- What goes straight from the ground into a holder names no player in its operation: the player waits for the write all
+  the same (INV-28), recorded beside it (`ChunkSaves::record_gathered`).
+- No example yet: without C5b only a script takes out what went in.
 
 | Case | What happens |
 |---|---|

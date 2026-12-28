@@ -173,6 +173,11 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 it takes and its `while_under` (`Consumed`, hashed and in the snapshot); what it does (`gauges`, `gives`, `ends`, `leaves`)
 is the server's alone. Its gauges, statuses and harms are checked once those are read (`statuses/load.rs`).
 
+**What goes into a holder** (`src/items/holders.rs`): `accepts`, `rejects` and `collects` of `holds` are read with the
+items into `ServerRules::holders` (`HolderItems`, only the types that say one of them), and their names looked up by
+`load_holders` once the tags of items are read, as for the slots of containers (`tags::named`, shared). Before that such a
+type takes nothing in. The registry's `Holds` keeps the two numbers alone. Tests: `items/tests/holders.rs`.
+
 **Item tags** (`src/items/tags.rs`, ADR 0092): `item_tags/<stem>.ron` declares `pack:stem`, an item joins with
 `tags: [...]` in its file (its own pack's or a dependency's). A block tag is an item tag too, holding the items
 that place its blocks; an item may join it as well. `load_packs` keeps what the files join

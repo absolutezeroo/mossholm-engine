@@ -3,19 +3,28 @@
 //! lost and a stack keeps its wear and its data inside. All of the count, or nothing: everything
 //! is checked before the first change.
 //!
-//! Every operation here has one end in the inventory's own slots, which is what marks the player
-//! or the container as waiting for the write.
+//! What goes in is judged here alone ([`Holders`]), whoever puts it there.
+//!
+//! An operation has one end in the inventory's own slots, which is what marks the player or the container as
+//! waiting for the write; but for what is picked up straight into a holder ([`gather`]), recorded with its
+//! player (`ChunkSaves::record_gathered`).
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use game_content::items::{Holds, ItemType};
+use bevy::prelude::*;
+use game_content::items::{HolderItems, Holds, ItemType};
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_protocol::{FIRST_GRID_SLOT, FIRST_WORN_SLOT};
 use game_sim::Items;
 
 use super::system::part;
 use super::{HeldStack, Inventory, ItemIds};
+
+/// What goes into the items that hold stacks.
+#[derive(Resource, Clone, Default, Debug)]
+pub(crate) struct Holders(pub Arc<HolderItems>);
 
 /// Where the stacks of one inventory or container are moved about.
 pub(super) struct Of<'a> {
@@ -27,6 +36,8 @@ pub(super) struct Of<'a> {
     pub(super) most: usize,
     /// Whether a slot takes the items of that name.
     pub(super) takes: &'a dyn Fn(u16, &str) -> bool,
+    /// What goes into the holders; anything without it.
+    pub(super) holders: Option<&'a HolderItems>,
 }
 
 const EMPTY: &str = "the slot is empty";
@@ -64,16 +75,19 @@ fn saved(owner: ItemOwner, slot: u16, stack: &HeldStack) -> SavedStack {
     }
 }
 
+/// Some items going into a slot: the slot, the stack that is there, how many.
+type Step<T> = (u16, Option<T>, NonZeroU16);
+
 /// Where `count` items like `like` go among `stacks`: onto those alike that have room, then into
 /// the free slots below `slots`, `most` a stack, those alone that take them. Each step as the slot, what is there and how
-/// many; `None` when they do not all fit.
+/// many; and how many do not fit.
 fn places<'a>(
     stacks: &'a BTreeMap<u16, HeldStack>,
     (slots, takes): (u16, &dyn Fn(u16, &str) -> bool),
     like: &HeldStack,
     most: u16,
     count: u32,
-) -> Option<Vec<(u16, Option<&'a HeldStack>, NonZeroU16)>> {
+) -> (Vec<Step<&'a HeldStack>>, u32) {
     let mut left = count;
     let mut steps = Vec::new();
     for (&slot, stack) in stacks.range(..slots) {
@@ -94,7 +108,7 @@ fn places<'a>(
         steps.push((slot, None, added));
         left -= u32::from(added.get());
     }
-    (left == 0).then_some(steps)
+    (steps, left)
 }
 
 /// The operations that take what `steps` say out of the stack `source` into the stacks of
@@ -103,7 +117,7 @@ fn operations(
     ids: &mut ItemIds,
     mut source: SavedStack,
     into: ItemOwner,
-    steps: Vec<(u16, Option<SavedStack>, NonZeroU16)>,
+    steps: Vec<Step<SavedStack>>,
 ) -> Result<Vec<ItemOp>, &'static str> {
     let mut ops = Vec::with_capacity(steps.len());
     for (slot, there, count) in steps {
@@ -176,8 +190,8 @@ fn take(
     .flatten()
 }
 
-/// Does `op`, one of [`operations`], to `inventory`, `holder` the slot of the stack that holds.
-fn apply(inventory: &mut Inventory, holder: u16, op: &ItemOp) {
+/// Takes out of `inventory` what `op`, one of [`operations`], moves: where it goes, and as what.
+fn lift(inventory: &mut Inventory, holder: u16, op: &ItemOp) -> Option<(ItemSlot, HeldStack)> {
     let (from, count, to, item) = match *op {
         ItemOp::Move { from, to } => (from, from.quantity, to, from.item),
         ItemOp::Split {
@@ -187,13 +201,15 @@ fn apply(inventory: &mut Inventory, holder: u16, op: &ItemOp) {
             to,
         } => (from, count, to, into),
         ItemOp::Merge { from, into, count } => (from, count, into.at, into.item),
-        _ => return,
+        _ => return None,
     };
-    let Some(mut taken) = take(inventory, holder, from.at, count) else {
-        return;
-    };
-    taken.item = item;
-    let merge = matches!(op, ItemOp::Merge { .. });
+    let taken = take(inventory, holder, from.at, count)?;
+    Some((to, HeldStack { item, ..taken }))
+}
+
+/// Puts into `inventory` what `op` moves, as [`lift`] took it.
+fn set(inventory: &mut Inventory, holder: u16, op: &ItemOp, (to, taken): (ItemSlot, HeldStack)) {
+    let (count, merge) = (taken.quantity, matches!(op, ItemOp::Merge { .. }));
     with_stacks(inventory, holder, to.owner, |stacks| {
         match stacks.get_mut(&to.slot).filter(|_| merge) {
             Some(there) => there.quantity = there.quantity.saturating_add(count.get()),
@@ -202,6 +218,24 @@ fn apply(inventory: &mut Inventory, holder: u16, op: &ItemOp) {
             }
         }
     });
+}
+
+/// Does `op`, one of [`operations`], to `inventory`, `holder` the slot of the stack that holds.
+fn apply(inventory: &mut Inventory, holder: u16, op: &ItemOp) {
+    if let Some(lifted) = lift(inventory, holder, op) {
+        set(inventory, holder, op, lifted);
+    }
+}
+
+/// Does `op`, one of [`gather`], from the stacks of `ground` into the stack in `holder` of `inventory`.
+pub(super) fn apply_gathered(
+    ground: &mut Inventory,
+    inventory: &mut Inventory,
+    (holder, op): (u16, &ItemOp),
+) {
+    if let Some(lifted) = lift(ground, holder, op) {
+        set(inventory, holder, op, lifted);
+    }
 }
 
 /// Puts `count` items of the stack in `from` into the stack in `slot`: the operations, done to
@@ -225,6 +259,12 @@ pub(super) fn put(
     if source.holds_stacks() {
         return Err("a stack that holds stacks goes into no other");
     }
+    if of
+        .holders
+        .is_some_and(|holders| !holders.accepts(&held.name, &source.name))
+    {
+        return Err("that stack does not take such an item");
+    }
     if count == 0 || count > u32::from(source.quantity.get()) {
         return Err("fewer are held");
     }
@@ -232,8 +272,10 @@ pub(super) fn put(
     let empty = BTreeMap::new();
     let inside = held.inside.as_deref().unwrap_or(&empty);
     let into = ItemOwner::Item(held.item);
-    let steps =
-        places(inside, (holds.slots, &|_, _| true), source, most, count).ok_or("no room inside")?;
+    let (steps, left) = places(inside, (holds.slots, &|_, _| true), source, most, count);
+    if left > 0 {
+        return Err("no room inside");
+    }
     let new = steps.iter().filter(|(_, there, _)| there.is_none()).count();
     if new > 0 && inventory.inside_total().saturating_add(new) > of.most {
         return Err("too many stacks inside its stacks");
@@ -265,8 +307,10 @@ pub(super) fn take_out(
         return Err("fewer are held");
     }
     let most = type_of(items, &source.name)?.max_stack;
-    let steps = places(&inventory.stacks, (of.slots, of.takes), source, most, count)
-        .ok_or("no room for them")?;
+    let (steps, left) = places(&inventory.stacks, (of.slots, of.takes), source, most, count);
+    if left > 0 {
+        return Err("no room for them");
+    }
     let steps = (steps.into_iter())
         .map(|(slot, there, count)| (slot, there.map(|held| saved(of.owner, slot, held)), count))
         .collect();
@@ -276,6 +320,79 @@ pub(super) fn take_out(
         apply(inventory, slot, op);
     }
     Ok(ops)
+}
+
+/// The operations that put what fits of `from`, which is `held` and lies in the world, into the stacks of
+/// `inventory` that collect it, carried or worn: those that hold some of it already first, then in the order
+/// of the slots, `most` stacks inside them all together. Each with the slot of its holder, and nothing done.
+/// What holds stacks itself goes into none.
+pub(super) fn gather(
+    items: &Items,
+    ids: &mut ItemIds,
+    inventory: &Inventory,
+    (holders, most): (&HolderItems, usize),
+    (held, mut from): (&HeldStack, SavedStack),
+) -> Vec<(u16, ItemOp)> {
+    let mut ops = Vec::new();
+    if held.holds_stacks() || !holders.any_collects() {
+        return ops;
+    }
+    let Ok(kind) = type_of(items, &held.name) else {
+        return ops;
+    };
+    let collects = |slot: u16, holder: &HeldStack| {
+        // Never into a grid.
+        !(FIRST_GRID_SLOT..FIRST_WORN_SLOT).contains(&slot)
+            && holder.quantity == NonZeroU16::MIN
+            && holders.collects(&holder.name)
+            && holders.accepts(&holder.name, &held.name)
+    };
+    let has_some = |holder: &HeldStack| {
+        (holder.inside.iter()).any(|inside| inside.values().any(|stack| stack.stacks_with(held)))
+    };
+    let mut slots: Vec<(bool, u16)> = (inventory.all())
+        .filter(|&(slot, holder)| collects(slot, holder))
+        .map(|(slot, holder)| (!has_some(holder), slot))
+        .collect();
+    slots.sort_unstable();
+    let mut room = most.saturating_sub(inventory.inside_total());
+    let empty = BTreeMap::new();
+    for (_, slot) in slots {
+        let Ok((holder, holds)) = holder(items, inventory, slot) else {
+            continue;
+        };
+        let inside = holder.inside.as_deref().unwrap_or(&empty);
+        let into = ItemOwner::Item(holder.item);
+        let (mut steps, _) = places(
+            inside,
+            (holds.slots, &|_, _| true),
+            held,
+            most_inside(holds, kind),
+            from.quantity.get().into(),
+        );
+        steps.retain(|(_, there, _)| {
+            let fits = there.is_some() || room > 0;
+            if there.is_none() {
+                room = room.saturating_sub(1);
+            }
+            fits
+        });
+        let gone =
+            (steps.iter()).fold(0, |gone: u16, (.., count)| gone.saturating_add(count.get()));
+        let steps = (steps.into_iter())
+            .map(|(slot, there, count)| (slot, there.map(|held| saved(into, slot, held)), count))
+            .collect();
+        // No id is left: what was found so far goes in, the rest as anything else.
+        let Ok(found) = operations(ids, from, into, steps) else {
+            break;
+        };
+        ops.extend(found.into_iter().map(|op| (slot, op)));
+        match NonZeroU16::new(from.quantity.get().saturating_sub(gone)) {
+            Some(left) => from.quantity = left,
+            None => break,
+        }
+    }
+    ops
 }
 
 /// Whether `ops`, moves and swaps between two containers, would leave one of them with more
