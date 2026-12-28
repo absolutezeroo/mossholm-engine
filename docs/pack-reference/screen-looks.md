@@ -253,6 +253,16 @@ makes as many as can be. In a screen with a group `from: Grid` only.
 |---|---|---|
 | `slot` | [SlotLook](#slotlook) | allowed |
 
+### `Figure`
+
+The player's own character, as its look has it: its body, its colours and the parts it wears, standing. What
+it holds is not drawn. The player turns it by dragging it. In a mod's screen only; it needs a width and a
+height, and is drawn as large as they let it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `turn` | whole number | allowed | The way it is turned when the screen opens, in degrees, -180 to 180: 0 faces the player, more turns it to the right. |
+
 ### `Recipes`
 
 The recipes that the screen's grid makes (ADR 0092), each shown as a slot holding what it gives, those
