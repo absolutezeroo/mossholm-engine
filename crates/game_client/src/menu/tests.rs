@@ -804,6 +804,8 @@ fn click(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerB
         hit: hit.clone(),
         count: 1,
     });
+    // As the picking's own commands do: the button is pressed before the click is told.
+    world.flush();
     world.trigger(PointerClick {
         entity,
         pointer: pointer.clone(),
@@ -812,6 +814,7 @@ fn click(app: &mut App, entity: Entity, button: bevy::picking::pointer::PointerB
         duration: std::time::Duration::ZERO,
         count: 1,
     });
+    world.flush();
     if world.get_entity(entity).is_ok() {
         world.trigger(PointerRelease {
             entity,
