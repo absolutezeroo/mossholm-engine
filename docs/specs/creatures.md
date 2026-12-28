@@ -554,6 +554,7 @@ animals are saved with the world, and worlds that exist already get theirs; the 
 Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what has wings) are written by
 `python tools/creature_models/creatures.py` from `tools/creature_models/beasts.py`; `--sheet-only` writes them, with a
 sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
+Boxes are measured in sixteenths of a block and painted with 32 texels a block, as the blocks are (`FINE`).
 
 ## Read on 2026-12-27
 

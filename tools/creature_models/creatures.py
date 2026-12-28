@@ -19,7 +19,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from beasts import COATS, PLAIN, all_beasts  # noqa: E402
+from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
@@ -27,24 +27,26 @@ SHEETS = os.path.join(REPO, "target", "creature_models")
 
 
 class Texel:
+    """A texel of a face. `col`, `row`, `w`, `h` and `front` count in the units of the boxes, 16 a block, for what is as
+    large as one; `fcol`, `frow`, `fw`, `fh` and `ffront` in texels, `FINE` for each unit, for what is drawn finer."""
+
     def __init__(self, box, face, col, row, w, h, place):
-        self.box, self.face, self.col, self.row, self.w, self.h = box, face, col, row, w, h
+        self.box, self.face, self.fcol, self.frow, self.fw, self.fh = box, face, col, row, w, h
+        self.col, self.row, self.w, self.h = col // FINE, row // FINE, w // FINE, h // FINE
         self.x, self.y, self.z = place
         # On a side, the column counted from the front of the animal.
-        self.front = w - 1 - col if face == "west" else col
-        if face == "east":
-            self.front = w - 1 - col
-        if face == "west":
-            self.front = col
+        self.ffront = w - 1 - col if face == "east" else col
+        self.front = self.ffront // FINE
 
 
 def unfolded(b):
-    return {"up": (b.d, 0), "down": (b.d + b.w, 0), "east": (0, b.d), "north": (b.d, b.d), "west": (b.d + b.w, b.d),
-            "south": (2 * b.d + b.w, b.d)}
+    w, d = FINE * b.w, FINE * b.d
+    return {"up": (d, 0), "down": (d + w, 0), "east": (0, d), "north": (d, d), "west": (d + w, d), "south": (2 * d + w, d)}
 
 
 def face_size(b, f):
-    return {"up": (b.w, b.d), "down": (b.w, b.d), "east": (b.d, b.h), "west": (b.d, b.h)}.get(f, (b.w, b.h))
+    w, h, d = FINE * b.w, FINE * b.h, FINE * b.d
+    return {"up": (w, d), "down": (w, d), "east": (d, h), "west": (d, h)}.get(f, (w, h))
 
 
 def turned(p, b, joint):
@@ -122,6 +124,26 @@ def hollow(p, normal, b, others):
     return shut
 
 
+def rounded(said):
+    """Rounds the corners of what a painter said by whole units: a texel in a corner between two alike takes theirs."""
+    out = [list(line) for line in said]
+    high, wide = len(said) // FINE, len(said[0]) // FINE
+    whole = [[len({said[FINE * r + i][FINE * c + j][0] for i in range(FINE) for j in range(FINE)}) == 1 for c in range(wide)] for r in range(high)]
+    for r in range(1, high - 1):
+        for c in range(1, wide - 1):
+            if not (whole[r][c] and whole[r - 1][c] and whole[r + 1][c] and whole[r][c - 1] and whole[r][c + 1]):
+                continue
+            up, down, left, right = (said[FINE * y][FINE * x] for y, x in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)))
+            here = said[FINE * r][FINE * c][0]
+            if here in PLAIN:
+                continue
+            for i, j, one, other, far, away in ((0, 0, up, left, down, right), (0, 1, up, right, down, left),
+                                                (1, 0, down, left, up, right), (1, 1, down, right, up, left)):
+                if one[0] == other[0] != here and one[0] not in PLAIN and (far[0] == here or away[0] == here):
+                    out[FINE * r + i][FINE * c + j] = one
+    return out
+
+
 def paint(beast, boxes, place, size, joint):
     """What each box says of its texels (`beasts.py`), then what light does to any animal: darker towards its
     belly and where two boxes meet, lighter along the edge of its back; and the grain of what covers it."""
@@ -136,15 +158,17 @@ def paint(beast, boxes, place, size, joint):
             tw, th = face_size(b, f)
             o, u, v, gw, gh = corners(b, f)
             normal = turned(np.array(b.b[::2], float) + blocky.FACES[f][0], b, joint[b.bone]) - turned(b.b[::2], b, joint[b.bone])
+            at = lambda col, row: o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
+            texels = [[Texel(b, f, col, row, tw, th, at(col, row)) for col in range(tw)] for row in range(th)]
+            said = rounded([[b.paint(t) for t in line] for line in texels])
             for row in range(th):
                 for col in range(tw):
-                    p = o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
-                    texel = Texel(b, f, col, row, tw, th, p)
-                    ramp, shade = b.paint(texel)
+                    texel, p = texels[row][col], at(col, row)
+                    ramp, shade = said[row][col]
                     if ramp not in PLAIN:
                         up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
                         shade += 0.10 * (up - 0.5) + {"up": 0.10, "down": -0.16}.get(f, 0.0)
-                        shade += 0.05 if f not in ("up", "down") and row == 0 and th > 3 else 0.0
+                        shade += (0.06, 0.03)[row] if f not in ("up", "down") and row < 2 and th > 3 * FINE else 0.0
                         shade -= 0.17 * hollow(turned(p, b, joint[b.bone]), normal, b, others)
                         shade += beast.grain(texel)
                     img.putpixel((U + fu + col, V + fv + row), (*tone(ramps[ramp], shade), 255))
@@ -364,10 +388,10 @@ def build(beast):
     limbs = [l[0] for l in beast.limbs]
     boxes = beast.boxes + limbs
     order = sorted(boxes, key=lambda b: (-(b.d + b.h), -2 * (b.w + b.d), b.name))
-    width = 64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in boxes) < 3000 else 128
+    width = FINE * (64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in boxes) < 3000 else 128)
     place, x, y, row = {}, 0, 0, 0
     for b in order:
-        w, h = 2 * (b.w + b.d), b.d + b.h
+        w, h = FINE * 2 * (b.w + b.d), FINE * (b.d + b.h)
         assert w <= width, b.name
         if x + w > width:
             x, y, row = 0, y + row, 0
