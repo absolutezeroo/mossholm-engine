@@ -126,6 +126,7 @@ mod tests {
             cooldown: Some(cooldown()),
             holds: None,
             spares_blocks: false,
+            strikes: None,
         };
         Items(ItemRegistry::new(vec![horn], &shipped().registry).unwrap())
     }

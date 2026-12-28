@@ -25,7 +25,8 @@ use crate::blocks::MAX_WORKED_RULES;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
-    Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES,
+    Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_BLOWS, MAX_CONSUMED_ENTRIES,
+    MAX_ITEM_TYPES, StrikeBlow, Strikes,
 };
 use crate::modes::{MAX_MODES, ModeRules, ModeTable};
 use crate::recipes::{
@@ -611,6 +612,11 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
                 1 => true,
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
+            strikes: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(decode_strikes(&mut reader)?),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
         });
     }
     let body_count = reader.len("bodies", MAX_BODIES)?;
@@ -661,6 +667,26 @@ fn decode_consumed(reader: &mut Reader<'_>) -> Result<Consumed, SnapshotError> {
     Ok(Consumed {
         takes_ms,
         while_under,
+    })
+}
+
+/// How an item strikes, its count of blows checked before anything is allocated; the registry holds it to the
+/// loader's rules.
+fn decode_strikes(reader: &mut Reader<'_>) -> Result<Strikes, SnapshotError> {
+    let (reach, chain_ms) = (reader.take()?, reader.take()?);
+    let count = reader.len("blows of an item", MAX_BLOWS)?;
+    let mut blows = Vec::with_capacity(count);
+    for _ in 0..count {
+        blows.push(StrikeBlow {
+            arc: reader.take()?,
+            every_ms: reader.take()?,
+            lands_ms: reader.take()?,
+        });
+    }
+    Ok(Strikes {
+        reach,
+        chain_ms,
+        blows,
     })
 }
 

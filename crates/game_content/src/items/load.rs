@@ -9,7 +9,7 @@ use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
     FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
     LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems,
-    PoursRules, UseCosts, WornRules, check, holders::HolderRules,
+    PoursRules, StrikesRules, StrikingItems, UseCosts, WornRules, check, holders::HolderRules,
 };
 use crate::blocks::BlockItem;
 use crate::gauges::may_name;
@@ -53,6 +53,9 @@ struct ItemFile {
     /// What its player waits for after a use of it, consumed or told to the scripts, before the next.
     #[serde(default)]
     cooldown: Option<CooldownRules>,
+    /// How its player strikes others with it, by the button that breaks: a weapon. Without this, as with a bare hand.
+    #[serde(default)]
+    strikes: Option<StrikesRules>,
     /// The stacks one of it holds, as a container does, and what goes in. It stacks to 1.
     #[serde(default)]
     holds: Option<HoldsSection>,
@@ -130,7 +133,7 @@ struct Most {
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
 /// a file changing the block item of its name; what consuming them does; what becomes of those
 /// that lie in the world; how long they burn; the fluids they hold; what they do in a hand; what goes
-/// into those that hold stacks; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
+/// into those that hold stacks; how they strike; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
@@ -142,6 +145,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     PouringItems,
     HeldItems,
     HolderItems,
+    StrikingItems,
     Vec<ItemJoins>,
 ) {
     let blocks: BTreeSet<&str> = packs
@@ -164,6 +168,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 cooldown: None,
                 holds: None,
                 spares_blocks: false,
+                strikes: None,
             };
             (block.name.clone(), item)
         })
@@ -174,6 +179,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut pouring: BTreeMap<String, PoursRules> = BTreeMap::new();
     let mut held = HeldItems::default();
     let mut holders = HolderItems::default();
+    let mut striking: BTreeMap<String, StrikesRules> = BTreeMap::new();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -276,6 +282,16 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 }
                 held.worn.insert(name.clone(), rules);
             }
+            if let Some(rules) = &read.strikes {
+                for problem in rules.problems(pack.manifest) {
+                    let name = name.clone();
+                    errors.push(ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadStrikes { name, problem },
+                    });
+                }
+                striking.insert(name.clone(), rules.clone());
+            }
             let harmed = (read.durability.iter()).flat_map(|wears| wears.costs.harmed.keys());
             for harm in harmed {
                 let problem = if held.worn.contains_key(&name) {
@@ -375,6 +391,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
         PouringItems(pouring),
         held,
         holders,
+        StrikingItems(striking),
         joins,
     )
 }
@@ -397,10 +414,16 @@ fn wear_problems(
         mine,
         told,
         work,
+        strike,
         harmed,
     } = &durability.costs;
     let at_end = durability.at_end();
-    let costs = [(mine, "mine"), (told, "use"), (work, "work")];
+    let costs = [
+        (mine, "mine"),
+        (told, "use"),
+        (work, "work"),
+        (strike, "strike"),
+    ];
     let harms = harmed.iter().map(|(harm, cost)| (cost, harm.as_str()));
     for (cost, of) in costs.into_iter().chain(harms) {
         if *cost > MAX_USE_COST {
@@ -409,6 +432,9 @@ fn wear_problems(
     }
     if item.tool.is_none() && *mine != UseCosts::default().mine {
         problems.push("`mine` is the cost of a `tool`, which it is not".to_owned());
+    }
+    if item.strikes.is_none() && *strike != UseCosts::default().strike {
+        problems.push("`strike` is the cost of what `strikes`, which it does not".to_owned());
     }
     if item.consumed.is_some() && *at_end != AtEnd::Gone {
         problems.push("one that is `consumed` is `gone` at its end: see its `leaves`".to_owned());
@@ -488,6 +514,7 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
         }),
         consumed: None,
         cooldown,
+        strikes: file.strikes.map(|rules| rules.told()),
         holds: file.holds.map(|holds| Holds {
             slots: holds.slots,
             per_slot: holds.per_slot,

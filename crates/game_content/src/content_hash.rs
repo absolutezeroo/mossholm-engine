@@ -57,7 +57,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 36;
+pub const CONTENT_HASH_VERSION: u8 = 37;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -238,7 +238,7 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
 /// of the uses it takes, one of the name of the block it places, one of its tool, one of how it is
 /// consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
-/// spares blocks (version 31).
+/// spares blocks (version 31) and an option of how it strikes (ADR 0101, version 37).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -285,6 +285,14 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
             }
         }
         out.push(u8::from(item.spares_blocks));
+        match &item.strikes {
+            None => out.push(0),
+            Some(strikes) => {
+                out.push(1);
+                // Numbers: nothing postcard may refuse.
+                out.extend(postcard::to_stdvec(strikes).unwrap_or_default());
+            }
+        }
     }
 }
 
@@ -772,6 +780,7 @@ mod tests {
         Option<ConsumedTuple>,
         Option<(u32, String)>,
         bool,
+        Option<crate::items::Strikes>,
     );
 
     #[test]
@@ -781,6 +790,15 @@ mod tests {
         types[0].cooldown = Some(crate::items::Cooldown {
             lasts_ms: 30_000,
             group: "a:horns".to_owned(),
+        });
+        types[0].strikes = Some(crate::items::Strikes {
+            reach: 12_288,
+            chain_ms: 600,
+            blows: vec![crate::items::StrikeBlow {
+                arc: 90,
+                every_ms: 500,
+                lands_ms: 150,
+            }],
         });
         shipped.items = ItemRegistry::new(types, &shipped.registry).unwrap();
         let mut ours = Vec::new();
@@ -807,6 +825,7 @@ mod tests {
                         cooldown,
                         holds: _,
                         spares_blocks,
+                        strikes,
                     },
                 )| {
                     let tool = tool
@@ -818,7 +837,8 @@ mod tests {
                     let first = (name.clone(), *max_stack, uses, places.clone());
                     let cooldown = (cooldown.as_ref())
                         .map(|cooldown| (cooldown.lasts_ms, cooldown.group.clone()));
-                    (first, tool, consumed, cooldown, *spares_blocks)
+                    let strikes = strikes.clone();
+                    (first, tool, consumed, cooldown, *spares_blocks, strikes)
                 },
             )
             .collect();

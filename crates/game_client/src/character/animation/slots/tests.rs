@@ -19,6 +19,7 @@ fn item(name: &str, class: &str) -> ItemType {
         cooldown: None,
         holds: None,
         spares_blocks: false,
+        strikes: None,
     }
 }
 

@@ -173,6 +173,10 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 it takes and its `while_under` (`Consumed`, hashed and in the snapshot); what it does (`gauges`, `gives`, `ends`, `leaves`)
 is the server's alone. Its gauges, statuses and harms are checked once those are read (`statuses/load.rs`).
 
+**How an item strikes** (`src/items/strikes.rs`, ADR 0101): the `strikes` section (`StrikesRules`), a chain of 1 to 8 blows. Both sides
+know the reach, the arcs and the times (`Strikes`, hashed and in the snapshot); the harm, how much, how many and the push are the
+server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`harms.rs`).
+
 **What goes into a holder** (`src/items/holders.rs`): `accepts`, `rejects` and `collects` of `holds` are read with the
 items into `ServerRules::holders` (`HolderItems`, only the types that say one of them), and their names looked up by
 `load_holders` once the tags of items are read, as for the slots of containers (`tags::named`, shared). Before that such a

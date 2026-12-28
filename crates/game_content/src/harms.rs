@@ -203,6 +203,12 @@ pub fn load_harms<S: AsRef<str>>(
             errors.push(problem(&format!("item `{}`", item.name), unknown(harm)));
         }
     }
+    for (item, rules) in loaded.rules.striking.iter() {
+        let harm = &rules.harm;
+        if !harms.contains_key(harm) && !broken.contains(harm) {
+            errors.push(problem(&format!("item `{item}`"), unknown(harm)));
+        }
+    }
     if errors.is_empty() {
         Ok(PackHarms(harms))
     } else {

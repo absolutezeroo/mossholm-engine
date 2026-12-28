@@ -604,6 +604,7 @@ mod tests {
             }),
             holds: None,
             spares_blocks: false,
+            strikes: None,
         };
         let registry = game_content::test_support::shipped_registry();
         let work = Work {
