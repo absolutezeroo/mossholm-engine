@@ -245,8 +245,22 @@ pub struct WorldCloser {
 impl WorldCloser {
     /// The writer's last checkpoint and join, then the lock released.
     pub fn close(self) -> Result<(), DbError> {
+        self.close_with(|| None)
+    }
+
+    /// As [`Self::close`], and between the two, once everything is saved, gives the world the picture
+    /// `picture` returns (`super::preview`), a PNG file, if any. One that cannot be written is logged: the
+    /// world is closed as well as without it.
+    pub fn close_with(self, picture: impl FnOnce() -> Option<Vec<u8>>) -> Result<(), DbError> {
         let Self { writer, lock } = self;
         let closed = writer.shutdown();
+        if closed.is_ok()
+            && let Some(dir) = lock.path().parent()
+            && let Some(bytes) = picture()
+            && let Err(error) = super::preview::write(dir, &bytes)
+        {
+            warn!("the world is saved, but not its new picture: {error}");
+        }
         drop(lock);
         closed
     }

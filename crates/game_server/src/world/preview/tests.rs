@@ -1,5 +1,6 @@
 use super::*;
-use crate::test_support::TempDir;
+use crate::test_support::{TempDir, shipped_content, worlds_config};
+use crate::world::{OpenedStore, open_world, open_world_database};
 
 /// A worlds folder with the folder of one world, `home`, whose picture is `bytes`.
 fn with_picture(test: &str, bytes: &[u8]) -> TempDir {
@@ -58,4 +59,67 @@ fn a_link_is_never_followed() {
     let target = temp.0.join("home").join(PREVIEW_FILE);
     std::os::unix::fs::symlink(&target, temp.0.join("trap").join(PREVIEW_FILE)).unwrap();
     assert_eq!(stamp(&temp.0.join("trap")), None);
+}
+
+#[test]
+fn a_new_picture_takes_the_place_of_the_one_before() {
+    let temp = with_picture("write", b"old");
+    let dir = temp.0.join("home");
+    // Left by a write that was interrupted.
+    fs::write(dir.join(TEMP_FILE), b"half of o").unwrap();
+    write(&dir, b"new picture").unwrap();
+    assert_eq!(fs::read(dir.join(PREVIEW_FILE)).unwrap(), b"new picture");
+    assert!(!dir.join(TEMP_FILE).exists());
+}
+
+/// Whatever step fails, the picture there was stays whole and nothing is left beside it.
+#[test]
+fn a_picture_that_cannot_be_written_leaves_the_one_before() {
+    let temp = with_picture("fails", b"old");
+    let dir = temp.0.join("home");
+    let large = vec![0; usize::try_from(MAX_PREVIEW_BYTES).unwrap() + 1];
+    assert!(matches!(
+        write(&dir, &large).unwrap_err(),
+        PreviewError::TooLarge(_)
+    ));
+    // Its own place is taken by a folder.
+    fs::create_dir(dir.join(TEMP_FILE)).unwrap();
+    write(&dir, b"new").unwrap_err();
+    assert_eq!(fs::read(dir.join(PREVIEW_FILE)).unwrap(), b"old");
+
+    // So is that of the picture: nothing is left half way.
+    let dir = temp.0.join("odd");
+    fs::create_dir_all(dir.join(PREVIEW_FILE).join("inside")).unwrap();
+    write(&dir, b"new").unwrap_err();
+    assert!(!dir.join(TEMP_FILE).exists());
+    write(&temp.0.join("gone"), b"new").unwrap_err();
+}
+
+/// The picture is written once the world is saved, and nothing of it changes how the world closes: without
+/// one, with one that cannot be kept, it is saved, unlocked and opens again.
+#[test]
+fn a_world_closes_the_same_with_or_without_its_picture() {
+    let worlds = TempDir::new("preview", "close");
+    let config = worlds_config(&worlds.0);
+    let (registry, pack) = shipped_content();
+    let close = |picture: Option<&[u8]>| {
+        let opened = open_world(&config, &registry, &pack).unwrap();
+        let OpenedStore { world, closer } =
+            open_world_database(&config, opened, &registry).unwrap();
+        let dir = world.dir.clone();
+        drop(world);
+        let picture = picture.map(<[u8]>::to_vec);
+        closer.close_with(|| picture).unwrap();
+        dir
+    };
+    let dir = close(None);
+    assert_eq!(stamp(&dir), None);
+    close(Some(b"first"));
+    assert_eq!(fs::read(dir.join(PREVIEW_FILE)).unwrap(), b"first");
+    close(None);
+    assert_eq!(fs::read(dir.join(PREVIEW_FILE)).unwrap(), b"first", "kept");
+    fs::create_dir(dir.join(TEMP_FILE)).unwrap();
+    close(Some(b"second"));
+    assert_eq!(fs::read(dir.join(PREVIEW_FILE)).unwrap(), b"first", "kept");
+    close(None);
 }

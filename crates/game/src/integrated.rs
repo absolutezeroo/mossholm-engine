@@ -50,7 +50,7 @@ use game_client::edit_decisions::{EditDecisionPublisher, edit_decisions_feed};
 use game_client::server_metrics::{server_metrics_feed, show_server_metrics};
 use game_client::{
     AppState, LeaveSession, LeavingWork, LocalWorld, Said, ServerConnection, SessionReset,
-    Transport, notify,
+    Transport, WorldPicture, notify,
 };
 use game_content::missing::ConsentToken;
 use game_net::PROTOCOL_ID;
@@ -137,6 +137,8 @@ struct ThreadLinks {
     block_reports: BlockReportPublisher,
     /// Those the client's own work behind the frame shares (ADR 0089).
     places: game_client::WorkPlaces,
+    /// Where the client leaves the world's picture, kept as the world is closed.
+    picture: WorldPicture,
 }
 
 /// The running server thread, an entity of the client app with `LeavingWork`.
@@ -297,7 +299,10 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     // "Open to LAN": requests one way, answers the other, never waited on.
     let (lan_commands, lan_commands_rx) = crossbeam_channel::bounded(4);
     let (lan_replies_tx, lan_replies) = crossbeam_channel::bounded(4);
+    // A new one each session: a picture that comes late is never another world's.
+    let picture = WorldPicture::default();
     let links = ThreadLinks {
+        picture: picture.clone(),
         link: server_io,
         key,
         lan_commands: lan_commands_rx,
@@ -330,6 +335,7 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     // This session plays a world in this process: the pause menu saves and quits rather than
     // disconnects (removed with the session's other state, `SessionReset`).
     client.insert_resource(LocalWorld);
+    client.insert_resource(picture);
     client.insert_resource(PendingConnection {
         started: started_rx,
         connection: ServerConnection {

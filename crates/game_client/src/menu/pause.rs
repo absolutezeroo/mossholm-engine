@@ -40,6 +40,7 @@ use crate::session::{LeaveSession, LocalWorld};
 use crate::texts::Texts;
 use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
+use crate::world_picture::TakePicture;
 
 /// Whether the game is paused: a sub-state of [`ClientPhase::InGame`] (ADR 0028's state
 /// graph), so it exists only in game, starts `Running` in each game, and ends (with its
@@ -104,6 +105,14 @@ pub fn plugin(app: &mut App) {
                 forget_target,
             ),
         )
+        // Not when the options are left for it: nothing of the world was seen since.
+        .add_systems(
+            OnTransition {
+                exited: Pause::Running,
+                entered: Pause::Paused,
+            },
+            picture_the_world,
+        )
         .add_observer(on_activate)
         .add_systems(
             Update,
@@ -143,6 +152,12 @@ pub(super) fn toggle_pause(
         // One level back, never into the game.
         Pause::Options => Pause::Paused,
     });
+}
+
+/// "Save and quit" is behind the pause: what is seen now is the last of the world, and its picture in
+/// the world list.
+fn picture_the_world(mut commands: Commands<'_, '_>) {
+    commands.trigger(TakePicture);
 }
 
 /// No highlighted block behind the pause (aiming is off until it closes).

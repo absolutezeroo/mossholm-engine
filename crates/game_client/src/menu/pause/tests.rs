@@ -106,6 +106,31 @@ fn escape_in_game_opens_the_pause_and_escape_or_resume_closes_it() {
     assert_eq!(app_state(&app), AppState::Session);
 }
 
+/// Once as the pause opens over the game, never as the options are left for it.
+#[test]
+fn the_world_is_pictured_as_the_pause_opens() {
+    #[derive(Resource, Default)]
+    struct Pictures(u32);
+    let mut app = pause_app(true);
+    app.init_resource::<Pictures>().add_observer(
+        |_: On<'_, '_, TakePicture>, mut pictures: ResMut<'_, Pictures>| pictures.0 += 1,
+    );
+    enter_session(&mut app, ClientPhase::InGame);
+    let taken = |app: &App| app.world().resource::<Pictures>().0;
+    assert_eq!(taken(&app), 0);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(taken(&app), 1);
+    press(&mut app, "options");
+    app.update();
+    assert_eq!(pause(&app), Some(Pause::Options));
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Paused));
+    assert_eq!(taken(&app), 1, "nothing was seen since");
+    tap(&mut app, KeyCode::Escape);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(taken(&app), 2);
+}
+
 #[test]
 fn escape_opens_nothing_on_the_title_before_the_game_with_the_free_camera_or_while_typing() {
     let mut app = pause_app(false);

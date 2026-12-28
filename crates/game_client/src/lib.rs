@@ -43,6 +43,7 @@ mod turns;
 mod ui;
 mod units;
 mod video;
+mod world_picture;
 
 use std::path::Path;
 
@@ -103,6 +104,8 @@ pub use terrain::textures::BlockTextures;
 pub use texts::Said;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
+/// Where this client leaves the picture of the world the `game` binary's server plays.
+pub use world_picture::WorldPicture;
 
 /// What the player reads on the title, the loading screen and the window.
 const GAME_TITLE: &str = "Mossholm";
@@ -341,6 +344,7 @@ fn assemble(
         screens::plugin,
         emotes::plugin,
         texts::plugin,
+        world_picture::plugin,
     ))
     .insert_resource(ClearColor(SKY))
     .add_systems(Startup, spawn_camera);

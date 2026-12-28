@@ -4,7 +4,7 @@
 //! of a bounded size.
 
 use std::fs::{self, File};
-use std::io::{self, Read as _};
+use std::io::{self, ErrorKind, Read as _, Write as _};
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -12,6 +12,8 @@ use super::folder::validate_world_name;
 
 /// The picture's file, in the world's folder.
 pub const PREVIEW_FILE: &str = "preview.png";
+/// Where it is written before it takes the place of the one before.
+const TEMP_FILE: &str = "preview.png.tmp";
 /// The most bytes it may have, checked before it is read.
 pub const MAX_PREVIEW_BYTES: u64 = 1024 * 1024;
 
@@ -78,6 +80,30 @@ pub fn read_preview(
         return Err(PreviewError::TooLarge(read));
     }
     Ok(bytes)
+}
+
+/// Gives the world in `dir` the picture `bytes`: written apart, then put in the place of the one before,
+/// which stays whole if anything fails. Not flushed to the disk: a power cut may lose a decoration. Only
+/// while the world is locked.
+pub(super) fn write(dir: &Path, bytes: &[u8]) -> Result<(), PreviewError> {
+    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if size > MAX_PREVIEW_BYTES {
+        return Err(PreviewError::TooLarge(size));
+    }
+    let temp = dir.join(TEMP_FILE);
+    // What an interrupted write left; and never through a link.
+    match fs::remove_file(&temp) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    let written = File::create_new(&temp)
+        .and_then(|mut file| file.write_all(bytes))
+        .and_then(|()| fs::rename(&temp, dir.join(PREVIEW_FILE)));
+    if written.is_err() {
+        // The first error is the one to tell.
+        let _ = fs::remove_file(&temp);
+    }
+    Ok(written?)
 }
 
 #[cfg(test)]

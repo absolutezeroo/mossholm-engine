@@ -197,6 +197,7 @@ fn forget_leave_request(mut commands: Commands<'_, '_>) {
 
 fn forget_local_world(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<LocalWorld>();
+    commands.remove_resource::<crate::world_picture::WorldPicture>();
 }
 
 fn forget_saves_stopped(mut commands: Commands<'_, '_>) {

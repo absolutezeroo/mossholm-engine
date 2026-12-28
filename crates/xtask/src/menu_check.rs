@@ -192,6 +192,15 @@ pub fn run(args: &[String]) -> Result<()> {
         run.step(&format!("round {round}: the world listed again"), |view| {
             on("solo")(view) && view.has_button(&play)
         })?;
+        if round == 1 {
+            // Taken as the pause opened, kept as the world closed: a copy to look at (no menu in it).
+            let kept = worlds.join(WORLD).join("preview.png");
+            let copy = out.join("menu-5-world-picture.png");
+            fs::copy(&kept, &copy)
+                .map_err(|e| format!("the world has no picture, {}: {e}", kept.display()))?;
+            run.shots.push(copy);
+            run.screenshot("menu-5-world-list-played")?;
+        }
     }
     run.press(&format!("delete:{WORLD}"))?;
     run.step("the deletion asks for a confirmation", |view| {

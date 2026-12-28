@@ -26,8 +26,9 @@ pack can neither show the world nor place its mode, its last game or its trouble
 - **How**: a pass between `PostProcess` and `ui_pass` draws the image, cut to 16:9 at its middle (never stretched), into a texture of
   **480 x 270**: it is made small on the graphics card, before anything is read back; Bevy's `ReadbackOnce` brings it back some frames later, and a background task makes a PNG of
   it. The frame only pays that small pass, and only on that frame.
-- **One at a time**: a pause opened while a picture is on its way takes no other. Each carries the number of its
-  session: one that arrives after its world was left for another is dropped.
+- **One at a time**: a pause opened while a picture is on its way takes no other. Each session has a mailbox of its own:
+  a picture that arrives after its world was left for another never goes to the other. One that never comes is
+  given up after ten seconds.
 
 ## 2. Keeping it
 
@@ -127,7 +128,8 @@ database, nor in the screens of servers.
    cap of 32; the same stamp asked once; a list of 1,000 worlds asks only for what is near.
 5. Taking: once a pause, never on a remote server; one world left for another at once; the cut of windows wider and
    narrower than 16:9; the pass and its shader compiled by the shader tests. That the
-   interface is not in the picture is seen in the real game, without a window (`menu-check --offscreen`).
+   interface is not in the picture is seen in the real game, without a window: `menu-check --offscreen` fails if the
+   world has no picture once left, and copies it beside its screenshots.
 
 ## First user
 
@@ -136,9 +138,9 @@ the colour of notices.
 
 ## Room left for later
 
-A picture the player takes by hand, and one kept from being replaced. Taking it is one function that does not know the
-pause asked, and one place decides whether a picture is written (`Keep`, in the `game` binary): a lock would
-be a file beside it, read there. Nothing of either is written now.
+A picture the player takes by hand, and one kept from being replaced. Taking it is an event that does not know the
+pause asked (`TakePicture`), and one place decides whether a picture is written (`open_and_run`, in the `game` binary's
+`integrated/thread.rs`): a lock would be a mark in the world's folder, read there. Nothing of either is written now.
 
 ## Out of scope
 
@@ -148,6 +150,12 @@ Sorting and searching the list, pictures of servers in Multiplayer, a preview tu
 ## Order of work
 
 1. Values and conditions (useful alone). 2. The element, its fallback, reading. 3. Taking and writing. One commit each.
+
+## Code
+
+`game_content::screens` (the element, the lists' conditions), `game_client::previews` (asked for, judged, held, shown),
+`game_client::world_picture` (taken), `game_server::world::preview` (the file), `game`'s `solo.rs` (read) and
+`integrated/thread.rs` (written).
 
 ## Approaches weighed
 

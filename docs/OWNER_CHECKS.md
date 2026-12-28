@@ -448,6 +448,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     back and forth quickly or clicks half way; pressed, its words go down one pixel and the button does not move. From the
     title to Solo and back, the landscape never darkens nor blinks. The pause comes up without hiding the world. With "Less
     motion" (options, Video), all of it is at once.
+    **The pictures of the worlds** (`docs/specs/ui-previews.md`): a world played, paused and left shows in Solo the
+    last place seen, with the hand and without menu, bars nor chat, not stretched in a wide window; opening the pause
+    does not hitch. The worlds never paused show the lake or the dawn, always the same one. The rows of Solo have their
+    texts on several lines, and their buttons are where they were.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

@@ -128,6 +128,84 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
     assert!(!worlds.0.join(&id).exists());
 }
 
+/// The picture the client leaves is in the world's folder once the title is back, listed, and read when
+/// it is wanted; the next world played has none of it.
+#[test]
+fn the_picture_of_a_world_is_kept_as_it_closes_and_read_for_its_row() {
+    let worlds = TempWorlds::new("picture");
+    let mut client = solo_client(&worlds, false);
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
+    let previews = |app: &mut App| -> Vec<Option<game_client::PreviewStamp>> {
+        app.world_mut().trigger(game_client::SoloRequest::Refresh);
+        update_until(app, |app| listed(app).is_some());
+        let worlds = listed(app).unwrap();
+        ["one", "two"]
+            .into_iter()
+            .map(|id| worlds.iter().find(|world| world.id == id).unwrap().preview)
+            .collect()
+    };
+    for name in ["One", "Two"] {
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Create {
+                name: name.to_owned(),
+                seed: Some(7),
+                allow_cheats: false,
+                mode: None,
+                on_death: None,
+                game: None,
+                packs: Vec::new(),
+            });
+        update_until(&mut client, |app| listed(app).is_some());
+    }
+    assert_eq!(previews(&mut client), [None, None], "never played");
+
+    let bytes = b"who shows it judges it".to_vec();
+    for (id, picture) in [("one", Some(bytes.clone())), ("two", None)] {
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Play(id.to_owned()));
+        update_until(&mut client, |app| {
+            app.world()
+                .get_resource::<State<game_client::ClientPhase>>()
+                .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+        });
+        if let Some(picture) = picture {
+            let world = client.world().resource::<game_client::WorldPicture>();
+            world.leave(picture);
+        }
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(&mut client, |app| {
+            *app.world().resource::<State<game_client::AppState>>().get()
+                == game_client::AppState::Title
+        });
+        assert!(
+            !client
+                .world()
+                .contains_resource::<game_client::WorldPicture>()
+        );
+        assert!(
+            !client
+                .world()
+                .contains_resource::<game_client::MenuNotice>()
+        );
+    }
+    let kept = std::fs::read(worlds.0.join("one").join("preview.png")).unwrap();
+    assert_eq!(kept, bytes);
+    let of = previews(&mut client);
+    let stamp = of[0].expect("listed");
+    assert_eq!(stamp.bytes, u64::try_from(bytes.len()).unwrap());
+    assert_eq!(of[1], None, "not that of the world before");
+    client
+        .world()
+        .resource::<crate::integrated::ServerSlots>()
+        .finish()
+        .unwrap();
+}
+
 /// A client with the Solo adapter over `worlds`, its menu screens' state added (the menus
 /// themselves are windowed), on the Solo screen; `config` fails when `failing`.
 fn solo_client(worlds: &TempWorlds, failing: bool) -> App {

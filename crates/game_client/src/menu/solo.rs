@@ -246,7 +246,7 @@ fn open_solo(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(&mut commands, None, (&list, &refused), &state, parts);
+    draw(&mut commands, None, &list, &refused, &state, parts);
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
@@ -318,20 +318,15 @@ fn show_worlds(
         texts: &texts,
         server: server.as_deref(),
     };
-    draw(
-        &mut commands,
-        Some(column),
-        (&list, &refused),
-        &state,
-        parts,
-    );
+    draw(&mut commands, Some(column), &list, &refused, &state, parts);
 }
 
 /// Builds the screen from its look, or only what changes of it in `column`.
 fn draw(
     commands: &mut Commands<'_, '_>,
     column: Option<Entity>,
-    (list, refused): (&WorldList, &RefusedPreviews),
+    list: &WorldList,
+    refused: &RefusedPreviews,
     state: &SoloScreen,
     parts: Parts<'_>,
 ) {

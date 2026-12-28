@@ -145,6 +145,7 @@ fn open_and_run(
         consent.and_then(Consent::to_remove),
     )?;
     game_server::log_world(&world);
+    let picture = links.picture.clone();
     let ran = run_world(
         config,
         world,
@@ -156,7 +157,12 @@ fn open_and_run(
         progress,
         metrics,
     );
-    let closed = closer.close().context("closing the world's database");
+    // Whatever picture has come by then, of a world that was saved: one still on its way is not
+    // waited for, and one that cannot be kept changes nothing of what is returned.
+    let saved = ran.is_ok();
+    let closed = closer
+        .close_with(|| picture.take().filter(|_| saved))
+        .context("closing the world's database");
     if let (Err(_), Err(error)) = (&ran, &closed) {
         // Only the first error is returned: the other one is logged.
         error!("integrated server: {error:#}");
