@@ -33,7 +33,13 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
 /// The Solo screen over three worlds: ready, locked, partly deleted.
 fn solo_app() -> App {
     let mut app = menu_app(true, None);
-    press(&mut app, "solo");
+    open_solo(&mut app);
+    app
+}
+
+/// Goes from the title to Solo, with three worlds in its list.
+fn open_solo(app: &mut App) {
+    press(app, "solo");
     app.update();
     *app.world_mut().resource_mut::<WorldList>() = WorldList {
         worlds: vec![
@@ -47,7 +53,6 @@ fn solo_app() -> App {
     };
     app.update();
     app.world_mut().resource_mut::<Requests>().0.clear();
-    app
 }
 
 fn enabled(app: &mut App, name: &str) -> bool {
@@ -361,8 +366,10 @@ fn an_interrupted_removal_plays_without_asking() {
 /// list, which scrolls: they were pushed out of it, with no way to reach them.
 #[test]
 fn the_buttons_stay_on_screen_under_a_long_list() {
-    let mut app = solo_app();
+    let mut app = menu_app(true, None);
+    // Before Solo and its search: Bevy's interface is added before the first field of text.
     add_layout(&mut app, UVec2::new(1280, 720));
+    open_solo(&mut app);
     app.world_mut().resource_mut::<WorldList>().worlds = (0..30)
         .map(|id| world(&id.to_string(), WorldStatus::Ready))
         .collect();

@@ -163,6 +163,8 @@ fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
         ("pause", "quit-to-title", "soft", soft),
         ("solo", "new-world", "action", action),
         ("solo", "back", "soft", soft),
+        ("solo", "clear-search", "soft", soft),
+        ("solo", "reverse-order", "soft", soft),
         ("solo", "play", "action", action),
         ("title", "solo", "action", action),
         ("title", "multiplayer", "soft", soft),

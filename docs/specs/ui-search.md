@@ -14,8 +14,8 @@ What the owner asked for beyond the proposal, and what was settled while it was 
 - The parts are not of the world list: the comparison is `game_client::search`, the field and its keys
   `menu::search`, the place kept in a list `ui::scroll::Anchor`.
 - The measure is a test run by hand over 100, 1,000 and 10,000 worlds
-  (`measure_the_search_over_many_worlds`), layout included, not `menu-check`. **Not run yet**: the list that builds only what
-  is in sight is decided from it.
+  (`measure_the_search_over_many_worlds`), layout included, not `menu-check`. Its first numbers are in "Cost": the list that
+  builds only what is in sight is decided from it.
 - Favourites, filters and that list are apart.
 
 ## Why
@@ -82,6 +82,18 @@ The order chosen is kept in `client.ron` (`interface.world_order`, `interface.wo
 - Each filling builds every row found. So it is **measured first**, by the test named above. If a thousand worlds take more than
   one frame of 16.7 ms, the next specification is the list that builds only what is in sight; nothing of this look would
   change for it.
+
+First numbers (2026-12-28, debug build, the game open beside it on a busy machine: **orders of size, not to compare**; the
+rows of 1,000 are slower than those of 10,000 would have them):
+
+| Worlds | List read | Letter that finds all | A tenth found | Same worlds found again | Nothing typed |
+|---|---|---|---|---|---|
+| 100 | 41 ms | 38 ms | 10 ms | 2.3 ms | 1.4 ms |
+| 1,000 | 5.5 s | 1.6 s | 341 ms | 62 ms | 22 ms |
+| 10,000 | 15.5 s | 5.1 s | 1.8 s | 158 ms | 118 ms |
+
+What costs is the rows built and laid out: words that find nothing take 17 ms with 1,000 worlds, a frame where
+nothing changes 22 ms. A thousand worlds are far over one frame.
 
 ## Compatibility
 
