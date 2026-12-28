@@ -1,7 +1,7 @@
 (
-    files: ["rock_crash"],
-    volume: 1.0,
-    pitch: (0.85, 1.0),
+    files: ["mhx_rock_crash_1", "mhx_rock_crash_2"],
+    volume: (0.728, 0.864),
+    pitch: (0.964, 1.038),
     heard_from: 80,
     at_once: 3,
     says: "mossholm_survival.heard.rock_crash",

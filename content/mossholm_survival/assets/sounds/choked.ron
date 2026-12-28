@@ -1,8 +1,8 @@
 // Out of breath.
 (
-    files: ["bubbles_1", "bubbles_2", "bubbles_3", "bubbles_4"],
-    volume: (0.8, 1.0),
-    pitch: (0.6, 0.8),
+    files: ["mhx_choked_1", "mhx_choked_2"],
+    volume: (0.501, 0.594),
+    pitch: (0.964, 1.038),
     category: players,
     warns: true,
     says: "mossholm_survival.heard.choked",

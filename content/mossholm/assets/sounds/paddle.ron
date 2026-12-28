@@ -1,7 +1,7 @@
 (
-    files: ["paddle_1", "paddle_2", "paddle_3", "paddle_4"],
-    volume: (0.35, 0.5),
-    pitch: (0.92, 1.08),
+    files: ["mhx_paddle_1", "mhx_paddle_2", "mhx_paddle_3", "mhx_paddle_4"],
+    volume: (0.328, 0.389),
+    pitch: (0.964, 1.038),
     heard_from: 20,
     category: players,
     says: "mossholm.heard.swims",

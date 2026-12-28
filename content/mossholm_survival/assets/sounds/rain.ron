@@ -1,6 +1,7 @@
 (
-    files: ["rain"],
-    volume: 0.9,
+    files: ["mhx_rain_1"],
+    volume: 0.38,
+    pitch: 1.0,
     category: weather,
     echoes: 0,
     muffled: 0,

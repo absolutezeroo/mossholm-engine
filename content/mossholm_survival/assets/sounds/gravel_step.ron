@@ -1,7 +1,7 @@
 (
-    files: ["gravel_step_1", "gravel_step_2", "gravel_step_3", "gravel_step_4"],
-    volume: (0.7, 0.9),
-    pitch: (0.92, 1.08),
+    files: ["mhx_gravel_step_1", "mhx_gravel_step_2", "mhx_gravel_step_3", "mhx_gravel_step_4", "mhx_gravel_step_5", "mhx_gravel_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

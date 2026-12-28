@@ -1,0 +1,9 @@
+(
+    files: ["wild_cow_alarm_1", "wild_cow_alarm_2"],
+    volume: (0.470, 0.560),
+    pitch: (0.97, 1.035),
+    heard_from: 48,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.moos",
+)

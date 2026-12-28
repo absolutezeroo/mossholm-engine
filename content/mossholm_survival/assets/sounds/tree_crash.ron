@@ -1,7 +1,7 @@
 (
-    files: ["tree_crash_1", "tree_crash_2"],
-    volume: (1.2, 1.4),
-    pitch: (0.7, 0.85),
+    files: ["grove_tree_crash_1", "grove_tree_crash_2"],
+    volume: (0.88, 1.00),
+    pitch: (0.965, 1.035),
     heard_from: 80,
     at_once: 3,
     says: "mossholm_survival.heard.tree_crash",

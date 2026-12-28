@@ -1,7 +1,7 @@
 (
-    files: ["wood_crack_1", "wood_crack_2"],
-    volume: 1.0,
-    pitch: (0.75, 0.9),
+    files: ["grove_wood_crack_1", "grove_wood_crack_2", "grove_wood_crack_3"],
+    volume: (0.70, 0.82),
+    pitch: (0.965, 1.035),
     heard_from: 64,
     warns: true,
     says: "mossholm_survival.heard.cracks_wood",

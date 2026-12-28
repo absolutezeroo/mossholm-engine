@@ -1,7 +1,7 @@
 (
-    files: ["frog"],
-    volume: (0.3, 0.6),
-    pitch: (0.7, 1.1),
+    files: ["mhx_frogs_1", "mhx_frogs_2", "mhx_frogs_3", "mhx_frogs_4"],
+    volume: (0.328, 0.389),
+    pitch: (0.964, 1.038),
     heard_from: 40,
     category: places,
     says: "mossholm_survival.heard.frogs",

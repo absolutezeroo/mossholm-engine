@@ -17,7 +17,7 @@
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {
         "howl": [(sound: "mossholm_survival:howls", from: "head")],
-        "answer": [(sound: "mossholm_survival:howls", from: "head")],
+        "answer": [(sound: "mossholm_survival:wolf_answer", from: "head")],
         "snarl": [(sound: "mossholm_survival:snarls", from: "head")],
     },
     steps: (loud: 0.5, pitch: 1.0, each: 1.0),

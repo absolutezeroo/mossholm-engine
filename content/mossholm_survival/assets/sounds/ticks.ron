@@ -1,9 +1,9 @@
-// A small bird that saw something.
 (
-    files: ["tick_1", "tick_2", "tick_3"],
-    volume: (0.4, 0.55),
-    pitch: (0.94, 1.08),
-    heard_from: 28,
+    files: ["wild_ticks_1", "wild_ticks_2", "wild_ticks_3"],
+    volume: (0.260, 0.310),
+    pitch: (0.97, 1.035),
+    heard_from: 23,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.ticks",
 )

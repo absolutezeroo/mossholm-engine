@@ -1,7 +1,7 @@
 (
-    files: ["soil_step_1", "soil_step_2", "soil_step_3", "soil_step_4", "soil_step_5"],
-    volume: (0.5, 0.65),
-    pitch: (0.92, 1.08),
+    files: ["mhx_soil_step_1", "mhx_soil_step_2", "mhx_soil_step_3", "mhx_soil_step_4", "mhx_soil_step_5", "mhx_soil_step_6"],
+    volume: (0.337, 0.400),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

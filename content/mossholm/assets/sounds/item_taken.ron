@@ -1,8 +1,8 @@
 // Somebody picks a stack up: short, and higher or lower each time.
 (
-    files: ["ui_press"],
-    volume: (0.3, 0.4),
-    pitch: (1.4, 2.0),
+    files: ["mhx_item_taken_1", "mhx_item_taken_2", "mhx_item_taken_3", "mhx_item_taken_4"],
+    volume: (0.282, 0.335),
+    pitch: (0.964, 1.038),
     heard_from: 14,
     category: players,
     says: "mossholm.heard.item_taken",

@@ -1,9 +1,9 @@
-// A cow that calls.
 (
-    files: ["moo_1", "moo_2", "moo_3"],
-    volume: (0.6, 0.8),
-    pitch: (0.92, 1.08),
-    heard_from: 56,
+    files: ["wild_moos_1", "wild_moos_2", "wild_moos_3"],
+    volume: (0.412, 0.490),
+    pitch: (0.97, 1.035),
+    heard_from: 40,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.moos",
 )

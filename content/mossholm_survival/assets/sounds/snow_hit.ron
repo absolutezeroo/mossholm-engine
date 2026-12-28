@@ -1,6 +1,6 @@
 (
-    files: ["snow_step_1", "snow_step_2", "snow_step_3", "snow_step_4"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_snow_hit_1", "mhx_snow_hit_2", "mhx_snow_hit_3", "mhx_snow_hit_4"],
+    volume: (0.391, 0.464),
+    pitch: (0.964, 1.038),
     says: "mossholm.heard.struck",
 )

@@ -1,6 +1,6 @@
 (
-    files: ["slime_1", "slime_2", "slime_3", "slime_4", "slime_5"],
-    volume: (0.45, 0.6),
-    pitch: (0.92, 1.08),
+    files: ["mhx_slime_hit_1", "mhx_slime_hit_2", "mhx_slime_hit_3", "mhx_slime_hit_4"],
+    volume: (0.391, 0.464),
+    pitch: (0.964, 1.038),
     says: "mossholm.heard.struck",
 )
