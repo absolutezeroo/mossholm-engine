@@ -23,6 +23,7 @@ Contents of a `statuses/<name>.ron` file.
 | `again` | [Again](#again) | allowed | What happens when it is given to a player who has it. |
 | `gauges` | list of [StatusGauge](#statusgauge) | allowed | The gauges it moves. |
 | `body` | [StatusBody](#statusbody) | allowed | How it changes the way the body moves. |
+| `hands` | [StatusHands](#statushands) | allowed | How it changes what the hands do. |
 | `cannot` | list of [Cannot](#cannot) | allowed | What it keeps the body from doing. |
 | `resists` | map from text to whole number, 0 to 255 | allowed | The part of each harm it takes away, by the harm's name, from 1 to 100 percent; 100: the harm takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up. |
 | `survives_death` | `true` or `false` | allowed | Whether a player who dies still has it as it comes back. |
@@ -78,6 +79,20 @@ all, 400 at most. The statuses of a player add up.
 | `climb` | whole number | allowed | Its speed on what is climbed. |
 | `swim` | whole number | allowed | Its speed in a fluid. |
 | `fly` | whole number | allowed | Its speed in flight; only down, from -100 to 0. |
+
+## StatusHands
+
+How a status changes what the hands do. The statuses of a player add up.
+
+```ron
+// content/mymod/statuses/deft.ron: a third faster at mining, and a block further
+(lasts_s: 60, hands: (mine: 30, reach: 1))
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `mine` | whole number | allowed | How fast they mine, in percent: 30 for a third faster, -50 for twice as long, from -90 to 400. What takes no time still takes none, and what takes some always does. |
+| `reach` | number | allowed | How much further they reach, in blocks, or less far under 0: from -4 to 8. |
 
 ## Cannot
 

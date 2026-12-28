@@ -13,6 +13,8 @@ Contents of a look file.
 | `root` | [Element](#element) | refused | The outermost element of the screen, which holds all the others. |
 | `backdrop` | text | allowed | The colour over the world behind the screen, `RRGGBB` or `RRGGBBAA`. |
 | `slot` | [SlotLook](#slotlook) | allowed | How every slot of the screen looks, where its element says nothing. |
+| `least_room` | [RoomSize](#roomsize) | allowed | A menu's only: the smallest room it stands in whole, in the interface's pixels (`super::LEAST_ROOM` to `super::USUAL_ROOM`, which is that of a menu saying nothing). In a smaller window the whole interface is drawn smaller while the menu is there. |
+| `appears` | [Opening](#opening) | allowed | A menu's only: how it opens; it is there at once without. |
 
 ## Element
 
@@ -22,6 +24,8 @@ One element and those inside it.
 |---|---|---|---|
 | `name` | text | allowed | Needed only by what refers to it. |
 | `kind` | [ElementKind](#elementkind) | refused | What it is, with what that kind needs. |
+| `style` | text | allowed | A menu's Button or Text only, so far: the name of a style of `assets/ui/styles.ron` it is drawn with, `stem` of this pack or `pack:stem`. What the element says itself comes over it. |
+| `set` | [Style](styles.md#style) | allowed | What this element alone changes of its `style`, one property at a time, or turns off with `None`: `(textures: (hover: None), text: (size: 24))`. It has no `base`. |
 | `layout` | [Layout](#layout) | allowed | Its place, its size and how it lays out its children. |
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
@@ -87,7 +91,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | `text` | text | allowed | A key of the language files (ADR 0073). |
 | `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
-| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. |
+| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. In a menu, a Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`. |
 
 ### `Image`
 
@@ -97,6 +101,8 @@ A texture, the whole of it or the part a number reveals.
 |---|---|---|---|
 | `texture` | text | refused | `stem` of this pack, or `pack:stem`. |
 | `fill` | [Fill](#fill) | allowed | Shows only a part of it, as far as a number goes; the image then needs a width and a height in pixels. |
+| `fit` | [ImageFit](#imagefit) | allowed | How it takes the shape of its element. Not with a `fill` nor a `slice`. |
+| `focus` | [Focus](#focus) | allowed | With `fit: Cover`, the point kept in sight; its middle without. |
 
 ### `Icon`
 
@@ -111,10 +117,12 @@ only; it needs a width and a height.
 
 What a player clicks; `on_click` says what it does.
 
-| Field | Value | Left out |
-|---|---|---|
-| `on_click` | list of [Click](#click) | refused |
-| `textures` | [ButtonTextures](#buttontextures) | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `on_click` | list of [Click](#click) | refused |  |
+| `textures` | [ButtonTextures](#buttontextures) | allowed |  |
+| `states` | [ButtonStates](#buttonstates) | allowed | In a menu only: what its states change of what is inside it. |
+| `motion` | [ButtonMotion](#buttonmotion) | allowed | In a menu only: how long it takes to pass to each of its states. |
 
 ### `Slot`
 
@@ -312,6 +320,30 @@ menu only.
 |---|---|---|
 | `of` | text | refused |
 
+### `Component`
+
+The elements of a file of `assets/ui/components/`, in the place of this one. In a menu, or in another
+component. The element says nothing else but its `visible_if`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of the file: `stem` of this pack, or `pack:stem`. |
+| `texts` | map from text to text | allowed | The key of the language files of each of its texts. |
+| `actions` | map from text to text | allowed | What each of its actions is, as in a `Do`. |
+| `images` | map from text to text | allowed | Its textures. One left out is the component's own choice, `None` turns it off. |
+| `styles` | map from text to text | allowed | Its styles, left out or turned off in the same way. |
+| `parts` | map from text to list of [Element](#element) | allowed | The elements that go in each of its parts, written as anywhere in this file. |
+| `place` | [Place](#place) | allowed | What it says of where it stands, over what the component says. |
+
+### `Part`
+
+Where a component puts the elements it is given under the name `of`. In a file of
+`assets/ui/components/` only. The element says nothing else.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
 ## Fill
 
 Reveals an image from one side, as far as a number is between its bounds.
@@ -329,6 +361,24 @@ Reveals an image from one side, as far as a number is between its bounds.
 | `Down` |  |
 | `Left` |  |
 | `Right` |  |
+
+## ImageFit
+
+How a texture takes the shape of its element.
+
+| Written | What it is |
+|---|---|
+| `Stretch` | The default. Drawn whole, stretched to that shape. |
+| `Cover` | Never stretched: it covers the element, and what goes past is cut. |
+
+## Focus
+
+A point of a texture, in percent of it: `(x: 50, y: 50)` is its middle.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `x` | whole number, 0 to 255 | refused | From its left, 0 to 100. |
+| `y` | whole number, 0 to 255 | refused | From its top, 0 to 100. |
 
 ## Click
 
@@ -367,6 +417,38 @@ A button's texture in each of its states; the others fall back to `normal`.
 | `pressed` | text | allowed |
 | `disabled` | text | allowed |
 
+## ButtonStates
+
+What the states of a button change of what is inside it. One left out is as at rest.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `hover` | [StateLook](#statelook) | allowed | Under the mouse. |
+| `pressed` | [StateLook](#statelook) | allowed | Held down. |
+| `disabled` | [StateLook](#statelook) | allowed | While it cannot be used. |
+
+## StateLook
+
+One state of a button.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `text` | text | allowed | The colour of all the words in the button, written as the `color` of a Text. |
+| `shift` | [Offset](styles.md#offset) | allowed | How far what is inside the button goes, 8 pixels at most each way. The button stays where it is. |
+
+## ButtonMotion
+
+How long a button takes to pass to each of its states, in milliseconds, 1000 at most. One left out, or
+0, is there at once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `normal` | whole number, 0 to 65535 | allowed | Back at rest. |
+| `hover` | whole number, 0 to 65535 | allowed | Under the mouse. |
+| `pressed` | whole number, 0 to 65535 | allowed | Held down. |
+| `disabled` | whole number, 0 to 65535 | allowed | While it cannot be used. |
+| `curve` | [Curve](styles.md#curve) | allowed | How each of these passages goes. |
+
 ## SlotLook
 
 How a slot and what it holds look. Each field left out is the screen's (`ScreenLook::slot`),
@@ -383,7 +465,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `item_inset` | whole number, 0 to 65535 | allowed | How far inside the slot the item's picture stays. |
 | `count_size` | whole number, 0 to 65535 | allowed | The height of the count (and of the name of an item without a picture). |
 | `count_color` | text | allowed | The colour of the count. |
-| `count_at` | [Offset](#offset) | allowed | Where the count is, from the slot's top left corner. |
+| `count_at` | [Offset](styles.md#offset) | allowed | Where the count is, from the slot's top left corner. |
 | `name_chars` | whole number, 0 to 65535 | allowed | How many characters of its name an item without a picture shows. |
 | `wear_color` | text | allowed | The bar of what is left of a worn tool. |
 | `wear_height` | whole number, 0 to 65535 | allowed | How thick the bar is. |
@@ -393,7 +475,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_size` | whole number, 0 to 65535 | allowed | The height of the item's name, shown while the pointer is on the slot. |
 | `tip_color` | text | allowed | The colour of that name. |
 | `tip_background` | text | allowed | The colour behind that name. |
-| `tip_at` | [Offset](#offset) | allowed | Where that name is, from the slot's top left corner; above the slot without it. |
+| `tip_at` | [Offset](styles.md#offset) | allowed | Where that name is, from the slot's top left corner; above the slot without it. |
 | `tip_follows` | `true` or `false` | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
 | `tip_delay` | whole number, 0 to 65535 | allowed | How long the pointer stays on a slot before it shows, in milliseconds. |
 | `tip_padding` | whole number, 0 to 65535 | allowed | The room around what it shows. |
@@ -403,13 +485,6 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_bar_back` | text | allowed |  |
 | `tip_bar_width` | whole number, 0 to 65535 | allowed | How long and how thick that bar is. |
 | `tip_bar_height` | whole number, 0 to 65535 | allowed |  |
-
-## Offset
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `x` | whole number | refused | To the right. |
-| `y` | whole number | refused | Downwards. |
 
 ## TipFact
 
@@ -421,13 +496,56 @@ A line the game writes of an item under the pointer, where there is something to
 | `Mends` | What mends it, and by how much. |
 | `Cooldown` | How long its player waits before they use it again. |
 
+## Place
+
+Where a component stands in the menu that uses it. What is said here comes over what its outermost
+element says, its `responsive` rules included; `None` takes it off. What is left out stays the component's.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `at` | [Said](styles.md#said) of [Offset](styles.md#offset) | allowed | As in a `layout`, as all those below. |
+| `from` | [Said](styles.md#said) of [Corner](#corner) | allowed | The corner `at` is measured from. |
+| `width` | [Said](styles.md#said) of [Length](#length) | allowed | How wide it is. |
+| `height` | [Said](styles.md#said) of [Length](#length) | allowed | How high it is. |
+| `max_width` | [Said](styles.md#said) of [Length](#length) | allowed | The widest it may be. |
+| `margin` | [Said](styles.md#said) of [Margin](#margin) | allowed | Room kept around it. |
+| `grow` | [Said](styles.md#said) of `true` or `false` | allowed | It takes the room its siblings leave. |
+
+## Corner
+
+| Written | What it is |
+|---|---|
+| `TopLeft` | The default.  |
+| `TopRight` |  |
+| `BottomLeft` |  |
+| `BottomRight` |  |
+
+## Length
+
+### `Px`
+
+Written `Px(…)`, with whole number, 0 to 65535.
+
+### `Percent`
+
+Written `Percent(…)`, with whole number, 0 to 255.
+
+## Margin
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `top` | whole number, 0 to 65535 | allowed | Above it. |
+| `right` | whole number, 0 to 65535 | allowed | To its right. |
+| `bottom` | whole number, 0 to 65535 | allowed | Below it. |
+| `left` | whole number, 0 to 65535 | allowed | To its left. |
+
 ## Layout
 
 Where an element is and how it lays out its children. Lengths are in the look's pixels.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `at` | [Offset](#offset) | allowed | Placed here from its parent's top left corner; without it, in its parent's flow. |
+| `at` | [Offset](styles.md#offset) | allowed | Placed here from its parent's top left corner; without it, in its parent's flow. |
 | `width` | [Length](#length) | allowed | How wide it is, `Px(90)` or `Percent(50)` of its parent; without it, as wide as what it holds. |
 | `height` | [Length](#length) | allowed | How high it is, written as `width`; without it, as high as what it holds. |
 | `direction` | [Flow](#flow) | allowed | The direction its children flow in (a row without it). |
@@ -440,16 +558,7 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `grow` | `true` or `false` | allowed | It takes the room its siblings leave, and gives it back when there is less. |
 | `end` | `true` or `false` | allowed | Its children are at its far end: the bottom in a column, the right in a row. |
 | `clip` | `true` or `false` | allowed | What does not fit in it is cut, and it gives back the room its parent has not. |
-
-## Length
-
-### `Px`
-
-Written `Px(…)`, with whole number, 0 to 65535.
-
-### `Percent`
-
-Written `Percent(…)`, with whole number, 0 to 255.
+| `responsive` | list of [ResponsiveRule](#responsiverule) | allowed | What changes with the room its parent leaves inside its padding: every rule that holds applies, in this order, the last one kept where two say the same. A menu's only. |
 
 ## Flow
 
@@ -458,23 +567,34 @@ Written `Percent(…)`, with whole number, 0 to 255.
 | `Row` |  |
 | `Column` |  |
 
-## Corner
+## ResponsiveRule
 
-| Written | What it is |
-|---|---|
-| `TopLeft` | The default.  |
-| `TopRight` |  |
-| `BottomLeft` |  |
-| `BottomRight` |  |
-
-## Margin
+What changes of an element's layout in some rooms. What it leaves out stays as the layout, or an
+earlier rule that holds, says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `top` | whole number, 0 to 65535 | allowed | Above it. |
-| `right` | whole number, 0 to 65535 | allowed | To its right. |
-| `bottom` | whole number, 0 to 65535 | allowed | Below it. |
-| `left` | whole number, 0 to 65535 | allowed | To its left. |
+| `when` | [Room](#room) | allowed | The rooms it is for. |
+| `direction` | [Flow](#flow) | allowed | As the layout's, as the six below. |
+| `width` | [Length](#length) | allowed |  |
+| `height` | [Length](#length) | allowed |  |
+| `max_width` | [Length](#length) | allowed |  |
+| `gap` | whole number, 0 to 65535 | allowed |  |
+| `padding` | whole number, 0 to 65535 | allowed |  |
+| `grow` | `true` or `false` | allowed |  |
+| `hidden` | `true` or `false` | allowed | It is not shown and takes no room. Only for a decoration: a panel, an image or a fixed text, with nothing else in it. |
+
+## Room
+
+Bounds of the room an element's parent leaves inside its padding, in the interface's pixels. All those
+written hold together; at least one is.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `min_width` | whole number, 0 to 65535 | allowed | This wide or wider. |
+| `max_width` | whole number, 0 to 65535 | allowed | Narrower than this: `max_width: 900` and `min_width: 900` share every room between them. |
+| `min_height` | whole number, 0 to 65535 | allowed | This high or higher. |
+| `max_height` | whole number, 0 to 65535 | allowed | Lower than this. |
 
 ## Frame
 
@@ -488,3 +608,23 @@ by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, 
 | `border` | text | allowed | The colour of its border; no border without. |
 | `border_width` | whole number, 0 to 65535 | allowed | How wide the border is; the theme's buttons' without. |
 | `radius` | whole number, 0 to 65535 | allowed | How round its corners are; the theme's buttons' without. |
+
+## RoomSize
+
+A room, in the interface's pixels.
+
+| Field | Value | Left out |
+|---|---|---|
+| `width` | whole number, 0 to 65535 | refused |
+| `height` | whole number, 0 to 65535 | refused |
+
+## Opening
+
+How a menu opens. It is used from the first frame, and the one before it is gone at once.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `ms` | whole number, 0 to 65535 | refused | How long it takes, in milliseconds, 1 to 1000. |
+| `veil` | text | allowed | A colour over the menu that goes away, written as the `color` of a Text; none without. Not shown when the menu before has the same thing furthest behind, which would then be hidden for nothing. |
+| `from` | [Offset](styles.md#offset) | allowed | Where what is in the menu comes from, 64 pixels at most each way; it is in its place at once without. The background does not move. |
+| `curve` | [Curve](styles.md#curve) | allowed | How it goes. |
