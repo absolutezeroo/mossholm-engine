@@ -10,10 +10,10 @@
                 children: [
                     (
                         kind: Panel,
-                        layout: (padding: 11, max_width: Percent(46), gap: 10, center: true),
+                        layout: (padding: 12, max_width: Percent(64), gap: 10, center: true),
                         children: [
                             (kind: Image(texture: "gv_info"), layout: (width: Px(22), height: Px(22))),
-                            (kind: Text(value: "notice", size: 17, color: "edfaff"), layout: (max_width: Percent(88))),
+                            (kind: Text(value: "notice", size: 17, color: "e2f5eb"), layout: (max_width: Percent(88))),
                         ],
                         image: "mh_info",
                         slice: 8,
