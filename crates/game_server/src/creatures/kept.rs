@@ -375,7 +375,7 @@ impl Creatures {
 
 /// Where one that stood `at` stands now: there, or as near as there is room. One beside what is not loaded is
 /// where it was.
-pub(super) fn place_again(land: Land<'_>, kind: &Kind, at: SubBlockPos) -> Option<SubBlockPos> {
+fn place_again(land: Land<'_>, kind: &Kind, at: SubBlockPos) -> Option<SubBlockPos> {
     let body = land.bodies.of(Some(&kind.body_in(Default::default())));
     let aabb = body.aabb(at);
     let (low, high) = (aabb.min.block().chunk(), aabb.max.block().chunk());

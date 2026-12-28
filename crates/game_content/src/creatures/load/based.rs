@@ -33,9 +33,14 @@ pub(super) fn all_whole<'a>(
         let Some(chain) = checks.chain(name, one, (written, kinds)) else {
             continue;
         };
-        let says = match &chain[..] {
-            [_] => one.says.clone(),
-            _ => checks.put_together(&chain),
+        let says = if one.says.based_on.is_some() {
+            checks.said_twice(one);
+            checks.put_together(&chain)
+        } else {
+            if !one.says.without.is_empty() {
+                checks.refuse("`without`: it is `based_on` nothing".to_owned());
+            }
+            one.says.clone()
         };
         let one = Written {
             file: one.file.clone(),
@@ -90,6 +95,24 @@ impl Checks<'_> {
             last = next;
         }
         Some(chain)
+    }
+
+    /// Refuses what `one` itself says twice: once put together, the last would take the place of the first.
+    fn said_twice(&mut self, one: &Written<'_>) {
+        let says = &one.says;
+        let gauges = (says.gauges.keys()).map(|name| {
+            let mut name = name.clone();
+            whole(&mut name, one.pack);
+            ("gauges", name)
+        });
+        let deeds = says.does.iter().map(|deed| ("does", deed.name.clone()));
+        let rules = says.takes.iter().map(|rule| ("takes", rule.name.clone()));
+        let mut seen = BTreeSet::new();
+        for (field, name) in gauges.chain(deeds).chain(rules) {
+            if !seen.insert((field, name.clone())) {
+                self.refuse(format!("`{field}`: two are named `{name}`"));
+            }
+        }
     }
 
     /// What the first of `chain` comes to, each saying what differs from the next.
@@ -367,9 +390,8 @@ fn of_test(test: &mut CreatureTest, pack: &str) {
             }
         }
         CreatureTest::Not(test) => of_test(test, pack),
-        // A weather is always said with its pack.
-        CreatureTest::Weather(_)
-        | CreatureTest::Hours { .. }
+        CreatureTest::Weather(names) => all_of(names, pack),
+        CreatureTest::Hours { .. }
         | CreatureTest::InFluid
         | CreatureTest::GroupOf(_)
         | CreatureTest::Lit { .. }

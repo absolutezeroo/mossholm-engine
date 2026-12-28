@@ -325,7 +325,13 @@ impl Creatures {
                 Ground::At(first) => {
                     let count = draws.between(says.group);
                     let group = site.group(kind, &rule.place, (first, count), &mut draws);
-                    self.come((rule, kind, kinds), group, site, most, &mut draws);
+                    self.come(
+                        (rule, kind, kinds),
+                        (group, &|_| true),
+                        site,
+                        most,
+                        &mut draws,
+                    );
                 }
                 // No place of it is fit: not asked again.
                 Ground::No => {}
@@ -339,12 +345,12 @@ impl Creatures {
         gave
     }
 
-    /// A creature of `kind` comes to each of `group`, and beside them those that come with it. One of these that is
+    /// A creature of `kind` comes to each of `group`, and beside them those that come with it, where they `may`. One of these that is
     /// to grow has one of the group for a parent.
     fn come(
         &mut self,
         (rule, kind, kinds): (&Spawn, &Kind, &Kinds),
-        group: Vec<SubBlockPos>,
+        (group, may): (Vec<SubBlockPos>, &dyn Fn(SubBlockPos) -> bool),
         site: Site<'_>,
         most: usize,
         draws: &mut Draws,
@@ -368,7 +374,7 @@ impl Creatures {
             };
             // The place of the first is taken: those beside it alone.
             let places = site.group(kind, &rule.place, (first, count + 1), draws);
-            for feet in places.into_iter().skip(1) {
+            for feet in places.into_iter().skip(1).filter(|&feet| may(feet)) {
                 let made = self.comes_to(feet, (rule, id, kind), site.land, most, draws);
                 if made == Err(NotMade::TooMany) {
                     return;
@@ -492,7 +498,13 @@ impl Creatures {
             let mut group = site.group(kind, &rule.place, (first, count), draws);
             group.retain(|&feet| is_out_of_sight(feet));
             group.truncate(room);
-            self.come((rule, kind, kinds), group, site, most, draws);
+            self.come(
+                (rule, kind, kinds),
+                (group, &is_out_of_sight),
+                site,
+                most,
+                draws,
+            );
             return;
         }
     }

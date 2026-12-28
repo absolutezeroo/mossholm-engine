@@ -5,8 +5,8 @@
 //! world's database it is the same row, its number, its parent and its colours with it.
 
 use game_protocol::CreatureId;
+use game_sim::overlaps_solid;
 
-use super::kept::place_again;
 use super::mind::Draws;
 use super::{Comes, Creatures, Kinds, Land};
 
@@ -33,9 +33,12 @@ impl Creatures {
         let Some(into) = kinds.get(grows.into) else {
             return;
         };
-        let Some(feet) = place_again(land, into, creature.state.pos) else {
+        // Where it stands, or not yet: put elsewhere, it would go through walls and floors.
+        let feet = creature.state.pos;
+        let body = land.bodies.of(Some(&into.body_in(Default::default())));
+        if overlaps_solid(land.world, land.blocks, body.aabb(feet)) {
             return;
-        };
+        }
         let now = self.now;
         let needs = into.rules.gauges.held(now, |number| {
             let (name, _) = into.rules.measures.get(number)?;

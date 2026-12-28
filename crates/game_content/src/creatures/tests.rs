@@ -799,6 +799,33 @@ fn a_file_says_only_what_differs_from_the_one_it_is_based_on() {
             ][..],
             "`grows.after_s`",
         ),
+        (
+            &[
+                (
+                    "a.ron",
+                    r#"(body: "walker", grows: (into: "b", after_s: 5))"#,
+                ),
+                (
+                    "b.ron",
+                    r#"(body: "walker", grows: (into: "a", after_s: 5))"#,
+                ),
+            ][..],
+            "it comes round to itself",
+        ),
+        (
+            &[("a.ron", r#"(body: "walker", without: ["does"])"#)][..],
+            "it is `based_on` nothing",
+        ),
+        (
+            &[
+                (
+                    "a.ron",
+                    r#"(based_on: "b", does: [(name: "s", do: stand(s: 1)), (name: "s", do: stand(s: 2))])"#,
+                ),
+                ("b.ron", own),
+            ][..],
+            "two are named `s`",
+        ),
     ] {
         let error = load(files).unwrap_err();
         assert!(error.contains(said), "{said}: {error}");

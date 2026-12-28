@@ -148,6 +148,10 @@ pub fn load_creatures<S: AsRef<str>>(
             creatures.insert(name, creature);
         }
     }
+    for name in grown_round(&creatures) {
+        let message = "`grows`: it comes round to itself, so none is ever grown".to_owned();
+        errors.push(problem(&format!("creature `{name}`"), message));
+    }
     let mut spawns = BTreeMap::new();
     for pack in packs {
         let id = pack.manifest.id.as_str();
@@ -186,6 +190,22 @@ pub fn load_creatures<S: AsRef<str>>(
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// Those that become, sooner or later, what they were.
+fn grown_round(creatures: &BTreeMap<String, Creature>) -> Vec<&str> {
+    let next = |name: &str| Some(&*creatures.get(name)?.grows.as_ref()?.into);
+    let comes_round = |name: &&str| {
+        let mut ages = BTreeSet::new();
+        let mut last = next(name);
+        // One of another round ends too: at the first it meets again.
+        while let Some(age) = last.filter(|age| ages.insert(*age)) {
+            last = next(age);
+        }
+        ages.contains(name)
+    };
+    let names = creatures.keys().map(String::as_str);
+    names.filter(comes_round).collect()
 }
 
 fn problem(at: &str, message: String) -> ContentError {

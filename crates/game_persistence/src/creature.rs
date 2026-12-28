@@ -223,7 +223,7 @@ mod tests {
             row(1, "ns:walker", 1 << 31, 0, 0),
             row(1, "ns:walker", 0, 65_536, 0),
             row(1, "ns:walker", 0, 0, -1),
-            (1, None, 0, 0, 0, 0, 0, 0),
+            (1, None, 0, 0, 0, 0, 0, 0, None, None),
         ] {
             assert_eq!(creature_from_db(refused.clone()), None, "{refused:?}");
         }

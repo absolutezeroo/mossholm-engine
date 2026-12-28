@@ -2,6 +2,7 @@
 
 use game_persistence::{CreatureIndex, StoredTrust};
 use game_protocol::PlayerId;
+use game_voxel::{BlockId, BlockPos};
 
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
@@ -75,6 +76,27 @@ fn one_grows_in_its_time_and_stays_itself() {
     let (_, record) = write.now.unwrap();
     assert_eq!((write.key, &*record.kind), (key, "mossholm_survival:half"));
     assert!(creatures.write(young, chunk, &shipped.kinds).is_none());
+}
+
+/// With no room for its new body it stays what it is, where it is, whatever room is above, and grows once there is some.
+#[test]
+fn one_without_room_waits() {
+    let (shipped, mut world) = (shipped_and(&AGES), field());
+    let stone = shipped.stone();
+    let mut creatures = Creatures::stored_as(CreatureIndex::default(), WorldClock::at(0));
+    let half = shipped.put(&mut creatures, &world, "young", 3, 4);
+    for (x, z) in (0..7).flat_map(|x| (0..8).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, 1, z), stone);
+    }
+    creatures.clock = 100_000;
+    creatures.grows(half, &shipped.kinds, shipped.land(&world));
+    assert_eq!(kinds_of(&creatures, &shipped), ["young"]);
+    assert_eq!(creatures.all[&half].state.pos, feet(3, 0, 4));
+    for (x, z) in (0..7).flat_map(|x| (0..8).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, 1, z), BlockId::AIR);
+    }
+    creatures.grows(half, &shipped.kinds, shipped.land(&world));
+    assert_eq!(kinds_of(&creatures, &shipped), ["half"]);
 }
 
 /// Away for long, it goes through its ages one after the other; what only the last has begins as its file says.
