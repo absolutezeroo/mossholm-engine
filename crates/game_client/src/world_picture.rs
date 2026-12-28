@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use bevy::render::gpu_readback::{ReadbackComplete, ReadbackOnce};
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
@@ -212,7 +213,8 @@ fn cut(view: Vec2) -> Vec4 {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<DrawnInto>()
         .add_observer(take)
-        .add_systems(First, draw_once)
+        // That one has the whole world: ordered, as Bevy's own end of a readback.
+        .add_systems(First, draw_once.after(MessageUpdateSystems))
         .add_systems(
             Update,
             give_up
