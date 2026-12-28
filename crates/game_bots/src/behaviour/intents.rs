@@ -72,6 +72,8 @@ impl IntentKind {
             | ClientIntent::UseItem { .. }
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
+            | ClientIntent::ScreenInput { .. }
+            | ClientIntent::ScreenConfirm { .. }
             | ClientIntent::CloseScreen { .. } => None,
         }
     }

@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v66 — 2026-12-28
+
+- What a player gives a mod's screen (ADR 0071, amended). Two variants appended to `ClientIntent`: 18, `ScreenInput { session, input, value }`, a varint of 16 bits, one raw byte, then an `InputValue`, a new enum of one variant, `Choice`, one raw byte, the option's place; 19, `ScreenConfirm { session, action, offer }`, the last a varint of 32 bits. They share the queue and the rate of `ScreenAction`, which the server refuses from now on for an action that commits the player.
+- Three variants appended to `UiToClient`: 8, `ScreenInput { session, input, now, answer }`, an `InputValue` then an option of an `InputAnswer`, a new enum (accepted, not allowed, too fast, dead); 9, `ScreenOption { session, input, option, refused }`, the last an option of one raw byte, a reason's place; 10, `ScreenOffer { session, action, offer }`, the last an option of a varint of 32 bits. Every `ScreenInput` and `ScreenConfirm` of an open session is answered, those past the rate too.
+- In the registry snapshot, each screen ends with its inputs, a count, 16 at most, each its name, the kind (0, a choice: a count of options, 2 to 32, each a string, then an option of the one it starts on, a string) and a count of reasons, 16 at most, each a string; then its confirmations, a count, 64 at most, each its action and a count of names, all strings. The client refuses what a pack could not say. `CONTENT_HASH_VERSION` 35.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (nine lines added); `the_preimage_layout_is_pinned` (the version byte `23`); `PROTOCOL_VERSION` 66: the LAN token request's and announcement's version byte becomes `42` (`tests/lan_golden.rs`).
+
 ## v65 — 2026-12-28
 
 - What a status lets a body do (ADR 0086, amended). In `Statuses` (component 10), the `body` of each status ends with three fields, after `cannot`: `glide` and `glide_fall`, zigzag varints of 16 bits, how much faster a glider goes across and comes down, in percent; `can`, one raw byte: bit 0, it flies, bit 1, it glides. `cannot` has a bit 6, it does not glide. Set by the server alone.

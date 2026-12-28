@@ -6,8 +6,10 @@ use std::ops::RangeInclusive;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
-use game_content::screens::SlotHolder;
-use game_protocol::{Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, Seen, SlotAction, SlotRef};
+use game_content::screens::{MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, SlotHolder};
+use game_protocol::{
+    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, Seen, SlotAction, SlotRef,
+};
 use game_sim::{
     Bodies, BodyState, LyingBody, PlayModes, PlayerInput, PlayerMode, SimPos, Tick, VoxelWorld,
 };
@@ -24,7 +26,7 @@ use crate::edit::{EditJudge, Judge, Moving};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
-use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
+use crate::screens::{PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
 use crate::session::Placing;
 
 /// Default of `slot_action_burst` in `server.ron`.
@@ -37,14 +39,31 @@ pub const SLOT_ACTION_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const SLOT_ACTION_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
 /// Requests kept per player and frame, the rest dropped: far more than a person asks.
 pub const MAX_UI_REQUESTS_PER_FRAME: usize = 8;
+/// Of those dropped, how many are still answered: one for each thing a client waits for on a screen.
+const MAX_LOST: usize = MAX_SCREEN_INPUTS + MAX_SCREEN_NAMES;
 
 /// One thing a client asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum UiRequest {
     Slot(SlotAction),
     OpenInventory,
-    ScreenAction { session: u16, action: u8 },
-    CloseScreen { session: u16 },
+    ScreenAction {
+        session: u16,
+        action: u8,
+    },
+    ScreenInput {
+        session: u16,
+        input: u8,
+        value: InputValue,
+    },
+    ScreenConfirm {
+        session: u16,
+        action: u8,
+        offer: u32,
+    },
+    CloseScreen {
+        session: u16,
+    },
 }
 
 /// A player's action left a container holding more or fewer of an item, for whoever listens.
@@ -81,9 +100,11 @@ impl Default for SlotActionLimits {
 #[derive(Component, Default, Debug)]
 pub struct UiRequests {
     queue: Vec<UiRequest>,
+    /// Those past the frame's limit whose client waits for an answer.
+    lost: Vec<UiRequest>,
     /// Full at the first request.
     bucket: Option<Bucket>,
-    /// Requests past the frame's or the rate's limit, dropped unanswered.
+    /// Requests past the frame's or the rate's limit, not done.
     pub dropped: u32,
     /// Requests that did nothing.
     pub refused: u32,
@@ -100,7 +121,43 @@ impl UiRequests {
             self.queue.push(request);
         } else {
             self.dropped = self.dropped.saturating_add(1);
+            let waits = matches!(
+                request,
+                UiRequest::ScreenInput { .. } | UiRequest::ScreenConfirm { .. }
+            );
+            if waits && self.lost.len() < MAX_LOST {
+                self.lost.push(request);
+            }
         }
+    }
+}
+
+/// Answers a request that is not done, if its client waits for one on the open screen.
+fn turn_down(
+    session: &mut ScreenSession,
+    screens: &PackScreens,
+    request: &UiRequest,
+    why: InputAnswer,
+) {
+    let (&UiRequest::ScreenInput {
+        session: number, ..
+    }
+    | &UiRequest::ScreenConfirm {
+        session: number, ..
+    }) = request
+    else {
+        return;
+    };
+    let Some((_, definition)) = session
+        .screen(number)
+        .and_then(|screen| screens.defs.get(screen))
+    else {
+        return;
+    };
+    match *request {
+        UiRequest::ScreenInput { input, .. } => session.answer(definition, input, why),
+        UiRequest::ScreenConfirm { action, .. } => session.tell_offer_again(definition, action),
+        _ => {}
     }
 }
 
@@ -225,6 +282,24 @@ fn is_refused(
     })
 }
 
+/// Tells whoever listens that a player pressed the action of that place, with what its inputs held then: one given
+/// later in the same frame changes nothing of it.
+fn press(
+    commands: &mut Commands<'_, '_>,
+    (player, session, screen): (Entity, &ScreenSession, u16),
+    screens: &PackScreens,
+    action: u8,
+) {
+    let inputs = (screens.defs.get(screen))
+        .map(|(_, definition)| session.inputs(definition))
+        .unwrap_or_default();
+    commands.trigger(ScreenUsed {
+        player,
+        screen,
+        did: ScreenDid::Pressed { action, inputs },
+    });
+}
+
 /// Does what each player asked, in the order asked. One whose view was not what the server
 /// holds is sent its inventory again, once however many actions said so.
 pub(super) fn apply_ui_requests(
@@ -266,13 +341,17 @@ pub(super) fn apply_ui_requests(
         for request in requests.queue.drain(..) {
             if !bucket.take(*tick) {
                 requests.dropped = requests.dropped.saturating_add(1);
+                turn_down(&mut session, &screens, &request, InputAnswer::TooFast);
                 continue;
             }
             // The dead do nothing but close what is open.
             let refused = dead && !matches!(request, UiRequest::CloseScreen { .. });
             let rules = modes.rules(stands.4);
             let done = match request {
-                _ if refused => false,
+                _ if refused => {
+                    turn_down(&mut session, &screens, &request, InputAnswer::Dead);
+                    false
+                }
                 UiRequest::Slot(ref action) => {
                     let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
                     let screen = OpenScreen {
@@ -370,20 +449,49 @@ pub(super) fn apply_ui_requests(
                     action,
                 } => {
                     let listed = session.screen(number).filter(|&screen| {
-                        screens
-                            .defs
-                            .get(screen)
-                            .is_some_and(|(_, screen)| usize::from(action) < screen.actions.len())
+                        screens.defs.get(screen).is_some_and(|(_, screen)| {
+                            // One that commits the player says to what.
+                            usize::from(action) < screen.actions.len() && !screen.confirms(action)
+                        })
                     });
                     if let Some(screen) = listed {
-                        let action = Some(action);
-                        commands.trigger(ScreenUsed {
-                            player,
-                            screen,
-                            action,
-                        });
+                        press(&mut commands, (player, &*session, screen), &screens, action);
                     }
                     listed.is_some()
+                }
+                UiRequest::ScreenInput {
+                    session: number,
+                    input,
+                    value,
+                } => {
+                    let open = session.screen(number);
+                    let found = open.and_then(|open| Some((open, screens.defs.get(open)?.1)));
+                    let taken = found.map_or(Taken::No, |(screen, definition)| {
+                        let taken = session.give(definition, input, &value);
+                        if taken == Taken::New {
+                            commands.trigger(ScreenUsed {
+                                player,
+                                screen,
+                                did: ScreenDid::Entered { input, value },
+                            });
+                        }
+                        taken
+                    });
+                    taken != Taken::No
+                }
+                UiRequest::ScreenConfirm {
+                    session: number,
+                    action,
+                    offer,
+                } => {
+                    let open = session.screen(number);
+                    let found = open.and_then(|open| Some((open, screens.defs.get(open)?.1)));
+                    let stood =
+                        found.filter(|(_, definition)| session.confirm(definition, action, offer));
+                    if let Some((screen, _)) = stood {
+                        press(&mut commands, (player, &*session, screen), &screens, action);
+                    }
+                    stood.is_some()
                 }
                 UiRequest::CloseScreen { session: number } => {
                     let screen = session.screen(number);
@@ -392,7 +500,7 @@ pub(super) fn apply_ui_requests(
                         commands.trigger(ScreenUsed {
                             player,
                             screen,
-                            action: None,
+                            did: ScreenDid::Closed,
                         });
                     }
                     screen.is_some()
@@ -401,6 +509,9 @@ pub(super) fn apply_ui_requests(
             if !done {
                 requests.refused = requests.refused.saturating_add(1);
             }
+        }
+        for request in std::mem::take(&mut requests.lost) {
+            turn_down(&mut session, &screens, &request, InputAnswer::TooFast);
         }
         if stale {
             if let Some(mut told) = told {
@@ -665,6 +776,145 @@ mod tests {
         request(&mut app, player, UiRequest::OpenInventory);
         assert_eq!(open_screen(&app, player, 2), None);
         assert_eq!(counted(&app, player), (0, 2));
+    }
+
+    /// A player with a screen open that asks for a way and has two buttons, `leave` and `go`: what it did there is
+    /// kept in [`Did`].
+    fn asked() -> (App, Entity) {
+        use game_content::screens::{ConfirmDef, InputDef, InputKind, ScreenDef, ScreenDefs};
+
+        let (mut app, player) = app();
+        let names = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
+        let screen = ScreenDef {
+            actions: names(&["leave", "go"]),
+            inputs: vec![InputDef {
+                name: "way".to_owned(),
+                kind: InputKind::Choice {
+                    options: names(&["left", "right"]),
+                    start: None,
+                },
+                reasons: Vec::new(),
+            }],
+            confirms: vec![ConfirmDef {
+                action: "go".to_owned(),
+                of: names(&["way"]),
+            }],
+            ..ScreenDef::default()
+        };
+        app.insert_resource(PackScreens {
+            defs: ScreenDefs::new([("m:way".to_owned(), screen)].into()),
+            inventory: Some(0),
+        })
+        .init_resource::<Did>()
+        .add_observer(|used: On<'_, '_, ScreenUsed>, mut did: ResMut<'_, Did>| {
+            did.0.push(used.did.clone());
+        });
+        request(&mut app, player, UiRequest::OpenInventory);
+        (app, player)
+    }
+
+    #[derive(Resource, Default)]
+    struct Did(Vec<ScreenDid>);
+
+    fn way(option: u8) -> UiRequest {
+        UiRequest::ScreenInput {
+            session: 1,
+            input: 0,
+            value: InputValue::Choice(option),
+        }
+    }
+
+    fn go(offer: u32) -> UiRequest {
+        UiRequest::ScreenConfirm {
+            session: 1,
+            action: 1,
+            offer,
+        }
+    }
+
+    /// All in one frame: each press is told with what the inputs held at that moment.
+    #[test]
+    fn what_is_given_and_pressed_is_told_in_order() {
+        let (mut app, player) = asked();
+        let leave = UiRequest::ScreenAction {
+            session: 1,
+            action: 0,
+        };
+        let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
+        for asked in [leave.clone(), way(1), way(1), leave] {
+            requests.push(asked);
+        }
+        app.update();
+        let pressed = |option| ScreenDid::Pressed {
+            action: 0,
+            inputs: vec![InputValue::Choice(option)],
+        };
+        let entered = ScreenDid::Entered {
+            input: 0,
+            value: InputValue::Choice(1),
+        };
+        let did = &app.world().resource::<Did>().0;
+        assert_eq!(*did, [pressed(0), entered, pressed(1)]);
+        assert_eq!(counted(&app, player), (0, 0));
+    }
+
+    /// Nor is it pressed as an ordinary action, on another session, twice, or before there is an offer.
+    #[test]
+    fn an_action_that_commits_is_taken_for_its_offer_alone() {
+        let (mut app, player) = asked();
+        app.world_mut().resource_mut::<Tick>().0 = 100;
+        let plain = UiRequest::ScreenAction {
+            session: 1,
+            action: 1,
+        };
+        request(&mut app, player, plain);
+        request(&mut app, player, go(9));
+        let elsewhere = UiRequest::ScreenConfirm {
+            session: 2,
+            action: 1,
+            offer: 1,
+        };
+        request(&mut app, player, elsewhere);
+        assert!(app.world().resource::<Did>().0.is_empty());
+        assert_eq!(counted(&app, player), (0, 3));
+        app.world_mut().resource_mut::<Tick>().0 = 200;
+        request(&mut app, player, go(1));
+        request(&mut app, player, go(1));
+        assert_eq!(app.world().resource::<Did>().0.len(), 1);
+        assert_eq!(counted(&app, player), (0, 4));
+    }
+
+    /// Past the frame's and the rate's limits too, and once dead: a client never waits for nothing.
+    #[test]
+    fn what_a_client_waits_for_is_always_answered() {
+        let (mut app, player) = asked();
+        let session = |app: &App| app.world().get::<ScreenSession>(player).unwrap().clone();
+        let mut expected = session(&app);
+        let definition = {
+            let screens = app.world().resource::<PackScreens>();
+            screens.defs.get(0).unwrap().1.clone()
+        };
+        // Four of the ten are left by the burst, eight are kept of the frame's.
+        let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
+        for option in [1, 0, 1, 0, 1, 0, 1, 0, 1, 0] {
+            requests.push(way(option));
+        }
+        app.update();
+        for option in [1, 0, 1, 0] {
+            expected.give(&definition, 0, &InputValue::Choice(option));
+        }
+        for _ in 0..6 {
+            expected.answer(&definition, 0, InputAnswer::TooFast);
+        }
+        assert_eq!(session(&app), expected);
+        assert_eq!(counted(&app, player), (6, 0));
+
+        app.world_mut().resource_mut::<Tick>().0 = 1_000;
+        app.world_mut().entity_mut(player).insert(Dead::default());
+        request(&mut app, player, way(1));
+        expected.answer(&definition, 0, InputAnswer::Dead);
+        assert_eq!(session(&app), expected);
+        assert_eq!(counted(&app, player), (6, 1));
     }
 
     #[test]

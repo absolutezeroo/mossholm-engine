@@ -169,6 +169,25 @@ pub enum ScreenValue {
     Item(Option<(ItemTypeId, NonZeroU16)>),
 }
 
+/// What an input of a screen holds, of the kind its definition gives it. Other kinds are appended.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum InputValue {
+    /// The option of that index.
+    Choice(u8),
+}
+
+/// What became of a [`crate::ClientIntent::ScreenInput`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum InputAnswer {
+    Accepted,
+    /// The input does not take that: an option refused for now, or none of its options.
+    NotAllowed,
+    /// Asked for too soon after the others.
+    TooFast,
+    /// The dead choose nothing.
+    Dead,
+}
+
 /// Why a recipe was not made as many times as asked.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum RecipeStop {
@@ -235,5 +254,28 @@ pub enum UiToClient {
         item: ItemTypeId,
         since: u32,
         until: u32,
+    },
+    /// The input of that index of the screen of `session` holds `now`: the `answer` to what the client gave it, or
+    /// without one, set by the server.
+    ScreenInput {
+        session: u16,
+        input: u8,
+        now: InputValue,
+        answer: Option<InputAnswer>,
+    },
+    /// The option of that index of an input is refused from now on, for the reason of that index of its definition;
+    /// allowed again without one.
+    ScreenOption {
+        session: u16,
+        input: u8,
+        option: u8,
+        refused: Option<u8>,
+    },
+    /// What the action of that index commits the player to is `offer` from now on, as the messages before this one
+    /// tell it; the action is not to be taken without one.
+    ScreenOffer {
+        session: u16,
+        action: u8,
+        offer: Option<u32>,
     },
 }

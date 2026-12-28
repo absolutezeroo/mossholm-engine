@@ -53,7 +53,7 @@ use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
-use crate::screens::{PackScreens, ScreenUsed};
+use crate::screens::{PackScreens, ScreenDid, ScreenUsed};
 use crate::session::{ModeChanged, SessionPlayer};
 
 use judge::{Judged, ScriptJudge};
@@ -606,10 +606,12 @@ fn used_screen(
         return;
     };
     let screen = name.to_owned();
-    let event = match used.action {
-        None => Event::ScreensClosed(ScreensClosedEvent { player, screen }),
-        Some(action) => {
-            let Some(action) = definition.actions.get(usize::from(action)) else {
+    let event = match &used.did {
+        ScreenDid::Closed => Event::ScreensClosed(ScreensClosedEvent { player, screen }),
+        // Not told yet: the script API of the inputs comes with its own commit.
+        ScreenDid::Entered { .. } => return,
+        ScreenDid::Pressed { action, .. } => {
+            let Some(action) = definition.actions.get(usize::from(*action)) else {
                 return;
             };
             Event::ScreensPressed(ScreensPressedEvent {

@@ -1,6 +1,6 @@
 //! Wire format tests of inventories and screens (protocol v22, ADR 0025 and 0071): the client's
-//! `ClientIntent::Slot`, `OpenInventory`, `ScreenAction` and `CloseScreen`, and the server's
-//! `UiToClient`. Round trip, golden bytes, maximum size, rejection.
+//! `ClientIntent::Slot`, `OpenInventory`, `ScreenAction`, `CloseScreen`, `ScreenInput` and `ScreenConfirm`, and
+//! the server's `UiToClient`. Round trip, golden bytes, maximum size, rejection.
 
 #[path = "support/wire.rs"]
 mod wire;
@@ -8,10 +8,10 @@ mod wire;
 use std::num::NonZeroU16;
 
 use game_protocol::{
-    BoundedList, BoundedText, ClientIntent, Container, ItemId, LABEL_BAR_FULL, Label, LabelLine,
-    MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES,
-    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop, ScreenValue, Seen,
-    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    BoundedList, BoundedText, ClientIntent, Container, InputAnswer, InputValue, ItemId,
+    LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES,
+    MAX_LABEL_LINES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop,
+    ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -104,6 +104,20 @@ fn client_intent() -> impl Strategy<Value = ClientIntent> {
         (any::<u16>(), any::<u8>())
             .prop_map(|(session, action)| ClientIntent::ScreenAction { session, action }),
         any::<u16>().prop_map(|session| ClientIntent::CloseScreen { session }),
+        (any::<u16>(), any::<u8>(), any::<u8>()).prop_map(|(session, input, option)| {
+            ClientIntent::ScreenInput {
+                session,
+                input,
+                value: InputValue::Choice(option),
+            }
+        }),
+        (any::<u16>(), any::<u8>(), any::<u32>()).prop_map(|(session, action, offer)| {
+            ClientIntent::ScreenConfirm {
+                session,
+                action,
+                offer,
+            }
+        }),
     ]
 }
 
@@ -204,7 +218,49 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
                 until,
             }
         }),
+        (
+            any::<u16>(),
+            any::<u8>(),
+            any::<u8>(),
+            prop::option::of(input_answer())
+        )
+            .prop_map(|(session, input, option, answer)| UiToClient::ScreenInput {
+                session,
+                input,
+                now: InputValue::Choice(option),
+                answer,
+            }),
+        (
+            any::<u16>(),
+            any::<u8>(),
+            any::<u8>(),
+            prop::option::of(any::<u8>())
+        )
+            .prop_map(|(session, input, option, refused)| {
+                UiToClient::ScreenOption {
+                    session,
+                    input,
+                    option,
+                    refused,
+                }
+            }),
+        (any::<u16>(), any::<u8>(), prop::option::of(any::<u32>())).prop_map(
+            |(session, action, offer)| UiToClient::ScreenOffer {
+                session,
+                action,
+                offer,
+            }
+        ),
     ]
+}
+
+fn input_answer() -> impl Strategy<Value = InputAnswer> {
+    prop::sample::select(vec![
+        InputAnswer::Accepted,
+        InputAnswer::NotAllowed,
+        InputAnswer::TooFast,
+        InputAnswer::Dead,
+    ])
 }
 
 fn recipe_stop() -> impl Strategy<Value = RecipeStop> {
@@ -318,8 +374,13 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 14 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 14, 0, 0]).is_err());
-    // UiToClient variant 8, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[8, 0, 0, 0, 0, 0]).is_err());
+    // UiToClient variant 11, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[11, 0, 0, 0, 0, 0]).is_err());
+    // Neither do InputValue variant 1 nor InputAnswer variant 4.
+    assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 1, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[8, 1, 0, 0, 0, 1, 3]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[8, 1, 0, 0, 0, 1, 4]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 5]).is_ok());
     assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 6]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());
@@ -463,7 +524,29 @@ fn golden_wire_format() {
             },
         ),
         ("close screen 1", ClientIntent::CloseScreen { session: 1 }),
+        (
+            "option 2 of input 3 of screen 1",
+            ClientIntent::ScreenInput {
+                session: 1,
+                input: 3,
+                value: InputValue::Choice(2),
+            },
+        ),
+        (
+            "action 4 of screen 1, for offer 300",
+            ClientIntent::ScreenConfirm {
+                session: 1,
+                action: 4,
+                offer: 300,
+            },
+        ),
     ];
+    let input = |answer| UiToClient::ScreenInput {
+        session: 1,
+        input: 3,
+        now: InputValue::Choice(2),
+        answer,
+    };
     let value = |value, now| UiToClient::ScreenValue {
         session: 1,
         value,
@@ -581,6 +664,49 @@ fn golden_wire_format() {
                 item: ItemTypeId(200),
                 since: 100,
                 until: 1000,
+            },
+        ),
+        ("input 3 holds option 2, set by the server", input(None)),
+        (
+            "input 3 holds option 2, as asked",
+            input(Some(InputAnswer::Accepted)),
+        ),
+        (
+            "input 3 still holds option 2",
+            input(Some(InputAnswer::NotAllowed)),
+        ),
+        (
+            "option 2 of input 3 is refused for reason 0",
+            UiToClient::ScreenOption {
+                session: 1,
+                input: 3,
+                option: 2,
+                refused: Some(0),
+            },
+        ),
+        (
+            "option 2 of input 3 is allowed",
+            UiToClient::ScreenOption {
+                session: 1,
+                input: 3,
+                option: 2,
+                refused: None,
+            },
+        ),
+        (
+            "action 4 commits to offer 300",
+            UiToClient::ScreenOffer {
+                session: 1,
+                action: 4,
+                offer: Some(300),
+            },
+        ),
+        (
+            "action 4 commits to nothing yet",
+            UiToClient::ScreenOffer {
+                session: 1,
+                action: 4,
+                offer: None,
             },
         ),
     ];

@@ -271,12 +271,12 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 18 does not exist (yet; 17 is `UseItem`, the last).
+    // ClientIntent variant 20 does not exist (yet; 19 is `ScreenConfirm`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[18, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 0, 0, 0]).is_err());
     // A block that is neither, and one cut short.
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 1, 0, 0]).is_err());

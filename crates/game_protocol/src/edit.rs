@@ -243,6 +243,21 @@ pub enum ClientIntent {
         item: ItemTypeId,
         at: Option<BlockPos>,
     },
+    /// The player gave `value` to the input of that index in the definition of the screen of `session` (protocol
+    /// v66, ADR 0071). Answered by a [`crate::UiToClient::ScreenInput`] while that session is open.
+    ScreenInput {
+        session: u16,
+        input: u8,
+        value: crate::InputValue,
+    },
+    /// The player pressed an action that commits it to what it was shown, which `offer` stands for (protocol v66, ADR
+    /// 0071): the number of the last [`crate::UiToClient::ScreenOffer`] of that action. At any other number nothing is
+    /// done. Answered by another such message.
+    ScreenConfirm {
+        session: u16,
+        action: u8,
+        offer: u32,
+    },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the
