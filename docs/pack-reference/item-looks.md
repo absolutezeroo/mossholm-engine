@@ -25,6 +25,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `name_color` | text | allowed | The colour of its name there, `RRGGBB` or `RRGGBBAA`, instead of the slot's `tip_color`. |
 | `breaks` | [LyingMoment](#lyingmoment) | allowed | What is heard and seen where its player stands as its last use is taken, instead of what `assets/ui/items.ron` says of every item; `()` for nothing at all. |
 | `light` | `(…)` of 3 × whole number, 0 to 255 | allowed | The light its own player sees by while holding it: red, green and blue, 0 to 15 each, one less for each block away. An item that places a block has that block's when this is left out. None once worn out. |
+| `worn` | [WornLook](#wornlook) | allowed | What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out. |
 
 ## HandPlace
 
@@ -77,3 +78,19 @@ What starts once: where a stack is, or where an item broke.
 |---|---|---|---|
 | `sounds` | list of text | allowed | Sounds, files of `assets/sounds/`: `name`, or `pack:name`; 8 at most. |
 | `particles` | list of text | allowed | Particles, files of `assets/particles/`: `name`, or `pack:name`; 8 at most. |
+
+## WornLook
+
+What is seen of an item on the body of who wears it, from its look (`assets/items/<name>.ron`): skin layers and
+parts of the character, those of its own file (`gloves/neon`) or that a pack adds in `wardrobes/`
+(`mymod:gloves/neon`).
+
+```ron
+worn: (layers: ["mymod:helmet"], parts: ["mymod:crest"], hides: ["hair", "head_overlay"])
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `layers` | list of text | allowed | The layers it puts on the skin, each in the place of the one its wearer's look has in the same category. One laid out for another body than its wearer's is passed over: an item for several bodies names one layer for each. |
+| `parts` | list of text | allowed | The parts it hangs from the body, each in the place of the one its wearer's look has in the same slot. |
+| `hides` | list of text | allowed | Overlays of the body and categories of layers that are not drawn meanwhile, whoever wears them, but for the body's own. |

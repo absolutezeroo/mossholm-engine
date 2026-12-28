@@ -48,6 +48,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/ui/lying.ron`](lying.md) | What the stacks that lie in the world look and sound like. |
 | [`assets/ui/items.ron`](every-item.md) | What every item sounds and looks like when something happens to it. |
+| [`assets/ui/worn_slots.ron`](worn-slot-looks.md) | What the slots where players wear things show while empty. |
 | [`assets/ui/styles.ron`](styles.md) | Named looks of the elements of the menus, and named colours. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
 | [`assets/ui/components/<name>.ron`](ui-components.md) | Elements put together once, for the menus that use them. |
