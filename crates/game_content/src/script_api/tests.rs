@@ -32,9 +32,8 @@ fn every_name_is_a_name_and_is_given_once() {
         for fields in lists {
             let mut names = BTreeSet::new();
             for field in fields {
-                // `from` is a word of WIT itself: the contract would not be read.
                 assert!(
-                    fine(field.name) && field.name != "from" && names.insert(field.name),
+                    fine(field.name) && names.insert(field.name),
                     "{}",
                     field.name
                 );
@@ -42,6 +41,17 @@ fn every_name_is_a_name_and_is_given_once() {
             }
         }
     }
+}
+
+/// A field named as a word of WIT would have the whole contract refused.
+#[test]
+fn a_word_of_wit_is_escaped_as_a_name() {
+    assert_eq!(wit::label("option"), "%option");
+    assert_eq!(wit::label("from"), "%from");
+    assert_eq!(wit::label("from_slot"), "from-slot");
+    let [(_, wit), ..] = files();
+    assert!(wit.contains("        %option: string,\n"));
+    assert!(!wit.contains("        option: "));
 }
 
 #[test]

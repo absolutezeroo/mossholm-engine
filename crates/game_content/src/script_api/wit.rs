@@ -9,6 +9,62 @@ fn kebab(name: &str) -> String {
     name.replace('_', "-")
 }
 
+/// The words of WIT itself, which a name is told from by a `%` before it.
+const WORDS: [&str; 42] = [
+    "as",
+    "async",
+    "bool",
+    "borrow",
+    "char",
+    "constructor",
+    "enum",
+    "error-context",
+    "export",
+    "f32",
+    "f64",
+    "flags",
+    "from",
+    "func",
+    "future",
+    "import",
+    "include",
+    "interface",
+    "list",
+    "option",
+    "own",
+    "package",
+    "record",
+    "resource",
+    "result",
+    "s16",
+    "s32",
+    "s64",
+    "s8",
+    "static",
+    "stream",
+    "string",
+    "tuple",
+    "type",
+    "u16",
+    "u32",
+    "u64",
+    "u8",
+    "use",
+    "variant",
+    "with",
+    "world",
+];
+
+/// The name of a field or a parameter.
+pub(super) fn label(name: &str) -> String {
+    let name = kebab(name);
+    if WORDS.contains(&name.as_str()) {
+        format!("%{name}")
+    } else {
+        name
+    }
+}
+
 const fn kind(of: Kind) -> &'static str {
     match of {
         Kind::Player => "player",
@@ -50,7 +106,7 @@ fn of(of: Type) -> String {
 fn record(out: &mut String, doc: &str, name: &str, fields: &[Field]) {
     let _ = writeln!(out, "    /// {doc}\n    record {name} {{");
     for field in fields {
-        let (name, of) = (kebab(field.name), of(field.of));
+        let (name, of) = (label(field.name), of(field.of));
         let _ = writeln!(out, "        /// {}\n        {name}: {of},", field.doc);
     }
     out.push_str("    }\n");
@@ -177,7 +233,7 @@ pub(super) fn write() -> String {
         }
         for read in module.reads {
             let takes: Vec<String> = (read.takes.iter())
-                .map(|field| format!("{}: {}", kebab(field.name), of(field.of)))
+                .map(|field| format!("{}: {}", label(field.name), of(field.of)))
                 .collect();
             let _ = writeln!(
                 out,
