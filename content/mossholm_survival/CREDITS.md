@@ -145,13 +145,14 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `bucket.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
 `gold_ingot.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
-`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`), and so are `hay.png` and `seeds.png`
-(`tools/item_pictures/fodder.py`).
+`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
 
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
 (`tools/item_pictures/consumed.py`).
+
+Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png` (Faithful `wheat_seeds.png`).
 
 Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
 `<wood>_log_side.png`):

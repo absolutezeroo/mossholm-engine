@@ -310,6 +310,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
     **One prey a hunt**: a hungry wolf at dusk, two does: aim at the wolf and `/why`: "stalk", "about" which. Drive the other
     doe between them: it goes on after the first.
+    **Their paint, 32 texels a block** (2026-12-28): beside grass and stone, near and far, is it as fine as the blocks? And their coats
+    (black cow, grey sheep...)?
     **Fed by hand** (step V7a, ADR 0102), neither built nor tested yet. A hoe on grass, a dozen times: it leaves dirt and gives hay,
     sometimes seeds; are their pictures good, and is it too much or too little (`loot/cut_grass.ron`)? `/creature sheep 1`, hay in hand, walk slowly: it comes
     after you. Use the hay on it: one goes, it turns to you and eats. Again until it looks away: nothing more is taken. `/why` on it says how much it
