@@ -145,6 +145,8 @@ fn the_shipped_buttons_are_drawn_as_before_they_had_a_style() {
     let found: Vec<Dressed> = dressed(&menus)
         .into_iter()
         .filter(|(_, _, normal, ..)| normal.starts_with("mossholm_survival:mh_"))
+        // Never written by hand: it came after the styles.
+        .filter(|(menu, ..)| menu != game_content::screens::CHOICES)
         .collect();
     let (action, soft) = (Some("102321"), None);
     let quit = Some("ffc3b5");
@@ -254,8 +256,14 @@ fn one_change_of_a_style_reaches_every_menu() {
         }
         assert_eq!(was, is);
     }
-    assert_eq!(changed.len(), 8);
-    for button in ["solo play", "create create", "pause resume"] {
+    // The choice made too, in a list that opens and among radio buttons.
+    assert_eq!(changed.len(), 10);
+    for button in [
+        "solo play",
+        "create create",
+        "pause resume",
+        "choices choose",
+    ] {
         assert!(changed.iter().any(|name| name == button), "{changed:?}");
     }
 }
