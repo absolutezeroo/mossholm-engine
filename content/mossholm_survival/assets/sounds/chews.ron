@@ -1,9 +1,9 @@
-// Teeth in something green.
 (
-    files: ["chew_1", "chew_2", "chew_3"],
-    volume: (0.18, 0.28),
-    pitch: (0.88, 1.12),
-    heard_from: 10,
+    files: ["wild_chews_1", "wild_chews_2", "wild_chews_3", "wild_chews_4", "wild_chews_5"],
+    volume: (0.113, 0.135),
+    pitch: (0.97, 1.035),
+    heard_from: 6,
+    at_once: 2,
     category: creatures,
     says: "mossholm_survival.heard.chews",
 )

@@ -1,7 +1,7 @@
 (
-    files: ["drip_1", "drip_2", "drip_3", "drip_4"],
-    volume: (0.4, 0.8),
-    pitch: (0.8, 1.2),
+    files: ["mhx_cave_drips_1", "mhx_cave_drips_2"],
+    volume: (0.328, 0.389),
+    pitch: (0.964, 1.038),
     heard_from: 40,
     category: places,
     echoes: 1.8,

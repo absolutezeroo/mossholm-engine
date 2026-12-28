@@ -79,28 +79,29 @@ One choice among a few, with an arrow on each side. A menu's only.
 
 ### `Dropdown`
 
-The same choice as a `Cycler` of this name, in a list that opens. A menu's only. Its children say how it is
-drawn: a Button that does `open`, with the Text of the value `choice`, and a `Popup`. Without any, it is
-drawn as `menus/choices.ron` says.
+The same choice as a `Cycler` of this name, in a list that opens; in a mod's screen, the input of this name. Its
+children say how it is drawn: a Button that does `open`, with the Text of the value `choice`, and a `Popup`.
+Without any, it is drawn as `menus/choices.ron` says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what it chooses, among the cyclers the menu has. |
+| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen. |
 
 ### `Popup`
 
 What a `Dropdown` opens over the menu, or `Actions`. Of a `Dropdown`: its children, once for each choice, in a column that scrolls. A Button that does
-`choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. At least as
+`choose`, the Text of the value `choice`, and the conditions `chosen` and `other` say what each is. In a mod's screen
+one may be refused: the conditions `allowed` and `refused`, and the Text of the value `why`. At least as
 wide as the Dropdown; its `height` is the most it takes.
 
 ### `Radio`
 
-The same choice as a `Cycler` of this name, all in sight. A menu's only. Its children, once for each choice, as in a
-`Popup`; without any, it is drawn as `menus/choices.ron` says.
+The same choice as a `Cycler` of this name, all in sight; in a mod's screen, the input of this name. Its children,
+once for each choice, as in a `Popup`; without any, it is drawn as `menus/choices.ron` says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what it chooses, among the cyclers the menu has. |
+| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen. |
 
 ### `Actions`
 

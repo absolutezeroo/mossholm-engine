@@ -1,8 +1,8 @@
 // A stack reaches the ground.
 (
-    files: ["knock_1", "knock_2", "knock_3"],
-    volume: (0.12, 0.2),
-    pitch: (1.5, 1.9),
+    files: ["mhx_item_lands_1", "mhx_item_lands_2", "mhx_item_lands_3", "mhx_item_lands_4"],
+    volume: (0.291, 0.346),
+    pitch: (0.964, 1.038),
     heard_from: 12,
     says: "mossholm.heard.item_lands",
 )

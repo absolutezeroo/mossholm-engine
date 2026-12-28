@@ -13,6 +13,8 @@ Contents of a definition file.
 | `slots` | list of [SlotGroup](#slotgroup) | allowed | The groups of slots it shows, at most 256 slots in all. |
 | `values` | list of [ValueDef](#valuedef) | allowed | What the server tells it, at most 64 values. |
 | `actions` | list of text | allowed | The names of what its buttons may ask the server, at most 64. |
+| `inputs` | list of [InputDef](#inputdef) | allowed | What the player gives it, at most 16: the server judges each and holds it. |
+| `confirms` | list of [ConfirmDef](#confirmdef) | allowed | The actions that commit the player to what the screen shows, each once. |
 
 ## SlotGroup
 
@@ -22,7 +24,7 @@ A run of slots the screen shows from one container.
 |---|---|---|---|
 | `name` | text | refused | What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen. |
 | `count` | whole number, 0 to 65535 | allowed | How many slots, at least 1. A group `from: Worn` does not say it: it has as many as it shows. |
-| `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, `Block`, the container the screen was opened on, `Grid`, where the player lays what it makes something of, or `Worn`, where it wears things. One group at most is a `Grid`. |
+| `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, `Block`, the container the screen was opened on, `Grid`, where the player lays what it makes something of, `Worn`, where it wears things, or `Held`, what is in the item it used, whose `holds` names this screen. One group at most is a `Grid`, and no screen has both a `Block` and a `Held`. |
 | `columns` | whole number, 0 to 255 | allowed | Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them at most. A `Grid` says it; a `Block` that does not is one row. |
 | `makes` | list of text | allowed | The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`. |
 | `accepts` | [Accepts](#accepts) | allowed | Of a `Block` only: what its slots take. `Anything`, the default, or those that its recipes take where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`. |
@@ -38,6 +40,7 @@ Whose slots a group shows.
 | `Block` | The container block the screen was opened on (ADR 0088). |
 | `Grid` | The grid where the player looking lays what it makes something of (ADR 0092): its own, given back to its inventory when the screen closes. |
 | `Worn` | Where the player looking wears things, the slots that packs declare (`worn_slots/`). |
+| `Held` | The item the player looking used, which holds stacks and names this screen in its `holds`. |
 
 ## Accepts
 
@@ -101,3 +104,35 @@ A text; `max_length` is 1 to 256.
 ### `Item`
 
 An item.
+
+## InputDef
+
+One thing the player gives the screen. Its words are texts of the language files, `<pack>.screen.<screen>.<input>.<key>`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | What the look calls it: 1 to 32 of `[a-z0-9_]`, once among the inputs and the values of the screen. |
+| `kind` | [InputKind](#inputkind) | refused | What it takes. |
+| `reasons` | list of text | allowed | Why a script may refuse one of its options, at most 16 keys, none of them an option's. |
+
+## InputKind
+
+What an input takes.
+
+### `Choice`
+
+One of a few, which a `Radio` or a `Dropdown` shows.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `options` | list of text | refused | Their keys, 2 to 32 of `[a-z0-9_]`, in the order shown. |
+| `start` | text | allowed | The one made as the screen opens; the first without. |
+
+## ConfirmDef
+
+An action that commits the player: the server takes it once, and only for what the player was shown.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `action` | text | refused | One of the `actions`. |
+| `of` | list of text | refused | What it commits to: names of `inputs` and of `values`, at least one. A choice made in one of those inputs asks a script to set those values again before the action may be pressed. |

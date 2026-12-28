@@ -1,0 +1,9 @@
+(
+    files: ["wild_boar_alarm_1", "wild_boar_alarm_2"],
+    volume: (0.445, 0.530),
+    pitch: (0.97, 1.035),
+    heard_from: 39,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.squeals",
+)

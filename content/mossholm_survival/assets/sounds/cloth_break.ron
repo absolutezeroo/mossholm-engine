@@ -1,7 +1,7 @@
 (
-    files: ["cloth_1", "cloth_2", "cloth_3", "cloth_4"],
-    volume: (0.8, 1.0),
-    pitch: (0.92, 1.08),
+    files: ["mhx_cloth_break_1", "mhx_cloth_break_2", "mhx_cloth_break_3"],
+    volume: (0.619, 0.734),
+    pitch: (0.964, 1.038),
     heard_from: 24,
     says: "mossholm.heard.breaks",
 )

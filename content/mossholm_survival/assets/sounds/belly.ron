@@ -1,8 +1,8 @@
 // An empty stomach.
 (
-    files: ["belly_1", "belly_2", "belly_3"],
-    volume: (0.4, 0.55),
-    pitch: (0.85, 1.15),
+    files: ["mhx_belly_1", "mhx_belly_2"],
+    volume: (0.255, 0.302),
+    pitch: (0.964, 1.038),
     category: players,
     heard_from: 8,
     says: "mossholm_survival.heard.belly",

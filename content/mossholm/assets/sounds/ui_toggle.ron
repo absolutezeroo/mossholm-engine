@@ -1,7 +1,7 @@
 (
-    files: ["ui_toggle"],
-    volume: 0.6,
-    pitch: (0.98, 1.02),
+    files: ["ui_toggle", "ui_toggle_2"],
+    volume: 0.52,
+    pitch: (0.985, 1.015),
     category: interface,
     echoes: 0,
     muffled: 0,

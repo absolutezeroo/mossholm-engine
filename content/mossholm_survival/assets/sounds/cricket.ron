@@ -1,7 +1,7 @@
 (
-    files: ["cricket_1"],
-    volume: (0.15, 0.3),
-    pitch: (0.9, 1.15),
+    files: ["mhx_cricket_1", "mhx_cricket_2", "mhx_cricket_3"],
+    volume: (0.146, 0.173),
+    pitch: (0.964, 1.038),
     heard_from: 32,
     category: places,
     says: "mossholm_survival.heard.crickets",

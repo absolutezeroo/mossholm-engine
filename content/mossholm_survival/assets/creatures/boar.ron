@@ -16,8 +16,8 @@
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {
-        "here": [(sound: "mossholm_survival:grunts", from: "head")],
-        "alarm": [(sound: "mossholm_survival:squeals", from: "head")],
+        "here": [(sound: "mossholm_survival:boar_grunt", from: "head")],
+        "alarm": [(sound: "mossholm_survival:boar_alarm", from: "head")],
     },
     steps: (loud: 1.0, pitch: 0.85, each: 0.8),
     coats: [

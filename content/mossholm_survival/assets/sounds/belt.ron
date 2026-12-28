@@ -1,6 +1,6 @@
 (
-    files: ["belt"],
-    volume: 0.6,
+    files: ["mhx_belt_1"],
+    volume: 0.32,
     pitch: 1.0,
     heard_from: 12,
     says: "mossholm_survival.heard.belt",

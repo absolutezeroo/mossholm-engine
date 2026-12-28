@@ -1,6 +1,6 @@
 (
-    files: ["blades"],
-    volume: 0.7,
+    files: ["mhx_blades_1"],
+    volume: 0.29,
     pitch: 1.0,
     says: "mossholm_survival.heard.fan",
 )

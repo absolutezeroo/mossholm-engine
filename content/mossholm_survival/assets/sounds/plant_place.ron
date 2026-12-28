@@ -1,13 +1,7 @@
 (
-    files: [
-        "leaves_rustle_1",
-        "leaves_rustle_2",
-        "leaves_rustle_3",
-        "leaves_rustle_4",
-        "leaves_rustle_5",
-    ],
-    volume: (0.6, 0.8),
-    pitch: (0.92, 1.08),
+    files: ["mhx_plant_place_1", "mhx_plant_place_2", "mhx_plant_place_3"],
+    volume: (0.446, 0.529),
+    pitch: (0.964, 1.038),
     heard_from: 20,
     says: "mossholm.heard.placed",
 )

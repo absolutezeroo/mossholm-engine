@@ -1,7 +1,7 @@
 (
-    files: ["splash_small_1", "splash_small_2", "splash_small_3"],
-    volume: (0.4, 0.55),
-    pitch: (0.92, 1.08),
+    files: ["mhx_splash_small_1", "mhx_splash_small_2", "mhx_splash_small_3", "mhx_splash_small_4"],
+    volume: (0.373, 0.443),
+    pitch: (0.964, 1.038),
     heard_from: 20,
     category: players,
     says: "mossholm.heard.splash",

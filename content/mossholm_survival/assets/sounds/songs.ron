@@ -1,20 +1,9 @@
-// A small bird that sings.
 (
-    files: [
-        "bird_1",
-        "bird_2",
-        "bird_3",
-        "bird_4",
-        "bird_5",
-        "bird_6",
-        "bird_7",
-        "bird_8",
-        "bird_9",
-        "bird_10",
-    ],
-    volume: (0.4, 0.65),
-    pitch: (0.95, 1.12),
-    heard_from: 44,
+    files: ["wild_songs_1", "wild_songs_2", "wild_songs_3", "wild_songs_4", "wild_songs_5", "wild_songs_6"],
+    volume: (0.244, 0.290),
+    pitch: (0.97, 1.035),
+    heard_from: 31,
+    at_once: 3,
     category: creatures,
     says: "mossholm_survival.heard.songs",
 )

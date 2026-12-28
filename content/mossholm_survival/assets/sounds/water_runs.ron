@@ -1,7 +1,7 @@
 (
-    files: ["water_runs"],
-    volume: 0.7,
-    pitch: (0.95, 1.05),
+    files: ["mhx_water_runs_1"],
+    volume: 0.38,
+    pitch: 1.0,
     echoes: 0.6,
     says: "mossholm_survival.heard.water_runs",
 )

@@ -1,8 +1,8 @@
 // A step on what says nothing of its own.
 (
-    files: ["step_1", "step_2", "step_3", "step_4", "step_5", "step_6"],
-    volume: (0.35, 0.5),
-    pitch: (0.92, 1.08),
+    files: ["mhx_step_1", "mhx_step_2", "mhx_step_3", "mhx_step_4", "mhx_step_5"],
+    volume: (0.328, 0.389),
+    pitch: (0.964, 1.038),
     category: players,
     says: "mossholm.heard.step",
 )

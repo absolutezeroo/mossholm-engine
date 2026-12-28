@@ -1,7 +1,7 @@
 (
-    files: ["lava_churns"],
-    volume: 0.8,
-    pitch: (0.9, 1.0),
+    files: ["mhx_lava_churns_1"],
+    volume: 0.44,
+    pitch: 1.0,
     heard_from: 20,
     says: "mossholm_survival.heard.lava",
 )
