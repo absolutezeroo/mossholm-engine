@@ -902,7 +902,7 @@ interface types {
         /// The input's name in the screen's file.
         name: string,
         /// The option's key in the screen's file.
-        option: string,
+        %option: string,
         /// Why, one of the `reasons` of the input in the screen's file.
         reason: string,
     }
@@ -915,7 +915,7 @@ interface types {
         /// The input's name in the screen's file.
         name: string,
         /// The option's key in the screen's file.
-        option: string,
+        %option: string,
     }
     /// A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
     record gauges-reached-event {
