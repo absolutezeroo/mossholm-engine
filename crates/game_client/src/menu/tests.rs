@@ -838,6 +838,8 @@ fn a_right_click_on_a_row_opens_what_may_be_done() {
     assert_eq!(on(&app), "rename:b");
     escape(&mut app);
 
+    // After a left click too: what was pressed before says nothing of this press.
+    click(&mut app, words, PointerButton::Primary);
     let play = named(&mut app, "play:c");
     click(&mut app, play, PointerButton::Secondary);
     assert_eq!(on(&app), "rename:c");

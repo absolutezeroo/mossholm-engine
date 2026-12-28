@@ -186,6 +186,17 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
     }
 }
 
+/// Leaves to `node`, whose element shows words, the size of those words. Bevy takes the least size of a text for its size:
+/// one that may shrink to nothing would be measured as nothing. Without a least size it shrinks to its longest word, and to
+/// nothing where what does not fit is cut.
+pub(crate) fn of_words(node: &mut Node) {
+    node.min_width = Val::Auto;
+    node.min_height = Val::Auto;
+    if node.overflow == Overflow::clip() {
+        node.overflow = Overflow::hidden();
+    }
+}
+
 /// A texture of `width` by `height` revealed from one side: the window that opens over it
 /// ([`opened`]), and the texture in it, which keeps its size and its place.
 pub(crate) fn revealed(toward: Direction, width: Val, height: Val) -> (Node, Node) {

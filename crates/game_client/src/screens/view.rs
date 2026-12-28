@@ -27,7 +27,8 @@ use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::fit::Covering;
 use crate::ui::look::{
-    colour, framed, image, length, node, opened, picture, revealed, text_colour, word_shadow,
+    colour, framed, image, length, node, of_words, opened, picture, revealed, text_colour,
+    word_shadow,
 };
 use crate::ui::origin;
 use crate::ui::theme::UiTheme;
@@ -215,6 +216,9 @@ impl Skin<'_> {
     /// `element` and those inside it, under `parent`.
     fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
         let mut node = node(&element.layout, self.scale);
+        if matches!(element.kind, ElementKind::Text { .. }) {
+            of_words(&mut node);
+        }
         if let ElementKind::SlotGrid { columns, slot, .. }
         | ElementKind::Recipes { columns, slot, .. }
         | ElementKind::RecipeTabs { columns, slot, .. }

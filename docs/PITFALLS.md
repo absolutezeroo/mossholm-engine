@@ -37,6 +37,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
 
 ## 2. Bevy 0.20: verify, never assume
 
+- **Two observers of one event run in no order of ours.** A note one leaves for the other may be of the event before: a
+  right click on Play, after a left one, played the world. Write each so that it is right whichever runs first.
+- **A text with `min_width: 0` or `min_height: 0` has no size** (Bevy 0.20 takes the least size for the size when it measures a
+  text): the messages were as wide as their picture. A node with words goes through `ui::look::of_words`.
 - **An observer's commands apply after it returns.** A component it inserts (such as
   `InteractionDisabled`) is not visible to a second trigger in the same frame: guard with a
   resource or local written at once (`SoloScreen::played`, `Submitted`).

@@ -37,7 +37,7 @@ use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
 use crate::ui::look::{
-    colour, framed, image, length, node, picture, revealed, text_colour, word_shadow,
+    colour, framed, image, length, node, of_words, picture, revealed, text_colour, word_shadow,
 };
 use crate::ui::origin;
 use crate::ui::recall::{self, Before};
@@ -1076,6 +1076,9 @@ impl Builder<'_> {
             }
             _ => None,
         };
+        if words.is_some() {
+            of_words(&mut node);
+        }
         let frame = element
             .frame
             .as_ref()

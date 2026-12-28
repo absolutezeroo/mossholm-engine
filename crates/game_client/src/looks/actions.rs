@@ -219,22 +219,38 @@ impl Rows<'_, '_> {
     }
 }
 
-/// Whether the last press was of the right button.
+/// What the right button was just pressed on, until Bevy's button is pressed by it.
 #[derive(Resource, Default)]
-struct RightPress(bool);
+struct RightPress(Option<Entity>);
 
-fn on_press(press: On<'_, '_, PointerPress>, mut right: ResMut<'_, RightPress>) {
-    right.0 = press.button == PointerButton::Secondary;
-}
-
-/// Bevy's buttons are pressed by any button of the mouse: one pressed no more does nothing at the click.
-fn right_presses_nothing(
-    pressed: On<'_, '_, Add<Pressed>>,
-    right: Res<'_, RightPress>,
+/// Bevy's buttons are pressed by any button of the mouse: one pressed no more does nothing at the click. Nothing says which
+/// of this and Bevy's own observer runs first: one pressed already is let go here, the other as it is pressed.
+fn on_press(
+    press: On<'_, '_, PointerPress>,
+    usable: Query<'_, '_, Has<Pressed>, Without<InteractionDisabled>>,
     rows: Rows<'_, '_>,
+    mut right: ResMut<'_, RightPress>,
     mut commands: Commands<'_, '_>,
 ) {
-    if right.0 && rows.actions_of(pressed.entity).is_some() {
+    right.0 = None;
+    if press.button != PointerButton::Secondary || rows.actions_of(press.entity).is_none() {
+        return;
+    }
+    match usable.get(press.entity) {
+        Ok(true) => {
+            commands.entity(press.entity).remove::<Pressed>();
+        }
+        Ok(false) => right.0 = Some(press.entity),
+        Err(_) => {}
+    }
+}
+
+fn right_presses_nothing(
+    pressed: On<'_, '_, Add<Pressed>>,
+    mut right: ResMut<'_, RightPress>,
+    mut commands: Commands<'_, '_>,
+) {
+    if right.0.take() == Some(pressed.entity) {
         commands.entity(pressed.entity).remove::<Pressed>();
     }
 }

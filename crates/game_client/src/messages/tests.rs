@@ -163,6 +163,7 @@ fn three_long_messages_are_whole_in_every_window() {
         assert_eq!(texts.len(), 3, "{size}");
         for text in texts {
             let place = bounds(&app, text);
+            // Failed before: a text that may shrink had no size, and a message was as wide as its picture.
             assert!(!place.is_empty(), "{size}: {}", laid_out(&app, text));
             assert!(
                 window.contains(place.min) && window.contains(place.max),
