@@ -18,6 +18,8 @@ struct Block<'a> {
     name: &'a str,
     properties: &'a [(&'a str, &'a [&'a str])],
     aliases: &'a [&'a str],
+    /// Former names of its properties, each with today's.
+    property_aliases: &'a [(&'a str, &'a str)],
     value_aliases: &'a [(&'a str, &'a str, &'a str)],
 }
 
@@ -26,6 +28,7 @@ const fn plain(name: &str) -> Block<'_> {
         name,
         properties: &[],
         aliases: &[],
+        property_aliases: &[],
         value_aliases: &[],
     }
 }
@@ -73,6 +76,9 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
                     .iter()
                     .map(|alias| (*alias).to_owned())
                     .collect(),
+                property_aliases: (block.property_aliases.iter())
+                    .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+                    .collect(),
                 value_aliases,
             }
         })
@@ -100,6 +106,7 @@ const LOG_AXIS: Block<'static> = Block {
     name: "oak_log",
     properties: &[("grain", &["y", "x", "z"])],
     aliases: &[],
+    property_aliases: &[],
     value_aliases: &[],
 };
 
@@ -267,6 +274,74 @@ fn a_property_the_block_lost_is_dropped_and_a_bad_key_refused() {
     ));
 }
 
+/// A property that changed name keeps the value of every stored state, one of its values gone included; a
+/// former name beside today's own, or beside another former one, is dropped, and said to be.
+#[test]
+fn a_renamed_property_keeps_its_values() {
+    let table = rows(&[
+        "mossholm:air",
+        "mossholm:oak_log[lean=x]",
+        "mossholm:oak_log[lean=w]",
+        "mossholm:oak_log[grain=z,lean=x]",
+        "mossholm:oak_log[lean=x,tilt=z]",
+    ]);
+    let renamed = Block {
+        property_aliases: &[("lean", "grain"), ("tilt", "grain")],
+        value_aliases: &[("grain", "w", "y")],
+        ..LOG_AXIS
+    };
+    let world = assign_block_ids(&content(&[renamed]), &table).unwrap();
+    let found = states(&world);
+    let found: Vec<&str> = found.iter().flatten().map(String::as_str).collect();
+    assert_eq!(
+        found,
+        [
+            "mossholm:air",
+            "mossholm:oak_log[grain=x]",
+            "mossholm:oak_log[grain=y]",
+            "mossholm:oak_log[grain=z]",
+            "mossholm:oak_log[grain=x]",
+        ]
+    );
+    assert!(world.new_rows.is_empty(), "every state had a row");
+    let from = |from: &str| HowResolved::PropertyAlias {
+        from: from.to_owned(),
+        to: "grain".to_owned(),
+    };
+    let how: Vec<&[HowResolved]> = world.resolutions.iter().map(|row| &row.how[..]).collect();
+    assert_eq!(how[0], [from("lean")]);
+    assert_eq!(
+        how[1],
+        [
+            from("lean"),
+            HowResolved::ValueAlias {
+                property: "grain".to_owned(),
+                from: "w".to_owned(),
+                to: "y".to_owned(),
+            }
+        ]
+    );
+    assert_eq!(how[2], [HowResolved::DroppedProperty("lean".to_owned())]);
+    assert_eq!(
+        how[3],
+        [
+            from("lean"),
+            HowResolved::DroppedProperty("tilt".to_owned()),
+            HowResolved::SharedState,
+        ]
+    );
+    // The old pack put back finds its own states again.
+    let old = Block {
+        properties: &[("lean", &["w", "x"])],
+        ..LOG_AXIS
+    };
+    let back = assign_block_ids(&content(&[old]), &table).unwrap();
+    assert_eq!(
+        states(&back)[1].as_deref(),
+        Some("mossholm:oak_log[lean=x]")
+    );
+}
+
 /// One random content: for each of three blocks, absent, plain, or with `grain` over a random
 /// subset of four values (in a random order; fewer than two values is a plain block, as a
 /// property needs two).
@@ -300,6 +375,7 @@ fn build(spec: &[(usize, Vec<&'static str>)]) -> BlockRegistry {
                 name,
                 properties: property.as_slice(),
                 aliases: &[],
+                property_aliases: &[],
                 value_aliases: &[],
             }),
         })

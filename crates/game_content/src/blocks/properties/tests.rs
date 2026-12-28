@@ -38,6 +38,7 @@ fn typed(
         properties: properties.clone(),
         default: default.clone(),
         aliases: Vec::new(),
+        property_aliases: BTreeMap::new(),
         value_aliases: BTreeMap::new(),
     })
 }
@@ -153,10 +154,10 @@ fn a_state_key_past_the_name_bound_is_refused() {
     assert!(told.contains("the name of its state"), "{told}");
 }
 
-/// A value alias maps a removed value to a current one; one whose property, target
-/// or source is wrong is refused, every one reported.
+/// A value alias maps a removed value to a current one, a property alias a former name to a current one;
+/// one whose property, target or source is wrong is refused, every one reported.
 #[test]
-fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
+fn aliases_go_into_the_type_and_bad_ones_are_refused() {
     let mut block = BlockEntry {
         name: "mossholm:furnace".to_owned(),
         file: String::new(),
@@ -175,6 +176,7 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
         properties: kinds(&[("facing", enumeration(&["north", "east"]))]),
         default: BTreeMap::new(),
         aliases: vec!["mossholm:old_furnace".to_owned()],
+        property_aliases: BTreeMap::from([("side".to_owned(), "facing".to_owned())]),
         value_aliases: BTreeMap::from([(
             "facing".to_owned(),
             BTreeMap::from([("north_east".to_owned(), "north".to_owned())]),
@@ -190,6 +192,19 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
             to: "north".to_owned(),
         }]
     );
+    assert_eq!(
+        def.property_aliases,
+        [game_voxel::registry::PropertyAlias {
+            from: "side".to_owned(),
+            to: "facing".to_owned(),
+        }]
+    );
+    let mut renamed = block.clone();
+    renamed.property_aliases = [("facing", "facing"), ("gone", "age"), ("Side", "facing")]
+        .map(|(from, to)| (from.to_owned(), to.to_owned()))
+        .into();
+    let errors = super::block_type(&renamed).unwrap_err();
+    assert_eq!(errors.len(), 3, "{errors:?}");
     block.value_aliases = BTreeMap::from([
         (
             "age".to_owned(),

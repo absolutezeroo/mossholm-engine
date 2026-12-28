@@ -128,6 +128,24 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             Some(_) => {}
         }
     }
+    // Property aliases: a former name of a property going to a current one.
+    let mut property_aliases = Vec::new();
+    for (from, to) in &block.property_aliases {
+        let reason = if !properties.contains_key(to) {
+            "it is the former name of no property the block has"
+        } else if properties.contains_key(from) {
+            "it is a property of the block, and a former name of another"
+        } else if !is_valid_name_part(from) {
+            "its former name is not `[a-z0-9_]+`"
+        } else {
+            property_aliases.push(game_voxel::registry::PropertyAlias {
+                from: from.clone(),
+                to: to.clone(),
+            });
+            continue;
+        };
+        errors.push(invalid(from, reason));
+    }
     // Value aliases: a removed value of a property going to a current one.
     let mut value_aliases = Vec::new();
     for (property, map) in &block.value_aliases {
@@ -184,6 +202,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         properties: definitions,
         default: default_numbers,
         aliases: block.aliases.clone(),
+        property_aliases,
         value_aliases,
         connects,
         support_on,

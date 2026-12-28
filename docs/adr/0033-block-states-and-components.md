@@ -141,3 +141,17 @@ nothing else changes: the count is still made before anything is expanded, a fil
 each property's number of values, and the snapshot's decoder holds the same cap. A client of an earlier
 version would refuse such a block: protocol 38. The other bound stays the 65,536 ids of a world, which
 `cargo xtask content-report` counts: what is unbounded or the server's alone still goes in a block entity.
+
+## Amendment of 2026-12-28 (Proposed): a property may change name
+
+Decision 3 let a block change name (`aliases`) and a value go to another (`value_aliases`), not a property: one
+renamed was one dropped and another added, so every placed block took the default. A block file may now say
+`property_aliases: { "open": "opened" }`, the former name first. A stored key that writes the former name gives its
+value to today's, then through `value_aliases`, which name the property as it is today. Nothing stored is
+rewritten, so the old pack put back finds its states again.
+
+- A former name is never a property the block still has, and today's always is: refused at load.
+- A key that writes both keeps today's; of two former names of one property, the first in byte order. What is left
+  over is dropped, and the start-up report says so.
+- As the other aliases, they serve the resolution alone: never in the snapshot nor in the hash, so no protocol
+  version.

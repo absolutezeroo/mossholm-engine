@@ -30,6 +30,7 @@ fn entry(name: &str) -> BlockEntry {
         properties: BTreeMap::new(),
         default: BTreeMap::new(),
         aliases: Vec::new(),
+        property_aliases: BTreeMap::new(),
         value_aliases: BTreeMap::new(),
         tags: Vec::new(),
         components: Vec::new(),

@@ -625,8 +625,8 @@ pub(crate) fn log_database(world: &LoadedWorld) {
             omitted,
             resolutions = ?lines,
             "property values of this world that the content removed (without a value alias, \
-             or the whole property): their blocks took another state; declare `value_aliases` \
-             in the block's file to choose the value instead"
+             or the whole property): their blocks took another state; declare `value_aliases`, or \
+             `property_aliases` for a property that changed name, in the block's file to keep them"
         );
     }
     if let ContentChange::Changed { previous } = &report.content {
@@ -672,6 +672,7 @@ fn describe(how: &HowResolved) -> String {
     match how {
         HowResolved::BlockAlias => "block alias".to_owned(),
         HowResolved::DefaultFilled(property) => format!("{property} added: default"),
+        HowResolved::PropertyAlias { from, to } => format!("{from} is {to} now"),
         HowResolved::ValueAlias { property, from, to } => {
             format!("{property}={from} aliased to {to}")
         }

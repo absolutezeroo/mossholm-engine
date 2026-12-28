@@ -2,8 +2,8 @@
 //! from its index.
 
 use super::{
-    BlockType, BlockTypeDef, Branching, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
-    Remains, TypeError, ValueAlias,
+    BlockType, BlockTypeDef, Branching, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyAlias,
+    PropertyDef, PropertyId, Remains, TypeError, ValueAlias,
 };
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
@@ -44,6 +44,7 @@ pub(in crate::registry) struct TypeEntry {
     /// Per state index: its canonical id (the smallest id of the state).
     pub(in crate::registry) states: Vec<BlockId>,
     pub(in crate::registry) aliases: Vec<String>,
+    pub(in crate::registry) property_aliases: Vec<PropertyAlias>,
     pub(in crate::registry) value_aliases: Vec<ValueAlias>,
     pub(in crate::registry) connects: Option<String>,
     pub(in crate::registry) support_on: Vec<String>,
@@ -385,6 +386,7 @@ impl TypeEntry {
             default,
             states: Vec::with_capacity(count),
             aliases: def.aliases,
+            property_aliases: def.property_aliases,
             value_aliases: def.value_aliases,
             connects: def.connects,
             support_on: def.support_on,
@@ -453,6 +455,7 @@ impl TypeEntry {
             properties: self.properties.clone(),
             default,
             aliases: self.aliases.clone(),
+            property_aliases: self.property_aliases.clone(),
             value_aliases: self.value_aliases.clone(),
             connects: self.connects.clone(),
             support_on: self.support_on.clone(),

@@ -4,14 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockPos, BlockRegistry, CHUNK_VOLUME,
+    BlockId, BlockPos, BlockRegistry, CHUNK_VOLUME,
     registry::{BlockType, BlockTypeDef},
     shape::{FaceSupport, Shape},
 };
 
 use super::size::type_def_len;
 use super::{
-    MESH_FACE_BYTES, PropertyReport, StateReport, TypeReport, TypeTally, ValueAliasReport,
+    MESH_FACE_BYTES, PropertyAliasReport, PropertyReport, StateReport, TypeReport, TypeTally,
+    ValueAliasReport,
 };
 use crate::describe::describe_state;
 
@@ -87,14 +88,16 @@ pub(super) fn type_report(
             format!("{} {area}", crate::describe::FACE_NAMES[need.face as usize])
         })
         .collect();
-    let digest: String = blake3::hash(&digest_input)
-        .as_bytes()
-        .iter()
-        .take(6)
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let digest = super::table_digest(&digest_input);
     let mut aliases = def.aliases.clone();
     aliases.sort();
+    let mut property_aliases: Vec<PropertyAliasReport> = (def.property_aliases.iter())
+        .map(|alias| PropertyAliasReport {
+            from: alias.from.clone(),
+            to: alias.to.clone(),
+        })
+        .collect();
+    property_aliases.sort();
     let mut value_aliases: Vec<ValueAliasReport> = def
         .value_aliases
         .iter()
@@ -112,10 +115,13 @@ pub(super) fn type_report(
         .max();
     let state_details = tally
         .states
-        .values()
-        .filter_map(|&id| describe_state(registry, id))
-        .map(|state| StateReport {
+        .iter()
+        .filter_map(|(&index, &id)| Some((index, describe_state(registry, id)?)))
+        .map(|(index, state)| (state_digests(registry, def, index, state.id), state))
+        .map(|([collision, shapes], state)| StateReport {
             id: state.id.0,
+            collision,
+            shapes,
             flags: state.flag_names().into_iter().map(str::to_owned).collect(),
             support: state
                 .support_names()
@@ -176,10 +182,48 @@ pub(super) fn type_report(
             .map(describe_placing)
             .unwrap_or_default(),
         components: BTreeMap::new(),
+        reservoir: None,
+        slots: None,
         aliases,
+        property_aliases,
         value_aliases,
         state_details,
     }
+}
+
+/// The digests of the state `index` of `def`, whose id is `id`: of what bodies meet, then of its other shapes.
+fn state_digests(
+    registry: &BlockRegistry,
+    def: &BlockTypeDef,
+    index: u16,
+    id: BlockId,
+) -> [String; 2] {
+    let (mut collision, mut others) = (Vec::new(), Vec::new());
+    if let Some(shapes) = registry.state_shapes(id) {
+        write_shape(&shapes.collision, &mut collision);
+        write_shape(&shapes.selection, &mut others);
+        for support in shapes.support {
+            write_support(support, &mut others);
+        }
+        others.push(shapes.occludes);
+        if let Some(need) = shapes.needs {
+            others.push(need.face as u8 + 1);
+            write_support(need.area, &mut others);
+        }
+    }
+    let index = usize::from(index);
+    for corner in def.corners.get(index).into_iter().flatten() {
+        write_shape(&corner.collision, &mut collision);
+        write_shape(&corner.selection, &mut others);
+    }
+    for variant in def.connections.get(index).into_iter().flatten() {
+        write_shape(&variant.collision, &mut collision);
+        write_shape(&variant.selection, &mut others);
+    }
+    if !def.connections.is_empty() {
+        others.push(u8::from(def.connects_full_faces) | u8::from(def.connects_vertically) << 1);
+    }
+    [collision, others].map(|encoded| super::table_digest(&encoded))
 }
 
 /// What `faces` a cell cost a chunk full of them, in words.

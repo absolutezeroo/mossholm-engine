@@ -60,7 +60,12 @@ pub(in crate::blocks) struct BlockFile<'a> {
     /// Full names of the blocks it replaces, in worlds saved with an older pack.
     #[serde(default)]
     pub aliases: Vec<String>,
-    /// For a property, its values that are gone and the one that takes the place of each.
+    /// Properties that changed name: the former name of each, and the one it has today. A former name is no
+    /// property of the block any more.
+    #[serde(default)]
+    pub property_aliases: BTreeMap<String, String>,
+    /// For a property, by the name it has today, its values that are gone and the one that takes the place of
+    /// each.
     #[serde(default)]
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
     /// The groups of blocks it is in (`namespace:name`).
