@@ -296,7 +296,6 @@ pub const MENUS: [MenuSpec; 18] = [
                     &["blocked", "can-delete"],
                     &["blocked"],
                 ],
-                ..PLAIN
             },
             // The lines of a question before it is answered.
             ListSpec {
