@@ -11,8 +11,8 @@
                 layout: (direction: Column, gap: 12, center: true, padding: 24, width: Percent(90), max_width: Px(620)),
                 children: [
                     (kind: Image(texture: "mh_skull"), layout: (width: Px(32), height: Px(32))),
-                    (kind: Text(text: "mossholm.death.title", size: 42, color: "ffa188")),
-                    (kind: Text(value: "words", size: 22), layout: (margin: (bottom: 14))),
+                    (kind: Text(text: "mossholm.death.title", size: 38, color: "ffad8e")),
+                    (kind: Text(value: "words", size: 20), layout: (margin: (bottom: 14))),
                     (
                         style: "action",
                         kind: Button(on_click: [Do("come-back")]),
@@ -20,16 +20,24 @@
                         children: [(kind: Text(text: "mossholm.death.come_back"))],
                     ),
                     (
+                        style: "soft",
                         kind: Button(on_click: [Do("quit-to-title")]),
                         visible_if: "local",
                         layout: (width: Px(440)),
-                        children: [(kind: Text(text: "mossholm.pause.save_and_quit"))],
+                        children: [
+                            (kind: Image(texture: "mh_quit"), layout: (at: (x: 12, y: 13), width: Px(22), height: Px(22))),
+                            (kind: Text(text: "mossholm.pause.save_and_quit")),
+                        ],
                     ),
                     (
+                        style: "soft",
                         kind: Button(on_click: [Do("quit-to-title")]),
                         visible_if: "remote",
                         layout: (width: Px(440), gap: 12),
-                        children: [(kind: Text(text: "mossholm.pause.disconnect"))],
+                        children: [
+                            (kind: Image(texture: "mh_quit"), layout: (at: (x: 12, y: 13), width: Px(22), height: Px(22))),
+                            (kind: Text(text: "mossholm.pause.disconnect")),
+                        ],
                     ),
                 ],
                 image: "mh_shell",

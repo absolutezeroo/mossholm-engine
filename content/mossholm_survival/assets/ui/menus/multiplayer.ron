@@ -1,7 +1,7 @@
 // Mossholm | multiplayer
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 175, veil: "151718", from: (x: 14, y: 0)),
+    appears: (ms: 175, veil: "152125", from: (x: 14, y: 0)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,18 +12,18 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "0a171bb0", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
                 layout: (
                     direction: Column,
-                    width: Percent(94),
+                    width: Percent(96),
                     max_width: Px(1090),
-                    height: Percent(94),
+                    height: Percent(95),
                     gap: 10,
-                    padding: 22,
+                    padding: 20,
                     responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
                 ),
                 image: "mh_shell",
@@ -62,7 +62,7 @@
                                                 children: [
                                                     (kind: Image(texture: "gv_signal"), layout: (width: Px(24), height: Px(24))),
                                                     (
-                                                        kind: Text(text: "mossholm.join.looking", size: 17, color: "c5edfa"),
+                                                        kind: Text(text: "mossholm.join.looking", size: 17, color: "a5e3d5"),
                                                         layout: (grow: true, width: Percent(100)),
                                                     ),
                                                 ],
@@ -87,7 +87,7 @@
                                                         ],
                                                     ),
                                                     (
-                                                        kind: Text(value: "other", color: "ffe1a3", size: 16),
+                                                        kind: Text(value: "other", color: "ffdb99", size: 16),
                                                         frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
                                                         layout: (padding: 7, max_width: Percent(100)),
                                                     ),
@@ -115,7 +115,7 @@
                                     (kind: TextField(of: "server-address"), layout: (width: Percent(100))),
                                     (kind: Text(text: "mossholm.join.code")),
                                     (kind: TextField(of: "access-code"), layout: (width: Percent(100))),
-                                    (kind: Text(value: "error", color: "ffad99", size: 18), layout: (max_width: Percent(100))),
+                                    (kind: Text(value: "error", color: "ffad8e", size: 18), layout: (max_width: Percent(100))),
                                 ],
                             ),
                         ],

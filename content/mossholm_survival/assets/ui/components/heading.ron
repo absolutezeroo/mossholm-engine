@@ -4,9 +4,9 @@
     images: {"icon": Required},
     root: (
         kind: Panel,
-        layout: (center: true, gap: 14, responsive: [(when: (max_height: 440), hidden: true)]),
+        layout: (center: true, gap: 10, responsive: [(when: (max_height: 440), hidden: true)]),
         children: [
-            (kind: Image(texture: "$icon"), layout: (width: Px(30), height: Px(30))),
+            (kind: Image(texture: "$icon"), layout: (width: Px(28), height: Px(28))),
             (kind: Text(text: "$label"), style: "heading"),
         ],
     ),

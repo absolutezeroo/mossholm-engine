@@ -1,22 +1,22 @@
-// Mossholm | inventory
+// Mossholm | Native player model, drawn by Figure. Drag horizontally to turn.
 (
-    backdrop: "111218aa",
+    backdrop: "0c161baf",
     slot: (
-        background: "1a1a1e",
-        border: "131416",
-        picked: "cde57c",
+        background: "162023",
+        border: "10181a",
+        picked: "ffda83",
         item_inset: 1,
-        count_color: "f6fbec",
-        wear_color: "b4cf66",
+        count_color: "fff9e5",
+        wear_color: "bae17c",
         cooldown_color: "86d3ec85",
-        tip_color: "ffe1a0",
-        tip_background: "191a1dfc",
+        tip_color: "ffe0a2",
+        tip_background: "132023fa",
         image: "gr_basic",
-        tip_line_color: "d6d0be",
-        tip_bar_color: "b7cd69",
-        tip_bar_back: "494c47",
-        tip_delay: 140,
-        tip_padding: 4,
+        tip_line_color: "d2dfd8",
+        tip_bar_color: "badf7f",
+        tip_bar_back: "394a46",
+        tip_delay: 115,
+        tip_padding: 5,
         tip_follows: true,
         tip_at: (x: 9, y: 10),
         tip_bar_height: 3,
@@ -37,7 +37,7 @@
                 layout: (direction: Column, gap: 4, padding: 8),
                 children: [
                     (
-                        kind: RecipeSearch(size: 7, hint: "mossholm_survival.screen.recipes.search", color: "f6f7ed", background: "191b1d"),
+                        kind: RecipeSearch(size: 7, hint: "mossholm_survival.screen.recipes.search", color: "fff5d9", background: "111d1e"),
                         layout: (width: Px(80), height: Px(13)),
                     ),
                     (
@@ -46,22 +46,18 @@
                     (kind: Recipes(columns: 5, rows: 7, slot: (side: 16), veil: "17161ab5", bar: "9ba35b")),
                 ],
             ),
-            // Gives its place to the recipes: both would not fit beside the slots.
             (
                 name: "character",
                 kind: Panel,
-                image: "gr_page",
-                slice: 5,
-                layout: (direction: Column, padding: 8, center: true),
-                children: [
-                    (kind: Figure(turn: 20), layout: (width: Px(64), height: Px(120))),
-                ],
+                layout: (direction: Column, width: Px(96), height: Px(182), center: true),
+                children: [(kind: Figure(turn: 18), layout: (width: Px(90), height: Px(160)))],
+                frame: (gradient: (round: true, colors: ["476259", "243634", "142022"]), border: "857353", border_width: 1, radius: 0),
             ),
             (
                 kind: Panel,
                 image: "gr_page",
                 slice: 5,
-                layout: (direction: Column, gap: 4, padding: 7),
+                layout: (direction: Column, gap: 3, padding: 7, center: true),
                 children: [
                     (
                         kind: Panel,
@@ -73,17 +69,20 @@
                     ),
                     (
                         kind: Panel,
-                        layout: (direction: Row, gap: 4, center: true),
+                        layout: (direction: Row, gap: 6, center: true, padding: 4, width: Px(178)),
                         children: [
-                            (kind: SlotGrid(group: "grid", columns: 2, slot: (image: "gr_craft", border: "24282a", background: "1a1a1e"))),
+                            (
+                                kind: SlotGrid(group: "grid", columns: 2, slot: (image: "gr_craft", border: "263633", background: "172225")),
+                                layout: (gap: 1),
+                            ),
                             (kind: Image(texture: "gr_arrow"), layout: (width: Px(24), height: Px(16))),
-                            (kind: Made(slot: (image: "gr_gold", border: "77552f", background: "1a1a1e"))),
+                            (kind: Made(slot: (image: "gr_gold", border: "bd8b52", background: "1a1a1e", side: 22, item_inset: 2))),
                             (
                                 kind: Button(
                                     on_click: [Toggle("recipes"), Toggle("character")],
                                     textures: (normal: "gr_tab", hover: "gr_hover", pressed: "gr_down", disabled: "gr_dim"),
                                 ),
-                                layout: (width: Px(54), height: Px(16), center: true, gap: 3),
+                                layout: (width: Px(56), height: Px(19), center: true, gap: 3),
                                 children: [
                                     (kind: Image(texture: "gr_book"), layout: (width: Px(9), height: Px(9))),
                                     (kind: Text(text: "mossholm_survival.screen.recipes.title", color: "f3ffef", size: 7)),
@@ -91,18 +90,25 @@
                                 slice: 3,
                             ),
                         ],
+                        frame: (background: "283433", border: "4e6256", border_width: 1, radius: 0),
                     ),
-                    (kind: SlotGrid(group: "worn", columns: 9, slot: (image: "gr_armor", border: "363448", background: "1a1a1e"))),
+                    (
+                        kind: SlotGrid(group: "worn", columns: 11, slot: (image: "gr_armor", border: "46515d", background: "172225", side: 15)),
+                        layout: (gap: 1),
+                    ),
                     (
                         kind: Panel,
                         layout: (direction: Row, center: true, gap: 4),
                         children: [
                             (kind: Image(texture: "gr_bag"), layout: (width: Px(10), height: Px(10))),
-                            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c7d67a")),
+                            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "c7e888")),
                         ],
                     ),
-                    (kind: SlotGrid(group: "storage", columns: 9)),
-                    (kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "414e2b", background: "1a1a1e"))),
+                    (kind: SlotGrid(group: "storage", columns: 9), layout: (gap: 1)),
+                    (
+                        kind: SlotGrid(group: "hotbar", columns: 9, slot: (image: "gr_mint", border: "314936", background: "172225")),
+                        layout: (gap: 1),
+                    ),
                 ],
             ),
         ],

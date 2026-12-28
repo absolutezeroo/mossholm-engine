@@ -7,14 +7,14 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 14, center: true, width: Percent(90), max_width: Px(710), padding: 24),
+                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(680), padding: 24),
                 image: "mh_shell",
                 slice: 12,
                 children: [
-                    (kind: Text(value: "asked", size: 28, color: "fff0ca"), layout: (max_width: Percent(100))),
+                    (kind: Text(value: "asked", size: 28, color: "ffe2ae"), layout: (max_width: Percent(100))),
                     (kind: Image(texture: "gv_key"), layout: (width: Px(42), height: Px(42))),
                     (kind: Text(text: "mossholm.options.keys.press_help", size: 18, color: "faint_text")),
-                    (kind: Text(value: "refused", size: 18, color: "ffad99"), layout: (max_width: Percent(100))),
+                    (kind: Text(value: "refused", size: 18, color: "ffad8e"), layout: (max_width: Percent(100))),
                 ],
             ),
         ],

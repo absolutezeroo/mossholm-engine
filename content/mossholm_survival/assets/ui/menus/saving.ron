@@ -16,13 +16,13 @@
             ),
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(788), padding: 32),
+                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(704), padding: 32),
                 image: "mh_shell",
                 slice: 12,
                 children: [
                     (kind: Image(texture: "mh_sprout"), layout: (width: Px(42), height: Px(42))),
                     (kind: Image(texture: "mh_flourish"), layout: (width: Px(288), height: Px(14))),
-                    (kind: Status(size: 28)),
+                    (kind: Status(size: 24)),
                 ],
             ),
         ],
