@@ -364,7 +364,10 @@ impl Skin<'_> {
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
-            | ElementKind::List { .. } => {}
+            | ElementKind::List { .. }
+            // A menu's, and no element of its own once the packs are read.
+            | ElementKind::Component { .. }
+            | ElementKind::Part { .. } => {}
         }
         entity.with_children(|inner| {
             self.inside(inner, element);
@@ -508,7 +511,10 @@ impl Skin<'_> {
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
-            | ElementKind::List { .. } => {}
+            | ElementKind::List { .. }
+            // A menu's, and no element of its own once the packs are read.
+            | ElementKind::Component { .. }
+            | ElementKind::Part { .. } => {}
         }
     }
 }
