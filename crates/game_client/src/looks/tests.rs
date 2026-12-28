@@ -109,6 +109,7 @@ fn dressed(menus: &Menus) -> Vec<Dressed> {
         if let ElementKind::Button {
             on_click,
             textures: Some(textures),
+            ..
         } = &element.kind
         {
             let mut colors = Vec::new();

@@ -380,6 +380,11 @@ section! {
             on_release: true,
             percent: true,
         },
+        /// The menus open and their buttons light up at once, without fading nor moving.
+        less_motion: bool = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
     }
 }
 

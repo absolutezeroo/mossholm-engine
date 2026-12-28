@@ -125,26 +125,43 @@ fn scroll_to(world: &mut World, area: Entity, to: Vec2) {
     }
 }
 
-/// The menu `root` was just built, all of it. Nothing for one that is no [`Step`].
-pub(crate) fn arrived(world: &mut World, root: Entity) {
+/// What was shown before a menu that was just built.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Before {
+    /// No menu the player goes through.
+    Nothing,
+    /// The same one, built again.
+    Itself,
+    /// The menu of this name.
+    Menu(&'static str),
+}
+
+/// The menu `root` was just built, all of it: what it comes after. Nothing is given back to one that is no
+/// [`Step`].
+pub(crate) fn arrived(world: &mut World, root: Entity) -> Before {
     let Some(Step(menu)) = world.get::<Step>(root).copied() else {
-        return;
+        return Before::Nothing;
     };
     let Some(mut recall) = world.get_resource_mut::<Recall>() else {
-        return;
+        return Before::Nothing;
     };
     let way = &mut recall.way;
+    let before = match way.last() {
+        None => Before::Nothing,
+        Some(last) if last.menu == menu => Before::Itself,
+        Some(last) => Before::Menu(last.menu),
+    };
     let Some(at) = way.iter().position(|stop| stop.menu == menu) else {
         way.push(Stop { menu, used: None });
-        return;
+        return before;
     };
     // The one shown, built again: whoever does it knows what has the focus.
     if at + 1 == way.len() {
-        return;
+        return before;
     }
     way.truncate(at + 1);
     let Some((name, scroll)) = way.last_mut().and_then(|stop| stop.used.take()) else {
-        return;
+        return before;
     };
     let all = inside(world, root);
     let area = all
@@ -157,6 +174,7 @@ pub(crate) fn arrived(world: &mut World, root: Entity) {
     if let Some(button) = named(world, &all, &name) {
         focus(world, button);
     }
+    before
 }
 
 /// Notes the button used in the menu shown: it may open another.

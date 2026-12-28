@@ -34,6 +34,8 @@ pub enum ClientSet {
     Scene,
     /// Menus, console and crosshair.
     Ui,
+    /// What moves in the interface: buttons that pass from a state to another, a menu that opens.
+    Motion,
     /// Measures, graphs, the F3 overlay and the debug drawings, last: they show this frame.
     Debug,
 }
@@ -42,7 +44,7 @@ impl ClientSet {
     /// Every stage, in order (the tests check every `Update` system of the client is in one of
     /// these: a stage missing here fails them).
     #[cfg(test)]
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Session,
         Self::Controls,
         Self::Receive,
@@ -50,6 +52,7 @@ impl ClientSet {
         Self::Terrain,
         Self::Scene,
         Self::Ui,
+        Self::Motion,
         Self::Debug,
     ];
 }
@@ -66,6 +69,7 @@ pub fn plugin(app: &mut App) {
             ClientSet::Terrain,
             ClientSet::Scene,
             ClientSet::Ui,
+            ClientSet::Motion,
             ClientSet::Debug,
         )
             .chain(),

@@ -13,6 +13,7 @@ use bevy::ui_widgets::Activate;
 use super::theme::UiTheme;
 
 mod face;
+pub(crate) mod passage;
 
 pub(crate) use face::ButtonPictures;
 
@@ -121,6 +122,10 @@ pub(super) fn relabel(commands: &mut Commands<'_, '_>, button: Entity, label: St
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct ButtonFaces;
 
+/// What takes the buttons that pass from a state to another one step on.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ButtonsPainted;
+
 pub fn plugin(app: &mut App) {
     app.add_systems(
         Update,
@@ -128,6 +133,13 @@ pub fn plugin(app: &mut App) {
             .chain()
             .in_set(ButtonFaces)
             .in_set(crate::schedule::ClientSet::Ui),
+    )
+    .add_systems(
+        Update,
+        passage::follow
+            .after(ButtonFaces)
+            .in_set(ButtonsPainted)
+            .in_set(crate::schedule::ClientSet::Motion),
     )
     .add_observer(activate_on_numpad_enter);
 }

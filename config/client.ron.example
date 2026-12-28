@@ -293,6 +293,8 @@
         // large interface is brought back to what fits.
         // Range: 0.5 to 3.
         // scale: 1.0,
+        // The menus open and their buttons light up at once, without fading nor moving.
+        // less_motion: false,
     ),
     // Your keys.
     keys: (

@@ -76,14 +76,18 @@ const DISABLED: (bool, bool, bool) = (true, true, true);
 fn disabled_goes_before_pressed_and_pressed_before_hovered() {
     for disabled in [false, true] {
         for pressed in [false, true] {
-            for hovered in [false, true] {
-                let wanted = match (disabled, pressed, hovered) {
-                    (true, _, _) => ButtonFace::Disabled,
-                    (false, true, _) => ButtonFace::Pressed,
-                    (false, false, true) => ButtonFace::Hovered,
-                    (false, false, false) => ButtonFace::Resting,
-                };
-                assert_eq!(ButtonFace::of(disabled, pressed, hovered), wanted);
+            for selected in [false, true] {
+                for hovered in [false, true] {
+                    let wanted = match (disabled, pressed, selected, hovered) {
+                        (true, _, _, _) => ButtonFace::Disabled,
+                        (false, true, _, _) => ButtonFace::Pressed,
+                        (false, false, true, _) => ButtonFace::Selected,
+                        (false, false, false, true) => ButtonFace::Hovered,
+                        (false, false, false, false) => ButtonFace::Resting,
+                    };
+                    let found = ButtonFace::of(disabled, pressed, selected, hovered);
+                    assert_eq!(found, wanted);
+                }
             }
         }
     }

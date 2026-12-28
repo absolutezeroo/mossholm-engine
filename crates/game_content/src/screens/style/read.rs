@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::registry::is_valid_name;
 
 use super::super::load::{error_at, is_text_color, parse};
+use super::super::look::Offset;
+use super::super::motion::{MAX_STATE_SHIFT, ms_problem, shift_problem};
 use super::super::{Errors, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_TEXT_SIZE};
 use super::{Said, Style, StyleFile, Styles};
 use crate::{ContentError, pack::PackManifest};
@@ -146,6 +148,25 @@ impl<'a> Author<'a> {
             settle(&mut text.color, |said| self.color(said, colors), problems);
             settle(&mut text.size, |&size| text_size(size), problems);
         }
+        if let Said::Is(states) = &mut style.states {
+            for state in [&mut states.hover, &mut states.pressed, &mut states.disabled] {
+                if let Said::Is(state) = state {
+                    settle(&mut state.text, |said| self.color(said, colors), problems);
+                    let near = |&at: &Offset| fine(at, shift_problem(at, MAX_STATE_SHIFT));
+                    settle(&mut state.shift, near, problems);
+                }
+            }
+        }
+        if let Said::Is(motion) = &mut style.motion {
+            for ms in [
+                &mut motion.normal,
+                &mut motion.hover,
+                &mut motion.pressed,
+                &mut motion.disabled,
+            ] {
+                settle(ms, |&ms| fine(ms, ms_problem(ms)), problems);
+            }
+        }
         style
     }
 }
@@ -165,6 +186,11 @@ fn settle<T>(
         }
         None => {}
     }
+}
+
+/// `value`, unless it has a problem.
+fn fine<T>(value: T, problem: Option<String>) -> Result<T, String> {
+    problem.map_or(Ok(value), Err)
 }
 
 fn at_least_one(slice: u16) -> Result<u16, String> {

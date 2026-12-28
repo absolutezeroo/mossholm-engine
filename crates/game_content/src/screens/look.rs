@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::component::Place;
+use super::motion::{Appears, ButtonMotion, ButtonStates};
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
 use crate::named::unique_names;
@@ -26,6 +27,9 @@ pub struct ScreenLook {
     /// smaller window the whole interface is drawn smaller while the menu is there.
     #[serde(default)]
     pub least_room: Option<RoomSize>,
+    /// A menu's only: how it opens; it is there at once without.
+    #[serde(default)]
+    pub appears: Option<Appears>,
 }
 
 /// One element and those inside it.
@@ -170,6 +174,12 @@ pub enum ElementKind {
         on_click: Vec<Click>,
         #[serde(default)]
         textures: Option<ButtonTextures>,
+        /// In a menu only: what its states change of what is inside it.
+        #[serde(default)]
+        states: Option<ButtonStates>,
+        /// In a menu only: how long it takes to pass to each of its states.
+        #[serde(default)]
+        motion: Option<ButtonMotion>,
     },
     /// One slot of a group, placed alone.
     Slot {

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::load::{error_at, is_name, parse};
 use super::super::look::{Click, Element, ElementKind};
+use super::super::motion::ButtonStates;
 use super::super::style::{Author, Styles, Vouched};
 use super::super::{
     Errors, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
@@ -288,6 +289,16 @@ impl Reading<'_> {
         }
     }
 
+    /// `$name` is made the colour it is.
+    fn color(&mut self, said: &mut String) {
+        if said.starts_with('$') {
+            match self.styles.color(self.author, said) {
+                Ok(code) => *said = code,
+                Err(problem) => self.problems.push(problem),
+            }
+        }
+    }
+
     fn root(&mut self, root: &mut Element) {
         if root.visible_if.is_some() {
             let problem = "the `root` has no `visible_if`: what uses the component says it";
@@ -411,17 +422,22 @@ impl Reading<'_> {
                 if let Some(text) = text {
                     self.is_given("texts", text);
                 }
-                if let Some(color) = color
-                    && color.starts_with('$')
-                {
-                    match self.styles.color(self.author, color) {
-                        Ok(code) => *color = code,
-                        Err(problem) => self.problems.push(problem),
-                    }
+                if let Some(color) = color {
+                    self.color(color);
                 }
             }
             ElementKind::Image { texture, .. } => self.visual("images", texture),
-            ElementKind::Button { on_click, textures } => {
+            ElementKind::Button {
+                on_click,
+                textures,
+                states,
+                motion: _,
+            } => {
+                for state in states.iter_mut().flat_map(ButtonStates::all_mut) {
+                    if let Some(color) = &mut state.text {
+                        self.color(color);
+                    }
+                }
                 for click in on_click {
                     if let Click::Do(action) = click {
                         self.is_given("actions", action);

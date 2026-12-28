@@ -207,6 +207,11 @@ pub(crate) fn wear_shipped(app: &mut App) {
     assert_eq!(errors, Vec::<String>::new());
     app.insert_resource(menus);
     super::theme::install(app, &content);
+    // Measured where they end.
+    app.init_resource::<crate::texts::InterfaceSettings>();
+    app.world_mut()
+        .resource_mut::<crate::texts::InterfaceSettings>()
+        .less_motion = true;
 }
 
 /// The parts of the kit that lay a menu out, for an app without the whole kit.

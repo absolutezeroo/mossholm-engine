@@ -1,14 +1,21 @@
 //! The keyboard through the menus, with real keys: back where it was in the menu before, held by a
-//! question, on the next row when its own is gone.
+//! question, on the next row when its own is gone. Then how the menus open, on a clock of the test's.
+
+use std::sync::Arc;
 
 use bevy::input_focus::InputFocus;
+use bevy::ui::UiTransform;
 use bevy::ui_widgets::Activate;
+use game_content::screens::{Appears, Curve, Offset};
 
 use super::*;
 use crate::ClientPhase;
 use crate::input::action::ActionList;
+use crate::looks::Menus;
 use crate::settings::{FieldValue, PackOptions, Save, SettingKey, change_setting, store_for_tests};
+use crate::ui::appear::Appearing;
 use crate::ui::button::UiButton;
+use crate::ui::recall::Step;
 use crate::ui::test_support::{add_widgets, focus_on, focused, named, tap};
 
 fn app() -> App {
@@ -220,4 +227,136 @@ fn the_display_question_gives_the_focus_back() {
     escape(&mut app);
     assert_eq!(focused(&app), Some(done));
     assert_eq!(screen(&app), MenuScreen::Options);
+}
+
+/// Ten milliseconds a frame, and every menu opens in 300 from 20 pixels below, under a veil.
+fn opening_app() -> App {
+    let mut app = app();
+    let step = std::time::Duration::from_millis(10);
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(step));
+    let mut menus = app.world_mut().resource_mut::<Menus>();
+    for (index, menu) in menus.0.values_mut().enumerate() {
+        let look = Arc::make_mut(&mut menu.look);
+        look.appears = Some(Appears {
+            ms: 300,
+            veil: Some("000000".to_owned()),
+            from: Some(Offset { x: 0, y: 20 }),
+            curve: Curve::Linear,
+        });
+        // No two have the same behind them.
+        look.backdrop = Some(format!("0000{index:02x}"));
+    }
+    app
+}
+
+/// The menus that are opening, each with what is left of its veil.
+fn opening(app: &mut App) -> Vec<f32> {
+    let world = app.world_mut();
+    let roots: Vec<Entity> = world
+        .query_filtered::<Entity, With<Appearing>>()
+        .iter(world)
+        .collect();
+    let veil = |root: Entity| {
+        let last = *world.get::<Children>(root)?.last()?;
+        let is_veil = world.get::<ZIndex>(last) == Some(&ZIndex(i32::MAX));
+        is_veil.then(|| world.get::<BackgroundColor>(last).unwrap().0.alpha())
+    };
+    let left = |root| veil(root).unwrap_or_default();
+    roots.into_iter().map(left).collect()
+}
+
+fn steps(app: &mut App) -> usize {
+    let world = app.world_mut();
+    world.query::<&Step>().iter(world).count()
+}
+
+fn wait(app: &mut App, frames: usize) {
+    for _ in 0..frames {
+        app.update();
+    }
+}
+
+#[test]
+fn a_menu_is_used_from_its_first_frame() {
+    let mut app = opening_app();
+    enter(&mut app, "options");
+    let left = opening(&mut app);
+    assert!(left.len() == 1 && left[0] > 0.5, "{left:?}");
+    // Escape does not wait, and the title comes in its turn with the focus where it goes.
+    escape(&mut app);
+    assert_eq!(screen(&app), MenuScreen::Main);
+    assert_eq!(on(&app), "options");
+    assert_eq!((opening(&mut app).len(), steps(&mut app)), (1, 1));
+    wait(&mut app, 35);
+    assert!(opening(&mut app).is_empty());
+    let button = named(&mut app, "options");
+    let place = app.world().get::<UiTransform>(button).unwrap();
+    assert_eq!(*place, UiTransform::IDENTITY);
+}
+
+#[test]
+fn quick_ways_back_and_forth_leave_one_menu() {
+    let mut app = opening_app();
+    for _ in 0..10 {
+        enter(&mut app, "solo");
+        assert_eq!((opening(&mut app).len(), steps(&mut app)), (1, 1));
+        escape(&mut app);
+        assert_eq!((opening(&mut app).len(), steps(&mut app)), (1, 1));
+    }
+    wait(&mut app, 35);
+    assert!(opening(&mut app).is_empty());
+    let world = app.world_mut();
+    let veils = world.query::<&ZIndex>().iter(world);
+    assert_eq!(veils.filter(|z| z.0 == i32::MAX).count(), 0);
+}
+
+/// The veil and the place are apart; between two menus with the same behind them there is no veil at all.
+#[test]
+fn a_background_two_menus_share_is_never_hidden() {
+    let mut app = opening_app();
+    enter(&mut app, "options");
+    assert!(opening(&mut app)[0] > 0.0);
+    escape(&mut app);
+    let mut menus = app.world_mut().resource_mut::<Menus>();
+    for menu in menus.0.values_mut() {
+        Arc::make_mut(&mut menu.look).backdrop = Some("112233".to_owned());
+    }
+    enter(&mut app, "multiplayer");
+    assert_eq!(opening(&mut app), [0.0], "it still comes from below");
+}
+
+#[test]
+fn a_list_or_a_page_filled_again_opens_nothing() {
+    let mut app = opening_app();
+    enter(&mut app, "solo");
+    wait(&mut app, 35);
+    show_worlds(&mut app, &["a", "b"]);
+    assert!(opening(&mut app).is_empty());
+    escape(&mut app);
+    enter(&mut app, "options");
+    wait(&mut app, 35);
+    enter(&mut app, "tab:controls");
+    assert_eq!(steps(&mut app), 1);
+    assert!(opening(&mut app).is_empty());
+}
+
+#[test]
+fn less_motion_opens_menus_at_once() {
+    let mut app = opening_app();
+    enter(&mut app, "options");
+    assert_eq!(opening(&mut app).len(), 1);
+    let less = |app: &mut App| {
+        app.world_mut()
+            .resource_mut::<crate::texts::InterfaceSettings>()
+            .less_motion = true;
+    };
+    less(&mut app);
+    app.update();
+    app.update();
+    assert!(opening(&mut app).is_empty(), "the one that was opening");
+    let done = named(&mut app, "done");
+    let place = app.world().get::<UiTransform>(done).unwrap();
+    assert_eq!(*place, UiTransform::IDENTITY);
+    escape(&mut app);
+    assert!(opening(&mut app).is_empty());
 }

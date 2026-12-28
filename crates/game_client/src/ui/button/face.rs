@@ -12,6 +12,7 @@ use bevy::ui::{InteractionDisabled, Pressed, Selected};
 use game_content::screens::ButtonTextures;
 
 use super::UiButton;
+use super::passage::Passage;
 use crate::ui::theme::UiTheme;
 
 /// The state a button shows. Every [`UiButton`] has one.
@@ -20,17 +21,41 @@ pub(crate) enum ButtonFace {
     #[default]
     Resting,
     Hovered,
+    /// Held down.
     Pressed,
+    /// The one chosen among several, as a tab: it stays so. It looks as held down, so far.
+    Selected,
     Disabled,
 }
 
+/// Every state.
+pub(super) const FACES: [ButtonFace; 5] = [
+    ButtonFace::Resting,
+    ButtonFace::Hovered,
+    ButtonFace::Pressed,
+    ButtonFace::Selected,
+    ButtonFace::Disabled,
+];
+
+/// The theme's colour of a button in the state `face`.
+pub(super) fn fill(face: ButtonFace, theme: &UiTheme) -> Color {
+    match face {
+        ButtonFace::Resting => theme.button,
+        ButtonFace::Hovered => theme.button_hovered,
+        ButtonFace::Pressed | ButtonFace::Selected => theme.button_pressed,
+        ButtonFace::Disabled => theme.button_disabled,
+    }
+}
+
 impl ButtonFace {
-    /// The first that holds: disabled, pressed, hovered, at rest.
-    fn of(disabled: bool, pressed: bool, hovered: bool) -> Self {
+    /// The first that holds: disabled, pressed, selected, hovered, at rest.
+    fn of(disabled: bool, pressed: bool, selected: bool, hovered: bool) -> Self {
         if disabled {
             Self::Disabled
         } else if pressed {
             Self::Pressed
+        } else if selected {
+            Self::Selected
         } else if hovered {
             Self::Hovered
         } else {
@@ -61,17 +86,17 @@ impl ButtonPictures {
         }
     }
 
-    fn of(&self, face: ButtonFace) -> &Handle<Image> {
+    pub(super) fn of(&self, face: ButtonFace) -> &Handle<Image> {
         match face {
             ButtonFace::Resting => &self.resting,
             ButtonFace::Hovered => &self.hovered,
-            ButtonFace::Pressed => &self.pressed,
+            ButtonFace::Pressed | ButtonFace::Selected => &self.pressed,
             ButtonFace::Disabled => &self.disabled,
         }
     }
 }
 
-/// Reads each button's state (a selected tab stays pressed). A menu holds a few buttons, the options'
+/// Reads each button's state. A menu holds a few buttons, the options'
 /// longest page a hundred or so: all are checked every frame (removals of `Pressed` need no separate
 /// detection).
 pub(super) fn read(
@@ -89,11 +114,11 @@ pub(super) fn read(
     >,
 ) {
     for (disabled, pressed, selected, hovered, mut face) in &mut buttons {
-        face.set_if_neq(ButtonFace::of(disabled, pressed || selected, hovered.get()));
+        face.set_if_neq(ButtonFace::of(disabled, pressed, selected, hovered.get()));
     }
 }
 
-/// Paints each button as its state: written only where it changes.
+/// Paints each button as its state: written only where it changes. Those with a [`Passage`] are painted by it.
 pub(super) fn paint(
     theme: Res<'_, UiTheme>,
     mut buttons: Query<
@@ -104,17 +129,11 @@ pub(super) fn paint(
             &mut BackgroundColor,
             Option<(&ButtonPictures, &mut ImageNode)>,
         ),
-        With<UiButton>,
+        (With<UiButton>, Without<Passage>),
     >,
 ) {
     for (face, mut colour, pictures) in &mut buttons {
-        let wanted = match face {
-            ButtonFace::Resting => theme.button,
-            ButtonFace::Hovered => theme.button_hovered,
-            ButtonFace::Pressed => theme.button_pressed,
-            ButtonFace::Disabled => theme.button_disabled,
-        };
-        colour.set_if_neq(BackgroundColor(wanted));
+        colour.set_if_neq(BackgroundColor(fill(*face, &theme)));
         if let Some((pictures, mut shown)) = pictures {
             let wanted = pictures.of(*face);
             if shown.image != *wanted {

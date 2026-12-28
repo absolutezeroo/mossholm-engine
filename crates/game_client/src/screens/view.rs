@@ -299,7 +299,9 @@ impl Skin<'_> {
                     });
                 }
             }
-            ElementKind::Button { on_click, textures } => {
+            ElementKind::Button {
+                on_click, textures, ..
+            } => {
                 let name = element.name.clone().or_else(|| {
                     on_click.iter().find_map(|click| match click {
                         Click::Action(action) => Some(action.clone()),

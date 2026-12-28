@@ -1,7 +1,7 @@
 # Motion of the interface (UI-04, second part)
 
-After `docs/specs/ui-styles.md` and the keyboard through the menus (`ui/recall.rs`). **Proposed: nothing of it is
-written.** Packs will depend on the format, so the owner decides it first; it then amends ADR 0079.
+After `docs/specs/ui-styles.md` and the keyboard through the menus (`ui/recall.rs`). Validated by the
+owner on 2026-12-28, with the precisions written here. Amends ADR 0079.
 
 ## Why
 
@@ -13,7 +13,7 @@ what was touched and where one comes from. It must never make the player wait, n
 - **A click falls where a node is drawn**: `UiTransform` moves the picked area too (`picking_backend.rs`). So a
   button never moves nor grows: only what is inside it does.
 - **There is no opacity of a node with all it holds**: each colour has its own. Fading a whole menu would write every
-  colour of it each frame. So a menu fades in under a **veil** of its backdrop's colour, one node over it.
+  colour of it each frame. So a menu may open under a **veil**, one node of one colour over it.
 - A change of `Node` lays the menu out again. Motion writes colours and `UiTransform`, never a `Node`.
 
 ## 1. A button's states: in a style
@@ -30,26 +30,36 @@ what was touched and where one comes from. It must never make the player wait, n
     ),
 
 - **`motion`**: how long the passage **to** each state lasts, in milliseconds, 0 to 1000. A state left out is
-  immediate. `curve`: `Linear`, or `Out` (fast then slow, the default).
+  immediate. `curve`: `Linear`, `In` (slow then fast), `Out` (fast then slow, the default) or `InOut`.
 - **`states`**: what a state changes beside its texture. `text`, the colour of the words; `shift`, how far what is
   inside the button moves, 8 pixels at most each way. Left out, it is as at rest.
 - Both are inherited, changed by `set` and by other packs, and turned off with `None`, one property at a time, as
   the rest of a style.
 - The textures pass one over the other: the one that comes appears over the one that goes. All four are
   already held; none is read from the disk.
-- **Interrupted, it goes on from what is shown**: leaving a button half lit darkens it from there, in as much of
-  the time as there is way left. No jump, whatever the order of the states.
+- **Interrupted, it goes on from exactly what is shown**: leaving a button half lit darkens it from there, in as much
+  of the time as there is way left. What is shown is a share of each state, whose sum is 1; textures, colours and
+  shift are mixed by these shares, and a passage starts from those there are. So it holds between three textures as
+  between two.
+- **Selected is told from pressed** in the client (`ButtonFace`). No menu has such a button yet: it has the
+  texture and the times of `pressed`, until a look can say its own.
 - **The state itself does not wait**: the click counts at once, and a disabled button is disabled at once. Only
   what is painted follows.
 
 ## 2. A menu that opens: in its look
 
     (
-        appears: (ms: 180, fade: true, from: (x: 0, y: 12), curve: Out),
+        appears: (ms: 180, veil: "06151d", from: (x: 0, y: 12), curve: Out),
         root: (...),
     )
 
-- `fade`: the veil goes. `from`: where the root comes from, 64 pixels at most each way.
+- `veil` and `from` are apart: either, both, and at least one.
+- `veil`: the colour that goes away, written as that of a Text. The proposal had `fade: true` and the backdrop's
+  colour, but a backdrop lets the world or the picture behind through: opaque, it would have flashed. It takes no
+  click. **It is not shown when the menu before has the same thing furthest behind** (the first element of the
+  background, and the same `backdrop`): a landscape two menus share is never hidden.
+- `from`: where what is in the menu comes from, 64 pixels at most each way. The background, the elements the root
+  starts with that cover it whole, does not move.
 - The menu that closes goes at once: a single menu ever takes the keyboard and the mouse, from the first
   frame, and the focus is placed before anything moves.
 - Only when the player goes from one menu to another: not when the options change page or language, nor when
@@ -59,14 +69,14 @@ what was touched and where one comes from. It must never make the player wait, n
 ## 3. Less motion
 
 A setting, `interface.less_motion`, on the Video page, off at first: everything reaches its end at once. The
-states, their textures and their colours stay. It may be changed while a menu is open.
+states, their textures and their colours stay. Changed while something moves, that is at its end in the next frame.
 
 The system's own preference is not read: the window library does not give it.
 
 ## Cost
 
-Only what moves is visited: a component is there while a passage lasts and goes with it. A menu at rest costs what
-it does today. The clock is the real one: the pause does not stop the interface. A frame longer than the
+Only what moves is written. A button that has arrived costs one comparison a frame, beside those its state already
+took, and nothing of it is laid out nor sent to the card again; a menu that is open has nothing left of its opening. The clock is the real one: the pause does not stop the interface. A frame longer than the
 passage ends it.
 
 A button with `motion` has one more node for each texture other than the one at rest, made with the button and not picked. One
@@ -92,20 +102,21 @@ of another state than the four, `appears` out of a menu.
 ## First users
 
 The survival pack's `action` and `soft` styles (100 ms, 70 ms pressed, 1 pixel down), then its title, Solo, creation
-form, Multiplayer, options and pause (180 ms). Not the loading nor the death screens: nothing to wait for there.
+form, Multiplayer and options (180 ms, with a veil) and its pause (without: it would hide the world). Not the loading nor the death screens: nothing to wait for there.
 
-## Decisions for the owner
+## Later
 
-1. Times, state colours and `shift` in the styles; `appears` in the looks. Proposed: yes.
-2. Buttons never grow nor move, only what is in them. Proposed: yes, for the clicks.
-3. A menu opens under a veil and closes at once. Proposed: yes.
-4. `less_motion` on the Video page, off at first. Proposed: yes.
-5. Loops (a light that comes and goes on the landscape) are left for later. Proposed: yes: they cost each frame
-   and need a rule for when they stop.
+Loops (a light that comes and goes on the landscape), particles and other effects: they cost each frame and need a
+rule for when they stop. A look of its own for a selected button.
+
+## Code
+
+`game_content::screens::motion` (the types, their bounds), `ui/button/passage.rs` (the buttons), `ui/appear.rs` (the
+menus), both in the stage `ClientSet::Motion`.
 
 ## Approaches weighed
 
-1. A few properties, in styles and looks (**proposed**).
+1. A few properties, in styles and looks (**chosen**).
 2. `bevy_animation` clips on the interface: free curves, but a clip a button, targets by name, and
    interruptions to write anyway.
 3. Times in the theme, the same for every pack: less to write, but a pack could neither choose nor turn it off

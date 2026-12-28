@@ -1,6 +1,7 @@
 // Mossholm Sanctuary. Native pack layout, ADR 0079.
 (
     least_room: (width: 800, height: 450),
+    appears: (ms: 180, veil: "06151d", from: (x: 0, y: 12)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),

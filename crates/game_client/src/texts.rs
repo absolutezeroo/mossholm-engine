@@ -197,6 +197,8 @@ pub struct InterfaceSettings {
     /// How large the menus, the texts and what is over the game are, 1 as they were made
     /// (`ui::scale`).
     pub scale: f32,
+    /// Nothing moves nor fades in the menus: everything is at once as it ends (`ui::appear`, `ui::button`).
+    pub less_motion: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -204,6 +206,7 @@ impl Default for InterfaceSettings {
         Self {
             language: LanguageCode::default(),
             scale: 1.0,
+            less_motion: false,
         }
     }
 }

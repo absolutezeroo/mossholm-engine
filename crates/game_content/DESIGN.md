@@ -584,6 +584,10 @@ then accepts; and `Origins`, the components each element came from, in the order
 messages. A check that walks a look keeps that order. A look without components has neither.
 Tests: `src/screens/component/tests.rs`.
 
+**Motion** (`src/screens/motion.rs`, spec `docs/specs/ui-motion.md`): the types of `states`, `motion` and `appears`, their bounds and
+`Curve::at`. The first two are a Button's, written there by a style (`StyleStates`, `StyleMotion`), each property
+inherited alone; `LookCheck` refuses them out of a menu. `ScreenLook::background` is what does not move as a menu opens.
+
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the

@@ -714,6 +714,8 @@
         "mossholm.setting.interface.language.doc": "The language of the menus and messages, named as its file in the packs: \"en\", \"pt_br\". A text it does not have is shown in English.",
         "mossholm.setting.interface.scale": "Interface size",
         "mossholm.setting.interface.scale.doc": "How large the menus, the texts and what is shown over the game are. In a small window a large interface is brought back to what fits.",
+        "mossholm.setting.interface.less_motion": "Less motion",
+        "mossholm.setting.interface.less_motion.doc": "The menus open and their buttons light up at once, without fading nor moving.",
         // What a key does, and the mouse's buttons.
         "mossholm.action.forward": "Walk forward",
         "mossholm.action.back": "Walk backward",

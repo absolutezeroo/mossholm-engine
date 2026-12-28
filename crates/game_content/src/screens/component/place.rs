@@ -157,7 +157,9 @@ impl Scope<'_> {
                 Some(given) => *texture = given,
                 None => return false,
             },
-            ElementKind::Button { on_click, textures } => {
+            ElementKind::Button {
+                on_click, textures, ..
+            } => {
                 for click in on_click {
                     match click {
                         Click::Do(action) => *action = filled(&self.actions, action),

@@ -19,7 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer};
 
 use super::component::Origins;
-use super::look::{ButtonTextures, Element, ElementKind, ScreenLook};
+use super::look::{ButtonTextures, Element, ElementKind, Offset, ScreenLook};
+use super::motion::{ButtonMotion, ButtonStates, Curve, StateLook};
 use crate::named::unique_names;
 
 mod read;
@@ -59,6 +60,49 @@ pub struct Style {
     pub textures: Said<StyleTextures>,
     /// The words of a Text, or of every Text inside a Button that says nothing else itself.
     pub text: Said<StyleText>,
+    /// What each state of a Button changes of what is inside it.
+    pub states: Said<StyleStates>,
+    /// How long a Button takes to pass to each of its states; at once where nothing is said.
+    pub motion: Said<StyleMotion>,
+}
+
+/// What the states of a button change, each inherited alone. One turned off or never said is as at rest.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StyleStates {
+    /// Under the mouse.
+    pub hover: Said<StyleState>,
+    /// Held down.
+    pub pressed: Said<StyleState>,
+    /// While it cannot be used.
+    pub disabled: Said<StyleState>,
+}
+
+/// One state of a button.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StyleState {
+    /// The colour of all the words in the button, written as that of `text`.
+    pub text: Said<String>,
+    /// How far what is inside the button goes, 8 pixels at most each way. The button stays where it is.
+    pub shift: Said<Offset>,
+}
+
+/// How long a button takes to pass to each of its states, in milliseconds, 1000 at most; at once for one
+/// turned off or never said.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StyleMotion {
+    /// Back at rest.
+    pub normal: Said<u16>,
+    /// Under the mouse.
+    pub hover: Said<u16>,
+    /// Held down.
+    pub pressed: Said<u16>,
+    /// While it cannot be used.
+    pub disabled: Said<u16>,
+    /// How each of these passages goes; `Out` where nothing is said.
+    pub curve: Said<Curve>,
 }
 
 /// A button's texture in each of its states, each inherited alone. Together they need a `normal`, which
@@ -140,11 +184,15 @@ impl Style {
             slice,
             textures,
             text,
+            states,
+            motion,
         } = above;
         self.image.wear(image);
         self.slice.wear(slice);
         self.textures.wear_parts(textures, StyleTextures::wear);
         self.text.wear_parts(text, StyleText::wear);
+        self.states.wear_parts(states, StyleStates::wear);
+        self.motion.wear_parts(motion, StyleMotion::wear);
     }
 
     /// Every texture it draws.
@@ -193,6 +241,72 @@ impl StyleTextures {
                 Err("the `textures` of a Button need a `normal`".to_owned())
             }
             None => Ok(None),
+        }
+    }
+}
+
+impl StyleStates {
+    fn wear(&mut self, above: &Self) {
+        let Self {
+            hover,
+            pressed,
+            disabled,
+        } = above;
+        self.hover.wear_parts(hover, StyleState::wear);
+        self.pressed.wear_parts(pressed, StyleState::wear);
+        self.disabled.wear_parts(disabled, StyleState::wear);
+    }
+
+    fn whole(&self) -> ButtonStates {
+        let [hover, pressed, disabled] =
+            [&self.hover, &self.pressed, &self.disabled].map(|state| {
+                state.get().map(|state| StateLook {
+                    text: state.text.get().cloned(),
+                    shift: state.shift.get().copied(),
+                })
+            });
+        ButtonStates {
+            hover,
+            pressed,
+            disabled,
+        }
+    }
+}
+
+impl StyleState {
+    fn wear(&mut self, above: &Self) {
+        let Self { text, shift } = above;
+        self.text.wear(text);
+        self.shift.wear(shift);
+    }
+}
+
+impl StyleMotion {
+    fn wear(&mut self, above: &Self) {
+        let Self {
+            normal,
+            hover,
+            pressed,
+            disabled,
+            curve,
+        } = above;
+        self.normal.wear(normal);
+        self.hover.wear(hover);
+        self.pressed.wear(pressed);
+        self.disabled.wear(disabled);
+        self.curve.wear(curve);
+    }
+
+    fn whole(&self) -> ButtonMotion {
+        let [normal, hover, pressed, disabled] =
+            [&self.normal, &self.hover, &self.pressed, &self.disabled]
+                .map(|ms| ms.get().copied().unwrap_or_default());
+        ButtonMotion {
+            normal,
+            hover,
+            pressed,
+            disabled,
+            curve: self.curve.get().copied().unwrap_or_default(),
         }
     }
 }
@@ -253,6 +367,13 @@ impl Styles {
             brought: BTreeSet::new(),
             problems: Vec::new(),
         };
+        if let Some(veil) = look
+            .appears
+            .as_mut()
+            .and_then(|appears| appears.veil.as_mut())
+        {
+            dressing.color(veil);
+        }
         dressing.element(&mut look.root, &Said::Unsaid);
         (dressing.brought, dressing.problems)
     }
@@ -292,7 +413,23 @@ impl Dressing<'_> {
         let style = self.style(name.as_deref(), set);
         let mut words = words.clone();
         match &mut element.kind {
-            ElementKind::Button { textures, .. } => {
+            ElementKind::Button {
+                textures,
+                states,
+                motion,
+                ..
+            } => {
+                for state in states.iter_mut().flat_map(ButtonStates::all_mut) {
+                    if let Some(color) = &mut state.text {
+                        self.color(color);
+                    }
+                }
+                if states.is_none() {
+                    *states = style.states.get().map(StyleStates::whole);
+                }
+                if motion.is_none() {
+                    *motion = style.motion.get().map(StyleMotion::whole);
+                }
                 if styled {
                     words = style.text.clone();
                 }
@@ -308,6 +445,10 @@ impl Dressing<'_> {
             ElementKind::Text { size, color, .. } => {
                 if style.textures.get().is_some() {
                     self.problem(name.as_deref(), "`textures` are of a Button, not of a Text");
+                }
+                if style.states.get().is_some() || style.motion.get().is_some() {
+                    let problem = "`states` and `motion` are of a Button, not of a Text";
+                    self.problem(name.as_deref(), problem);
                 }
                 words.wear_parts(&style.text, StyleText::wear);
                 if let Some(said) = color.as_deref().filter(|color| color.starts_with('$')) {
@@ -353,6 +494,20 @@ impl Dressing<'_> {
         }
         for child in &mut element.children {
             self.element(child, &words);
+        }
+    }
+
+    /// `$name` is made the colour it is; one there is not stays as written, and is told.
+    fn color(&mut self, said: &mut String) {
+        if said.starts_with('$') {
+            match self.author.color(said, &self.styles.colors) {
+                Ok(code) => *said = code,
+                Err(problem) => {
+                    // A colour, so that it is not told twice.
+                    "text".clone_into(said);
+                    self.problems.push(problem);
+                }
+            }
         }
     }
 

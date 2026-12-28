@@ -9,6 +9,10 @@ use game_voxel::registry::is_valid_name;
 use super::component::{Origins, written_name};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
+use super::motion::{
+    Appears, ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT,
+    shift_problem,
+};
 use super::responsive;
 use super::{
     Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
@@ -417,6 +421,9 @@ impl<'a> LookCheck<'a> {
         };
         check.color(look.backdrop.as_deref());
         check.slot_look(&look.slot);
+        if let Some(appears) = &look.appears {
+            check.appears(appears);
+        }
         check.element(&look.root, 1);
         check.origin = None;
         let takes_rules = menu.is_some() && !check.is_hud();
@@ -681,7 +688,21 @@ impl<'a> LookCheck<'a> {
                     self.error("an Icon goes in a List whose items have a picture".to_owned());
                 }
             }
-            ElementKind::Button { on_click, textures } => {
+            ElementKind::Button {
+                on_click,
+                textures,
+                states,
+                motion,
+            } => {
+                if self.menu.is_none() && (states.is_some() || motion.is_some()) {
+                    self.error("`states` and `motion` are of a menu, so far".to_owned());
+                }
+                for problem in motion.iter().flat_map(ButtonMotion::problems) {
+                    self.error(problem);
+                }
+                if let Some(states) = states {
+                    self.states(states);
+                }
                 if let Some(textures) = textures {
                     let others = [&textures.hover, &textures.pressed, &textures.disabled];
                     for texture in
@@ -1022,6 +1043,34 @@ impl<'a> LookCheck<'a> {
     fn text_color(&mut self, color: Option<&str>) {
         if !color.is_some_and(is_text_color) {
             self.color(color);
+        }
+    }
+
+    fn states(&mut self, states: &ButtonStates) {
+        for state in states.all() {
+            self.text_color(state.text.as_deref());
+            if let Some(problem) = (state.shift).and_then(|at| shift_problem(at, MAX_STATE_SHIFT)) {
+                self.error(problem);
+            }
+        }
+    }
+
+    fn appears(&mut self, appears: &Appears) {
+        if self.menu.is_none() || self.is_hud() {
+            self.error("only a menu `appears`".to_owned());
+        }
+        if !(1..=MAX_MOTION_MS).contains(&appears.ms) {
+            self.error(format!("appears: expected 1 to {MAX_MOTION_MS} `ms`"));
+        }
+        if appears.veil.is_none() && appears.from.is_none() {
+            self.error("appears: it changes nothing without a `veil` nor a `from`".to_owned());
+        }
+        self.text_color(appears.veil.as_deref());
+        let far = appears
+            .from
+            .and_then(|at| shift_problem(at, MAX_APPEARS_SHIFT));
+        if let Some(problem) = far {
+            self.error(problem);
         }
     }
 

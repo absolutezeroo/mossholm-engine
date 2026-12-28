@@ -444,6 +444,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     options, Solo, the creation form and Multiplayer, the outline is on the button that opened them; Delete puts it on
     Cancel, Tab stays among the answers, and Escape goes back to the row, the list where it was; once a world is
     deleted, the next row has it. With the mouse alone, nothing is outlined and nothing jumps.
+    **Motion** (`docs/specs/ui-motion.md`): a button lights up and darkens without a jump, even when the mouse goes over it
+    back and forth quickly or clicks half way; pressed, its words go down one pixel and the button does not move. From the
+    title to Solo and back, the landscape never darkens nor blinks. The pause comes up without hiding the world. With "Less
+    motion" (options, Video), all of it is at once.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never
     stretched, and follows a resize without a jump.
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;

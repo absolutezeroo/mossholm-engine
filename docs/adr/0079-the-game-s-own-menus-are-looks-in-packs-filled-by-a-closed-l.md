@@ -128,3 +128,16 @@ A pack says once how a few elements are put together, in `assets/ui/components/<
 - So far: menus. The engine's own use none.
 
 Packs depend on this format: a table, a placed property or an optional thing may be added, none renamed or removed. Details: `docs/specs/ui-components.md`.
+
+## Amendment of 2026-12-28: motion
+
+A style says how long a button takes to pass to each state (`motion`) and what a state changes of what is inside it (`states`); a menu's look says how it opens (`appears`). The owner chose these few properties over free animations.
+
+- The state never waits: a click, a disabled button and the focus count from the first frame. Only what is painted takes time.
+- A button never moves nor grows, since a click falls where it is drawn: what is inside it is shifted.
+- A passage interrupted goes on from exactly what is shown, between any states.
+- `appears` has a `veil` and a `from`, each alone or both. The veil takes no click, and is not shown between two menus with the same thing furthest behind. A menu closes at once.
+- `interface.less_motion` puts everything at its end at once.
+- What says nothing moves nothing: looks made before, and the engine's own menus, are as they were.
+
+Packs depend on this format: a property or a curve may be added, none renamed or removed. Loops, particles and other effects are later works. Details: `docs/specs/ui-motion.md`.

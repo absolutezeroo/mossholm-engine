@@ -9,6 +9,7 @@
 //! - `switch`, `slider`, `cycler`, `text_field`: what edits a value. Each tells its change with
 //!   Bevy's `ValueChange<T>`, of its own `T` (`bool`, `f64`, `usize`, `String`).
 //! - `look`: what a pack's look file says, as `bevy_ui` values.
+//! - `appear`: how a menu opens.
 //! - `fit`: a picture that covers a node of another shape without being stretched.
 //! - `responsive`: an element whose layout answers to the room its parent leaves it.
 //! - `tabs`: a strip of tabs; the screen spawns the panel of the chosen one, and only it (Tab
@@ -18,6 +19,7 @@
 //! - `focus`: Up and Down between rows, and the outline of the focused widget.
 //! - `recall`: the focus of a menu come back to, of a question, of a list filled again.
 
+pub(crate) mod appear;
 pub mod button;
 pub mod cycler;
 pub mod fit;
@@ -53,6 +55,7 @@ pub fn plugin(app: &mut App) {
             scroll::plugin,
             focus::plugin,
             recall::plugin,
+            appear::plugin,
             scale::plugin,
             fit::plugin,
             responsive::plugin,

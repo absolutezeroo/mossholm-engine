@@ -61,7 +61,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 ## The frame
 
 - Every `Update` system goes in a stage of the frame, `schedule::ClientSet` (`Session`,
-  `Controls`, `Receive`, `Send`, `Terrain`, `Scene`, `Ui`, `Debug`, chained once in
+  `Controls`, `Receive`, `Send`, `Terrain`, `Scene`, `Ui`, `Motion`, `Debug`, chained once in
   `src/schedule.rs`): what runs in another stage is ordered by the stage alone, never by naming
   its systems. Inside a stage and in the other schedules, two of our systems touching the same
   data, or one of ours and a library's, are ordered, or `ambiguous_with` with the reason.

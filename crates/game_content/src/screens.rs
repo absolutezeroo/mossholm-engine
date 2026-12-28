@@ -20,6 +20,7 @@ mod hud;
 mod load;
 mod look;
 mod menu;
+mod motion;
 mod responsive;
 mod style;
 #[cfg(test)]
@@ -40,11 +41,16 @@ pub use look::{
     ImageFit, Layout, Length, Margin, Offset, ScreenLook, SlotLook, TipFact,
 };
 pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
+pub use motion::{
+    Appears, ButtonMotion, ButtonStates, Curve, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT,
+    StateLook,
+};
 pub use responsive::{
     LEAST_ROOM, MAX_RESPONSIVE_RULES, ResponsiveRule, Room, RoomSize, USUAL_ROOM,
 };
 pub use style::{
-    MAX_STYLE_DEPTH, MAX_STYLE_ENTRIES, Said, Style, StylePack, StyleText, StyleTextures, Styles,
+    MAX_STYLE_DEPTH, MAX_STYLE_ENTRIES, Said, Style, StyleMotion, StylePack, StyleState,
+    StyleStates, StyleText, StyleTextures, Styles,
 };
 
 /// The most screens of a set of packs.

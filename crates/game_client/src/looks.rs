@@ -28,12 +28,13 @@ use game_sim::GaugeNames;
 use crate::content;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
-use crate::ui::button::{ButtonPictures, UiButton};
+use crate::ui::appear;
+use crate::ui::button::{ButtonPictures, UiButton, passage};
 use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
-use crate::ui::recall;
+use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
 use crate::ui::scroll::{spawn_list, spawn_scroll};
@@ -483,6 +484,7 @@ pub(super) fn spawn(
         error!("no menu `{name}`");
         return None;
     };
+    let shown = menu.clone();
     let layout = &menu.look.root.layout;
     let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
     let mut builder = Builder {
@@ -520,8 +522,35 @@ pub(super) fn spawn(
         }
     });
     let root = spawned.id();
-    commands.queue(move |world: &mut World| recall::arrived(world, root));
+    commands.queue(move |world: &mut World| {
+        let before = recall::arrived(world, root);
+        let Some(appears) = &shown.look.appears else {
+            return;
+        };
+        let veiled = match before {
+            Before::Itself => return,
+            Before::Nothing => true,
+            Before::Menu(before) => {
+                let before = world.resource::<Menus>().0.get(before);
+                !before.is_some_and(|before| same_background(before, &shown))
+            }
+        };
+        // The background is built first, all of it: nothing hides a part of one.
+        let behind = shown.look.background().count();
+        let children = world.get::<Children>(root);
+        let children: Vec<Entity> = children.map_or_else(Vec::new, |children| children.to_vec());
+        let inside = children.into_iter().skip(behind).collect();
+        appear::start(world, root, inside, appears, veiled);
+    });
     Some(root)
+}
+
+/// Whether what is seen behind stays when `after` takes the place of `before`: the furthest thing is the same,
+/// whatever each lays over it.
+fn same_background(before: &MenuLook, after: &MenuLook) -> bool {
+    before.pack == after.pack
+        && before.look.backdrop == after.look.backdrop
+        && before.look.background().next() == after.look.background().next()
 }
 
 /// Spawns the look `name` over the game, despawned as `despawn` says: the whole window, under
@@ -925,7 +954,10 @@ impl Builder<'_> {
         if within.row || side_by_side {
             entity.insert(UiRow);
         }
-        if let ElementKind::Button { on_click, textures } = &element.kind {
+        if let ElementKind::Button {
+            on_click, textures, ..
+        } = &element.kind
+        {
             let action = on_click.iter().find_map(|click| match click {
                 Click::Do(action) => Some(action.as_str()),
                 _ => None,
@@ -1077,7 +1109,17 @@ impl Builder<'_> {
                 self.element(children, child, inside);
             }
         });
-        Some(entity.id())
+        let built = entity.id();
+        if let ElementKind::Button { states, motion, .. } = &element.kind
+            && (states.is_some() || motion.is_some())
+        {
+            let (states, motion) = (states.clone(), *motion);
+            // Once all that is inside it is there.
+            entity.commands().queue(move |world: &mut World| {
+                passage::give(world, built, states.as_ref(), motion);
+            });
+        }
+        Some(built)
     }
 
     /// The kit's scrolled column, with the children of `element` in it. One that grows fills
