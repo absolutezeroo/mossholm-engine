@@ -2,6 +2,7 @@
 (
     backdrop: "0c161baf",
     slot: (
+        hover: "e0ffce40",
         background: "162023",
         border: "10181a",
         picked: "ffda83",
