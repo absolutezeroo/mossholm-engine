@@ -142,6 +142,8 @@ with its first screen.
 
 ## 6. Steps
 
+Steps 1 to 4 are written on 2026-12-28, not compiled nor tested yet. Until step 5, a choice is held and answered, and no script hears of it.
+
 1. One table of which element each context accepts (menu, server's screen, HUD), read by the loader and by a test that goes through every kind;
    today's looks as the fixture.
 2. Definition, look, snapshot.

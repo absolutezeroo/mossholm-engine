@@ -7,6 +7,8 @@
 //! - **Radio buttons**: Tab stops once, on the choice made; Left and Right, Home and End make another. Up and Down
 //!   too, but on a page where they go from row to row.
 
+use std::collections::BTreeMap;
+
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::tab_navigation::TabIndex;
@@ -30,6 +32,8 @@ pub(crate) struct UiChoice {
     pub name: String,
     pub choices: Vec<String>,
     pub selected: usize,
+    /// Those that cannot be made now, each with why. The one made may be among them.
+    pub refused: BTreeMap<usize, String>,
     /// All in sight.
     pub radio: bool,
 }
@@ -45,7 +49,7 @@ pub(crate) struct Chooses {
     pub index: usize,
 }
 
-/// Another choice of `entity` is made: it is to be drawn so.
+/// Another choice of `entity` is made, or may be: it is to be drawn so.
 #[derive(EntityEvent, Clone, Copy, Debug)]
 pub(crate) struct Shown {
     pub entity: Entity,
@@ -62,8 +66,12 @@ pub(crate) fn show(world: &mut World, of: Entity, selected: usize) {
     }
 }
 
-/// Makes the choice `index`, and tells it if it is another.
+/// Makes the choice `index`, and tells it if it is another. One that is refused stays in sight.
 fn choose(world: &mut World, Chooses { of, index }: Chooses) {
+    let known = world.get::<UiChoice>(of);
+    if known.is_some_and(|choice| choice.refused.contains_key(&index)) {
+        return;
+    }
     popup::close_all(world);
     let known = world.get::<UiChoice>(of);
     if world.get::<InteractionDisabled>(of).is_some()
@@ -224,15 +232,20 @@ fn on_key(
         return;
     };
     let by_rows = is_in(&|parent| rows.contains(parent));
+    // Over those that are refused; none left on that side, it stays.
+    let allowed = |index: &usize| !choice.refused.contains_key(index);
+    let before = || (0..chooses.index).rev().find(allowed);
+    let after = || (chooses.index + 1..=last).find(allowed);
     let to = match input.input.key_code {
-        KeyCode::ArrowLeft => chooses.index.saturating_sub(1),
-        KeyCode::ArrowRight => (chooses.index + 1).min(last),
-        KeyCode::ArrowUp if !by_rows => chooses.index.saturating_sub(1),
-        KeyCode::ArrowDown if !by_rows => (chooses.index + 1).min(last),
-        KeyCode::Home if !by_rows => 0,
-        KeyCode::End if !by_rows => last,
+        KeyCode::ArrowLeft => before(),
+        KeyCode::ArrowRight => after(),
+        KeyCode::ArrowUp if !by_rows => before(),
+        KeyCode::ArrowDown if !by_rows => after(),
+        KeyCode::Home if !by_rows => (0..=last).find(allowed),
+        KeyCode::End if !by_rows => (0..=last).rev().find(allowed),
         _ => return,
     };
+    let to = to.unwrap_or(chooses.index);
     input.propagate(false);
     let made = Chooses {
         of: chooses.of,

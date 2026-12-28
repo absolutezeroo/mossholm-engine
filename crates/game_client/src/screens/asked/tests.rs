@@ -1,0 +1,211 @@
+use game_content::screens::{ConfirmDef, InputDef, InputKind, ValueDef, ValueKind};
+
+use super::*;
+
+const WAY: u8 = 0;
+/// The place of the action `go`, after `leave`.
+const GO: u8 = 1;
+
+/// It asks for a way, and commits to it and to its length.
+fn asked() -> Asked {
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(|&name| name.to_owned())
+            .collect::<Vec<_>>()
+    };
+    Asked::new(&ScreenDef {
+        values: vec![ValueDef {
+            name: "length".to_owned(),
+            kind: ValueKind::Number { min: 0, max: 9 },
+        }],
+        actions: names(&["leave", "go"]),
+        inputs: vec![InputDef {
+            name: "way".to_owned(),
+            kind: InputKind::Choice {
+                options: names(&["left", "right", "back"]),
+                start: None,
+            },
+            reasons: names(&["shut"]),
+        }],
+        confirms: vec![ConfirmDef {
+            action: "go".to_owned(),
+            of: names(&["way", "length"]),
+        }],
+        ..ScreenDef::default()
+    })
+}
+
+fn told(asked: &mut Asked, now: u8, answer: Option<InputAnswer>) {
+    assert!(asked.told(WAY, &InputValue::Choice(now), answer));
+}
+
+fn made(asked: &Asked) -> u8 {
+    asked.shown(WAY).expect("the input").0
+}
+
+#[test]
+fn a_choice_shows_at_once_and_is_sent_once() {
+    let mut asked = asked();
+    asked.choose(WAY, 0);
+    assert!(!asked.has_unsent(), "it is made already");
+    asked.choose(WAY, 2);
+    assert_eq!(made(&asked), 2);
+    assert!(asked.holds("way.waiting"));
+    assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+    assert_eq!(asked.take_unsent(), []);
+    told(&mut asked, 2, Some(InputAnswer::Accepted));
+    assert_eq!(made(&asked), 2);
+    assert!(!asked.holds("way.waiting") && !asked.has_unsent());
+}
+
+/// Those made while one is on its way: the last is sent, once that one is answered, whatever the answer.
+#[test]
+fn the_last_of_quick_choices_is_sent_after_the_first() {
+    for answer in [InputAnswer::Accepted, InputAnswer::TooFast] {
+        let mut asked = asked();
+        asked.choose(WAY, 1);
+        assert_eq!(asked.take_unsent(), [(WAY, 1)]);
+        asked.choose(WAY, 0);
+        asked.choose(WAY, 2);
+        assert!(!asked.has_unsent());
+        let held = u8::from(answer == InputAnswer::Accepted);
+        told(&mut asked, held, Some(answer));
+        assert_eq!(made(&asked), 2, "never back to what is behind");
+        assert!(!asked.holds("way.refused"));
+        assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+        told(&mut asked, 2, Some(InputAnswer::Accepted));
+        assert!(!asked.has_unsent());
+    }
+    // Two in one frame, before anything is sent: the last alone.
+    let mut asked = asked();
+    asked.choose(WAY, 1);
+    asked.choose(WAY, 2);
+    assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+}
+
+#[test]
+fn a_refused_choice_goes_back_and_says_why() {
+    let why = |answer, refused: bool| {
+        let mut asked = asked();
+        asked.choose(WAY, 1);
+        asked.take_unsent();
+        if refused {
+            asked.refuse(WAY, 1, Some(0));
+        }
+        told(&mut asked, 0, Some(answer));
+        assert_eq!(made(&asked), 0);
+        assert!(asked.holds("way.refused"));
+        let said = asked.said("way.why");
+        let said = match said {
+            Some(Said::Of(input, word)) => format!("{input}.{word}"),
+            Some(Said::Engine(key)) => key.to_owned(),
+            other => panic!("{other:?}"),
+        };
+        asked.choose(WAY, 2);
+        assert!(!asked.holds("way.refused"), "another is made");
+        assert_eq!(asked.said("way.why"), Some(Said::Nothing));
+        said
+    };
+    assert_eq!(why(InputAnswer::NotAllowed, true), "way.shut");
+    let engine = "mossholm.screen.not_allowed";
+    assert_eq!(why(InputAnswer::NotAllowed, false), engine);
+    assert_eq!(why(InputAnswer::TooFast, false), "mossholm.screen.too_fast");
+    assert_eq!(why(InputAnswer::Dead, false), "mossholm.screen.dead");
+}
+
+/// What a script sets is shown and sends nothing, but not over a choice on its way.
+#[test]
+fn what_the_server_sets_is_no_choice_of_the_player() {
+    let mut asked = asked();
+    told(&mut asked, 1, None);
+    assert_eq!(made(&asked), 1);
+    assert!(!asked.has_unsent());
+    asked.choose(WAY, 2);
+    asked.take_unsent();
+    told(&mut asked, 0, None);
+    assert_eq!(made(&asked), 2);
+    told(&mut asked, 2, Some(InputAnswer::Accepted));
+    told(&mut asked, 0, None);
+    assert_eq!(made(&asked), 0, "set after it was taken");
+    assert!(
+        !asked.told(1, &InputValue::Choice(0), None),
+        "no such input"
+    );
+}
+
+#[test]
+fn an_option_refused_is_not_chosen() {
+    let mut asked = asked();
+    assert!(asked.refuse(WAY, 1, Some(0)));
+    asked.choose(WAY, 1);
+    assert_eq!(asked.shown(WAY), Some((0, vec![(1, "shut")])));
+    assert!(asked.refuse(WAY, 1, None));
+    asked.choose(WAY, 1);
+    assert_eq!(made(&asked), 1);
+}
+
+#[test]
+fn an_action_is_pressed_once_for_each_offer() {
+    let mut asked = asked();
+    assert!(asked.commits("go") && !asked.commits("leave"));
+    assert!(asked.is_ready("leave"), "nothing holds it back");
+    assert!(asked.holds("go.due"));
+    assert_eq!(asked.press("go"), None);
+    assert!(asked.offered(GO, Some(3)));
+    assert!(asked.holds("go.ready") && asked.is_ready("go"));
+    assert_eq!(asked.press("go"), Some(3));
+    assert!(asked.holds("go.sent"));
+    assert_eq!(asked.press("go"), None, "a second click");
+    // Taken: the price is being worked out again.
+    asked.offered(GO, None);
+    assert!(asked.holds("go.due"));
+    asked.offered(GO, Some(4));
+    assert!(asked.holds("go.ready"), "it follows from the press");
+    // Not taken, and the offer is as it was.
+    assert_eq!(asked.press("go"), Some(4));
+    asked.offered(GO, Some(4));
+    assert!(asked.holds("go.ready"));
+    assert!(!asked.offered(0, Some(5)), "`leave` commits to nothing");
+}
+
+/// Between a choice and its answer the offer there is stands for the choice before.
+#[test]
+fn a_choice_holds_the_action_back_until_its_own_offer() {
+    let mut asked = asked();
+    asked.offered(GO, Some(1));
+    asked.choose(WAY, 1);
+    assert!(asked.holds("go.due"));
+    asked.take_unsent();
+    told(&mut asked, 1, Some(InputAnswer::Accepted));
+    asked.offered(GO, None);
+    assert!(asked.holds("go.due"));
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.ready"), "the player asked for it");
+}
+
+/// A price that moves by itself holds the button back for a moment, under the finger about to press it.
+#[test]
+fn an_offer_that_changes_by_itself_waits() {
+    let mut asked = asked();
+    asked.offered(GO, Some(1));
+    asked.offered(GO, Some(2));
+    assert!(asked.holds("go.changed") && asked.runs());
+    assert_eq!(asked.press("go"), None);
+    asked.run(HOLD / 2.0);
+    assert!(asked.holds("go.changed"));
+    asked.run(HOLD);
+    assert!(asked.holds("go.ready") && !asked.runs());
+    assert_eq!(asked.press("go"), Some(2));
+}
+
+#[test]
+fn a_screen_without_a_server_answers_itself() {
+    let mut asked = asked();
+    asked.play_alone();
+    let first = asked.press("go").expect("an offer");
+    asked.choose(WAY, 2);
+    asked.play_alone();
+    assert_eq!(made(&asked), 2);
+    assert_ne!(asked.press("go").expect("another"), first);
+}

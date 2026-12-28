@@ -39,6 +39,7 @@ fn page(count: usize) -> App {
                     focused: false,
                     over_game: false,
                     gauges: None,
+                    pixels: OF_MENUS,
                 };
                 let element: Element = ron::from_str(r#"(kind: Dropdown(of: "it"))"#).unwrap();
                 let root = Node {
@@ -96,4 +97,87 @@ fn the_choices_of_the_engine_say_how_both_are_drawn() {
         assert!(!drawing.element.children.is_empty());
         assert_eq!(popup_of(&drawing).is_some(), !radio);
     }
+}
+
+/// A choice that a mod's screen asks for, in a window, drawn by its own look or by the menus'.
+fn of_a_mod(element: &str, refused: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).init_resource::<Texts>();
+    add_widgets(&mut app);
+    app.add_plugins((popup::plugin, choice::plugin, super::plugin));
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    let element: Element = ron::from_str(element).unwrap();
+    let radio = matches!(element.kind, ElementKind::Radio { .. });
+    let asks = ScreenChoice {
+        element: Arc::new(element),
+        pack: "ns".to_owned(),
+        source: String::new(),
+        scale: 3.0,
+        choice: UiChoice {
+            name: "screen:way".to_owned(),
+            choices: ["Left", "Right", "Back"].map(str::to_owned).to_vec(),
+            selected: 0,
+            refused: BTreeMap::from([(refused, "Shut".to_owned())]),
+            radio,
+        },
+    };
+    let root = Node {
+        width: percent(100),
+        height: vh(100),
+        ..default()
+    };
+    app.world_mut()
+        .spawn(root)
+        .with_child((Node::default(), asks));
+    app.update();
+    app
+}
+
+fn is_disabled(app: &App, entity: Entity) -> bool {
+    app.world().get::<InteractionDisabled>(entity).is_some()
+}
+
+#[test]
+fn a_refused_option_of_a_screen_is_not_made_and_says_why() {
+    let mut app = of_a_mod(r#"(kind: Radio(of: "way"))"#, 1);
+    let widget = with::<UiChoice>(&mut app)[0];
+    let buttons = choice::buttons(app.world(), widget);
+    let disabled: Vec<bool> = buttons.iter().map(|(_, b)| is_disabled(&app, *b)).collect();
+    assert_eq!(disabled, [false, true, false]);
+    let made = |app: &App| app.world().get::<UiChoice>(widget).unwrap().selected;
+    for (index, expected) in [(1, 0), (2, 2)] {
+        let buttons = choice::buttons(app.world(), widget);
+        let entity = buttons[index].1;
+        app.world_mut().trigger(Activate { entity });
+        app.update();
+        assert_eq!(made(&app), expected);
+    }
+}
+
+/// What a look draws itself is in its own pixels, and its opener waits as the choice does.
+#[test]
+fn a_screens_own_drawing_is_in_its_pixels() {
+    let own = r#"(kind: Radio(of: "way"), children: [(
+        kind: Button(on_click: [Do("choose")]),
+        layout: (width: Some(Px(20)), height: Some(Px(10))),
+        children: [(kind: Text(value: Some("choice")))],
+    )])"#;
+    let mut app = of_a_mod(own, 1);
+    let widget = with::<UiChoice>(&mut app)[0];
+    let (_, button) = choice::buttons(app.world(), widget)[0];
+    let node = app.world().get::<Node>(button).unwrap();
+    assert_eq!((node.width, node.height), (px(60), px(30)));
+    app.world_mut()
+        .entity_mut(widget)
+        .insert(InteractionDisabled);
+    app.update();
+    let all = choice::buttons(app.world(), widget);
+    assert!(all.iter().all(|(_, button)| is_disabled(&app, *button)));
+    app.world_mut()
+        .entity_mut(widget)
+        .remove::<InteractionDisabled>();
+    app.update();
+    let left: Vec<bool> = all.iter().map(|(_, b)| is_disabled(&app, *b)).collect();
+    assert_eq!(left, [false, true, false], "the refused one still is");
 }

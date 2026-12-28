@@ -102,3 +102,12 @@ A look's lengths are in its own pixels. A client multiplies them by the largest 
 - `Figure(turn: ..)` draws the player's own character in a screen, standing; a drag turns it. It needs a width and a height.
 - It is drawn on the CPU when it changes, never by a second camera, and nothing is kept of it while it is not shown.
 - Proposed by the agent, awaiting the owner's review. Details: `docs/specs/ui-figures.md`.
+
+## Amendment of 2026-12-28 (the owner's choice): the player gives a screen inputs, and confirms what it was shown
+
+- "Values go server to client only" stays true of values. A definition also lists `inputs`, what the player gives: a choice among a few options, so far. The client sends an intent; the server judges it, holds it and answers it. Scripts are told of what is already accepted.
+- An option is refused for a reason that the definition lists by name: each client words it in its language.
+- An action listed in `confirms` commits the player to inputs and values. It is pressed for an **offer**, a number the server makes for what the player was told, taken once and only while it stands: neither a double click, a replayed message nor an old value does anything. Nothing in it is of a trade.
+- A look draws an input with a `Radio` or a `Dropdown`, and may show each state of both. Which elements a menu, a mod's screen and a display take is one table (`game_content::screens`, `contexts`).
+- The kinds to come (yes or no, number, line of text) are variants appended to the definition's `InputKind` and to the wire's `InputValue`, with no other message nor event.
+- Protocol 66, `CONTENT_HASH_VERSION` 35. Definitions without the two lists load as they were. Details: `docs/specs/screen-inputs.md`.

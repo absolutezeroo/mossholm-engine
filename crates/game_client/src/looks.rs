@@ -18,8 +18,8 @@ use game_content::{
     pack::PackManifest,
     screens::{
         ButtonTextures, Click, ComponentSource, Components, Direction, Element, ElementKind, Fill,
-        Flow, MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
-        check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
+        Flow, MAX_COMPONENTS, MAX_HUDS, MENUS, SCREEN_TEXT_SIZE, ScreenLook, SlotLook, StylePack,
+        Styles, check_hud, check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
     },
 };
 
@@ -502,7 +502,25 @@ struct Builder<'a> {
     over_game: bool,
     /// The world's gauges, for a display that reads them ([`crate::hud`]).
     gauges: Option<&'a GaugeNames>,
+    pixels: Pixels<'a>,
 }
+
+/// The pixels of what is drawn: a menu's are the interface's, a mod's screen has its own.
+#[derive(Clone, Copy, Debug)]
+struct Pixels<'a> {
+    /// How many of the interface's one takes.
+    scale: f32,
+    /// Where the pack's textures are read from; the menus' are the program's.
+    source: &'a str,
+    /// Its buttons and its words are as large as its look says, not as the theme's.
+    of_a_screen: bool,
+}
+
+const OF_MENUS: Pixels<'static> = Pixels {
+    scale: 1.0,
+    source: "",
+    of_a_screen: false,
+};
 
 /// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
 /// for a name that is no menu's.
@@ -528,6 +546,7 @@ pub(super) fn spawn(
         focused: false,
         over_game: false,
         gauges: None,
+        pixels: OF_MENUS,
     };
     let root = Node {
         width: percent(100),
@@ -642,6 +661,7 @@ fn over_game(
         focused: false,
         over_game: true,
         gauges,
+        pixels: OF_MENUS,
     };
     let mut spawned = commands.spawn((
         root,
@@ -683,6 +703,7 @@ pub(super) fn refill(
         focused: false,
         over_game: false,
         gauges: None,
+        pixels: OF_MENUS,
     };
     commands.queue(move |world: &mut World| recall::before_filling(world, scroll));
     commands.entity(scroll).despawn_children();
@@ -729,6 +750,7 @@ pub(super) fn long_rows(
         focused: false,
         over_game: false,
         gauges: None,
+        pixels: OF_MENUS,
     };
     let mut built = Vec::new();
     for row in long.asked() {
@@ -787,6 +809,7 @@ pub(crate) fn row(
             .iter()
             .any(|spec| spec.name == name && spec.actions.is_empty()),
         gauges: None,
+        pixels: OF_MENUS,
     };
     let within = Within {
         item: Some(item),
@@ -873,7 +896,8 @@ impl Builder<'_> {
         own: Option<&SlotLook>,
     ) {
         let style = self.style(own);
-        let (node, background, border) = slot_node(self.parts.theme, 1.0, node, &style);
+        let (node, background, border) =
+            slot_node(self.parts.theme, self.pixels.scale, node, &style);
         let texture = style.image.clone();
         let mut entity = parent.spawn((
             node,
@@ -886,7 +910,7 @@ impl Builder<'_> {
             border,
         ));
         if let Some(texture) = texture {
-            entity.insert(picture(self.image(&texture), None, 1.0));
+            entity.insert(picture(self.image(&texture), None, self.pixels.scale));
         }
         if self.over_game {
             entity.insert(Pickable::IGNORE);
@@ -939,7 +963,7 @@ impl Builder<'_> {
             return None;
         }
         let theme = self.parts.theme;
-        let mut node = node(&element.layout, 1.0);
+        let mut node = node(&element.layout, self.pixels.scale);
         match &element.kind {
             ElementKind::Slot { group, index, slot } => {
                 self.slot(parent, node, (group.as_str(), *index), slot.as_ref());
@@ -947,7 +971,13 @@ impl Builder<'_> {
             }
             ElementKind::SlotGrid { columns, slot, .. } => {
                 let style = self.style(slot.as_ref());
-                slot_grid(&mut node, *columns, element.layout.gap, 1.0, &style);
+                slot_grid(
+                    &mut node,
+                    *columns,
+                    element.layout.gap,
+                    self.pixels.scale,
+                    &style,
+                );
             }
             ElementKind::Scroll => {
                 self.scroll(parent, element, node);
@@ -1033,7 +1063,9 @@ impl Builder<'_> {
                     }
                     None => text.as_ref().map(|key| self.parts.texts.get(key)),
                 };
-                let own = if in_button {
+                let own = if self.pixels.of_a_screen {
+                    f32::from(SCREEN_TEXT_SIZE)
+                } else if in_button {
                     theme.button_font_size
                 } else {
                     theme.notice_font_size
@@ -1082,7 +1114,7 @@ impl Builder<'_> {
         let frame = element
             .frame
             .as_ref()
-            .map(|frame| framed(frame, theme, &mut node, 1.0));
+            .map(|frame| framed(frame, theme, &mut node, self.pixels.scale));
         let mut entity = parent.spawn(node.clone());
         origin::note(&mut entity, element);
         if let Some(frame) = frame {
@@ -1151,14 +1183,18 @@ impl Builder<'_> {
             });
             self.button(&mut entity, (element, textures.as_ref()), node, &name);
         } else if let Some(texture) = &element.image {
-            entity.insert(picture(self.image(texture), element.slice, 1.0));
+            entity.insert(picture(
+                self.image(texture),
+                element.slice,
+                self.pixels.scale,
+            ));
         }
         if let Some((words, size, own, color, its)) = words {
             let size = size.map_or(own, f32::from);
             entity.insert((
                 Text::new(words),
                 TextFont {
-                    font_size: FontSize::Px(size),
+                    font_size: FontSize::Px(size * self.pixels.scale),
                     ..default()
                 },
                 TextColor(text_colour(color.as_deref(), theme, its)),
@@ -1174,7 +1210,7 @@ impl Builder<'_> {
             ..
         } = &element.kind
         {
-            entity.insert(word_shadow(shadow, theme, 1.0));
+            entity.insert(word_shadow(shadow, theme, self.pixels.scale));
         }
         match &element.kind {
             ElementKind::Status { .. } => {
@@ -1209,7 +1245,7 @@ impl Builder<'_> {
             }
             ElementKind::Icon { blinks_s } => {
                 if let Some(icon) = within.item.and_then(|item| item.icon.as_deref()) {
-                    entity.insert(picture(self.image(icon), element.slice, 1.0));
+                    entity.insert(picture(self.image(icon), element.slice, self.pixels.scale));
                 }
                 if let Some(seconds) = blinks_s {
                     entity.insert(Blinks(f32::from(*seconds)));
@@ -1224,7 +1260,7 @@ impl Builder<'_> {
                 let fallback = stands_for(fallback, id)
                     .map(|name| self.image(name))
                     .unwrap_or_default();
-                entity.insert(picture(fallback.clone(), None, 1.0));
+                entity.insert(picture(fallback.clone(), None, self.pixels.scale));
                 if let Some(covering) = Covering::of(*fit, *focus) {
                     entity.insert(covering);
                 }
@@ -1239,12 +1275,12 @@ impl Builder<'_> {
                 focus,
                 tint,
             } => {
-                let mut picture = picture(self.image(texture), element.slice, 1.0);
+                let mut picture = picture(self.image(texture), element.slice, self.pixels.scale);
                 picture.color = text_colour(tint.as_deref(), theme, picture.color);
                 if let (Some(fill), Some(gauge)) = (fill, fills) {
                     let toward = fill.toward;
                     let layout = &element.layout;
-                    let size = |side| length(side, 1.0);
+                    let size = |side| length(side, self.pixels.scale);
                     let (window, full) = revealed(toward, size(layout.width), size(layout.height));
                     entity.with_child((
                         window,
@@ -1406,7 +1442,7 @@ impl Builder<'_> {
         let frame = element
             .frame
             .as_ref()
-            .map(|frame| framed(frame, theme, &mut node, 1.0));
+            .map(|frame| framed(frame, theme, &mut node, self.pixels.scale));
         entity.insert((
             node,
             again::FieldOf(of.to_owned()),
@@ -1535,19 +1571,22 @@ impl Builder<'_> {
             Val::Auto => Val::Px(own),
             said => said,
         };
-        node.min_width = least(node.width, theme.button_width);
-        node.min_height = least(node.height, theme.button_height);
-        (node.width, node.height) = (Val::Auto, Val::Auto);
-        if node.max_width == Val::Auto {
-            node.max_width = percent(100);
+        // A screen's is laid out as any other of its elements.
+        if !self.pixels.of_a_screen {
+            node.min_width = least(node.width, theme.button_width);
+            node.min_height = least(node.height, theme.button_height);
+            (node.width, node.height) = (Val::Auto, Val::Auto);
+            if node.max_width == Val::Auto {
+                node.max_width = percent(100);
+            }
+            node.padding = UiRect::axes(px(theme.button_padding), px(0));
+            node.border = UiRect::all(px(theme.button_border));
+            let radius = match node.min_height {
+                Val::Px(height) => theme.button_radius.min(height / 2.0),
+                _ => theme.button_radius,
+            };
+            node.border_radius = BorderRadius::all(px(radius));
         }
-        node.padding = UiRect::axes(px(theme.button_padding), px(0));
-        node.border = UiRect::all(px(theme.button_border));
-        let radius = match node.min_height {
-            Val::Px(height) => theme.button_radius.min(height / 2.0),
-            _ => theme.button_radius,
-        };
-        node.border_radius = BorderRadius::all(px(radius));
         node.justify_content = JustifyContent::Center;
         node.align_items = AlignItems::Center;
         entity.insert((
@@ -1563,11 +1602,19 @@ impl Builder<'_> {
         ));
         if let Some(textures) = textures {
             entity.insert((
-                picture(self.image(&textures.normal), element.slice, 1.0),
+                picture(
+                    self.image(&textures.normal),
+                    element.slice,
+                    self.pixels.scale,
+                ),
                 ButtonPictures::new(textures, |name| self.image(name)),
             ));
         } else if let Some(texture) = &element.image {
-            entity.insert(picture(self.image(texture), element.slice, 1.0));
+            entity.insert(picture(
+                self.image(texture),
+                element.slice,
+                self.pixels.scale,
+            ));
         }
         if self.facts.focus && !self.focused {
             self.focused = true;
@@ -1576,8 +1623,7 @@ impl Builder<'_> {
     }
 
     fn image(&self, name: &str) -> Handle<Image> {
-        // The menus are the program's.
-        image(self.parts.server, "", self.pack, name)
+        image(self.parts.server, self.pixels.source, self.pack, name)
     }
 }
 

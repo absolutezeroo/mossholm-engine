@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
@@ -10,14 +11,16 @@ use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::screens::{
     Click, Direction, Element, ElementKind, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE,
-    Screen, SlotLook,
+    Screen, SlotLook, input_text_key,
 };
 
+use super::asked::Said;
 use super::book::{BookBar, RecipeNode, RecipesNode, SearchField, SearchHint, TabNode};
 use super::catalogue::{
     CatalogueBar, CatalogueNode, CatalogueTab, DiscardNode, FindField, FindHint, ItemNode, TabsNode,
 };
 use super::figure::Figure;
+use super::inputs::{ScreenChoice, ScreenInput, choice_of};
 use super::made::MadeNode;
 use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
@@ -42,7 +45,13 @@ pub(super) struct ViewElement {
     initially: bool,
     visible_if: Option<String>,
     enabled_if: Option<String>,
+    /// The action it asks for that commits the player: usable while there is an offer.
+    commits: Option<String>,
 }
+
+/// On the root of a screen that asks something: the keyboard goes through its buttons.
+#[derive(Component, Debug)]
+pub(super) struct ByKeys;
 
 /// A text that follows a value.
 #[derive(Component, Debug)]
@@ -148,6 +157,9 @@ struct Skin<'a> {
     source: &'a str,
     scale: f32,
     root: Entity,
+    /// What its inputs show.
+    state: &'a ScreenState,
+    open: &'a ScreenRoot,
 }
 
 impl Skin<'_> {
@@ -239,6 +251,7 @@ impl Skin<'_> {
             initially: element.visible,
             visible_if: element.visible_if.clone(),
             enabled_if: element.enabled_if.clone(),
+            commits: self.commits(element),
         };
         let mut entity = match &element.kind {
             ElementKind::Slot { group, index, slot } => {
@@ -339,6 +352,13 @@ impl Skin<'_> {
                     // Coloured by the kit's buttons (`ui::button`).
                     entity.insert(BackgroundColor(self.theme.button));
                 }
+                if asks(self.screen) {
+                    entity.insert(TabIndex(0));
+                }
+            }
+            ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
+                self.input(&mut entity, element, of);
+                return;
             }
             ElementKind::Recipes { veil, .. } => {
                 entity.insert((
@@ -376,8 +396,6 @@ impl Skin<'_> {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
-            | ElementKind::Dropdown { .. }
-            | ElementKind::Radio { .. }
             | ElementKind::Popup
             | ElementKind::Actions
             | ElementKind::Tabs { .. }
@@ -394,6 +412,42 @@ impl Skin<'_> {
                 self.spawn(inner, child);
             }
         });
+    }
+
+    /// The action of `element` that commits the player, if it has one.
+    fn commits(&self, element: &Element) -> Option<String> {
+        let ElementKind::Button { on_click, .. } = &element.kind else {
+            return None;
+        };
+        on_click.iter().find_map(|click| match click {
+            Click::Action(action) if self.state.asked.commits(action) => Some(action.clone()),
+            _ => None,
+        })
+    }
+
+    /// Makes `entity` the widget of the input `of`, drawn by the looks.
+    fn input(&self, entity: &mut EntityCommands<'_>, element: &Element, of: &str) {
+        let Some((input, _)) = self.screen.definition.input(of) else {
+            return;
+        };
+        let radio = matches!(element.kind, ElementKind::Radio { .. });
+        let asked = (self.open.id.as_str(), input, radio);
+        let Some(choice) = choice_of(asked, self.open, self.state, self.texts) else {
+            return;
+        };
+        entity.insert((
+            ScreenInput {
+                root: self.root,
+                input,
+            },
+            ScreenChoice {
+                element: Arc::new(element.clone()),
+                pack: self.pack.to_owned(),
+                source: self.source.to_owned(),
+                scale: self.scale,
+                choice,
+            },
+        ));
     }
 
     /// The nodes an element is made of, beside the look's own children.
@@ -548,6 +602,11 @@ impl Skin<'_> {
     }
 }
 
+/// Whether `screen` asks something of the player.
+fn asks(screen: &Screen) -> bool {
+    !screen.definition.inputs.is_empty() || !screen.definition.confirms.is_empty()
+}
+
 /// A node over the whole of its parent.
 pub(super) fn covering() -> Node {
     Node {
@@ -617,9 +676,12 @@ fn spawn_screen(
             )),
             EscapePresses::Screen,
             DespawnOnExit(ClientPhase::InGame),
-            state,
+            state.clone(),
         ))
         .id();
+    if asks(&screen) {
+        commands.entity(root).insert((ByKeys, TabGroup::default()));
+    }
     let source = source.map_or_else(String::new, |source| source.0.clone());
     let open = ScreenRoot {
         id,
@@ -629,7 +691,7 @@ fn spawn_screen(
     };
     build(
         &mut commands,
-        root,
+        (root, &state),
         &open,
         &theme,
         &texts,
@@ -642,7 +704,7 @@ fn spawn_screen(
 /// The look's nodes under `root`.
 fn build(
     commands: &mut Commands<'_, '_>,
-    root: Entity,
+    (root, state): (Entity, &ScreenState),
     open: &ScreenRoot,
     theme: &UiTheme,
     texts: &Texts,
@@ -660,6 +722,8 @@ fn build(
         source: &open.source,
         scale: open.scale,
         root,
+        state,
+        open,
     };
     commands
         .entity(root)
@@ -670,7 +734,7 @@ fn build(
 /// state stays.
 pub(super) fn rescale(
     mut commands: Commands<'_, '_>,
-    mut roots: Query<'_, '_, (Entity, &mut ScreenRoot)>,
+    mut roots: Query<'_, '_, (Entity, &mut ScreenRoot, &ScreenState)>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
@@ -681,7 +745,7 @@ pub(super) fn rescale(
         return;
     };
     let scale = scale_now(window, interface);
-    for (root, mut open) in &mut roots {
+    for (root, mut open, state) in &mut roots {
         if open.scale == scale && !texts.is_changed() {
             continue;
         }
@@ -689,7 +753,7 @@ pub(super) fn rescale(
         commands.entity(root).despawn_related::<Children>();
         build(
             &mut commands,
-            root,
+            (root, state),
             &open,
             &theme,
             &texts,
@@ -701,7 +765,8 @@ pub(super) fn rescale(
 /// Writes each open screen's state into its nodes: what is shown and usable, the texts and the
 /// fills. Every frame, writing only what differs: a screen has a few hundred nodes at most.
 pub(super) fn sync(
-    screens: Query<'_, '_, &ScreenState>,
+    screens: Query<'_, '_, (&ScreenRoot, &ScreenState)>,
+    words: Res<'_, Texts>,
     mut elements: Query<
         '_,
         '_,
@@ -713,7 +778,7 @@ pub(super) fn sync(
     mut commands: Commands<'_, '_>,
 ) {
     for (entity, element, mut node, disabled) in &mut elements {
-        let Ok(state) = screens.get(element.root) else {
+        let Ok((_, state)) = screens.get(element.root) else {
             continue;
         };
         let shown = element
@@ -732,7 +797,8 @@ pub(super) fn sync(
         let usable = element
             .enabled_if
             .as_deref()
-            .is_none_or(|flag| state.flag(flag));
+            .is_none_or(|flag| state.flag(flag))
+            && (element.commits.as_deref()).is_none_or(|action| state.asked.is_ready(action));
         if usable && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
         } else if !usable && !disabled {
@@ -740,12 +806,17 @@ pub(super) fn sync(
         }
     }
     for (follows, mut text) in &mut texts {
-        if let Ok(state) = screens.get(follows.root) {
-            text.set_if_neq(Text::new(state.text(&follows.value)));
+        if let Ok((root, state)) = screens.get(follows.root) {
+            text.set_if_neq(Text::new(match state.asked.said(&follows.value) {
+                Some(Said::Of(input, word)) => words.get(&input_text_key(&root.id, input, &word)),
+                Some(Said::Engine(key)) => words.get(key),
+                Some(Said::Nothing) => String::new(),
+                None => state.text(&follows.value),
+            }));
         }
     }
     for (window, mut node) in &mut fills {
-        let Ok(state) = screens.get(window.root) else {
+        let Ok((_, state)) = screens.get(window.root) else {
             continue;
         };
         let (width, height) = opened(window.toward, state.fraction(&window.value));
@@ -774,9 +845,15 @@ pub(super) fn click(
     for click in &button.on_click {
         let op = match click {
             Click::Action(action) => {
+                let offer = state.asked.press(action);
+                // One that commits the player, with nothing to commit it to now.
+                if offer.is_none() && state.asked.commits(action) {
+                    continue;
+                }
                 actions.write(ScreenAction {
                     screen: button.root,
                     action: action.clone(),
+                    offer,
                 });
                 continue;
             }

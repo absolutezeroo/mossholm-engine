@@ -15,7 +15,7 @@ use game_content::screens::{Length, TIPS, Tip};
 
 use super::choices::Sources;
 use super::*;
-use crate::ui::choice::UiChoice;
+use crate::ui::choice::{Chooses, UiChoice};
 use crate::ui::popup::{self, Size};
 
 /// How long before it shows.
@@ -63,6 +63,10 @@ impl Builder<'_> {
             Tip::Value(name) => {
                 let mut values = item.into_iter().flat_map(|item| &item.values);
                 let found = values.find(|(own, _)| own == name);
+                // One of the choices that is not refused: what is said of them all is said there too.
+                if found.is_none() && name == "why" {
+                    return;
+                }
                 Says {
                     words: found.map(|(_, words)| words.clone()).unwrap_or_default(),
                     value: Some(name.clone()),
@@ -170,7 +174,11 @@ fn words_of(world: &World, of: Entity) -> Option<String> {
     let says = world.get::<Says>(of)?;
     let now = says.value.as_ref().and_then(|name| {
         let mut item = of;
-        while world.get::<UiRow>(item).is_none() && world.get::<UiChoice>(item).is_none() {
+        // Of a choice, what each has is under its own button.
+        while world.get::<UiRow>(item).is_none()
+            && world.get::<UiChoice>(item).is_none()
+            && world.get::<Chooses>(item).is_none()
+        {
             item = world.get::<ChildOf>(item)?.parent();
         }
         let mut left = vec![item];
@@ -267,6 +275,7 @@ fn show(
         // A click goes through it.
         over_game: true,
         gauges: None,
+        pixels: OF_MENUS,
     };
     let place = Node {
         position_type: PositionType::Absolute,

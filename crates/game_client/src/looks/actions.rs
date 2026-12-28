@@ -64,7 +64,13 @@ impl Builder<'_> {
             at: item.at,
             popup: Arc::new(popup.clone()),
         });
-        box_of(&mut holder, self.parts, self.pack, element, node);
+        box_of(
+            &mut holder,
+            self.parts,
+            (self.pack, self.pixels),
+            element,
+            node,
+        );
         if let Some(responsive) = Responsive::of(&element.layout) {
             holder.insert(responsive);
         }
@@ -106,6 +112,7 @@ pub(crate) fn open(
         focused: false,
         over_game: false,
         gauges: None,
+        pixels: OF_MENUS,
     };
     let within = Within {
         item: Some(item),
@@ -118,7 +125,7 @@ pub(crate) fn open(
         beside: of,
         count: actions.popup.children.len(),
     };
-    let popup = (menu.pack.as_str(), &*actions.popup);
+    let popup = (menu.pack.as_str(), OF_MENUS, &*actions.popup);
     let shield = spawn_popup(commands, parts, popup, at, |rows| {
         for child in &actions.popup.children {
             builder.element(rows, child, within);

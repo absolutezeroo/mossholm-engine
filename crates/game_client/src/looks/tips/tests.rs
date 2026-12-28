@@ -72,6 +72,7 @@ fn page(status: &str) -> App {
                     focused: false,
                     over_game: false,
                     gauges: None,
+                    pixels: OF_MENUS,
                 };
                 let row: Element = ron::from_str(
                     r#"(kind: Panel, children: [

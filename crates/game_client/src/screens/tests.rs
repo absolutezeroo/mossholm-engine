@@ -5,12 +5,12 @@ use std::time::{Duration, Instant};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, VisualBox};
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, ValueChange};
 use game_content::{
     pack::parse_manifest,
     screens::{Screen, ScreenPack, ValueKind, load_screens},
 };
-use game_protocol::ScreenValue as WireValue;
+use game_protocol::{InputAnswer, InputValue, ScreenValue as WireValue};
 
 use super::made;
 use super::preview::{Preview, answer, made_up};
@@ -634,4 +634,97 @@ fn a_number_goes_evenly_where_it_is_told() {
         state.apply(unknown),
         Err(OpError::UnknownValue(_))
     ));
+}
+
+/// A screen that asks for a way and commits the player to it, drawn by `widget`.
+fn asking(widget: &str) -> Arc<Screen> {
+    let manifest = parse_manifest(r#"(id: "ns", version: "0.1.0", api_version: 1, depends: [])"#)
+        .expect("test manifest");
+    let definition = r#"(
+        actions: ["leave", "go"],
+        inputs: [(name: "way", kind: Choice(options: ["left", "right"]))],
+        confirms: [(action: "go", of: ["way"])],
+    )"#;
+    let look = format!(
+        r#"(root: (kind: Panel, children: [
+            (name: "way", kind: {widget}(of: "way")),
+            (name: "said", kind: Text(value: "way.choice")),
+            (name: "due", kind: Panel, visible_if: "go.due"),
+            (name: "go", kind: Button(on_click: [Action("go")])),
+            (name: "leave", kind: Button(on_click: [Action("leave")])),
+        ])))"#
+    );
+    let screens = load_screens(&[ScreenPack {
+        dir: "dir",
+        manifest: &manifest,
+        definitions: &[("ask.ron", definition)],
+        looks: &[("ask.ron", look.as_str())],
+        textures: &[],
+    }]);
+    Arc::new(
+        screens
+            .expect("loads")
+            .remove("ns:ask")
+            .expect("the screen"),
+    )
+}
+
+/// Whichever widget draws it, a choice and a press change the same state, and the button follows the offers.
+#[test]
+fn a_choice_and_what_it_commits_to_follow_the_state() {
+    for widget in ["Radio", "Dropdown"] {
+        let mut app = app();
+        app.add_observer(super::inputs::choose);
+        let mut commands = app.world_mut().commands();
+        open(
+            &mut commands,
+            "ns:ask".to_owned(),
+            asking(widget),
+            Vec::new(),
+        );
+        app.world_mut().flush();
+        app.update();
+        assert_eq!(display(&mut app, "due"), Display::Flex);
+        click_on(&mut app, "go");
+        assert!(asked(&mut app).is_empty(), "nothing to commit to yet");
+        let root = roots(&mut app)[0];
+        let apply = |app: &mut App, op| {
+            let mut state = app.world_mut().get_mut::<ScreenState>(root).expect("open");
+            state.apply(op).expect("fits");
+            app.update();
+        };
+        let offer = |offer| ScreenOp::Offer {
+            action: 1,
+            offer: Some(offer),
+        };
+        apply(&mut app, offer(1));
+        assert_eq!(display(&mut app, "due"), Display::None);
+
+        let source = element(&mut app, "way");
+        app.world_mut().trigger(ValueChange {
+            source,
+            value: 1_usize,
+            is_final: true,
+        });
+        app.update();
+        let said = element(&mut app, "said");
+        let words = app.world().get::<Text>(said).expect("a text");
+        assert_eq!(words.0, "ns.screen.ask.way.right");
+        click_on(&mut app, "go");
+        assert!(asked(&mut app).is_empty(), "the choice is on its way");
+        let mut state = app.world_mut().get_mut::<ScreenState>(root).expect("open");
+        assert_eq!(state.asked.take_unsent(), [(0, 1)]);
+        let taken = ScreenOp::Input {
+            input: 0,
+            now: InputValue::Choice(1),
+            answer: Some(InputAnswer::Accepted),
+        };
+        apply(&mut app, taken);
+        apply(&mut app, offer(2));
+        click_on(&mut app, "go");
+        click_on(&mut app, "go");
+        assert_eq!(asked(&mut app), ["go"], "{widget}: once for two clicks");
+        click_on(&mut app, "leave");
+        assert_eq!(asked(&mut app), ["leave"]);
+    }
 }

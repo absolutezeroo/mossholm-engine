@@ -421,6 +421,7 @@ fn what_a_look_says_of_its_effects_is_on_its_nodes() {
                 focused: false,
                 over_game: false,
                 gauges: None,
+                pixels: OF_MENUS,
             };
             let element: Element = ron::Options::default()
                 .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
