@@ -29,7 +29,8 @@
 //! item, and what things in hand make of the blocks they are used on, after the recipes; version 31 (ADR 0099)
 //! whether what is in hand spares blocks where they break at once, last of each item, and the modes
 //! in name order with the one a new world proposes, last of all; version 32 the slots where things are worn that
-//! each screen group shows, last of the group; version 33 the name of each after its number. Aliases are never hashed nor sent (a registry and its
+//! each screen group shows, last of the group; version 33 the name of each after its number; version 34 how
+//! statuses let bodies glide; version 35 what players give each screen and what its actions commit them to, last of it. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -56,7 +57,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 34;
+pub const CONTENT_HASH_VERSION: u8 = 35;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

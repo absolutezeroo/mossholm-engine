@@ -8,6 +8,7 @@ use game_voxel::registry::is_valid_name;
 
 use super::choice;
 use super::component::{Origins, written_name};
+use super::contexts::Context;
 use super::effects::{BoxGradient, FrameShadow, MAX_BREATHING, WordShadow};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
@@ -18,11 +19,12 @@ use super::motion::{
 use super::provenance;
 use super::responsive;
 use super::{
-    Accepts, Click, Element, ElementKind, Errors, Focus, ImageFit, Length, MAX_ACCEPTED,
-    MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
-    MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, MAX_WORN_SLOTS, SCREEN_CANVAS, Screen, ScreenDef,
-    ScreenLook, ScreenPack, Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
+    Accepts, Click, ConfirmDef, Element, ElementKind, Errors, Focus, ImageFit, InputDef, InputKind,
+    Length, MAX_ACCEPTED, MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_INPUT_OPTIONS, MAX_INPUT_REASONS,
+    MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
+    MAX_SCREEN_INPUTS, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
+    MAX_SCREEN_TEXT_SIZE, MAX_WORN_SLOTS, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack,
+    Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
 };
 use crate::{
     ContentError, LoadError, file_stem,
@@ -277,13 +279,14 @@ fn worn_problem(group: &SlotGroup) -> Option<String> {
 
 /// The rules a definition is held to, from a file or from a snapshot.
 pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
-    for (list, len) in [
-        ("slots", definition.slots.len()),
-        ("values", definition.values.len()),
-        ("actions", definition.actions.len()),
+    for (list, len, most) in [
+        ("slots", definition.slots.len(), MAX_SCREEN_NAMES),
+        ("values", definition.values.len(), MAX_SCREEN_NAMES),
+        ("actions", definition.actions.len(), MAX_SCREEN_NAMES),
+        ("inputs", definition.inputs.len(), MAX_SCREEN_INPUTS),
     ] {
-        if len > MAX_SCREEN_NAMES {
-            let message = format!("{len} {list}, at most {MAX_SCREEN_NAMES}");
+        if len > most {
+            let message = format!("{len} {list}, at most {most}");
             errors.push(error_at(file, message));
         }
     }
@@ -337,6 +340,71 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     for action in &definition.actions {
         check_name(file, action, &mut actions, errors);
     }
+    for input in &definition.inputs {
+        // A `Text`, a condition and a confirmation go by either's name.
+        check_name(file, &input.name, &mut values, errors);
+        check_input(file, input, errors);
+    }
+    check_confirms(file, definition, errors);
+}
+
+/// The rules one input is held to, but for its name.
+fn check_input(file: &str, input: &InputDef, errors: &mut Errors) {
+    let mut words = BTreeSet::new();
+    let InputKind::Choice { options, start } = &input.kind;
+    let mut wrong = |message: String| {
+        errors.push(error_at(file, format!("`{}`: {message}", input.name)));
+    };
+    if !(2..=MAX_INPUT_OPTIONS).contains(&options.len()) {
+        wrong(format!(
+            "{} options, expected 2 to {MAX_INPUT_OPTIONS}",
+            options.len()
+        ));
+    }
+    if let Some(start) = start
+        && !options.contains(start)
+    {
+        wrong(format!("starts on `{start}`, which is none of its options"));
+    }
+    if input.reasons.len() > MAX_INPUT_REASONS {
+        wrong(format!(
+            "{} reasons, at most {MAX_INPUT_REASONS}",
+            input.reasons.len()
+        ));
+    }
+    // Both are worded beside each other in the language files.
+    for word in options.iter().chain(&input.reasons) {
+        check_name(file, word, &mut words, errors);
+    }
+}
+
+/// The rules `confirms` is held to.
+fn check_confirms(file: &str, definition: &ScreenDef, errors: &mut Errors) {
+    let mut wrong = |message: String| errors.push(error_at(file, message));
+    let mut committed = BTreeSet::new();
+    for ConfirmDef { action, of } in &definition.confirms {
+        if !definition.actions.contains(action) {
+            wrong(format!("confirms: unknown action `{action}`"));
+        } else if !committed.insert(action.as_str()) {
+            wrong(format!("confirms: `{action}` is there twice"));
+        }
+        let names: BTreeSet<&str> = of.iter().map(String::as_str).collect();
+        if names.is_empty() || names.len() != of.len() {
+            wrong(format!(
+                "confirms `{action}`: `of` names at least one input or value, each once"
+            ));
+        }
+        for name in names {
+            let known = (definition.inputs.iter().map(|input| &input.name))
+                .chain(definition.values.iter().map(|value| &value.name))
+                .any(|held| held == name);
+            if !known {
+                wrong(format!(
+                    "confirms `{action}`: unknown input or value `{name}`"
+                ));
+            }
+        }
+    }
 }
 
 /// The theme's colours words may be drawn in, by the names of its fields.
@@ -355,6 +423,13 @@ const THEME_COLORS: [&str; 8] = [
 pub(super) fn is_text_color(color: &str) -> bool {
     THEME_COLORS.contains(&color) || is_color(color)
 }
+
+/// What a look may ask of an input, after its name and a dot.
+const INPUT_STATES: [&str; 2] = ["waiting", "refused"];
+/// What a look may ask of an action of `confirms`, likewise: one of them holds at any time.
+const ACTION_STATES: [&str; 4] = ["due", "ready", "changed", "sent"];
+/// The words of an input that a `Text` shows, likewise.
+const INPUT_WORDS: [&str; 2] = ["choice", "why"];
 
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
@@ -388,6 +463,8 @@ pub(super) struct LookCheck<'a> {
     book: Shelf,
     catalogue: Shelf,
     discards: usize,
+    /// How often each input of the definition is drawn, in its order.
+    drawn: Vec<usize>,
     errors: &'a mut Errors,
 }
 
@@ -432,6 +509,7 @@ impl<'a> LookCheck<'a> {
             book: Shelf::default(),
             catalogue: Shelf::default(),
             discards: 0,
+            drawn: vec![0; definition.inputs.len()],
             errors,
         };
         check.color(look.backdrop.as_deref());
@@ -469,6 +547,17 @@ impl<'a> LookCheck<'a> {
         }
         if check.discards > 1 {
             check.error("one Discard at most".to_owned());
+        }
+        for (input, times) in (definition.inputs.iter()).zip(std::mem::take(&mut check.drawn)) {
+            if times != 1 {
+                check.error(format!(
+                    "the input `{}` is drawn {times} times, expected once",
+                    input.name
+                ));
+            }
+        }
+        if menu.is_none() && !definition.inputs.is_empty() {
+            choice::check(&look.root, false, file, check.errors);
         }
         for name in std::mem::take(&mut check.referred) {
             if !check.names.contains(name) {
@@ -530,6 +619,9 @@ impl<'a> LookCheck<'a> {
                 .into_iter()
                 .flatten()
             {
+                if self.is_state(flag) {
+                    continue;
+                }
                 if self.value(flag).is_some_and(|kind| kind != ValueKind::Flag) {
                     self.error(format!("value `{flag}` is not a flag"));
                 }
@@ -559,7 +651,8 @@ impl<'a> LookCheck<'a> {
             element.kind,
             ElementKind::Dropdown { .. } | ElementKind::Radio { .. }
         ) {
-            (self.item, self.menu) = (Some(&choice::CHOICE), menu.map(|_| &choice::INSIDE));
+            // Of a menu or of a screen, what is in a choice is the same.
+            (self.item, self.menu) = (Some(&choice::CHOICE), Some(&choice::INSIDE));
         } else if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
             let found = self
                 .menu
@@ -656,25 +749,22 @@ impl<'a> LookCheck<'a> {
     }
 
     fn kind(&mut self, kind: &'a ElementKind) {
-        if self.is_hud()
-            && !matches!(
-                kind,
-                ElementKind::Panel
-                    | ElementKind::Text { .. }
-                    | ElementKind::Image { .. }
-                    | ElementKind::Progress { .. }
-            )
-        {
-            self.error("a display takes only Panel, Text, Image and Progress".to_owned());
+        let context = match self.menu {
+            Some(_) if self.is_hud() => Context::Display,
+            Some(_) => Context::Menu,
+            None => Context::Screen,
+        };
+        if let Some(problem) = context.refuses(kind) {
+            self.error(problem);
             return;
         }
         match kind {
-            ElementKind::Panel => {}
-            ElementKind::Scroll => {
-                if self.menu.is_none() {
-                    self.error("only a menu has the engine's elements".to_owned());
-                }
-            }
+            // Those of the files are refused above: others are in their place before a look is judged.
+            ElementKind::Panel
+            | ElementKind::Scroll
+            | ElementKind::Popup
+            | ElementKind::Component { .. }
+            | ElementKind::Part { .. } => {}
             ElementKind::TextField { of, size, hint } => {
                 self.widget("field", of);
                 self.text_size(*size);
@@ -683,6 +773,9 @@ impl<'a> LookCheck<'a> {
                 }
             }
             ElementKind::Switch { of } => self.widget("switch", of),
+            ElementKind::Dropdown { of } | ElementKind::Radio { of } if self.menu.is_none() => {
+                self.input(of);
+            }
             ElementKind::Cycler { of }
             | ElementKind::Dropdown { of }
             | ElementKind::Radio { of } => self.widget("cycler", of),
@@ -692,22 +785,11 @@ impl<'a> LookCheck<'a> {
                     self.error("Actions goes in an item of the list `worlds`".to_owned());
                 }
             }
-            ElementKind::Popup => {
-                if self.menu.is_none() {
-                    self.error("only a menu has the engine's elements".to_owned());
-                }
-            }
             ElementKind::Tabs { of } => self.widget("tabs", of),
             ElementKind::Setting { of } => self.widget("setting", of),
             ElementKind::List { of } => self.list(of, false),
             ElementKind::Template { of } => self.list(of, true),
-            // In a menu, others are in their place before it is checked.
-            ElementKind::Component { .. } => self.error("a Component is of a menu".to_owned()),
-            ElementKind::Part { .. } => self.error("a Part is of a component's file".to_owned()),
             ElementKind::Progress { value, color, back } => {
-                if self.menu.is_none() {
-                    self.error("only a menu has the engine's elements".to_owned());
-                }
                 match value {
                     Some(value) if self.is_hud() => self.gauge(value),
                     None if self.is_hud() => {
@@ -723,9 +805,6 @@ impl<'a> LookCheck<'a> {
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }
             | ElementKind::Status { size, color } => {
-                if self.menu.is_none() {
-                    self.error("only a menu has the engine's elements".to_owned());
-                }
                 self.text_size(*size);
                 self.text_color(color.as_deref());
             }
@@ -760,6 +839,7 @@ impl<'a> LookCheck<'a> {
                             self.error(format!("unknown menu value `{value}`"));
                         }
                     }
+                    (None, Some(value)) if self.is_said(value) => {}
                     (None, Some(value)) => {
                         let shown = |kind| {
                             matches!(kind, ValueKind::Text { .. } | ValueKind::Number { .. })
@@ -889,7 +969,6 @@ impl<'a> LookCheck<'a> {
                 self.slots(group, *first, *count);
             }
             ElementKind::Figure { turn } => {
-                self.of_a_screen("Figure");
                 if !(-180..=180).contains(turn) {
                     self.error(format!("turn {turn}: expected -180 to 180 degrees"));
                 }
@@ -931,7 +1010,6 @@ impl<'a> LookCheck<'a> {
                 }
                 self.places((*columns, *rows), "a Catalogue");
                 self.color(bar.as_deref());
-                self.of_a_screen("Catalogue");
                 self.catalogue.lists += 1;
             }
             ElementKind::RecipeSearch {
@@ -984,17 +1062,40 @@ impl<'a> LookCheck<'a> {
                 if let Some(slot) = slot {
                     self.slot_look(slot);
                 }
-                self.of_a_screen("Discard");
                 self.discards += 1;
             }
         }
     }
 
-    /// What shows or takes what a player holds is of no menu nor display.
-    fn of_a_screen(&mut self, kind: &str) {
-        if self.menu.is_some() {
-            self.error(format!("a {kind} is in a screen only"));
+    /// A `Dropdown` or a `Radio` of a screen, which asks for its input `of`.
+    fn input(&mut self, of: &str) {
+        let Some((at, _)) = self.definition.input(of) else {
+            self.error(format!("unknown input `{of}`"));
+            return;
+        };
+        if let Some(times) = self.drawn.get_mut(usize::from(at)) {
+            *times += 1;
         }
+    }
+
+    /// Whether `condition` is a state of an input or of an action that commits the player. No name of a definition
+    /// has a dot: one that is no state is reported as an unknown value.
+    fn is_state(&self, condition: &str) -> bool {
+        let Some((of, state)) = condition.split_once('.') else {
+            return false;
+        };
+        if INPUT_STATES.contains(&state) {
+            return self.definition.input(of).is_some();
+        }
+        ACTION_STATES.contains(&state)
+            && (self.definition.action(of)).is_some_and(|action| self.definition.confirms(action))
+    }
+
+    /// Whether `value` is one of the words an input has beside its options.
+    fn is_said(&self, value: &str) -> bool {
+        value.split_once('.').is_some_and(|(of, said)| {
+            INPUT_WORDS.contains(&said) && self.definition.input(of).is_some()
+        })
     }
 
     /// The slots of a part of the recipe book or of the catalogue, which are built whatever is in them.

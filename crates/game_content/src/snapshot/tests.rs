@@ -234,7 +234,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 34);
+    assert_eq!(CONTENT_HASH_VERSION, 35);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -960,4 +960,67 @@ fn modes_go_through_the_snapshot_and_hostile_ones_are_refused() {
             Err(SnapshotError::InvalidModes(_))
         ));
     }
+}
+
+/// What a screen asks of players travels with it, and a server's is held to what a pack could say.
+#[test]
+fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    use crate::screens::{ConfirmDef, InputDef, InputKind, ScreenDef};
+
+    let none = preimage_of(&typed_lamp());
+    // After the screens: the two of the skies, the gauges' count, the four of the recipes and the two of the modes.
+    let (before, after) = none.split_at(none.len() - 10);
+    let read = |screens: &[u8]| {
+        let bytes = [before, screens, &after[1..]].concat();
+        verify_cached(hash_preimage(&bytes), &bytes)
+    };
+    let screen = ScreenDef {
+        actions: vec!["go".to_owned()],
+        inputs: vec![InputDef {
+            name: "way".to_owned(),
+            kind: InputKind::Choice {
+                options: vec!["a".to_owned(), "b".to_owned()],
+                start: Some("b".to_owned()),
+            },
+            reasons: vec!["shut".to_owned()],
+        }],
+        confirms: vec![ConfirmDef {
+            action: "go".to_owned(),
+            of: vec!["way".to_owned()],
+        }],
+        ..ScreenDef::default()
+    };
+    let screens = ScreenDefs::new([("a:s".to_owned(), screen)].into());
+    let mut canonical = Vec::new();
+    crate::content_hash::encode_screens(&screens, &mut canonical);
+    assert_eq!(read(&canonical).unwrap().screens(), &screens);
+
+    // One screen, without slot nor value, with the action `go`.
+    let with = |rest: &[u8]| {
+        read(
+            &[
+                &[1_u8, 3, b'a', b':', b's', 0, 0, 1, 2, b'g', b'o'][..],
+                rest,
+            ]
+            .concat(),
+        )
+    };
+    // One input, no reason, no confirmation.
+    let way = |kind: &[u8]| [&[1_u8, 3, b'w', b'a', b'y'][..], kind, &[0, 0]].concat();
+    let two = way(&[0, 2, 1, b'a', 1, b'b', 0]);
+    assert!(with(&two).is_ok(), "no confirmation");
+    for refused in [
+        // Another kind, one option, a start that is none of them, more options than there may be.
+        way(&[1, 2, 1, b'a', 1, b'b', 0]),
+        way(&[0, 1, 1, b'a', 0]),
+        way(&[0, 2, 1, b'a', 1, b'b', 1, 1, b'c']),
+        way(&[0, 33]),
+        // More inputs than there may be.
+        vec![17],
+    ] {
+        assert!(with(&refused).is_err(), "{refused:?}");
+    }
+    // Commits to nothing.
+    let inputs = two.split_last().unwrap().1;
+    assert!(with(&[inputs, &[1, 2, b'g', b'o', 0]].concat()).is_err());
 }

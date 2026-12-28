@@ -547,3 +547,142 @@ fn a_look_has_one_catalogue_at_most() {
         assert!(error.contains(expected), "{elements}: {error}");
     }
 }
+
+/// A screen that asks how many, and commits the player to it and to a price.
+const ASKS: &str = r#"(
+    values: [(name: "price", kind: Number(min: 0, max: 100)), (name: "open", kind: Flag)],
+    actions: ["buy", "leave"],
+    inputs: [(
+        name: "quantity",
+        kind: Choice(options: ["one", "five", "ten"], start: "five"),
+        reasons: ["sold_out"],
+    )],
+    confirms: [(action: "buy", of: ["quantity", "price"])],
+)"#;
+
+const ASKED: &str = r#"(root: (kind: Panel, children: [
+    (kind: Radio(of: "quantity")),
+    (kind: Text(value: "quantity.choice")),
+    (kind: Text(value: "quantity.why"), visible_if: "quantity.refused"),
+    (kind: Panel, visible_if: "buy.due"),
+    (kind: Button(on_click: [Action("buy")]), enabled_if: "open"),
+])))"#;
+
+fn asks(definition: &str, look: &str) -> Result<Screen, String> {
+    let mut pack = Files::new("ns", "");
+    pack.definitions.push(("ask.ron".into(), definition.into()));
+    pack.looks.push(("ask.ron".into(), look.into()));
+    let loaded = load(&[pack]).map_err(|error| error.to_string())?;
+    loaded.into_values().next().ok_or_else(|| "none".to_owned())
+}
+
+#[test]
+fn a_screen_asks_for_a_choice_drawn_by_either_widget() {
+    let screen = asks(ASKS, ASKED).expect("radio buttons");
+    let (at, input) = screen.definition.input("quantity").expect("there");
+    assert_eq!((at, input.start(), input.options().len()), (0, 1, 3));
+    let action = |name| screen.definition.action(name).expect("there");
+    assert!(screen.definition.confirms(action("buy")));
+    assert!(!screen.definition.confirms(action("leave")));
+    assert_eq!(
+        input_text_key("ns:ask", "quantity", "five"),
+        "ns.screen.ask.quantity.five"
+    );
+    assert_eq!(
+        screen.input_keys("ns:ask"),
+        [
+            "ns.screen.ask.quantity.one",
+            "ns.screen.ask.quantity.five",
+            "ns.screen.ask.quantity.ten",
+            "ns.screen.ask.quantity.sold_out",
+        ]
+    );
+    let listed = ASKED.replace("Radio", "Dropdown");
+    let other = asks(ASKS, &listed).expect("a list");
+    assert_eq!(other.definition, screen.definition);
+    let own = ASKED.replace(
+        r#"Radio(of: "quantity")"#,
+        r#"Radio(of: "quantity"), children: [
+            (kind: Button(on_click: [Do("choose")]), children: [
+                (kind: Text(value: "choice")),
+                (kind: Text(value: "why"), visible_if: "refused"),
+            ]),
+        ]"#,
+    );
+    asks(ASKS, &own).expect("drawn by the look");
+    let first = ASKS.replace(r#", start: "five""#, "");
+    let first = asks(&first, ASKED).expect("starts on the first");
+    assert_eq!(first.definition.inputs[0].start(), 0);
+}
+
+#[test]
+fn a_definition_whose_inputs_cannot_be_is_refused() {
+    for (from, to, expected) in [
+        (
+            r#"["one", "five", "ten"]"#,
+            r#"["five"]"#,
+            "expected 2 to 32",
+        ),
+        (r#""one", "five""#, r#""five", "five""#, "already used"),
+        (r#"start: "five""#, r#"start: "six""#, "none of its options"),
+        (r#"["sold_out"]"#, r#"["ten"]"#, "already used"),
+        (r#""one""#, r#""One""#, "[a-z0-9_]"),
+        (r#"name: "open""#, r#"name: "quantity""#, "already used"),
+        (
+            r#"action: "buy""#,
+            r#"action: "sell""#,
+            "unknown action `sell`",
+        ),
+        (
+            r#""quantity", "price"]"#,
+            r#""quantity", "cost"]"#,
+            "`cost`",
+        ),
+        (
+            r#""quantity", "price"]"#,
+            r#""price", "price"]"#,
+            "each once",
+        ),
+        (r#"["quantity", "price"]"#, "[]", "at least one"),
+        (
+            r#"confirms: ["#,
+            r#"confirms: [(action: "buy", of: ["price"]), "#,
+            "twice",
+        ),
+    ] {
+        assert!(ASKS.contains(from), "{from}");
+        let error = asks(&ASKS.replacen(from, to, 1), ASKED).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+}
+
+#[test]
+fn a_look_draws_each_input_once_and_names_only_what_there_is() {
+    for (from, to, expected) in [
+        ("(kind: Radio(of: \"quantity\")),", "", "drawn 0 times"),
+        (
+            "(kind: Radio(of: \"quantity\")),",
+            "(kind: Radio(of: \"quantity\")), (kind: Dropdown(of: \"quantity\")),",
+            "drawn 2 times",
+        ),
+        ("of: \"quantity\"", "of: \"size\"", "unknown input `size`"),
+        ("quantity.refused", "quantity.ready", "`quantity.ready`"),
+        ("quantity.refused", "price.refused", "`price.refused`"),
+        ("buy.due", "leave.due", "`leave.due`"),
+        ("quantity.why", "price.why", "`price.why`"),
+        (
+            "Radio(of: \"quantity\")",
+            "Switch(of: \"quantity\")",
+            "no Switch in a mod's screen",
+        ),
+        (
+            "Radio(of: \"quantity\")",
+            "Radio(of: \"quantity\"), children: [(kind: Button(on_click: [Do(\"choose\")]), visible_if: \"chosen\")]",
+            "does `choose`",
+        ),
+    ] {
+        assert!(ASKED.contains(from), "{from}");
+        let error = asks(ASKS, &ASKED.replacen(from, to, 1)).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+}

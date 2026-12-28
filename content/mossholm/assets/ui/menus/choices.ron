@@ -4,7 +4,8 @@
 //
 // Both are required, each with what is in it: the first drawing is taken for every dropdown, the
 // second for every group of radio buttons. In a choice, the value "choice" is its word; the
-// conditions "chosen" and "other" say whether it is the one made.
+// conditions "chosen" and "other" say whether it is the one made. In a mod's screen one may be
+// refused: "allowed" and "refused" say so, and the value "why" is the reason, here in its tip.
 (
     root: (
         kind: Panel,
@@ -28,12 +29,14 @@
                             (
                                 visible_if: "other",
                                 kind: Button(on_click: [Do("choose")]),
+                                tip: Value("why"),
                                 layout: (width: Percent(100), height: Px(38)),
                                 children: [(kind: Text(value: "choice", size: 20))],
                             ),
                             (
                                 visible_if: "chosen",
                                 kind: Button(on_click: [Do("choose")]),
+                                tip: Value("why"),
                                 layout: (width: Percent(100), height: Px(38)),
                                 children: [(kind: Text(value: "choice", size: 20, color: "focus"))],
                             ),
@@ -48,12 +51,14 @@
                     (
                         visible_if: "other",
                         kind: Button(on_click: [Do("choose")]),
+                        tip: Value("why"),
                         layout: (width: Px(140), height: Px(38)),
                         children: [(kind: Text(value: "choice", size: 20))],
                     ),
                     (
                         visible_if: "chosen",
                         kind: Button(on_click: [Do("choose")]),
+                        tip: Value("why"),
                         layout: (width: Px(140), height: Px(38)),
                         children: [(kind: Text(value: "choice", size: 20, color: "focus"))],
                     ),

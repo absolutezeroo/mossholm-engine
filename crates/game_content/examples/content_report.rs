@@ -140,6 +140,9 @@ fn run() -> Result<bool, String> {
         .flat_map(Screen::text_keys)
         .map(str::to_owned)
         .collect();
+    for (id, screen) in screens.iter().flatten() {
+        texts.extend(screen.input_keys(id));
+    }
     let options = check_options(&packs, &mut texts);
     let mut languages = Vec::new();
     let emotes = read_emotes(&packs, &loaded);

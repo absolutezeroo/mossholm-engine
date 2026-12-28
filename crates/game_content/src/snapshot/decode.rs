@@ -34,7 +34,8 @@ use crate::recipes::{
     RecipeKind, RecipeShape, RecipeTable, RecipeTableError, Vessel, Work, WorkedTable,
 };
 use crate::screens::{
-    Accepts, MAX_GRID_KINDS, MAX_SCREEN_NAMES, MAX_SCREENS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs,
+    Accepts, ConfirmDef, InputDef, InputKind, MAX_GRID_KINDS, MAX_INPUT_OPTIONS, MAX_INPUT_REASONS,
+    MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, MAX_SCREENS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs,
     SlotGroup, SlotHolder, ValueDef, ValueKind, WornPlace, check_definition,
 };
 use crate::skies::{
@@ -944,10 +945,25 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
         for _ in 0..action_count {
             actions.push(reader.text()?);
         }
+        let input_count = reader.len("inputs of a screen", MAX_SCREEN_INPUTS)?;
+        let mut inputs = Vec::with_capacity(input_count);
+        for _ in 0..input_count {
+            inputs.push(decode_input(reader)?);
+        }
+        let confirm_count = reader.len("confirmations of a screen", MAX_SCREEN_NAMES)?;
+        let mut confirms = Vec::with_capacity(confirm_count);
+        for _ in 0..confirm_count {
+            let action = reader.text()?;
+            let most = MAX_SCREEN_NAMES + MAX_SCREEN_INPUTS;
+            let of = decode_names(reader, "names of a confirmation", most)?;
+            confirms.push(ConfirmDef { action, of });
+        }
         let screen = ScreenDef {
             slots,
             values,
             actions,
+            inputs,
+            confirms,
         };
         let mut errors = Vec::new();
         check_definition(&name, &screen, &mut errors);
@@ -957,6 +973,40 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
         screens.insert(name, screen);
     }
     Ok(ScreenDefs::new(screens))
+}
+
+fn decode_input(reader: &mut Reader<'_>) -> Result<InputDef, SnapshotError> {
+    let name = reader.text()?;
+    let variant: u32 = reader.take()?;
+    if variant != 0 {
+        let message = format!("`{name}`: no input of kind {variant}");
+        return Err(SnapshotError::InvalidScreen(message));
+    }
+    let options = decode_names(reader, "options of an input", MAX_INPUT_OPTIONS)?;
+    // An option is written as whether it is there, then what it is.
+    let start = if reader.take::<bool>()? {
+        Some(reader.text()?)
+    } else {
+        None
+    };
+    Ok(InputDef {
+        name,
+        kind: InputKind::Choice { options, start },
+        reasons: decode_names(reader, "reasons of an input", MAX_INPUT_REASONS)?,
+    })
+}
+
+fn decode_names(
+    reader: &mut Reader<'_>,
+    what: &'static str,
+    most: usize,
+) -> Result<Vec<String>, SnapshotError> {
+    let count = reader.len(what, most)?;
+    let mut names = Vec::with_capacity(count);
+    for _ in 0..count {
+        names.push(reader.text()?);
+    }
+    Ok(names)
 }
 
 /// Reads postcard values one at a time from the bytes left.
