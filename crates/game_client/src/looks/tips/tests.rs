@@ -53,7 +53,8 @@ fn page(status: &str) -> App {
     app.world_mut()
         .run_system_once(
             move |sources: Sources<'_>, mut commands: Commands<'_, '_>| {
-                let menu = sources.menus.0.get("title").unwrap();
+                let parts = sources.parts();
+                let menu = parts.menus.0.get("title").unwrap();
                 let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
                     if action == "play" {
                         button.insert(InteractionDisabled);
@@ -61,7 +62,7 @@ fn page(status: &str) -> App {
                     true
                 };
                 let mut builder = Builder {
-                    parts: sources.parts(),
+                    parts,
                     facts: Facts {
                         act: &act,
                         ..Facts::quiet(Color::NONE)
