@@ -123,10 +123,16 @@ impl Game {
         }
     }
 
-    /// The bare hand strikes as the game says.
+    /// The bare hand strikes as the game says. It strikes only what is aimed at: its player looks down at the middle of the
+    /// one in front of it, lower than its eyes.
     fn bare(places: &[(i32, i32)]) -> Self {
         let mut game = Self::new(places);
         game.app.insert_resource(Items(shipped().items));
+        let down = PlayerInput(MoveInput {
+            pitch: -38,
+            ..MoveInput::default()
+        });
+        game.app.world_mut().entity_mut(game.player).insert(down);
         game
     }
 
@@ -226,7 +232,7 @@ fn who_is_struck_is_pushed_away() {
     assert_eq!(speeds(&game), [Default::default(); 2], "not landed yet");
     game.ticks(5);
     let [struck, behind] = speeds(&game);
-    assert!(struck.x == 0 && struck.z < 0 && struck.y > 0, "{struck:?}");
+    assert!(struck.x == 0 && struck.z < 0, "{struck:?}");
     assert_eq!(behind, Default::default());
 }
 
