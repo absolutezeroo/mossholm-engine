@@ -4,5 +4,5 @@
     width: 0.4,
     height: 0.5,
     eyes: 0.42,
-    walk: (speed: 1.2, sprint: 2.8),
+    walk: (speed: 1.2, sprint: 2.8, step_up: 0.4),
 )

@@ -4,7 +4,7 @@
     height: 0.25,
     eyes: 0.15,
     reach: 1.5,
-    walk: (speed: 0.45, sprint: 1.8, sneak: 0.5, step_up: 0.3),
+    walk: (speed: 0.45, sprint: 1.8, sneak: 0.8, step_up: 0.2),
     air: (half_life_ms: 80),
     jump: (height: 1.1),
     can: (climb: false, fly: false, noclip: false),
