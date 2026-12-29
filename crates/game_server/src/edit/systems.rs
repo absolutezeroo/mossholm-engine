@@ -9,21 +9,19 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::blocks::Way;
 use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
-use game_protocol::{Edit, PlayerId, SoundName, WorldToClient};
+use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{
-    Applied, Blocks, Bodies, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes, SimPos,
-    Statuses, Tick, VoxelWorld, body_in, breaks_at_once, exchanged, hands_of,
+    Blocks, Bodies, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes, SimPos,
+    Statuses, Tick, VoxelWorld, body_in, breaks_at_once, hands_of,
 };
-use game_voxel::{Aabb, BlockId, BlockPos};
+use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
-use super::check::{broken, worked};
-use super::gone::Breaker;
-use super::stock::{Purse, Spent};
+use super::means::{Means, Paying};
+use super::stock::Purse;
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
     FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
@@ -328,39 +326,23 @@ pub(crate) fn apply_edit_requests(
                 timed: Some(&updates.timed),
                 worked: recipes.as_deref().map(|recipes| recipes.0.worked()),
             };
-            // Before the break: granted, it ends the mining that says what worked.
-            let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
-                let tool = limiter.tool_at_work(&blocks, edit.targeted(), cell, block);
-                // Its last use may have gone to something else since.
-                tool.filter(|&tool| purse.has_tool(player, tool))
-            });
-            // Before the press too: granted, the block is another.
-            let work = worked(&ctx, edit, editor).map(|(work, _)| work);
-            let places = match edit {
-                Edit::Place { block, .. } => Some(block),
-                _ => None,
-            };
-            // What the item in hand becomes by a fluid it takes or pours.
-            let hand = editor.and_then(|editor| editor.hand);
-            let exchange = (ctx.worked.zip(hand)).and_then(|hand| exchanged(&blocks, edit, hand));
+            // Before anything changes: what the edit is made with, and whether that can be paid.
+            let room = block_data.as_deref().zip(data_limits.as_deref());
+            let means = Means::read(&ctx, edit, (player, editor), &limiter, &purse, room);
             let from = Requester {
                 link,
                 host,
                 editor,
                 asked_at,
-                stocked: places.is_none_or(|block| {
-                    purse.holds(player, block)
-                        && purse.carried_len(player, block).is_none_or(|bytes| {
-                            let room = block_data.as_deref().zip(data_limits.as_deref());
-                            room.is_some_and(|room| data_fits(room, edit, bytes))
-                        })
-                }) && exchange.is_none_or(|(becomes, _)| purse.has_room(player, becomes)),
+                stocked: means.stocked(),
                 areas: areas.as_deref(),
                 judge: judge.0.as_deref_mut(),
                 holds: Some(&mut holds),
                 limiter: &mut limiter,
             };
             let first = frame.records.len();
+            // Refused, the world is as it was. Granted, the edit is made: nothing below refuses it or puts it
+            // back, each step only takes or notes what follows from it, in this order.
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
             if let Some(applied) = &applied {
                 frame.note_edit(&blocks, edit, applied, first);
@@ -370,103 +352,26 @@ pub(crate) fn apply_edit_requests(
                 let revision = messages.revision(applied.pos.chunk()).unwrap_or_default();
                 frame.did(Deed::of(edit, editor.player, applied, revision));
             }
-            // A container placed is read; a block used that opens a screen is for who opens it.
-            if let Some(applied) = &applied {
-                match edit {
-                    Edit::Place { block, .. } => holds.want(block, applied.pos),
-                    // One that was worked was not opened.
-                    Edit::Interact { .. } if work.is_some() => {}
-                    Edit::Interact { .. } => {
-                        let block = ctx.world.cell(applied.pos).map(|cell| cell.first);
-                        if block.is_some_and(|block| holds.opens(block))
-                            && let Some(player) = player
-                        {
-                            holds.used.push((player, applied.pos));
-                        }
-                    }
-                    Edit::Break { .. }
-                    | Edit::BreakPart { .. }
-                    | Edit::Scoop { .. }
-                    | Edit::Pour { .. } => {}
-                }
+            if let Some((applied, player)) = applied.as_ref().zip(player) {
+                holds.follow(edit, applied, player, means.works(), ctx.world);
             }
             // Granted or not, a break is the end of a mining: refused, its client starts again.
             if breaks {
                 show(Act::Nothing, applied.is_some());
-                let by = player.map(|player| Breaker {
-                    player,
-                    tool: at_work,
-                    at_once: editor.is_some_and(|editor| editor.breaks_at_once),
-                });
-                for change in applied.iter().flat_map(Applied::cells) {
-                    let cells = [change.old, change.new];
-                    frame.went(&blocks, change.pos, cells, Way::Broken, by);
-                }
-                // The tool that did the work is worn by it, once its blocks are journaled.
-                if applied.is_some()
-                    && let Some((player, kind)) = player.zip(at_work)
-                    && !purse.rules(player).free_items
-                {
-                    frame.used_tool(player, kind);
-                    purse.mined(player, kind, items.as_deref().map(|items| &items.0));
-                }
-            } else if applied.is_some() {
-                if let Some(action) = action.as_mut() {
-                    action.used = action.used.wrapping_add(1);
-                }
-                if let Some(work) = work
-                    && let Some(applied) = &applied
-                    && let Some(items) = items.as_deref()
-                    && let Some(by) = player.zip(editor.and_then(|editor| editor.hand))
-                {
-                    let block = (applied.pos, applied.old.first);
-                    // What comes out of it waits for that to be paid (`take_placed`).
-                    let cost = purse.work(by, work, block, items, (*tick, &mut *saves));
-                    if let Some(cost) = cost {
-                        frame.worked_block(cost);
-                    }
-                }
-                if let Some((becomes, sound)) = exchange
-                    && let Some(applied) = &applied
-                {
-                    for change in applied.cells() {
-                        let cells = [change.old, change.new];
-                        frame.went(&blocks, change.pos, cells, Way::Washed, None);
-                    }
-                    if let Some(sound) = sound.and_then(SoundName::new) {
-                        frame.heard_at(sound, applied.pos);
-                    }
-                    let (taken, poured) = (applied.old_fluid, applied.new_fluid);
-                    let fluid = if poured == BlockId::AIR {
-                        taken
-                    } else {
-                        poured
-                    };
-                    let cost = player.zip(items.as_deref()).and_then(|(player, items)| {
-                        purse.exchange(player, becomes, (applied.pos, fluid), items)
-                    });
-                    if let Some(cost) = cost {
-                        frame.worked_block(cost);
-                    }
-                }
-                if let Some((player, block)) = player.zip(places) {
-                    match purse.spend(player, block) {
-                        Spent::Free => {}
-                        Spent::Plain => frame.placed_block(player, block, false),
-                        Spent::Held(data) => {
-                            frame.placed_block(player, block, true);
-                            let put = applied.as_ref().zip(block_data.as_deref_mut());
-                            if let Some((applied, table)) = put
-                                && let Some(kind) = blocks.block_type(block)
-                            {
-                                // What came before is followed first: the cell may have lost a
-                                // block this frame.
-                                frame.follow_block_data(table, &blocks, &mut saves);
-                                table.set(applied.pos, kind, Some(data), &mut saves);
-                            }
-                        }
-                    }
-                }
+            } else if applied.is_some()
+                && let Some(action) = action.as_mut()
+            {
+                action.used = action.used.wrapping_add(1);
+            }
+            if let (Some(applied), Some(by)) = (&applied, player.zip(editor)) {
+                let mut with = Paying {
+                    purse: &mut purse,
+                    items: items.as_deref().map(|items| &items.0),
+                    block_data: block_data.as_deref_mut(),
+                    saves: &mut saves,
+                    now: *tick,
+                };
+                means.pay(&mut frame, &blocks, applied, by, &mut with);
             }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
@@ -481,19 +386,6 @@ pub(crate) fn apply_edit_requests(
             }
         }
     }
-}
-
-/// Whether the blocks of the chunks a placement of `edit` may land in have room for `bytes`
-/// more of data.
-fn data_fits((data, limits): (&BlockData, &BlockDataLimits), edit: Edit, bytes: usize) -> bool {
-    let Edit::Place { against, face, .. } = edit else {
-        return false;
-    };
-    bytes <= limits.block_bytes
-        && [against, face.neighbor(against)].into_iter().all(|pos| {
-            let chunk = pos.chunk();
-            data.chunk_bytes(chunk).saturating_add(bytes) <= limits.chunk_bytes
-        })
 }
 
 /// A player in the world: where it is, who it is, the link that plays it, its mode, and whether it is

@@ -7,19 +7,19 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use bevy::ecs::system::RunSystemOnce as _;
-use game_content::blocks::LoadedPacks;
+use game_content::blocks::{LoadedPacks, Way};
 use game_content::modes::ModeRules;
 use game_content::test_support::{shipped, shipped_recipes};
 use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredGrants};
-use game_protocol::{ItemId, PlaceAim, SoundStarted, StartsAt};
+use game_protocol::{ItemId, PlaceAim, SoundName, SoundStarted, StartsAt};
 use game_sim::{BodyMotion, EDIT_COOLDOWN_TICKS};
-use game_voxel::{Cell, ChunkPos, ChunkStorage, Face, ItemTypeId, SubBlockPos};
+use game_voxel::{BlockId, Cell, ChunkPos, ChunkStorage, Face, ItemTypeId, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
 use super::*;
 use crate::edit::{
-    BlockStock, Carried, Did, EditLimits, Gives, Gone, HandStock, InUse, OwedUses, RoomStock,
-    ToolStock, UseStock, WorkCost, Worked,
+    BlockStock, Breaker, Carried, Did, EditLimits, Gives, Gone, HandStock, InUse, OwedUses,
+    RoomStock, ToolStock, UseStock, WorkCost, Worked,
 };
 use crate::session::Cooldowns;
 use crate::test_support::live_by;

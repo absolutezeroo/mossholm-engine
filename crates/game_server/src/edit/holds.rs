@@ -6,6 +6,8 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
+use game_protocol::Edit;
+use game_sim::{Applied, VoxelWorld};
 use game_voxel::{BlockId, BlockPos};
 
 /// Cells asked about in a frame, past which the rest wait for their next need.
@@ -33,6 +35,32 @@ impl EditHolds {
     pub(crate) fn want(&mut self, block: BlockId, cell: BlockPos) {
         if self.blocks.contains(&block) && self.wanted.len() < MAX_WANTED {
             self.wanted.push(cell);
+        }
+    }
+
+    /// `player` made `edit`, which left `world` so: a container placed is read; a block used that opens a
+    /// screen is for who opens it, but not one that was worked (`works`).
+    pub(super) fn follow(
+        &mut self,
+        edit: Edit,
+        applied: &Applied,
+        player: Entity,
+        works: bool,
+        world: &VoxelWorld,
+    ) {
+        match edit {
+            Edit::Place { block, .. } => self.want(block, applied.pos),
+            Edit::Interact { .. } if works => {}
+            Edit::Interact { .. } => {
+                let block = world.cell(applied.pos).map(|cell| cell.first);
+                if block.is_some_and(|block| self.opens(block)) {
+                    self.used.push((player, applied.pos));
+                }
+            }
+            Edit::Break { .. }
+            | Edit::BreakPart { .. }
+            | Edit::Scoop { .. }
+            | Edit::Pour { .. } => {}
         }
     }
 
