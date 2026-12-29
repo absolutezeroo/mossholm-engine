@@ -3,12 +3,14 @@
 //! **With the land**: a piece of 64 blocks by 64 is given its creatures once and for all, when it is first
 //! loaded around a player, in a world made before the pack too. Which ones is drawn from the world's seed, the
 //! file and the piece: the same world has the same. That a piece was given them is saved with them, so that what
-//! was hunted there does not come back with the chunk.
+//! was hunted there does not come back with the chunk. The files draw apart, so that a new one changes nothing of
+//! what the others give; where those of a biome ask for more in all than the server lets a piece have, some
+//! of what they drew does not come, as much of each.
 //!
 //! **Over time**: every second, each player draws for each file whether some come, around them and out of the
 //! sight of all. The cost follows the players, never the world (INV-30).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
@@ -58,6 +60,8 @@ const SEEN_ASIDE: f32 = 75.0;
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Spawns {
     rules: Vec<Spawn>,
+    /// How many groups the files that name each biome of the land ask for in all, for one piece.
+    asked: BTreeMap<u8, f32>,
     seed: u64,
 }
 
@@ -121,10 +125,22 @@ impl Spawns {
                 }),
             })
         };
-        Self {
-            rules: creatures.spawns().filter_map(ready).collect(),
-            seed,
+        let rules: Vec<Spawn> = creatures.spawns().filter_map(ready).collect();
+        let mut asked = BTreeMap::new();
+        for rule in &rules {
+            if let (Some(says), Some(biomes)) = (rule.with_land, &rule.place.biomes) {
+                for biome in biomes.of_the_land() {
+                    *asked.entry(biome).or_insert(0.0) += 1.0 / says.one_in.max(1) as f32;
+                }
+            }
         }
+        Self { rules, asked, seed }
+    }
+
+    /// The share of what the files of `biome` drew that comes, where a hundred pieces have `groups` at most.
+    fn share_of(&self, biome: Option<u8>, groups: u32) -> f32 {
+        let asked = biome.and_then(|biome| self.asked.get(&biome));
+        asked.map_or(1.0, |asked| (groups as f32 / 100.0 / asked).min(1.0))
     }
 }
 
@@ -147,6 +163,12 @@ enum Ground {
 }
 
 impl Site<'_> {
+    /// The biomes of the block `at`.
+    fn biomes(&self, at: BlockPos) -> BlockBiomes {
+        self.generator
+            .map_or_else(BlockBiomes::default, |generator| generator.biomes_at(at))
+    }
+
     /// The ground a creature of `kind` finds in the column `(x, z)`, from its top.
     fn ground(&self, kind: &Kind, place: &Place, (x, z): (i32, i32)) -> Ground {
         let land = self.land;
@@ -196,12 +218,7 @@ impl Site<'_> {
         stands
             && (place.under_sky)
                 .is_none_or(|open| self.sky.falls_to(land.world, land.blocks, at) == open)
-            && place.biomes.as_ref().is_none_or(|biomes| {
-                let here = self
-                    .generator
-                    .map_or_else(BlockBiomes::default, |generator| generator.biomes_at(at));
-                biomes.has(here)
-            })
+            && (place.biomes.as_ref()).is_none_or(|biomes| biomes.has(self.biomes(at)))
             && place.lit.is_none_or(|(least, most)| {
                 (least..=most).contains(&level(land, self.sky, at, of_the_sky(self.hour)))
             })
@@ -271,13 +288,19 @@ enum Gave {
 
 impl Creatures {
     /// The land that came since is given its creatures, some pieces of it.
-    fn give_land(&mut self, spawns: &Spawns, kinds: &Kinds, site: Site<'_>, most: usize) {
+    fn give_land(
+        &mut self,
+        spawns: &Spawns,
+        kinds: &Kinds,
+        site: Site<'_>,
+        limits: &CreatureLimits,
+    ) {
         for _ in 0..PIECES_PER_TICK {
             let Some(&(x, z)) = self.land_came.first() else {
                 return;
             };
             let piece = (x.div_euclid(PIECE), z.div_euclid(PIECE));
-            if self.give_piece(piece, spawns, kinds, site, most) == Gave::Full {
+            if self.give_piece(piece, spawns, kinds, site, limits) == Gave::Full {
                 return;
             }
             // All of its columns at once.
@@ -294,8 +317,9 @@ impl Creatures {
         spawns: &Spawns,
         kinds: &Kinds,
         site: Site<'_>,
-        most: usize,
+        limits: &CreatureLimits,
     ) -> Gave {
+        let most = limits.most;
         let mut gave = Gave::All;
         let Some(key) = ColumnKey::of(x * PIECE, z * PIECE) else {
             return gave;
@@ -307,7 +331,8 @@ impl Creatures {
             let place = (u64::from(x.cast_unsigned()) << 32) | u64::from(z.cast_unsigned());
             let name = (rule.name.bytes())
                 .fold(spawns.seed, |hash, byte| splitmix64(hash ^ u64::from(byte)));
-            let mut draws = Draws::new(name ^ splitmix64(place));
+            let own = name ^ splitmix64(place);
+            let mut draws = Draws::new(own);
             if draws.below(says.one_in) != 0 {
                 continue;
             }
@@ -323,6 +348,14 @@ impl Creatures {
             }
             match first_place((x, z), kind, &rule.place, site, &mut draws) {
                 Ground::At(first) => {
+                    let biome = (rule.place.biomes.as_ref())
+                        .and_then(|_| site.biomes(first.block()).surface);
+                    let share = spawns.share_of(biome, limits.land_groups);
+                    // Drawn apart: those that come are the same ones, whatever the share.
+                    if Draws::new(!own).share() >= share {
+                        self.gives(given);
+                        continue;
+                    }
                     let count = draws.between(says.group);
                     let group = site.group(kind, &rule.place, (first, count), &mut draws);
                     self.come(
@@ -575,7 +608,7 @@ pub(super) fn make_spawns(
         generator: generator.as_deref(),
         hour: super::hour(day.as_deref(), clock.as_deref()),
     };
-    creatures.give_land(&spawns, &kinds, site, limits.most);
+    creatures.give_land(&spawns, &kinds, site, &limits);
     let players: Vec<Near> = (players.iter())
         .map(|(at, input, body, session)| Near {
             player: session.player,

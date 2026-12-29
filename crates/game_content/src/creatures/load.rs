@@ -13,8 +13,8 @@ use super::{
     MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
     MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
     MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST,
-    MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge,
-    VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, Who, Worth,
+    MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step,
+    Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -489,6 +489,7 @@ impl Checks<'_> {
             likes,
             fluids: _,
             drops,
+            straight: _,
         } = ways;
         let lists = [
             ("ways.never", never),
@@ -598,6 +599,7 @@ impl Checks<'_> {
             sees,
             hears,
             smells,
+            every_s,
         } = senses;
         if let Some(sight) = sees {
             self.within("senses.sees.range", sight.range, SENSES_RANGE);
@@ -612,6 +614,7 @@ impl Checks<'_> {
         }
         self.within("senses.hears", *hears, 0.0..=3.0);
         self.within("senses.smells", *smells, SENSES_RANGE);
+        self.within("senses.every_s", *every_s, SENSES_EVERY_S_RANGE);
     }
 
     fn feeling(&mut self, at: &str, feeling: &mut Feeling, known: &Known<'_>, own: &mut Own) {

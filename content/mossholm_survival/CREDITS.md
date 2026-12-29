@@ -286,6 +286,7 @@ game is sold or given with anything sold.
 The recordings of `assets/audio/` (`mhx_*`, `wild_*`, `grove_*`) came on 2026-12-28 from a sound pack made for this
 game alone: generated with ChatGPT (OpenAI) at the project owner's request, then edited and mixed. Licence: CC0 1.0 (public domain),
 <https://creativecommons.org/publicdomain/zero/1.0/>, chosen by the owner on 2026-12-29.
+`cockcrow_*` is ours: computed by `tools/sounds/creatures.py`, from no recording.
 
 ## Creatures
 

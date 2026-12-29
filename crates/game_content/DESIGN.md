@@ -515,7 +515,7 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 `load_creatures` (`src/creatures.rs` the types, `src/creatures/load.rs` the checks, ADR 0096 and 0097) reads each pack's
 `creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `gauges/` (`Creature::gauges` is
 a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
-over, avoids or likes, fluids, how deep it drops); and the deeds, each with a rank, a weight, tests, a rest and steps.
+over, avoids or likes, fluids, how deep it drops, whether it only goes straight); and the deeds, each with a rank, a weight, tests, a rest and steps.
 `creature_tags/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
 or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with

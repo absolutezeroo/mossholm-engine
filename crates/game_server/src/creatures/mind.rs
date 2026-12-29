@@ -347,7 +347,7 @@ impl Mind {
             }
             self.inner.keep_to(&about.herd, now);
             self.inner.look(ask, (senses, from), about.near);
-            self.inner.looks = now + about.again;
+            self.inner.looks = now + about.again.max(ticks(senses.every_s));
             self.stands_in(about.over, now);
         }
         self.heeds(ask);

@@ -78,6 +78,9 @@ use way::{Around, Wet};
 /// Default and range of `creatures_most`.
 pub(crate) const DEFAULT_CREATURES_MOST: u32 = 2000;
 pub(crate) const CREATURES_MOST_RANGE: RangeInclusive<u32> = 0..=20_000;
+/// Default and range of `creature_groups_per_100_pieces`.
+pub(crate) const DEFAULT_CREATURE_GROUPS: u32 = 50;
+pub(crate) const CREATURE_GROUPS_RANGE: RangeInclusive<u32> = 0..=1000;
 /// Default and range of `creatures_moved_per_tick`.
 pub(crate) const DEFAULT_CREATURES_MOVED_PER_TICK: u32 = 1000;
 pub(crate) const CREATURES_MOVED_PER_TICK_RANGE: RangeInclusive<u32> = 16..=16_384;
@@ -127,6 +130,8 @@ const NEAR_A_BLOCK: i32 = 8;
 pub struct CreatureLimits {
     /// How many there are in the world at most.
     pub most: usize,
+    /// How many groups come with a hundred pieces of land at most, whatever the files that name its biome ask for.
+    pub land_groups: u32,
     /// How many are moved in one tick at most, and how many think: the others wait their turn.
     pub moved_per_tick: usize,
     /// How far from its player a client is told of them, in chunks.
@@ -147,7 +152,7 @@ pub struct CreatureLimits {
 impl Default for CreatureLimits {
     fn default() -> Self {
         Self::of(
-            DEFAULT_CREATURES_MOST,
+            (DEFAULT_CREATURES_MOST, DEFAULT_CREATURE_GROUPS),
             DEFAULT_CREATURES_MOVED_PER_TICK,
             (
                 DEFAULT_CREATURES_TOLD_RADIUS,
@@ -165,7 +170,7 @@ impl Default for CreatureLimits {
 
 impl CreatureLimits {
     pub(crate) fn of(
-        most: u32,
+        (most, land_groups): (u32, u32),
         moved_per_tick: u32,
         (told, alive): (u32, u32),
         (ways, places, threads): (u32, u32, u32),
@@ -174,6 +179,7 @@ impl CreatureLimits {
         let chunks = |radius: u32| i32::try_from(radius).unwrap_or(i32::MAX);
         Self {
             most: most as usize,
+            land_groups,
             moved_per_tick: moved_per_tick as usize,
             told_radius: chunks(told),
             alive_radius: chunks(alive.max(told.saturating_add(1))),

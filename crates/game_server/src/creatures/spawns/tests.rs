@@ -6,6 +6,7 @@ use game_sim::HOUR;
 use game_voxel::light::blocker_columns;
 use game_voxel::{BlockId, ChunkPos};
 
+use super::super::DEFAULT_CREATURE_GROUPS;
 use super::super::tests::{Shipped, feet, field, shipped, shipped_with};
 use super::*;
 use crate::world::{ChunkMessages, SkyFacts};
@@ -66,8 +67,12 @@ impl Game {
         for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
             creatures.arrived(ChunkPos::new(x, 0, z));
         }
+        let limits = CreatureLimits {
+            most,
+            ..CreatureLimits::default()
+        };
         for _ in 0..4 {
-            creatures.give_land(&self.spawns, &self.shipped.kinds, self.site(NOON), most);
+            creatures.give_land(&self.spawns, &self.shipped.kinds, self.site(NOON), &limits);
         }
     }
 
@@ -97,6 +102,49 @@ fn spawns(shipped: &Shipped, seed: u64) -> Spawns {
         &land,
         seed,
     )
+}
+
+/// The files of a biome share what its land may have, each in proportion; one that names none takes no part.
+#[test]
+fn the_files_of_a_biome_share_its_land() {
+    let says = |one_in: u32, where_: &str| {
+        format!(r#"(creature: "statue", with_land: (one_in: {one_in}), where: ({where_}))"#)
+    };
+    let shipped = shipped_with(
+        &[STATUE],
+        &[
+            ("a.ron", &says(1, r#"biomes: ["core:plains"]"#)),
+            (
+                "b.ron",
+                &says(2, r#"biomes: ["core:plains", "core:forest"]"#),
+            ),
+            ("c.ron", &says(1, "")),
+        ],
+    );
+    let spawns = spawns(&shipped, 7);
+    let mut asked: Vec<(u8, f32)> = spawns.asked.iter().map(|(&at, &all)| (at, all)).collect();
+    asked.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let [(forest, half), (plains, more)] = asked[..] else {
+        panic!("{asked:?}");
+    };
+    assert_eq!((half, more), (0.5, 1.5));
+    assert_eq!(spawns.share_of(Some(plains), 75), 0.5);
+    // Asked for no more than there is: all of it.
+    assert_eq!(spawns.share_of(Some(forest), 50), 1.0);
+    assert_eq!(spawns.share_of(Some(plains), 0), 0.0);
+    assert_eq!(spawns.share_of(None, 0), 1.0);
+}
+
+/// What the game's own files ask for has its place by default.
+#[test]
+fn the_shipped_creatures_have_their_place() {
+    let shipped = shipped();
+    let spawns = spawns(&shipped, 7);
+    assert!(!spawns.asked.is_empty());
+    for (&biome, asked) in &spawns.asked {
+        let share = spawns.share_of(Some(biome), DEFAULT_CREATURE_GROUPS);
+        assert!(share > 0.99, "{biome}: {asked}");
+    }
 }
 
 fn places(creatures: &Creatures) -> Vec<BlockPos> {
@@ -212,7 +260,8 @@ fn the_land_waits_for_its_ground_and_for_room() {
     game.arrives(&mut creatures, 2);
     assert_eq!(creatures.counts().0, 2);
     assert!(!creatures.land_came.is_empty());
-    creatures.give_land(&game.spawns, &game.shipped.kinds, game.site(NOON), 1000);
+    let limits = CreatureLimits::default();
+    creatures.give_land(&game.spawns, &game.shipped.kinds, game.site(NOON), &limits);
     assert_eq!(creatures.counts().0, 4);
 }
 

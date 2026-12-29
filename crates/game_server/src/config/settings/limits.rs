@@ -461,7 +461,10 @@ impl ServerConfig {
     /// The limits of the creatures (validated by `load`).
     pub fn creature_limits(&self) -> CreatureLimits {
         CreatureLimits::of(
-            self.creatures_most.value,
+            (
+                self.creatures_most.value,
+                self.creature_groups_per_100_pieces.value,
+            ),
             self.creatures_moved_per_tick.value,
             (
                 self.creatures_told_radius.value,

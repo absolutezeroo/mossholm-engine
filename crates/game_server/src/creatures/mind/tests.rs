@@ -1,5 +1,7 @@
 //! What a mind decides: which deed, and how its body goes over what stands in its way.
 
+use std::collections::BTreeSet;
+
 use game_content::creatures::Pace;
 use game_protocol::PlayerId;
 use game_sim::{BodyMotion, HOUR, VoxelWorld, step_player};
@@ -353,7 +355,7 @@ fn a_deed_rests_before_it_comes_again() {
 fn it_looks_around_without_moving() {
     let shipped = one(r#"(name: "look", do: look_around(s: 30))"#);
     let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
-    let mut ways = std::collections::BTreeSet::new();
+    let mut ways = BTreeSet::new();
     for _ in 0..20 * TICK_HZ {
         game.tick();
         ways.insert(game.input.yaw);
@@ -639,6 +641,50 @@ fn it_goes_round_a_wall() {
     assert!(game.shown.act.is_some(), "{:?}", game.state.pos);
     assert!(game.state.pos.x > 5 * U, "{:?}", game.state.pos);
     assert!(game.searches >= 1);
+}
+
+/// One that goes straight asks for no way, and does something else.
+#[test]
+fn one_that_goes_straight_gives_up_before_a_wall() {
+    let shipped = with("ways: (straight: true),", SEEKS);
+    let mut game = Game::new(&shipped, walled(&shipped, 8), feet(0, 0, 0));
+    for _ in 0..60 * TICK_HZ {
+        game.tick();
+    }
+    assert!(game.shown.act.is_none() && game.state.pos.x < 3 * U);
+    assert_eq!(game.searches, 0);
+    // With nothing before it, it gets there.
+    let mut free = Game::new(&shipped, field(), feet(0, 0, 0));
+    let dirt = shipped.blocks.id_of("mossholm_survival:dirt").unwrap();
+    for (x, z) in (5..9).flat_map(|x| (-3..3).map(move |z| (x, z))) {
+        free.world.set_block(BlockPos::new(x, -1, z), dirt);
+    }
+    for _ in 0..60 * TICK_HZ {
+        free.tick();
+    }
+    assert!(free.shown.act.is_some(), "{:?}", free.state.pos);
+}
+
+/// It looks about it as seldom as its file says, whatever is near.
+#[test]
+fn one_that_is_to_look_seldom_does() {
+    let looks = |senses: &str| {
+        let shipped = with(senses, r#"(name: "wait", do: stand(s: 1000))"#);
+        let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+        let mut looked = BTreeSet::new();
+        for _ in 0..30 * TICK_HZ {
+            game.tick();
+            looked.insert(game.mind.inner.looks);
+        }
+        looked.len()
+    };
+    let (often, seldom) = (
+        looks("senses: (hears: 1),"),
+        looks("senses: (hears: 1, every_s: 3),"),
+    );
+    // Every three seconds, and the first time.
+    assert!((10..=12).contains(&seldom), "{seldom}");
+    assert!(often > 2 * seldom, "{often}");
 }
 
 /// Shut in, it looks for a way once, and not again for a good while.

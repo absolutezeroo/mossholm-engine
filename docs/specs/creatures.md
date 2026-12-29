@@ -190,6 +190,7 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 | Setting of `server.ron` | Starts at |
 |---|---|
 | `creatures_most` | 2,000 |
+| `creature_groups_per_100_pieces` | 50 |
 | `creatures_alive_radius`, `creatures_told_radius` (columns) | 5, 4 |
 | `creatures_moved_per_tick`, which bounds the thoughts too | 1,000 |
 | `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads` | 16, 4,000, 1 |

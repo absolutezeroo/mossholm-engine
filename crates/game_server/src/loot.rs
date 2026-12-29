@@ -102,6 +102,11 @@ impl Places {
         }
     }
 
+    /// Those of the land, not of the caves.
+    pub(crate) fn of_the_land(&self) -> impl Iterator<Item = u8> {
+        self.surface.iter().copied()
+    }
+
     /// Whether a place whose biomes are these is in one of them.
     pub(crate) fn has(&self, BlockBiomes { surface, cave }: BlockBiomes) -> bool {
         surface.is_some_and(|biome| self.surface.contains(&biome))

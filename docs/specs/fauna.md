@@ -20,7 +20,7 @@ with the others; both sexes where it shows, and young. All of it by files of pac
 | | Decides | Kept | For |
 |---|---|---|---|
 | Whole | as today | yes | bear, horse, lynx |
-| Light | seldom, without a long way round | no: it `leaves` | mouse, frog, rat |
+| Light | seldom (`senses.every_s`), straight on (`ways.straight`) | no: it `leaves` | mouse, frog, rat |
 | Shoal | one mind for 5 to 30 bodies, which each client places around it | no | sardine, bee, bat |
 | Air of the place | the client alone, nothing on the server: it lands and flies off as one comes near; not to be caught nor fed (the owner's word) | no | butterfly, ladybird, firefly, glow-worm |
 
@@ -55,10 +55,14 @@ their credit when there are some, computed otherwise.
 - `with` in `spawns/`: who else comes with each group. One that grows gets one of the group for a parent.
 - Models by `tools/creature_models/families.py`: bull, ram, rooster, roe; calf, lamb, piglet, chick, kit, two fawns, boarlet, wolf pup.
 
-**Left of F1:** the files of these animals, once the owner has seen the picture; the place shared by biome; the light life.
+- The files of these thirteen (the owner saw their picture on 2026-12-28): each is based on the grown one it is of. The young follow their mother, drink from her
+  but for chicks and pups, run for nothing, and grow in 12 to 33 minutes. A chick grows into a hen, a calf into a cow: males come with the land alone, until breeding (the rest of V7c).
+- The place shared by biome: `creature_groups_per_100_pieces` of `server.ron`, 50 to begin with. The files there are ask for 34 at most: nothing is thinned yet.
+- The light life is no kind of its own but two fields any creature may have, and one its `spawns/` file has: `senses: (every_s: ..)`, how seldom it looks about it at most;
+  `ways: (straight: true)`, it gives up before a wall in place of having a way looked for; `leaves`, it is not saved. No animal there is has them: the first are those of F2.
 
-**The place, shared.** Each file of `spawns/` draws by itself, so that 56 kinds would make four times as many animals as 12. A setting of the server says how many groups a piece of land has at most; where the
-files that name a biome ask for more together, each is thinned in proportion. A piece that was visited gets nobody more by it: thinning only takes away.
+**The place, shared.** Each file of `spawns/` draws by itself, so that 56 kinds would make four times as many animals as 12. The setting says how many groups a hundred pieces of land have at most; where the
+files that name a biome ask for more together, each is thinned in proportion. A file that names no biome counts apart. A piece that was visited gets nobody more by it: thinning only takes away.
 
 ## Cases
 
@@ -71,4 +75,6 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 | The one it follows is no more, or far | It has no parent: its other deeds go on |
 | Its grown kind is of a pack that is gone | Refused as the pack loads; one that is saved sleeps, as any |
 | One that only passes | Does not grow |
+| A fence between a young one and its mother | It tries, does something else a few seconds, and tries again |
+| The setting of the place is raised later | Land that was visited keeps what it was given |
 | A world of before | All are grown, and nobody's young |

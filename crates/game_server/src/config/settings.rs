@@ -41,12 +41,12 @@ use crate::commands::{
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::creatures::{
-    CREATURE_SAVE_INTERVAL_RANGE, CREATURE_WAY_PLACES_RANGE, CREATURE_WAY_THREADS_RANGE,
-    CREATURE_WAYS_PER_TICK_RANGE, CREATURES_ALIVE_RADIUS_RANGE, CREATURES_MOST_RANGE,
-    CREATURES_MOVED_PER_TICK_RANGE, CREATURES_TOLD_RADIUS_RANGE, DEFAULT_CREATURE_SAVE_INTERVAL,
-    DEFAULT_CREATURE_WAY_PLACES, DEFAULT_CREATURE_WAY_THREADS, DEFAULT_CREATURE_WAYS_PER_TICK,
-    DEFAULT_CREATURES_ALIVE_RADIUS, DEFAULT_CREATURES_MOST, DEFAULT_CREATURES_MOVED_PER_TICK,
-    DEFAULT_CREATURES_TOLD_RADIUS,
+    CREATURE_GROUPS_RANGE, CREATURE_SAVE_INTERVAL_RANGE, CREATURE_WAY_PLACES_RANGE,
+    CREATURE_WAY_THREADS_RANGE, CREATURE_WAYS_PER_TICK_RANGE, CREATURES_ALIVE_RADIUS_RANGE,
+    CREATURES_MOST_RANGE, CREATURES_MOVED_PER_TICK_RANGE, CREATURES_TOLD_RADIUS_RANGE,
+    DEFAULT_CREATURE_GROUPS, DEFAULT_CREATURE_SAVE_INTERVAL, DEFAULT_CREATURE_WAY_PLACES,
+    DEFAULT_CREATURE_WAY_THREADS, DEFAULT_CREATURE_WAYS_PER_TICK, DEFAULT_CREATURES_ALIVE_RADIUS,
+    DEFAULT_CREATURES_MOST, DEFAULT_CREATURES_MOVED_PER_TICK, DEFAULT_CREATURES_TOLD_RADIUS,
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
@@ -1556,6 +1556,17 @@ server_settings! {
                 "Creatures there may be in the world: past it, only saved ones still come back. Range: {} to {}.",
                 CREATURES_MOST_RANGE.start(),
                 CREATURES_MOST_RANGE.end()
+            );
+        /// How many groups of them a biome's files give its land at most.
+        creature_groups_per_100_pieces: u32 = DEFAULT_CREATURE_GROUPS,
+            range(CREATURE_GROUPS_RANGE),
+            format!(
+                "Groups of creatures that come with 100 pieces of land of 64 blocks by 64, at most:\n\
+                 where the packs' files for a biome ask for more in all, each gets less, in\n\
+                 proportion. Files that name no biome count apart. Land visited already keeps\n\
+                 what it was given. Range: {} to {}.",
+                CREATURE_GROUPS_RANGE.start(),
+                CREATURE_GROUPS_RANGE.end()
             );
         /// Of those, how many are moved per tick.
         creatures_moved_per_tick: u32 = DEFAULT_CREATURES_MOVED_PER_TICK,

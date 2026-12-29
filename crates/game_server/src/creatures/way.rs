@@ -80,6 +80,8 @@ pub(crate) struct Ground {
     pub fluids: FluidWays,
     /// How deep it goes down at once, in units.
     pub drops: Option<i32>,
+    /// It looks for no way round.
+    pub straight: bool,
 }
 
 /// The world as a mind reads it, and the body it has.

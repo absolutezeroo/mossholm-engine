@@ -592,6 +592,11 @@
     death_drop_lifetime_s: 1800,
     // Creatures there may be in the world: past it, only saved ones still come back. Range: 0 to 20000.
     creatures_most: 2000,
+    // Groups of creatures that come with 100 pieces of land of 64 blocks by 64, at most:
+    // where the packs' files for a biome ask for more in all, each gets less, in
+    // proportion. Files that name no biome count apart. Land visited already keeps
+    // what it was given. Range: 0 to 1000.
+    creature_groups_per_100_pieces: 50,
     // Creatures moved per tick, in all, and creatures that think: past it they do in
     // turn. One that stands still counts for none. Range: 16 to 16384.
     creatures_moved_per_tick: 1000,

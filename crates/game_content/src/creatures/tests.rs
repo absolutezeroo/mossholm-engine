@@ -495,6 +495,11 @@ fn each_rule_of_a_file_is_told() {
             "both avoids and likes `mymod:hay`",
         ),
         ("a.ron", with("ways: (drops: 33)"), "`ways.drops` is 33"),
+        (
+            "a.ron",
+            with("senses: (every_s: 6)"),
+            "`senses.every_s` is 6",
+        ),
         ("a.ron", with("ways: (fluids: dives)"), "dives"),
         (
             "a.ron",

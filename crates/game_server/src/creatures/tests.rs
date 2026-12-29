@@ -190,8 +190,12 @@ fn a_creature_lives_by_itself_and_stays_on_its_ground() {
     let names: Vec<String> = (shipped.creatures.iter())
         .map(|(name, _)| name.to_owned())
         .collect();
-    let ids: Vec<CreatureId> = (names.iter().zip(-6..))
-        .map(|(name, x)| shipped.put(&mut creatures, &world, name, 4 * x, 0))
+    // Twelve in a row, and so many rows as it takes.
+    let ids: Vec<CreatureId> = (names.iter().zip(0..))
+        .map(|(name, at)| {
+            let (x, z) = (4 * (at % 12) - 24, 8 * (at / 12) - 24);
+            shipped.put(&mut creatures, &world, name, x, z)
+        })
         .collect();
     let from: Vec<_> = ids
         .iter()

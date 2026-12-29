@@ -208,19 +208,24 @@ impl Mind {
     pub(super) fn gains(&mut self, ask: &Ask<'_>, goal: Goal, left: i64) {
         // One place for all: it is how far it is that counts, whoever moves.
         let stuck = self.route.is_stuck(SubBlockPos::default(), left, ask.now);
-        if stuck && !self.route.waits() {
+        if stuck && !self.route.waits() && !ask.around.ground.straight {
             self.ask(ask, goal);
         }
     }
 
-    /// Something stands before it: it stands until a way to `goal` is found.
+    /// Something stands before it: it stands until a way to `goal` is found, or gives up when it looks for none.
     pub(super) fn seek(&mut self, ask: &Ask<'_>, input: &mut MoveInput, goal: Goal) -> Goes {
         input.buttons = 0;
         self.soon = LOOKS_EVERY;
         match self.route.waits {
             Some((_, since)) if ask.now.saturating_sub(since) >= WAITS => Goes::Failed,
             Some(_) => Goes::On,
-            None if self.route.nowhere || self.route.tries >= LOOKED_FOR => Goes::Failed,
+            None if self.route.nowhere
+                || self.route.tries >= LOOKED_FOR
+                || ask.around.ground.straight =>
+            {
+                Goes::Failed
+            }
             None => {
                 self.route.tries += 1;
                 self.ask(ask, goal);

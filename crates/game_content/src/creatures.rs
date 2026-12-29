@@ -71,6 +71,8 @@ pub const MAX_BASED_ON: usize = 8;
 pub const GROWS_S_RANGE: RangeInclusive<f32> = 1.0..=604_800.0;
 /// The most a creature trusts a player, in thousandths.
 pub const MAX_TRUST: i32 = 100_000;
+/// How seldom a creature may look about it, in seconds: well under what it takes to forget one.
+pub const SENSES_EVERY_S_RANGE: RangeInclusive<f32> = 0.0..=5.0;
 /// How far the others of its group may be, in blocks.
 pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
 /// How many one group may hold.
@@ -295,6 +297,10 @@ pub struct CreatureWays {
     /// How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps.
     #[serde(default)]
     pub drops: Option<f32>,
+    /// `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is
+    /// most of what one that goes far costs. For small ones that come in numbers.
+    #[serde(default)]
+    pub straight: bool,
 }
 
 /// How far into a fluid a creature goes by itself. One that is in a fluid already goes through it.
@@ -402,6 +408,10 @@ pub struct CreatureSenses {
     /// How far it smells, in blocks, through walls: 0 to 48.
     #[serde(default)]
     pub smells: f32,
+    /// It looks about it no more often than this, in seconds, 0 to 5: from 4 times a second near a player to once
+    /// far from all without it. For small ones that come in numbers; what strikes it or what it hears still wakes it.
+    #[serde(default)]
+    pub every_s: f32,
 }
 
 /// What a creature sees.

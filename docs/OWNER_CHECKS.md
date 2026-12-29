@@ -397,6 +397,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     come down to the ground without letting go: one swing, then it mines. In first person and from behind. Then join with a second client: it sees the blows.
     Is the rhythm good, the red too much, the sound right? The three blows of a sword each have their gesture (a cut, one back, a
     wide sweep), only looked at from outside, in still pictures: in first person, is the hand where it should be?
+11zzh. **Families** (`docs/specs/fauna.md`, F1), neither built nor tested yet. In a new world, walk until you meet herds: some have a bull, a ram or
+    a rooster, and young. In a world with cheats, `/creature cow 2` then `/creature calf 1` gives an orphan: only those that came
+    with the land have a mother. Frighten a cow with a calf: does the calf keep up, does it go back to her after? Do chicks run behind the hen, do
+    the young drink, play and sleep beside their mother? Wait some twenty minutes near a calf: it becomes a cow of the same colour. Is that too fast (`grows` of
+    `creatures/calf.ron`)? `/time` to five in the morning beside a rooster: does the crow please you (computed, `tools/sounds/creatures.py`), and the voices of
+    the young, which are those of the grown played higher (`assets/sounds/young_*.ron`, `peeps.ron`)? Is a wolf pup's howl right? Are there too many animals now,
+    or too few (`count` in `spawns/`)?
 
 ## The player (10 minutes)
 

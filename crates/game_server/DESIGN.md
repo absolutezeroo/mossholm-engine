@@ -654,10 +654,10 @@ A mind (`creatures/mind/route.rs`) goes straight on while it may; stopped, or no
 `creature_ways_per_tick` of them a tick, the oldest first, each a task on a pool of its own (`creature_way_threads`, `Kind::Ways` of
 `game_work`) with a snapshot: the shared chunks of the box the search may read. The answer wakes the mind, which walks from
 place to place with the same look ahead; shut or stuck, it asks again, three times in all. A target that moved asks for
-another way while the first is walked. One that flees asks when it is shut in or gains no ground. Without a server (the lab,
+another way while the first is walked. One that flees asks when it is shut in or gains no ground. A kind whose `ways` are `straight` never asks: it gives up. Without a server (the lab,
 the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways/tests.rs`, `mind/tests.rs`.
 
-**Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is.
+**Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for
 hearing), eight are remembered for ten seconds, and `feels` moves its gauges by the time since the last look. A block
@@ -713,7 +713,8 @@ a day at most. What cannot be brought back (no such kind, no room) stays in its 
 land: `arrived` notes the column; four pieces a tick at most, `give_piece` draws from the seed, the file and the piece whether some
 are there and where; the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
 loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
-full. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
+full. `Spawns::asked` is how many groups the files of each biome ask for in all: where that is more than `creature_groups_per_100_pieces`, a share of what was
+drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
