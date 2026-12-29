@@ -65,6 +65,13 @@ their credit when there are some, computed otherwise.
 **The place, shared.** Each file of `spawns/` draws by itself, so that 56 kinds would make four times as many animals as 12. The setting says how many groups a hundred pieces of land have at most; where the
 files that name a biome ask for more together, each is thinned in proportion. A file that names no biome counts apart. A piece that was visited gets nobody more by it: thinning only takes away.
 
+## What F2 is
+
+**Drawn 2026-12-29:** the models of the 18, by `tools/creature_models/wilds.py`, on the review sheets alone until the owner has seen them (`target/creature_models/wilds.png` and
+`wilds_coats.png`).
+
+**Left of F2:** their files (bodies, minds, looks, voices, places), then the females and the young that show: a moose without antlers, a cub, a foal, a kid.
+
 ## Cases
 
 | Case | What happens |

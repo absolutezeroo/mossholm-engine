@@ -3,7 +3,7 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py`, and the other sex and the young of some in `families.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py` and `wilds.py`, and the other sex and the young of some in `families.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
@@ -22,6 +22,7 @@ import render as R  # noqa: E402
 from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
 from families import all_families  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
+from wilds import all_wilds  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
 SHEETS = os.path.join(REPO, "target", "creature_models")
@@ -303,7 +304,7 @@ def acts(beast, joint):
                 low[f"step{k}_{side}"] = {"rotation": still((0, 0, sign * 20))}
         return [("graze", 1.6, True, eats), ("lie", 4.0, True, low), ("sleep", 4.0, True, low)]
 
-    nod, down, up, slide = reach_down(beast, joint, -78)
+    nod, down, up, slide = reach_down(beast, joint, beast.gait.get("dips", -78))
     bird = beast.gait.get("biped")
     if bird:
         # Down and up again, then a look: it begins and ends upright, or the loop would jolt.
@@ -429,7 +430,7 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() + all_families() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() + all_wilds() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
@@ -462,7 +463,8 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families()]
+    # Those of `wilds.py` are only drawn on the sheets until the owner has seen them.
+    names = [b.name for b in all_beasts() + all_families() + (all_wilds() if where == SHEETS else [])]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))
