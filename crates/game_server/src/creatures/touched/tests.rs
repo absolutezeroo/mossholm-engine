@@ -229,11 +229,12 @@ fn a_stranger_does_not_stroke_it() {
     let sheep = game.sheep;
     let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
     let mind = &mut creatures.all.get_mut(&sheep).unwrap().mind;
-    mind.remembers(vec![StoredTrust {
+    let trust = StoredTrust {
         player: player(),
         value: 10_000,
         seen: 0,
-    }]);
+    };
+    mind.remembers(vec![trust], None);
     game.press(None, game.sheep);
     assert_eq!(game.trusts()[0].value, 13_000);
     // Not again before its company is wanted.
