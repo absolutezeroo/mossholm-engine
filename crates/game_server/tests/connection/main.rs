@@ -23,6 +23,7 @@ mod edits;
 mod far;
 mod gauges;
 mod hour;
+mod intents;
 mod items;
 mod lan;
 mod lifecycle;
