@@ -437,6 +437,9 @@ impl Rules {
                 .filter_map(|moved| maker.moved(moved))
                 .collect(),
         });
+        let home = creature.home.as_ref().map(|home| Home {
+            on: (!home.on.is_empty()).then(|| maker.blocks(&home.on)),
+        });
         let voice: Vec<Voice> = (creature.voice.iter())
             .filter_map(|voice| maker.voice(voice))
             .collect();
@@ -470,9 +473,7 @@ impl Rules {
             resists_push: creature.resists_push,
             strikes,
             struck: struck.unwrap_or_default(),
-            home: (creature.home.as_ref()).map(|home| Home {
-                on: (!home.on.is_empty()).then(|| maker.blocks(&home.on)),
-            }),
+            home,
             grows: (creature.grows.as_ref()).and_then(|grows| {
                 Some(Grows {
                     into: *kinds.get(&*grows.into)?,

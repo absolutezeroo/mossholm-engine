@@ -32,7 +32,7 @@ use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
-use crate::creatures::harmed::Attacker;
+use crate::creatures::harmed::{Attacker, Dies};
 use crate::creatures::{Creatures, Kinds};
 use crate::edit::{is_ahead, may_strike};
 use crate::gauges::{BodyRules, Dead, GaugeStep};
@@ -220,6 +220,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(Strikes)
                 .after(Consumes)
                 .before(Uses)
+                .before(Dies)
                 // What it did to players is told with the rest.
                 .before(GaugeStep::Told)
                 .run_if(crate::shutdown::running),

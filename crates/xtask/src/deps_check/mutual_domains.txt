@@ -42,11 +42,13 @@ game_content blocks structures # likewise, for the cores that name one
 game_persistence error player
 game_persistence error request
 game_server between_players world # whether players harm one another: read as the world opens, saved with its ticks
+game_server commands creatures # `/creature` makes them, and what a player may do to one goes by its rights
 game_server commands session
 game_server config lan
 game_server config metrics
 game_server config world
 game_server consuming session # what is consumed is saved with its player, and a change of mode ends it
+game_server creatures edit # a change of a block wakes those beside it; what a player does to one is judged as its edits are
 game_server creatures world # they are saved and unloaded with its chunks, and follow its clock and its sky
 game_server edit intents
 game_server edit session

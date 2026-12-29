@@ -198,6 +198,10 @@ impl Creatures {
     }
 }
 
+/// When those that died in the tick leave the world: whatever harms them comes before.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct Dies;
+
 /// What one dies of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum DiesOf {

@@ -92,7 +92,7 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 - One dead at last is known to all that were after it: a pack eats together. A kill counts as `by: hunted` in the tables of loot: skins and bones of it may lie there, no meat, which was eaten.
 - `struck: (trust, gauges)`: what a blow does to whom it trusts and to what it feels. `cause(gauge)` is also, for 30 seconds, who a heeded call was about and who struck it.
 - `home: (on)`: the first place it stood, kept with it (`creature.home_x`, `_y`, `_z`) and handed to the next age; `home_within` asks for it, `go_home` goes there, `hide` puts it out of all senses,
-  blows and uses. With no way back, it makes another where it is.
+  blows and uses. With no way back, or three failures in a row, it makes another where it is.
 - `young`: the nearest that came with it or was born of it, within 24 blocks.
 - Players are struck too, by a harm like any other, whose source is `creature`; never in a safe place, nor in a mode that is not sensed, nor with `creatures_strike_players: false` of `server.ron`,
   which stands for the option of a world that turns danger off. They are pushed as by another player's blow.
@@ -122,6 +122,7 @@ back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
 | It strikes as it dies in the same tick | Its blow lands |
 | It is struck by one of its own kind or a kind its file does not name | It knows that one all the same, for 30 seconds |
 | Its home is walled in, or under water | No way: it makes another where it is |
+| One attack ends and another begins at once | Its blows keep their pace |
 | It hides as somebody aims at it | The blow, or the use, meets nothing |
 | Its young grew up, or went farther than 24 blocks | It is no young of hers now |
 | A pack strikes with a harm that no pack has | Refused as the content loads |

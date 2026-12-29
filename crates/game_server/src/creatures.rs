@@ -936,7 +936,7 @@ impl Creatures {
         let quarry = quarry.map(|who| self.quarry(who, kinds, land));
         let creature = self.all.get_mut(&id)?;
         if let Some(quarry) = quarry {
-            creature.mind.follows(quarry, now);
+            creature.mind.follows(quarry);
         }
         let Some(kind) = kinds.get(creature.kind) else {
             creature.thinks = None;
@@ -1146,10 +1146,9 @@ pub(crate) fn plugin(app: &mut App) {
     );
     app.add_systems(
         FixedPostUpdate,
-        // Once all that strikes them did.
+        // Once all that strikes them did: each says so of itself.
         harmed::die
-            .after(crate::striking::Strikes)
-            .after(crate::item_use::Uses)
+            .in_set(harmed::Dies)
             .before(crate::lying::LyingTurn)
             .run_if(crate::shutdown::running),
     );

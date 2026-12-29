@@ -356,9 +356,9 @@ impl Inner {
 
     /// The one it is after is now as `met` says: it does not lose sight of it between two looks, as long as it sensed it
     /// in the last one.
-    pub fn keeps_eyes_on(&mut self, met: Met, now: u64) {
+    pub fn keeps_eyes_on(&mut self, met: Met) {
         let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
-        if let Some(known) = known.filter(|known| known.at + LOOK_COUNTS >= now) {
+        if let Some(known) = known.filter(|known| known.at >= self.looked) {
             known.met = Met {
                 lit: known.met.lit,
                 ..met

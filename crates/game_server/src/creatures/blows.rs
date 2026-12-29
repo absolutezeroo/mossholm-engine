@@ -131,7 +131,7 @@ fn toward(from: SubBlockPos, to: SubBlockPos) -> u16 {
     yaw_to(to.x.saturating_sub(from.x), to.z.saturating_sub(from.z))
 }
 
-/// Whether no block is between the eyes of `attacker` and the body of `met`: a fence holds a blow too.
+/// Whether no block is between the eyes of `attacker` and the body of `met`: one as low as itself holds a blow too.
 fn is_in_sight(land: Land<'_>, attacker: &Met, met: &Met) -> bool {
     let eyes = SubBlockPos {
         y: attacker.feet.y.saturating_add(attacker.eyes),

@@ -17,7 +17,7 @@ const HUNGER: &str = "mossholm_survival:hunger";
 const ANGER: &str = "mossholm_survival:anger";
 
 /// The creatures of these tests. What each strikes with takes 1 of a life.
-const FILES: [(&str, &str); 11] = [
+const FILES: [(&str, &str); 12] = [
     // It goes after its prey until that one is dead, then eats.
     (
         "hunter.ron",
@@ -42,6 +42,14 @@ const FILES: [(&str, &str); 11] = [
             does: [(name: "hunt", rank: 1, when: knows(who: one_of(["prey"])),
                 do: attack(who: one_of(["prey"]), by: "bite", s: 30, blows: 2), again_s: 3600)],
         )"#,
+    ),
+    // One blow an attack, and at once the next attack.
+    (
+        "hasty.ron",
+        r#"(body: "wolf", senses: (smells: 24), strikes: {"bite": (harm: "bite", amount: 1, reach: 3, every_s: 2)}, does: [
+            (name: "one", do: attack(who: one_of(["prey"]), by: "bite", s: 30, blows: 1)),
+            (name: "other", do: attack(who: one_of(["prey"]), by: "bite", s: 30, blows: 1)),
+        ])"#,
     ),
     // Far reaching, for blows that are given by hand.
     (
@@ -255,6 +263,20 @@ fn it_is_over_after_so_many_blows() {
     let prey = fight.put("prey", 6, 0);
     fight.lives(20);
     assert_eq!(fight.has(prey, LIFE), Some(3000));
+}
+
+/// One attack after the other: its blows keep their pace.
+#[test]
+fn another_attack_strikes_no_sooner() {
+    let mut fight = Fight::new();
+    fight.put("hasty", 0, 0);
+    let prey = fight.put("prey", 2, 0);
+    fight.lives(4);
+    let life = fight.has(prey, LIFE).unwrap();
+    assert!(
+        (2000..=4000).contains(&life),
+        "one blow in two seconds: {life}"
+    );
 }
 
 /// By where both are as it lands, and by what is between them.

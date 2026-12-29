@@ -48,6 +48,8 @@ const ASKS_EVERY: u64 = TICK_HZ as u64;
 const FAILED_REST: u64 = 2 * TICK_HZ as u64;
 /// The same when there was no way to where it wanted to go: every place around it was looked at.
 const NO_WAY_REST: u64 = 10 * TICK_HZ as u64;
+/// After how many times in a row that it did not come home it makes another.
+const GIVES_HOME_UP: u8 = 3;
 /// How many deeds are tried at one thought, when the first cannot be begun.
 const TRIED: usize = 3;
 /// How long one is on its guard against who struck it: it is told where that one is, in ticks.
@@ -154,6 +156,10 @@ pub(super) struct Mind {
     /// How many blows of the attack it is at struck, and whom of those it attacked it knows to be dead.
     hits: u8,
     killed: Option<Other>,
+    /// The tick it may begin a blow again at, whatever it does until then.
+    next_blow: u64,
+    /// How many times in a row it did not come home.
+    astray: u8,
     /// The blow that lands at this thought: among the strikes of its kind, and on whom.
     deals: Option<(usize, Other)>,
     /// A deed that somebody's use of something on it asks for, and who.
@@ -301,6 +307,8 @@ impl Mind {
             aside: Aside::default(),
             hits: 0,
             killed: None,
+            next_blow: 0,
+            astray: 0,
             deals: None,
             wanted: None,
         }
@@ -640,13 +648,16 @@ impl Mind {
             Goes::Failed => again.max(FAILED_REST),
             _ => again,
         };
-        // No way back to it: it makes another where it is.
+        // No way back to it, or none that it found several times in a row: it makes another where it is.
         let homes = |step: &Step| matches!(step, Step::GoHome { .. });
-        if how == Goes::Failed
-            && self.route.is_nowhere()
-            && rested.is_some_and(|deed| deed.steps.iter().any(homes))
-        {
-            self.inner.home = None;
+        if self.inner.home.is_some() && rested.is_some_and(|deed| deed.steps.iter().any(homes)) {
+            self.astray = match how {
+                Goes::Failed => self.astray.saturating_add(1),
+                _ => 0,
+            };
+            if self.astray >= GIVES_HOME_UP || (self.astray > 0 && self.route.is_nowhere()) {
+                (self.inner.home, self.astray) = (None, 0);
+            }
         }
         if let Some(until) = self.rests.get_mut(deed) {
             *until = now + rest;

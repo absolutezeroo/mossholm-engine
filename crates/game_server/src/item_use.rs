@@ -126,6 +126,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(Uses)
                 .after(Consumes)
+                .before(crate::creatures::harmed::Dies)
                 .before(LyingTurn)
                 .run_if(crate::shutdown::running),
         )

@@ -60,13 +60,13 @@ impl Mind {
         }
     }
 
-    /// The one it is after is so at the tick `now`, whatever it last sensed of it.
-    pub(in crate::creatures) fn follows(&mut self, quarry: Quarry, now: u64) {
+    /// The one it is after is so now, whatever it last sensed of it.
+    pub(in crate::creatures) fn follows(&mut self, quarry: Quarry) {
         let Some(who) = self.quarry() else {
             return;
         };
         match quarry {
-            Quarry::There(met) => self.inner.keeps_eyes_on(met, now),
+            Quarry::There(met) => self.inner.keeps_eyes_on(met),
             Quarry::Lost => self.inner.forget(who),
             Quarry::Killed => {
                 self.inner.forget(who);
@@ -94,7 +94,8 @@ impl Mind {
             blows,
             pace,
             lands: None,
-            next: ask.now,
+            // The pace of its blows goes on from one attack to the next.
+            next: self.next_blow.max(ask.now),
             swings: false,
         };
         let goes = self.attack_on(&mut attack, ask, input);
@@ -123,6 +124,7 @@ impl Mind {
         if attack.lands.is_none() && attack.next <= now && far <= strike.reach {
             attack.lands = Some(now + strike.lands);
             attack.next = now + strike.every;
+            self.next_blow = attack.next;
         }
         if attack.lands.is_some_and(|lands| lands <= now) {
             attack.lands = None;

@@ -756,6 +756,17 @@ fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
     let mild = creatures.get("mymod:mild").unwrap();
     assert_eq!(mild.strikes.keys().collect::<Vec<_>>(), ["bite"]);
     assert!(mild.struck.is_none() && mild.home == hunter.home);
+    // Nobody it feels anything for: who struck it is behind its anger, and so is who a call was about.
+    let struck = r#"struck: (gauges: [(gauge: "anger", by: 5)])"#;
+    let heeds =
+        r#"group: (), calls: { "help": () }, heeds: [(call: "help", gauge: "anger", adds: 5)]"#;
+    for (says, known) in [(struck, true), (heeds, true), ("", false)] {
+        let file = with(&format!(
+            r#"gauges: {{ "anger": (max: 9) }}, senses: (hears: 1),
+               does: [(name: "a", do: look_at(who: cause("anger"), s: 1))], {says}"#
+        ));
+        assert_eq!(load(&[("a.ron", &file)]).is_ok(), known, "{says}");
+    }
     let tame = creatures.get("mymod:tame").unwrap();
     assert!(tame.strikes.is_empty() && tame.home.is_none());
 

@@ -20,7 +20,7 @@ use super::{
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
-use crate::checks::Checks;
+use crate::checks::{Checks, whole_name};
 use crate::gauges::{
     AfterDeath, AtMin, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges,
     ShownTo, problems,
@@ -283,7 +283,8 @@ impl Checks<'_> {
         let mut own = Own {
             gauges: gauges.keys().cloned().collect(),
             felt: (felt.filter(|(_, by)| *by > 0))
-                .map(|(gauge, _)| gauge.clone())
+                // One that is no name is told with what says it.
+                .filter_map(|(gauge, _)| whole_name(gauge, self.pack, self.needs).ok())
                 .collect(),
             senses: file.senses.is_some(),
             group: (group.iter().flat_map(|group| &group.of).cloned()).collect(),
