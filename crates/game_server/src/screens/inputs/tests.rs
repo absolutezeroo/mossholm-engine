@@ -250,7 +250,7 @@ fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
     let none = InputValue::Row(None);
     let mut session = ScreenSession::default();
     session.open(4);
-    assert_eq!(session.inputs(&screen), [none.clone()]);
+    assert_eq!(session.inputs(&screen), std::slice::from_ref(&none));
     for wrong in [InputValue::Row(Some(RowNumber(1))), choice(0)] {
         assert_eq!(session.give(&screen, 0, &wrong), Taken::No);
         assert!(!session.set_input(&screen, 0, &wrong));
