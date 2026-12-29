@@ -633,7 +633,8 @@ plant, since the nearest thing aimed at wins. To ask the owner then: should a bl
 As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
 `at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. Left for the next ones:
 `push`, read and not used (C6d); `players_behind`, told and not used (C6e); scripts told of blows
-(C6e, with `harms.on_dealt`); `recover` and `strike` of what a status does to hands (C6e). What the game's animals leave waits for its items: they give nothing yet.
+(C6e, with `harms.on_dealt`); `recover` and `strike` of what a status does to hands (C6e). The game's animals leave meat, leather and feathers
+(`loot/` of the game pack), but the crab, nothing.
 
 
 ```ron

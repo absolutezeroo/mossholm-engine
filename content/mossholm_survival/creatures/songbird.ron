@@ -66,4 +66,6 @@
             trust: 4, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#grains"], does: "turn_away"),
     ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:songbird",
 )

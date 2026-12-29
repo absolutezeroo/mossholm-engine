@@ -2,6 +2,8 @@
 (
     based_on: "boar",
     body: "mossholm_survival:boarlet",
+    // Nothing to have of one so small.
+    without: ["gives"],
     grows: (into: "boar", after_s: (1200, 1600)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),

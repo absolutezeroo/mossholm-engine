@@ -1,0 +1,7 @@
+// Loot table `mossholm_survival:cow` (ADR 0092): what a cow leaves where it dies (`gives` of its file in `creatures/`).
+(
+    entries: [
+        (item: "mossholm_survival:beef", count: (1, 3)),
+        (item: "mossholm_survival:leather", count: (1, 2), chance: 700),
+    ],
+)

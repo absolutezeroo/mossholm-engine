@@ -2,6 +2,8 @@
 (
     based_on: "roe",
     body: "mossholm_survival:roe_fawn",
+    // Nothing to have of one so small.
+    without: ["gives"],
     grows: (into: "roe", after_s: (1400, 1800)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),

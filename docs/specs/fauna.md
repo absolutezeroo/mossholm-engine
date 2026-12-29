@@ -57,6 +57,7 @@ their credit when there are some, computed otherwise.
 
 - The files of these thirteen (the owner saw their picture on 2026-12-28): each is based on the grown one it is of. The young follow their mother, drink from her
   but for chicks and pups, run for nothing, and grow in 12 to 33 minutes. A chick grows into a hen, a calf into a cow: males come with the land alone, until breeding (the rest of V7c).
+- A young one leaves nothing where it dies (`without: ["gives"]`); males leave what the females do.
 - The place shared by biome: `creature_groups_per_100_pieces` of `server.ron`, 50 to begin with. The files there are ask for 34 at most: nothing is thinned yet.
 - The light life is no kind of its own but two fields any creature may have, and one its `spawns/` file has: `senses: (every_s: ..)`, how seldom it looks about it at most;
   `ways: (straight: true)`, it gives up before a wall in place of having a way looked for; `leaves`, it is not saved. No animal there is has them: the first are those of F2.

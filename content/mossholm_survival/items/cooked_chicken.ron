@@ -1,0 +1,9 @@
+// The item `mossholm_survival:cooked_chicken`: the meat of a hen, out of a furnace (ADR 0086).
+(
+    stack: (max: 64),
+    consumed: (
+        takes_s: 1.6,
+        while_under: [(gauge: "mossholm_survival:hunger", value: 19.5)],
+        gauges: [(gauge: "mossholm_survival:hunger", by: 6)],
+    ),
+)

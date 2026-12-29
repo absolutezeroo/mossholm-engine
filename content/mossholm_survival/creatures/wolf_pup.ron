@@ -2,8 +2,8 @@
 (
     based_on: "wolf",
     body: "mossholm_survival:wolf_pup",
-    // What it eats is brought to it.
-    without: ["tags", "gauges.hunger", "calls.howl", "does.stalk"],
+    // What it eats is brought to it, and it leaves nothing where it dies.
+    without: ["gives", "tags", "gauges.hunger", "calls.howl", "does.stalk"],
     grows: (into: "wolf", after_s: (1500, 2000)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),

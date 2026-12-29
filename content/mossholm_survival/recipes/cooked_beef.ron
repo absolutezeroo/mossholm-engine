@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:cooked_beef` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:beef")],
+    gives: [(item: "mossholm_survival:cooked_beef")],
+    group: "things",
+)
