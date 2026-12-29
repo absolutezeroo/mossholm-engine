@@ -3,8 +3,11 @@
 //! menus, as the loader leaves them in the looks.
 
 use bevy::ecs::system::RunSystemOnce;
+use bevy::ecs::world::CommandQueue;
+use game_content::gauges::{GaugeBounds, GaugeTable};
 
 use super::*;
+use crate::previews::PreviewStamp;
 use crate::ui::test_support::{
     WINDOWS, add_layout, add_widgets, assert_reachable, bounds, show_in, wear_shipped,
 };
@@ -473,4 +476,346 @@ fn what_a_look_says_of_its_effects_is_on_its_nodes() {
     assert!(world.get::<BackgroundGradient>(plain).is_none());
     assert!(world.get::<BoxShadow>(plain).is_none());
     assert!(world.get::<Breathes>(plain).is_none());
+}
+
+/// Where and with what an element is built.
+#[derive(Default)]
+struct Place<'a> {
+    within: Within<'a>,
+    gauges: Option<&'a GaugeNames>,
+    over_game: bool,
+    /// A mod's screen, one of whose pixels takes two.
+    of_a_screen: bool,
+}
+
+/// What `src` builds in a menu of the pack `a` that has `facts`.
+fn built(app: &mut App, src: &str, facts: Facts<'_>, place: Place<'_>) -> Option<Entity> {
+    let element: Element = ron::Options::default()
+        .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+        .from_str(src)
+        .unwrap();
+    let mut queue = CommandQueue::default();
+    let world = app.world();
+    let menus = world.resource::<Menus>();
+    let mut builder = Builder {
+        parts: Parts {
+            menus,
+            theme: world.resource::<UiTheme>(),
+            texts: world.resource::<Texts>(),
+            server: None,
+        },
+        facts,
+        look: &menus.0["title"].look,
+        pack: "a",
+        focused: false,
+        over_game: place.over_game,
+        gauges: place.gauges,
+        pixels: if place.of_a_screen {
+            Pixels {
+                scale: 2.0,
+                source: "",
+                of_a_screen: true,
+            }
+        } else {
+            OF_MENUS
+        },
+    };
+    let mut entity = None;
+    let mut commands = Commands::new(&mut queue, world);
+    commands.spawn(Node::default()).with_children(|root| {
+        entity = builder.element(root, &element, place.within);
+    });
+    queue.apply(app.world_mut());
+    entity
+}
+
+fn app_of_looks() -> App {
+    let mut app = App::new();
+    app.init_resource::<Texts>()
+        .init_resource::<UiTheme>()
+        .init_resource::<Menus>();
+    app
+}
+
+fn red() -> Color {
+    Color::from(Srgba::hex("ff0000").unwrap())
+}
+
+#[derive(Component)]
+struct Followed;
+
+/// What a menu that has something of everything to say says.
+fn telling() -> Facts<'static> {
+    Facts {
+        value: &|name| (name == "line").then(|| "the menu's".to_owned()),
+        notice: Some("why"),
+        status: Some(Status {
+            words: "now".to_owned(),
+            mark: &|entity| {
+                entity.insert(Followed);
+            },
+        }),
+        ..Facts::quiet(Color::NONE)
+    }
+}
+
+/// The words of `entity`, their size, their colour and the side they start from.
+fn said(app: &App, entity: Entity) -> (String, f32, Color, Justify) {
+    let world = app.world();
+    let FontSize::Px(size) = world.get::<TextFont>(entity).unwrap().font_size else {
+        panic!("a size that is no number of pixels");
+    };
+    (
+        world.get::<Text>(entity).unwrap().0.clone(),
+        size,
+        world.get::<TextColor>(entity).unwrap().0,
+        world.get::<TextLayout>(entity).unwrap().justify,
+    )
+}
+
+/// Each element that is words says its own, in its size and its colour unless the look says others.
+#[test]
+fn each_element_of_words_says_its_own_in_its_size_and_colour() {
+    let mut app = app_of_looks();
+    let theme = app.world().resource::<UiTheme>().clone();
+    let texts = app.world().resource::<Texts>().clone();
+    let notice = theme.notice_font_size;
+    let of_version = (version(&texts), theme.small_font_size, theme.faint_text);
+    let cases = [
+        (
+            r#"(kind: Text(text: "a.b"))"#,
+            (texts.get("a.b"), notice, theme.text),
+        ),
+        ("(kind: Text())", (String::new(), notice, theme.text)),
+        (
+            r#"(kind: Text(value: "line", size: 30, color: "ff0000"))"#,
+            ("the menu's".to_owned(), 30.0, red()),
+        ),
+        (
+            "(kind: GameName())",
+            (
+                crate::GAME_TITLE.to_owned(),
+                theme.title_font_size,
+                theme.text,
+            ),
+        ),
+        (
+            "(kind: Notice())",
+            ("why".to_owned(), notice, theme.notice_text),
+        ),
+        ("(kind: Version())", of_version),
+        ("(kind: Status())", ("now".to_owned(), notice, theme.text)),
+    ];
+    for (src, (words, size, color)) in cases {
+        let entity = built(&mut app, src, telling(), Place::default()).unwrap();
+        assert_eq!(
+            said(&app, entity),
+            (words, size, color, Justify::Center),
+            "{src}"
+        );
+        let world = app.world();
+        let shows = world.get::<MenuValue>(entity).map(|value| value.0.as_str());
+        let of_line = src.contains("line").then_some("line");
+        assert_eq!(shows, of_line, "{src}");
+        let followed = world.get::<Followed>(entity).is_some();
+        assert_eq!(followed, src.contains("Status"), "{src}");
+        assert!(world.get::<TextShadow>(entity).is_none(), "{src}");
+    }
+}
+
+/// An element whose words there are not is not built, an empty one no more than any other.
+#[test]
+fn words_that_there_are_not_are_not_built() {
+    let mut app = app_of_looks();
+    for src in [
+        r#"(kind: Text(value: "line"))"#,
+        "(kind: Notice())",
+        "(kind: Status())",
+    ] {
+        let quiet = Facts::quiet(Color::NONE);
+        assert!(
+            built(&mut app, src, quiet, Place::default()).is_none(),
+            "{src}"
+        );
+    }
+}
+
+/// The words of an item come before the menu's. Where they are says their size and the side they start from.
+#[test]
+fn words_go_by_the_item_and_the_place_they_are_in() {
+    let mut app = app_of_looks();
+    let theme = app.world().resource::<UiTheme>().clone();
+    let item = Item {
+        id: "one".to_owned(),
+        values: vec![("line", "the item's".to_owned())],
+        ..Item::default()
+    };
+    let src = r#"(kind: Text(value: "line"))"#;
+    let of_item = Within {
+        item: Some(&item),
+        ..Within::default()
+    };
+    let mut says = |place: Place<'_>| {
+        let entity = built(&mut app, src, telling(), place).unwrap();
+        let of = app.world().get::<OfItem>(entity).map(|of| of.0.clone());
+        let (words, size, _, side) = said(&app, entity);
+        (words, size, side, of)
+    };
+    let words = || "the item's".to_owned();
+    let left = Within {
+        left: true,
+        ..of_item
+    };
+    let place = |within| Place {
+        within,
+        ..Place::default()
+    };
+    let notice = theme.notice_font_size;
+    assert_eq!(
+        says(place(left)),
+        (words(), notice, Justify::Left, None),
+        "in a row"
+    );
+    let button = Within {
+        button: true,
+        ..left
+    };
+    assert_eq!(
+        says(place(button)),
+        (words(), theme.button_font_size, Justify::Center, None),
+        "in a button"
+    );
+    let screen = Place {
+        of_a_screen: true,
+        ..place(button)
+    };
+    let of_screen = 2.0 * f32::from(SCREEN_TEXT_SIZE);
+    assert_eq!(
+        says(screen),
+        (words(), of_screen, Justify::Center, None),
+        "on a mod's screen"
+    );
+    let over = Place {
+        over_game: true,
+        ..place(of_item)
+    };
+    assert_eq!(
+        says(over),
+        (words(), notice, Justify::Center, Some("one".to_owned())),
+        "over the game"
+    );
+}
+
+/// A bar of the menu waits, hidden and empty; its two colours are the theme's or the look's.
+#[test]
+fn a_bar_of_a_menu_waits_empty_and_hidden() {
+    let mut app = app_of_looks();
+    let theme = app.world().resource::<UiTheme>().clone();
+    for (src, back, filled) in [
+        ("(kind: Progress())", theme.faint_text, theme.text),
+        (
+            r#"(kind: Progress(color: "ff0000", back: "text"))"#,
+            theme.text,
+            red(),
+        ),
+    ] {
+        let quiet = Facts::quiet(Color::NONE);
+        let bar = built(&mut app, src, quiet, Place::default()).unwrap();
+        let world = app.world();
+        assert!(world.get::<MenuProgress>(bar).is_some());
+        assert_eq!(world.get::<Visibility>(bar), Some(&Visibility::Hidden));
+        assert_eq!(world.get::<BackgroundColor>(bar).unwrap().0, back);
+        let inside = world.get::<Children>(bar).unwrap()[0];
+        assert!(world.get::<MenuProgressFill>(inside).is_some());
+        assert_eq!(world.get::<BackgroundColor>(inside).unwrap().0, filled);
+        assert_eq!(world.get::<Node>(inside).unwrap().width, Val::ZERO);
+    }
+}
+
+/// An item's icon and its picture: one without is built all the same, for the place it takes.
+#[test]
+fn an_item_has_its_icon_and_its_picture() {
+    let mut app = app_of_looks();
+    let key = PreviewKey {
+        id: "one".to_owned(),
+        stamp: PreviewStamp {
+            modified: None,
+            bytes: 1,
+        },
+    };
+    let full = Item {
+        id: "one".to_owned(),
+        icon: Some("a:icon".to_owned()),
+        preview: Some(key.clone()),
+        ..Item::default()
+    };
+    for item in [&full, &Item::default()] {
+        let is_full = !item.id.is_empty();
+        let place = || Place {
+            within: Within {
+                item: Some(item),
+                ..Within::default()
+            },
+            ..Place::default()
+        };
+        let quiet = || Facts::quiet(Color::NONE);
+        let icon = built(&mut app, "(kind: Icon(blinks_s: 3))", quiet(), place()).unwrap();
+        let src = r#"(kind: Preview(fallback: ["a", "b"]))"#;
+        let preview = built(&mut app, src, quiet(), place()).unwrap();
+        let world = app.world();
+        assert_eq!(world.get::<ImageNode>(icon).is_some(), is_full);
+        assert_eq!(world.get::<Blinks>(icon), Some(&Blinks(3.0)));
+        assert!(world.get::<ImageNode>(preview).is_some());
+        assert!(world.get::<Covering>(preview).is_some(), "never stretched");
+        let previewed = world.get::<Previewed>(preview).map(|of| &of.key);
+        assert_eq!(previewed, is_full.then_some(&key));
+    }
+}
+
+/// A picture is on its own node; one that a gauge reveals is in a window, and is not built in a world without that
+/// gauge. A scene behind the menu is not clicked on.
+#[test]
+fn a_picture_is_whole_or_revealed_by_a_gauge() {
+    let mut app = app_of_looks();
+    let quiet = || Facts::quiet(Color::NONE);
+    for (src, covers) in [
+        (r#"(kind: Image(texture: "sun"))"#, false),
+        (r#"(kind: Image(texture: "sun", fit: Cover))"#, true),
+    ] {
+        let picture = built(&mut app, src, quiet(), Place::default()).unwrap();
+        let world = app.world();
+        assert!(world.get::<ImageNode>(picture).is_some());
+        assert_eq!(world.get::<Covering>(picture).is_some(), covers);
+        let is_passed = world.get::<Pickable>(picture) == Some(&Pickable::IGNORE);
+        assert_eq!(is_passed, covers);
+    }
+
+    let bounds = GaugeBounds {
+        min: 0,
+        max: 20_000,
+    };
+    let table = GaugeTable::new(vec![("a:life".to_owned(), bounds)]).unwrap();
+    let gauges = GaugeNames(table);
+    let of_gauge = |name: &str| {
+        format!(
+            r#"(kind: Image(texture: "sun", tint: "ff0000", fill: (value: "{name}", toward: Up)),
+                layout: (width: Px(9), height: Px(7)))"#
+        )
+    };
+    let place = || Place {
+        gauges: Some(&gauges),
+        over_game: true,
+        ..Place::default()
+    };
+    assert!(built(&mut app, &of_gauge("gone"), quiet(), place()).is_none());
+    let picture = built(&mut app, &of_gauge("life"), quiet(), place()).unwrap();
+    let world = app.world();
+    assert!(world.get::<ImageNode>(picture).is_none());
+    let window = world.get::<Children>(picture).unwrap()[0];
+    let fill = world.get::<HudFill>(window).unwrap();
+    assert_eq!((fill.gauge, fill.toward), (0, Direction::Up));
+    let whole = world.get::<Children>(window).unwrap()[0];
+    assert_eq!(world.get::<ImageNode>(whole).unwrap().color, red());
+    let node = world.get::<Node>(whole).unwrap();
+    assert_eq!((node.width, node.height), (px(9), px(7)));
 }
