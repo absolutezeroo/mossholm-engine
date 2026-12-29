@@ -82,11 +82,19 @@ fn unconfirmed(net: &Net, player: PlayerId) -> bool {
 
 /// A server on the file at `path`, in a world that allows cheats, with its host in game and saved.
 pub(crate) fn open(path: &std::path::Path) -> (Net, WriterThread, PlayerId) {
+    open_with(path, NetOptions::default())
+}
+
+/// [`open`] with these `options`, the host and the cheats added.
+pub(crate) fn open_with(
+    path: &std::path::Path,
+    options: NetOptions,
+) -> (Net, WriterThread, PlayerId) {
     let db = WorldDb::open(path, DbSettings::default()).unwrap();
     let options = NetOptions {
         host_link: true,
         allow_cheats: true,
-        ..NetOptions::default()
+        ..options
     };
     let (mut net, writer) = Net::with_database(db, options);
     net.step_until(|net| session_player(net).is_some());

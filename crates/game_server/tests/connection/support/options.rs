@@ -1,6 +1,7 @@
 //! What a test asks of its server and client: the options, and the pre-game part a client plays.
 
 use bevy::prelude::*;
+use game_content::recipes::RecipeTable;
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, WireContentHash};
 use game_server::{
@@ -45,6 +46,11 @@ pub(crate) struct NetOptions {
     pub(crate) tiles: Option<TileGenerator>,
     /// The server has its packs' files to send, as the binaries do.
     pub(crate) served_files: bool,
+    /// The blocks that hold stacks, open a screen or move stacks do so, as in the binaries. The harness has none of the
+    /// content's rules otherwise: a use of a chest is accepted and opens nothing.
+    pub(crate) container_rules: bool,
+    /// The recipes of the world, in place of the shipped packs'.
+    pub(crate) recipes: Option<RecipeTable>,
 }
 
 /// How the test client answers the server's `Announce`.
@@ -113,6 +119,8 @@ impl Default for NetOptions {
             far: FarLimits::default(),
             tiles: None,
             served_files: false,
+            container_rules: false,
+            recipes: None,
         }
     }
 }

@@ -17,7 +17,7 @@ use game_protocol::{PROTOCOL_VERSION, WireContentHash};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Fault, Place, StoredCount, TempDir, WORLD_SEED, faults};
+use super::{Expected, Fault, StoredCount, TempDir, WORLD_SEED, faults};
 
 /// The version of the files written here, which `cargo xtask qa` checks before it reads the rest.
 const FORMAT: u32 = 1;
@@ -186,26 +186,30 @@ impl Case {
         assert!(self.finding.is_none(), "{:#?}", self.finding);
     }
 
-    /// Ends the case here unless the closed world holds `total` of `item` in all, every one of them in `place`. `when`
-    /// says which look this is.
+    /// Ends the case here unless the closed world holds all that is `expected`, no more and no less. `when` says which
+    /// look this is.
     #[track_caller]
     pub(crate) fn check_total(
         &mut self,
         when: &str,
         stored: &[StoredCount],
-        (item, total, place): (&str, i64, Place),
+        expected: &[Expected<'_>],
     ) {
         let rows: Vec<Value> = (stored.iter())
             .map(|stack| json!([stack.item, format!("{:?}", stack.place), stack.count]))
             .collect();
         self.note(None, "file", "holds", &rows);
-        let finding = faults(stored, item, total, place).map(|fault| Finding {
-            rule: "inventory.closed_total",
-            item: item.to_owned(),
-            shape: fault.shape(),
-            when: when.to_owned(),
-            expected: json!({ "total": total, "place": format!("{place:?}") }),
-            found: found(&fault),
+        let finding = expected.iter().find_map(|expected| {
+            let fault = faults(stored, expected)?;
+            let place = expected.place.map(|place| format!("{place:?}"));
+            Some(Finding {
+                rule: "inventory.closed_total",
+                item: expected.item.to_owned(),
+                shape: fault.shape(),
+                when: when.to_owned(),
+                expected: json!({ "total": expected.total, "place": place }),
+                found: found(&fault),
+            })
         });
         self.judge(finding);
     }
@@ -339,6 +343,7 @@ fn revision() -> (&'static str, Option<bool>) {
 mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
+    use super::super::Place;
     use super::*;
 
     const ITEM: &str = "ns:item";
@@ -383,6 +388,15 @@ mod tests {
         issues
     }
 
+    /// All 64 in one place.
+    fn all_in(place: Place) -> [Expected<'static>; 1] {
+        [Expected {
+            item: ITEM,
+            total: 64,
+            place: Some(place),
+        }]
+    }
+
     fn stored(place: Place, count: i64) -> StoredCount {
         StoredCount {
             item: ITEM.to_owned(),
@@ -399,13 +413,13 @@ mod tests {
                 // Other players, other cells, other moments: the same thing went wrong.
                 let (a, cell) = (Place::Player(world), Place::Cell(world * 100));
                 let twice = [stored(a, 64), stored(cell, 64)];
-                case.check_total(&format!("look {world}"), &twice, (ITEM, 64, a));
+                case.check_total(&format!("look {world}"), &twice, &all_in(a));
             });
         }
         let twice = "inventory.closed_total/container.take/ns:item/duplicated";
         assert_eq!(issues(&root), vec![twice; 20]);
         ends_badly(&root, "qa::duplicate", |case| {
-            case.check_total("look 1", &[], (ITEM, 64, Place::Player(1)));
+            case.check_total("look 1", &[], &all_in(Place::Player(1)));
         });
         let issues = issues(&root);
         assert_eq!(issues.len(), 21);
@@ -446,7 +460,7 @@ mod tests {
         {
             let mut case = case(&root, "qa::fine");
             std::fs::write(case.world_file(), "a world").unwrap();
-            case.check_total("once closed", &[stored(a, 64)], (ITEM, 64, a));
+            case.check_total("once closed", &[stored(a, 64)], &all_in(a));
         }
         assert!(runs(&root).is_empty());
         let last = root.path().join("last/qa-fine");
@@ -455,11 +469,7 @@ mod tests {
         ends_badly(&root, "qa::wrong", |case| {
             case.content(WireContentHash([0xab; 32]));
             std::fs::write(case.world_file(), "a world").unwrap();
-            case.check_total(
-                "once closed",
-                &[stored(Place::Player(2), 64)],
-                (ITEM, 64, a),
-            );
+            case.check_total("once closed", &[stored(Place::Player(2), 64)], &all_in(a));
         });
         let run = runs(&root).pop().unwrap();
         let report = read(&run.join("report.json"));
@@ -478,7 +488,7 @@ mod tests {
         ends_badly(&root, "qa::open", |case| {
             std::fs::write(case.world_file(), "a world").unwrap();
             std::fs::write(case.world_file().with_extension("sqlite-wal"), "more").unwrap();
-            case.check_total("once closed", &[], (ITEM, 64, a));
+            case.check_total("once closed", &[], &all_in(a));
         });
         let mut runs = runs(&root);
         runs.retain(|other| *other != run);
