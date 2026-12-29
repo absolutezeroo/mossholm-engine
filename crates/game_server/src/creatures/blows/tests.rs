@@ -2,6 +2,7 @@
 //! young do.
 
 use game_persistence::StoredTrust;
+use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::BlockPos;
 
@@ -109,7 +110,7 @@ const FILES: [(&str, &str); 11] = [
     // It goes after players.
     (
         "guard.ron",
-        r#"(body: "wolf", senses: (smells: 24), strikes: {"bite": (harm: "bite", amount: 1.5)},
+        r#"(body: "wolf", senses: (smells: 24), strikes: {"bite": (harm: "bite", amount: 1.5, push: 3)},
             does: [(name: "strike", do: attack(who: player, by: "bite", s: 30))])"#,
     ),
 ];
@@ -427,12 +428,13 @@ fn a_player_is_struck_unless_it_is_spared() {
     };
     let fight = strikes(false, |_| {});
     assert!((3..=10).contains(&fight.struck.len()), "{:?}", fight.struck);
-    let bite = StruckPlayer {
-        player: PlayerId::new(1).unwrap(),
-        harm: fight.shipped.harms.kind("mossholm_survival:bite").unwrap(),
-        amount: 1500,
-    };
-    assert!(fight.struck.iter().all(|struck| *struck == bite));
+    let harm = fight.shipped.harms.kind("mossholm_survival:bite").unwrap();
+    for struck in &fight.struck {
+        assert_eq!(struck.player, PlayerId::new(1).unwrap());
+        assert_eq!((struck.harm, struck.amount), (harm, 1500));
+        assert_eq!(struck.push, 3000);
+        assert!(struck.from.0.x < feet(5, 0, 0).x, "from where it stands");
+    }
 
     assert_eq!(strikes(true, |_| {}).struck, [], "nothing harms there");
     let builds = strikes(false, |met| met.is_nothing = true);

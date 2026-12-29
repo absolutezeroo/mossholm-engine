@@ -1,8 +1,10 @@
 //! The harness: a started server and one connected client, the messages the client keeps,
 //! and the helpers more than one topic uses.
 
+mod evidence;
 mod guest;
 mod options;
+pub(crate) mod pair;
 mod players;
 mod received;
 mod start;
@@ -23,6 +25,7 @@ use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkPos, LocalPos, SubBlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+pub(crate) use evidence::{Case, Finding, Stage};
 pub(crate) use guest::{Guest, send};
 pub(crate) use options::{Handshake, NetOptions, PreGame, answer_pre_game};
 pub(crate) use players::{
@@ -33,10 +36,12 @@ pub(crate) use received::{
     CreaturesReceived, FarReceived, Received, drain_creatures, drain_far_messages,
     drain_world_messages,
 };
-pub(crate) use stored::{Place, faults, stored_stacks};
+pub(crate) use stored::{Expected, Fault, Place, StoredCount, faults, stored_stacks};
 
 pub(crate) const SERVER_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
+/// The seed of every world here.
+pub(crate) const WORLD_SEED: u64 = 7;
 /// What the server's weather is drawn with (ADR 0081): eight bytes in a row are in no message by chance.
 pub(crate) const WEATHER_SECRET: [u8; 32] = *b"no client ever reads these bytes";
 /// Generous: generation runs unoptimized in test builds.

@@ -822,6 +822,8 @@
         "mossholm.fluid.unknown": "No fluid is called {0}.",
         "mossholm.fluid.no_room": "No fluid can go there now.",
         "mossholm.fluid.no_player": "Fluids need a player: you have none.",
+        "mossholm.pvp.on": "Players may harm one another in this world.",
+        "mossholm.pvp.off": "Players do not harm one another in this world.",
         "mossholm.mode.is": "You are in {0}. Modes: {1}.",
         "mossholm.mode.none": "This game has no modes.",
         "mossholm.mode.set": "You are now in {0}.",

@@ -50,6 +50,7 @@ pub use hotbar::HotbarSlot;
 use hotbar::{fill_hotbar, tell_selected};
 pub use mining::{Mining, UnderWay};
 pub(crate) use mode::OwnMode;
+pub(crate) use striking::PlayersHarmPlayers;
 pub use striking::Striking;
 
 /// The locally controlled player.

@@ -5,7 +5,7 @@
 //! it had.
 //!
 //! What lasts on a player is in [`status`], what its items give it in [`given`], what harms it in [`harm`],
-//! what an item it consumes does in [`consumed`], what becomes of one whose gauge that kills is empty in
+//! what an item it consumes does in [`consumed`], what creatures do to it in [`by_creatures`], what becomes of one whose gauge that kills is empty in
 //! [`death`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
@@ -22,7 +22,6 @@ use game_sim::{
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use crate::creatures::blows::StruckPlayers;
 use crate::mechanisms::BodiesStruck;
 use crate::protected::SafePlaces;
 use crate::schedule::ServerSet;
@@ -30,6 +29,7 @@ use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
 
+mod by_creatures;
 mod consumed;
 pub(crate) mod death;
 mod explain;
@@ -40,6 +40,8 @@ mod status;
 #[cfg(test)]
 mod tests;
 
+use by_creatures::struck_by_creatures;
+pub(crate) use by_creatures::{StruckPlayer, StruckPlayers, push_player};
 pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use explain::{Explains, shown};
@@ -269,7 +271,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             tell.in_set(ServerSet::Send)
             // One after the other with the senders of this channel.
-            .after(crate::skies::told::tell_weather)
+            .after(crate::between_players::tell)
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
             .run_if(crate::shutdown::running),
         );
@@ -507,47 +509,6 @@ fn struck_by_blocks(
         };
         for does in &asked {
             lasting.struck(does);
-        }
-    }
-}
-
-/// Harms each player that a creature struck: one who left, is dead or is being placed gets none of it.
-fn struck_by_creatures(
-    mut struck: ResMut<'_, StruckPlayers>,
-    rules: Option<Res<'_, GaugeRules>>,
-    content: Res<'_, BodyRules>,
-    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
-    mut players: Query<
-        '_,
-        '_,
-        (&SessionPlayer, &mut PlayerGauges, &mut Statuses),
-        (Without<Placing>, Without<Dead>),
-    >,
-) {
-    // Read first: a write would mark it changed at every tick.
-    if struck.0.is_empty() {
-        return;
-    }
-    let blows = std::mem::take(&mut struck.0);
-    let Some(rules) = rules else {
-        return;
-    };
-    for (session, mut gauges, mut statuses) in &mut players {
-        let mut own = (blows.iter())
-            .filter(|blow| blow.player == session.player)
-            .peekable();
-        if own.peek().is_none() {
-            continue;
-        }
-        let mut lasting = Lasting {
-            bodies: &content,
-            rules: &rules,
-            gauges: gauges.bypass_change_detection(),
-            statuses: &mut statuses,
-            at: Moment::after(*tick, *clock),
-        };
-        for blow in own {
-            lasting.deal(blow.harm, blow.amount, Source::Creature);
         }
     }
 }

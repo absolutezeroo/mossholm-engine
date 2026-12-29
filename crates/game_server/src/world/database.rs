@@ -44,7 +44,9 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig, WorldDay, WorldWeather};
+use crate::{
+    ItemIds, PackScreens, PlayerIds, PlayersHarmPlayers, ServerConfig, WorldDay, WorldWeather,
+};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -91,6 +93,8 @@ pub struct LoadedWorld {
     pub day: WorldDay,
     /// What the weather is computed from (ADR 0081): insert it with the clock.
     pub weather: WorldWeather,
+    /// Whether players may harm one another (ADR 0101): insert it with the clock.
+    pub players_harm: PlayersHarmPlayers,
     /// The chunk load queue: insert it in the server app too.
     pub loads: WorldLoads,
     /// The player loads and the `PlayerId` allocator, from the database's floor: insert both in the
@@ -183,6 +187,8 @@ pub struct DatabaseReport {
     pub day_unread: Option<String>,
     /// Why the weather the world kept could not be read: it has another one.
     pub weather_unread: Option<String>,
+    /// Why what the world says of players harming one another could not be read.
+    pub players_harm_unread: Option<String>,
     /// The weathers asked for in this world that no pack gives any more.
     pub weathers_gone: Vec<String>,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
@@ -483,6 +489,8 @@ pub fn open_world_database(
             .set_meta_blocking(MetaKey::Weather, record)
             .map_err(request)?;
     }
+    let kept = (client.meta_blocking(MetaKey::PlayersHarmPlayers)).map_err(request)?;
+    let (players_harm, players_harm_unread) = PlayersHarmPlayers::opened(kept.as_deref());
     let mut weathers_gone: Vec<String> = (sky.iter())
         .flat_map(|rules| weather.gone(rules))
         .map(str::to_owned)
@@ -532,6 +540,7 @@ pub fn open_world_database(
             clock,
             day,
             weather,
+            players_harm,
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
@@ -553,6 +562,7 @@ pub fn open_world_database(
                 land_version,
                 day_unread,
                 weather_unread,
+                players_harm_unread,
                 weathers_gone,
                 cheats_used,
             },
@@ -582,6 +592,11 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     }
     if let Some(why) = &report.weather_unread {
         warn!("the world's `weather` cannot be read ({why}): another is drawn");
+    }
+    if let Some(why) = &report.players_harm_unread {
+        warn!(
+            "the world's `players_harm_players` cannot be read ({why}): they do not harm each other"
+        );
     }
     if !report.weathers_gone.is_empty() {
         warn!(

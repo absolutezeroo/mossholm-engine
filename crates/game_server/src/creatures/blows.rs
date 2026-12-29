@@ -3,13 +3,12 @@
 //! nothing, and two may kill each other.
 //!
 //! A creature that is struck is harmed as by a player's weapon ([`super::harmed`]). What strikes a player is handed to
-//! who keeps its gauges ([`StruckPlayers`]): what its mode, its statuses and a safe place spare it is told there. None
-//! is pushed: its client works out how it moves by itself.
+//! who keeps its gauges ([`crate::gauges::StruckPlayers`]): what its mode, its statuses and a safe place spare it is
+//! told there.
 
 use std::num::NonZeroU8;
 
-use bevy::prelude::*;
-use game_protocol::{CreatureId, PlayerId};
+use game_protocol::CreatureId;
 use game_sim::struck;
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -18,6 +17,7 @@ use super::mind::{Quarry, between};
 use super::senses::{Met, Other};
 use super::way::yaw_to;
 use super::{Creatures, Kinds, Land};
+use crate::gauges::StruckPlayer;
 use crate::mechanisms::TouchRules;
 
 /// How much farther than it reaches a blow still strikes, in blocks: both moved since it began.
@@ -35,20 +35,6 @@ pub(super) struct Lands {
     pub by: usize,
     pub who: Other,
 }
-
-/// A blow that strikes a player.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct StruckPlayer {
-    pub player: PlayerId,
-    /// The kind of harm, by its number.
-    pub harm: u16,
-    /// In thousandths.
-    pub amount: i32,
-}
-
-/// The players that creatures struck, until it is done to them ([`crate::gauges`]).
-#[derive(Resource, Default, Debug)]
-pub(crate) struct StruckPlayers(pub Vec<StruckPlayer>);
 
 impl Creatures {
     /// What became of `who`, that a creature is after.
@@ -109,12 +95,15 @@ impl Creatures {
             let Some(number) = harms.kind(&strike.harm) else {
                 continue;
             };
+            let from = (attacker.feet, toward(attacker.feet, met.feet));
             let strikes = match who {
                 Other::Player(player) => {
                     players.push(StruckPlayer {
                         player,
                         harm: number,
                         amount: strike.amount,
+                        from,
+                        push: strike.push,
                     });
                     true
                 }
@@ -123,7 +112,6 @@ impl Creatures {
                         let by = (attacker, DiesOf::Hunted);
                         let strikes = self.harm_by(target, (harm, strike.amount), by, kinds);
                         if strikes {
-                            let from = (attacker.feet, toward(attacker.feet, met.feet));
                             self.push_from(target, from, strike.push, kinds);
                         }
                         strikes

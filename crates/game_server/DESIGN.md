@@ -490,7 +490,7 @@ Tests `consuming/tests.rs`.
 ADR 0101, `src/striking.rs`. `ClientIntent::Strike` says when its player pressed and how late it sees the others, nothing else.
 `Striking`, on each player, keeps one press that waits and the last blow begun, asked of `may_strike` (`edit/check.rs`: the mode's rule `strikes`, the role's `mossholm.interact`): with it come the pace, the chain and
 when the blow lands. `strike` runs in `FixedPostUpdate` after what is consumed: it finds who strikes at that tick, then all who are
-struck (`Creatures::boxes_back`, `game_sim::struck`), then does it all, in the order of the players' numbers. What a blow takes
+struck (`Creatures::boxes_back`, `striking/players.rs`, `game_sim::struck`, creatures and players together), then does it all, in the order of the players' numbers. What a blow takes
 is in `Weapons`, made from the packs once; how far, how wide and how fast is the item's own, which the client knows.
 
 A body is put back by its `Trail` (`src/trail.rs`): the places it left in the last half second, written as it moves,
@@ -499,6 +499,15 @@ there, and a place where nothing harms, spare who is in them now. A use is taken
 hand (`ItemRegistry::strikes`) loses none. A blow whose player dies, changes what it holds or comes to a mode that does not strike before
 it lands is lost, its pace kept.
 Tests `striking/tests.rs`, `trail.rs`.
+
+**Players struck** (`striking/players.rs`): only where `PlayersHarmPlayers` says so (`src/between_players.rs`: `world_meta`, no by default, `/pvp`;
+each client is told when it holds otherwise). A blow looks among those that the attacker's client receives (`PlayerInterest::seen_by`), alive,
+placed, and whose mode is `harmed`; it goes through the others. Nobody strikes a player from where that one could not strike back: an area that
+keeps the other out, or a place where nothing harms, spares both sides of its border. `PlayerTrail` is written after each tick's movement when the player moved or changed
+posture, by the world's clock, and forgotten when it is put elsewhere, comes back to life (`Placing`) or takes another body. The harm goes
+through `Lasting::deal` like a block's or a script's (`Source::Player`): what resists it, what it wears and its death are those of any
+harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. Test over two clients:
+`game_client`'s `net::tests::edits::strikes`.
 
 ### Using what is in hand
 
@@ -692,8 +701,8 @@ new speed: the clients step it from there.
 **Striking** (`creatures/mind/attack.rs`, `creatures/blows.rs`). An attack is an act like another: it runs to the one it is after, begins a blow each time that one is within reach
 and thinks again at the tick it lands, where the thought `deals` it. `Creatures::tick` gathers them; `land_blows`, once all have thought and moved, judges each by where both are: the reach and half a block, and
 nothing solid between (`game_sim::struck`). So the order of thoughts changes nothing. Between two looks an attacker keeps its eyes on that one (`Creatures::quarry`), but for one that hides. One
-killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `StruckPlayers`, and `gauges::struck_by_creatures` deals it
-in `FixedPostUpdate`, as any harm. A gauge that a call or a blow made go up remembers by whom for 30 seconds (`Inner::blames`), so that `cause` finds one this kind feels nothing for by itself.
+killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `gauges::StruckPlayers`, and `gauges/by_creatures.rs` deals it
+in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for 30 seconds (`Inner::blames`), so that `cause` finds one this kind feels nothing for by itself.
 
 **Homes and hiding.** `Mind::settles` takes the first place it stands on for its home, on what its file says; a `go_home` that finds no way gives it up. One at the step `hide` is
 `Rests::Hidden`: `about`, `boxes_back`, `found_at` and `touched` pass it over. `Herd::young_of` looks for its young, by the row of their mother, only for a kind whose file speaks of them.

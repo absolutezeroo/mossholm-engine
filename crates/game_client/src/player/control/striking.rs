@@ -1,5 +1,6 @@
 //! The break button of a player who strikes (ADR 0101), with a weapon or a bare hand. A press strikes if a body is
-//! nearer than the block aimed at, or if none is aimed at; else it mines, until it is let go. What is no weapon
+//! nearer than the block aimed at, or if none is aimed at; else it mines, until it is let go. The body of a player
+//! counts only where players may harm one another ([`PlayersHarmPlayers`]). What is no weapon
 //! strikes the air once, and mines the block it comes to. The button held down
 //! goes on striking at the pace of the item's file, and a press that comes too early waits for its turn, one at
 //! most: the same pace, and the same chain of blows, as the server keeps.
@@ -13,9 +14,10 @@ use game_content::items::{Holding, Strikes};
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
-    Blow, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld, blow_ticks, next_blow, struck,
+    Blow, Bodies, BodyState, Items, MoveAbilities, PlayModes, PlayerMode, SimPos, Tick, VoxelWorld,
+    blow_ticks, next_blow, struck,
 };
-use game_voxel::{BlockRegistry, ItemTypeId, SubBlockPos};
+use game_voxel::{Aabb, BlockRegistry, ItemTypeId, SubBlockPos};
 use lightyear::prelude::LocalTimelineShift;
 use std::num::NonZeroU8;
 
@@ -24,7 +26,7 @@ use super::editing::Senders;
 use super::hotbar::Hotbar;
 use super::mining::UnderWay;
 use crate::creatures::Creatures;
-use crate::net::players::smoothing::DrawnClock;
+use crate::net::players::smoothing::{DrawnClock, OtherPlayer};
 use crate::player::camera::OrbitCamera;
 use crate::units::to_blocks_f32;
 
@@ -153,6 +155,41 @@ impl Striking {
     }
 }
 
+/// Whether players may harm one another in this world, as the server says: not until it does.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct PlayersHarmPlayers(pub bool);
+
+/// The players that a blow of this client's may strike, as they are drawn.
+#[derive(SystemParam)]
+pub(crate) struct Others<'w, 's> {
+    harm: Option<Res<'w, PlayersHarmPlayers>>,
+    modes: PlayModes<'w>,
+    players: Query<
+        'w,
+        's,
+        (
+            &'static OtherPlayer,
+            Option<&'static PlayerMode>,
+            Option<&'static MoveAbilities>,
+        ),
+        Without<LocalPlayer>,
+    >,
+}
+
+impl Others<'_, '_> {
+    /// Their boxes, but for the dead and for those whose mode spares them, whom a blow goes through.
+    fn boxes_drawn(&self, bodies: &Bodies) -> impl Iterator<Item = Aabb> {
+        let harm = self.harm.as_ref().is_some_and(|harm| harm.0);
+        (self.players.iter())
+            .filter(move |_| harm)
+            .filter(move |(_, mode, abilities)| {
+                let dead = abilities.is_some_and(|abilities| abilities.inert);
+                !dead && self.modes.rules(*mode).harmed
+            })
+            .filter_map(move |(other, ..)| other.box_drawn(bodies))
+    }
+}
+
 /// What a press of the break button is judged from, beside what [`super::edit_from_mouse`] reads.
 #[derive(SystemParam)]
 pub(crate) struct Fighting<'w, 's> {
@@ -161,6 +198,7 @@ pub(crate) struct Fighting<'w, 's> {
     clock: Option<Res<'w, DrawnClock>>,
     bodies: Option<Res<'w, Bodies>>,
     players: Query<'w, 's, (&'static SimPos, Option<&'static BodyState>), With<LocalPlayer>>,
+    others: Others<'w, 's>,
 }
 
 /// What the player sees and holds as it presses.
@@ -191,7 +229,7 @@ impl Fighting<'_, '_> {
         };
         let (hand, own) = before.weapon().unzip();
         let (creatures, bodies) = (self.creatures.as_deref(), self.bodies.as_deref());
-        let from = self.players.single().ok();
+        let (from, others) = (self.players.single().ok(), &self.others);
         let begins = striking.step(button, hand, now, |arc| {
             if before.block.is_none() && own == Some(true) {
                 return Press::Strikes;
@@ -209,7 +247,13 @@ impl Fighting<'_, '_> {
                     ..MoveInput::default()
                 };
                 let blow = Blow::looking(eyes, look, strikes.reach, arc);
-                let there = creatures?.boxes_drawn(bodies);
+                let creatures = (creatures.into_iter())
+                    .flat_map(|creatures| creatures.boxes_drawn(bodies))
+                    .map(|(_, body)| body);
+                // Whoever it is: the server finds them again.
+                let there = creatures
+                    .chain(others.boxes_drawn(bodies))
+                    .map(|body| ((), body));
                 let met = struck(before.world, before.blocks, &blow, there, NonZeroU8::MAX);
                 Some((met.iter()).any(|met| {
                     before
@@ -254,7 +298,10 @@ impl Before<'_> {
 
 pub(super) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<Striking>(app);
-    app.init_resource::<Striking>().add_observer(shift);
+    crate::session::reset_on_leave::<PlayersHarmPlayers>(app);
+    app.init_resource::<Striking>()
+        .init_resource::<PlayersHarmPlayers>()
+        .add_observer(shift);
 }
 
 /// The client's clock jumped: what it counts moves with it.

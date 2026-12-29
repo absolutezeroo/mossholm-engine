@@ -34,6 +34,7 @@ use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
+use crate::player::control::PlayersHarmPlayers;
 use crate::skies::biomes::BiomeMaps;
 use crate::skies::cover::SkyAbove;
 use crate::terrain::chunks::ChunkMeshes;
@@ -472,6 +473,14 @@ pub(crate) fn apply_world_messages(
                 commands.queue(move |world: &mut World| {
                     if let Some(mut told) = world.get_resource_mut::<BreaksTold>() {
                         told.add(broke);
+                    }
+                });
+            }
+            // What a press of the break button is for depends on it (`player::control::striking`).
+            WorldToClient::PlayersHarmPlayers(harm) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<PlayersHarmPlayers>() {
+                        told.0 = harm;
                     }
                 });
             }

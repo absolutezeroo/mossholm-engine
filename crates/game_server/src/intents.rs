@@ -25,7 +25,7 @@ use crate::inventory::{UiRequest, UiRequests};
 use crate::item_use::UsingItem;
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
-use crate::striking::Striking;
+use crate::striking::{Behind, Striking};
 
 /// Default of `max_intents_per_frame` in `server.ron`: far more than an honest client sends in a
 /// frame (an ack of the chunks, one of the tiles, a few requests), what waited during a hung frame
@@ -326,18 +326,23 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "a creature touched without a player ignored"),
                     }
                 }
-                // As an emote: `striking::strike` answers it at its tick, once the last blow is over. No
-                // player is struck yet, so how late they were seen is not kept.
+                // As an emote: `striking::strike` answers it at its tick, once the last blow is over.
                 ClientIntent::Strike {
                     tick,
-                    players_behind: _,
+                    players_behind,
                     creatures_behind,
                 } => {
                     let player = sessions.player_of_link(link, identity, |entity| {
                         owners.get(entity).ok().map(|owner| owner.owner)
                     });
                     match player.and_then(|player| striking.get_mut(player).ok()) {
-                        Some(mut striking) => striking.ask(game_sim::Tick(tick), creatures_behind),
+                        Some(mut striking) => {
+                            let behind = Behind {
+                                players: players_behind,
+                                creatures: creatures_behind,
+                            };
+                            striking.ask(game_sim::Tick(tick), behind);
+                        }
                         None => debug!(?link, "a blow without a player ignored"),
                     }
                 }

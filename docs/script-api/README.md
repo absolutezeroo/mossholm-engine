@@ -487,7 +487,7 @@ What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a s
   - `player: Player`: The player.
   - `harm: HarmName`: The kind of harm, `pack:name`.
   - `amount: number`: What it took.
-  - `source: string`: `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
+  - `source: string`: `fall`, `block`, `fluid`, `status`, `command`, `script`, `item` or `player`, one struck by another.
 - `harms.on_died(handler)`: A player died. The handler gets a `HarmsDiedEvent`:
   - `player: Player`: The player.
   - `harm: HarmName?`: What killed them, when a kind of harm did.

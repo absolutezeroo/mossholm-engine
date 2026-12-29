@@ -14,7 +14,7 @@
 //!
 //! The blows of a tick are all found, then all done: two may kill each other. A blow that struck someone wears what it
 //! was struck with, once, in the tick's batch with what it did, and pushes who it struck away from its
-//! attacker. Creatures alone are struck so far.
+//! attacker. Creatures and players are found together: one blow strikes the nearest of them, whatever they are.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -22,11 +22,12 @@ use std::num::NonZeroU8;
 use bevy::prelude::*;
 use game_content::items::{Holding, Strikes as StrikesFile, StrikesRules, StrikingItems};
 use game_net::{Act, PlayerAction};
-use game_protocol::{CreatureId, ItemId};
+use game_protocol::{CreatureId, ItemId, PlayerId};
 use game_sim::{
     Blocks, Blow, Bodies, BodyState, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
     VoxelWorld, blow_ticks, next_blow, struck,
 };
+use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
 use crate::commands::{Rights, ServerRights};
@@ -34,13 +35,17 @@ use crate::consuming::Consumes;
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{Creatures, Kinds};
 use crate::edit::{is_ahead, may_strike};
-use crate::gauges::{BodyRules, Dead};
+use crate::gauges::{BodyRules, Dead, GaugeStep};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::item_use::Uses;
 use crate::mechanisms::TouchRules;
 use crate::protected::{Areas, SafePlaces};
 use crate::session::{Placing, SessionPlayer};
-use crate::trail::MOST_BACK;
+use crate::trail::{MOST_BACK, PlayerTrail};
+
+mod players;
+
+use players::{follow_players, forget_the_way};
 
 /// Default and range of `strike_rewind_ms`.
 pub(crate) const DEFAULT_STRIKE_REWIND_MS: u32 = 250;
@@ -138,7 +143,14 @@ pub(crate) struct Striking {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Asked {
     tick: Tick,
-    creatures_behind: u8,
+    behind: Behind,
+}
+
+/// How many ticks before its own a client drew the others, as it says: not equally late.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Behind {
+    pub players: u8,
+    pub creatures: u8,
 }
 
 /// A blow begun, all in ticks.
@@ -154,19 +166,16 @@ struct Begun {
     /// `None`: lost on its way, its pace kept.
     lands: Option<u32>,
     every: u32,
-    creatures_behind: u8,
+    behind: Behind,
 }
 
 impl Striking {
     /// Its client pressed. One that waits already stays: constant work, and memory, a message. But for one
     /// from before the client's clock went back, whose tick it plays again.
-    pub(crate) fn ask(&mut self, tick: Tick, creatures_behind: u8) {
+    pub(crate) fn ask(&mut self, tick: Tick, behind: Behind) {
         let earlier = |waits: Asked| tick.0.wrapping_sub(waits.tick.0) > u32::MAX / 2;
         if self.asked.is_none_or(earlier) {
-            self.asked = Some(Asked {
-                tick,
-                creatures_behind,
-            });
+            self.asked = Some(Asked { tick, behind });
         }
     }
 
@@ -197,16 +206,21 @@ impl Begun {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.register_required_components::<SessionPlayer, Striking>()
+    app.register_required_components::<SessionPlayer, Striking>();
+    app.register_required_components::<SessionPlayer, PlayerTrail>()
+        .add_observer(forget_the_way)
         .init_resource::<StrikeLimits>()
         .init_resource::<Weapons>()
         .add_systems(
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included, from where the tick left everybody.
-            strike
+            (follow_players, strike)
+                .chain()
                 .in_set(Strikes)
                 .after(Consumes)
                 .before(Uses)
+                // What it did to players is told with the rest.
+                .before(GaugeStep::Told)
                 .run_if(crate::shutdown::running),
         );
 }
@@ -230,13 +244,37 @@ type Fighter = (
 struct Landing {
     player: Entity,
     blow: Blow,
-    /// How many ticks the creatures are put back.
-    back: u64,
+    back: Back,
     harm: u16,
     deals: Deals,
     by: Attacker,
     /// The stack that wears once it strikes someone, and by how many uses.
     wears: Option<((u16, ItemId), u16)>,
+}
+
+/// How many ticks the bodies are put back.
+#[derive(Clone, Copy, Debug)]
+struct Back {
+    players: u64,
+    creatures: u64,
+}
+
+impl Behind {
+    /// As much as the server lets.
+    fn within(self, limits: StrikeLimits) -> Back {
+        let back = |behind: u8| u32::from(behind).min(limits.rewind).into();
+        Back {
+            players: back(self.players),
+            creatures: back(self.creatures),
+        }
+    }
+}
+
+/// Whom a blow meets. As near, a player comes first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Met {
+    Player(PlayerId, Entity),
+    Creature(CreatureId),
 }
 
 /// What blows are judged by.
@@ -258,6 +296,7 @@ fn strike(
     (mut creatures, creature_kinds): (ResMut<'_, Creatures>, Res<'_, Kinds>),
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Fighter, Without<Placing>>,
+    mut others: players::Struck<'_, '_>,
 ) {
     let (Some(world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
         return;
@@ -300,7 +339,7 @@ fn strike(
             };
             let blow = strikes.blows.get(begun.number)?;
             let eyes = bodies.of(state).eyes;
-            let from = game_voxel::SubBlockPos {
+            let from = SubBlockPos {
                 y: feet.0.y.saturating_add(eyes),
                 ..feet.0
             };
@@ -310,7 +349,7 @@ fn strike(
             landings.push(Landing {
                 player,
                 blow: Blow::looking(from, input.0, strikes.reach, blow.arc),
-                back: u32::from(begun.creatures_behind).min(limits.rewind).into(),
+                back: begun.behind.within(*limits),
                 harm: weapon.harm,
                 deals: *weapon.blows.get(begun.number)?,
                 by: Attacker {
@@ -363,7 +402,7 @@ fn strike(
                 own,
                 lands: Some(blow_ticks(blow.lands_ms)),
                 every: blow_ticks(blow.every_ms),
-                creatures_behind: asked.creatures_behind,
+                behind: asked.behind,
             })
         })();
         match began {
@@ -381,17 +420,21 @@ fn strike(
             }
         }
     }
-    // What they do and what they wear are saved together, or neither is done.
+    // What they wear and the creatures they kill are saved together, or nothing is done. What is taken from a player
+    // is saved with its gauges, at their own time, as after any harm.
     if landings.is_empty() || !items.saves().accepts_edits() {
         return;
     }
     // By who strikes: whoever comes first in the players' tables wins nothing by it.
     landings.sort_unstable_by_key(|landing| landing.by.player);
 
-    let met: Vec<Vec<CreatureId>> = (landings.iter())
+    let met: Vec<Vec<Met>> = (landings.iter())
         .map(|landing| {
             let from = (landing.blow.eyes, landing.blow.reach);
-            let there = creatures.boxes_back(from, landing.back, (&creature_kinds, &bodies));
+            let there =
+                (creatures.boxes_back(from, landing.back.creatures, (&creature_kinds, &bodies)))
+                    .map(|(id, body)| (Met::Creature(id), body))
+                    .chain(others.boxes_back(landing, &bodies));
             let struck = struck(&world, &blocks, &landing.blow, there, landing.deals.most);
             struck.into_iter().map(|struck| struck.who).collect()
         })
@@ -401,22 +444,41 @@ fn strike(
             continue;
         };
         let mut any = false;
-        for id in met {
+        for who in met {
             // Where it is now decides, whoever saw it elsewhere.
-            let Some(feet) = creatures.feet(id) else {
+            let feet = match who {
+                Met::Player(_, player) => others.feet(player),
+                Met::Creature(id) => creatures.feet(id),
+            };
+            let Some(feet) = feet else {
                 continue;
             };
-            let kept = (areas.as_deref())
-                .is_some_and(|areas| areas.forbids(Some(landing.by.player), feet.block(), true));
-            if kept || safe.hold(feet) {
+            let keeps_out = |player: PlayerId, from: SubBlockPos| {
+                let areas = areas.as_deref();
+                areas.is_some_and(|areas| areas.forbids(Some(player), from.block(), true))
+            };
+            if keeps_out(landing.by.player, feet) || safe.hold(feet) {
+                continue;
+            }
+            // Between players, only what the other could give back: nobody strikes from where they may not be struck.
+            let from = landing.by.feet;
+            if let Met::Player(other, _) = who
+                && (keeps_out(other, from) || safe.hold(from))
+            {
                 continue;
             }
             let Landing { by, deals, .. } = landing;
-            if creatures.harm(id, (harm, deals.amount), *by, &creature_kinds) {
-                any = true;
-                let from = (*by, landing.blow.yaw);
-                creatures.push(id, from, deals.push, &creature_kinds);
-            }
+            any |= match who {
+                Met::Player(_, player) => others.strike(player, landing, &harms, now),
+                Met::Creature(id) => {
+                    let struck = creatures.harm(id, (harm, deals.amount), *by, &creature_kinds);
+                    if struck {
+                        let from = (*by, landing.blow.yaw);
+                        creatures.push(id, from, deals.push, &creature_kinds);
+                    }
+                    struck
+                }
+            };
         }
         if let Some((stack, costs)) = landing.wears.filter(|(_, costs)| any && *costs > 0) {
             items.take_uses(landing.player, stack, costs);

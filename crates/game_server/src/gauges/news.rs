@@ -74,6 +74,8 @@ pub(crate) enum Source {
     Item,
     /// A blow of a creature.
     Creature,
+    /// Another player, that struck it.
+    Player,
 }
 
 impl Source {
@@ -88,6 +90,7 @@ impl Source {
             Self::Script => "script",
             Self::Item => "item",
             Self::Creature => "creature",
+            Self::Player => "player",
         }
     }
 }

@@ -14,7 +14,6 @@ use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
 use super::super::death::{Dead, come_back, leave_all};
 use super::*;
-use crate::creatures::blows::{StruckPlayer, StruckPlayers};
 use crate::mechanisms::{BodiesStruck, FlowRules, TouchRules};
 use crate::protected::SafeSpawn;
 use crate::session::{SessionPlayer, Teleported};
@@ -377,7 +376,7 @@ fn the_rule_of_a_block_harms_the_player_it_names() {
     assert!(struck.is_empty(), "nothing is kept for later");
 }
 
-/// What a creature does to a player comes to it once, from a creature, and to nobody else.
+/// What a creature does to a player comes to it once, pushes it away, and is nothing to anybody else.
 #[test]
 fn the_blow_of_a_creature_harms_the_player_it_struck() {
     let mut game = Game::on("stone");
@@ -401,6 +400,8 @@ fn the_blow_of_a_creature_harms_the_player_it_struck() {
             player,
             harm,
             amount,
+            from: (SubBlockPos::new(HOME.x - U, HOME.y, HOME.z), 0),
+            push: 4000,
         };
         let mut struck = game.app.world_mut().resource_mut::<StruckPlayers>();
         struck.0.push(blow);
@@ -408,6 +409,8 @@ fn the_blow_of_a_creature_harms_the_player_it_struck() {
     };
     bitten(&mut game, player, 3_000);
     assert_eq!(game.life(), 17_000);
+    let vel = game.app.world().get::<SimVel>(game.player).unwrap().0;
+    assert!(vel.x > 0 && vel.y > 0, "away and up: {vel:?}");
     game.stands(3);
     assert_eq!(game.life(), 17_000, "once");
     bitten(&mut game, PlayerId::new(2).unwrap(), 3_000);

@@ -44,6 +44,9 @@ pub enum MetaKey {
     /// What the weather is computed from (ADR 0081), in the server's format: its secret and what was
     /// asked for. Absent in a world whose sky never had a weather. Written as [`Self::DayAnchor`].
     Weather,
+    /// Whether players may harm one another (ADR 0101), in the server's format; absent in a world
+    /// nobody asked it of. Written by the ticks, as [`Self::DayAnchor`].
+    PlayersHarmPlayers,
 }
 
 impl MetaKey {
@@ -61,6 +64,7 @@ impl MetaKey {
             Self::LandVersion => "land_version",
             Self::DayAnchor => "day_anchor",
             Self::Weather => "weather",
+            Self::PlayersHarmPlayers => "players_harm_players",
         }
     }
 }

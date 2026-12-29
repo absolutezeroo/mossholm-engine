@@ -95,7 +95,7 @@ files that name a biome ask for more together, each is thinned in proportion. A 
   blows and uses. With no way back, it makes another where it is.
 - `young`: the nearest that came with it or was born of it, within 24 blocks.
 - Players are struck too, by a harm like any other, whose source is `creature`; never in a safe place, nor in a mode that is not sensed, nor with `creatures_strike_players: false` of `server.ron`,
-  which stands for the option of a world that turns danger off. They are not pushed: their client works out how they move.
+  which stands for the option of a world that turns danger off. They are pushed as by another player's blow.
 - An act of a look may be `moving`: a blow is seen over the steps. Clips `bite`, `ram`, `maul`, `stomp` and `hide`, by `tools/creature_models/blows.py`.
 
 In the files: hunters `stalk` at a walk, then `chase` once what they hunt is near enough to be run down; both only when hungry, once in 20 to 30 minutes. The times and the paces were worked out
@@ -103,8 +103,8 @@ so that a wolf has nearly every sheep it runs at, a doe about once in two, and n
 wolves, lynxes and bears a den they come back to. Mothers (wolf, lynx, badger, bears, boar, moose, and cow, horse and donkey against hunters) face who comes near their young, then strike;
 the young call when they are struck, and she goes after whoever did it. Bull, ram, goat, donkey and boar strike back. Nobody else trusts who struck it as before.
 
-**Left of F3:** the owner's word on three things: whether some hunt players without a cause (none does: they defend themselves and their young); whether players are pushed by a blow (that needs a
-message their client predicts by); the 5 seconds nobody strikes one who just came in or came back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
+**Left of F3:** the owner's word on whether some hunt players without a cause (none does: they defend themselves and their young); the 5 seconds during which nobody strikes one who just came in or came
+back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
 
 ## Cases
 

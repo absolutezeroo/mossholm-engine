@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
+use game_content::recipes::RecipeTable;
 use game_net::{DEV_PRIVATE_KEY, NetClientPlugin, PROTOCOL_ID};
 use game_server::{
-    EditLimits, HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld, TileGenerator,
+    ContentRules, EditLimits, HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld,
+    TileGenerator,
 };
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_worldgen::WorldGenerator;
@@ -90,9 +92,12 @@ impl Net {
             far,
             tiles,
             served_files,
+            container_rules,
+            recipes,
         } = options;
         let now = Instant::now();
         let registry = registry();
+        let recipes = recipes.unwrap_or_else(game_content::test_support::shipped_recipes);
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
@@ -123,11 +128,16 @@ impl Net {
             screens,
             shipped.skies,
             &shipped.gauges,
-            game_content::test_support::shipped_recipes(),
+            recipes.clone(),
             shipped.modes,
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();
+        // Before the world, as in the binaries: its chunks are looked at by these rules as they come.
+        let rules = container_rules.then(|| std::sync::Arc::new(rules_of_containers(&recipes)));
+        if let Some(rules) = &rules {
+            game_server::insert_content_rules(&mut server, rules.clone());
+        }
         if served_files {
             server.insert_resource(
                 game_server::ServedAssets::read(
@@ -138,7 +148,7 @@ impl Net {
             );
         }
         let generator = WorldGenerator::with_fluids(
-            7,
+            super::WORLD_SEED,
             &worldgen(&registry),
             &registry,
             &game_content::test_support::shipped_fluids(),
@@ -161,7 +171,10 @@ impl Net {
                 game_server::insert_creatures(&mut server, &creatures);
                 let there = game_server::Creatures::saved(&mut client, clock).unwrap();
                 server.insert_resource(there);
-                let saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
+                let mut saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
+                if let Some(rules) = rules {
+                    saved = saved.with_rules(rules);
+                }
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
                     .insert_into(&mut server);
@@ -193,7 +206,7 @@ impl Net {
         let tiles = tiles.unwrap_or_else(|| {
             let registry = server.world().resource::<Blocks>().0.clone();
             let generator = WorldGenerator::with_fluids(
-                7,
+                super::WORLD_SEED,
                 &worldgen(&registry),
                 &registry,
                 &game_content::test_support::shipped_fluids(),
@@ -349,5 +362,22 @@ impl Net {
                     .is_synced()
         });
         net
+    }
+}
+
+/// The shipped packs' rules of the blocks that hold stacks, open a screen or move stacks, and of what their slots take.
+fn rules_of_containers(recipes: &RecipeTable) -> ContentRules {
+    let mut shipped = game_content::test_support::shipped();
+    let tags = game_content::test_support::shipped_item_tags(&shipped);
+    shipped.rules.movers = game_content::blocks::load_moved(&shipped, &tags).unwrap();
+    shipped.rules.slots =
+        game_content::slot_rules::load_slot_rules(&shipped, &tags, recipes).unwrap();
+    let all = ContentRules::new(&shipped.rules, &shipped.registry, Default::default());
+    ContentRules {
+        containers: all.containers,
+        opens: all.opens,
+        works: all.works,
+        movers: all.movers,
+        ..ContentRules::default()
     }
 }

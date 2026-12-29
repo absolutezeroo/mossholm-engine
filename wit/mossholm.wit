@@ -984,7 +984,7 @@ interface types {
         harm: harm-name,
         /// What it took.
         amount: f64,
-        /// `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
+        /// `fall`, `block`, `fluid`, `status`, `command`, `script`, `item` or `player`, one struck by another.
         source: string,
     }
     /// A player died.

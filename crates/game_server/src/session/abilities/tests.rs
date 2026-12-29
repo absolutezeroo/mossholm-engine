@@ -18,6 +18,7 @@ use super::{follow_rights, move_abilities};
 use crate::commands::{Rights, ServerRights};
 use crate::roles::{ADMIN, BODY, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR, NOCLIP};
 use crate::session::{JoinLimits, Placing, SessionPlayer};
+use crate::trail::PlayerTrail;
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 fn server(cheats_allowed: bool) -> ServerRights {
@@ -311,6 +312,12 @@ fn a_player_losing_noclip_inside_blocks_is_lifted_out_at_once() {
         let mut app = rescue_app(3);
         let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
         assert_eq!(app.world().get::<SimPos>(player).unwrap().0, feet(5));
+        let mut way = PlayerTrail::default();
+        for (tick, x) in [(1, 4), (2, 5)] {
+            way.follow(tick, feet(x), BodyState::default());
+        }
+        assert!(way.at(1).is_some());
+        app.world_mut().entity_mut(player).insert(way);
         app.world_mut().entity_mut(link).insert(rights.clone());
         app.update();
         let on_top = SubBlockPos::new(feet(5).x, 4 * U, feet(5).z);
@@ -325,6 +332,9 @@ fn a_player_losing_noclip_inside_blocks_is_lifted_out_at_once() {
             SubBlockPos::new(0, 0, 0)
         );
         assert!(app.world().get::<Placing>(player).is_none());
+        // No blow finds it in the blocks it was taken out of.
+        let way = app.world().get::<PlayerTrail>(player).unwrap();
+        assert_eq!(*way, PlayerTrail::default());
     }
 }
 

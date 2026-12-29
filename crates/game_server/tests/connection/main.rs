@@ -17,6 +17,7 @@ mod support;
 
 mod chest;
 mod commands;
+mod craft;
 mod creatures;
 mod edits;
 mod far;

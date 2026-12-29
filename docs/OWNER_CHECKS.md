@@ -400,6 +400,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **Pushed**: each blow sends the animal back a little and off the ground, the wide one farther; a cow, a boar and above all a bull less than a hen.
     Does it slide or jump on your screen? Is it too much (`push` of the swords and of `hand.ron`, `resists_push` in `creatures/`)? Push one off a cliff,
     into water, against a wall and a fence.
+11zzk. **Players that strike one another** (ADR 0101), neither built nor tested yet: a world opened to the local network, a second client, both in survival with a
+    sword. First without `/pvp`: a blow at the other does nothing, and with a pickaxe the block behind the other is mined through them. `/pvp on`: three
+    hearts go in a few cuts, the red, the sound and the push are seen from both sides. While the other runs across, aim at the body you see: it is struck.
+    Does the one who is pushed slide or jump on their own screen? Is the push too much, a fight too short or too long (`amount`, `push` in `items/*_sword.ron`)?
+    One in a mode that nothing harms: the blow goes through. Die of it: the words, then come back. `/pvp off`, leave, open again: it is still off.
 11zzh. **What animals leave**, neither built nor tested yet. Kill one of each: `/creature cow`, `pig`, `boar`, `sheep`, `hen`, `songbird`,
     `rabbit`, `doe`, `roebuck`, `stag`, `wolf`, `crab`: meat, leather or feathers lie where it was (the crab leaves nothing). Eat a raw one,
     then smelt one in a furnace and eat it. Too much or too little (`loot/`), too filling or not enough (`items/`)? Does the venison, a

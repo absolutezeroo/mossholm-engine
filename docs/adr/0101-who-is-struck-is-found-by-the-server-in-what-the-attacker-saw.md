@@ -97,6 +97,18 @@ Chosen: **1**.
 - Pro: nothing told to lie about. Con: it does not know the drawing's delay, a setting of the client, and a round trip can be made longer by the client
   anyway. The bound protects as much in both cases.
 
+### Amendment (2026-12-29, pending the owner's approval)
+
+`players_harm_players` is kept in the world's database (`world_meta`), not in `world.ron`: that file is written once, when the world is made, and an operator
+may change this one any day. Off in a new world; `/pvp on` and `/pvp off` change it (right `mossholm.pvp`, an admin's, no cheat), in the tick's
+batch. What a blow takes from a player is saved with that player's gauges at their own time, as after any harm, not in the tick's batch (point 7): a crash
+soon after a fight gives it back, and nothing else. The clients are told of the rule (`WorldToClient::PlayersHarmPlayers`), since where players harm nobody the break button mines through one.
+
+### Amendment (2026-12-29, the owner's choice): both sides of a border
+
+Between players, the attacker's place counts as the target's does (point 3): a blow from an area that keeps the other out, or from a place where nothing harms, does nothing. Before, one could
+strike passers-by from the door of a protected house and not be struck back. Creatures are struck from there as before.
+
 ## Open points and references
 
 - The owner accepted this on 2026-12-28, with a blow that waits rather than a weaker one, and `players_harm_players` that an operator may change afterwards.

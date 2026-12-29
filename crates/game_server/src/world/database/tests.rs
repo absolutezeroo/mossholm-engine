@@ -377,6 +377,43 @@ fn a_world_opens_with_the_weather_it_was_left_with() {
     closer.close().unwrap();
 }
 
+/// ADR 0101: players harm nobody in a new world, a world keeps what its operator said, and one whose word
+/// nobody can read opens with none, instead of being refused.
+#[test]
+fn a_world_opens_with_what_was_said_of_players_harming_one_another() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "players-harm");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    assert_eq!(world.players_harm, PlayersHarmPlayers(false));
+    let key = MetaKey::PlayersHarmPlayers;
+    let value = Some("yes".to_owned());
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            meta: vec![MetaChange { key, value }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.players_harm, PlayersHarmPlayers(true));
+    assert_eq!(world.report.players_harm_unread, None);
+    let path = world.dir.join(DATABASE_FILE);
+    drop(world);
+    closer.close().unwrap();
+
+    game_persistence::set_meta_before_open(&path, key, "perhaps").unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.players_harm, PlayersHarmPlayers(false));
+    assert!(world.report.players_harm_unread.is_some());
+    drop(world);
+    closer.close().unwrap();
+}
+
 /// ADR 0052: a world opens with the clock it was left at, and a clock nobody can read
 /// refuses the world with nothing written to it, instead of starting again at 0.
 #[test]

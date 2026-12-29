@@ -48,6 +48,26 @@ pub(crate) enum Fault {
     Misplaced { found: Vec<(Place, i64)> },
 }
 
+impl Fault {
+    /// Its kind, in one word.
+    pub(crate) const fn shape(&self) -> &'static str {
+        match self {
+            Self::Lost { .. } => "lost",
+            Self::Duplicated { .. } => "duplicated",
+            Self::Misplaced { .. } => "misplaced",
+        }
+    }
+
+    /// Every place the item was found in, and how many there.
+    pub(crate) fn found(&self) -> &[(Place, i64)] {
+        match self {
+            Self::Lost { found, .. }
+            | Self::Duplicated { found, .. }
+            | Self::Misplaced { found } => found,
+        }
+    }
+}
+
 /// Every stack of the world database at `path`, closed by its server. The ledger of each stack adds up to what it
 /// holds, or this fails.
 pub(crate) fn stored_stacks(path: &Path) -> Vec<StoredCount> {
@@ -104,13 +124,18 @@ pub(crate) fn stored_stacks(path: &Path) -> Vec<StoredCount> {
     stacks.chain(owed).collect()
 }
 
-/// What is wrong when there must be `total` of `item` in all, every one of them in `place`.
-pub(crate) fn faults(
-    stored: &[StoredCount],
-    item: &str,
-    total: i64,
-    place: Place,
-) -> Option<Fault> {
+/// What a closed world must hold of one item, once what was made and used on purpose is counted.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Expected<'a> {
+    pub(crate) item: &'a str,
+    pub(crate) total: i64,
+    /// Where all of them must be, if one place alone is right.
+    pub(crate) place: Option<Place>,
+}
+
+/// What is wrong with the item `expected` speaks of.
+pub(crate) fn faults(stored: &[StoredCount], expected: &Expected<'_>) -> Option<Fault> {
+    let Expected { item, total, place } = *expected;
     let found: Vec<(Place, i64)> = (stored.iter())
         .filter(|stack| stack.item == item)
         .map(|stack| (stack.place, stack.count))
@@ -128,6 +153,7 @@ pub(crate) fn faults(
             found,
         });
     }
+    let place = place?;
     (found.iter().any(|(at, _)| *at != place)).then_some(Fault::Misplaced { found })
 }
 
@@ -144,7 +170,12 @@ fn a_duplicate_a_loss_and_a_wrong_owner_are_three_faults_and_a_transfer_is_none(
                 count,
             })
             .collect();
-        faults(&stored, ITEM, 64, a)
+        let expected = Expected {
+            item: ITEM,
+            total: 64,
+            place: Some(a),
+        };
+        faults(&stored, &expected)
     };
     // All of it went to who took it, in one stack or two, whatever else there is.
     assert_eq!(judge(&[(ITEM, a, 64), ("ns:other", b, 3)]), None);
@@ -172,4 +203,34 @@ fn a_duplicate_a_loss_and_a_wrong_owner_are_three_faults_and_a_transfer_is_none(
             })
         );
     }
+}
+
+/// Three of one thing make twelve of another: what was taken and gave nothing is a loss of what it was to give, and what
+/// was made of nothing is a duplicate of what it was to take. Where they are is not asked.
+#[test]
+fn an_exchange_is_right_on_both_sides_or_it_is_a_fault() {
+    let (a, cell) = (Place::Player(1), Place::Cell(9));
+    let judge = |logs: i64, planks: i64| {
+        let one = |item: &str, place, count| StoredCount {
+            item: item.to_owned(),
+            place,
+            count,
+        };
+        let stored = [
+            one("ns:log", a, logs),
+            one("ns:planks", a, 1),
+            one("ns:planks", cell, planks - 1),
+        ];
+        let expected = [("ns:log", 61), ("ns:planks", 12)];
+        let expected = expected.map(|(item, total)| Expected {
+            item,
+            total,
+            place: None,
+        });
+        (expected.iter())
+            .find_map(|expected| Some((expected.item, faults(&stored, expected)?.shape())))
+    };
+    assert_eq!(judge(61, 12), None);
+    assert_eq!(judge(61, 0), Some(("ns:planks", "lost")));
+    assert_eq!(judge(64, 12), Some(("ns:log", "duplicated")));
 }

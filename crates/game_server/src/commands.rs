@@ -35,6 +35,7 @@ pub(crate) mod names;
 mod noclip;
 mod particle;
 mod permissions;
+mod pvp;
 mod repair;
 mod scripts;
 mod sound;
@@ -475,6 +476,7 @@ pub(crate) fn plugin(app: &mut App) {
     time::register(app);
     weather::register(app);
     particle::register(app);
+    pvp::register(app);
     sound::register(app);
     scripts::register(app);
     why::register(app);

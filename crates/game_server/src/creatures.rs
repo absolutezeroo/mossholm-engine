@@ -21,7 +21,7 @@
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
-pub(crate) mod blows;
+mod blows;
 mod calls;
 mod grown;
 pub(crate) mod harmed;
@@ -54,7 +54,7 @@ use game_sim::{
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
-use crate::gauges::{BodyRules, Dead};
+use crate::gauges::{BodyRules, Dead, StruckPlayers};
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::protected::SafePlaces;
 use crate::round_robin::round_robin;
@@ -64,7 +64,7 @@ use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::trail::Trail;
 use crate::world::WorldClock;
-use blows::{KILL_KNOWN, Lands, StruckPlayers};
+use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
 use kept::{Kept, Row};

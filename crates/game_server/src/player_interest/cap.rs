@@ -50,6 +50,13 @@ impl<K: Copy + Eq + Hash + Ord> VisibleCap<K> {
             .is_some_and(|set| set.contains(&target))
     }
 
+    /// The targets `observer` receives, in no order.
+    pub fn seen_by(&self, observer: K) -> impl Iterator<Item = K> + '_ {
+        (self.selected.get(&observer).into_iter())
+            .flatten()
+            .copied()
+    }
+
     /// How many targets `observer` receives.
     pub fn count(&self, observer: K) -> usize {
         self.selected.get(&observer).map_or(0, HashSet::len)

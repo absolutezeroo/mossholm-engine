@@ -6,18 +6,21 @@ use game_content::pack::parse_manifest;
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack};
 use game_protocol::{MoveInput, PlayerId};
-use game_sim::{GameModes, GaugeNames};
+use game_sim::{GameModes, GaugeNames, Gauges, MoveState, SimVel, Statuses};
 use game_voxel::BlockPos;
 use lightyear::prelude::Lifetime;
 
 use std::num::NonZeroU16;
 
 use super::*;
+use crate::between_players::PlayersHarmPlayers;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and, went};
+use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{Inventory, InventoryLimits, ItemIds};
 use crate::mechanisms::FlowRules;
+use crate::player_interest::PlayerInterest;
 use crate::protected::{Area, AreaRules};
-use crate::world::ChunkSaves;
+use crate::world::{ChunkSaves, WorldClock};
 
 const LIFE: &str = "mossholm_survival:life";
 /// Three blows: two of 4 every 15 ticks that land after 5, one of 5 that takes 24 and lands after 8.
@@ -80,47 +83,51 @@ impl Game {
             .insert_resource(all)
             .insert_resource(server)
             .insert_resource(Tick(1))
+            .insert_resource(WorldClock::at(1))
+            .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
+            .insert_resource(names)
+            .init_resource::<PlayersHarmPlayers>()
+            .init_resource::<PlayerInterest>()
             .init_resource::<ItemIds>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
             .init_resource::<StrikeLimits>()
-            .add_systems(FixedPostUpdate, strike);
+            .add_observer(forget_the_way)
+            .add_systems(FixedPostUpdate, (follow_players, strike).chain());
         let link = app.world_mut().spawn(rights).id();
-        let stack = |slot: u16, name: &str| StoredStack {
-            item: ItemId::new(u64::from(slot) + 1).unwrap(),
-            name: name.to_owned(),
-            quantity: NonZeroU16::MIN,
-            slot,
-            wear: 0,
-            data: None,
-            inside: Vec::new(),
-        };
-        let session = SessionPlayer {
-            player: PlayerId::new(1).unwrap(),
-            session: PlayerSession::FIRST,
-        };
-        let player = app
-            .world_mut()
-            .spawn((
-                session,
-                Striking::default(),
-                PlayerAction::default(),
-                SimPos(feet(0, 0, 0)),
-                PlayerInput(MoveInput::default()),
-                ControlledBy {
-                    owner: link,
-                    lifetime: Lifetime::SessionBased,
-                },
-                SelectedSlot(0),
-                Inventory::from_stored(vec![stack(0, SWORD), stack(1, STICK), stack(2, SWORD)]),
-            ))
-            .id();
+        let player = fighter(app.world_mut(), link, (1, (0, 0), 0));
         Self {
             app,
             player,
             link,
             creatures,
         }
+    }
+
+    /// Another player at `(x, z)` that looks south, with what the first one has. Each sees the other.
+    fn other(&mut self, x: i32, z: i32) -> Entity {
+        let world = self.app.world_mut();
+        let other = fighter(world, self.link, (2, (x, z), 1 << 15));
+        let mut interest = world.resource_mut::<PlayerInterest>();
+        interest.meet(&[self.player, other]);
+        other
+    }
+
+    /// Players may harm one another, and another one is at [`NEAR`].
+    fn against() -> (Self, Entity) {
+        let mut game = Self::new(&[]);
+        game.app.insert_resource(PlayersHarmPlayers(true));
+        let other = game.other(NEAR.0, NEAR.1);
+        (game, other)
+    }
+
+    /// What `player` has left of its life, in whole points.
+    fn life(&self, player: Entity) -> i32 {
+        let world = self.app.world();
+        let number = world.resource::<GaugeNames>().named("life").unwrap();
+        let (gauges, clock) = (world.get::<PlayerGauges>(player), self.now().0.into());
+        let rules = world.resource::<GaugeRules>();
+        gauges.unwrap().value(rules, number, clock).unwrap() / 1000
     }
 
     /// The bare hand strikes as the game says. It strikes only what is aimed at: its player looks down at the middle of the
@@ -151,7 +158,9 @@ impl Game {
     fn ticks(&mut self, count: u32) {
         for _ in 0..count {
             let now = Tick(self.now().0 + 1);
-            self.app.insert_resource(now);
+            self.app
+                .insert_resource(now)
+                .insert_resource(WorldClock::at(now.0.into()));
             self.app.world_mut().run_schedule(FixedPostUpdate);
         }
     }
@@ -163,7 +172,7 @@ impl Game {
     /// The client presses at the tick that is over, which is answered at the next.
     fn press(&mut self, behind: u8) {
         let now = self.now();
-        self.striking().ask(now, behind);
+        self.striking().ask(now, creatures(behind));
         self.ticks(1);
     }
 
@@ -205,6 +214,62 @@ impl Game {
         let mut all = self.app.world_mut().resource_mut::<Creatures>();
         went(&mut all, id, ago, feet(20, 0, NEAR.1));
     }
+}
+
+/// The creatures are seen so late, and the players in time.
+fn creatures(creatures: u8) -> Behind {
+    Behind {
+        players: 0,
+        creatures,
+    }
+}
+
+/// The player `number` at `(x, z)`, that looks by `yaw`, with a sword, a stick and a sword.
+fn fighter(
+    world: &mut World,
+    link: Entity,
+    (number, (x, z), yaw): (u32, (i32, i32), u16),
+) -> Entity {
+    let stack = |slot: u16, name: &str| StoredStack {
+        item: ItemId::new(u64::from(number - 1) * 10 + u64::from(slot) + 1).unwrap(),
+        name: name.to_owned(),
+        quantity: NonZeroU16::MIN,
+        slot,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    };
+    let session = SessionPlayer {
+        player: PlayerId::new(number).unwrap(),
+        session: PlayerSession::FIRST,
+    };
+    let look = MoveInput {
+        yaw,
+        ..MoveInput::default()
+    };
+    let (rules, names) = (
+        world.resource::<GaugeRules>(),
+        world.resource::<GaugeNames>(),
+    );
+    let gauges = PlayerGauges::entering(rules, names, &[], 1);
+    let ground = MoveState {
+        on_ground: true,
+        ..MoveState::default()
+    };
+    let owner = ControlledBy {
+        owner: link,
+        lifetime: Lifetime::SessionBased,
+    };
+    let stacks = vec![stack(0, SWORD), stack(1, STICK), stack(2, SWORD)];
+    world
+        .spawn((
+            (session, owner, PlayerInput(look)),
+            (Striking::default(), PlayerAction::default()),
+            (SimPos(feet(x, 0, z)), SimVel::default(), ground),
+            (gauges, Statuses::default(), PlayerTrail::default()),
+            (SelectedSlot(0), Inventory::from_stored(stacks)),
+        ))
+        .id()
 }
 
 #[test]
@@ -414,7 +479,7 @@ fn a_press_waits_for_its_tick() {
     let begins = |lead: u32| {
         let mut game = Game::new(&[]);
         let now = game.now();
-        game.striking().ask(Tick(now.0 + lead), 0);
+        game.striking().ask(Tick(now.0 + lead), creatures(0));
         (0..40).find(|_| {
             game.ticks(1);
             game.done().0 == 1
@@ -429,16 +494,16 @@ fn a_press_waits_for_its_tick() {
 #[test]
 fn a_press_of_an_earlier_tick_takes_the_place_of_the_one_that_waits() {
     let mut striking = Striking::default();
-    striking.ask(Tick(120), 1);
-    striking.ask(Tick(121), 2);
+    striking.ask(Tick(120), creatures(1));
+    striking.ask(Tick(121), creatures(2));
     assert_eq!(striking.asked.unwrap().tick, Tick(120));
-    striking.ask(Tick(107), 3);
+    striking.ask(Tick(107), creatures(3));
     assert_eq!(striking.asked.unwrap().tick, Tick(107));
     // Across the wrap.
-    striking.ask(Tick(u32::MAX), 4);
+    striking.ask(Tick(u32::MAX), creatures(4));
     assert_eq!(striking.asked.unwrap().tick, Tick(u32::MAX));
-    striking.ask(Tick(3), 5);
-    assert_eq!(striking.asked.unwrap().creatures_behind, 4);
+    striking.ask(Tick(3), creatures(5));
+    assert_eq!(striking.asked.unwrap().behind, creatures(4));
 }
 
 /// The saves stop while the arm is on its way: nothing is done, since nothing would be worn.
@@ -572,4 +637,236 @@ fn a_mode_says_whether_its_players_strike() {
         ..plain
     };
     assert_eq!(struck(closed), ((1, 0, 1), 4));
+}
+
+#[test]
+fn a_player_is_struck_only_where_players_may_harm_one_another() {
+    let (mut game, other) = Game::against();
+    game.press(0);
+    game.ticks(4);
+    assert_eq!(game.life(other), 20, "the arm is on its way");
+    game.ticks(1);
+    assert_eq!((game.life(other), game.life(game.player)), (16, 20));
+    assert_eq!(game.done(), (1, 0, 1));
+    // Pushed as a creature is: north, and off the ground.
+    let world = game.app.world();
+    let speed = world.get::<SimVel>(other).unwrap().0;
+    assert!(speed.x == 0 && speed.y > 0 && speed.z < 0, "{speed:?}");
+    assert!(!world.get::<MoveState>(other).unwrap().on_ground);
+    let own = world.get::<SimVel>(game.player).unwrap();
+    assert_eq!(*own, SimVel::default());
+
+    let (mut calm, other) = Game::against();
+    calm.app.insert_resource(PlayersHarmPlayers(false));
+    calm.press(0);
+    calm.ticks(20);
+    // The arm goes, and wears nothing.
+    assert_eq!((calm.life(other), calm.done()), (20, (1, 0, 0)));
+}
+
+/// Whoever may not be struck as the blow lands takes nothing of it, and wears nothing of what struck.
+#[test]
+fn a_blow_spares_the_players_that_it_may_not_harm() {
+    let struck = |meanwhile: &dyn Fn(&mut Game, Entity)| {
+        let (mut game, other) = Game::against();
+        game.press(0);
+        meanwhile(&mut game, other);
+        game.ticks(10);
+        let took = 20 - game.life(other);
+        assert_eq!(game.done().2, u16::from(took != 0));
+        took
+    };
+    assert_eq!(struck(&|_, _| {}), 4);
+    let dead = struck(&|game, other| {
+        let world = game.app.world_mut();
+        world.entity_mut(other).insert(Dead::default());
+    });
+    assert_eq!(dead, 0, "a dead one");
+    let placed = struck(&|game, other| {
+        let world = game.app.world_mut();
+        world.entity_mut(other).insert(Placing::at_spawn(Tick(0)));
+    });
+    assert_eq!(placed, 0, "one that is not there yet");
+    let gone = struck(&|game, other| {
+        game.app
+            .world_mut()
+            .entity_mut(other)
+            .remove::<SessionPlayer>();
+    });
+    assert_eq!(gone, 0);
+    let unseen = struck(&|game, _| {
+        game.app.insert_resource(PlayerInterest::default());
+    });
+    assert_eq!(unseen, 0, "one that its attacker's client was not told of");
+    let spared = struck(&|game, other| {
+        let rules = ModeRules {
+            harmed: false,
+            ..ModeRules::PLAIN
+        };
+        let modes = ModeTable::new(vec![("a:mode".to_owned(), rules)], None).unwrap();
+        game.app.insert_resource(GameModes(modes));
+        game.app.world_mut().entity_mut(other).insert(PlayerMode(0));
+    });
+    assert_eq!(spared, 0, "its mode spares it");
+    let kept = |allowed: &'static [u32], usable, harmless| {
+        struck(&move |game, _| {
+            let (low, high) = (BlockPos::new(-3, 0, -5), BlockPos::new(3, 3, -1));
+            let rules = AreaRules { usable, harmless };
+            let mut areas = Areas::default();
+            assert!(areas.protect(10, "mossholm", "pen", Area::new(low, high, allowed, rules)));
+            game.app.insert_resource(areas);
+        })
+    };
+    assert_eq!(kept(&[], false, false), 0, "in an area of others");
+    assert_eq!(kept(&[1], false, false), 4, "its attacker is let in");
+    assert_eq!(kept(&[1], true, true), 0, "nothing harms there");
+}
+
+/// The attacker stands in an area that lets in `allowed`, and strikes one who stands before it. How much that took.
+fn struck_from_an_area(allowed: &[u32], usable: bool, harmless: bool) -> i32 {
+    let (mut game, other) = Game::against();
+    let (low, high) = (BlockPos::new(-3, 0, -1), BlockPos::new(3, 3, 5));
+    let rules = AreaRules { usable, harmless };
+    let mut areas = Areas::default();
+    assert!(areas.protect(
+        10,
+        "mossholm",
+        "house",
+        Area::new(low, high, allowed, rules)
+    ));
+    game.app.insert_resource(areas);
+    game.press(0);
+    game.ticks(10);
+    let took = 20 - game.life(other);
+    assert_eq!(game.done().2, u16::from(took != 0));
+    took
+}
+
+/// From the door of a house, one strikes no passer-by who could not strike back.
+#[test]
+fn nobody_strikes_from_where_they_may_not_be_struck() {
+    assert_eq!(struck_from_an_area(&[1], false, false), 0, "its own house");
+    assert_eq!(struck_from_an_area(&[1, 2], false, false), 4, "both let in");
+    assert_eq!(struck_from_an_area(&[1], true, false), 4, "open to all");
+    assert_eq!(struck_from_an_area(&[1, 2], true, true), 0, "harmless");
+}
+
+/// A blow goes through one that it may not harm, to who is behind.
+#[test]
+fn one_that_is_spared_shields_nobody() {
+    let took = |harm: bool| {
+        let mut game = Game::new(&[(0, -2)]);
+        game.app.insert_resource(PlayersHarmPlayers(harm));
+        let other = game.other(0, -1);
+        game.press(0);
+        game.ticks(5);
+        (20 - game.life(other), game.took()[0])
+    };
+    // The first blow strikes one: the nearest, whatever it is.
+    assert_eq!(took(true), (4, 0));
+    assert_eq!(took(false), (0, 4));
+}
+
+/// The third blow is wide: a creature and a player are struck by it, for one use.
+#[test]
+fn a_wide_blow_strikes_players_and_creatures_together() {
+    let mut game = Game::new(&[(0, -2)]);
+    game.app.insert_resource(PlayersHarmPlayers(true));
+    let other = game.other(2, -1);
+    game.hold(45);
+    let took = (20 - game.life(other), game.took()[0]);
+    assert_eq!(took, (5, 4 + 4 + 5));
+    assert_eq!(game.done().2, 3);
+}
+
+/// Players are put back as creatures are, by a number of their own; and never to before they were put elsewhere.
+#[test]
+fn a_player_is_struck_where_it_was_seen_within_the_bound() {
+    // It goes aside `ago` ticks before the blow lands, on its feet or put there.
+    let took = |ago: u32, players: u8, put: bool| {
+        let (mut game, other) = Game::against();
+        for left in (1..=20).rev() {
+            if left == ago {
+                let mut other = game.app.world_mut().entity_mut(other);
+                other.insert(SimPos(feet(20, 0, NEAR.1)));
+                if put {
+                    other.insert(Placing::at_spawn(Tick(0))).remove::<Placing>();
+                }
+            }
+            // Answered a tick later, it lands 5 after that.
+            if left == 6 {
+                let now = game.now();
+                let behind = Behind {
+                    players,
+                    creatures: 0,
+                };
+                game.striking().ask(now, behind);
+            }
+            game.ticks(1);
+        }
+        assert_eq!(game.done().0, 1);
+        20 - game.life(other)
+    };
+    assert_eq!(took(5, 5, false), 4, "it was there as its attacker saw it");
+    assert_eq!(took(6, 5, false), 0, "it had left already");
+    assert_eq!(took(5, 0, false), 0, "seen in time, it is gone");
+    // 250 ms: 8 ticks.
+    assert_eq!(took(8, u8::MAX, false), 4);
+    assert_eq!(
+        took(9, u8::MAX, false),
+        0,
+        "past the bound, whatever is said"
+    );
+    assert_eq!(took(5, 5, true), 0, "put elsewhere, it was never there");
+}
+
+/// The blows of a tick are found before any is done: neither is the first.
+#[test]
+fn two_may_kill_each_other_in_one_tick() {
+    let (mut game, other) = Game::against();
+    let players = [game.player, other];
+    let number = game.app.world().resource::<GaugeNames>().named("life");
+    for player in players {
+        let world = game.app.world_mut();
+        let now = world.resource::<Tick>().0.into();
+        world.resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+            let mut gauges = world.get_mut::<PlayerGauges>(player).unwrap();
+            gauges.set(&rules, number.unwrap(), 3_000, now);
+        });
+        let mut striking = world.get_mut::<Striking>(player).unwrap();
+        striking.ask(Tick(1), creatures(0));
+    }
+    game.ticks(6);
+    assert_eq!(players.map(|player| game.life(player)), [0, 0]);
+}
+
+#[test]
+fn a_player_put_elsewhere_was_nowhere_before() {
+    let at = |x| game_voxel::SubBlockPos::new(x, 0, 0);
+    let mut app = App::new();
+    app.insert_resource(WorldClock::at(1))
+        .add_observer(forget_the_way)
+        .add_systems(Update, follow_players);
+    let start = (SimPos(at(1)), PlayerTrail::default());
+    let player = app.world_mut().spawn(start).id();
+    let goes = |app: &mut App, clock, x| {
+        app.insert_resource(WorldClock::at(clock));
+        app.world_mut().get_mut::<SimPos>(player).unwrap().0 = at(x);
+        app.update();
+    };
+    let back = |app: &App, tick| app.world().get::<PlayerTrail>(player).unwrap().at(tick);
+    goes(&mut app, 2, 2);
+    goes(&mut app, 3, 3);
+    assert!(back(&app, 2).is_some());
+    // Put far away between two ticks, and placed before the next one ends.
+    let mut there = app.world_mut().entity_mut(player);
+    there
+        .insert((SimPos(at(900)), Placing::at_spawn(Tick(0))))
+        .remove::<Placing>();
+    goes(&mut app, 4, 901);
+    goes(&mut app, 5, 902);
+    assert_eq!(
+        [1, 2, 3].map(|tick| back(&app, tick).unwrap().0.x),
+        [901; 3]
+    );
 }

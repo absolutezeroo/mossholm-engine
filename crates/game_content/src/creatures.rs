@@ -262,8 +262,7 @@ pub struct CreatureStrike {
     /// How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block.
     #[serde(default = "a_bite_away")]
     pub reach: f32,
-    /// How fast another creature is pushed away, in blocks a second, 0 to 20; what it resists is taken off. A player is not
-    /// pushed.
+    /// How fast who is struck is pushed away, in blocks a second, 0 to 20; what a creature resists is taken off.
     #[serde(default, deserialize_with = "thousandths")]
     pub push: i32,
     /// How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is
