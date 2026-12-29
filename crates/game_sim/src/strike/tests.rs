@@ -4,7 +4,9 @@ use game_voxel::{BlockPos, ChunkPos, ChunkStorage};
 use proptest::prelude::*;
 
 use super::*;
+use crate::physics::player::tests::{floor_world, input, standing};
 use crate::test_app::{STONE, test_registry};
+use crate::{BodyMotion, step_player};
 
 const U: i32 = SUB_BLOCK_UNITS;
 const ONE: NonZeroU8 = NonZeroU8::MIN;
@@ -200,4 +202,87 @@ fn a_chain_is_followed_in_time() {
     assert_eq!([after(0, 15), after(0, 33), after(0, 34)], [1, 1, 0]);
     assert_eq!([after(1, 30), after(1, 48), after(1, 49)], [0, 0, 0]);
     assert_eq!(after(2, 1), 0, "a place it does not have");
+}
+
+/// Away from who strikes, off the ground, and it comes to rest again: a slight blow about half a block farther.
+#[test]
+fn a_push_sends_away_and_lets_go() {
+    let world = floor_world();
+    let goes = |speed: u16| {
+        let mut body = standing();
+        let start = body.pos;
+        let from = SubBlockPos::new(start.x + 2 * U, start.y, start.z);
+        push_away(&mut body, (from, 0), speed);
+        assert!(body.vel.x < 0 && body.vel.z == 0);
+        assert!(body.vel.y > 0 && !body.movement.on_ground);
+        let mut highest = 0;
+        for _ in 0..40 {
+            step_player(
+                &mut body,
+                &BodyMotion::DEFAULT,
+                input(0, 0),
+                &world,
+                test_registry(),
+            );
+            highest = highest.max(body.pos.y - start.y);
+        }
+        assert_eq!((body.vel, body.pos.y), (SubBlockPos::default(), start.y));
+        assert!((1..U / 4).contains(&highest), "{highest}");
+        start.x - body.pos.x
+    };
+    let (slight, strong) = (goes(3000), goes(6000));
+    assert!((U / 3..U).contains(&slight), "{slight}");
+    assert!((slight * 3 / 2..2 * U).contains(&strong), "{strong}");
+}
+
+/// Failed otherwise: struck again before it was down, it went up for ever.
+#[test]
+fn quick_blows_do_not_carry_a_body_up() {
+    let world = floor_world();
+    let mut body = standing();
+    let mut highest = 0;
+    for tick in 0..60 {
+        if tick % 3 == 0 {
+            // To and fro, or it would leave the floor.
+            let (here, yaw) = (body.pos, if tick % 2 == 0 { 0 } else { 32_768 });
+            push_away(&mut body, (here, yaw), 3000);
+        }
+        step_player(
+            &mut body,
+            &BodyMotion::DEFAULT,
+            input(0, 0),
+            &world,
+            test_registry(),
+        );
+        highest = highest.max(body.pos.y);
+    }
+    assert!((1..U / 4).contains(&highest), "{highest}");
+}
+
+#[test]
+fn a_push_from_the_same_place_goes_the_way_one_looks() {
+    let mut body = standing();
+    let here = body.pos;
+    push_away(&mut body, (here, 0), 3000);
+    assert!(body.vel.x == 0 && body.vel.z < 0, "{:?}", body.vel);
+    // Nothing at all without a push.
+    let mut still = standing();
+    push_away(&mut still, (here, 0), 0);
+    assert_eq!(still, standing());
+}
+
+proptest! {
+    /// However many push it, from wherever, it goes no faster than the strongest blow says, nor up by their sum.
+    #[test]
+    fn pushes_add_up_within_their_bound(
+        from in proptest::collection::vec((any::<i32>(), any::<i32>(), any::<i32>(), any::<u16>(), 0..=MAX_PUSH), 1..20),
+    ) {
+        let mut body = standing();
+        for (x, y, z, yaw, speed) in from {
+            push_away(&mut body, (SubBlockPos::new(x, y, z), yaw), speed);
+            let flat = length([body.vel.x.into(), 0, body.vel.z.into()]);
+            prop_assert!(flat <= i64::from(per_tick(MAX_PUSH)) + 2, "{flat}");
+            prop_assert!((0..=per_tick(PUSH_UP)).contains(&body.vel.y));
+        }
+    }
 }

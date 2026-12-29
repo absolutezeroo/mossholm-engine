@@ -191,6 +191,10 @@ strikes, in order: the ones the line of the view meets, then the others within t
 line is judged by its place nearest to the view, so a large one is struck by the side it shows. The way to each is walked in steps of 1/32
 of a block with `overlaps_solid`: what stops a body stops a blow. It knows nothing of ticks: the server gives it bodies put back in the past.
 
+`push_away` is what a blow's push does to a body: speed added away from the attacker, 20 blocks a second at most in all, and, from the
+ground alone, a small rise that frees it from a friction that would stop it in two ticks. `step_player` does the rest, so who is told of the
+body's speed goes on as the server does.
+
 ## Schedule, plugins and tests
 
 ### Tick

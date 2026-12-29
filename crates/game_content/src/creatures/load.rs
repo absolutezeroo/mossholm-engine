@@ -337,6 +337,12 @@ impl Checks<'_> {
         if gives.is_some() && !dies {
             self.refuse("`gives`: it never dies without a gauge of `at_min: die`".to_owned());
         }
+        let resists_push = file.resists_push.unwrap_or(0);
+        if resists_push > 100 {
+            self.refuse(format!(
+                "`resists_push`: {resists_push} is not from 0 to 100"
+            ));
+        }
         let mut grows = file.grows;
         if let Some(grows) = &mut grows {
             self.grows(grows, name, known);
@@ -364,6 +370,7 @@ impl Checks<'_> {
             ways,
             grows,
             gives,
+            resists_push,
         })
     }
 

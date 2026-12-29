@@ -4,17 +4,23 @@
 
 use std::num::NonZeroU8;
 
-use game_content::items::Strikes;
+use game_content::items::{MAX_PUSH, Strikes};
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::physics::collision::overlaps_solid;
+use crate::physics::player::boosted;
+use crate::physics::surface::per_tick;
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
-use crate::{Tick, VoxelWorld};
+use crate::{PlayerState, Tick, VoxelWorld};
 
 /// How far apart the places are at which the way to a body is looked at: a thirty-second of a block, half of the
 /// thinnest box a block has.
 const SIGHT_STEP: i32 = SUB_BLOCK_UNITS / 32;
+
+/// The fastest a push throws a body up, in thousandths of a block a second: a ninth of a block high, long enough off the
+/// ground for its friction not to stop it at once.
+const PUSH_UP: u16 = 3000;
 
 /// So many milliseconds of a blow's file in ticks, the nearest: 0 for at once. The server and the client time a blow
 /// with it.
@@ -181,6 +187,32 @@ pub fn struck<T: Copy + Ord>(
             at: touch.at,
         })
         .collect()
+}
+
+/// `body` pushed by a blow of someone whose feet are at `from` and who looks by `yaw`: away from them, or the way they look
+/// from the same place, by `speed` thousandths of a block a second, and up from the ground by as much, 3 blocks a second at
+/// most. Its own speed counts: one that comes is stopped, one that runs away goes faster. However many push it, no faster
+/// than one blow may; and in the air nothing lifts it again, or quick blows would carry it over a wall.
+pub fn push_away(body: &mut PlayerState, (from, yaw): (SubBlockPos, u16), speed: u16) {
+    if speed == 0 {
+        return;
+    }
+    let [x, _, z] = from_to(from, body.pos);
+    let far = length([x, 0, z]);
+    let one = i64::from(Q16_ONE);
+    let away = if far == 0 {
+        (-sin_q16(yaw), -cos_q16(yaw))
+    } else {
+        (narrow(x * one / far), narrow(z * one / far))
+    };
+    let flat = (body.vel.x, body.vel.z);
+    (body.vel.x, body.vel.z) = boosted(flat, away, per_tick(speed), per_tick(MAX_PUSH));
+    if body.movement.on_ground {
+        body.vel.y = body.vel.y.max(per_tick(speed.min(PUSH_UP)));
+        // The friction of the ground holds it no more, and it is no jump of its own that letting go would cut.
+        body.movement.on_ground = false;
+        body.movement.jumping = false;
+    }
 }
 
 /// How far along `view` from `eyes` the box begins, 0 from inside it; `None` when the line passes beside.

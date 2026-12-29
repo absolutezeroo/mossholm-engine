@@ -13,7 +13,8 @@
 //! ([`StrikeLimits`]). The world is not: a wall built since is in the way.
 //!
 //! The blows of a tick are all found, then all done: two may kill each other. A blow that struck someone wears what it
-//! was struck with, once, in the tick's batch with what it did. Creatures alone are struck so far.
+//! was struck with, once, in the tick's batch with what it did, and pushes who it struck away from its
+//! attacker. Creatures alone are struck so far.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -92,6 +93,8 @@ struct Deals {
     /// In thousandths.
     amount: i32,
     most: NonZeroU8,
+    /// In thousandths of a block a second.
+    push: u16,
 }
 
 impl Weapons {
@@ -101,6 +104,7 @@ impl Weapons {
             let blows = rules.blows.iter().map(|blow| Deals {
                 amount: blow.amount,
                 most: NonZeroU8::new(blow.most).unwrap_or(NonZeroU8::MIN),
+                push: u16::try_from(blow.push).unwrap_or(0),
             });
             Some(Weapon {
                 harm: touch.kind(&rules.harm)?,
@@ -407,12 +411,12 @@ fn strike(
             if kept || safe.hold(feet) {
                 continue;
             }
-            any |= creatures.harm(
-                id,
-                (harm, landing.deals.amount),
-                landing.by,
-                &creature_kinds,
-            );
+            let Landing { by, deals, .. } = landing;
+            if creatures.harm(id, (harm, deals.amount), *by, &creature_kinds) {
+                any = true;
+                let from = (*by, landing.blow.yaw);
+                creatures.push(id, from, deals.push, &creature_kinds);
+            }
         }
         if let Some((stack, costs)) = landing.wears.filter(|(_, costs)| any && *costs > 0) {
             items.take_uses(landing.player, stack, costs);

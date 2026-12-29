@@ -77,4 +77,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:pig",
+    // Low and stocky.
+    resists_push: 20,
 )

@@ -39,8 +39,8 @@ pub(crate) use load::{ItemPack, load_hand, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{
-    BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_STRUCK, STRIKE_REACH, StrikeBlow,
-    Strikes, StrikesRules, StrikingItems,
+    BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_PUSH, MAX_STRUCK, STRIKE_REACH,
+    StrikeBlow, Strikes, StrikesRules, StrikingItems,
 };
 pub(crate) use tags::named;
 pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};

@@ -219,6 +219,10 @@ pub struct CreatureFile {
     /// died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
     #[serde(default)]
     pub gives: Option<String>,
+    /// How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item
+    /// says, 100 not at all.
+    #[serde(default)]
+    pub resists_push: Option<u8>,
 }
 
 /// What a creature becomes.
@@ -766,6 +770,8 @@ pub struct Creature {
     pub grows: Option<Grows>,
     /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
     pub gives: Option<String>,
+    /// In percent, 100 at most.
+    pub resists_push: u8,
 }
 
 /// What `creatures` give from that is no table of `loot`, which is read after them.

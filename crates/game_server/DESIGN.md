@@ -686,6 +686,8 @@ one with `senses` knows its attacker from then on, however unseen it was, and th
 empty, by a blow or by itself, is in `dying` until `die` (`FixedPostUpdate`, after the blows) takes it out of the world and gives what
 its file's `gives` draws to `OwedGives`. Its dropped row (`keep_creatures`) and what it gives (`give_blocks`) are recorded later in the same frame, so in
 one batch. While nothing can be saved, nobody dies.
+One that is struck and lives is pushed (`Creatures::push`, `game_sim::push_away`), less what its file `resists_push`, and told of at once with its
+new speed: the clients step it from there.
 
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and

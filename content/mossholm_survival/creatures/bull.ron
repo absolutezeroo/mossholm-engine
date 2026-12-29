@@ -10,4 +10,6 @@
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
             do: flee(from: cause("fear"), to: 20)),
     ],
+    // Heavier than the cows.
+    resists_push: 50,
 )

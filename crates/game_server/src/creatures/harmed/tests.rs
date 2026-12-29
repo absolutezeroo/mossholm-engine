@@ -19,6 +19,8 @@ fn kinds() -> Shipped {
             r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)}, gives: "carcass")"#,
         ),
         ("statue.ron", r#"(body: "cow")"#),
+        ("heavy.ron", r#"(body: "cow", resists_push: 50)"#),
+        ("rock.ron", r#"(body: "cow", resists_push: 100)"#),
         (
             "shy.ron",
             r#"(
@@ -126,6 +128,70 @@ fn one_that_is_struck_runs_from_who_did_it() {
     assert!(far(&creatures) > before + 3.0, "{}", far(&creatures));
     ticks(&mut creatures, 90);
     assert_eq!(creatures.get(id).unwrap().input.buttons, 0, "it is over");
+}
+
+/// Away from who struck it, less by what it resists; the clients are told once as it goes, and once as it stops.
+#[test]
+fn a_push_moves_one_by_what_it_does_not_resist() {
+    let (shipped, world) = (kinds(), field());
+    let goes = |name: &str| {
+        let mut creatures = Creatures::default();
+        let id = shipped.put(&mut creatures, &world, name, 0, 0);
+        let tick = |creatures: &mut Creatures| {
+            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        };
+        // It settles first.
+        for _ in 0..30 {
+            tick(&mut creatures);
+        }
+        creatures.changed.clear();
+        let was = creatures.feet(id).unwrap();
+        let by = attacker(feet(0, 0, 2), None);
+        creatures.push(id, (by, 0), 6000, &shipped.kinds);
+        let mut told = usize::from(creatures.changed.remove(&id));
+        for _ in 0..60 {
+            tick(&mut creatures);
+            told += usize::from(creatures.changed.remove(&id));
+        }
+        let is = creatures.feet(id).unwrap();
+        assert_eq!((is.x, is.y), (was.x, was.y));
+        assert!(!creatures.moving.contains_key(&id), "it is at rest");
+        (was.z - is.z, told)
+    };
+    let (far, told) = goes("statue");
+    assert!(
+        (SUB_BLOCK_UNITS / 2..2 * SUB_BLOCK_UNITS).contains(&far),
+        "{far}"
+    );
+    assert!((2..=5).contains(&told), "{told}");
+    let less = goes("heavy").0;
+    assert!((1..far * 2 / 3).contains(&less), "{less} of {far}");
+    assert_eq!(goes("rock"), (0, 0));
+}
+
+/// Far from every player nothing steps it: it would keep its speed until one came.
+#[test]
+fn one_that_nobody_is_near_to_is_not_pushed() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "statue", 0, 0);
+    creatures.sleeps(id);
+    let by = attacker(feet(0, 0, 2), None);
+    creatures.push(id, (by, 0), 6000, &shipped.kinds);
+    assert_eq!(creatures.get(id).unwrap().state.vel, SubBlockPos::default());
+    assert!(!creatures.moving.contains_key(&id));
+}
+
+/// It is out of the world at the end of the tick: nothing more is told of how it moves.
+#[test]
+fn one_that_dies_is_not_pushed() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "dummy", 0, 0);
+    let by = attacker(feet(0, 0, 2), None);
+    assert!(creatures.harm(id, (&blow(), 10_000), by, &shipped.kinds));
+    creatures.push(id, (by, 0), 6000, &shipped.kinds);
+    assert_eq!(creatures.get(id).unwrap().state.vel, SubBlockPos::default());
 }
 
 /// Where its attacker saw it, and where it is once it has not moved since.

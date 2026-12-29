@@ -306,6 +306,8 @@ pub(super) struct Rules {
     pub lit: bool,
     /// The table it gives from as it dies.
     pub gives: Option<Box<str>>,
+    /// How much of a push it does not feel, in percent.
+    pub resists_push: u8,
     pub grows: Option<Grows>,
 }
 
@@ -382,6 +384,7 @@ impl Rules {
             takes,
             asks,
             gives: creature.gives.as_deref().map(Into::into),
+            resists_push: creature.resists_push,
             grows: (creature.grows.as_ref()).and_then(|grows| {
                 Some(Grows {
                     into: *kinds.get(&*grows.into)?,

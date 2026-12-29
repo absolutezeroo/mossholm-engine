@@ -2,8 +2,8 @@
 (
     based_on: "pig",
     body: "mossholm_survival:piglet",
-    // Nothing to have of one so small.
-    without: ["gives"],
+    // Nothing to have of one so small, and it is light.
+    without: ["gives", "resists_push"],
     grows: (into: "pig", after_s: (1100, 1400)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),

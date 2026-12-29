@@ -62,4 +62,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:stag",
+    // Larger than the does.
+    resists_push: 20,
 )

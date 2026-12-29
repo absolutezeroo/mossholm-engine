@@ -630,9 +630,12 @@ alone, for a bare hand and all that does not strike by itself; `strike` in `asse
 Open until the land has plants one walks through (only the sea has some today): a blow aimed at one that stands before a creature cuts the
 plant, since the nearest thing aimed at wins. To ask the owner then: should a blow go through what stops nobody?
 
+As written, C6d: a blow pushes the creature it strikes away and a little up (`game_sim::push_away`), less what its file `resists_push`, in percent; the speeds
+of several blows add up to 20 blocks a second at most. Players are pushed by the same function once they are struck (C6e).
+
 As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
 `at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. Left for the next ones:
-`push`, read and not used (C6d); `players_behind`, told and not used (C6e); scripts told of blows
+`players_behind`, told and not used (C6e); scripts told of blows
 (C6e, with `harms.on_dealt`); `recover` and `strike` of what a status does to hands (C6e). The game's animals leave meat, leather and feathers
 (`loot/` of the game pack), but the crab, nothing.
 

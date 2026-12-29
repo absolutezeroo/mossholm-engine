@@ -154,6 +154,7 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
         takes,
         ways,
         gives,
+        resists_push,
         grows,
     } = over;
     fn one<T>(all: &mut Option<T>, over: Option<T>) {
@@ -187,6 +188,7 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
     named(&mut all.takes, takes, |rule| &rule.name);
     one(&mut all.ways, ways);
     one(&mut all.gives, gives);
+    one(&mut all.resists_push, resists_push);
     one(&mut all.grows, grows);
 }
 
@@ -223,6 +225,7 @@ fn leave_out(all: &mut CreatureFile, part: &str, pack: &str) -> bool {
             "takes" => list(&mut all.takes),
             "ways" => all.ways.take().is_some(),
             "gives" => all.gives.take().is_some(),
+            "resists_push" => all.resists_push.take().is_some(),
             "grows" => all.grows.take().is_some(),
             _ => false,
         },
@@ -265,6 +268,7 @@ fn whole_names(file: &mut CreatureFile, pack: &str) {
         takes,
         ways,
         gives,
+        resists_push: _,
         grows,
     } = file;
     for name in body.iter_mut().chain(gives) {

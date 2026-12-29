@@ -10,7 +10,7 @@ use std::hash::{BuildHasher as _, RandomState};
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, PlayerId};
-use game_sim::{Blocks, Bodies, Tick};
+use game_sim::{Blocks, Bodies, Tick, push_away};
 use game_voxel::{Aabb, BlockId, ItemTypeId, SubBlockPos};
 
 use super::senses::{Met, Other};
@@ -117,6 +117,32 @@ impl Creatures {
             self.write_by(id, now);
         }
         true
+    }
+
+    /// `by`, that looks by `yaw`, pushes `id` away by `speed` thousandths of a block a second, less what its kind resists.
+    /// The clients are told of it at once, and go on from there as the server does. One that is dying falls where it is.
+    pub(crate) fn push(
+        &mut self,
+        id: CreatureId,
+        (by, yaw): (Attacker, u16),
+        speed: u16,
+        kinds: &Kinds,
+    ) {
+        let now = self.now;
+        let Some(creature) = self.all.get_mut(&id) else {
+            return;
+        };
+        let resists = (kinds.get(creature.kind)).map_or(100, |kind| kind.rules.resists_push);
+        let felt = u32::from(speed) * u32::from(100_u8.saturating_sub(resists)) / 100;
+        // One that no player is near to does not move.
+        if felt == 0 || creature.thinks.is_none() || self.dying.contains_key(&id) {
+            return;
+        }
+        let felt = u16::try_from(felt).unwrap_or(speed);
+        push_away(&mut creature.state, (by.feet, yaw), felt);
+        creature.told = now;
+        self.changed.insert(id);
+        self.moving.insert(id, true);
     }
 
     /// Those that die leave the world, each with where it was, what it gives from, and how it went.

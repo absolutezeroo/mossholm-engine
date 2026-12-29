@@ -126,11 +126,13 @@ fn a_creature_dies_and_gives_as_its_file_says() {
             senses: (hears: 1),
             does: [(name: "bolt", when: harmed_within(5), while: knows(who: striker), do: flee(from: striker, to: 20))],
             gives: "carcass",
+            resists_push: 40,
         )"#,
     )])
     .unwrap();
     let grazer = creatures.get("mymod:grazer").unwrap();
     assert_eq!(grazer.gives.as_deref(), Some("mymod:carcass"));
+    assert_eq!(grazer.resists_push, 40);
     assert_eq!(grazer.does[0].when, Some(CreatureTest::HarmedWithin(5.0)));
     let (_, life) = grazer.gauges.iter().next().unwrap();
     assert_eq!(life.at_min, Some(crate::gauges::AtMin::Die));
@@ -441,6 +443,7 @@ fn each_rule_of_a_file_is_told() {
             with(r#"gives: "carcass""#),
             "never dies without a gauge of `at_min: die`",
         ),
+        ("a.ron", with("resists_push: 101"), "`resists_push`: 101"),
         (
             "a.ron",
             gauge(r#"max: 9, gives: [(status: "mymod:s", when: still)]"#),

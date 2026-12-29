@@ -214,6 +214,22 @@ fn a_blow_lands_after_its_time_and_wears_what_it_was_struck_with() {
     assert_eq!(game.took(), [4], "one press, one blow");
 }
 
+/// The player looks north: what it strikes goes north. Who is not struck stays.
+#[test]
+fn who_is_struck_is_pushed_away() {
+    let mut game = Game::new(&[NEAR, (0, 3)]);
+    let speeds = |game: &Game| {
+        let all = game.app.world().resource::<Creatures>();
+        [0, 1].map(|at| all.get(game.creatures[at]).unwrap().state.vel)
+    };
+    game.press(0);
+    assert_eq!(speeds(&game), [Default::default(); 2], "not landed yet");
+    game.ticks(5);
+    let [struck, behind] = speeds(&game);
+    assert!(struck.x == 0 && struck.z < 0 && struck.y > 0, "{struck:?}");
+    assert_eq!(behind, Default::default());
+}
+
 /// Two quick blows and a slow one, then the first again, however fast the presses come.
 #[test]
 fn the_button_held_down_goes_on_at_the_pace_of_the_chain() {

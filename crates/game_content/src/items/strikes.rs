@@ -27,7 +27,7 @@ pub const MAX_STRUCK: u8 = 16;
 /// The most one blow takes, in thousandths.
 const MAX_AMOUNT: i32 = 1_000_000;
 /// The fastest one blow pushes, in thousandths of a block a second.
-const MAX_PUSH: i32 = 20_000;
+pub const MAX_PUSH: u16 = 20_000;
 
 /// What both sides know of how an item strikes.
 ///
@@ -138,7 +138,8 @@ pub struct BlowRules {
     /// How many it strikes at once, 1 to 16; 1 without this.
     #[serde(default = "one")]
     pub most: u8,
-    /// How fast it pushes away who it strikes, in blocks a second, up to 20; not at all without this.
+    /// How fast it pushes away who it strikes, in blocks a second, up to 20, and a little off the ground; not at all
+    /// without this. What the creature struck `resists_push` is taken off.
     #[serde(default, deserialize_with = "thousandths")]
     pub push: i32,
 }
@@ -179,7 +180,7 @@ impl StrikesRules {
             if !(1..=MAX_STRUCK).contains(&blow.most) {
                 found.push(format!("blow {number}: `most` is from 1 to {MAX_STRUCK}"));
             }
-            if !(0..=MAX_PUSH).contains(&blow.push) {
+            if !(0..=i32::from(MAX_PUSH)).contains(&blow.push) {
                 found.push(format!("blow {number}: `push` is from 0 to 20"));
             }
         }

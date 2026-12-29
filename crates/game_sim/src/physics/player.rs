@@ -953,7 +953,7 @@ fn walk(
 /// `velocity` pushed by `boost` the way of `wish` (Q16), as much less as `wish` is shorter than 1,
 /// and no faster than `most` that way. It is the length that is held, not the part along `wish`: a
 /// body turning between its jumps would gain at each. One already faster keeps its speed.
-fn boosted(velocity: (i32, i32), wish: (i32, i32), boost: i32, most: i32) -> (i32, i32) {
+pub(crate) fn boosted(velocity: (i32, i32), wish: (i32, i32), boost: i32, most: i32) -> (i32, i32) {
     let length = |(x, z): (i32, i32)| {
         let (x, z) = (i64::from(x), i64::from(z));
         (x * x + z * z).isqrt()

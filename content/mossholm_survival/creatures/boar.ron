@@ -65,4 +65,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:boar",
+    // Low, and all shoulders.
+    resists_push: 40,
 )

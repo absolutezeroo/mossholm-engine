@@ -79,4 +79,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:cow",
+    // Heavy: a push moves it less.
+    resists_push: 30,
 )
