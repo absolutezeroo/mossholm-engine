@@ -1,0 +1,9 @@
+(
+    files: ["snort_1", "snort_2", "snort_3"],
+    volume: (0.27, 0.32),
+    pitch: (0.58, 0.63),
+    heard_from: 16,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.bear_huffs",
+)

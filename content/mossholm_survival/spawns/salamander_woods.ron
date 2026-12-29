@@ -1,0 +1,16 @@
+// At night in the woods, as after the rain. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "salamander",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 240, most_near: 2, away: (14, 40), group: (1, 1)),
+    hours: (20, 5),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:dark_forest",
+            "core:birch_forest",
+        ],
+        on: ["#pasture"],
+    ),
+)

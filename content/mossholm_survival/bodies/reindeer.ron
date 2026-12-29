@@ -1,0 +1,11 @@
+// The reindeer's body (ADR 0055).
+(
+    width: 0.85,
+    height: 1.6,
+    eyes: 1.5,
+    reach: 1.5,
+    walk: (speed: 1.9, sprint: 3.0, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.6),
+    can: (climb: false, fly: false, noclip: false),
+)

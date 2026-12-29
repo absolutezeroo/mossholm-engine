@@ -1,0 +1,11 @@
+// The marmot's body (ADR 0055).
+(
+    width: 0.55,
+    height: 0.65,
+    eyes: 0.55,
+    reach: 1.5,
+    walk: (speed: 1.0, sprint: 3.0, sneak: 0.5, step_up: 0.5),
+    air: (half_life_ms: 120),
+    jump: (height: 1.2),
+    can: (climb: false, fly: false, noclip: false),
+)

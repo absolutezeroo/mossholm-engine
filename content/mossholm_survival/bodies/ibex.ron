@@ -1,0 +1,11 @@
+// The ibex's body: it leaps where nobody follows (ADR 0055).
+(
+    width: 0.8,
+    height: 1.4,
+    eyes: 1.3,
+    reach: 1.5,
+    walk: (speed: 1.7, sprint: 3.0, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 2.2),
+    can: (climb: false, fly: false, noclip: false),
+)

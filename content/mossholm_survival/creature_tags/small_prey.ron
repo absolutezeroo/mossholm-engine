@@ -1,0 +1,3 @@
+// Creature tag `mossholm_survival:small_prey` (ADR 0097): those that small hunters go after. A creature of any pack joins it
+// with `tags: [...]` in its own file.
+(description: "Small enough for a fox.")

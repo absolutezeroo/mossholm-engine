@@ -1,0 +1,11 @@
+// The moose's body: its antlers go over what stops it (ADR 0055).
+(
+    width: 1.0,
+    height: 2.1,
+    eyes: 1.9,
+    reach: 1.5,
+    walk: (speed: 2.0, sprint: 2.9, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.6),
+    can: (climb: false, fly: false, noclip: false),
+)

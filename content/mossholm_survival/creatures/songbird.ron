@@ -1,6 +1,7 @@
 // Hops, looks, hops: nobody comes near it. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:songbird",
+    tags: ["small_prey"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 2, at_min: die, changes: [(each_s: 0.05)]),
@@ -11,7 +12,7 @@
     ways: (drops: 32),
     senses: (sees: (range: 16, angle: 330, dark: 0.25), hears: 1.5),
     feels: [
-        (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 150, at_once: 40),
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 12, each_s: 150, at_once: 40),
         (of: stranger(50), gauge: "fear", within: 7, each_s: 130, at_once: 30),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#grains"]), gauge: "fear", within: 7, each_s: -130),

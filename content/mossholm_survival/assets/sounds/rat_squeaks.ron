@@ -1,0 +1,9 @@
+(
+    files: ["squeak_1", "squeak_2", "squeak_3"],
+    volume: (0.24, 0.28),
+    pitch: (0.63, 0.69),
+    heard_from: 14,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.squeaks",
+)

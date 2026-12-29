@@ -1,0 +1,47 @@
+// Alone and seldom seen: it lies in wait at dusk, then it is a rush of a few steps. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:lynx",
+    tags: ["hunters"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -7)]),
+        "hunger": (max: 100, start: 50, changes: [(each_s: -0.12)]),
+    },
+    // It swims where it must; a fence keeps it out.
+    ways: (never: ["#fences"], fluids: swims, drops: 6),
+    senses: (sees: (range: 30, angle: 220, dark: 1), hears: 2.6, smells: 16),
+    feels: [
+        (of: one_of(["bear", "polar_bear", "wolf"]), gauge: "fear", within: 14, each_s: 60, at_once: 10),
+        (of: player, gauge: "fear", within: 16, each_s: 60, at_once: 12),
+    ],
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "yowl": (reaches: 48),
+        "snarl": (reaches: 16, about: cause("fear")),
+    },
+    voice: [
+        (call: "yowl", when: hours(from: 18, to: 6), every_s: (240, 800)),
+        (call: "snarl", when: gauge(name: "fear", at_least: 30), every_s: (3, 8)),
+    ],
+    does: [
+        // Struck, it runs from who did it, whatever it was doing.
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 36)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (2, 5))),
+        (name: "sleep", rank: 5, when: hours(from: 9, to: 16), do: sleep(s: (60, 240))),
+        // Near, then flat on the ground, then a rush.
+        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 70, one: 30)], when: knows(who: one_of(["#small_prey", "#prey"])),
+            do: approach(who: one_of(["#small_prey", "#prey"]), stops: 9), then: [
+            act(name: "lie", s: (2, 6)),
+            approach(who: one_of(["#small_prey", "#prey"]), stops: 2, pace: run),
+        ], again_s: (60, 200)),
+        (name: "rest", weight: 2, do: act(name: "lie", s: (15, 60)), again_s: (30, 90)),
+        (name: "listen", weight: 3, do: look_around(s: (3, 8))),
+        (name: "prowl", weight: 3, do: wander(within: 22), again_s: (2, 8)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:fur",
+)

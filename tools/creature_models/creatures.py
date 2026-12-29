@@ -343,7 +343,40 @@ def acts(beast, joint):
     sleeps[nod] = {"rotation": still((down, 0 if bird else 16 if nod == "neck" else 8, 0)), "position": still((0, -slide, 0))}
     if nod == "neck":
         sleeps["head"] = {"rotation": still((up, 10, 0))}
-    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps)]
+    own = []
+    if deg := beast.gait.get("rears"):
+        own.append(("rear", 4.0, True, rears(beast, joint, nod, deg)))
+    if beast.gait.get("curls"):
+        # Its head and its legs in: only its back is left.
+        ball = {"body": breath(0.06), nod: {"rotation": still((-14, 0, 0)), "position": still((0, 0.7, 3.9))}, **legs}
+        own.append(("curl", 4.0, True, ball))
+    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own]
+
+
+def rears(beast, joint, nod, deg):
+    """It stands up on its hind legs, `deg` degrees from the ground, its hind feet where they were, and looks around."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    root = joint["body"]
+    down = lambda y, z: (y - root[1]) * c - (z - root[2]) * s
+    along = lambda y, z: (y - root[1]) * s + (z - root[2]) * c
+    hip = next(joint[f"{name}_r"] for name, _, _, back in beast.legs if back)
+    # Its hips stay as high as they are, unless its rump would go into the ground.
+    low = min(down(y, z) for b in beast.boxes if b.bone == "body" for y in b.b[2:4] for z in b.b[4:6])
+    up = max(hip[1] - root[1] - down(hip[1], hip[2]), 0.1 - root[1] - low)
+    back = hip[2] - root[2] - along(hip[1], hip[2])
+    out = {"body": {"rotation": wave(4.0, lambda a: (deg + 1.5 * math.sin(a), 0, 0)), "position": [(0, (0, up, back)), (4.0, (0, up, back))]},
+           nod: {"rotation": [(0, (-0.8 * deg, 0, 0)), (0.8, (-0.8 * deg, 18, 0)), (1.9, (-0.8 * deg, 18, 0)), (2.5, (-0.8 * deg, -16, 0)),
+                              (3.5, (-0.8 * deg, -16, 0)), (4.0, (-0.8 * deg, 0, 0))]}}
+    for name, _, _, behind in beast.legs:
+        for side in "rl":
+            turn = -deg if behind else -0.35 * deg
+            out[f"{name}_{side}"] = {"rotation": wave(4.0, lambda a, t=turn, b=behind: (t - 1.5 * math.sin(a) * b, 0, 0))}
+            if not behind:
+                out[f"{name}_low_{side}"] = {"rotation": [(0, (-46, 0, 0)), (4.0, (-46, 0, 0))]}
+                out[f"{name}_bend_{side}"] = {"rotation": [(0, (-23, 0, 0)), (4.0, (-23, 0, 0))]}
+    if "tail" in {b for b, *_ in beast.bones}:
+        out["tail"] = {"rotation": [(0, (-0.9 * deg, 0, 0)), (4.0, (-0.9 * deg, 0, 0))]}
+    return out
 
 
 def cube(b, joint):
@@ -463,8 +496,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    # Those of `wilds.py` are only drawn on the sheets until the owner has seen them.
-    names = [b.name for b in all_beasts() + all_families() + (all_wilds() if where == SHEETS else [])]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))

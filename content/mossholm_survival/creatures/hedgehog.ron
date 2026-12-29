@@ -1,0 +1,52 @@
+// Out at night with its nose to the ground. It runs from nobody: it rolls itself up and waits. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:hedgehog",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.2)]),
+    },
+    // It goes round nothing: before a wall it turns away.
+    ways: (never: ["#fences"], straight: true),
+    senses: (sees: (range: 7, angle: 220, dark: 1), hears: 1.6, smells: 14, every_s: 0.5),
+    feels: [
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 8, each_s: 140, at_once: 45),
+        (of: stranger(40), gauge: "fear", within: 4, each_s: 90, at_once: 25),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fruits"]), gauge: "fear", within: 4, each_s: -90),
+    ],
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 6),
+    },
+    voice: [
+        (call: "here", every_s: (8, 40)),
+    ],
+    does: [
+        // Struck or afraid, it is a ball of spines until all is quiet.
+        (name: "curl_up", rank: 30, when: harmed_within(8), do: act(name: "curl", s: (5, 9))),
+        (name: "curl", rank: 20, when: gauge(name: "fear", at_least: 40), do: act(name: "curl", s: (4, 10))),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 14), do: look_at(who: cause("fear"), s: (0.5, 1.5))),
+        (name: "sleep", rank: 5, when: hours(from: 7, to: 19), do: sleep(s: (60, 180))),
+        (name: "snuffle", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 8), then: [
+            act(name: "graze", s: (2, 6)),
+            adds(gauge: "hunger", amount: 9),
+        ]),
+        (name: "scent", weight: 2, do: look_around(s: (1, 3))),
+        (name: "roam", weight: 4, do: wander(within: 8), again_s: (0.5, 3)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#fruits"]), within: 6), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#fruits"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+            trust: 5, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#fruits"], does: "turn_away"),
+    ],
+)

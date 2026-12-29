@@ -1,0 +1,11 @@
+// On the heights. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "ibex",
+    with_land: (one_in: 20, group: (3, 7)),
+    where: (
+        biomes: [
+            "core:mountains",
+        ],
+        on: ["#pasture", "#rock"],
+    ),
+)

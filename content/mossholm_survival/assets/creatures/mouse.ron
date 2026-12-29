@@ -1,0 +1,28 @@
+// What the mouse looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/mouse.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.14),
+        run: (clip: "run", stride: 0.19),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+        "rear": (clip: "rear", fade_ms: 600),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "here": [(sound: "mossholm_survival:mouse_squeaks", from: "head")],
+    },
+    steps: (loud: 0.06, pitch: 2.6, each: 0.25),
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "models/creatures/mouse_grey.png"),
+    ],
+    sizes: (0.9, 1.1),
+)

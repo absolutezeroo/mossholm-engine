@@ -1,0 +1,16 @@
+// One or two, nearly everywhere there are mice. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "fox",
+    with_land: (one_in: 40, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture"],
+    ),
+)

@@ -14,6 +14,8 @@
     ways: (never: ["#fences"], fluids: swims),
     senses: (sees: (range: 28, angle: 220, dark: 1), hears: 2, smells: 32),
     feels: [
+        // A pack goes round a bear.
+        (of: one_of(["bear", "polar_bear"]), gauge: "fear", within: 9, each_s: 40, at_once: 5),
         (of: player, gauge: "fear", within: 7, each_s: 45, at_once: 10),
     ],
     // Its pack: the oldest leads.

@@ -1,0 +1,36 @@
+// Stubborn: it plants its feet and stares where others run. It tells the whole valley that it is morning. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "horse",
+    without: ["does.gallop"],
+    body: "mossholm_survival:donkey",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.22)]),
+    },
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 60, at_once: 10),
+        (of: stranger(20), gauge: "fear", within: 3, each_s: 16, at_once: 0),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 3, each_s: -16),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 24, most: 5, of: ["donkey"]),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 48),
+    },
+    voice: [
+        (call: "here", when: hours(from: 5, to: 8), every_s: (30, 100)),
+        (call: "here", when: hours(from: 8, to: 21), every_s: (150, 500)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 55), every_s: (4, 9)),
+    ],
+    does: [
+        // Long after the others.
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 80), while: gauge(name: "fear", at_least: 30),
+            do: flee(from: cause("fear"), to: 20)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (3, 8))),
+        (name: "roam", weight: 1, do: wander(within: 9), again_s: (5, 15)),
+    ],
+)

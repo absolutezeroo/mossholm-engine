@@ -1,0 +1,9 @@
+(
+    files: ["snort_1", "snort_2", "snort_3"],
+    volume: (0.35, 0.42),
+    pitch: (0.96, 1.05),
+    heard_from: 30,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.horse_snorts",
+)

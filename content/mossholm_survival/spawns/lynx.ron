@@ -1,0 +1,14 @@
+// Alone, few and far between. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "lynx",
+    with_land: (one_in: 90, group: (1, 1)),
+    where: (
+        biomes: [
+            "core:dark_forest",
+            "core:taiga",
+            "core:snowy_taiga",
+            "core:mountains",
+        ],
+        on: ["#pasture", "#rock", "snow_block"],
+    ),
+)

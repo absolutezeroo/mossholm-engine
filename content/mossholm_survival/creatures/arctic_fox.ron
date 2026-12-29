@@ -1,0 +1,27 @@
+// Out on the snow by day, some way behind a polar bear: there is always something left. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "fox",
+    body: "mossholm_survival:arctic_fox",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    // It fears wolves and lynxes, never the bear it follows.
+    feels: [
+        (of: one_of(["wolf", "lynx"]), gauge: "fear", within: 18, each_s: 110, at_once: 25),
+        (of: stranger(60), gauge: "fear", within: 8, each_s: 50, at_once: 10),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["chicken", "rabbit_meat"]), gauge: "fear", within: 8, each_s: -50),
+    ],
+    voice: [
+        (call: "yap", every_s: (120, 500)),
+    ],
+    does: [
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 4), do: sleep(s: (60, 200))),
+        (name: "dig", weight: 5, by: [low("hunger")], do: go_to(blocks: ["snow_block", "#pasture"], within: 12), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 9),
+        ]),
+        (name: "trail", weight: 5, when: knows(who: one_of(["polar_bear"])), do: follow(who: one_of(["polar_bear"]), least: 7, most: 13, s: (15, 40)), again_s: (10, 40)),
+    ],
+)

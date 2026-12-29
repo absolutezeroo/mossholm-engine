@@ -1,0 +1,9 @@
+(
+    files: ["wild_boar_grunt_1", "wild_boar_grunt_2", "wild_boar_grunt_3", "wild_boar_grunt_4"],
+    volume: (0.13, 0.16),
+    pitch: (2.02, 2.21),
+    heard_from: 8,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.snuffles",
+)

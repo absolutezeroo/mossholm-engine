@@ -1,0 +1,6 @@
+// Loot table `mossholm_survival:horse` (ADR 0092): what a horse or a donkey leaves where it dies (`gives` of its file in `creatures/`).
+(
+    entries: [
+        (item: "mossholm_survival:leather", count: (1, 2)),
+    ],
+)

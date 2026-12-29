@@ -1,0 +1,11 @@
+// The hedgehog's body (ADR 0055).
+(
+    width: 0.35,
+    height: 0.4,
+    eyes: 0.3,
+    reach: 1.5,
+    walk: (speed: 0.6, sprint: 2.0, sneak: 0.5, step_up: 0.3),
+    air: (half_life_ms: 100),
+    jump: (height: 1.1),
+    can: (climb: false, fly: false, noclip: false),
+)

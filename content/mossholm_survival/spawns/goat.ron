@@ -1,0 +1,13 @@
+// Where there is something to climb, and beside it. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "goat",
+    with_land: (one_in: 40, group: (2, 5)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:mountains",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture", "#rock"],
+    ),
+)

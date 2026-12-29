@@ -1,0 +1,11 @@
+// One or two, on the snow. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "arctic_fox",
+    with_land: (one_in: 30, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:snowy_taiga",
+        ],
+        on: ["#pasture", "snow_block"],
+    ),
+)

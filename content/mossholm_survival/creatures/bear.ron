@@ -1,0 +1,68 @@
+// Slow, strong, and mostly after roots and berries. It stands up to see who comes, and gives way without haste. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:bear",
+    tags: ["hunters"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 24, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -5)]),
+        "hunger": (max: 100, start: 50, changes: [(each_s: -0.2)]),
+    },
+    // It swims where it must; a fence keeps it out.
+    ways: (never: ["#fences"], fluids: swims),
+    senses: (sees: (range: 18, angle: 240, dark: 0.8), hears: 1.2, smells: 40),
+    feels: [
+        (of: stranger(60), gauge: "fear", within: 9, each_s: 22, at_once: 6),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fruits"]), gauge: "fear", within: 9, each_s: -22),
+    ],
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "huff": (reaches: 12),
+        "growl": (reaches: 28, about: cause("fear")),
+    },
+    voice: [
+        (call: "huff", every_s: (60, 200)),
+        (call: "growl", when: gauge(name: "fear", at_least: 15), every_s: (4, 9)),
+    ],
+    does: [
+        // Struck, it runs from who did it, whatever it was doing.
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // It gives way, at a walk: nobody hurries it.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
+            do: flee(from: cause("fear"), to: 22, pace: walk)),
+        // Up on its hind legs, to see who it is.
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 14), do: look_at(who: cause("fear"), s: (1, 2)), then: [act(name: "rear", s: (2, 4))], again_s: (4, 9)),
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 5), do: sleep(s: (60, 180))),
+        (name: "dig", weight: 7, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 16), then: [
+            act(name: "graze", s: (5, 14)),
+            adds(gauge: "hunger", amount: 13),
+        ]),
+        // Now and then, when it found nothing else.
+        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 45, one: 10)], when: knows(who: one_of(["#prey"])),
+            do: approach(who: one_of(["#prey"]), stops: 8), then: [
+            look_at(who: one_of(["#prey"]), s: (1, 3)),
+            approach(who: one_of(["#prey"]), stops: 2, pace: run),
+        ], again_s: (180, 420)),
+        (name: "lie", weight: 3, when: hours(from: 12, to: 15), do: act(name: "lie", s: (30, 90)), again_s: (20, 60)),
+        (name: "stand", weight: 0.5, do: act(name: "rear", s: (3, 6)), again_s: (60, 180)),
+        (name: "watch", weight: 1, when: knows(who: player, within: 20), do: look_at(who: player, s: (2, 5)), again_s: (10, 30)),
+        (name: "look", do: look_around(s: (2, 5))),
+        (name: "roam", weight: 3, do: wander(within: 22), again_s: (2, 8)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#fruits"]), within: 9), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#fruits"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 20)],
+            trust: 2, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#fruits"], does: "turn_away"),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:bear",
+)

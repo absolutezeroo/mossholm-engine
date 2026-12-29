@@ -183,13 +183,10 @@ fn told(creatures: &mut Creatures) {
     creatures.died.clear();
 }
 
-#[test]
-fn a_creature_lives_by_itself_and_stays_on_its_ground() {
-    let (shipped, world) = (shipped(), field());
+/// Those of `names` that went nowhere in five minutes together at the hour of `over`; none leaves the ground.
+fn stay<'a>(shipped: &Shipped, names: &[&'a str], over: Over<'static>) -> Vec<&'a str> {
+    let world = field();
     let mut creatures = Creatures::default();
-    let names: Vec<String> = (shipped.creatures.iter())
-        .map(|(name, _)| name.to_owned())
-        .collect();
     // Twelve in a row, and so many rows as it takes.
     let ids: Vec<CreatureId> = (names.iter().zip(0..))
         .map(|(name, at)| {
@@ -203,7 +200,7 @@ fn a_creature_lives_by_itself_and_stays_on_its_ground() {
         .collect();
     let mut went = BTreeSet::new();
     for _ in 0..300 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
         agrees(&creatures);
         for (&id, from) in ids.iter().zip(&from) {
             let at = creatures.get(id).unwrap().state.pos;
@@ -213,10 +210,21 @@ fn a_creature_lives_by_itself_and_stays_on_its_ground() {
             }
         }
     }
-    // Five minutes are enough for each to go somewhere.
-    let stayed: Vec<_> = (ids.iter().zip(&names))
+    (ids.iter().zip(names))
         .filter(|(id, _)| !went.contains(id))
-        .collect();
+        .map(|(_, &name)| name)
+        .collect()
+}
+
+/// Five minutes are enough for each to go somewhere: in the morning, or at night for those that sleep by day.
+#[test]
+fn a_creature_lives_by_itself_and_stays_on_its_ground() {
+    const NIGHT: Over<'static> = Over::at(22 * HOUR);
+    let shipped = shipped();
+    let names: Vec<&str> = (shipped.creatures.iter()).map(|(name, _)| name).collect();
+    let sleep = stay(&shipped, &names, MORNING);
+    assert!(sleep.len() < names.len() / 3, "{sleep:?}");
+    let stayed = stay(&shipped, &sleep, NIGHT);
     assert!(stayed.is_empty(), "{stayed:?}");
 }
 

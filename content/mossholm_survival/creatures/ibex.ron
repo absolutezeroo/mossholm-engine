@@ -1,0 +1,33 @@
+// Of the steep places: down a cliff where nobody follows, then still on a rock, looking at the valley. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "doe",
+    body: "mossholm_survival:ibex",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    // It goes down what others go round.
+    ways: (fluids: wades, drops: 9, likes: ["#rock"]),
+    senses: (sees: (range: 34, angle: 320), hears: 1.8, smells: 12),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 24, each_s: 120, at_once: 30),
+        (of: stranger(60), gauge: "fear", within: 13, each_s: 60, at_once: 12),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 13, each_s: -60),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 30, most: 10),
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 60),
+    ],
+    does: [
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 26), then: [
+            act(name: "graze", s: (5, 13)),
+            adds(gauge: "hunger", amount: 13),
+        ]),
+        // On a rock, over all the others.
+        (name: "perch", weight: 3, do: go_to(blocks: ["#rock"], within: 20), then: [look_around(s: (8, 25))], again_s: (20, 70)),
+        (name: "leap", weight: 0.5, do: wander(within: 12, pace: run), again_s: (30, 100)),
+    ],
+)

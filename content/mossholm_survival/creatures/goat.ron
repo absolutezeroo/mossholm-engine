@@ -1,0 +1,39 @@
+// Into everything, onto everything: it eats what others leave, and leaps for the fun of it. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "sheep",
+    body: "mossholm_survival:goat",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+    },
+    // It leaps down from ledge to ledge; a fence holds it all the same.
+    ways: (never: ["#fences"], fluids: wades, drops: 6),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 80, at_once: 15),
+        (of: stranger(20), gauge: "fear", within: 2, each_s: 20, at_once: 0),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits", "#grains"]), gauge: "fear", within: 2, each_s: -20),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 24, most: 8, of: ["goat"]),
+    does: [
+        (name: "graze", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture", "#soil"], within: 14), then: [
+            act(name: "graze", s: (4, 10)),
+            adds(gauge: "hunger", amount: 10),
+        ]),
+        (name: "climb", weight: 2, do: go_to(blocks: ["#rock"], within: 16), then: [look_around(s: (4, 12))], again_s: (30, 90)),
+        (name: "caper", weight: 1, do: wander(within: 8, pace: run), again_s: (15, 60)),
+        // It comes to see who is there, and what they have.
+        (name: "sniff", weight: 1, when: knows(who: player, within: 10), do: approach(who: player, stops: 2), then: [look_at(who: player, s: (2, 5))], again_s: (30, 90)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#fodder", "#fruits", "#grains"]), within: 12), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#fodder", "#fruits", "#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 6, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#fodder", "#fruits", "#grains"], does: "turn_away"),
+    ],
+)

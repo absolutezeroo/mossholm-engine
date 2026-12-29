@@ -1,0 +1,11 @@
+// The rat's body (ADR 0055).
+(
+    width: 0.3,
+    height: 0.35,
+    eyes: 0.25,
+    reach: 1.5,
+    walk: (speed: 1.1, sprint: 2.9, sneak: 0.5, step_up: 0.5),
+    air: (half_life_ms: 80),
+    jump: (height: 1.2),
+    can: (climb: false, fly: false, noclip: false),
+)

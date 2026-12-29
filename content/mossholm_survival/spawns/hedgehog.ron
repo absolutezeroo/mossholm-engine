@@ -1,0 +1,14 @@
+// Beside the woods and in them. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "hedgehog",
+    with_land: (one_in: 40, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture"],
+    ),
+)
