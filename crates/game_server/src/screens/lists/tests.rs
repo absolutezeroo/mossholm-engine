@@ -28,8 +28,17 @@ fn rows(ids: std::ops::Range<usize>, says: &str) -> Vec<NewRow> {
 fn lists(rows: Vec<NewRow>) -> Lists {
     let mut lists = Lists::default();
     lists.create(WARES, OF, Audience::Everyone).expect("made");
-    lists.set(WARES, rows).expect("set");
+    fill(&mut lists, WARES, &rows).expect("set");
     lists
+}
+
+/// Sets any number of rows, in as many ticks as it takes, in which nobody is told anything.
+fn fill(lists: &mut Lists, name: (&str, &str), rows: &[NewRow]) -> Result<(), Refused> {
+    for part in rows.chunks(MAX_CHANGES) {
+        lists.set(name, part.to_vec())?;
+        lists.deliver(&mut [], BUDGET, |_, _| {});
+    }
+    Ok(())
 }
 
 /// A player who looks, and what its client holds of what it was told.
@@ -348,7 +357,7 @@ fn a_loading_cut_short_leaves_nothing_behind() {
             Refused::NoSource
         );
         lists.create(WARES, OF, Audience::Everyone).unwrap();
-        lists.set(WARES, rows(0..2_000, "a")).unwrap();
+        fill(&mut lists, WARES, &rows(0..2_000, "a")).unwrap();
     }
 }
 
@@ -359,11 +368,14 @@ fn who_is_too_late_starts_again() {
     let mut clients = [Client::opens(&lists, 1)];
     tick(&mut lists, &mut clients, BUDGET);
     for round in 0..3 {
-        lists
-            .set(WARES, rows(100..4_000, &round.to_string()))
-            .unwrap();
+        fill(&mut lists, WARES, &rows(100..4_000, &round.to_string())).unwrap();
         let ids: Vec<String> = (50..4_000).map(|id| id.to_string()).collect();
-        lists.remove(WARES, ids.iter().map(String::as_str)).unwrap();
+        for part in ids.chunks(MAX_CHANGES) {
+            lists
+                .remove(WARES, part.iter().map(String::as_str))
+                .unwrap();
+            lists.deliver(&mut [], BUDGET, |_, _| {});
+        }
     }
     ticks_until(&mut lists, &mut clients, |clients| {
         clients[0].rows.len() == 50
@@ -382,17 +394,18 @@ fn what_is_past_a_bound_is_refused_whole() {
     for (wrong, why) in [
         (vec![row(9, "a"), row(9, "b")], Refused::Twice),
         (vec![row(9, format!("{large}x"))], Refused::RowTooLarge),
-        (rows(9..9 + MAX_ROWS, "a"), Refused::TooManyRows),
+        (rows(9..10 + MAX_CHANGES, "a"), Refused::TooManyChanges),
     ] {
         assert_eq!(lists.set(WARES, wrong), Err(why));
         assert_eq!(lists.number(&looking, "9"), None);
     }
     let full = |lists: &mut Lists, name: &str, count: usize| {
         lists.create((PACK, name), OF, Audience::Everyone).unwrap();
-        let rows = (0..count).map(|id| row(id, &large)).collect();
-        lists.set((PACK, name), rows)
+        let rows: Vec<NewRow> = (0..count).map(|id| row(id, &large)).collect();
+        fill(lists, (PACK, name), &rows)
     };
     assert_eq!(full(&mut lists, "a", 4_050), Err(Refused::SourceTooLarge));
+    assert!(lists.drop_source(PACK, "a"));
     for source in 0..8 {
         let done = full(&mut lists, &source.to_string(), 4_000);
         assert_eq!(done, Ok(()), "{source}");
@@ -401,7 +414,7 @@ fn what_is_past_a_bound_is_refused_whole() {
     // What is dropped, removed or made smaller makes room.
     assert!(lists.drop_source(PACK, "0"));
     assert_eq!(full(&mut lists, "a", 4_000), Ok(()));
-    lists.set((PACK, "1"), rows(0..4_000, "a")).unwrap();
+    fill(&mut lists, (PACK, "1"), &rows(0..4_000, "a")).unwrap();
     assert_eq!(full(&mut lists, "b", 3_000), Ok(()));
 
     let crowd = |count| Audience::Only((1..=count).map(player).collect());
@@ -418,6 +431,9 @@ fn what_is_past_a_bound_is_refused_whole() {
         lists.show(WARES, (3, 1), player(1)).unwrap_err(),
         Refused::OtherList
     );
+    lists.create(WARES, OF, Audience::Everyone).unwrap();
+    let too_many = fill(&mut lists, WARES, &rows(0..MAX_ROWS + 1, "a"));
+    assert_eq!(too_many, Err(Refused::TooManyRows));
     let mut other = Lists::default();
     for source in 0..MAX_SOURCES {
         let name = source.to_string();
@@ -429,6 +445,36 @@ fn what_is_past_a_bound_is_refused_whole() {
     other
         .create(("other", "7"), OF, Audience::Everyone)
         .unwrap();
+}
+
+/// Each pack has its own count of changes, over all its sources, whatever it does with them; it starts again at the next
+/// tick, or as its scripts are read again.
+#[test]
+fn a_pack_changes_so_many_rows_in_a_tick() {
+    let mut lists = lists(rows(0..10, "a"));
+    let more = (PACK, "more");
+    lists.create(more, OF, Audience::Everyone).unwrap();
+    lists.remove(WARES, ["0", "1"]).unwrap();
+    lists
+        .set(more, rows(0..MAX_CHANGES - 3, "a"))
+        .expect("one short of it");
+    let refused = Err(Refused::TooManyChanges);
+    assert_eq!(lists.set(WARES, rows(2..4, "b")), refused);
+    assert_eq!(lists.remove(WARES, ["2", "3"]), refused);
+    lists.create(more, OF, Audience::Everyone).unwrap();
+    assert_eq!(lists.set(more, rows(0..2, "a")), refused);
+    lists.remove(WARES, ["2"]).expect("the last one");
+    assert_eq!(lists.remove(WARES, ["3"]), refused);
+
+    let other = ("other", "wares");
+    lists.create(other, OF, Audience::Everyone).unwrap();
+    lists.set(other, rows(0..MAX_CHANGES, "a")).unwrap();
+
+    tick(&mut lists, &mut [], BUDGET);
+    lists.set(WARES, rows(0..MAX_CHANGES, "b")).unwrap();
+    lists.drop_pack(PACK);
+    lists.create(WARES, OF, Audience::Everyone).unwrap();
+    lists.set(WARES, rows(0..MAX_CHANGES, "b")).unwrap();
 }
 
 /// Many load at once, and one row changes at each tick: who has loaded is told of it at once, the loadings all go on
@@ -465,7 +511,7 @@ fn measure_the_lists_told_to_many_players() {
     let says = |now: usize| format!("{now:-<30}");
     println!("players | rows changed a tick | bytes a tick | p50 us | p95 us | longest us");
     for players in [100, 500] {
-        for changed in [0, 1, 50, MAX_ROWS] {
+        for changed in [0, 1, 50, MAX_CHANGES] {
             let mut lists = lists(rows(0..MAX_ROWS, &says(0)));
             let mut looking: Vec<Looking> = (1..=players)
                 .map(|number| lists.show(WARES, OF, player(number)).unwrap())

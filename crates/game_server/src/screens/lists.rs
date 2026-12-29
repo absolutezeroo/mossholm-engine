@@ -21,6 +21,9 @@ pub(crate) const MAX_ROW_BYTES: usize = 256;
 pub(crate) const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 /// The most bytes of the sources of a pack.
 pub(crate) const MAX_PACK_BYTES: usize = 8 * 1024 * 1024;
+/// The most rows that the scripts of a pack set and remove in a tick. A pack can count on it, so it is no setting; past it
+/// the tick would be long, whoever looks.
+pub(crate) const MAX_CHANGES: usize = 1_000;
 /// The most sources of a pack.
 pub(crate) const MAX_SOURCES: usize = 1_024;
 /// The most players a source is for, when it is not for everyone.
@@ -63,6 +66,8 @@ pub(crate) enum Refused {
     TooManySources,
     #[error("a source has {MAX_ROWS} rows at most")]
     TooManyRows,
+    #[error("a pack sets and removes {MAX_CHANGES} rows at most in a tick")]
+    TooManyChanges,
     #[error("a row takes {MAX_ROW_BYTES} bytes at most")]
     RowTooLarge,
     #[error("a row is there twice")]
@@ -301,6 +306,8 @@ pub(crate) struct Lists {
     named: BTreeMap<String, BTreeMap<String, SourceId>>,
     /// The bytes of each pack's.
     bytes: BTreeMap<String, usize>,
+    /// The rows each pack set and removed in this tick.
+    changes: BTreeMap<String, usize>,
     /// The last number given to a row, then to a source.
     last_row: u64,
     last_source: u64,
@@ -369,6 +376,17 @@ impl Lists {
             self.sources.remove(id);
         }
         self.bytes.remove(pack);
+        // Its scripts are read again: they fill their sources in this same tick.
+        self.changes.remove(pack);
+    }
+
+    /// What the changes of a pack in this tick come to with `more`.
+    fn with_changes(&self, pack: &str, more: usize) -> Result<usize, Refused> {
+        let before = self.changes.get(pack).copied().unwrap_or_default();
+        let changes = before.saturating_add(more);
+        (changes <= MAX_CHANGES)
+            .then_some(changes)
+            .ok_or(Refused::TooManyChanges)
     }
 
     /// Has a source that is not for everyone be for `player` too, or no more.
@@ -394,6 +412,7 @@ impl Lists {
     /// Adds `rows`, or puts them in place of those of the same id: all of them, or none. One set as it was already is
     /// no change.
     pub fn set(&mut self, (pack, name): (&str, &str), rows: Vec<NewRow>) -> Result<(), Refused> {
+        let changes = self.with_changes(pack, rows.len())?;
         let in_pack = self.bytes.get(pack).copied().unwrap_or_default();
         let mut last_row = self.last_row;
         let source = self.source(pack, name)?;
@@ -443,6 +462,7 @@ impl Lists {
         source.bytes = bytes;
         self.last_row = last_row;
         self.bytes.insert(pack.to_owned(), in_pack);
+        self.changes.insert(pack.to_owned(), changes);
         Ok(())
     }
 
@@ -450,8 +470,10 @@ impl Lists {
     pub fn remove<'a>(
         &mut self,
         (pack, name): (&str, &str),
-        ids: impl IntoIterator<Item = &'a str>,
+        ids: impl IntoIterator<Item = &'a str, IntoIter: ExactSizeIterator>,
     ) -> Result<(), Refused> {
+        let ids = ids.into_iter();
+        let changes = self.with_changes(pack, ids.len())?;
         let source = self.source(pack, name)?;
         let before = source.bytes;
         for id in ids {
@@ -461,6 +483,7 @@ impl Lists {
         if let Some(bytes) = self.bytes.get_mut(pack) {
             *bytes = bytes.saturating_sub(freed);
         }
+        self.changes.insert(pack.to_owned(), changes);
         Ok(())
     }
 
@@ -519,12 +542,15 @@ impl Lists {
 
     /// Gives `tell` what each of those who look is to be told in this tick, within `budget`. Three quarters of it are for
     /// what changed, the rest and what is left of them for the loadings, each in turn from one tick to the next.
+    ///
+    /// To be called once at each tick, also when nobody looks: the packs may then change rows again.
     pub fn deliver(
         &mut self,
         looking: &mut [&mut Looking],
         budget: Budget,
         mut tell: impl FnMut(PlayerId, Told<'_>),
     ) {
+        self.changes.clear();
         let count = looking.len();
         let mut turns = self.turns;
         let mut left = budget.all;

@@ -136,12 +136,13 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 | Rows of a source | 5,000 |
 | A row on the wire; a text column | 256 bytes; 64 bytes |
 | Bytes of a source; of all those of a pack | 1 MiB; 8 MiB |
+| Rows a pack sets and removes in a tick | 1,000 |
 | Sources of a pack; players a source is for, if not everyone | 1,024; 1,024 |
 | Sent to one player, in a tick | 4 messages of 1,200 bytes |
 | Sent by the server for all lists, in a tick | 256 KiB |
 
-The last two are settings of `server.ron` (INV-22), the others are of the format. All are to be measured before they are final. Past one, the command is refused whole and the script told; nothing is
-cut in silence.
+The last two are settings of `server.ron` (INV-22), the others are of the format: a script can count on them. Past one, the command is refused whole and the script told; nothing is
+cut in silence. A source of more than 1,000 rows is thus filled in several ticks, with a timer; the first ones can be shown meanwhile.
 
 ## 6. What the plan has that is left out, and the room kept for it
 
@@ -173,14 +174,32 @@ cut in silence.
 
 - **By count, in the ordinary tests**: rows encoded, messages and bytes sent for 1, 100 and 500 players who look; nodes built on the client for 1,000 and 5,000 rows.
 - **By time, by hand**, the machine idle
-  (`cargo test -p game_server --profile profiling --lib measure_the_lists -- --ignored --nocapture`): a measure of the server's part, 5,000 rows, **100 then 500 players**, with 0, 1, 50 and 5,000 rows changed in one tick, a loading of all at once, and
+  (`cargo test -p game_server --profile profiling --lib measure_the_lists -- --ignored --nocapture`): a measure of the server's part, 5,000 rows, **100 then 500 players**, with 0, 1, 50 and 1,000 rows changed in one tick, a loading of all at once, and
   500 presses in the tick of a change. The players are in memory: 500 real links need a load test of their own, and the cap on players stays as it is (INV-30).
 - Aimed at: under 1 ms of the tick with 500 players and 50 rows changed, nothing at all when nothing changes; 4 ms at most in the worst of the cases above. On the client, the targets of
   `ui-long-lists.md`. What is measured is written here, reached or not.
 
+### Measured: the server's part (step 1, 2026-12-28, owner's machine, `profiling`)
+
+Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 95th in a hundred, longest.
+
+| In a tick | 100 players | 500 players |
+|---|---|---|
+| All loading at once | 54, 74, 83 | 140, 151, 185 |
+| Nothing changed | 8, 8, 11 | 31, 33, 42 |
+| 1 row changed | 13, 16, 24 | 66, 76, 96 |
+| 50 rows changed | 130, 265, 541 | 286, 431, 667 |
+| 5,000 rows changed | 2,624, 6,166, 8,678 | 2,751, 5,498, 8,781 |
+
+- **50 rows for 500 players is under 1 ms, as aimed at.** Only 5,000 rows changed at every tick is past the 4 ms, as much for 100 players as for 500: the cost is that of setting the rows, not of telling
+  them. Hence the 1,000 rows a pack changes in a tick (section 5), added after this measure and still to be measured.
+- **50 rows changed at every tick for 500 players is more than the 256 KiB**: each player is then told about 9 rows a tick, and a change takes about 0.2 s to come. Nobody buys at an old price meanwhile, for
+  an offer needs the row told as it is (section 3).
+- **500 loadings of 5,000 rows at once take about 13 s in all**, the first rows about 0.3 s; 100 take about 3 s. Computed from the budget, not measured.
+
 ## 9. Steps
 
-Step 1 is written on 2026-12-28, not compiled nor tested yet: `crates/game_server/src/screens/lists.rs`. Its measure is to be read before the bounds go into the format.
+Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.
