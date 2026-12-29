@@ -4,7 +4,7 @@
 //! An offer is a number that stands for what the player was told of the inputs and the values an action commits it
 //! to (`confirms` of the definition). It is taken once, and only while it is the last one made. There is none while
 //! a value is to be set again (after a choice made in one of those inputs, or the offer before was taken), nor while
-//! an input holds an option refused by now. What is true of the world meanwhile is the script's to check, as it does
+//! an input holds an option refused by now, or no row of its list. What is true of the world meanwhile is the script's to check, as it does
 //! what was asked.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,14 +53,22 @@ pub(crate) enum Taken {
 
 /// Whether `input` takes `value` at all.
 fn takes(input: &InputDef, value: &InputValue) -> bool {
-    let InputKind::Choice { options, .. } = &input.kind;
-    let InputValue::Choice(option) = value;
-    usize::from(*option) < options.len()
+    match (&input.kind, value) {
+        (InputKind::Choice { options, .. }, InputValue::Choice(option)) => {
+            usize::from(*option) < options.len()
+        }
+        // No list is shown to anyone yet: no row is there to be chosen.
+        (InputKind::Row { .. }, InputValue::Row(row)) => row.is_none(),
+        (InputKind::Choice { .. }, InputValue::Row(_))
+        | (InputKind::Row { .. }, InputValue::Choice(_)) => false,
+    }
 }
 
 fn starts_on(input: &InputDef) -> InputValue {
-    let InputKind::Choice { .. } = &input.kind;
-    InputValue::Choice(input.start())
+    match &input.kind {
+        InputKind::Choice { .. } => InputValue::Choice(input.start()),
+        InputKind::Row { .. } => InputValue::Row(None),
+    }
 }
 
 /// The place among `confirms` of what the action of that place commits to.
@@ -93,8 +101,16 @@ impl Given {
     }
 
     fn refuses(&self, input: u8, value: &InputValue) -> bool {
-        let InputValue::Choice(option) = value;
-        self.refused.contains_key(&(input, *option))
+        match value {
+            InputValue::Choice(option) => self.refused.contains_key(&(input, *option)),
+            InputValue::Row(_) => false,
+        }
+    }
+
+    /// Whether the player may be committed to what the input of that place holds.
+    fn stands(&self, input: u8, definition: &InputDef) -> bool {
+        let held = self.holds(input, definition);
+        held != InputValue::Row(None) && !self.refuses(input, &held)
     }
 
     /// The value of that place was told to be `now`.
@@ -248,10 +264,10 @@ impl ScreenSession {
                     }
                 }
             }
-            let holds_refused = (0..).zip(&definition.inputs).any(|(place, input)| {
-                confirm.of.contains(&input.name) && given.refuses(place, &given.holds(place, input))
+            let stands = (0..).zip(&definition.inputs).all(|(place, input)| {
+                !confirm.of.contains(&input.name) || given.stands(place, input)
             });
-            if holds_refused || !offer.due.is_empty() {
+            if !stands || !offer.due.is_empty() {
                 offer.number = None;
             } else if offer.number.is_none() {
                 // Past four billion of one session, back to the first.

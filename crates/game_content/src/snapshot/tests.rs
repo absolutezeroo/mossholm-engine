@@ -234,7 +234,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 38);
+    assert_eq!(CONTENT_HASH_VERSION, 39);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -966,7 +966,9 @@ fn modes_go_through_the_snapshot_and_hostile_ones_are_refused() {
 /// What a screen asks of players travels with it, and a server's is held to what a pack could say.
 #[test]
 fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
-    use crate::screens::{ConfirmDef, InputDef, InputKind, ScreenDef};
+    use crate::screens::{
+        ConfirmDef, InputDef, InputKind, ListDef, ScreenDef, ValueDef, ValueKind,
+    };
 
     let none = preimage_of(&typed_lamp());
     // After the screens: the two of the skies, the gauges' count, the four of the recipes and the two of the modes.
@@ -977,17 +979,40 @@ fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
     };
     let screen = ScreenDef {
         actions: vec!["go".to_owned()],
-        inputs: vec![InputDef {
-            name: "way".to_owned(),
-            kind: InputKind::Choice {
-                options: vec!["a".to_owned(), "b".to_owned()],
-                start: Some("b".to_owned()),
+        inputs: vec![
+            InputDef {
+                name: "way".to_owned(),
+                kind: InputKind::Choice {
+                    options: vec!["a".to_owned(), "b".to_owned()],
+                    start: Some("b".to_owned()),
+                },
+                reasons: vec!["shut".to_owned()],
             },
-            reasons: vec!["shut".to_owned()],
-        }],
+            InputDef {
+                name: "place".to_owned(),
+                kind: InputKind::Row {
+                    of: "places".to_owned(),
+                },
+                reasons: Vec::new(),
+            },
+        ],
         confirms: vec![ConfirmDef {
             action: "go".to_owned(),
-            of: vec!["way".to_owned()],
+            of: vec!["way".to_owned(), "place".to_owned()],
+        }],
+        lists: vec![ListDef {
+            name: "places".to_owned(),
+            columns: vec![
+                ValueDef {
+                    name: "far".to_owned(),
+                    kind: ValueKind::Number { min: 0, max: 9 },
+                },
+                ValueDef {
+                    name: "says".to_owned(),
+                    kind: ValueKind::Text { max_length: 64 },
+                },
+            ],
+            reasons: vec!["full".to_owned()],
         }],
         ..ScreenDef::default()
     };
@@ -1006,22 +1031,42 @@ fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
             .concat(),
         )
     };
-    // One input, no reason, no confirmation.
-    let way = |kind: &[u8]| [&[1_u8, 3, b'w', b'a', b'y'][..], kind, &[0, 0]].concat();
+    // One input, no reason, no confirmation, no list.
+    let way = |kind: &[u8]| [&[1_u8, 3, b'w', b'a', b'y'][..], kind, &[0, 0, 0]].concat();
     let two = way(&[0, 2, 1, b'a', 1, b'b', 0]);
     assert!(with(&two).is_ok(), "no confirmation");
     for refused in [
         // Another kind, one option, a start that is none of them, more options than there may be.
-        way(&[1, 2, 1, b'a', 1, b'b', 0]),
+        way(&[2, 2, 1, b'a', 1, b'b', 0]),
         way(&[0, 1, 1, b'a', 0]),
         way(&[0, 2, 1, b'a', 1, b'b', 1, 1, b'c']),
         way(&[0, 33]),
         // More inputs than there may be.
         vec![17],
+        // A row of a list there is not.
+        way(&[1, 1, b'l']),
     ] {
         assert!(with(&refused).is_err(), "{refused:?}");
     }
     // Commits to nothing.
-    let inputs = two.split_last().unwrap().1;
-    assert!(with(&[inputs, &[1, 2, b'g', b'o', 0]].concat()).is_err());
+    let inputs = two.split_at(two.len() - 2).0;
+    assert!(with(&[inputs, &[1, 2, b'g', b'o', 0, 0]].concat()).is_err());
+
+    // No input nor confirmation, one list: its name, its columns, no reason.
+    let list = |columns: &[u8]| [&[0_u8, 0, 1, 1, b'l'][..], columns, &[0]].concat();
+    assert!(
+        with(&list(&[1, 1, b'c', 1])).is_ok(),
+        "one column, yes or no"
+    );
+    for refused in [
+        // No column, more of them than there may be, one that a row has already, a text too long.
+        list(&[0]),
+        list(&[&[9][..], &[1, b'c', 1].repeat(9)].concat()),
+        list(&[1, 3, b'w', b'h', b'y', 1]),
+        list(&[1, 1, b'c', 2, 65]),
+        // More lists than there may be.
+        vec![0, 0, 5],
+    ] {
+        assert!(with(&refused).is_err(), "{refused:?}");
+    }
 }

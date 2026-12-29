@@ -31,7 +31,8 @@
 //! in name order with the one a new world proposes, last of all; version 32 the slots where things are worn that
 //! each screen group shows, last of the group; version 33 the name of each after its number; version 34 how
 //! statuses let bodies glide; version 35 what players give each screen and what its actions commit them to, last of it;
-//! version 38 (ADR 0101) how a bare hand strikes, after the items, and whether the players of each mode strike. Aliases are never hashed nor sent (a registry and its
+//! version 38 (ADR 0101) how a bare hand strikes, after the items, and whether the players of each mode strike; version 39
+//! (ADR 0071) the lists of each screen, last of it, and the inputs that are a row of one. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -58,7 +59,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 38;
+pub const CONTENT_HASH_VERSION: u8 = 39;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -202,7 +203,7 @@ pub(crate) fn encode_skies(skies: &PackSkies, out: &mut Vec<u8>) {
 }
 
 /// ADR 0071 (version 19): the screen definitions in name order, each its name then its slot
-/// groups, values and actions as postcard lays [`ScreenDef`] out.
+/// groups, values, actions, inputs, confirmations (version 35) and lists (version 39) as postcard lays [`ScreenDef`] out.
 ///
 /// [`ScreenDef`]: crate::screens::ScreenDef
 pub(crate) fn encode_screens(screens: &ScreenDefs, out: &mut Vec<u8>) {

@@ -1,4 +1,5 @@
-use game_content::screens::{ValueDef, ValueKind};
+use game_content::screens::{ListDef, ValueDef, ValueKind};
+use game_protocol::RowNumber;
 
 use super::*;
 
@@ -218,4 +219,57 @@ fn a_closed_screen_holds_nothing() {
     assert!(!session.set_input(&screen, WAY, &choice(0)));
     assert!(!session.refuse_option(&screen, (WAY, 0), Some(0)));
     assert!(!session.confirm(&screen, 1, 1));
+}
+
+/// No list is shown yet: the input of a row holds none, takes none of any number, and nobody is committed to it.
+#[test]
+fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
+    let screen = ScreenDef {
+        actions: vec!["buy".to_owned()],
+        inputs: vec![InputDef {
+            name: "offer".to_owned(),
+            kind: InputKind::Row {
+                of: "offers".to_owned(),
+            },
+            reasons: Vec::new(),
+        }],
+        confirms: vec![ConfirmDef {
+            action: "buy".to_owned(),
+            of: vec!["offer".to_owned()],
+        }],
+        lists: vec![ListDef {
+            name: "offers".to_owned(),
+            columns: vec![ValueDef {
+                name: "price".to_owned(),
+                kind: ValueKind::Number { min: 0, max: 9 },
+            }],
+            reasons: Vec::new(),
+        }],
+        ..ScreenDef::default()
+    };
+    let none = InputValue::Row(None);
+    let mut session = ScreenSession::default();
+    session.open(4);
+    assert_eq!(session.inputs(&screen), [none.clone()]);
+    for wrong in [InputValue::Row(Some(RowNumber(1))), choice(0)] {
+        assert_eq!(session.give(&screen, 0, &wrong), Taken::No);
+        assert!(!session.set_input(&screen, 0, &wrong));
+    }
+    assert_eq!(session.give(&screen, 0, &none), Taken::Same);
+    let refused = (none.clone(), Some(InputAnswer::NotAllowed));
+    assert_eq!(
+        answers(&mut session),
+        [
+            refused.clone(),
+            refused,
+            (none, Some(InputAnswer::Accepted))
+        ]
+    );
+    assert_eq!(offered(&screen, &mut session, 0), None);
+    assert!(!session.confirm(&screen, 0, 0) && !session.confirm(&screen, 0, 1));
+
+    // Nor does an input of a few options take a row.
+    let (screen, mut session) = opened();
+    let row = InputValue::Row(None);
+    assert_eq!(session.give(&screen, WAY, &row), Taken::No);
 }

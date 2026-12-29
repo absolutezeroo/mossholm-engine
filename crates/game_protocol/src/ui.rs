@@ -174,7 +174,13 @@ pub enum ScreenValue {
 pub enum InputValue {
     /// The option of that index.
     Choice(u8),
+    /// That row of the list the input is of, or none.
+    Row(Option<RowNumber>),
 }
+
+/// A row of a list that the server shows, never the number of another while it runs.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+pub struct RowNumber(pub u64);
 
 /// What became of a [`crate::ClientIntent::ScreenInput`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

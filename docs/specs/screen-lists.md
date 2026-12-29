@@ -40,7 +40,9 @@ The definition:
         confirms: [(action: "buy", of: ["offer"])],
     )
 
-- `columns` have the kinds of `values`: number, yes or no, text, item. A row gives them all.
+- `columns` have the kinds of `values`: number, yes or no, text, item. A row gives them all. None is called as something a row has besides (`why`, `chosen`...).
+- `reasons` are worded by the texts `<pack>.screen.<screen>.<list>.<reason>`.
+- One input at most is a row of each list: a row then shows whether it is the one chosen.
 - `Row(of: ..)`: one row of that list, or none, which is what it starts on.
 
 The look: elements that menus have, allowed from now on in a screen.
@@ -134,7 +136,7 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 |---|---|
 | Lists in a screen; columns of one | 4; 8 |
 | Rows of a source | 5,000 |
-| A row on the wire; a text column | 256 bytes; 64 bytes |
+| A row on the wire; a text column | 256 bytes; 64 characters |
 | Bytes of a source; of all those of a pack | 1 MiB; 8 MiB |
 | Rows a pack sets and removes in a tick | 1,000 |
 | Sources of a pack; players a source is for, if not everyone | 1,024; 1,024 |
@@ -199,7 +201,8 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
 
 ## 9. Steps
 
-Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`.
+Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
+goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. The server takes no row but none until step 3, and a look for a screen with lists is refused until step 4 draws them.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.

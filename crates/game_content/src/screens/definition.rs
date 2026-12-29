@@ -25,6 +25,9 @@ pub struct ScreenDef {
     /// The actions that commit the player to what the screen shows, each once.
     #[serde(default)]
     pub confirms: Vec<ConfirmDef>,
+    /// The lists that the server fills row by row while the screen is open, at most 4.
+    #[serde(default)]
+    pub lists: Vec<ListDef>,
 }
 
 /// Whose slots a group shows.
@@ -196,6 +199,22 @@ pub enum ValueKind {
     Item,
 }
 
+/// A list whose rows a script gives and changes, each one shown the same way.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListDef {
+    /// What the look and the scripts call it: 1 to 32 of `[a-z0-9_]`, once among the lists, the inputs and the values
+    /// of the screen.
+    pub name: String,
+    /// What each row holds, 1 to 8 of the kinds of `values`; a text there has a `max_length` of 1 to 64. A row gives
+    /// them all. None is called `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides.
+    pub columns: Vec<ValueDef>,
+    /// Why a script may refuse that a row be chosen, at most 16 keys. Their words are texts of the language files,
+    /// `<pack>.screen.<screen>.<list>.<key>`.
+    #[serde(default)]
+    pub reasons: Vec<String>,
+}
+
 /// One thing the player gives the screen. Its words are texts of the language files, `<pack>.screen.<screen>.<input>.<key>`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -204,7 +223,8 @@ pub struct InputDef {
     pub name: String,
     /// What it takes.
     pub kind: InputKind,
-    /// Why a script may refuse one of its options, at most 16 keys, none of them an option's.
+    /// Why a script may refuse one of its options, at most 16 keys, none of them an option's. A `Row` has none: they are
+    /// its list's.
     #[serde(default)]
     pub reasons: Vec<String>,
 }
@@ -221,20 +241,29 @@ pub enum InputKind {
         #[serde(default)]
         start: Option<String>,
     },
+    /// One row of a list, or none, which is what it starts on.
+    Row {
+        /// The name of one of the `lists`. One input at most is of each.
+        of: String,
+    },
 }
 
 impl InputDef {
-    /// The keys of its options.
+    /// The keys of its options; a row of a list has none.
     #[must_use]
     pub fn options(&self) -> &[String] {
-        let InputKind::Choice { options, .. } = &self.kind;
-        options
+        match &self.kind {
+            InputKind::Choice { options, .. } => options,
+            InputKind::Row { .. } => &[],
+        }
     }
 
-    /// The place of the option made as the screen opens.
+    /// The place of the option made as the screen opens, for a choice.
     #[must_use]
     pub fn start(&self) -> u8 {
-        let InputKind::Choice { options, start } = &self.kind;
+        let InputKind::Choice { options, start } = &self.kind else {
+            return 0;
+        };
         let place = (start.as_ref()).and_then(|key| place_of(options, key));
         place.unwrap_or_default()
     }

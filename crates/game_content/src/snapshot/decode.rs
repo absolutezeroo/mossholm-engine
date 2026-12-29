@@ -35,9 +35,10 @@ use crate::recipes::{
     RecipeKind, RecipeShape, RecipeTable, RecipeTableError, Vessel, Work, WorkedTable,
 };
 use crate::screens::{
-    Accepts, ConfirmDef, InputDef, InputKind, MAX_GRID_KINDS, MAX_INPUT_OPTIONS, MAX_INPUT_REASONS,
-    MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, MAX_SCREENS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs,
-    SlotGroup, SlotHolder, ValueDef, ValueKind, WornPlace, check_definition,
+    Accepts, ConfirmDef, InputDef, InputKind, ListDef, MAX_GRID_KINDS, MAX_INPUT_OPTIONS,
+    MAX_INPUT_REASONS, MAX_LIST_COLUMNS, MAX_SCREEN_INPUTS, MAX_SCREEN_LISTS, MAX_SCREEN_NAMES,
+    MAX_SCREENS, MAX_WORN_SLOTS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind,
+    WornPlace, check_definition,
 };
 use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
@@ -963,14 +964,7 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
                 worn,
             });
         }
-        let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;
-        let mut values = Vec::with_capacity(value_count);
-        for _ in 0..value_count {
-            values.push(ValueDef {
-                name: reader.text()?,
-                kind: reader.take::<ValueKind>()?,
-            });
-        }
+        let values = decode_values(reader, "values of a screen", MAX_SCREEN_NAMES)?;
         let action_count = reader.len("actions of a screen", MAX_SCREEN_NAMES)?;
         let mut actions = Vec::with_capacity(action_count);
         for _ in 0..action_count {
@@ -989,12 +983,22 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
             let of = decode_names(reader, "names of a confirmation", most)?;
             confirms.push(ConfirmDef { action, of });
         }
+        let list_count = reader.len("lists of a screen", MAX_SCREEN_LISTS)?;
+        let mut lists = Vec::with_capacity(list_count);
+        for _ in 0..list_count {
+            lists.push(ListDef {
+                name: reader.text()?,
+                columns: decode_values(reader, "columns of a list", MAX_LIST_COLUMNS)?,
+                reasons: decode_names(reader, "reasons of a list", MAX_INPUT_REASONS)?,
+            });
+        }
         let screen = ScreenDef {
             slots,
             values,
             actions,
             inputs,
             confirms,
+            lists,
         };
         let mut errors = Vec::new();
         check_definition(&name, &screen, &mut errors);
@@ -1008,23 +1012,43 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
 
 fn decode_input(reader: &mut Reader<'_>) -> Result<InputDef, SnapshotError> {
     let name = reader.text()?;
-    let variant: u32 = reader.take()?;
-    if variant != 0 {
-        let message = format!("`{name}`: no input of kind {variant}");
-        return Err(SnapshotError::InvalidScreen(message));
-    }
-    let options = decode_names(reader, "options of an input", MAX_INPUT_OPTIONS)?;
-    // An option is written as whether it is there, then what it is.
-    let start = if reader.take::<bool>()? {
-        Some(reader.text()?)
-    } else {
-        None
+    let kind = match reader.take::<u32>()? {
+        0 => InputKind::Choice {
+            options: decode_names(reader, "options of an input", MAX_INPUT_OPTIONS)?,
+            // An option is written as whether it is there, then what it is.
+            start: if reader.take::<bool>()? {
+                Some(reader.text()?)
+            } else {
+                None
+            },
+        },
+        1 => InputKind::Row { of: reader.text()? },
+        variant => {
+            let message = format!("`{name}`: no input of kind {variant}");
+            return Err(SnapshotError::InvalidScreen(message));
+        }
     };
     Ok(InputDef {
         name,
-        kind: InputKind::Choice { options, start },
+        kind,
         reasons: decode_names(reader, "reasons of an input", MAX_INPUT_REASONS)?,
     })
+}
+
+fn decode_values(
+    reader: &mut Reader<'_>,
+    what: &'static str,
+    most: usize,
+) -> Result<Vec<ValueDef>, SnapshotError> {
+    let count = reader.len(what, most)?;
+    let mut values = Vec::with_capacity(count);
+    for _ in 0..count {
+        values.push(ValueDef {
+            name: reader.text()?,
+            kind: reader.take::<ValueKind>()?,
+        });
+    }
+    Ok(values)
 }
 
 fn decode_names(

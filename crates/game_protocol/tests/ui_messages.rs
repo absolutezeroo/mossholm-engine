@@ -11,7 +11,7 @@ use game_protocol::{
     BoundedList, BoundedText, ClientIntent, Container, InputAnswer, InputValue, ItemId,
     LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES,
     MAX_LABEL_LINES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop,
-    ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    RowNumber, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -97,6 +97,13 @@ fn slot_action() -> impl Strategy<Value = SlotAction> {
     ]
 }
 
+fn input_value() -> impl Strategy<Value = InputValue> {
+    prop_oneof![
+        any::<u8>().prop_map(InputValue::Choice),
+        prop::option::of(any::<u64>()).prop_map(|row| InputValue::Row(row.map(RowNumber))),
+    ]
+}
+
 fn client_intent() -> impl Strategy<Value = ClientIntent> {
     prop_oneof![
         slot_action().prop_map(ClientIntent::Slot),
@@ -104,11 +111,11 @@ fn client_intent() -> impl Strategy<Value = ClientIntent> {
         (any::<u16>(), any::<u8>())
             .prop_map(|(session, action)| ClientIntent::ScreenAction { session, action }),
         any::<u16>().prop_map(|session| ClientIntent::CloseScreen { session }),
-        (any::<u16>(), any::<u8>(), any::<u8>()).prop_map(|(session, input, option)| {
+        (any::<u16>(), any::<u8>(), input_value()).prop_map(|(session, input, value)| {
             ClientIntent::ScreenInput {
                 session,
                 input,
-                value: InputValue::Choice(option),
+                value,
             }
         }),
         (any::<u16>(), any::<u8>(), any::<u32>()).prop_map(|(session, action, offer)| {
@@ -221,13 +228,13 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
         (
             any::<u16>(),
             any::<u8>(),
-            any::<u8>(),
+            input_value(),
             prop::option::of(input_answer())
         )
-            .prop_map(|(session, input, option, answer)| UiToClient::ScreenInput {
+            .prop_map(|(session, input, now, answer)| UiToClient::ScreenInput {
                 session,
                 input,
-                now: InputValue::Choice(option),
+                now,
                 answer,
             }),
         (
@@ -376,9 +383,10 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 14, 0, 0]).is_err());
     // UiToClient variant 11, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
     assert!(postcard::from_bytes::<UiToClient>(&[11, 0, 0, 0, 0, 0]).is_err());
-    // Neither do InputValue variant 1 nor InputAnswer variant 4.
+    // Neither do InputValue variant 2 nor InputAnswer variant 4.
     assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 1, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 1, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 2, 0]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[8, 1, 0, 0, 0, 1, 3]).is_ok());
     assert!(postcard::from_bytes::<UiToClient>(&[8, 1, 0, 0, 0, 1, 4]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[5, 1, 1, 0, 1, 5]).is_ok());
@@ -530,6 +538,22 @@ fn golden_wire_format() {
                 session: 1,
                 input: 3,
                 value: InputValue::Choice(2),
+            },
+        ),
+        (
+            "row 300 for input 3 of screen 1",
+            ClientIntent::ScreenInput {
+                session: 1,
+                input: 3,
+                value: InputValue::Row(Some(RowNumber(300))),
+            },
+        ),
+        (
+            "no row for input 3 of screen 1",
+            ClientIntent::ScreenInput {
+                session: 1,
+                input: 3,
+                value: InputValue::Row(None),
             },
         ),
         (

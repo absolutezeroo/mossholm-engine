@@ -686,3 +686,102 @@ fn a_look_draws_each_input_once_and_names_only_what_there_is() {
         assert!(error.contains(expected), "`{to}`: {error}");
     }
 }
+
+/// A screen that shows offers, and commits the player to the one chosen.
+const LISTS: &str = r#"(
+    values: [(name: "open", kind: Flag)],
+    actions: ["buy"],
+    inputs: [(name: "offer", kind: Row(of: "offers"))],
+    confirms: [(action: "buy", of: ["offer"])],
+    lists: [(
+        name: "offers",
+        columns: [
+            (name: "ware", kind: Item),
+            (name: "price", kind: Number(min: 0, max: 9999)),
+            (name: "seller", kind: Text(max_length: 64)),
+        ],
+        reasons: ["sold_out"],
+    )],
+)"#;
+
+fn defined(definition: &str) -> Result<Screen, String> {
+    let mut pack = Files::new("ns", "");
+    pack.definitions.push(("ask.ron".into(), definition.into()));
+    let loaded = load(&[pack]).map_err(|error| error.to_string())?;
+    loaded.into_values().next().ok_or_else(|| "none".to_owned())
+}
+
+#[test]
+fn a_screen_has_lists_and_asks_for_a_row_of_one() {
+    let screen = defined(LISTS).expect("a list");
+    let (at, input) = screen.definition.input("offer").expect("there");
+    assert_eq!((at, input.start(), input.options().len()), (0, 0, 0));
+    let of = "offers".to_owned();
+    assert_eq!(input.kind, InputKind::Row { of });
+    assert_eq!(
+        screen.input_keys("ns:ask"),
+        ["ns.screen.ask.offers.sold_out"]
+    );
+    let shown_only = LISTS
+        .replace(r#"(name: "offer", kind: Row(of: "offers"))"#, "")
+        .replace(r#"(action: "buy", of: ["offer"])"#, "");
+    assert!(defined(&shown_only).is_ok(), "nothing to be chosen in it");
+    // Until a look draws lists, one of such a screen is refused rather than half drawn.
+    let error = asks(LISTS, "(root: (kind: Panel))").expect_err("not drawn");
+    assert!(error.contains("no look draws a list yet"), "{error}");
+}
+
+#[test]
+fn a_definition_whose_lists_cannot_be_is_refused() {
+    let columns = |count: usize| {
+        let each = (0..count).map(|at| format!(r#"(name: "c{at}", kind: Flag),"#));
+        format!(
+            r#"lists: [(name: "more", columns: [{}]), ("#,
+            each.collect::<String>()
+        )
+    };
+    let lists = |count: usize| {
+        let each = (0..count)
+            .map(|at| format!(r#"(name: "l{at}", columns: [(name: "c", kind: Flag)]), "#));
+        format!("lists: [{}(", each.collect::<String>())
+    };
+    let first = "lists: [(";
+    assert!(defined(&LISTS.replacen(first, &columns(MAX_LIST_COLUMNS), 1)).is_ok());
+    assert!(defined(&LISTS.replacen(first, &lists(MAX_SCREEN_LISTS - 1), 1)).is_ok());
+    for (from, to, expected) in [
+        (first, columns(0).as_str(), "expected 1 to 8"),
+        (
+            first,
+            columns(MAX_LIST_COLUMNS + 1).as_str(),
+            "expected 1 to 8",
+        ),
+        (first, lists(MAX_SCREEN_LISTS).as_str(), "at most 4"),
+        (r#"name: "price""#, r#"name: "ware""#, "already used"),
+        (r#"name: "price""#, r#"name: "Price""#, "[a-z0-9_]"),
+        // Names that a row has already.
+        (r#"name: "price""#, r#"name: "why""#, "its own `why`"),
+        (r#"name: "price""#, r#"name: "chosen""#, "its own `chosen`"),
+        ("max: 9999", "max: 0", "min below max"),
+        ("max_length: 64", "max_length: 65", "1 to 64"),
+        (r#""sold_out""#, r#""sold_out", "sold_out""#, "already used"),
+        // The list, an input and a value go by their names in the same places.
+        (r#"name: "offers""#, r#"name: "open""#, "already used"),
+        (r#"name: "offers""#, r#"name: "offer""#, "already used"),
+        (r#"of: "offers""#, r#"of: "wares""#, "unknown list `wares`"),
+        (
+            r#"Row(of: "offers")"#,
+            r#"Row(of: "offers"), reasons: ["sold_out"]"#,
+            "go in the list",
+        ),
+        (
+            r#"inputs: ["#,
+            r#"inputs: [(name: "other", kind: Row(of: "offers")), "#,
+            "at most 1",
+        ),
+        (r#"of: ["offer"]"#, r#"of: ["offers"]"#, "`offers`"),
+    ] {
+        assert!(LISTS.contains(from), "{from}");
+        let error = defined(&LISTS.replacen(from, to, 1)).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+}

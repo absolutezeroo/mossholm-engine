@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v72 — 2026-12-29
+
+- A row of a list as what an input of a screen holds (ADR 0071, `docs/specs/screen-lists.md`). A variant appended to `InputValue`: 1, `Row`, an option of a varint of 64 bits, the row's number. No list is shown yet: the server takes no row but none.
+- In the registry snapshot, an input may be of kind 1, a row: the name of its list, a string. Each screen ends with its lists, a count, 4 at most, each its name, a count of columns, 1 to 8, each as a value is, and a count of reasons, 16 at most, each a string. The client refuses what a pack could not say. `CONTENT_HASH_VERSION` 39.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (two lines added); `the_preimage_layout_is_pinned` (the version byte `27`); `PROTOCOL_VERSION` 72: the LAN token request's and announcement's version byte becomes `48` (`tests/lan_golden.rs`).
+
 ## v71 — 2026-12-29
 
 - How a bare hand strikes, and which modes strike (ADR 0101). In the registry snapshot, an option of `strikes`, laid out as an item's, comes after the last item, before the bodies; each mode's rules have `strikes`, one raw byte, 0 or 1, after `throws`. `CONTENT_HASH_VERSION` 38.

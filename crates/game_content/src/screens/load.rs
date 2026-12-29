@@ -20,9 +20,10 @@ use super::provenance;
 use super::responsive;
 use super::{
     Accepts, Click, ConfirmDef, Element, ElementKind, Errors, Focus, ImageFit, InputDef, InputKind,
-    Length, MAX_ACCEPTED, MAX_GRID_KINDS, MAX_GRID_SIDE, MAX_INPUT_OPTIONS, MAX_INPUT_REASONS,
-    MAX_PREVIEW_FALLBACKS, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES,
-    MAX_SCREEN_INPUTS, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
+    Length, ListDef, MAX_ACCEPTED, MAX_COLUMN_TEXT, MAX_GRID_KINDS, MAX_GRID_SIDE,
+    MAX_INPUT_OPTIONS, MAX_INPUT_REASONS, MAX_LIST_COLUMNS, MAX_PREVIEW_FALLBACKS,
+    MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_INPUTS,
+    MAX_SCREEN_LISTS, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT,
     MAX_SCREEN_TEXT_SIZE, MAX_WORN_SLOTS, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook, ScreenPack,
     Screens, SlotGroup, SlotHolder, SlotLook, Tip, ValueKind, is_color,
 };
@@ -284,6 +285,7 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
         ("values", definition.values.len(), MAX_SCREEN_NAMES),
         ("actions", definition.actions.len(), MAX_SCREEN_NAMES),
         ("inputs", definition.inputs.len(), MAX_SCREEN_INPUTS),
+        ("lists", definition.lists.len(), MAX_SCREEN_LISTS),
     ] {
         if len > most {
             let message = format!("{len} {list}, at most {most}");
@@ -327,14 +329,7 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     let mut values = BTreeSet::new();
     for value in &definition.values {
         check_name(file, &value.name, &mut values, errors);
-        let problem = match value.kind {
-            ValueKind::Number { min, max } if min >= max => Some("min below max".to_owned()),
-            ValueKind::Text { max_length } if !(1..=MAX_SCREEN_TEXT).contains(&max_length) => {
-                Some(format!("max_length of 1 to {MAX_SCREEN_TEXT}"))
-            }
-            _ => None,
-        };
-        if let Some(problem) = problem {
+        if let Some(problem) = value_problem(value.kind, MAX_SCREEN_TEXT) {
             errors.push(error_at(
                 file,
                 format!("`{}`: expected {problem}", value.name),
@@ -348,17 +343,83 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     for input in &definition.inputs {
         // A `Text`, a condition and a confirmation go by either's name.
         check_name(file, &input.name, &mut values, errors);
-        check_input(file, input, errors);
+        check_input(file, definition, input, errors);
+    }
+    for list in &definition.lists {
+        check_name(file, &list.name, &mut values, errors);
+        check_list(file, list, errors);
+        let of_it =
+            |input: &&InputDef| matches!(&input.kind, InputKind::Row { of } if *of == list.name);
+        let times = definition.inputs.iter().filter(of_it).count();
+        if times > 1 {
+            // A row shows whether it is the one chosen: there is one answer.
+            let message = format!("{times} inputs are a row of `{}`, at most 1", list.name);
+            errors.push(error_at(file, message));
+        }
     }
     check_confirms(file, definition, errors);
 }
 
+/// What a value of that kind should have been; a text has `most_text` characters at most.
+fn value_problem(kind: ValueKind, most_text: u16) -> Option<String> {
+    match kind {
+        ValueKind::Number { min, max } if min >= max => Some("min below max".to_owned()),
+        ValueKind::Text { max_length } if !(1..=most_text).contains(&max_length) => {
+            Some(format!("max_length of 1 to {most_text}"))
+        }
+        _ => None,
+    }
+}
+
+/// The rules one list is held to, but for its name.
+fn check_list(file: &str, list: &ListDef, errors: &mut Errors) {
+    let mut wrong = |message: String| {
+        errors.push(error_at(file, format!("`{}`: {message}", list.name)));
+    };
+    if !(1..=MAX_LIST_COLUMNS).contains(&list.columns.len()) {
+        let columns = list.columns.len();
+        wrong(format!(
+            "{columns} columns, expected 1 to {MAX_LIST_COLUMNS}"
+        ));
+    }
+    if list.reasons.len() > MAX_INPUT_REASONS {
+        let reasons = list.reasons.len();
+        wrong(format!("{reasons} reasons, at most {MAX_INPUT_REASONS}"));
+    }
+    for column in &list.columns {
+        if choice::FOLLOWED.contains(&column.name.as_str()) {
+            wrong(format!("a row has its own `{}`: no column", column.name));
+        }
+        if let Some(problem) = value_problem(column.kind, MAX_COLUMN_TEXT) {
+            wrong(format!("`{}`: expected {problem}", column.name));
+        }
+    }
+    let (mut columns, mut words) = (BTreeSet::new(), BTreeSet::new());
+    for column in &list.columns {
+        check_name(file, &column.name, &mut columns, errors);
+    }
+    for word in &list.reasons {
+        check_name(file, word, &mut words, errors);
+    }
+}
+
 /// The rules one input is held to, but for its name.
-fn check_input(file: &str, input: &InputDef, errors: &mut Errors) {
+fn check_input(file: &str, definition: &ScreenDef, input: &InputDef, errors: &mut Errors) {
     let mut words = BTreeSet::new();
-    let InputKind::Choice { options, start } = &input.kind;
     let mut wrong = |message: String| {
         errors.push(error_at(file, format!("`{}`: {message}", input.name)));
+    };
+    let (options, start) = match &input.kind {
+        InputKind::Choice { options, start } => (options, start),
+        InputKind::Row { of } => {
+            if !definition.lists.iter().any(|list| list.name == *of) {
+                wrong(format!("unknown list `{of}`"));
+            }
+            if !input.reasons.is_empty() {
+                wrong(format!("`reasons` go in the list `{of}`"));
+            }
+            return;
+        }
     };
     if !(2..=MAX_INPUT_OPTIONS).contains(&options.len()) {
         wrong(format!(
@@ -554,12 +615,15 @@ impl<'a> LookCheck<'a> {
             check.error("one Discard at most".to_owned());
         }
         for (input, times) in (definition.inputs.iter()).zip(std::mem::take(&mut check.drawn)) {
-            if times != 1 {
+            if times != 1 && matches!(input.kind, InputKind::Choice { .. }) {
                 check.error(format!(
                     "the input `{}` is drawn {times} times, expected once",
                     input.name
                 ));
             }
+        }
+        for list in &definition.lists {
+            check.error(format!("no look draws a list yet: `{}`", list.name));
         }
         if menu.is_none() && !definition.inputs.is_empty() {
             choice::check(&look.root, false, file, check.errors);

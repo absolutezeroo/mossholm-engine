@@ -272,3 +272,24 @@ fn a_screen_without_a_server_answers_itself() {
     assert_eq!(made(&asked), 2);
     assert_ne!(asked.press("go").expect("another"), first);
 }
+
+/// A list is not drawn yet: that no row of it is chosen changes nothing. A value of another kind than the input's is of
+/// none.
+#[test]
+fn an_input_is_told_what_is_of_its_kind() {
+    let mut choice = asked();
+    assert!(!choice.told(WAY, &InputValue::Row(None), None));
+    assert_eq!(made(&choice), 0);
+    let mut row = Asked::new(&ScreenDef {
+        inputs: vec![InputDef {
+            name: "offer".to_owned(),
+            kind: InputKind::Row {
+                of: "offers".to_owned(),
+            },
+            reasons: Vec::new(),
+        }],
+        ..ScreenDef::default()
+    });
+    assert!(row.told(0, &InputValue::Row(None), None));
+    assert!(!row.holds("offer.waiting") && !row.has_unsent());
+}

@@ -12,11 +12,15 @@ use crate::screens::ScreenSession;
 /// What each input of a screen holds, by name.
 pub(super) type Inputs = BTreeMap<String, ScriptParam>;
 
-/// `value` as a script has it: the key of the option, for a choice.
+/// `value` as a script has it: the key of the option, for a choice; nothing while no row is chosen.
 pub(super) fn param(input: &InputDef, value: &InputValue) -> Option<ScriptParam> {
-    let InputValue::Choice(option) = value;
-    let key = input.options().get(usize::from(*option))?;
-    Some(ScriptParam::Text(key.clone()))
+    match value {
+        InputValue::Choice(option) => {
+            let key = input.options().get(usize::from(*option))?;
+            Some(ScriptParam::Text(key.clone()))
+        }
+        InputValue::Row(_) => None,
+    }
 }
 
 /// What a script gave, as `input` holds it; `None` for what it does not take.

@@ -34,8 +34,8 @@ pub use accepted::SlotRules;
 pub use choice::CHOICES;
 pub use component::{ComponentSource, Components, MAX_COMPONENT_DEPTH, MAX_COMPONENTS, Place};
 pub use definition::{
-    Accepts, ConfirmDef, InputDef, InputKind, ScreenDef, ScreenDefs, SlotGroup, SlotHolder,
-    ValueDef, ValueKind, WornPlace,
+    Accepts, ConfirmDef, InputDef, InputKind, ListDef, ScreenDef, ScreenDefs, SlotGroup,
+    SlotHolder, ValueDef, ValueKind, WornPlace,
 };
 pub use effects::{
     BREATH_MS, BoxGradient, Breathing, FrameShadow, MAX_BOX_SHADOW, MAX_BREATHING,
@@ -83,6 +83,12 @@ pub const MAX_SCREEN_INPUTS: usize = 16;
 pub const MAX_INPUT_OPTIONS: usize = 32;
 /// The most reasons one input gives.
 pub const MAX_INPUT_REASONS: usize = 16;
+/// The most lists of a definition.
+pub const MAX_SCREEN_LISTS: usize = 4;
+/// The most columns of a list.
+pub const MAX_LIST_COLUMNS: usize = 8;
+/// The most characters of a text in a row.
+pub const MAX_COLUMN_TEXT: u16 = 64;
 /// The most slots of one definition, all groups together.
 pub const MAX_SCREEN_SLOTS: u16 = 256;
 /// The most slots where things are worn, all packs' together ([`crate::worn`]).
@@ -149,19 +155,23 @@ impl Screen {
         keys
     }
 
-    /// The keys that word its inputs, `id` being its `pack:name`: their options, then their reasons.
+    /// The keys that word its inputs, `id` being its `pack:name`: their options, then their reasons; then the reasons of
+    /// its lists.
     #[must_use]
     pub fn input_keys(&self, id: &str) -> Vec<String> {
         let words = self.definition.inputs.iter().flat_map(|input| {
             (input.options().iter().chain(&input.reasons)).map(move |word| (&input.name, word))
         });
+        let refused = (self.definition.lists.iter())
+            .flat_map(|list| list.reasons.iter().map(move |word| (&list.name, word)));
         words
+            .chain(refused)
             .map(|(input, word)| input_text_key(id, input, word))
             .collect()
     }
 }
 
-/// The key of the language files for `word`, an option or a reason of `input`, in the screen `id` (`pack:name`).
+/// The key of the language files for `word`, an option or a reason of `input`, which may be a list, in the screen `id` (`pack:name`).
 #[must_use]
 pub fn input_text_key(id: &str, input: &str, word: &str) -> String {
     let (pack, screen) = id.split_once(':').unwrap_or(("", id));

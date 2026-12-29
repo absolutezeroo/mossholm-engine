@@ -171,9 +171,12 @@ impl Asked {
         now: &InputValue,
         answer: Option<InputAnswer>,
     ) -> bool {
-        let InputValue::Choice(now) = *now;
         let Some(asked) = self.input(input) else {
             return false;
+        };
+        let InputValue::Choice(now) = *now else {
+            // Nothing draws a list yet, nor what is chosen in it.
+            return asked.options.is_empty();
         };
         let same = std::mem::replace(&mut asked.held, now) == now;
         let Some(answer) = answer else {

@@ -22,6 +22,8 @@ ClientIntent open my inventory: 09
 ClientIntent action 4 of screen 1: 0a 01 04
 ClientIntent close screen 1: 0b 01
 ClientIntent option 2 of input 3 of screen 1: 12 01 03 00 02
+ClientIntent row 300 for input 3 of screen 1: 12 01 03 01 01 ac 02
+ClientIntent no row for input 3 of screen 1: 12 01 03 01 00
 ClientIntent action 4 of screen 1, for offer 300: 13 01 04 ac 02
 UiToClient the inventory whole: 5 of type 3 (item 42) in slot 0, slot 1 empty: 00 00 01 01 02 00 01 03 2a 05 00 00 01 00
 UiToClient screen 7's slot 300 changed: 1 of type 200 (item 70000), worn 12: 00 01 07 ac 02 00 01 ac 02 01 c8 01 f0 a2 04 01 0c 09
