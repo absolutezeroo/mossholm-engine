@@ -26,6 +26,7 @@ Show the command you ran and its output before saying "it passes".
 | Tests | `cargo nextest run --workspace --locked` then `cargo test --doc --workspace` (nextest skips doctests). While working, run only the changed crate's: `cargo nextest run --workspace --locked -E 'package(game_sim)'` (same features, so no new Bevy build; the crates that use it are not tested: run everything once, at the end) |
 | A single test | `cargo nextest run -p game_voxel palette::` (filters by module path/name) |
 | Tests the ordinary run leaves out (`#[ignore]`, and many more damaged messages) | `cargo xtask long-tests` (groups `long`, `damaged`, `gpu`, `lan`; `--cases N`), after a change of a decoder, of the saves or of lightyear |
+| A playtest case that failed (`docs/specs/playtesting.md`: two players on the real server, `tests/connection/chest.rs`; its trace, report and world are in `target/qa/runs/`) | `cargo xtask qa issues` groups the runs kept by what went wrong; `cargo xtask qa replay <run folder>` (`--times N`, 3 by default) plays one again and says how often it ends the same way, and what first went differently |
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
 | Dependency rules between crates, and no new pair of domains of a crate that name each other | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |

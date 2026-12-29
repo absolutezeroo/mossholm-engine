@@ -7,7 +7,7 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 |---|---|---|
 | P0 | CHEST-01: two players, one stack, a cut link, a restart (`tests/connection/chest.rs`) | written 2026-12-29 |
 | P1 | What a case leaves: manifest, trace, report, world (`tests/connection/support/evidence.rs`; QA-04) | written 2026-12-29 |
-| P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | open |
+| P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | written 2026-12-29 |
 | P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | open |
 | P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off | open |
 
@@ -57,3 +57,21 @@ throwaway worlds and made-up players only.
 - **No cursor in the count**: the server has none, a stack held by the pointer is in its slot until the action.
 - **The trace is written at every run**: a test may not read a variable that would ask for it (INV-22), and a run that
   passed is what a failure is compared with.
+
+## Reading and replaying
+
+`cargo xtask qa issues` groups the runs kept by issue, the most frequent first, with the first and the last run and the
+commits. A folder it cannot read is named and fails the command. It closes and deletes nothing: `target/qa/runs/` is
+emptied by hand.
+
+`cargo xtask qa replay <run folder> [--times N] [--migrated]` runs that one test again, on a new world each time:
+
+- it reads what the test left, never whether nextest calls it a success; a report older than the attempt, or none, stops
+  the replay (not built, not found, killed);
+- an attempt counts only if it ends in the same issue; another failure is listed apart;
+- once the content's hash or the protocol changed, it stops there as incompatible, unless `--migrated`;
+- it prints the first line that differs for each of those the trace speaks of, against the first attempt that did not end
+  the same way, or the first one. Neither the ticks nor the order between two of them are compared: both may move without
+  anything being wrong;
+- it adds a line to `replays.jsonl` in the run's folder. The runs its attempts left are listed there, and `qa issues`
+  counts them apart: replaying makes no new occurrence.
