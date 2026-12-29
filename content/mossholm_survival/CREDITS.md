@@ -284,8 +284,8 @@ game is sold or given with anything sold.
 ## Sounds
 
 The recordings of `assets/audio/` (`mhx_*`, `wild_*`, `grove_*`) came on 2026-12-28 from a sound pack made for this
-game: generated effects, edited and mixed. What they were generated with, and under what licence they are given, is
-still to be written here.
+game alone: generated with ChatGPT (OpenAI) at the project owner's request, then edited and mixed. The licence they are
+given under is still to be chosen by the owner and written here.
 
 ## Creatures
 
