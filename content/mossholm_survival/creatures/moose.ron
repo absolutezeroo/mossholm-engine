@@ -33,4 +33,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:moose",
+    // Far heavier than the stag.
+    resists_push: 50,
 )

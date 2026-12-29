@@ -65,4 +65,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:bear",
+    // Among the heaviest of the land.
+    resists_push: 50,
 )
