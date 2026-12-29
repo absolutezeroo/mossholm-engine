@@ -647,7 +647,7 @@ fn with_shown_item(net: &mut Net) {
 
 /// What the client is told when the screen of [`with_shown_item`] shows `item`.
 fn shows_item(item: Option<(ItemTypeId, u16)>) -> UiToClient {
-    let item = item.map(|(kind, count)| (kind, NonZeroU16::new(count).expect("not zero")));
+    let item = item.map(|(kind, count)| (kind, NonZeroU16::new(count).unwrap()));
     UiToClient::ScreenValue {
         session: 1,
         value: 0,
@@ -660,7 +660,7 @@ fn shows_text(text: &str) -> UiToClient {
     UiToClient::ScreenValue {
         session: 1,
         value: 1,
-        now: ScreenValue::Text(BoundedText::new(text).expect("short enough")),
+        now: ScreenValue::Text(BoundedText::new(text).unwrap()),
     }
 }
 

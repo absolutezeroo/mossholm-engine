@@ -34,7 +34,7 @@ pub(super) fn shown<'a>(
                 works.insert(block.name.clone(), working);
             }
             Some(Err(wrong)) => {
-                errors.extend(wrong.into_iter().map(|message| told(block, message)))
+                errors.extend(wrong.into_iter().map(|message| told(block, message)));
             }
         }
     }
