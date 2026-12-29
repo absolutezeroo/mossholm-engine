@@ -133,13 +133,17 @@ pub(crate) fn read_intents(
         }
         let (mut requests, mut acks, mut tile_acks, mut command_lines) =
             (0_usize, 0_usize, 0_usize, 0_usize);
+        // The link's own player, looked up for each message that is for it, never searched for nor kept.
+        let own_player = || {
+            sessions.player_of_link(link, identity, |entity| {
+                owners.get(entity).ok().map(|owner| owner.owner)
+            })
+        };
         // Queued on the link's own player for `inventory::requests`: constant work per message,
         // a bounded queue.
         let mut queue_ui = |request: UiRequest| {
-            let player = sessions.player_of_link(link, identity, |entity| {
-                owners.get(entity).ok().map(|owner| owner.owner)
-            });
-            match player.and_then(|player| ui_requests.get_mut(player).ok()) {
+            let queue = own_player().and_then(|player| ui_requests.get_mut(player).ok());
+            match queue {
                 Some(mut queue) => queue.push(request),
                 None => debug!(?link, "an inventory request without a player ignored"),
             }
@@ -237,12 +241,8 @@ pub(crate) fn read_intents(
                     }
                 }
                 ClientIntent::SetAppearance(look) => {
-                    // Constant work per message: the look replaces the pending one. The
-                    // link's own player, looked up, never searched for.
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| looks.get_mut(player).ok()) {
+                    // Constant work per message: the look replaces the pending one.
+                    match own_player().and_then(|player| looks.get_mut(player).ok()) {
                         Some(mut request) => request.request(look),
                         // A link with a limiter has its player (both come with the spawn).
                         None => debug!(?link, "a look without a player ignored"),
@@ -274,40 +274,28 @@ pub(crate) fn read_intents(
                 // Constant work: it takes the place of the last one, on the link's own player.
                 // `gaze::show_hands` reads it at the player's turn.
                 ClientIntent::Hold { item } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| hands.get_mut(player).ok()) {
+                    match own_player().and_then(|player| hands.get_mut(player).ok()) {
                         Some(mut hand) => hand.0 = item,
                         None => debug!(?link, "a hand without a player ignored"),
                     }
                 }
                 // As a hand: `emotes::play_emotes` answers the last one of a tick.
                 ClientIntent::Emote { tick, emote } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| emotes.get_mut(player).ok()) {
+                    match own_player().and_then(|player| emotes.get_mut(player).ok()) {
                         Some(mut asked) => asked.ask(game_sim::Tick(tick), emote),
                         None => debug!(?link, "an emote without a player ignored"),
                     }
                 }
                 // As an emote: `consuming::consume` answers the last one of a tick.
                 ClientIntent::Consume { tick, item } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| consuming.get_mut(player).ok()) {
+                    match own_player().and_then(|player| consuming.get_mut(player).ok()) {
                         Some(mut consuming) => consuming.ask(game_sim::Tick(tick), item),
                         None => debug!(?link, "an item consumed without a player ignored"),
                     }
                 }
                 // As an emote: `item_use::answer_uses` answers the last one of a tick.
                 ClientIntent::UseItem { tick, item, at } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| using.get_mut(player).ok()) {
+                    match own_player().and_then(|player| using.get_mut(player).ok()) {
                         Some(mut using) => using.ask(game_sim::Tick(tick), item, at),
                         None => debug!(?link, "an item used without a player ignored"),
                     }
@@ -317,41 +305,28 @@ pub(crate) fn read_intents(
                     tick,
                     item,
                     creature,
-                } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| touching.get_mut(player).ok()) {
-                        Some(mut asks) => asks.ask(game_sim::Tick(tick), item, creature),
-                        None => debug!(?link, "a creature touched without a player ignored"),
-                    }
-                }
+                } => match own_player().and_then(|player| touching.get_mut(player).ok()) {
+                    Some(mut asks) => asks.ask(game_sim::Tick(tick), item, creature),
+                    None => debug!(?link, "a creature touched without a player ignored"),
+                },
                 // As an emote: `striking::strike` answers it at its tick, once the last blow is over.
                 ClientIntent::Strike {
                     tick,
                     players_behind,
                     creatures_behind,
-                } => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| striking.get_mut(player).ok()) {
-                        Some(mut striking) => {
-                            let behind = Behind {
-                                players: players_behind,
-                                creatures: creatures_behind,
-                            };
-                            striking.ask(game_sim::Tick(tick), behind);
-                        }
-                        None => debug!(?link, "a blow without a player ignored"),
+                } => match own_player().and_then(|player| striking.get_mut(player).ok()) {
+                    Some(mut striking) => {
+                        let behind = Behind {
+                            players: players_behind,
+                            creatures: creatures_behind,
+                        };
+                        striking.ask(game_sim::Tick(tick), behind);
                     }
-                }
+                    None => debug!(?link, "a blow without a player ignored"),
+                },
                 // Only noted, on a player that is dead (`gauges::death::come_back` reads it).
                 ClientIntent::ComeBack => {
-                    let player = sessions.player_of_link(link, identity, |entity| {
-                        owners.get(entity).ok().map(|owner| owner.owner)
-                    });
-                    match player.and_then(|player| dead.get_mut(player).ok()) {
+                    match own_player().and_then(|player| dead.get_mut(player).ok()) {
                         Some(mut dead) => dead.ask_back(),
                         None => debug!(?link, "a player that is not dead asks to come back"),
                     }
