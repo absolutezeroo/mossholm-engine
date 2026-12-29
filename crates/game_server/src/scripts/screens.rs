@@ -1,11 +1,14 @@
 //! What scripts read and set of the inputs of a screen: by the names of its file, where the engine goes by places
 //! ([`crate::screens`]). A kind of input to come has its line in [`param`] and in [`value`], and nothing else here.
+//! What a value that shows an item takes is [`shown_item`].
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 
 use game_content::blocks::ScriptParam;
 use game_content::screens::{InputDef, ScreenDef, ScreenDefs};
 use game_protocol::InputValue;
+use game_voxel::ItemTypeId;
 
 use crate::screens::ScreenSession;
 
@@ -99,6 +102,21 @@ pub(super) fn refuse(
     let done = session.refuse_option(definition, (place, option), reason);
     done.then_some(())
         .ok_or_else(|| "too much told in this tick".to_owned())
+}
+
+/// What a script asks to show: `count` of the item named `item`, which `id_of` finds; nothing without a name,
+/// and `count` is then not looked at.
+pub(super) fn shown_item(
+    item: Option<&str>,
+    count: u32,
+    id_of: impl FnOnce(&str) -> Option<ItemTypeId>,
+) -> Result<Option<(ItemTypeId, NonZeroU16)>, &'static str> {
+    let Some(name) = item else {
+        return Ok(None);
+    };
+    let count = u16::try_from(count).ok().and_then(NonZeroU16::new);
+    let shown = id_of(name).zip(count);
+    shown.map(Some).ok_or("no such item, or no count of it")
 }
 
 #[cfg(test)]

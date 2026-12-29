@@ -2,7 +2,6 @@
 //! each command they asked is judged as a player's action would be, and made or refused.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU16;
 use std::sync::{Arc, PoisonError};
 
 use bevy::ecs::system::SystemParam;
@@ -747,17 +746,12 @@ pub(super) fn run_scripts(
                         })
                         .err(),
                     Command::ScreensSetItem(set) => {
-                        let shown = set.item.as_ref().map(|name| {
-                            let kind = items.as_deref().and_then(|items| items.id_of(name));
-                            let count = u16::try_from(set.count).ok().and_then(NonZeroU16::new);
-                            kind.zip(count)
-                        });
-                        match shown {
-                            Some(None) => Some("no such item, or no count of it".to_owned()),
-                            shown => present
+                        let id_of = |name: &str| items.as_deref()?.id_of(name);
+                        match screens::shown_item(set.item.as_deref(), set.count, id_of) {
+                            Err(why) => Some(why.to_owned()),
+                            Ok(shown) => present
                                 .set_value(set.player, &set.screen, &set.name, |kind| {
-                                    (kind == ValueKind::Item)
-                                        .then_some(ScreenValue::Item(shown.flatten()))
+                                    (kind == ValueKind::Item).then_some(ScreenValue::Item(shown))
                                 })
                                 .err(),
                         }
