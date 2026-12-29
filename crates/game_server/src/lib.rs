@@ -20,6 +20,7 @@
 //! (`metrics.rs`); the `game` binary reads the measurements with [`publish_metrics`].
 
 mod appearance;
+mod between_players;
 mod cheats;
 mod command;
 mod commands;
@@ -64,6 +65,7 @@ mod trail;
 mod world;
 
 pub use appearance::{AppearanceRequest, DEFAULT_APPEARANCE_COOLDOWN_TICKS, PlayerLooks};
+pub use between_players::PlayersHarmPlayers;
 pub use command::CommandSpec;
 pub use commands::{
     AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandLimits, CommandResult, ConsoleInput,
@@ -228,6 +230,7 @@ impl Plugin for ServerPlugin {
                 inventory::plugin,
                 (
                     skies::plugin,
+                    between_players::plugin,
                     effects::plugin,
                     explain::plugin,
                     scripts::plugin,

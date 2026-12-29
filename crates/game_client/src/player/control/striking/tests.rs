@@ -1,8 +1,13 @@
 //! What the button does with a weapon in hand: its pace, its chain, when it mines, and what the server is told.
 
+use bevy::ecs::system::RunSystemOnce;
 use game_content::items::StrikeBlow;
+use game_content::modes::{ModeRules, ModeTable};
+use game_sim::{GameModes, MoveState, SimVel};
+use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 
 use super::*;
+use crate::net::players::smoothing::Body;
 
 const SWORD: Held = (0, Some(ItemTypeId(7)));
 const OTHER: Held = (1, Some(ItemTypeId(8)));
@@ -27,7 +32,7 @@ fn chain() -> Strikes {
         lands_ms,
     };
     Strikes {
-        reach: 3 * game_voxel::SUB_BLOCK_UNITS,
+        reach: 3 * SUB_BLOCK_UNITS,
         chain_ms: 600,
         blows: vec![blow(50, 500, 167), blow(110, 800, 267)],
     }
@@ -249,4 +254,69 @@ fn a_hand_strikes_with_what_it_holds_or_bare() {
     assert_eq!(strikes(false, true), [own, bare, bare, bare, bare]);
     assert_eq!(strikes(true, true), [own, own, own, bare, bare]);
     assert_eq!(strikes(false, false), [None; 5], "its mode does not let it");
+}
+
+/// Whether a press of a bare hand strikes, with a player drawn two blocks before the eyes and a block `block` blocks
+/// away: where players harm one another as `harm` says, that player being of the mode `mode`, and dead or not.
+fn strikes_a_player(harm: bool, (mode, dead): (u8, bool), block: f32) -> bool {
+    let shipped = game_content::test_support::shipped();
+    let (registry, items) = (shipped.registry, Items(shipped.items));
+    let mut voxels = VoxelWorld::default();
+    for (x, z) in [(-1, -1), (-1, 0), (0, -1), (0, 0)] {
+        voxels.insert_chunk(ChunkPos::new(x, 0, z), ChunkStorage::default());
+    }
+    let spared = ModeRules {
+        harmed: false,
+        ..ModeRules::PLAIN
+    };
+    let modes = [("a:plain", ModeRules::PLAIN), ("a:spared", spared)];
+    let modes = modes.map(|(name, rules)| (name.to_owned(), rules));
+    let mut world = World::new();
+    world.insert_resource(GameModes(ModeTable::new(modes.into(), None).unwrap()));
+    world.init_resource::<Striking>();
+    world.init_resource::<Bodies>();
+    world.insert_resource(PlayersHarmPlayers(harm));
+    let own = SubBlockPos::new(0, 0, 0);
+    world.spawn((LocalPlayer, SimPos(own)));
+    let body = Body {
+        pos: SimPos(SubBlockPos {
+            z: -2 * SUB_BLOCK_UNITS,
+            ..own
+        }),
+        vel: SimVel::default(),
+        movement: MoveState::default(),
+        held: None,
+    };
+    let abilities = MoveAbilities {
+        inert: dead,
+        ..MoveAbilities::default()
+    };
+    world.spawn((OtherPlayer::drawn_as(body), PlayerMode(mode), abilities));
+    let mut camera = OrbitCamera::default();
+    (camera.yaw, camera.pitch) = (0.0, 0.0);
+    let presses = move |mut fighting: Fighting<'_, '_>, mut senders: Senders<'_, '_>| {
+        let before = Before {
+            world: &voxels,
+            blocks: &registry,
+            camera: Some(&camera),
+            block: Some(block),
+            hotbar: &Hotbar::default(),
+            slot: 0,
+            items: Some(&items),
+            may: true,
+        };
+        fighting.press(PRESSED, &before, Tick(100), &mut senders)
+    };
+    world.run_system_once(presses).unwrap()
+}
+
+/// Whoever may not be struck stops no pickaxe: the block behind is mined.
+#[test]
+fn a_press_strikes_a_player_only_where_it_may_be_harmed() {
+    let (alive, dead, spared) = ((0, false), (0, true), (1, false));
+    assert!(strikes_a_player(true, alive, 2.5));
+    assert!(!strikes_a_player(true, alive, 1.0), "a block before it");
+    assert!(!strikes_a_player(false, alive, 2.5), "not in this world");
+    assert!(!strikes_a_player(true, dead, 2.5));
+    assert!(!strikes_a_player(true, spared, 2.5), "its mode spares it");
 }

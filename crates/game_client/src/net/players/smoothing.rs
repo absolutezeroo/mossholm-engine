@@ -32,8 +32,10 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use bevy::prelude::*;
 use game_content::items::Holding;
 use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
-use game_sim::{BodyState, Items, MoveState, SimPos, SimVel, TICK_HZ, Tick, blow_ticks, next_blow};
-use game_voxel::{ItemTypeId, SubBlockPos};
+use game_sim::{
+    Bodies, BodyState, Items, MoveState, SimPos, SimVel, TICK_HZ, Tick, blow_ticks, next_blow,
+};
+use game_voxel::{Aabb, ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
 
 use crate::coords::sub_block_to_vec3;
@@ -252,9 +254,24 @@ pub struct OtherPlayer {
 }
 
 impl OtherPlayer {
+    /// One that is drawn as `body`.
+    #[cfg(test)]
+    pub(crate) fn drawn_as(body: Body) -> Self {
+        Self {
+            drawn: Some(body),
+            ..Self::default()
+        }
+    }
+
     /// What is drawn this frame; `None` before the first.
     pub fn drawn(&self) -> Option<Body> {
         self.drawn
+    }
+
+    /// The box of its body where it is drawn this frame, for what the simulation asks of it.
+    pub fn box_drawn(&self, bodies: &Bodies) -> Option<Aabb> {
+        let Body { pos, held, .. } = self.drawn?;
+        Some(bodies.of(held.as_ref()).aabb(pos.0))
     }
 
     /// Where it is drawn looking; `None` before the server said.

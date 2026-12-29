@@ -362,8 +362,8 @@ impl Lasting<'_, '_> {
     }
 
     /// Harms the player by `kind` for `amount` thousandths, from `source`: one whose mode spares it or who is
-    /// where nothing harms loses nothing. With the statuses the harm gives.
-    pub fn deal(&mut self, kind: u16, amount: i32, source: Source) {
+    /// where nothing harms loses nothing. With the statuses the harm gives. Whether it took any.
+    pub fn deal(&mut self, kind: u16, amount: i32, source: Source) -> bool {
         let hit = Hit {
             kind,
             amount,
@@ -377,6 +377,7 @@ impl Lasting<'_, '_> {
         let took = harmed.take(self.bodies, self.rules, held, hit, now, false);
         *told &= !took;
         self.give_harms();
+        took
     }
 
     /// Gives the statuses that harms brought.

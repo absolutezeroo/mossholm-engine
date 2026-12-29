@@ -490,7 +490,7 @@ Tests `consuming/tests.rs`.
 ADR 0101, `src/striking.rs`. `ClientIntent::Strike` says when its player pressed and how late it sees the others, nothing else.
 `Striking`, on each player, keeps one press that waits and the last blow begun, asked of `may_strike` (`edit/check.rs`: the mode's rule `strikes`, the role's `mossholm.interact`): with it come the pace, the chain and
 when the blow lands. `strike` runs in `FixedPostUpdate` after what is consumed: it finds who strikes at that tick, then all who are
-struck (`Creatures::boxes_back`, `game_sim::struck`), then does it all, in the order of the players' numbers. What a blow takes
+struck (`Creatures::boxes_back`, `striking/players.rs`, `game_sim::struck`, creatures and players together), then does it all, in the order of the players' numbers. What a blow takes
 is in `Weapons`, made from the packs once; how far, how wide and how fast is the item's own, which the client knows.
 
 A body is put back by its `Trail` (`src/trail.rs`): the places it left in the last half second, written as it moves,
@@ -499,6 +499,15 @@ there, and a place where nothing harms, spare who is in them now. A use is taken
 hand (`ItemRegistry::strikes`) loses none. A blow whose player dies, changes what it holds or comes to a mode that does not strike before
 it lands is lost, its pace kept.
 Tests `striking/tests.rs`, `trail.rs`.
+
+**Players struck** (`striking/players.rs`): only where `PlayersHarmPlayers` says so (`src/between_players.rs`: `world_meta`, no by default, `/pvp`;
+each client is told when it holds otherwise). A blow looks among those that the attacker's client receives (`PlayerInterest::seen_by`), alive,
+placed, and whose mode is `harmed`; it goes through the others. Nobody strikes a player from where that one could not strike back: an area that
+keeps the other out, or a place where nothing harms, spares both sides of its border. `PlayerTrail` is written after each tick's movement when the player moved or changed
+posture, by the world's clock, and forgotten when it is put elsewhere, comes back to life (`Placing`) or takes another body. The harm goes
+through `Lasting::deal` like a block's or a script's (`Source::Player`): what resists it, what it wears and its death are those of any
+harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. Test over two clients:
+`game_client`'s `net::tests::edits::strikes`.
 
 ### Using what is in hand
 

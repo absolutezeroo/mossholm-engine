@@ -72,6 +72,8 @@ pub(crate) enum Source {
     Script,
     /// An item the player consumed.
     Item,
+    /// Another player, that struck it.
+    Player,
 }
 
 impl Source {
@@ -85,6 +87,7 @@ impl Source {
             Self::Command => "command",
             Self::Script => "script",
             Self::Item => "item",
+            Self::Player => "player",
         }
     }
 }

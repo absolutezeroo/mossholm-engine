@@ -56,6 +56,10 @@ pub const PARTICLES: &str = "mossholm.particles";
 /// The capability to have players hear sounds (ADR 0084): `/sound`. As little a cheat.
 pub const SOUNDS: &str = "mossholm.sounds";
 
+/// The capability to say whether players may harm one another in the world (ADR 0101): `/pvp`. It gives nobody
+/// anything: no cheat.
+pub const PVP: &str = "mossholm.pvp";
+
 /// The capability to load the packs' scripts again and see what they cost: `/scripts`
 /// (ADR 0050). What a script does is the server owner's choice: no cheat.
 pub const SCRIPTS: &str = "mossholm.scripts";
@@ -119,6 +123,12 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (CREATURE, "Put creatures in the world", "admin", true),
     (PARTICLES, "Start particles", "admin", false),
     (SOUNDS, "Start sounds", "admin", false),
+    (
+        PVP,
+        "Say whether players may harm one another",
+        "admin",
+        false,
+    ),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),
     (
         TRACE,

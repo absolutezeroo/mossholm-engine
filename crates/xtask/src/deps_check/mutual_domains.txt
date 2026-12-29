@@ -41,6 +41,7 @@ game_content blocks statuses # likewise, for the harms and the fluids that give 
 game_content blocks structures # likewise, for the cores that name one
 game_persistence error player
 game_persistence error request
+game_server between_players world # whether players harm one another: read as the world opens, saved with its ticks
 game_server commands session
 game_server config lan
 game_server config metrics

@@ -10,6 +10,7 @@ mod moves;
 mod presses;
 mod seen;
 mod shapes;
+mod strikes;
 
 use game_protocol::Edit;
 use game_server::ChunkMessages;

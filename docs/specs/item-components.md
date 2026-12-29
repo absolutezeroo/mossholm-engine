@@ -633,9 +633,14 @@ plant, since the nearest thing aimed at wins. To ask the owner then: should a bl
 As written, C6d: a blow pushes the creature it strikes away and a little up (`game_sim::push_away`), less what its file `resists_push`, in percent; the speeds
 of several blows add up to 20 blocks a second at most. Players are pushed by the same function once they are struck (C6e).
 
+As written, C6e, first part (protocol 73): players strike one another where the world lets them, among those their client receives and where it draws
+them; harm, resistances, what is worn and death as for any harm; the push. `players_harm_players` is in the world's database, not in `world.ron`,
+which is written once: off, and changed by `/pvp`. A blow goes through a player whose mode spares it. Left for the second part: `strike`, `recover` and `resists_push` of what a
+status does, and `harms.on_dealt` that says by whom and with what.
+
 As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
 `at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. Left for the next ones:
-`players_behind`, told and not used (C6e); scripts told of blows
+scripts told of blows
 (C6e, with `harms.on_dealt`); `recover` and `strike` of what a status does to hands (C6e). The game's animals leave meat, leather and feathers
 (`loot/` of the game pack), but the crab, nothing.
 
@@ -657,7 +662,7 @@ As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures
 - The harm goes through the one place of ADR 0086: kinds, resistances, safe places, gauge, death. `push` is a speed
   given to the body, predicted by its own player once told; bounded.
 - The bare hand strikes as the pack says, in a file of its own (`hand.ron`), or not at all without one.
-- `players_harm_players`, in `world.ron`, off by default: weapons then only do for creatures, when they exist.
+- `players_harm_players`, kept by the world, off by default: weapons then only do for creatures.
 
 | Case | What happens |
 |---|---|
@@ -667,7 +672,8 @@ As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures
 | The target left, died, or is being placed | nothing |
 | Behind a corner on its own screen | may be struck within the rewind, never past it |
 | A client that says old ticks | brought back within the bound; counted |
-| Into a harmless place, out of one | the target's place decides, at the tick of the blow |
+| Into a harmless place or a closed area | the target's place decides, at the tick of the blow |
+| Out of one, at a player | nothing: what the other could not give back is not done; creatures are struck |
 | Struck again at once by several | each attacker has their own time; no shared shield of time |
 | Nobody there | the arm swings, nothing is worn |
 | A block nearer than the target | mined, not struck |

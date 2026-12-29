@@ -36,6 +36,7 @@ use super::placement::{Placing, Settle, place, posture_at, settle};
 use crate::commands::{Rights, ServerRights};
 use crate::gauges::PlayerGauges;
 use crate::roles::{BODY, FLY, NOCLIP};
+use crate::trail::PlayerTrail;
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 /// The movement abilities `rights` give: flight at the rights' quota with `mossholm.fly`, else
@@ -169,6 +170,7 @@ type Body<'a> = (
     &'a mut SimVel,
     Option<&'a mut BodyState>,
     Option<&'a Placing>,
+    Option<&'a mut PlayerTrail>,
 );
 
 /// Recomputes the [`MoveAbilities`] of each player whose link's [`Rights`] or whose [`PlayerMode`] changed since
@@ -218,7 +220,7 @@ pub(crate) fn follow_rights(
             inert: abilities.inert,
             ..abilities_in(rules, move_abilities(&server, &rights))
         };
-        let Some((state, mut pos, mut prev, mut vel, mut held, placing)) = body else {
+        let Some((state, mut pos, mut prev, mut vel, mut held, placing, trail)) = body else {
             abilities.set_if_neq(next);
             continue;
         };
@@ -280,6 +282,9 @@ pub(crate) fn follow_rights(
                 pos.0 = feet;
                 prev.0 = feet;
                 vel.0 = SubBlockPos::new(0, 0, 0);
+                if let Some(mut trail) = trail {
+                    trail.forget();
+                }
             }
             if let Some(mark) = mark
                 && placing != Some(&mark)

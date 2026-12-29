@@ -1637,7 +1637,7 @@ pub const API: &[Module] = &[
                     field(
                         "source",
                         Kind::Text,
-                        "`fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.",
+                        "`fall`, `block`, `fluid`, `status`, `command`, `script`, `item` or `player`, one struck by another.",
                     ),
                 ],
             },

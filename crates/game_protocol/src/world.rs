@@ -223,6 +223,11 @@ pub enum WorldToClient {
     /// item, which the server does not know. Decoding validates nothing: a client ignores an item its registry
     /// has not, and the place may be any.
     ItemBroke(ItemBroke),
+    /// Whether players may harm one another in this world (ADR 0101, protocol v73): sent when a client in game
+    /// takes it otherwise. One that was told nothing takes it that they do not. Its break button alone depends on it,
+    /// striking a player it aims at or mining what is behind; the server judges each blow by its own rule. Decoding
+    /// refuses what is neither.
+    PlayersHarmPlayers(bool),
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.

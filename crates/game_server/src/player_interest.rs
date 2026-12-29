@@ -139,6 +139,22 @@ impl PlayerInterest {
         self.cap.sees(observer, target)
     }
 
+    /// The players `observer`'s client receives, in no order.
+    pub(crate) fn seen_by(&self, observer: Entity) -> impl Iterator<Item = Entity> + '_ {
+        self.cap.seen_by(observer)
+    }
+
+    /// Each of `players` sees the others, as if they had come near one another.
+    #[cfg(test)]
+    pub(crate) fn meet(&mut self, players: &[Entity]) {
+        for (at, &a) in players.iter().enumerate() {
+            for &b in &players[at + 1..] {
+                let (mut seen, mut full) = (Vec::new(), Vec::new());
+                self.cap.candidate_gained(a, b, &mut seen, &mut full);
+            }
+        }
+    }
+
     /// Candidate pairs (within the radius, each pair once).
     pub fn visible_pairs(&self) -> usize {
         self.grid.pair_count()

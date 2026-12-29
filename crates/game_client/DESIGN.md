@@ -520,6 +520,10 @@ takes a stall of half a second with a blow of that length, and no blow is ever d
 `ClientIntent::Strike` names nobody. `DrawnClock::behind` says how late the others are drawn: the players by the clock's delay, the
 creatures by the age of the newest tick heard, since they go on by themselves from there. The server bounds both.
 
+The other players are asked too, where they are drawn (`OtherPlayer::box_drawn`), once the server said that players may harm one another here
+(`PlayersHarmPlayers`, `WorldToClient::PlayersHarmPlayers`; no until then), but for the dead and those whose mode spares them: where they may not,
+a press at one mines what is behind. Tests `player::control::striking::tests`, and over the real server `net::tests::edits::strikes`.
+
 The arm goes at once: `animation::Arm::striking` gives the blow to `Swing` as a block that is mined, whose contact falls when the blow
 lands, with the clip the packs give that blow of the chain (`Does::Strike`, `strike` of `assets/animations/`), or as it mines
 without one. Another player's comes from the count `PlayerAction::struck`, as it is drawn; its place in the chain is worked out from the item in

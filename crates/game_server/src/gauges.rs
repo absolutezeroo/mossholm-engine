@@ -266,7 +266,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             tell.in_set(ServerSet::Send)
             // One after the other with the senders of this channel.
-            .after(crate::skies::told::tell_weather)
+            .after(crate::between_players::tell)
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
             .run_if(crate::shutdown::running),
         );

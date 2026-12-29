@@ -451,7 +451,7 @@ export type HarmsDealtEvent = {
 	harm: HarmName,
 	--- What it took.
 	amount: number,
-	--- `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
+	--- `fall`, `block`, `fluid`, `status`, `command`, `script`, `item` or `player`, one struck by another.
 	source: string,
 }
 
