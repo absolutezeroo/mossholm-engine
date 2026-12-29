@@ -147,13 +147,16 @@ pub(crate) fn floor(net: &mut Net, height: i32) -> BlockPos {
     floor
 }
 
-/// The host puts the block `name` on `under`, by an edit, so that the world saves it. `seq`: a number of its own.
+/// The host puts the block `name` on `under`, by an edit, so that the world saves it: in its default state, for one that
+/// has several. `seq`: a number of its own.
 pub(crate) fn place_on(net: &mut Net, seq: u32, under: BlockPos, name: &str) -> BlockPos {
     net.steps(EDIT_COOLDOWN_TICKS as usize);
+    let kinds = registry();
+    let kind = kinds.type_of(name).expect(name);
     let place = Edit::Place {
         against: under,
         face: Face::PosY,
-        block: registry().id_of(name).unwrap(),
+        block: kinds.default_state(kind).unwrap(),
         aim: PlaceAim::at_face_centre(Face::PosY),
     };
     let (client, asked) = (net.client_entity, request(net, seq, place));
