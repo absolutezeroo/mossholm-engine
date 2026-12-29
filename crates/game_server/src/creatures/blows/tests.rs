@@ -360,7 +360,7 @@ fn one_with_no_way_home_makes_another() {
     let digger = fight.put("digger", 2, 2);
     fight.lives(1);
     let stone = fight.shipped.stone();
-    for (x, z) in (-2..=2).flat_map(|x| (-2..=2).map(move |z| (x, z))) {
+    for (x, z) in (-2_i32..=2).flat_map(|x| (-2_i32..=2).map(move |z| (x, z))) {
         if i32::max(x.abs(), z.abs()) == 2 {
             for y in 0..4 {
                 fight
