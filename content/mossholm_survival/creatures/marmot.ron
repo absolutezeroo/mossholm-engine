@@ -31,6 +31,11 @@
         (call: "alarm", gauge: "fear", adds: 60),
     ],
     does: [
+        // Into its burrow, if it is near enough: nobody finds it there.
+        (name: "to_ground", rank: 33, when: all([any([gauge(name: "fear", at_least: 55), harmed_within(6)]), home_within(24)]),
+            do: go_home(pace: run), then: [hide(s: (10, 30))], again_s: (2, 6)),
+        // Never far from its home for long.
+        (name: "go_back", weight: 4, when: not(home_within(26)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
         // Away from who it fears, until it is calm.
@@ -38,7 +43,7 @@
             do: flee(from: cause("fear"), to: 20)),
         // Up first, to see it well.
         (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: act(name: "rear", s: (1, 3))),
-        (name: "sleep", rank: 5, when: hours(from: 19.5, to: 6.5), do: sleep(s: (60, 180))),
+        (name: "sleep", rank: 5, when: hours(from: 19.5, to: 6.5), do: go_home(), then: [hide(s: (60, 180))]),
         (name: "nibble", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 16), then: [
             act(name: "graze", s: (4, 11)),
             adds(gauge: "hunger", amount: 11),
@@ -66,4 +71,8 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:fur",
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+    // Where it comes back to: the first place it stood, kept with it.
+    home: (on: ["#pasture", "#soil"]),
 )

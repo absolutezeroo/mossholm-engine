@@ -43,7 +43,7 @@ fn one_grows_in_its_time_and_stays_itself() {
         seen: 0,
     }];
     let creature = creatures.all.get_mut(&young).unwrap();
-    creature.mind.remembers(trusts.clone());
+    creature.mind.remembers(trusts.clone(), None);
     let key = creature.row.unwrap().key;
 
     creatures.clock = 100 + 299;

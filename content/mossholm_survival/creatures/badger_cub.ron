@@ -2,7 +2,7 @@
 (
     based_on: "badger",
     // Nothing to have of one so small, and nothing fears it.
-    without: ["gives", "tags", "does.stalk"],
+    without: ["gives", "tags", "does.stalk", "does.chase", "strikes", "does.defend", "does.warn", "does.fight_back"],
     body: "mossholm_survival:badger_cub",
     grows: (into: "badger", after_s: (1300, 1700)),
     gauges: {
@@ -23,5 +23,11 @@
         (name: "roam", weight: 3, do: wander(within: 6), again_s: (1, 5)),
         // It runs for nothing.
         (name: "frolic", weight: 1, do: wander(within: 5, pace: run), again_s: (12, 50)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "here", every_s: (15, 70)),
+        (call: "snarl", when: gauge(name: "fear", at_least: 25), every_s: (3, 7)),
     ],
 )

@@ -220,6 +220,8 @@ pub enum Way {
     Crushed,
     /// Time or a rule turned it into another, and said that it gives.
     Changed,
+    /// Not a block: a creature, that another creature killed.
+    Hunted,
 }
 
 /// The `drops` of a block, and where it is written.

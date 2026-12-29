@@ -8,6 +8,7 @@
         run: (clip: "run", stride: 0.83),
     },
     calls: {
+        "distress": [(sound: "mossholm_survival:mews", from: "head")],
         "yowl": [(sound: "mossholm_survival:mews", from: "head")],
         "snarl": [(sound: "mossholm_survival:raccoon_snarls", from: "head")],
     },

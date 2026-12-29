@@ -524,7 +524,8 @@ of its rules. The server's rules alone: neither hashed nor in the registry snaps
 
 A creature's gauges have whole names, so a harm's `takes_from` finds its own: that is all that ties the two (ADR 0101). One of
 `at_min: die` kills it; `gives` names the table of what it leaves, held against the tables once they are read
-(`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when.
+(`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when. `strikes` names kinds of harm, read after the creatures: held against them by `unknown_harms`, at the start and in the
+content report. `cause(gauge)` needs something that makes the gauge go up by somebody: a feeling, a heeded call or a blow (`struck`).
 
 A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
 pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.

@@ -619,6 +619,9 @@
     // takes back of it. One that goes into another chunk, or that the players leave, is
     // saved at once. Range: 30 to 108000.
     creature_save_interval_ticks: 9000,
+    // Creatures strike players: those that defend themselves or their young, and those
+    // that hunt them. Off, they still threaten, and still hunt one another.
+    creatures_strike_players: true,
     // Milliseconds a blow may put the others back, to where its player saw them: a
     // client says how late it sees, no more than this counts. Higher is fairer to who
     // strikes on a slow link, and strikes more often who just got behind a wall.

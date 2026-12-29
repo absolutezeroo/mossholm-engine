@@ -16,7 +16,7 @@ fn lived(content: &Shipped, kinds: &[(&str, u32)], days: f32) -> CreatureLabRepo
 
 fn of(content: &Shipped, lab: &CreatureLab) -> Result<CreatureLabReport, CreatureLabError> {
     let day = first_day();
-    let land = (&content.blocks, &content.bodies);
+    let land = (&content.blocks, &content.bodies, &content.harms);
     live(&content.kinds, land, day.anchor(), lab)
 }
 
@@ -44,6 +44,22 @@ fn the_shipped_creatures_live_through_a_day() {
             assert!(gauge.mean > 20.0 && gauge.highest > 50.0, "{text}");
         }
     }
+}
+
+/// Wolves among does for two days: they hunt when they are hungry, eat what they kill, and do not kill for nothing.
+#[test]
+fn the_shipped_hunters_live_on_their_prey() {
+    let content = shipped();
+    let report = lived(&content, &[("wolf", 3), ("doe", 12)], 2.0);
+    let text = report.to_text();
+    let [wolves, does] = &report.kinds[..] else {
+        panic!("{text}");
+    };
+    assert_eq!(wolves.killed, 0, "{text}");
+    assert!((1..12).contains(&does.killed), "{text}");
+    let chase = wolves.deeds.iter().find(|deed| deed.name == "chase");
+    assert!(chase.unwrap().a_day > 0.0, "{text}");
+    assert!(text.contains("killed by the others"), "{text}");
 }
 
 /// What is counted is what was done: so long at each, begun so many times.

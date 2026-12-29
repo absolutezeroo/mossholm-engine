@@ -27,13 +27,14 @@ const NAMED: usize = 6;
 const TOLD: usize = 200;
 
 /// The ways a block goes, as the packs' files name them.
-const WAYS: [(&str, Way); 6] = [
+const WAYS: [(&str, Way); 7] = [
     ("broken", Way::Broken),
     ("unsupported", Way::Unsupported),
     ("washed", Way::Washed),
     ("landed", Way::Landed),
     ("crushed", Way::Crushed),
     ("changed", Way::Changed),
+    ("hunted", Way::Hunted),
 ];
 
 /// A block that goes, by names: full ones (`pack:name`), or without their pack where one alone has it.
@@ -41,7 +42,7 @@ const WAYS: [(&str, Way); 6] = [
 pub struct Question {
     /// With the state wanted, `pack:name[property=value]`; without, the one it has at first.
     pub block: String,
-    /// How it goes: `broken`, `unsupported`, `washed`, `landed`, `crushed` or `changed`.
+    /// How it goes: `broken`, `unsupported`, `washed`, `landed`, `crushed`, `changed` or `hunted`.
     pub way: String,
     /// What is in the hand that breaks it.
     pub tool: Option<String>,

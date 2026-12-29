@@ -3,7 +3,7 @@
     based_on: "boar",
     body: "mossholm_survival:boarlet",
     // Nothing to have of one so small, and it is light.
-    without: ["gives", "resists_push"],
+    without: ["gives", "resists_push", "strikes", "does.defend", "does.warn", "does.fight_back"],
     grows: (into: "boar", after_s: (1200, 1600)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
@@ -22,5 +22,11 @@
             do: flee(from: cause("fear"), to: 20)),
         // It runs for nothing.
         (name: "frolic", weight: 1, do: wander(within: 6, pace: run), again_s: (10, 45)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "here", every_s: (10, 50)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 60), every_s: (2, 5)),
     ],
 )

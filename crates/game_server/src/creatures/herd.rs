@@ -16,6 +16,8 @@ pub(super) const GATHERS_EVERY: u64 = 45;
 const MOST_BODIES: usize = 64;
 /// How far from it one still knows where its parent is, in blocks.
 const PARENT_WITHIN: f32 = 48.0;
+/// The same of its young: they are looked for among all those around it.
+const YOUNG_WITHIN: f32 = 24.0;
 /// How far its own feet may be from those of one it stands in, in blocks.
 const BODIES_WITHIN: i32 = 3;
 
@@ -28,6 +30,8 @@ pub(super) struct Herd {
     pub mate: Option<Met>,
     /// The one it came with or was born of, wherever that one is within [`PARENT_WITHIN`].
     pub parent: Option<Met>,
+    /// The nearest that came with it or was born of it, within [`YOUNG_WITHIN`].
+    pub young: Option<Met>,
     /// Itself counted.
     pub count: usize,
     /// Whether they were looked for again, or only followed.
@@ -57,6 +61,35 @@ impl Creatures {
         Some(parent.met((id, self.now), kind, bodies))
     }
 
+    /// The nearest of the young of `creature`: the one it found last between two looks for them.
+    pub(super) fn young_of(
+        &self,
+        creature: &Creature,
+        (kinds, bodies): (&Kinds, &Bodies),
+    ) -> Option<Met> {
+        let own = creature.row?.key;
+        if !creature.mind.gathers(self.now) {
+            let before = creature.mind.herd().young?;
+            return self.still(&before, (kinds, bodies));
+        }
+        let feet = creature.state.pos;
+        let there = self.chunks_from(corners(feet.block(), YOUNG_WITHIN.ceil() as i32));
+        let nearest = there
+            .flat_map(|(_, there)| there.values().flatten())
+            .take(MOST_MET)
+            .filter_map(|id| Some((id, self.all.get(id)?)))
+            .filter(|(_, one)| one.row.is_some_and(|row| row.mother == Some(own)))
+            // One that grew up looks after itself.
+            .filter(|(_, one)| {
+                (kinds.get(one.kind)).is_some_and(|kind| kind.rules.grows.is_some())
+            })
+            .map(|(id, one)| (apart(one.state.pos, feet), id, one))
+            .filter(|(far, ..)| *far <= YOUNG_WITHIN)
+            .min_by(|(far, id, _), (farther, than, _)| far.total_cmp(farther).then(id.cmp(than)));
+        let (_, id, one) = nearest?;
+        Some(one.met((*id, self.now), kinds.get(one.kind)?, bodies))
+    }
+
     /// The group of `creature`, which keeps to `group`.
     pub(super) fn herd_of(
         &self,
@@ -74,6 +107,7 @@ impl Creatures {
                     leader: leader.flatten(),
                     mate: mate.flatten(),
                     parent: None,
+                    young: None,
                     count: before.count,
                     is_new: false,
                 };
@@ -117,6 +151,7 @@ impl Creatures {
             leader: (others.next().filter(|_| !leads)).and_then(|((.., id), _)| met(*id)),
             mate: nearest.and_then(|((.., id), _)| met(*id)),
             parent: None,
+            young: None,
             count: these.count(),
             is_new: true,
         }

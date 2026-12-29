@@ -15,11 +15,13 @@
 //!
 //! One that is young becomes another kind as its time comes ([`grown`]).
 //!
-//! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]).
+//! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]). They strike one another, and the
+//! players ([`blows`]).
 //!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
+pub(crate) mod blows;
 mod calls;
 mod grown;
 pub(crate) mod harmed;
@@ -52,8 +54,9 @@ use game_sim::{
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
-use crate::gauges::Dead;
+use crate::gauges::{BodyRules, Dead};
 use crate::inventory::{Inventory, SelectedSlot};
+use crate::protected::SafePlaces;
 use crate::round_robin::round_robin;
 use crate::schedule::ServerSet;
 use crate::session::SessionPlayer;
@@ -61,9 +64,9 @@ use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::trail::Trail;
 use crate::world::WorldClock;
+use blows::{KILL_KNOWN, Lands, StruckPlayers};
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
-use herd::Herd;
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
 use mind::{About, Ask, Asked, Mind, Shown, Thought};
@@ -145,6 +148,8 @@ pub struct CreatureLimits {
     pub way_places: usize,
     /// The threads that search.
     pub way_threads: usize,
+    /// Whether their blows strike players.
+    pub strike_players: bool,
     /// How often one that lives is saved, in ticks, besides when it goes somewhere else.
     pub save_interval: u64,
 }
@@ -164,6 +169,7 @@ impl Default for CreatureLimits {
                 DEFAULT_CREATURE_WAY_THREADS,
             ),
             DEFAULT_CREATURE_SAVE_INTERVAL,
+            true,
         )
     }
 }
@@ -175,6 +181,7 @@ impl CreatureLimits {
         (told, alive): (u32, u32),
         (ways, places, threads): (u32, u32, u32),
         save_interval: u32,
+        strike_players: bool,
     ) -> Self {
         let chunks = |radius: u32| i32::try_from(radius).unwrap_or(i32::MAX);
         Self {
@@ -186,6 +193,7 @@ impl CreatureLimits {
             ways_per_tick: ways as usize,
             way_places: places as usize,
             way_threads: threads as usize,
+            strike_players,
             save_interval: save_interval.into(),
         }
     }
@@ -258,6 +266,14 @@ pub(crate) enum NotMade {
     NoRoom,
 }
 
+/// What of a thought goes to others.
+struct Made {
+    /// Among the calls of its kind, and who it is about.
+    call: Option<(usize, Option<Met>)>,
+    /// Among the strikes of its kind, and whom it is for.
+    blow: Option<(usize, Other)>,
+}
+
 /// Every creature of the world.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub struct Creatures {
@@ -297,6 +313,10 @@ pub struct Creatures {
     died: BTreeSet<CreatureId>,
     /// Those that leave at the end of the tick, dead.
     dying: BTreeMap<CreatureId, DiesOf>,
+    /// The blows that land in the tick.
+    blows: Vec<Lands>,
+    /// Those that others killed lately, and when: who was after one knows that it has it.
+    killed: BTreeMap<CreatureId, u64>,
     /// What the database has of them, and is to have.
     kept: Kept,
     /// Those that only pass.
@@ -715,22 +735,38 @@ impl Creatures {
                 let there = self.all.get(other)?;
                 let away = apart(there.state.pos, feet);
                 (away <= far).then_some(())?;
-                Some((
-                    away,
-                    there.met((*other, self.now), kinds.get(there.kind)?, bodies),
-                ))
+                let kind = kinds.get(there.kind)?;
+                (!there.mind.is_hidden(&kind.rules)).then_some(())?;
+                Some((away, there.met((*other, self.now), kind, bodies)))
             }));
+        }
+        // Whoever struck it or its young matters, whatever its file says of that one's kind.
+        for blamed in creature.mind.blamed(self.now) {
+            if let Other::Creature(other) = blamed
+                && let Some(there) = self.all.get(&other)
+                && let Some(kind) = kinds.get(there.kind)
+                && !rules.matters.kinds.contains(&there.kind)
+            {
+                let away = apart(there.state.pos, feet);
+                if away <= far && !there.mind.is_hidden(&kind.rules) {
+                    near.push((away, there.met((other, self.now), kind, bodies)));
+                }
+            }
         }
         keep_nearest(&mut near);
         let group = rules.group.as_ref();
         let herd = group.map(|group| self.herd_of((id, creature), group, (kinds, bodies)));
+        let mut herd = herd.unwrap_or_default();
+        herd.parent = self.parent_of(creature, (kinds, bodies));
+        if rules.young {
+            herd.young = self.young_of(creature, (kinds, bodies));
+            // One that keeps to nobody looks for them as often as another does for its group.
+            herd.is_new |= group.is_none() && creature.mind.gathers(self.now);
+        }
         About {
             near,
             again,
-            herd: Herd {
-                parent: self.parent_of(creature, (kinds, bodies)),
-                ..herd.unwrap_or_default()
-            },
+            herd,
             over: self.stands_in((id, creature), kind, (kinds, bodies)),
         }
     }
@@ -856,6 +892,9 @@ impl Creatures {
     /// after the last one moved first; `most` of each at most.
     fn tick(&mut self, kinds: &Kinds, land: Land<'_>, over: Over<'_>, most: usize) {
         self.now += 1;
+        let now = self.now;
+        self.blows.clear();
+        self.killed.retain(|_, at| *at + KILL_KNOWN > now);
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
             .take(most)
@@ -864,8 +903,11 @@ impl Creatures {
         let mut calls = Vec::new();
         for &(at, id) in &due {
             self.thinks.remove(&(at, id));
-            let made = self.think(id, kinds, land, over);
-            calls.extend(made.map(|(call, about)| Calls { id, call, about }));
+            let Some(Made { call, blow }) = self.think(id, kinds, land, over) else {
+                continue;
+            };
+            calls.extend(call.map(|(call, about)| Calls { id, call, about }));
+            (self.blows).extend(blow.map(|(by, who)| Lands { id, by, who }));
         }
         self.make_calls(calls, kinds);
         for (_, id) in due {
@@ -878,19 +920,24 @@ impl Creatures {
         }
     }
 
-    /// What `id` does from now on, and the call it makes.
+    /// What `id` does from now on, and what of it goes to others.
     fn think(
         &mut self,
         id: CreatureId,
         kinds: &Kinds,
         land: Land<'_>,
         over: Over<'_>,
-    ) -> Option<(usize, Option<Met>)> {
+    ) -> Option<Made> {
         let moves = self.moving.contains_key(&id);
         let now = self.now;
         // Before it is taken to be changed: it looks at the others.
         let (about, lit) = self.looks_about(id, kinds, land, over);
+        let quarry = (self.all.get(&id)).and_then(|creature| creature.mind.quarry());
+        let quarry = quarry.map(|who| self.quarry(who, kinds, land));
         let creature = self.all.get_mut(&id)?;
+        if let Some(quarry) = quarry {
+            creature.mind.follows(quarry, now);
+        }
         let Some(kind) = kinds.get(creature.kind) else {
             creature.thinks = None;
             return None;
@@ -922,7 +969,8 @@ impl Creatures {
             input,
             shown,
             asks,
-            calls,
+            calls: call,
+            deals: blow,
             next,
         } = creature.mind.think(&ask, creature.input, moves, about);
         if let Some(asked) = asks {
@@ -947,7 +995,7 @@ impl Creatures {
         if input.buttons != 0 || !creature.state.movement.on_ground {
             self.moving.entry(id).or_insert(false);
         }
-        calls
+        Some(Made { call, blow })
     }
 
     fn step(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>) {
@@ -999,11 +1047,13 @@ impl Creature {
     /// As the others may sense it at the tick `now`, `id` being its own.
     fn met(&self, (id, now): (CreatureId, u64), kind: &Kind, bodies: &Bodies) -> Met {
         let state = &self.state;
+        let body = bodies.of(Some(&kind.body_in(state.posture)));
         Met {
             who: Other::Creature(id),
             kind: Some(self.kind),
             feet: state.pos,
-            eyes: bodies.of(Some(&kind.body_in(state.posture))).eyes,
+            eyes: body.eyes,
+            half: body.half_width,
             loud: loudness(SimVel(state.vel), &state.movement).max(self.called.loud(now)),
             sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
             is_nothing: false,
@@ -1081,6 +1131,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Kinds>()
         .init_resource::<ways::Ways>()
         .init_resource::<Spawns>()
+        .init_resource::<BodyRules>()
+        .init_resource::<StruckPlayers>()
         .init_resource::<Creatures>();
     app.register_required_components::<ChunkStream, tell::KnownCreatures>();
     app.add_systems(
@@ -1144,7 +1196,8 @@ fn step_creatures(
     clock: Option<Res<'_, WorldClock>>,
     mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
-    mut creatures: ResMut<'_, Creatures>,
+    (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
+    (mut creatures, mut struck): (ResMut<'_, Creatures>, ResMut<'_, StruckPlayers>),
 ) {
     let creatures = creatures.bypass_change_detection();
     if let Some(clock) = &clock {
@@ -1177,6 +1230,7 @@ fn step_creatures(
             kind: None,
             feet: at.0,
             eyes: bodies.of(state).eyes,
+            half: bodies.of(state).half_width,
             loud: loudness(*vel, movement),
             sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
             is_nothing: !modes.rules(mode).sensed,
@@ -1186,6 +1240,12 @@ fn step_creatures(
     );
     creatures.meet(met.collect(), &kinds);
     creatures.tick(&kinds, land, above.over(), limits.moved_per_tick);
+    let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && !limits.strike_players);
+    let players = creatures.land_blows(&kinds, land, &rules.touch, spares);
+    // Written only then: a write marks it changed.
+    if !players.is_empty() {
+        struck.0.extend(players);
+    }
 }
 
 /// The hour the creatures of a world live at; noon without a day.

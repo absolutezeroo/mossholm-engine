@@ -85,3 +85,5 @@ Chosen: **1**.
 ## Open points and references
 
 - `docs/specs/creatures.md`: fields, steps, sources.
+- Added on 2026-12-29 with F3 of `docs/specs/fauna.md`, awaiting the owner's approval with the rest of this decision: the steps `attack`, `go_home` and `hide`, and the source `creature` of a
+  harm. Blows land once all have thought, by where both are then, without putting anybody back: neither side is late, both are the server's.

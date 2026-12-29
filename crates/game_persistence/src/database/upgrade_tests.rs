@@ -52,11 +52,12 @@ const CREATURES: i64 = 20_261_228_150_000;
 const PLAYER_MODES: i64 = 20_261_228_170_000;
 const CREATURE_TRUST: i64 = 20_261_228_190_000;
 const CREATURE_AGES: i64 = 20_261_228_210_000;
+const CREATURE_HOME: i64 = 20_261_229_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 28] = [
+const MIGRATIONS: [(i64, &str); 29] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -169,11 +170,15 @@ const MIGRATIONS: [(i64, &str); 28] = [
         CREATURE_AGES,
         "4a54b1f44ef25afc080e12e1d38c2629de68607519cc007b7e17ca51e752f6570de7799da13321bc44ce7fb51000bd29",
     ),
+    (
+        CREATURE_HOME,
+        "88883d7c140e07ad8396318dc31f725b45c97dab07766e54c0f9789a4d7f202b19954f4db3af486d1edcb209921e240b",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 21] = [
+const ROWS: [(i64, &[&str]); 22] = [
     (
         WORLD,
         &[
@@ -317,6 +322,10 @@ const ROWS: [(i64, &[&str]); 21] = [
     (
         CREATURE_AGES,
         &["UPDATE creature SET mother = 3, became = 30 WHERE creature_id = 7"],
+    ),
+    (
+        CREATURE_HOME,
+        &["UPDATE creature SET home_x = -5, home_y = 6, home_z = 7 WHERE creature_id = 7"],
     ),
 ];
 
@@ -607,6 +616,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             mother: (has(CREATURE_AGES).then(|| CreatureKey::new(3))).flatten(),
             // One of a world that knew of no age became what it is as it came.
             became: if has(CREATURE_AGES) { 30 } else { 20 },
+            home: has(CREATURE_HOME).then(|| SubBlockPos::new(-5, 6, 7)),
             gauges: vec![StoredGauge {
                 gauge: "ns:hunger".to_owned(),
                 value: 7500,

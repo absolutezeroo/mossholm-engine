@@ -21,6 +21,7 @@ pub(crate) struct Shipped {
     pub bodies: Bodies,
     pub creatures: PackCreatures,
     pub kinds: Kinds,
+    pub harms: TouchRules,
 }
 
 pub(crate) fn shipped() -> Shipped {
@@ -69,6 +70,7 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
         items: loaded.items,
         bodies,
         creatures,
+        harms: touch,
     }
 }
 
@@ -183,37 +185,25 @@ fn told(creatures: &mut Creatures) {
     creatures.died.clear();
 }
 
-/// Those of `names` that went nowhere in five minutes together at the hour of `over`; none leaves the ground.
+/// Those of `names` that went nowhere in five minutes at the hour of `over`, each alone: one that hides from another goes
+/// nowhere. None leaves the ground.
 fn stay<'a>(shipped: &Shipped, names: &[&'a str], over: Over<'static>) -> Vec<&'a str> {
     let world = field();
-    let mut creatures = Creatures::default();
-    // Twelve in a row, and so many rows as it takes.
-    let ids: Vec<CreatureId> = (names.iter().zip(0..))
-        .map(|(name, at)| {
-            let (x, z) = (4 * (at % 12) - 24, 8 * (at / 12) - 24);
-            shipped.put(&mut creatures, &world, name, x, z)
-        })
-        .collect();
-    let from: Vec<_> = ids
-        .iter()
-        .map(|&id| creatures.get(id).unwrap().state.pos)
-        .collect();
-    let mut went = BTreeSet::new();
-    for _ in 0..300 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
-        agrees(&creatures);
-        for (&id, from) in ids.iter().zip(&from) {
+    let goes = |name: &str| {
+        let mut creatures = Creatures::default();
+        let id = shipped.put(&mut creatures, &world, name, 0, 0);
+        let from = creatures.get(id).unwrap().state.pos;
+        let mut went = false;
+        for _ in 0..300 * TICK_HZ {
+            creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
+            agrees(&creatures);
             let at = creatures.get(id).unwrap().state.pos;
-            assert!(at.y >= 0, "{id:?} is under the floor");
-            if (at.x - from.x).abs().max((at.z - from.z).abs()) > U / 2 {
-                went.insert(id);
-            }
+            assert!(at.y >= 0, "{name} is under the floor");
+            went |= (at.x - from.x).abs().max((at.z - from.z).abs()) > U / 2;
         }
-    }
-    (ids.iter().zip(names))
-        .filter(|(id, _)| !went.contains(id))
-        .map(|(_, &name)| name)
-        .collect()
+        went
+    };
+    (names.iter().copied()).filter(|name| !goes(name)).collect()
 }
 
 /// Five minutes are enough for each to go somewhere: in the morning, or at night for those that sleep by day.
@@ -417,6 +407,7 @@ pub(super) fn player(feet: SubBlockPos) -> Met {
         kind: None,
         feet,
         eyes: 6636,
+        half: 1229,
         loud: 8.0,
         sneaks: false,
         is_nothing: false,

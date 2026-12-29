@@ -321,6 +321,7 @@ impl Workload {
             saved: self.clock,
             mother: None,
             became: born,
+            home: Some(at),
             gauges: ["ns:fear", "ns:hunger"]
                 .map(|gauge| StoredGauge {
                     gauge: gauge.to_owned(),

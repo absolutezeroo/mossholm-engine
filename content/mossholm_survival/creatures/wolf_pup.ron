@@ -3,12 +3,14 @@
     based_on: "wolf",
     body: "mossholm_survival:wolf_pup",
     // What it eats is brought to it, and it leaves nothing where it dies.
-    without: ["gives", "tags", "gauges.hunger", "calls.howl", "does.stalk"],
+    without: ["gives", "tags", "gauges.hunger", "calls.howl", "does.stalk", "does.chase", "strikes", "does.defend", "does.warn", "does.fight_back"],
     grows: (into: "wolf", after_s: (1500, 2000)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
     },
     voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
         (call: "answer", when: all([gauge(name: "urge", at_least: 5), gauge(name: "urge", under: 30)]), every_s: (6, 12)),
         (call: "snarl", when: gauge(name: "fear", at_least: 20), every_s: (3, 7)),
     ],

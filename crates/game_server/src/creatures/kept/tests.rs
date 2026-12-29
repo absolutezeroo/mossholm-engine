@@ -67,7 +67,7 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     }];
     let cow = creatures.all.get_mut(&id).unwrap();
     cow.input.yaw = 777;
-    cow.mind.remembers(trusts.to_vec());
+    cow.mind.remembers(trusts.to_vec(), None);
     let rows = written(&mut creatures, &shipped);
     let [(first, chunk, record)] = &rows[..] else {
         panic!("{rows:?}");

@@ -2,7 +2,7 @@
 (
     based_on: "fox",
     // Nothing to have of one so small, and nothing fears it.
-    without: ["gives", "tags", "does.stalk"],
+    without: ["gives", "tags", "does.stalk", "does.chase", "strikes"],
     body: "mossholm_survival:fox_cub",
     grows: (into: "fox", after_s: (1200, 1600)),
     gauges: {

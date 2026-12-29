@@ -1,0 +1,5 @@
+// What teeth do to who is bitten (ADR 0097).
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.bite",
+)

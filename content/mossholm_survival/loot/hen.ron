@@ -1,7 +1,8 @@
 // Loot table `mossholm_survival:hen` (ADR 0092): what a hen leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:chicken"),
+        // A hunter eats it.
+        (item: "mossholm_survival:chicken", when: (by: [broken, changed])),
         (item: "mossholm_survival:feather", count: (1, 2), chance: 800),
     ],
 )

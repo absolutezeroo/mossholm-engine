@@ -8,6 +8,7 @@
         run: (clip: "run", stride: 1.74),
     },
     calls: {
+        "distress": [(sound: "mossholm_survival:young_moos", from: "head")],
         "here": [(sound: "mossholm_survival:young_moos", from: "head")],
         "alarm": [(sound: "mossholm_survival:young_moos", from: "head")],
     },

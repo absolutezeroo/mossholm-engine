@@ -1,4 +1,4 @@
-//! Creatures harmed (ADR 0101): the bodies a blow may meet, put back to where its attacker saw them; what a
+//! Creatures harmed (ADR 0101), by a player or by another creature: the bodies a blow may meet, put back to where its attacker saw them; what a
 //! harm takes from one, by the gauge of its own that the kind of harm names; and its death.
 //!
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, PlayerId};
 use game_sim::{Blocks, Bodies, Tick, push_away};
-use game_voxel::{Aabb, BlockId, ItemTypeId, SubBlockPos};
+use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::senses::{Met, Other};
 use super::{Creatures, Kinds, NEAR_A_BLOCK, corners};
@@ -19,6 +19,9 @@ use crate::inventory::OwedGives;
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::mechanisms::HarmKind;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
+
+/// Half of how wide a player is taken to be until the creature sees it itself, in units.
+const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
 
 /// A player that harms a creature, as that one knows it from then on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,6 +43,7 @@ impl Attacker {
             kind: None,
             feet: self.feet,
             eyes: self.eyes,
+            half: PLAYER_HALF,
             loud: 0.0,
             sneaks: false,
             is_nothing: !self.sensed,
@@ -59,7 +63,7 @@ impl Creatures {
     ) -> impl Iterator<Item = (CreatureId, Aabb)> + 'a {
         let tick = self.now.saturating_sub(back);
         // Past the reach by as much as a body is wide and may have gone since.
-        let blocks = reach / game_voxel::SUB_BLOCK_UNITS + 1 + NEAR_A_BLOCK;
+        let blocks = reach / SUB_BLOCK_UNITS + 1 + NEAR_A_BLOCK;
         self.chunks_from(corners(eyes.block(), blocks))
             .flat_map(|(_, there)| there.values().flatten())
             .filter_map(move |&id| {
@@ -67,7 +71,11 @@ impl Creatures {
                 let state = &creature.state;
                 let was = creature.trail.at(tick);
                 let (feet, posture) = was.unwrap_or((state.pos, state.posture));
-                let body = kinds.get(creature.kind)?.body_in(posture);
+                let kind = kinds.get(creature.kind)?;
+                if creature.mind.is_hidden(&kind.rules) {
+                    return None;
+                }
+                let body = kind.body_in(posture);
                 Some((id, bodies.of(Some(&body)).aabb(feet)))
             })
     }
@@ -86,10 +94,21 @@ impl Creatures {
         by: Attacker,
         kinds: &Kinds,
     ) -> bool {
+        self.harm_by(id, (harm, amount), (by.met(), DiesOf::Blow(by.with)), kinds)
+    }
+
+    /// The same by whoever `by` is; `of` is what it dies of if it does.
+    pub(super) fn harm_by(
+        &mut self,
+        id: CreatureId,
+        (harm, amount): (&HarmKind, i32),
+        (by, of): (Met, DiesOf),
+        kinds: &Kinds,
+    ) -> bool {
         if self.dying.contains_key(&id) {
             return true;
         }
-        let now = self.now;
+        let (now, clock) = (self.now, self.clock);
         let Some(creature) = self.all.get_mut(&id) else {
             return false;
         };
@@ -103,7 +122,7 @@ impl Creatures {
         };
         if !creature
             .mind
-            .harm(rules, (gauge, amount), Some(by.met()), now)
+            .harm(rules, (gauge, amount), Some(by), (now, clock))
         {
             return false;
         }
@@ -111,7 +130,7 @@ impl Creatures {
         self.hurt
             .extend(ContentName::new(&harm.name).map(|name| (id, name)));
         if dies {
-            self.dying.insert(id, DiesOf::Blow(by.with));
+            self.dying.insert(id, of);
         } else {
             self.thinks_soon(id);
             self.write_by(id, now);
@@ -128,6 +147,17 @@ impl Creatures {
         speed: u16,
         kinds: &Kinds,
     ) {
+        self.push_from(id, (by.feet, yaw), speed, kinds);
+    }
+
+    /// The same by whoever stands at `from`.
+    pub(super) fn push_from(
+        &mut self,
+        id: CreatureId,
+        (from, yaw): (SubBlockPos, u16),
+        speed: u16,
+        kinds: &Kinds,
+    ) {
         let now = self.now;
         let Some(creature) = self.all.get_mut(&id) else {
             return;
@@ -139,14 +169,14 @@ impl Creatures {
             return;
         }
         let felt = u16::try_from(felt).unwrap_or(speed);
-        push_away(&mut creature.state, (by.feet, yaw), felt);
+        push_away(&mut creature.state, (from, yaw), felt);
         creature.told = now;
         self.changed.insert(id);
         self.moving.insert(id, true);
     }
 
     /// Those that die leave the world, each with where it was, what it gives from, and how it went.
-    fn bury(&mut self, kinds: &Kinds) -> Vec<Buried> {
+    pub(super) fn bury(&mut self, kinds: &Kinds) -> Vec<Buried> {
         let mut buried = Vec::new();
         for (id, of) in std::mem::take(&mut self.dying) {
             let Some(creature) = self.all.get(&id) else {
@@ -160,6 +190,9 @@ impl Creatures {
             });
             self.remove(id);
             self.died.insert(id);
+            if of == DiesOf::Hunted {
+                self.killed.insert(id, self.now);
+            }
         }
         buried
     }
@@ -172,10 +205,12 @@ pub(super) enum DiesOf {
     Itself,
     /// A blow, with an item of this type.
     Blow(Option<ItemTypeId>),
+    /// A blow of another creature.
+    Hunted,
 }
 
 /// One that died.
-struct Buried {
+pub(super) struct Buried {
     feet: SubBlockPos,
     /// A table of the packs' loot.
     gives: Option<Box<str>>,
@@ -218,6 +253,7 @@ pub(super) fn die(
         let (way, tool) = match of {
             DiesOf::Blow(with) => (Way::Broken, with),
             DiesOf::Itself => (Way::Changed, None),
+            DiesOf::Hunted => (Way::Hunted, None),
         };
         let asked = Asked {
             registry: blocks,

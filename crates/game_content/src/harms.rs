@@ -76,6 +76,12 @@ impl PackHarms {
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &HarmRules)> {
         self.0.iter().map(|(name, rules)| (name.as_str(), rules))
     }
+
+    /// The one of that full name.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&HarmRules> {
+        self.0.get(name)
+    }
 }
 
 /// One pack's `harms/` folder as the caller read it.

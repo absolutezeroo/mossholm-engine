@@ -1,7 +1,8 @@
 // Loot table `mossholm_survival:rabbit` (ADR 0092): what a rabbit leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:rabbit_meat"),
+        // A hunter eats it.
+        (item: "mossholm_survival:rabbit_meat", when: (by: [broken, changed])),
         (item: "mossholm_survival:leather", chance: 200),
     ],
 )

@@ -38,4 +38,6 @@
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#grains", "#fruits", "bread"], does: "turn_away"),
     ],
+    // Under stones too.
+    home: (on: ["#rock", "#soil", "#pasture"]),
 )

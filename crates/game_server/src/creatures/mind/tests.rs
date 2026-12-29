@@ -240,6 +240,7 @@ fn player(feet: game_voxel::SubBlockPos) -> Met {
         kind: None,
         feet,
         eyes: 6636,
+        half: 1229,
         loud: 8.0,
         sneaks: false,
         is_nothing: false,
@@ -1045,6 +1046,7 @@ fn it_follows_from_neither_too_near_nor_too_far() {
         }),
         mate: None,
         parent: None,
+        young: None,
         count: 2,
         is_new: true,
     };

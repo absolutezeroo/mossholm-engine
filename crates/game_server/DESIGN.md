@@ -689,6 +689,15 @@ one batch. While nothing can be saved, nobody dies.
 One that is struck and lives is pushed (`Creatures::push`, `game_sim::push_away`), less what its file `resists_push`, and told of at once with its
 new speed: the clients step it from there.
 
+**Striking** (`creatures/mind/attack.rs`, `creatures/blows.rs`). An attack is an act like another: it runs to the one it is after, begins a blow each time that one is within reach
+and thinks again at the tick it lands, where the thought `deals` it. `Creatures::tick` gathers them; `land_blows`, once all have thought and moved, judges each by where both are: the reach and half a block, and
+nothing solid between (`game_sim::struck`). So the order of thoughts changes nothing. Between two looks an attacker keeps its eyes on that one (`Creatures::quarry`), but for one that hides. One
+killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `StruckPlayers`, and `gauges::struck_by_creatures` deals it
+in `FixedPostUpdate`, as any harm. A gauge that a call or a blow made go up remembers by whom for 30 seconds (`Inner::blames`), so that `cause` finds one this kind feels nothing for by itself.
+
+**Homes and hiding.** `Mind::settles` takes the first place it stands on for its home, on what its file says; a `go_home` that finds no way gives it up. One at the step `hide` is
+`Rests::Hidden`: `about`, `boxes_back`, `found_at` and `touched` pass it over. `Herd::young_of` looks for its young, by the row of their mother, only for a kind whose file speaks of them.
+
 `creatures/tell.rs` tells each link of those within `creatures_told_radius` columns, on `CreatureChannel`: `Here`, `Does` at each
 change of its input, once every two seconds while it moves and once it rests, `Acts` when what is seen of it changes and
 after `Here`, `Calls` in the tick one is made, to those that know the caller, `Hurt` when a harm took something, `Dies`, `Gone`. `Here` has one byte drawn from its number, which its coat and size go by. A player looked at is said by where they are, never by an id, and only to a

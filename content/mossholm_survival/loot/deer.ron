@@ -1,7 +1,8 @@
 // Loot table `mossholm_survival:deer` (ADR 0092): what a doe or a roebuck leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:venison", count: (1, 2)),
+        // A hunter eats it.
+        (item: "mossholm_survival:venison", count: (1, 2), when: (by: [broken, changed])),
         (item: "mossholm_survival:leather", chance: 600),
     ],
 )

@@ -195,7 +195,7 @@ past the alive radius walks, and why the first gate of step V1 is this number, b
 | `creatures_moved_per_tick`, which bounds the thoughts too | 1,000 |
 | `creature_ways_per_tick`, `creature_way_places`, `creature_way_threads` | 16, 4,000, 1 |
 
-`world.ron` gains `dangers: true`: false, nothing strikes a player (a world to build in).
+`creatures_strike_players` (`server.ron`), true to begin with: false, nothing strikes a player (a world to build in). Written with F3 of `fauna.md`; a setting of the server, not of the world.
 
 ## Seen and heard
 
@@ -230,7 +230,7 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V3 | Ways: searches off the tick, shared, checked as walked | It goes round a wall, opens nothing it should not | V1 |
 | V4 | They stay: saved with their chunk; come with the land and over time | A land that has its animals | V2, V3 |
 | V5 | Groups, calls, day and night, sounds, colours and sizes | Herds | V2 |
-| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then falls, fluids and blocks that harm it, then striking | Hunting, then being hunted | C6 of `item-components.md` |
+| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then striking, homes and young (written with F3 of `fauna.md`); falls, fluids and blocks that harm it are left | Hunting, then being hunted | C6 of `item-components.md` |
 | V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item: planned in "V7: raising", ADR 0102 | A farm | V4, V5 |
 | V8 | Scripts | A mod's own creature | V2 |
 | V9 | In water and in the air | Fish, birds | V3 |
@@ -520,10 +520,10 @@ mood, which decide what is given, with numbers players dispute: hence no hidden 
 | The top of a wood is leaves, a roof or a bridge | With `on`, the ground asked for under them; else what is on top |
 | Its pack was removed | Kept asleep, unseen, back with the pack |
 | Its file changed body and no longer fits | Put at the nearest free place, else kept asleep |
-| A player joins, comes back to life or is in a menu beside a hunter | Not a target for 5 seconds; a safe place is safe |
+| A player joins, comes back to life or is in a menu beside a hunter | Not a target for 5 seconds (not done yet); a safe place is safe |
 | A player whose mode is not `sensed`, or who is dead | Not feared, not hunted |
 | Hundreds shut in a hole | They keep apart by steering; past `most_close` none is born; the budget holds, thoughts wait |
-| Two hunters, one prey | One eats what lies; the other's step fails |
+| Two hunters, one prey | Both were after it: both have eaten |
 | The leader dies | The oldest left leads; alone, it looks for another group of its kind |
 | The leader is farther than `within` | It leads no more: the oldest of those near does, until they meet again |
 | Two groups meet | One, led by the oldest of all, up to `most`; the others make the next one |

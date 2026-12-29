@@ -220,6 +220,10 @@ pub struct ActClip {
     /// How long it takes to come in and to go, in milliseconds: 0 to 5000.
     #[serde(default = "act_fade")]
     pub fade_ms: u16,
+    /// `true`: it is played over its steps too, as one that strikes on the run does; else only while it stands still. Its
+    /// clip then holds the bones it moves alone.
+    #[serde(default)]
+    pub moving: bool,
     /// The sounds that go with it, 8 at most.
     #[serde(default)]
     pub sounds: Vec<ClipSounds>,

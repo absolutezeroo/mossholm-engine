@@ -3,6 +3,8 @@
     body: "mossholm_survival:badger",
     tags: ["small_hunters"],
     gauges: {
+        // Up as one comes near its young, or strikes it: it makes it strike.
+        "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
@@ -16,11 +18,15 @@
         (of: stranger(60), gauge: "fear", within: 6, each_s: 35, at_once: 8),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#fruits"]), gauge: "fear", within: 6, each_s: -35),
+        // Between it and its young, or not far.
+        (of: one_of(["fox", "wolf", "lynx"]), gauge: "anger", within: 12, each_s: 45, at_once: 10, when: knows(who: young, within: 10)),
     ],
     // Those it keeps to: the oldest leads.
     group: (within: 20, most: 6, of: ["badger", "badger_cub"]),
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
+        // One of its young was struck: it knows by whom.
+        "distress": (reaches: 32, about: striker),
         "here": (reaches: 10),
         "snarl": (reaches: 14, about: cause("fear")),
     },
@@ -29,6 +35,18 @@
         (call: "snarl", when: gauge(name: "fear", at_least: 25), every_s: (3, 7)),
     ],
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 5)]),
+            while: gauge(name: "life", at_least: 5), do: attack(who: striker, by: "bite", s: (4, 8), blows: 2), again_s: (3, 7)),
+        // It lets nobody near its young: a look, then all its weight.
+        (name: "warn", rank: 11, when: all([gauge(name: "anger", at_least: 12), knows(who: young)]), do: look_at(who: cause("anger"), s: (0.6, 1.5))),
+        (name: "defend", rank: 31, when: all([gauge(name: "anger", at_least: 50), gauge(name: "life", at_least: 5), knows(who: young)]),
+            while: gauge(name: "life", at_least: 5), do: attack(who: cause("anger"), by: "bite", s: (5, 9), blows: 2), again_s: (1, 3)),
+        // Into its burrow, if it is near enough: nobody finds it there.
+        (name: "to_ground", rank: 33, when: all([any([gauge(name: "fear", at_least: 70), harmed_within(6)]), home_within(12)]),
+            do: go_home(pace: run), then: [hide(s: (10, 30))], again_s: (2, 6)),
+        // Never far from its home for long.
+        (name: "go_back", weight: 4, when: not(home_within(40)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
         // Away from who it fears, until it is calm.
@@ -36,16 +54,19 @@
             do: flee(from: cause("fear"), to: 18)),
         // It faces who comes, and says so.
         (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 15), do: look_at(who: cause("fear"), s: (2, 5))),
-        (name: "sleep", rank: 5, when: hours(from: 6, to: 20), do: sleep(s: (60, 180))),
+        (name: "sleep", rank: 5, when: hours(from: 6, to: 20), do: go_home(), then: [hide(s: (60, 180))]),
         (name: "dig", weight: 9, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 14), then: [
             act(name: "graze", s: (6, 16)),
             adds(gauge: "hunger", amount: 13),
         ]),
         // Even the one that rolls itself up.
-        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 50, one: 15)], when: knows(who: one_of(["mouse", "rat", "hedgehog"])),
-            do: approach(who: one_of(["mouse", "rat", "hedgehog"]), stops: 4), then: [
-            look_at(who: one_of(["mouse", "rat", "hedgehog"]), s: (1, 3)),
-            approach(who: one_of(["mouse", "rat", "hedgehog"]), stops: 1, pace: run),
+        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 45, one: 15)], when: knows(who: one_of(["mouse", "rat", "hedgehog"])),
+            do: approach(who: one_of(["mouse", "rat", "hedgehog"]), stops: 6), then: [look_at(who: one_of(["mouse", "rat", "hedgehog"]), s: (0.5, 1.5))], again_s: (15, 40)),
+        // Near enough: it runs, whether it was seen or not. It wins some of these, and eats where the kill lies.
+        (name: "chase", rank: 2, when: all([gauge(name: "hunger", under: 35), knows(who: one_of(["mouse", "rat", "hedgehog"]), within: 8)]),
+            do: attack(who: one_of(["mouse", "rat", "hedgehog"]), by: "bite", s: (4, 8)), then: [
+            act(name: "graze", s: (4, 8)),
+            adds(gauge: "hunger", amount: 60),
         ], again_s: (120, 300)),
         (name: "rejoin", weight: 2, when: all([knows(who: leader), not(knows(who: leader, within: 12))]),
             do: approach(who: leader, stops: 3)),
@@ -67,4 +88,16 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:fur",
+    heeds: [
+        // Whoever struck its young is struck.
+        (call: "distress", of: one_of(["badger_cub"]), gauge: "anger", adds: 80),
+    ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "bite": (harm: "bite", amount: 2, reach: 0.6, push: 2, lands_s: 0.3, every_s: 1.0),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40, gauges: [(gauge: "anger", by: 70)]),
+    // Where it comes back to: the first place it stood, kept with it.
+    home: (on: ["#pasture", "#soil"]),
 )

@@ -8,11 +8,13 @@
 //! A deed goes to its end. Only one of a higher rank cuts it, or its own `while`: two deeds of one rank whose
 //! worths cross never take turns.
 
+mod attack;
 mod route;
 mod says;
 mod steps;
 mod touched;
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use game_protocol::{ActName, MoveInput};
@@ -22,9 +24,10 @@ use game_worldgen::splitmix64;
 
 use super::herd::{GATHERS_EVERY, Herd};
 use super::over::Over;
-use super::rules::{Deed, Rules, Step, Test, Worth};
+use super::rules::{Deed, Rests, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
 use super::way::{Around, Wet};
+pub(super) use attack::{Quarry, between};
 pub(super) use route::Asked;
 use route::Route;
 pub(super) use says::Heard;
@@ -47,6 +50,8 @@ const FAILED_REST: u64 = 2 * TICK_HZ as u64;
 const NO_WAY_REST: u64 = 10 * TICK_HZ as u64;
 /// How many deeds are tried at one thought, when the first cannot be begun.
 const TRIED: usize = 3;
+/// How long one is on its guard against who struck it: it is told where that one is, in ticks.
+const FEARS_STRIKER: u64 = 30 * TICK_HZ as u64;
 /// A deed worth less than this is not begun.
 const LEAST_WORTH: f32 = 0.1;
 
@@ -146,6 +151,11 @@ pub(super) struct Mind {
     gathered: Option<u64>,
     says: Says,
     aside: Aside,
+    /// How many blows of the attack it is at struck, and whom of those it attacked it knows to be dead.
+    hits: u8,
+    killed: Option<Other>,
+    /// The blow that lands at this thought: among the strikes of its kind, and on whom.
+    deals: Option<(usize, Other)>,
     /// A deed that somebody's use of something on it asks for, and who.
     wanted: Option<(usize, Other)>,
 }
@@ -178,6 +188,8 @@ pub(super) struct Thought {
     pub asks: Option<Asked>,
     /// A call it makes, by its number, and who it is about.
     pub calls: Option<(usize, Option<Met>)>,
+    /// A blow it strikes now, by its number, and whom it is for.
+    pub deals: Option<(usize, Other)>,
     /// When it is to think again, unless something wakes it before.
     pub next: u64,
 }
@@ -220,6 +232,9 @@ impl Ask<'_> {
             }
             Test::HarmedWithin(ticks) => {
                 (inner.harmed).is_some_and(|harmed| self.now.saturating_sub(harmed.at) <= *ticks)
+            }
+            Test::HomeWithin(blocks) => {
+                (inner.home).is_some_and(|home| apart(home, self.state.pos) <= *blocks)
             }
             Test::UnderSky => self.is_under_sky(),
             Test::Weather(names) => (self.over.weather).is_some_and(|name| names.contains(name)),
@@ -284,6 +299,9 @@ impl Mind {
             gathered: None,
             says: Says::default(),
             aside: Aside::default(),
+            hits: 0,
+            killed: None,
+            deals: None,
             wanted: None,
         }
     }
@@ -306,6 +324,7 @@ impl Mind {
             leader: band.leader.as_ref().map(|known| known.met),
             mate: band.mate.as_ref().map(|known| known.met),
             parent: band.parent.as_ref().map(|known| known.met),
+            young: band.young.as_ref().map(|known| known.met),
             count: band.count,
             is_new: false,
         }
@@ -333,6 +352,7 @@ impl Mind {
         self.rests.resize(rules.does.len(), 0);
         let mut input = input;
         self.move_gauges(ask);
+        self.settles(ask);
         if let (Some(about), Some(senses)) = (about, &rules.senses) {
             let from = Sensing {
                 world: ask.around.world,
@@ -384,6 +404,7 @@ impl Mind {
             shown: self.shown(rules),
             asks: self.asks(),
             calls: self.says.now.take(),
+            deals: self.deals.take(),
             next: self.next(rules, now, moves).max(now + 1),
         }
     }
@@ -426,6 +447,12 @@ impl Mind {
                     keeps: Keeps::Stands,
                     ..
                 } => doing.until,
+                Act::Attacks(attack) => {
+                    let soon = now + self.soon.clamp(1, LOOKS_EVERY);
+                    let again = Some(attack.next).filter(|next| *next > now);
+                    let blow = attack.lands.or(again).unwrap_or(soon);
+                    doing.until.min(soon).min(blow)
+                }
                 Act::Goes { .. }
                 | Act::Flees { .. }
                 | Act::Approaches { .. }
@@ -463,20 +490,33 @@ impl Mind {
         value.unwrap_or_default()
     }
 
-    /// A harm takes `amount` thousandths from its gauge `gauge` at the tick `now`, whether it took any: it knows of
-    /// `by` from then on, if it can know of anybody.
+    /// A blow of `by` takes `amount` thousandths from its gauge `gauge` at the tick `now`, `clock` being the world's time;
+    /// whether it took any: it knows of `by` from then on, if it can know of anybody, and feels what its file says.
     pub fn harm(
         &mut self,
         rules: &Rules,
         (gauge, amount): (usize, i32),
         by: Option<Met>,
-        now: u64,
+        (now, clock): (u64, u64),
     ) -> bool {
         let before = self.gauge(rules, gauge, now);
         rules.gauges.harm(&mut self.inner.needs, gauge, amount, now);
         let took = self.gauge(rules, gauge, now) < before;
         if took {
+            for &(gauge, by) in &rules.struck.gauges {
+                rules.gauges.add(&mut self.inner.needs, gauge, by, now);
+            }
+            if let Some(Other::Player(player)) = by.map(|met| met.who)
+                && rules.struck.trust != 0
+            {
+                self.inner.trust(player, rules.struck.trust, clock);
+            }
             let by = by.filter(|_| rules.senses.is_some());
+            if let Some(met) = by {
+                for &moved in &rules.struck.gauges {
+                    self.inner.blames(met.who, moved, now);
+                }
+            }
             self.inner.struck(by, now);
         }
         took
@@ -521,19 +561,67 @@ impl Mind {
         rules.does.get(doing.deed)?.steps.get(doing.step)
     }
 
+    fn rests(&self, rules: &Rules) -> Rests {
+        match self.step_of(rules) {
+            Some(Step::Act { rests, .. }) => *rests,
+            _ => Rests::Awake,
+        }
+    }
+
+    /// Whether it sees nothing and hears half as well, hidden or not.
     pub fn is_asleep(&self, rules: &Rules) -> bool {
-        matches!(self.step_of(rules), Some(Step::Act { asleep: true, .. }))
+        self.rests(rules) != Rests::Awake
+    }
+
+    /// Whether nobody finds it.
+    pub fn is_hidden(&self, rules: &Rules) -> bool {
+        self.rests(rules) == Rests::Hidden
+    }
+
+    /// Where its home is.
+    pub fn home(&self) -> Option<SubBlockPos> {
+        self.inner.home
+    }
+
+    /// It makes its home where it is, if it wants one and has none, on what it makes it on.
+    fn settles(&mut self, ask: &Ask<'_>) {
+        let Some(home) = &ask.rules.home else {
+            return;
+        };
+        let state = ask.state;
+        let suits =
+            || (home.on.as_ref()).is_none_or(|blocks| ask.around.stands_on(state.pos, blocks));
+        let settled = state.movement.on_ground && ask.wet == Wet::Dry;
+        if self.inner.home.is_none() && settled && suits() {
+            self.inner.home = Some(state.pos);
+        }
+    }
+
+    /// Who struck it last, and those a call or a blow made it feel something for, as long as they matter to it at the tick
+    /// `now`: each once.
+    pub fn blamed(&self, now: u64) -> BTreeSet<Other> {
+        let harmed = self.inner.harmed;
+        let harmed = harmed.filter(|harmed| harmed.at + FEARS_STRIKER >= now);
+        (harmed.and_then(|harmed| harmed.by).into_iter())
+            .chain(self.inner.blamed(now))
+            .collect()
     }
 
     fn shown(&self, rules: &Rules) -> Shown {
         let act = match self.step_of(rules) {
             Some(Step::Act { name, .. }) => Some(name.clone()),
+            Some(Step::Attack { by, .. }) => {
+                let swings = matches!(self.doing, Some(Doing { act: Act::Attacks(attack), .. }) if attack.swings);
+                let strike = rules.strikes.get(*by).filter(|_| swings);
+                strike.map(|strike| strike.name.clone())
+            }
             _ => None,
         };
         let looks_at = match self.doing.map(|doing| doing.act) {
             Some(Act::LooksAt { who } | Act::Approaches { who, .. } | Act::Follows { who, .. }) => {
                 Some(who)
             }
+            Some(Act::Attacks(attack)) => Some(attack.who),
             _ => None,
         };
         Shown { act, looks_at }
@@ -552,6 +640,14 @@ impl Mind {
             Goes::Failed => again.max(FAILED_REST),
             _ => again,
         };
+        // No way back to it: it makes another where it is.
+        let homes = |step: &Step| matches!(step, Step::GoHome { .. });
+        if how == Goes::Failed
+            && self.route.is_nowhere()
+            && rested.is_some_and(|deed| deed.steps.iter().any(homes))
+        {
+            self.inner.home = None;
+        }
         if let Some(until) = self.rests.get_mut(deed) {
             *until = now + rest;
         }
@@ -661,6 +757,10 @@ impl Mind {
             lines.push(format!("leads a group of {}", band.count));
         } else if rules.group.is_some() {
             lines.push("alone of its group".to_owned());
+        }
+        if let Some(home) = self.inner.home {
+            let far = apart(home, ask.state.pos);
+            lines.push(format!("has its home at {far:.0} blocks"));
         }
         for known in &self.inner.knows {
             let ago = seconds(ask.now.saturating_sub(known.at));

@@ -4,7 +4,7 @@
 //!
 //! The client names the creature it draws under its crosshair, a little late: it gains nothing by naming another that is
 //! as near. It is refused when its player is dead or may not interact, when this client was not told of that
-//! creature, when it is out of reach, hidden, or in an area that keeps the player out, and when the hand does not hold
+//! creature, when it is out of reach, hidden by a block or by itself, or in an area that keeps the player out, and when the hand does not hold
 //! what it says. One for which no rule fits is no fault: the creature does not want it.
 //!
 //! What the item costs and what the creature is from then on are recorded in one frame, so in one tick's batch: both are
@@ -125,6 +125,9 @@ impl Creatures {
         let kind = kinds
             .get(creature.kind)
             .ok_or("the creature is of no kind")?;
+        if creature.mind.is_hidden(&kind.rules) {
+            return Err("the creature hides");
+        }
         let state = &creature.state;
         let its = land.bodies.of(Some(&kind.body_in(state.posture)));
         let eyes = SubBlockPos {

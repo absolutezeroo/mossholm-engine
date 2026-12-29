@@ -9,6 +9,8 @@
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
+        // Over its steps too: it strikes on the run.
+        "bite": (clip: "bite", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:snarls", from: "head")]),
         "graze": (clip: "graze"),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),

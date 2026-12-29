@@ -476,6 +476,7 @@ impl ServerConfig {
                 self.creature_way_threads.value,
             ),
             self.creature_save_interval_ticks.value,
+            self.creatures_strike_players.value,
         )
     }
 

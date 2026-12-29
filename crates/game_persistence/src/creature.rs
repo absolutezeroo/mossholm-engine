@@ -84,6 +84,8 @@ pub struct CreatureRecord {
     pub mother: Option<CreatureKey>,
     /// The world's clock when it became the kind it is.
     pub became: u64,
+    /// The place it comes back to, if it has one.
+    pub home: Option<SubBlockPos>,
     /// What it had of its gauges then. One that is not named keeps its row.
     pub gauges: Vec<StoredGauge>,
     /// The players it trusts, each once: all of them, one that is not there is forgotten.
@@ -161,7 +163,10 @@ impl LandGiven {
     }
 }
 
-/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother` and `became`.
+/// Three columns that are all there, or none.
+type PlaceRow = (Option<i64>, Option<i64>, Option<i64>);
+
+/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother`, `became`, and its home.
 pub(crate) type CreatureRow = (
     i64,
     Option<String>,
@@ -173,11 +178,14 @@ pub(crate) type CreatureRow = (
     i64,
     Option<i64>,
     Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
 );
 
 /// A stored creature without its gauges, untrusted: `None` past what the table's `CHECK`s allow.
 pub(crate) fn creature_from_db(
-    (key, kind, x, y, z, yaw, born, saved, mother, became): CreatureRow,
+    (key, kind, x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z): CreatureRow,
 ) -> Option<(CreatureKey, CreatureRecord)> {
     let axis = |value: i64| i32::try_from(value).ok();
     let record = CreatureRecord {
@@ -189,10 +197,17 @@ pub(crate) fn creature_from_db(
         // One that is no number is nobody.
         mother: mother.and_then(CreatureKey::new),
         became: u64::try_from(became.unwrap_or(born)).ok()?,
+        // One that is no place is none: it makes another.
+        home: place_from_db((home_x, home_y, home_z)),
         gauges: Vec::new(),
         trusts: Vec::new(),
     };
     Some((CreatureKey::new(key)?, record))
+}
+
+fn place_from_db((x, y, z): PlaceRow) -> Option<SubBlockPos> {
+    let axis = |value: Option<i64>| i32::try_from(value?).ok();
+    Some(SubBlockPos::new(axis(x)?, axis(y)?, axis(z)?))
 }
 
 #[cfg(test)]
@@ -213,19 +228,41 @@ mod tests {
                 9,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
         };
         assert!(creature_from_db(row(1, "ns:walker", -5, 65_535, 0)).is_some());
-        for refused in [
+        for (at, refused) in [
             row(0, "ns:walker", 0, 0, 0),
             row(1, "Walker", 0, 0, 0),
             row(1, "", 0, 0, 0),
             row(1, "ns:walker", 1 << 31, 0, 0),
             row(1, "ns:walker", 0, 65_536, 0),
             row(1, "ns:walker", 0, 0, -1),
-            (1, None, 0, 0, 0, 0, 0, 0, None, None),
+            (1, None, 0, 0, 0, 0, 0, 0, None, None, None, None, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // By its place: so many columns are not printed as a tuple.
+            assert_eq!(creature_from_db(refused), None, "{at}");
+        }
+    }
+
+    #[test]
+    fn a_home_is_whole_or_none() {
+        assert_eq!(
+            place_from_db((Some(-5), Some(6), Some(7))),
+            Some(SubBlockPos::new(-5, 6, 7))
+        );
+        for refused in [
+            (None, None, None),
+            (Some(1), None, Some(1)),
+            (Some(1 << 31), Some(0), Some(0)),
         ] {
-            assert_eq!(creature_from_db(refused.clone()), None, "{refused:?}");
+            assert_eq!(place_from_db(refused), None, "{refused:?}");
         }
     }
 

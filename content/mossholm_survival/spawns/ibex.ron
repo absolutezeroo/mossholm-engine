@@ -2,6 +2,8 @@
 (
     creature: "ibex_doe",
     with_land: (one_in: 20, group: (2, 4)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 2400, most_near: 2),
     with: [
         (creature: "ibex", count: (1, 2)),
         (creature: "ibex_kid", count: (0, 3)),

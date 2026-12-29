@@ -3,11 +3,13 @@
 use super::*;
 use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
+use crate::harms::{HarmSource, load_harms};
 use crate::items::{ItemTagSource, load_item_tags};
 use crate::pack::parse_manifest;
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
-    GAME_DIR, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped, shipped_item_tags,
+    GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,
+    shipped_item_tags,
 };
 use crate::worldgen::load_worldgen;
 
@@ -308,6 +310,13 @@ fn each_rule_of_a_file_is_told() {
             r#"gauges: {{ "fear": (max: 9) }}, senses: (hears: 1), feels: [({feeling})]"#
         ))
     };
+    let strikes = |strike: &str| with(&format!(r#"strikes: {{ "bite": ({strike}) }}"#));
+    let hunts = |how: &str| {
+        whole(&format!(
+            r#"strikes: {{ "bite": (harm: "bite", amount: 1) }},
+               does: [(name: "a", do: attack(who: player, by: "bite", {how}))]"#
+        ))
+    };
     let many = deed(&r#"(name: "a", do: stand(s: 1)),"#.repeat(MAX_DEEDS + 1));
     let deep = format!("{}in_fluid{}", "not(".repeat(9), ")".repeat(9));
     let long_name = format!("{}.ron", "a".repeat(MAX_CREATURE_NAME_BYTES));
@@ -590,6 +599,89 @@ fn each_rule_of_a_file_is_told() {
             feels(r#"of: leader, gauge: "fear", within: 4, each_s: 1"#),
             "it feels for a kind",
         ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 0"#),
+            "`strikes.bite.amount`: expected above 0",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1001"#),
+            "`strikes.bite.amount`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, reach: 7"#),
+            "`strikes.bite.reach` is 7",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, reach: NaN"#),
+            "`strikes.bite.reach`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, push: -1"#),
+            "`strikes.bite.push`: expected 0 to 20",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, every_s: 0"#),
+            "`strikes.bite.every_s` is 0",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, lands_s: 2"#),
+            "`strikes.bite.lands_s` is 2",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "bite", amount: 1, lands_s: NaN"#),
+            "`strikes.bite.lands_s`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"harm: "other:bite", amount: 1"#),
+            "does not depend on `other`",
+        ),
+        (
+            "a.ron",
+            with(r#"strikes: { "Bite": (harm: "bite", amount: 1) }"#),
+            "`strikes`: `Bite`",
+        ),
+        (
+            "a.ron",
+            does(r#"attack(who: player, by: "bite", s: 5)"#),
+            "it has no `bite` among its `strikes`",
+        ),
+        ("a.ron", hunts("s: 5, blows: 0"), "`a.do.blows` is 0"),
+        ("a.ron", hunts("s: 5, blows: 33"), "`a.do.blows` is 33"),
+        ("a.ron", hunts("s: 3601"), "`a.do.s`"),
+        ("a.ron", with("struck: ()"), "`struck`: it changes nothing"),
+        ("a.ron", with("struck: (trust: -101)"), "`struck.trust`"),
+        (
+            "a.ron",
+            with(r#"struck: (gauges: [(gauge: "fear", by: 5)])"#),
+            "it has no gauge `mymod:fear`",
+        ),
+        ("a.ron", does("go_home()"), "it has no `home`"),
+        ("a.ron", when("home_within(5)"), "it has no `home`"),
+        (
+            "a.ron",
+            whole(r#"home: (), does: [(name: "a", do: stand(s: 1), when: home_within(65))]"#),
+            "`a.when` is 65",
+        ),
+        (
+            "a.ron",
+            with(r#"home: (on: ["straw"])"#),
+            "no pack has the block `mymod:straw`",
+        ),
+        ("a.ron", does("hide(s: -1)"), "`a.do.s` is -1"),
+        (
+            "a.ron",
+            feels(r#"of: young, gauge: "fear", within: 4, each_s: 1"#),
+            "say `player` or `one_of`",
+        ),
         ("a.ron", many.clone(), "65 entries"),
         ("a.ron", many, "two are named `a`"),
         ("a.ron", long, "at most 65536"),
@@ -600,6 +692,81 @@ fn each_rule_of_a_file_is_told() {
         assert!(error.contains(said), "{said}: {error}");
         assert!(error.contains("content/mymod/creatures/"), "{error}");
     }
+}
+
+/// One that hunts, one that is based on it, and what of its blows and of its home is as it is without a word.
+#[test]
+fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
+    let hunter = r##"(
+        body: "walker",
+        gauges: { "anger": (max: 9) },
+        senses: (hears: 1),
+        strikes: {
+            "bite": (harm: "bite", amount: 1.5),
+            "ram": (harm: "mymod:charge", amount: 2, reach: 1, push: 6, lands_s: 0.4, every_s: 2),
+        },
+        struck: (trust: -40, gauges: [(gauge: "anger", by: 5)]),
+        home: (on: ["#pasture"]),
+        does: [
+            (name: "hunt", when: knows(who: young), do: attack(who: one_of(["prey"]), by: "bite", s: 5)),
+            (name: "back", when: home_within(9), do: go_home(pace: run), then: [hide(s: 3)]),
+        ],
+    )"##;
+    let creatures = load(&[
+        ("hunter.ron", hunter),
+        ("prey.ron", r#"(body: "walker")"#),
+        (
+            "mild.ron",
+            r#"(based_on: "hunter", without: ["strikes.ram", "struck"])"#,
+        ),
+        (
+            "tame.ron",
+            r#"(based_on: "hunter", without: ["strikes", "does.hunt", "home", "does.back"])"#,
+        ),
+    ])
+    .unwrap();
+    let hunter = creatures.get("mymod:hunter").unwrap();
+    let [bite, ram] = &hunter.strikes.values().collect::<Vec<_>>()[..] else {
+        panic!("{:?}", hunter.strikes);
+    };
+    let plain = CreatureStrike {
+        harm: "mymod:bite".to_owned(),
+        amount: 1500,
+        reach: 0.8,
+        push: 0,
+        lands_s: 0.25,
+        every_s: 1.0,
+    };
+    assert_eq!(**bite, plain);
+    assert_eq!((ram.amount, ram.push), (2000, 6000));
+    let struck = hunter.struck.as_ref().unwrap();
+    assert_eq!((struck.trust, struck.gauges[0].by), (-40_000, 5000));
+    assert_eq!(struck.gauges[0].gauge, "mymod:anger");
+    let on = &hunter.home.as_ref().unwrap().on;
+    assert_eq!(on[..], ["mymod:clover", "mymod:hay"]);
+    let hunts = Step::Attack {
+        who: Who::OneOf(vec!["mymod:prey".to_owned()]),
+        by: "bite".to_owned(),
+        s: Between::one(5.0),
+        blows: None,
+        pace: Pace::Run,
+    };
+    assert_eq!(hunter.does[0].step, hunts);
+
+    let mild = creatures.get("mymod:mild").unwrap();
+    assert_eq!(mild.strikes.keys().collect::<Vec<_>>(), ["bite"]);
+    assert!(mild.struck.is_none() && mild.home == hunter.home);
+    let tame = creatures.get("mymod:tame").unwrap();
+    assert!(tame.strikes.is_empty() && tame.home.is_none());
+
+    // The harms are read after them: each that is in no pack is told, with who strikes so.
+    let unknown = unknown_harms(&creatures, &PackHarms::default());
+    let said: Vec<String> = unknown.iter().map(ToString::to_string).collect();
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(
+        said.iter()
+            .any(|said| said.contains("mymod:mild") && said.contains("mymod:bite"))
+    );
 }
 
 /// Tags of items come out as their members; what a rule names is whole, and one it asks for is there.
@@ -700,6 +867,13 @@ fn the_shipped_creatures_load() {
     };
     let creatures = load_creatures(&[source], &loaded, &shipped_item_tags(&loaded)).unwrap();
     assert!(creatures.get(&format!("{GAME_PACK_ID}:cow")).is_some());
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    assert_eq!(unknown_harms(&creatures, &harms), []);
     for (name, creature) in creatures.iter() {
         assert!(!creature.does.is_empty(), "{name}");
         assert!(creature.gauges.iter().len() > 0, "{name}");

@@ -2,7 +2,7 @@
 (
     based_on: "goat",
     // Nothing to have of one so small.
-    without: ["gives"],
+    without: ["gives", "strikes", "does.fight_back"],
     body: "mossholm_survival:kid",
     grows: (into: "goat", after_s: (1200, 1500)),
     gauges: {

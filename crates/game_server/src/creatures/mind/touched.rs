@@ -3,7 +3,7 @@
 
 use game_persistence::StoredTrust;
 use game_protocol::{MoveInput, PlayerId};
-use game_voxel::ItemTypeId;
+use game_voxel::{ItemTypeId, SubBlockPos};
 
 use super::steps::Goes;
 use super::{Ask, Mind};
@@ -16,9 +16,13 @@ impl Mind {
         &self.inner.trusts
     }
 
-    /// It comes back with what it felt.
-    pub(in crate::creatures) fn remembers(&mut self, trusts: Vec<StoredTrust>) {
-        self.inner.trusts = trusts;
+    /// It comes back with what it felt, and where its home was.
+    pub(in crate::creatures) fn remembers(
+        &mut self,
+        trusts: Vec<StoredTrust>,
+        home: Option<SubBlockPos>,
+    ) {
+        (self.inner.trusts, self.inner.home) = (trusts, home);
     }
 
     /// The rule that `player` using `item`, or an empty hand, is: its number.

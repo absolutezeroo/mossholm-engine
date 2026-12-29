@@ -69,4 +69,6 @@
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:songbird",
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

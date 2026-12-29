@@ -79,4 +79,6 @@
     gives: "mossholm_survival:pig",
     // Low and stocky.
     resists_push: 20,
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

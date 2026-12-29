@@ -3,6 +3,8 @@
     body: "mossholm_survival:bear",
     tags: ["hunters"],
     gauges: {
+        // Up as one comes near its young, or strikes it: it makes it strike.
+        "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 24, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -5)]),
@@ -15,17 +17,32 @@
         (of: stranger(60), gauge: "fear", within: 9, each_s: 22, at_once: 6),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#fruits"]), gauge: "fear", within: 9, each_s: -22),
+        // Between it and its young, or not far.
+        (of: one_of(["wolf", "lynx"]), gauge: "anger", within: 12, each_s: 45, at_once: 10, when: knows(who: young, within: 10)),
+        // Between it and its young, or not far.
+        (of: stranger(60), gauge: "anger", within: 12, each_s: 45, at_once: 10, when: knows(who: young, within: 10)),
     ],
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
+        // One of its young was struck: it knows by whom.
+        "distress": (reaches: 32, about: striker),
         "huff": (reaches: 12),
         "growl": (reaches: 28, about: cause("fear")),
     },
     voice: [
         (call: "huff", every_s: (60, 200)),
-        (call: "growl", when: gauge(name: "fear", at_least: 15), every_s: (4, 9)),
+        (call: "growl", when: any([gauge(name: "fear", at_least: 15), gauge(name: "anger", at_least: 12)]), every_s: (4, 9)),
     ],
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 7)]),
+            while: gauge(name: "life", at_least: 7), do: attack(who: striker, by: "maul", s: (4, 8), blows: 3), again_s: (3, 7)),
+        // It lets nobody near its young: a look, then all its weight.
+        (name: "warn", rank: 11, when: all([gauge(name: "anger", at_least: 12), knows(who: young)]), do: look_at(who: cause("anger"), s: (0.6, 1.5))),
+        (name: "defend", rank: 31, when: all([gauge(name: "anger", at_least: 50), gauge(name: "life", at_least: 7), knows(who: young)]),
+            while: gauge(name: "life", at_least: 7), do: attack(who: cause("anger"), by: "maul", s: (5, 9), blows: 2), again_s: (1, 3)),
+        // Never far from its home for long.
+        (name: "go_back", weight: 2, when: not(home_within(60)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
         // It gives way, at a walk: nobody hurries it.
@@ -33,17 +50,20 @@
             do: flee(from: cause("fear"), to: 22, pace: walk)),
         // Up on its hind legs, to see who it is.
         (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 14), do: look_at(who: cause("fear"), s: (1, 2)), then: [act(name: "rear", s: (2, 4))], again_s: (4, 9)),
-        (name: "sleep", rank: 5, when: hours(from: 22, to: 5), do: sleep(s: (60, 180))),
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 5), do: go_home(), then: [sleep(s: (60, 180))]),
         (name: "dig", weight: 7, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 16), then: [
             act(name: "graze", s: (5, 14)),
             adds(gauge: "hunger", amount: 13),
         ]),
         // Now and then, when it found nothing else.
-        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 45, one: 10)], when: knows(who: one_of(["#prey"])),
-            do: approach(who: one_of(["#prey"]), stops: 8), then: [
-            look_at(who: one_of(["#prey"]), s: (1, 3)),
-            approach(who: one_of(["#prey"]), stops: 2, pace: run),
-        ], again_s: (180, 420)),
+        (name: "stalk", rank: 1, by: [between(gauge: "hunger", zero: 40, one: 10)], when: knows(who: one_of(["#prey"])),
+            do: approach(who: one_of(["#prey"]), stops: 10), then: [look_at(who: one_of(["#prey"]), s: (0.5, 1.5))], again_s: (15, 40)),
+        // Near enough: it runs, whether it was seen or not. It wins some of these, and eats where the kill lies.
+        (name: "chase", rank: 2, when: all([gauge(name: "hunger", under: 30), knows(who: one_of(["#prey"]), within: 12)]),
+            do: attack(who: one_of(["#prey"]), by: "maul", s: (6, 10)), then: [
+            act(name: "graze", s: (12, 24)),
+            adds(gauge: "hunger", amount: 70),
+        ], again_s: (240, 500)),
         (name: "lie", weight: 3, when: hours(from: 12, to: 15), do: act(name: "lie", s: (30, 90)), again_s: (20, 60)),
         (name: "stand", weight: 0.5, do: act(name: "rear", s: (3, 6)), again_s: (60, 180)),
         (name: "watch", weight: 1, when: knows(who: player, within: 20), do: look_at(who: player, s: (2, 5)), again_s: (10, 30)),
@@ -67,4 +87,16 @@
     gives: "mossholm_survival:bear",
     // Among the heaviest of the land.
     resists_push: 50,
+    heeds: [
+        // Whoever struck its young is struck.
+        (call: "distress", of: one_of(["bear_cub", "polar_cub"]), gauge: "anger", adds: 80),
+    ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "maul": (harm: "maul", amount: 6, reach: 1.0, push: 6, lands_s: 0.5, every_s: 1.4),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -60, gauges: [(gauge: "anger", by: 70)]),
+    // Where it comes back to: the first place it stood, kept with it.
+    home: (),
 )

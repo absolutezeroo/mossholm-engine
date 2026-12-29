@@ -8,6 +8,7 @@ use game_sim::{BodyMotion, TICK_HZ, overlaps_solid};
 use game_voxel::registry::BlockType;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::attack::Attack;
 use super::route::{Route, hold};
 use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Goal, aside};
@@ -15,12 +16,14 @@ use crate::creatures::rules::{Deed, Step};
 use crate::creatures::senses::{Other, apart};
 use crate::creatures::way::{Around, Way, Wet, ahead, yaw_to};
 
+/// How near its home one is at home, in blocks.
+const AT_HOME: f32 = 1.0;
 /// How near a place counts as there, in units.
 const ARRIVED: i64 = SUB_BLOCK_UNITS as i64 / 2;
 /// Its heading is set again once it is this far off, in 1/65536 of a turn: each time is told to the clients.
 pub(super) const OFF_COURSE: u16 = 1024;
 /// The same for one that stands and turns to who it looks at: an eighth of a right angle.
-const OFF_LOOK: u16 = 2048;
+pub(super) const OFF_LOOK: u16 = 2048;
 /// The same for one that flees: away is away, within a third of a right angle.
 const OFF_FLIGHT: u16 = 5461;
 /// How many ways are looked at for one that is open.
@@ -78,6 +81,8 @@ pub(super) enum Act {
         pace: Pace,
         keeps: Keeps,
     },
+    /// Until that one is dead.
+    Attacks(Attack),
 }
 
 /// How one that keeps to another does so now.
@@ -198,7 +203,7 @@ impl Mind {
                 | Act::LooksAt { .. }
                 | Act::Flees { .. }
                 | Act::Follows { .. } => Goes::Done,
-                Act::Goes { .. } | Act::Approaches { .. } => Goes::Failed,
+                Act::Goes { .. } | Act::Approaches { .. } | Act::Attacks(_) => Goes::Failed,
             }
         } else {
             self.go_on_at(&mut doing.act, ask, input)
@@ -267,6 +272,7 @@ impl Mind {
                 }
                 self.run(ask, input, (feet, *far), *pace)
             }
+            Act::Attacks(attack) => self.attack_on(attack, ask, input),
             Act::Follows {
                 who,
                 least,
@@ -478,6 +484,30 @@ impl Mind {
                     keeps: Keeps::Stands,
                 };
                 let goes = self.go_on_at(&mut act, ask, input);
+                begun(goes, act, until)
+            }
+            Step::GoHome { pace } => {
+                let Some(home) = self.inner.home else {
+                    return Begun::Failed;
+                };
+                if apart(home, at) <= AT_HOME {
+                    return Begun::Done;
+                }
+                self.begin_to(Some(home), ask, input, *pace)
+            }
+            Step::Attack {
+                who,
+                by,
+                s,
+                blows,
+                pace,
+            } => {
+                let until = lasting(&mut self.draws, s);
+                let Some(known) = self.inner.find_for(about, who, ask) else {
+                    return Begun::Failed;
+                };
+                let whom = (known.met.who, *by, *blows, *pace);
+                let (goes, act) = self.begin_attack(ask, input, whom);
                 begun(goes, act, until)
             }
             Step::Call(call) => {

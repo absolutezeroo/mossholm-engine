@@ -27,6 +27,8 @@ const MOST_LOOKED_AT: usize = 16;
 const REMEMBERS: u64 = 10 * TICK_HZ as u64;
 /// The most time one look counts for, in ticks: it did not look before that.
 const LOOK_COUNTS: u64 = TICK_HZ as u64;
+/// How long who made a gauge go up by a call or a blow counts as its cause, in ticks.
+const BLAMED: u64 = 30 * TICK_HZ as u64;
 /// How far a step, a run and a block broken or placed are heard, in blocks, by one that hears at 1.
 const STEP_HEARD: f32 = 8.0;
 pub(super) const RUN_HEARD: f32 = 16.0;
@@ -57,6 +59,8 @@ pub(crate) struct Met {
     pub feet: SubBlockPos,
     /// Over its feet, in units.
     pub eyes: i32,
+    /// From the middle of its body to its side, in units.
+    pub half: i32,
     /// How far it is heard, in blocks, by one that hears at 1.
     pub loud: f32,
     pub sneaks: bool,
@@ -111,6 +115,8 @@ pub(super) struct Band {
     pub mate: Option<Known>,
     /// The one it came with or was born of.
     pub parent: Option<Known>,
+    /// The nearest that came with it or was born of it.
+    pub young: Option<Known>,
     /// Itself counted; 0 before it looked.
     pub count: usize,
 }
@@ -159,7 +165,11 @@ pub(super) struct Inner {
     pub band: Band,
     /// The players it trusts, each once; the others are strangers.
     pub trusts: Vec<StoredTrust>,
+    /// Where its home is, once it has one.
+    pub home: Option<SubBlockPos>,
     pub harmed: Option<LastHarm>,
+    /// Who made its gauges go up otherwise than by being sensed: the last for each.
+    blames: Vec<Blame>,
     /// The tick of its last look about it, and of the next.
     pub looked: u64,
     pub looks: u64,
@@ -170,6 +180,16 @@ pub(super) struct Inner {
 pub(super) struct LastHarm {
     pub at: u64,
     pub by: Option<Other>,
+}
+
+/// One that made a gauge go up at once, by a call that was about it or by its blow.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Blame {
+    gauge: usize,
+    who: Other,
+    /// In thousandths.
+    by: i32,
+    at: u64,
 }
 
 /// Where one senses from.
@@ -270,7 +290,9 @@ impl Inner {
             knows: Vec::new(),
             band: Band::default(),
             trusts: Vec::new(),
+            home: None,
             harmed: None,
+            blames: Vec::new(),
             looked: 0,
             looks: 0,
         }
@@ -332,6 +354,23 @@ impl Inner {
         }
     }
 
+    /// The one it is after is now as `met` says: it does not lose sight of it between two looks, as long as it sensed it
+    /// in the last one.
+    pub fn keeps_eyes_on(&mut self, met: Met, now: u64) {
+        let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
+        if let Some(known) = known.filter(|known| known.at + LOOK_COUNTS >= now) {
+            known.met = Met {
+                lit: known.met.lit,
+                ..met
+            };
+        }
+    }
+
+    /// It knows nothing more of where `who` is.
+    pub fn forget(&mut self, who: Other) {
+        self.knows.retain(|known| known.met.who != who);
+    }
+
     /// `by` struck it at the tick `now`: it felt where that one is, as surely as if it saw it.
     pub fn struck(&mut self, by: Option<Met>, now: u64) {
         self.harmed = Some(LastHarm {
@@ -348,6 +387,23 @@ impl Inner {
             self.knows.truncate(MOST_KNOWN - 1);
             self.knows.push(Known::new(met, now));
         }
+    }
+
+    /// `who` made its gauge `gauge` go by `by` at the tick `now`: it is its cause for a while, if that made it go up.
+    pub fn blames(&mut self, who: Other, (gauge, by): (usize, i32), now: u64) {
+        if by > 0 {
+            self.blames.retain(|blame| blame.gauge != gauge);
+            let at = now;
+            self.blames.push(Blame { gauge, who, by, at });
+        }
+    }
+
+    /// Those that are the cause of one of its gauges at the tick `now` for what they did.
+    pub fn blamed(&self, now: u64) -> impl Iterator<Item = Other> + '_ {
+        let blames = self.blames.iter();
+        blames
+            .filter(move |blame| blame.at + BLAMED > now)
+            .map(|blame| blame.who)
     }
 
     /// It trusts `player` that much more, or less, at the time `clock` of the world. It forgets one it trusts no more,
@@ -382,6 +438,7 @@ impl Inner {
             leader: known(herd.leader),
             mate: known(herd.mate),
             parent: known(herd.parent),
+            young: known(herd.young),
             count: herd.count,
         };
     }
@@ -425,7 +482,10 @@ impl Inner {
 
     pub fn knows(&self, who: Other) -> Option<&Known> {
         let band = &self.band;
-        let group = (band.leader.iter()).chain(&band.mate).chain(&band.parent);
+        let group = (band.leader.iter())
+            .chain(&band.mate)
+            .chain(&band.parent)
+            .chain(&band.young);
         (self.knows.iter().chain(group)).find(|known| known.met.who == who)
     }
 
@@ -463,6 +523,7 @@ impl Inner {
             Whom::Leader => self.band.leader.as_ref(),
             Whom::Group => self.band.mate.as_ref(),
             Whom::Parent => self.band.parent.as_ref(),
+            Whom::Young => self.band.young.as_ref(),
             // Whatever its mode: one does not strike unseen.
             Whom::Striker => self.knows((self.harmed?).by?),
             Whom::Cause(gauge) => {
@@ -473,11 +534,16 @@ impl Inner {
                             && feels.of.names(&known.met, &self.trusts)
                     });
                     // Those it may feel it for, by how much; the farther ones after all of them.
-                    feels
-                        .map(|feels| {
-                            let most = feels.each_s.max(feels.at_once) as f32;
-                            most * share(far(known), feels.within)
-                        })
+                    let felt = feels.map(|feels| {
+                        let most = feels.each_s.max(feels.at_once) as f32;
+                        most * share(far(known), feels.within)
+                    });
+                    let blamed = self.blames.iter().filter(|blame| {
+                        blame.gauge == *gauge
+                            && blame.who == known.met.who
+                            && blame.at + BLAMED > ask.now
+                    });
+                    felt.chain(blamed.map(|blame| blame.by as f32))
                         .reduce(|one, other| one + other)
                 };
                 (self.knows.iter())
@@ -505,7 +571,12 @@ impl Whom {
             Self::Trusted(least) => trust().is_some_and(|trust| trust >= *least),
             Self::Stranger(under) => trust().is_some_and(|trust| trust < *under),
             Self::Holding(items) => met.holds.is_some_and(|item| items.contains(&item)),
-            Self::Cause(_) | Self::Leader | Self::Group | Self::Striker | Self::Parent => false,
+            Self::Cause(_)
+            | Self::Leader
+            | Self::Group
+            | Self::Striker
+            | Self::Parent
+            | Self::Young => false,
         }
     }
 }

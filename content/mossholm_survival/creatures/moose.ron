@@ -3,6 +3,8 @@
     based_on: "stag",
     body: "mossholm_survival:moose",
     gauges: {
+        // Up as one comes near its young, or strikes it: it makes it strike.
+        "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 20, at_min: die, changes: [(each_s: 0.05)]),
     },
@@ -11,9 +13,15 @@
         (of: stranger(70), gauge: "fear", within: 9, each_s: 35, at_once: 8),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 9, each_s: -35),
+        // Between it and its young, or not far.
+        (of: one_of(["#hunters"]), gauge: "anger", within: 12, each_s: 45, at_once: 10, when: knows(who: young, within: 10)),
+        // Between it and its young, or not far.
+        (of: stranger(70), gauge: "anger", within: 12, each_s: 45, at_once: 10, when: knows(who: young, within: 10)),
     ],
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
+        // One of its young was struck: it knows by whom.
+        "distress": (reaches: 32, about: striker),
         "alarm": (reaches: 40, about: cause("fear")),
         "bellow": (reaches: 48),
     },
@@ -22,6 +30,13 @@
         (call: "bellow", when: hours(from: 17, to: 8), every_s: (90, 300)),
     ],
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 6)]),
+            while: gauge(name: "life", at_least: 6), do: attack(who: striker, by: "ram", s: (4, 8), blows: 3), again_s: (3, 7)),
+        // It lets nobody near its young: a look, then all its weight.
+        (name: "warn", rank: 11, when: all([gauge(name: "anger", at_least: 12), knows(who: young)]), do: look_at(who: cause("anger"), s: (0.6, 1.5))),
+        (name: "defend", rank: 31, when: all([gauge(name: "anger", at_least: 50), gauge(name: "life", at_least: 6), knows(who: young)]),
+            while: gauge(name: "life", at_least: 6), do: attack(who: cause("anger"), by: "ram", s: (5, 9), blows: 2), again_s: (1, 3)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 70), while: gauge(name: "fear", at_least: 25),
             do: flee(from: cause("fear"), to: 30)),
@@ -35,4 +50,15 @@
     gives: "mossholm_survival:moose",
     // Far heavier than the stag.
     resists_push: 50,
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 40),
+        // Whoever struck its young is struck.
+        (call: "distress", of: one_of(["moose_calf"]), gauge: "anger", adds: 80),
+    ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "ram": (harm: "charge", amount: 5, reach: 1.0, push: 10, lands_s: 0.4, every_s: 1.4),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -50, gauges: [(gauge: "anger", by: 70)]),
 )

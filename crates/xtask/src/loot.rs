@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::content_report::absolute;
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "loot <block[state]> [--by WAY] [--tool ITEM] [--biome NAME] [--table NAME] [--seed N] [--times N]\n     [--pack ID]... [--content DIR]\n  how what a block gives when it goes is drawn (its `drops`, ADR 0092): each entry passed over and why, each\n  number drawn against its chance, where the reading stops, what comes out. WAY: broken (by default),\n  unsupported, washed, landed, crushed, changed. --times: over that many blocks, how much and how often.\n  --table: a table read in place of what the block says. --pack: an add-on pack loaded too";
+pub const USAGE: &str = "loot <block[state]> [--by WAY] [--tool ITEM] [--biome NAME] [--table NAME] [--seed N] [--times N]\n     [--pack ID]... [--content DIR]\n  how what a block gives when it goes is drawn (its `drops`, ADR 0092): each entry passed over and why, each\n  number drawn against its chance, where the reading stops, what comes out. WAY: broken (by default),\n  unsupported, washed, landed, crushed, changed, hunted. --times: over that many blocks, how much and how often.\n  --table: a table read in place of what the block says. --pack: an add-on pack loaded too";
 
 /// The options that take a value, passed on as they are.
 const OPTIONS: [&str; 7] = [

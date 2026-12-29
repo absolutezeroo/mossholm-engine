@@ -388,6 +388,7 @@ fn the_last_write_of_a_creature_stands_for_those_before_it() {
                 saved: 0,
                 mother: None,
                 became: 0,
+                home: None,
                 gauges: Vec::new(),
                 trusts: Vec::new(),
             },

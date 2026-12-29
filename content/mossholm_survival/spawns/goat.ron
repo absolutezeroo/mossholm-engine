@@ -2,6 +2,8 @@
 (
     creature: "goat",
     with_land: (one_in: 40, group: (2, 5)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 2400, most_near: 2),
     with: [
         (creature: "kid", count: (0, 3)),
     ],

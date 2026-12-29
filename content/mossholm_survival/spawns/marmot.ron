@@ -2,6 +2,8 @@
 (
     creature: "marmot",
     with_land: (one_in: 22, group: (3, 6)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 2400, most_near: 2),
     with: [
         (creature: "marmot_pup", count: (0, 3)),
     ],

@@ -82,6 +82,30 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 
 **Left of F2:** what it all costs, by `creature-lab`, the owner asked first.
 
+## What F3 is
+
+**Written 2026-12-29, neither compiled nor tested:**
+
+- `strikes`: how a kind strikes, 8 ways at most, each with a kind of harm, an amount, a reach, a push, when the blow lands and how long until the next. The step
+  `attack(who, by, s, blows)` runs after one, strikes each time it is near enough, and has done once that one is dead, or after so many `blows`. Where both are as the blow lands says whether it
+  strikes, and a block between them stops it. All blows of a tick land once all have thought: two may kill each other.
+- One dead at last is known to all that were after it: a pack eats together. A kill counts as `by: hunted` in the tables of loot: skins and bones of it may lie there, no meat, which was eaten.
+- `struck: (trust, gauges)`: what a blow does to whom it trusts and to what it feels. `cause(gauge)` is also, for 30 seconds, who a heeded call was about and who struck it.
+- `home: (on)`: the first place it stood, kept with it (`creature.home_x`, `_y`, `_z`) and handed to the next age; `home_within` asks for it, `go_home` goes there, `hide` puts it out of all senses,
+  blows and uses. With no way back, it makes another where it is.
+- `young`: the nearest that came with it or was born of it, within 24 blocks.
+- Players are struck too, by a harm like any other, whose source is `creature`; never in a safe place, nor in a mode that is not sensed, nor with `creatures_strike_players: false` of `server.ron`,
+  which stands for the option of a world that turns danger off. They are not pushed: their client works out how they move.
+- An act of a look may be `moving`: a blow is seen over the steps. Clips `bite`, `ram`, `maul`, `stomp` and `hide`, by `tools/creature_models/blows.py`.
+
+In the files: hunters `stalk` at a walk, then `chase` once what they hunt is near enough to be run down; both only when hungry, once in 20 to 30 minutes. The times and the paces were worked out
+so that a wolf has nearly every sheep it runs at, a doe about once in two, and no ibex that saw it from afar. Rabbits, marmots, mice, rats, foxes and badgers have a burrow and go to ground there;
+wolves, lynxes and bears a den they come back to. Mothers (wolf, lynx, badger, bears, boar, moose, and cow, horse and donkey against hunters) face who comes near their young, then strike;
+the young call when they are struck, and she goes after whoever did it. Bull, ram, goat, donkey and boar strike back. Nobody else trusts who struck it as before.
+
+**Left of F3:** the owner's word on three things: whether some hunt players without a cause (none does: they defend themselves and their young); whether players are pushed by a blow (that needs a
+message their client predicts by); the 5 seconds nobody strikes one who just came in or came back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
+
 ## Cases
 
 | Case | What happens |
@@ -93,6 +117,14 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 | The one it follows is no more, or far | It has no parent: its other deeds go on |
 | Its grown kind is of a pack that is gone | Refused as the pack loads; one that is saved sleeps, as any |
 | One that only passes | Does not grow |
+| Two hunters kill one prey in one tick | It dies once; both eat |
+| What it runs after hides, leaves the loaded land or is killed by a player | It lost it: the attack failed, it does not eat |
+| It strikes as it dies in the same tick | Its blow lands |
+| It is struck by one of its own kind or a kind its file does not name | It knows that one all the same, for 30 seconds |
+| Its home is walled in, or under water | No way: it makes another where it is |
+| It hides as somebody aims at it | The blow, or the use, meets nothing |
+| Its young grew up, or went farther than 24 blocks | It is no young of hers now |
+| A pack strikes with a harm that no pack has | Refused as the content loads |
 | A fence between a young one and its mother | It tries, does something else a few seconds, and tries again |
 | The setting of the place is raised later | Land that was visited keeps what it was given |
 | A world of before | All are grown, and nobody's young |

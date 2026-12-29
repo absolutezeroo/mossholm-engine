@@ -14,6 +14,7 @@ use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
 use super::super::death::{Dead, come_back, leave_all};
 use super::*;
+use crate::creatures::blows::{StruckPlayer, StruckPlayers};
 use crate::mechanisms::{BodiesStruck, FlowRules, TouchRules};
 use crate::protected::SafeSpawn;
 use crate::session::{SessionPlayer, Teleported};
@@ -374,6 +375,49 @@ fn the_rule_of_a_block_harms_the_player_it_names() {
     strike(&mut game, player, burn(1_000));
     let struck = game.app.world().resource::<BodiesStruck>();
     assert!(struck.is_empty(), "nothing is kept for later");
+}
+
+/// What a creature does to a player comes to it once, from a creature, and to nobody else.
+#[test]
+fn the_blow_of_a_creature_harms_the_player_it_struck() {
+    let mut game = Game::on("stone");
+    let player = PlayerId::new(1).unwrap();
+    game.app
+        .init_resource::<StruckPlayers>()
+        .add_systems(FixedPostUpdate, struck_by_creatures.after(step));
+    game.app
+        .world_mut()
+        .entity_mut(game.player)
+        .insert(SessionPlayer {
+            player,
+            session: game_persistence::PlayerSession::FIRST,
+        });
+    let harm = {
+        let bodies = game.app.world().resource::<BodyRules>();
+        bodies.touch.kind("mossholm_survival:bite").unwrap()
+    };
+    let bitten = |game: &mut Game, player, amount| {
+        let blow = StruckPlayer {
+            player,
+            harm,
+            amount,
+        };
+        let mut struck = game.app.world_mut().resource_mut::<StruckPlayers>();
+        struck.0.push(blow);
+        game.stands(1);
+    };
+    bitten(&mut game, player, 3_000);
+    assert_eq!(game.life(), 17_000);
+    game.stands(3);
+    assert_eq!(game.life(), 17_000, "once");
+    bitten(&mut game, PlayerId::new(2).unwrap(), 3_000);
+    assert_eq!(game.life(), 17_000, "another's");
+    bitten(&mut game, player, 60_000);
+    game.stands(1);
+    assert_eq!(game.words(), Some("mossholm_survival.death.bite"));
+    bitten(&mut game, player, 1_000);
+    let struck = game.app.world().resource::<StruckPlayers>();
+    assert!(struck.0.is_empty(), "nothing is kept for later");
 }
 
 #[test]

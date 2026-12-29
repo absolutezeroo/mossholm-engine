@@ -22,6 +22,7 @@ use game_sim::{
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+use crate::creatures::blows::StruckPlayers;
 use crate::mechanisms::BodiesStruck;
 use crate::protected::SafePlaces;
 use crate::schedule::ServerSet;
@@ -258,7 +259,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedPostUpdate,
             (
-                (step, struck_by_blocks).chain().in_set(GaugeStep::Goes),
+                (step, struck_by_blocks, struck_by_creatures)
+                    .chain()
+                    .in_set(GaugeStep::Goes),
                 news::tell.in_set(GaugeStep::Told),
             ),
         )
@@ -272,6 +275,7 @@ pub(crate) fn plugin(app: &mut App) {
         );
     app.init_resource::<BodyRules>()
         .init_resource::<BodiesStruck>()
+        .init_resource::<StruckPlayers>()
         .add_observer(death::leave_all)
         .add_observer(settle_entering);
 }
@@ -503,6 +507,47 @@ fn struck_by_blocks(
         };
         for does in &asked {
             lasting.struck(does);
+        }
+    }
+}
+
+/// Harms each player that a creature struck: one who left, is dead or is being placed gets none of it.
+fn struck_by_creatures(
+    mut struck: ResMut<'_, StruckPlayers>,
+    rules: Option<Res<'_, GaugeRules>>,
+    content: Res<'_, BodyRules>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    mut players: Query<
+        '_,
+        '_,
+        (&SessionPlayer, &mut PlayerGauges, &mut Statuses),
+        (Without<Placing>, Without<Dead>),
+    >,
+) {
+    // Read first: a write would mark it changed at every tick.
+    if struck.0.is_empty() {
+        return;
+    }
+    let blows = std::mem::take(&mut struck.0);
+    let Some(rules) = rules else {
+        return;
+    };
+    for (session, mut gauges, mut statuses) in &mut players {
+        let mut own = (blows.iter())
+            .filter(|blow| blow.player == session.player)
+            .peekable();
+        if own.peek().is_none() {
+            continue;
+        }
+        let mut lasting = Lasting {
+            bodies: &content,
+            rules: &rules,
+            gauges: gauges.bypass_change_detection(),
+            statuses: &mut statuses,
+            at: Moment::after(*tick, *clock),
+        };
+        for blow in own {
+            lasting.deal(blow.harm, blow.amount, Source::Creature);
         }
     }
 }

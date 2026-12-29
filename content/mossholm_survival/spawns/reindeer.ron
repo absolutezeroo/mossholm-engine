@@ -2,6 +2,8 @@
 (
     creature: "reindeer",
     with_land: (one_in: 30, group: (4, 8)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 2400, most_near: 2),
     with: [
         (creature: "reindeer_calf", count: (0, 3)),
     ],

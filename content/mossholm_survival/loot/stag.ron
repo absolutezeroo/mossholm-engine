@@ -1,7 +1,8 @@
 // Loot table `mossholm_survival:stag` (ADR 0092): what a stag leaves where it dies, more than a doe (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:venison", count: (2, 3)),
+        // A hunter eats it.
+        (item: "mossholm_survival:venison", count: (2, 3), when: (by: [broken, changed])),
         (item: "mossholm_survival:leather", count: (1, 2), chance: 800),
     ],
 )

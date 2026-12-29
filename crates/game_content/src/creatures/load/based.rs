@@ -7,8 +7,8 @@ use super::Written;
 use crate::ContentError;
 use crate::checks::{Checks, whole_name};
 use crate::creatures::{
-    CreatureFile, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON, Step, Takes, TakesGauge,
-    Voice, Who, Worth,
+    CreatureFile, CreatureHome, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON, Step,
+    Takes, TakesGauge, Voice, WhenStruck, Who, Worth,
 };
 use crate::gauges::GaugeTest;
 
@@ -126,7 +126,7 @@ impl Checks<'_> {
                 // What another file leaves out is told with that file.
                 if !leave_out(&mut all, &part, one.pack) && at == 0 {
                     self.refuse(format!(
-                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`)"
+                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`)"
                     ));
                 }
             }
@@ -155,6 +155,9 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
         ways,
         gives,
         resists_push,
+        strikes,
+        struck,
+        home,
         grows,
     } = over;
     fn one<T>(all: &mut Option<T>, over: Option<T>) {
@@ -189,6 +192,9 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
     one(&mut all.ways, ways);
     one(&mut all.gives, gives);
     one(&mut all.resists_push, resists_push);
+    all.strikes.extend(strikes);
+    one(&mut all.struck, struck);
+    one(&mut all.home, home);
     one(&mut all.grows, grows);
 }
 
@@ -206,6 +212,7 @@ fn leave_out(all: &mut CreatureFile, part: &str, pack: &str) -> bool {
         Some(("does", name)) => named(&mut all.does, |deed| deed.name == name),
         Some(("takes", name)) => named(&mut all.takes, |rule| rule.name == name),
         Some(("calls", name)) => all.calls.remove(name).is_some(),
+        Some(("strikes", name)) => all.strikes.remove(name).is_some(),
         Some(("gauges", name)) => {
             let mut name = name.to_owned();
             whole(&mut name, pack);
@@ -226,6 +233,9 @@ fn leave_out(all: &mut CreatureFile, part: &str, pack: &str) -> bool {
             "ways" => all.ways.take().is_some(),
             "gives" => all.gives.take().is_some(),
             "resists_push" => all.resists_push.take().is_some(),
+            "strikes" => !std::mem::take(&mut all.strikes).is_empty(),
+            "struck" => all.struck.take().is_some(),
+            "home" => all.home.take().is_some(),
             "grows" => all.grows.take().is_some(),
             _ => false,
         },
@@ -269,6 +279,9 @@ fn whole_names(file: &mut CreatureFile, pack: &str) {
         ways,
         gives,
         resists_push: _,
+        strikes,
+        struck,
+        home,
         grows,
     } = file;
     for name in body.iter_mut().chain(gives) {
@@ -328,6 +341,17 @@ fn whole_names(file: &mut CreatureFile, pack: &str) {
             all_of(names, pack);
         }
     }
+    for strike in strikes.values_mut() {
+        whole(&mut strike.harm, pack);
+    }
+    if let Some(WhenStruck { gauges, .. }) = struck {
+        for TakesGauge { gauge, .. } in gauges {
+            whole(gauge, pack);
+        }
+    }
+    if let Some(CreatureHome { on }) = home {
+        all_of(on, pack);
+    }
     if let Some(Grows { into, .. }) = grows {
         whole(into, pack);
     }
@@ -349,6 +373,7 @@ fn of_deed(deed: &mut Deed, pack: &str) {
             Step::LookAt { who: one, .. }
             | Step::Approach { who: one, .. }
             | Step::Follow { who: one, .. }
+            | Step::Attack { who: one, .. }
             | Step::Flee { from: one, .. } => who(one, pack),
             Step::GoTo { blocks, .. } => all_of(blocks, pack),
             Step::Adds { gauge, .. } => whole(gauge, pack),
@@ -357,7 +382,9 @@ fn of_deed(deed: &mut Deed, pack: &str) {
             | Step::LookAround { .. }
             | Step::Act { .. }
             | Step::Sleep { .. }
+            | Step::Hide { .. }
             | Step::ToCover { .. }
+            | Step::GoHome { .. }
             | Step::Call(_) => {}
         }
     }
@@ -373,7 +400,8 @@ fn who(who: &mut Who, pack: &str) {
         | Who::Trusted(_)
         | Who::Stranger(_)
         | Who::Striker
-        | Who::Parent => {}
+        | Who::Parent
+        | Who::Young => {}
     }
 }
 
@@ -400,6 +428,7 @@ fn of_test(test: &mut CreatureTest, pack: &str) {
         | CreatureTest::GroupOf(_)
         | CreatureTest::Lit { .. }
         | CreatureTest::HarmedWithin(_)
+        | CreatureTest::HomeWithin(_)
         | CreatureTest::UnderSky => {}
     }
 }

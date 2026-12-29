@@ -64,4 +64,6 @@
     gives: "mossholm_survival:stag",
     // Larger than the does.
     resists_push: 20,
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

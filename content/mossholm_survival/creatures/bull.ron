@@ -6,10 +6,15 @@
         "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
     },
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 4)]),
+            while: gauge(name: "life", at_least: 4), do: attack(who: striker, by: "ram", s: (4, 8), blows: 2), again_s: (3, 7)),
         // He stands where the cows already run.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
             do: flee(from: cause("fear"), to: 20)),
     ],
     // Heavier than the cows.
     resists_push: 50,
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40, gauges: [(gauge: "anger", by: 70)]),
 )

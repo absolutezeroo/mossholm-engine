@@ -120,7 +120,7 @@ pub fn run_creature_load(
     content: &PackWorldgen,
     load: &CreatureLoad,
 ) -> Result<CreatureLoadReport, CreatureLabError> {
-    let (kinds, bodies, day) = read(blocks, content)?;
+    let (kinds, bodies, day, _) = read(blocks, content)?;
     measure(&kinds, (blocks, &bodies), day.anchor(), load)
 }
 
@@ -463,6 +463,7 @@ fn all_live(
         kind: None,
         feet,
         eyes: land.bodies.of(None).eyes,
+        half: land.bodies.of(None).half_width,
         loud: 0.0,
         sneaks: false,
         is_nothing: true,

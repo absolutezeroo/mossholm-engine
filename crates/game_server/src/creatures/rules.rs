@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_content::creatures::{
-    self as files, Between, Creature, CreatureSenses, CreatureTest, CreatureWays, Feeling, Pace,
-    TakesGauge,
+    self as files, Between, Creature, CreatureSenses, CreatureStrike, CreatureTest, CreatureWays,
+    Feeling, Pace, TakesGauge,
 };
 use game_content::gauges::GaugeBounds;
 use game_content::items::ItemRegistry;
@@ -18,8 +18,9 @@ use game_voxel::{BlockId, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::
 use super::KindId;
 use super::way::Ground;
 
-/// What one that sleeps plays.
+/// What one that sleeps plays, and one that hides.
 const SLEEPS: &str = "sleep";
+const HIDES: &str = "hide";
 
 /// Those a file speaks of.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -34,6 +35,8 @@ pub(super) enum Whom {
     Group,
     /// The one it came with or was born of.
     Parent,
+    /// The nearest that came with it or was born of it.
+    Young,
     /// The one that harmed it last.
     Striker,
     /// A player it trusts so much at least, in thousandths.
@@ -71,6 +74,33 @@ impl Takes {
             _ => false,
         }
     }
+}
+
+/// A way a kind strikes.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Strike {
+    /// The act it plays meanwhile too.
+    pub name: ActName,
+    /// The kind of harm.
+    pub harm: Box<str>,
+    /// In thousandths.
+    pub amount: i32,
+    /// From one body to the other, in blocks.
+    pub reach: f32,
+    /// In thousandths of a block a second.
+    pub push: u16,
+    /// In ticks: from its beginning until it lands, and until the next one.
+    pub lands: u64,
+    pub every: u64,
+}
+
+/// What a blow that takes something does to what one feels.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(super) struct WhenStruck {
+    /// In thousandths, as what follows.
+    pub trust: i32,
+    /// Each with what it moves by.
+    pub gauges: Vec<(usize, i32)>,
 }
 
 /// Those a kind keeps to.
@@ -150,6 +180,8 @@ pub(super) enum Test {
     },
     /// In ticks.
     HarmedWithin(u64),
+    /// In blocks.
+    HomeWithin(f32),
     UnderSky,
     Weather(BTreeSet<Box<str>>),
     All(Vec<Test>),
@@ -183,11 +215,10 @@ pub(super) enum Step {
     LookAround {
         s: Between,
     },
-    /// `asleep`: it sees nothing meanwhile.
     Act {
         name: ActName,
         s: Between,
-        asleep: bool,
+        rests: Rests,
     },
     LookAt {
         who: Whom,
@@ -225,6 +256,28 @@ pub(super) enum Step {
     },
     /// One of its calls.
     Call(usize),
+    GoHome {
+        pace: Pace,
+    },
+    Attack {
+        who: Whom,
+        /// Among its strikes.
+        by: usize,
+        s: Between,
+        blows: Option<u8>,
+        pace: Pace,
+    },
+}
+
+/// How one is that stays where it is and plays something.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Rests {
+    #[default]
+    Awake,
+    /// It sees nothing, and hears half as well.
+    Asleep,
+    /// The same, and nobody finds it.
+    Hidden,
 }
 
 impl Step {
@@ -243,6 +296,8 @@ impl Step {
             Self::Follow { .. } => "follow",
             Self::ToCover { .. } => "to_cover",
             Self::Call(_) => "call",
+            Self::GoHome { .. } => "go_home",
+            Self::Attack { .. } => "attack",
         }
     }
 
@@ -256,6 +311,8 @@ impl Step {
                 | Self::GoTo { .. }
                 | Self::Follow { .. }
                 | Self::ToCover { .. }
+                | Self::GoHome { .. }
+                | Self::Attack { .. }
         )
     }
 }
@@ -308,7 +365,19 @@ pub(super) struct Rules {
     pub gives: Option<Box<str>>,
     /// How much of a push it does not feel, in percent.
     pub resists_push: u8,
+    pub strikes: Vec<Strike>,
+    pub struck: WhenStruck,
+    pub home: Option<Home>,
+    /// Whether anything it does asks where its young are: they are looked for.
+    pub young: bool,
     pub grows: Option<Grows>,
+}
+
+/// Where a kind makes its home.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct Home {
+    /// The blocks it makes it on; `None`: any.
+    pub on: Option<BTreeSet<BlockType>>,
 }
 
 /// What one becomes.
@@ -339,6 +408,9 @@ impl Rules {
             calls: &(creature.calls.keys())
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
+            strikes: &(creature.strikes.keys())
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
         };
         let feels: Vec<Feels> = (creature.feels.iter())
             .filter_map(|feeling| maker.feels(feeling))
@@ -354,6 +426,17 @@ impl Rules {
             .map(|(name, call)| maker.call(name, call))
             .collect::<Option<_>>()
             .unwrap_or_default();
+        // The same.
+        let strikes: Vec<Strike> = (creature.strikes.iter())
+            .map(|(name, strike)| maker.strike(name, strike))
+            .collect::<Option<_>>()
+            .unwrap_or_default();
+        let struck = creature.struck.as_ref().map(|struck| WhenStruck {
+            trust: struck.trust,
+            gauges: (struck.gauges.iter())
+                .filter_map(|moved| maker.moved(moved))
+                .collect(),
+        });
         let voice: Vec<Voice> = (creature.voice.iter())
             .filter_map(|voice| maker.voice(voice))
             .collect();
@@ -385,6 +468,11 @@ impl Rules {
             asks,
             gives: creature.gives.as_deref().map(Into::into),
             resists_push: creature.resists_push,
+            strikes,
+            struck: struck.unwrap_or_default(),
+            home: (creature.home.as_ref()).map(|home| Home {
+                on: (!home.on.is_empty()).then(|| maker.blocks(&home.on)),
+            }),
             grows: (creature.grows.as_ref()).and_then(|grows| {
                 Some(Grows {
                     into: *kinds.get(&*grows.into)?,
@@ -396,7 +484,7 @@ impl Rules {
         // Bound first: what goes through its tests borrows it to the end of the statement.
         let lit = rules.tests().any(Test::asks_light);
         rules.lit = lit;
-        rules.matters = matters(&rules);
+        (rules.matters, rules.young) = matters(&rules);
         rules
     }
 
@@ -424,6 +512,7 @@ impl Test {
             | Self::InFluid
             | Self::GroupOf(_)
             | Self::HarmedWithin(_)
+            | Self::HomeWithin(_)
             | Self::UnderSky
             | Self::Weather(_) => false,
         }
@@ -437,6 +526,8 @@ struct Maker<'a> {
     items: Option<&'a ItemRegistry>,
     /// The names of its calls, in the order of their numbers.
     calls: &'a [&'a str],
+    /// The same of its strikes.
+    strikes: &'a [&'a str],
 }
 
 impl Maker<'_> {
@@ -452,6 +543,7 @@ impl Maker<'_> {
             files::Who::Leader => Whom::Leader,
             files::Who::Group => Whom::Group,
             files::Who::Parent => Whom::Parent,
+            files::Who::Young => Whom::Young,
             files::Who::Trusted(trust) => Whom::Trusted(*trust),
             files::Who::Stranger(trust) => Whom::Stranger(*trust),
             files::Who::Holding(names) => Whom::Holding(self.items(names)),
@@ -479,10 +571,28 @@ impl Maker<'_> {
             when: self.maybe(rule.when.as_ref())?,
             trusts: rule.trusts,
             gauges: (rule.gauges.iter())
-                .map(|TakesGauge { gauge, by }| Some((self.gauge(gauge)?, *by)))
+                .map(|moved| self.moved(moved))
                 .collect::<Option<_>>()?,
             trust: rule.trust,
             does: rule.does.as_ref().and_then(deed),
+        })
+    }
+
+    fn moved(&self, TakesGauge { gauge, by }: &TakesGauge) -> Option<(usize, i32)> {
+        Some((self.gauge(gauge)?, *by))
+    }
+
+    fn strike(&self, name: &str, strike: &CreatureStrike) -> Option<Strike> {
+        // `as` saturates, and makes 0 of what is no number.
+        let ticks = |s: f32| (s * TICK_HZ as f32).round() as u64;
+        Some(Strike {
+            name: ActName::new(name)?,
+            harm: strike.harm.as_str().into(),
+            amount: strike.amount,
+            reach: strike.reach,
+            push: u16::try_from(strike.push).unwrap_or(0),
+            lands: ticks(strike.lands_s),
+            every: ticks(strike.every_s).max(1),
         })
     }
 
@@ -591,6 +701,7 @@ impl Maker<'_> {
             CreatureTest::HarmedWithin(s) => {
                 Test::HarmedWithin((s * TICK_HZ as f32).round() as u64)
             }
+            CreatureTest::HomeWithin(blocks) => Test::HomeWithin(*blocks),
             CreatureTest::UnderSky => Test::UnderSky,
             CreatureTest::Weather(names) => {
                 Test::Weather(names.iter().map(|name| name.as_str().into()).collect())
@@ -652,12 +763,31 @@ impl Maker<'_> {
             files::Step::Act { name, s } => Step::Act {
                 name: ActName::new(name)?,
                 s: *s,
-                asleep: false,
+                rests: Rests::Awake,
             },
             files::Step::Sleep { s } => Step::Act {
                 name: ActName::new(SLEEPS)?,
                 s: *s,
-                asleep: true,
+                rests: Rests::Asleep,
+            },
+            files::Step::Hide { s } => Step::Act {
+                name: ActName::new(HIDES)?,
+                s: *s,
+                rests: Rests::Hidden,
+            },
+            files::Step::GoHome { pace } => Step::GoHome { pace: *pace },
+            files::Step::Attack {
+                who,
+                by,
+                s,
+                blows,
+                pace,
+            } => Step::Attack {
+                who: self.whom(who)?,
+                by: self.strikes.iter().position(|strike| strike == by)?,
+                s: *s,
+                blows: *blows,
+                pace: *pace,
             },
             files::Step::LookAt { who, s } => Step::LookAt {
                 who: self.whom(who)?,
@@ -714,8 +844,10 @@ pub(super) fn hours(hour: f32) -> u32 {
     (hour * HOUR as f32).round() as u32
 }
 
-fn matters(rules: &Rules) -> Matters {
-    fn test(matters: &mut Matters, of: &Test) {
+/// Whom `rules` speak of, and whether of its own young, which are looked for apart.
+fn matters(rules: &Rules) -> (Matters, bool) {
+    type Found = (Matters, bool);
+    fn test(matters: &mut Found, of: &Test) {
         match of {
             Test::Knows { who, .. } => whom(matters, who),
             Test::All(tests) | Test::Any(tests) => {
@@ -729,23 +861,28 @@ fn matters(rules: &Rules) -> Matters {
             | Test::GroupOf(_)
             | Test::Lit { .. }
             | Test::HarmedWithin(_)
+            | Test::HomeWithin(_)
             | Test::UnderSky
             | Test::Weather(_) => {}
         }
     }
-    fn whom(matters: &mut Matters, who: &Whom) {
+    fn whom((matters, young): &mut Found, who: &Whom) {
         match who {
+            Whom::Young => *young = true,
             Whom::Player | Whom::Trusted(_) | Whom::Stranger(_) | Whom::Holding(_) => {
                 matters.players = true;
             }
             Whom::Kinds(kinds) => matters.kinds.extend(kinds),
-            // To know where that one goes from then on.
+            // To know where that one goes from then on. A creature that struck it is known by the blow.
             Whom::Striker => matters.players = true,
             // Among those it feels something for, and those looked for apart.
             Whom::Cause(_) | Whom::Leader | Whom::Group | Whom::Parent => {}
         }
     }
-    let mut matters = Matters::default();
+    let mut matters = Found::default();
+    // Whoever a call is about, or strikes it, may be a player: it is to know where that one goes from then on.
+    matters.0.players = (rules.heeds.iter()).any(|heeds| heeds.adds > 0)
+        || (rules.struck.gauges.iter()).any(|(_, by)| *by > 0);
     rules.tests().for_each(|of| test(&mut matters, of));
     (rules.feels.iter()).for_each(|feels| whom(&mut matters, &feels.of));
     let about = rules.calls.iter().flat_map(|call| &call.about);
@@ -760,6 +897,7 @@ fn matters(rules: &Rules) -> Matters {
             match step {
                 Step::LookAt { who, .. }
                 | Step::Approach { who, .. }
+                | Step::Attack { who, .. }
                 | Step::Follow { who, .. } => whom(&mut matters, who),
                 Step::Flee { from, .. } => whom(&mut matters, from),
                 Step::Wander { .. }
@@ -769,6 +907,7 @@ fn matters(rules: &Rules) -> Matters {
                 | Step::GoTo { .. }
                 | Step::Adds { .. }
                 | Step::ToCover { .. }
+                | Step::GoHome { .. }
                 | Step::Call(_) => {}
             }
         }

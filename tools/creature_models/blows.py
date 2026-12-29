@@ -1,0 +1,97 @@
+"""The clips of the animals that strike, and of those that go to ground: `bite`, `ram`, `maul`, `stomp` and `hide`, each
+named as the strike or the act of the kind's file in `content/mossholm_survival/creatures/`. Which animal has which is said
+here; the young have those of their elders, whose look they are based on.
+
+A blow lands at `LANDS` seconds of its clip: `lands_s` of the strike says the same, and `every_s` how long the clip is.
+"""
+import math
+
+BITES, RAMS, MAULS, STOMPS = ("bite",), ("ram",), ("maul",), ("stomp",)
+WAYS = {
+    "wolf": BITES, "wolf_pup": BITES, "lynx": BITES, "lynx_kitten": BITES,
+    "fox": BITES + ("hide",), "fox_cub": BITES + ("hide",), "arctic_fox": BITES + ("hide",), "arctic_fox_cub": BITES + ("hide",),
+    "badger": BITES + ("hide",), "badger_cub": BITES + ("hide",),
+    "bear": MAULS, "bear_cub": MAULS, "polar_bear": MAULS, "polar_cub": MAULS,
+    "boar": RAMS, "boarlet": RAMS, "cow": RAMS, "calf": RAMS, "bull": RAMS, "ram": RAMS,
+    "goat": RAMS, "kid": RAMS,
+    "moose": RAMS, "moose_cow": RAMS, "moose_calf": RAMS,
+    "horse": STOMPS, "foal": STOMPS, "donkey": STOMPS, "donkey_foal": STOMPS,
+    "rabbit": ("hide",), "kit": ("hide",), "marmot": ("hide",), "marmot_pup": ("hide",), "mouse": ("hide",), "rat": ("hide",),
+}
+LONG = {"bite": 1.0, "ram": 1.4, "maul": 1.4, "stomp": 1.4, "hide": 4.0}
+LANDS = {"bite": 0.3, "ram": 0.4, "maul": 0.5, "stomp": 0.5}
+
+
+def keys(length, *said):
+    """Keys of a turn around X, or of what a triple says, back to where it began at the end."""
+    said = [(t, v if isinstance(v, tuple) else (v, 0, 0)) for t, v in said]
+    return [(0, (0, 0, 0)), *said, (length, (0, 0, 0))]
+
+
+def bite(beast, nod, names):
+    """Its head drawn back, then thrown forward and down."""
+    n = LONG["bite"]
+    out = {nod: {"rotation": keys(n, (0.16, 16), (0.3, -24), (0.4, -26), (0.62, -6)),
+                 "position": keys(n, (0.16, (0, 0.2, 0.6)), (0.3, (0, -0.3, -1.6)), (0.4, (0, -0.3, -1.6)), (0.62, (0, 0, -0.3)))}}
+    if nod == "neck":
+        out["head"] = {"rotation": keys(n, (0.16, 8), (0.3, 12), (0.4, 10), (0.62, 0))}
+    return out
+
+
+def ram(beast, nod, names):
+    """Its brow down, all its weight behind it, then up again: what is there is thrown."""
+    n = LONG["ram"]
+    out = {nod: {"rotation": keys(n, (0.24, -30), (0.4, -34), (0.6, 14), (0.85, 4))},
+           "body": {"position": keys(n, (0.24, (0, 0, 1.2)), (0.4, (0, 0, -2.4)), (0.6, (0, 0, -1.6)), (0.85, (0, 0, -0.3)))}}
+    if nod == "neck":
+        out["head"] = {"rotation": keys(n, (0.24, -16), (0.4, -18), (0.6, 10), (0.85, 0))}
+    return out
+
+
+def maul(beast, nod, names):
+    """Its front up from the ground, one paw high, brought down across."""
+    n, deg = LONG["maul"], 17
+    lift = keys(n, (0.3, deg), (0.5, deg * 0.55), (0.7, deg * 0.25), (0.95, 0))
+    hold = lambda k: keys(n, (0.3, k * deg), (0.5, k * deg * 0.55), (0.7, k * deg * 0.25), (0.95, 0))
+    out = {"body": {"rotation": lift}, nod: {"rotation": hold(-0.7)}}
+    for name, _, _, back in beast.legs:
+        for side in "rl":
+            if back:
+                out[f"{name}_{side}"] = {"rotation": hold(-1.0)}
+            elif side == "r":
+                out[f"{name}_r"] = {"rotation": keys(n, (0.3, (66, 0, 14)), (0.5, (-14, 0, -16)), (0.7, (-16, 0, -10)), (0.95, 0))}
+                out[f"{name}_low_r"] = {"rotation": keys(n, (0.3, -34), (0.5, 0), (0.95, 0))}
+                out[f"{name}_bend_r"] = {"rotation": keys(n, (0.3, -17), (0.5, 0), (0.95, 0))}
+            else:
+                out[f"{name}_l"] = {"rotation": hold(-0.6)}
+    return out
+
+
+def stomp(beast, nod, names):
+    """Up on its hind legs, then both front hooves down on what stands before it."""
+    n, deg = LONG["stomp"], 27
+    hold = lambda k: keys(n, (0.34, k * deg), (0.5, k * deg * 0.35), (0.72, k * deg * 0.08), (0.95, 0))
+    out = {"body": {"rotation": hold(1.0)}, nod: {"rotation": hold(-0.5)}}
+    for name, _, _, back in beast.legs:
+        for side, late in (("r", 0.0), ("l", 0.04)):
+            if back:
+                out[f"{name}_{side}"] = {"rotation": hold(-1.0)}
+                continue
+            out[f"{name}_{side}"] = {"rotation": keys(n, (0.3 + late, 52), (0.5 + late, 4), (0.72 + late, -2), (0.95 + late, 0))}
+            out[f"{name}_low_{side}"] = {"rotation": keys(n, (0.3 + late, -78), (0.5 + late, -4), (0.95 + late, 0))}
+            out[f"{name}_bend_{side}"] = {"rotation": keys(n, (0.3 + late, -39), (0.5 + late, -2), (0.95 + late, 0))}
+    return out
+
+
+def hide(beast, nod, names):
+    """Down in the ground, all of it: only what covers it is seen as it goes, and as it comes."""
+    n, tall = LONG["hide"], max(b.b[3] for b in beast.boxes) + 2.0
+    breath = [(n * k / 8, (0, -tall + 0.05 * math.sin(math.pi * k / 4), 0)) for k in range(9)]
+    return {"body": {"position": breath}, nod: {"rotation": [(0, (-22, 0, 0)), (n, (-22, 0, 0))]}}
+
+
+def blows(beast, nod):
+    """[(name, seconds, loops, tracks)] of those this animal has."""
+    names = {b for b, *_ in beast.bones}
+    made = {"bite": bite, "ram": ram, "maul": maul, "stomp": stomp, "hide": hide}
+    return [(way, LONG[way], True, made[way](beast, nod, names)) for way in WAYS.get(beast.name, ())]

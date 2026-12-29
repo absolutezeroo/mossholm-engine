@@ -3,6 +3,8 @@
     body: "mossholm_survival:cow",
     tags: ["prey"],
     gauges: {
+        // Up as one comes near its young, or strikes it: it makes it strike.
+        "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
@@ -18,11 +20,15 @@
         (of: stranger(30), gauge: "fear", within: 2, each_s: 14, at_once: 0),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#fodder"]), gauge: "fear", within: 2, each_s: -14),
+        // Between it and its young, or not far.
+        (of: one_of(["#hunters"]), gauge: "anger", within: 10, each_s: 60, at_once: 10, when: knows(who: young, within: 10)),
     ],
     // Those it keeps to: the oldest leads.
     group: (within: 28, most: 10, of: ["cow", "bull", "calf"]),
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
+        // One of its young was struck: it knows by whom.
+        "distress": (reaches: 32, about: striker),
         "here": (reaches: 28),
         "alarm": (reaches: 28, about: cause("fear")),
     },
@@ -33,8 +39,14 @@
     // It fears what another of them saw, before it sees it.
     heeds: [
         (call: "alarm", gauge: "fear", adds: 35),
+        // Whoever struck its young is struck.
+        (call: "distress", of: one_of(["calf"]), gauge: "anger", adds: 80),
     ],
     does: [
+        // It lets nobody near its young: a look, then all its weight.
+        (name: "warn", rank: 11, when: all([gauge(name: "anger", at_least: 12), knows(who: young)]), do: look_at(who: cause("anger"), s: (0.6, 1.5))),
+        (name: "defend", rank: 31, when: all([gauge(name: "anger", at_least: 50), gauge(name: "life", at_least: 4), knows(who: young)]),
+            while: gauge(name: "life", at_least: 4), do: attack(who: cause("anger"), by: "ram", s: (5, 9), blows: 2), again_s: (1, 3)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
         // Away from who it fears, until it is calm.
@@ -81,4 +93,10 @@
     gives: "mossholm_survival:cow",
     // Heavy: a push moves it less.
     resists_push: 30,
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "ram": (harm: "charge", amount: 3, reach: 0.7, push: 7, lands_s: 0.4, every_s: 1.4),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

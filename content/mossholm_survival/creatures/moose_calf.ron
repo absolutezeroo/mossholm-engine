@@ -2,7 +2,7 @@
 (
     based_on: "moose_cow",
     // Nothing to have of one so small.
-    without: ["gives", "resists_push"],
+    without: ["gives", "resists_push", "strikes", "does.defend", "does.warn", "does.fight_back"],
     body: "mossholm_survival:moose_calf",
     grows: (into: "moose_cow", after_s: (1600, 2100)),
     gauges: {
@@ -23,5 +23,10 @@
         (name: "roam", weight: 2, do: wander(within: 9), again_s: (3, 10)),
         // It runs for nothing.
         (name: "frolic", weight: 0.5, do: wander(within: 8, pace: run), again_s: (20, 80)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),
     ],
 )

@@ -1632,6 +1632,10 @@ server_settings! {
                 CREATURE_SAVE_INTERVAL_RANGE.start(),
                 CREATURE_SAVE_INTERVAL_RANGE.end()
             );
+        /// Whether creatures strike players (`creatures/blows.rs`).
+        creatures_strike_players: bool = true, none,
+            "Creatures strike players: those that defend themselves or their young, and those\n\
+             that hunt them. Off, they still threaten, and still hunt one another.";
         /// How far back a blow may put those it strikes (`striking.rs`, ADR 0101).
         strike_rewind_ms: u32 = DEFAULT_STRIKE_REWIND_MS, range(STRIKE_REWIND_MS_RANGE),
             format!(

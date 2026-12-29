@@ -740,6 +740,10 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         let unknown = game_content::creatures::unknown_tables(&creatures, &loot);
         wrong.extend(unknown.iter().map(ToString::to_string));
     }
+    if let Ok(harms) = check_harms(packs, loaded) {
+        let unknown = game_content::creatures::unknown_harms(&creatures, &harms);
+        wrong.extend(unknown.iter().map(ToString::to_string));
+    }
     for (name, look) in &looks {
         let pack = packs.iter().find(|pack| pack.id == look.pack);
         if !pack.is_some_and(|pack| pack.path.join(&look.model).is_file()) {

@@ -319,12 +319,14 @@ fn the_settings_of_the_creatures_reach_their_limits() {
     let ways = config(
         Some(
             "(creature_ways_per_tick: 3, creature_way_places: 500, creature_way_threads: 2, \
-             creature_save_interval_ticks: 90, creature_groups_per_100_pieces: 70)",
+             creature_save_interval_ticks: 90, creature_groups_per_100_pieces: 70, \
+             creatures_strike_players: false)",
         ),
         &[],
     );
     let limits = ways.creature_limits();
     assert_eq!((limits.ways_per_tick, limits.way_places), (3, 500));
     assert_eq!((limits.way_threads, limits.save_interval), (2, 90));
-    assert_eq!(limits.land_groups, 70);
+    assert_eq!((limits.land_groups, limits.strike_players), (70, false));
+    assert!(of(2, 7).strike_players);
 }

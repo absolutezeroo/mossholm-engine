@@ -2,7 +2,7 @@
 (
     based_on: "polar_bear",
     // Nothing to have of one so small, and nothing fears it.
-    without: ["gives", "resists_push", "tags", "does.stalk"],
+    without: ["gives", "resists_push", "tags", "does.stalk", "does.chase", "strikes", "does.defend", "does.warn", "does.fight_back"],
     body: "mossholm_survival:polar_cub",
     grows: (into: "polar_bear", after_s: (1800, 2400)),
     gauges: {
@@ -23,5 +23,11 @@
         (name: "roam", weight: 3, do: wander(within: 8), again_s: (2, 8)),
         // It runs for nothing.
         (name: "frolic", weight: 1.2, do: wander(within: 7, pace: run), again_s: (10, 45)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "huff", every_s: (60, 200)),
+        (call: "growl", when: gauge(name: "fear", at_least: 15), every_s: (4, 9)),
     ],
 )

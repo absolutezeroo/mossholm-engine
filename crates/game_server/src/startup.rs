@@ -436,6 +436,11 @@ pub fn load_content(
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
     let creatures = load_creatures(content_dir, &creature_files, &loaded, &tags)?;
+    let unknown = game_content::creatures::unknown_harms(&creatures, &loaded.rules.harms);
+    if !unknown.is_empty() {
+        return Err(game_content::LoadError::Invalid(unknown))
+            .context("loading how the packs' creatures strike");
+    }
     loaded.rules.holders = game_content::items::load_holders(&loaded, &tags)
         .context("loading what goes into the packs' items that hold stacks")?;
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)

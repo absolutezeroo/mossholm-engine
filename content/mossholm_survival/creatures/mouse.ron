@@ -26,6 +26,11 @@
         (call: "here", when: gauge(name: "fear", at_least: 50), every_s: (2, 5)),
     ],
     does: [
+        // Into its burrow, if it is near enough: nobody finds it there.
+        (name: "to_ground", rank: 33, when: all([any([gauge(name: "fear", at_least: 45), harmed_within(6)]), home_within(10)]),
+            do: go_home(pace: run), then: [hide(s: (6, 20))], again_s: (2, 6)),
+        // Never far from its home for long.
+        (name: "go_back", weight: 4, when: not(home_within(14)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
         // Away from who it fears, until it is calm.
@@ -54,4 +59,8 @@
             trust: 6, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#grains"], does: "turn_away"),
     ],
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+    // Where it comes back to: the first place it stood, kept with it.
+    home: (on: ["#pasture", "#soil"]),
 )

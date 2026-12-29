@@ -2,7 +2,7 @@
 //! by the world's clock, whether somebody was there or not.
 //!
 //! For the clients the young one is gone and another stands there: the creature gets a new [`CreatureId`]. For the
-//! world's database it is the same row, its number, its parent and its colours with it.
+//! world's database it is the same row, its number, its parent, its home and its colours with it.
 
 use game_protocol::CreatureId;
 use game_sim::overlaps_solid;
@@ -52,12 +52,13 @@ impl Creatures {
             passing: None,
         };
         let trusts = creature.mind.trusts().to_vec();
+        let home = creature.mind.home();
         let (chunk, kind) = (creature.chunk, creature.kind);
         let Some(grown) = self.put((grows.into, needs), comes) else {
             return;
         };
         if let Some(creature) = self.all.get_mut(&grown) {
-            creature.mind.remembers(trusts);
+            creature.mind.remembers(trusts, home);
         }
         self.hand_row(id, grown, became);
         self.lives(grown);

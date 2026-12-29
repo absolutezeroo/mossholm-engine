@@ -56,6 +56,8 @@ impl Mind {
                 gauges.add(&mut self.inner.needs, heeds.gauge, heeds.adds, ask.now);
                 if let Some(met) = heard.about {
                     self.inner.learn(met, ask.now);
+                    let moved = (heeds.gauge, heeds.adds);
+                    self.inner.blames(met.who, moved, ask.now);
                 }
             }
         }

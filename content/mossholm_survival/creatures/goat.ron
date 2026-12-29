@@ -18,6 +18,9 @@
     // Those it keeps to: the oldest leads.
     group: (within: 24, most: 10, of: ["goat", "kid"]),
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 3)]),
+            while: gauge(name: "life", at_least: 3), do: attack(who: striker, by: "ram", s: (4, 8), blows: 1), again_s: (3, 7)),
         (name: "graze", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture", "#soil"], within: 14), then: [
             act(name: "graze", s: (4, 10)),
             adds(gauge: "hunger", amount: 10),
@@ -36,4 +39,10 @@
             trust: 6, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits", "#grains"], does: "turn_away"),
     ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "ram": (harm: "charge", amount: 2, reach: 0.6, push: 8, lands_s: 0.4, every_s: 1.4),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -30),
 )

@@ -9,6 +9,7 @@
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
+        "stomp": (clip: "stomp", fade_ms: 120, sounds: [(sound: "mossholm_survival:horse_snorts", from: "head")]),
         "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", at_s: 0.6, every_s: 2.5)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),

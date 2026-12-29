@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use crate::ContentError;
 use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
+use crate::harms::PackHarms;
 use crate::loot::PackLoot;
 use crate::pack::PackManifest;
 
@@ -67,6 +68,16 @@ pub const MAX_TAKEN_ITEMS: usize = 256;
 pub const MAX_TAKES_GAUGES: usize = 8;
 /// How many files may be based one on the other.
 pub const MAX_BASED_ON: usize = 8;
+/// The most ways of striking of a creature.
+pub const MAX_CREATURE_STRIKES: usize = 8;
+/// The most a blow of a creature takes, in thousandths.
+pub const MAX_CREATURE_BLOW: i32 = 1_000_000;
+/// How far a creature strikes, from its body to the other's, in blocks.
+pub const CREATURE_REACH_RANGE: RangeInclusive<f32> = 0.1..=6.0;
+/// The time from one blow of a creature to the next, in seconds.
+pub const CREATURE_BLOW_EVERY_S_RANGE: RangeInclusive<f32> = 0.2..=10.0;
+/// The most blows one step strikes before it is over.
+pub const MAX_STEP_BLOWS: u8 = 32;
 /// How long a creature takes to grow, in seconds.
 pub const GROWS_S_RANGE: RangeInclusive<f32> = 1.0..=604_800.0;
 /// The most a creature trusts a player, in thousandths.
@@ -150,6 +161,9 @@ pub struct CreatureTagFile {
 ///         (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
 ///             gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
 ///     ],
+///     strikes: { "kick": (harm: "mymod:blow", amount: 2, push: 5) },
+///     struck: (trust: -40, gauges: [(gauge: "fear", by: 50)]),
+///     home: (on: ["#mymod:pasture"]),
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
@@ -209,20 +223,86 @@ pub struct CreatureFile {
     /// What it makes of the ground on its way.
     #[serde(default)]
     pub ways: Option<CreatureWays>,
+    /// How it strikes, 8 ways at most, each by a name of its own, `[a-z0-9_]+`: the step `attack` says which, and its
+    /// look what it plays meanwhile, the act of that name.
+    #[serde(default)]
+    pub strikes: BTreeMap<String, CreatureStrike>,
+    /// What a blow that takes something from it does to what it feels.
+    #[serde(default)]
+    pub struck: Option<WhenStruck>,
+    /// The place it comes back to; without it, it has none.
+    #[serde(default)]
+    pub home: Option<CreatureHome>,
     /// What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts
     /// and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only
     /// passes does not grow.
     #[serde(default)]
     pub grows: Option<Grows>,
     /// What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table,
-    /// `tool` is what it was struck with last, `by` is `broken` for one that was struck and `changed` for one that
-    /// died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
+    /// `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another
+    /// creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
     #[serde(default)]
     pub gives: Option<String>,
     /// How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item
     /// says, 100 not at all.
     #[serde(default)]
     pub resists_push: Option<u8>,
+}
+
+/// A way a creature strikes others.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureStrike {
+    /// The kind of harm, a file of `harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its
+    /// `takes_from` names, and nothing from one that has no such gauge.
+    pub harm: String,
+    /// How much each blow takes: above 0, to 1000.
+    #[serde(deserialize_with = "thousandths")]
+    pub amount: i32,
+    /// How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block.
+    #[serde(default = "a_bite_away")]
+    pub reach: f32,
+    /// How fast another creature is pushed away, in blocks a second, 0 to 20; what it resists is taken off. A player is not
+    /// pushed.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub push: i32,
+    /// How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is
+    /// missed.
+    #[serde(default = "a_snap")]
+    pub lands_s: f32,
+    /// How long from one blow to the next, in seconds: 0.2 to 10.
+    #[serde(default = "one")]
+    pub every_s: f32,
+}
+
+const fn a_bite_away() -> f32 {
+    0.8
+}
+
+const fn a_snap() -> f32 {
+    0.25
+}
+
+/// What a blow does to what a creature feels, whatever struck it.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhenStruck {
+    /// How much more it trusts the player who struck it, or less under 0, as is usual: -100 to 100.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub trust: i32,
+    /// What it does to its gauges, 8 at most.
+    #[serde(default)]
+    pub gauges: Vec<TakesGauge>,
+}
+
+/// The home of a creature: where it first stood when it had none. It is kept with the creature, and an age hands it to the
+/// next. Once it finds no way back to it, it makes another where it is.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureHome {
+    /// The blocks it makes it on: names, `pack:name`, or tags, `"#pack:name"`, 64 at most. Any without it.
+    #[serde(default)]
+    pub on: Vec<String>,
 }
 
 /// What a creature becomes.
@@ -451,7 +531,8 @@ pub enum Who {
     /// `"#pack:name"`.
     OneOf(Vec<String>),
     /// The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
-    /// is drawn to.
+    /// is drawn to. For 30 seconds, also the one that a call it `heeds` was about, and the one that struck it, by what
+    /// that adds to the gauge.
     Cause(String),
     /// The one that leads its group; none when it leads it itself, or is alone.
     Leader,
@@ -467,6 +548,8 @@ pub enum Who {
     Striker,
     /// The one it came with, or was born of, wherever it is within 48 blocks; none once that one is no more.
     Parent,
+    /// The nearest of those that came with it, or were born of it, within 24 blocks.
+    Young,
 }
 
 /// What those it senses do to one of its gauges, for as long as it senses them.
@@ -529,6 +612,8 @@ pub enum CreatureTest {
     },
     /// Something took from it by a harm in the last so many seconds, 0.1 to 3600.
     HarmedWithin(f32),
+    /// Its `home` is within so many blocks, 1 to 64.
+    HomeWithin(f32),
     /// Nothing is over its head: it is rained on when it rains.
     UnderSky,
     /// The weather is one of these: names of a sky's `weathers`, `pack:name`.
@@ -704,6 +789,35 @@ pub enum Step {
         #[serde(default)]
         pace: Pace,
     },
+    /// Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
+    GoHome {
+        /// How fast: `walk`, unless it says `run`.
+        #[serde(default)]
+        pace: Pace,
+    },
+    /// Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
+    /// nothing, hears half as well, and plays the act `hide`.
+    Hide {
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+    },
+    /// Goes after one it knows, round what stands in its way, and strikes it each time it is near enough, until that one is
+    /// dead. It cannot when it knows of none; it fails when it loses it, or when the time is over. Where a kill lies, each
+    /// that was after it has done it: a pack eats together. No player is struck where nothing harms, nor by the settings of a
+    /// server that wants none.
+    Attack {
+        who: Who,
+        /// How it strikes, one of its `strikes`.
+        by: String,
+        /// How long at most, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+        /// After how many blows that struck it is over, dead or not: 1 to 32. As many as it takes without it.
+        #[serde(default)]
+        blows: Option<u8>,
+        /// How fast: `run`, unless it says `walk`.
+        #[serde(default = "run")]
+        pace: Pace,
+    },
     /// Adds to one of its gauges, or takes from it under 0, at once.
     Adds {
         gauge: String,
@@ -766,6 +880,11 @@ pub struct Creature {
     /// `of` holds items by their whole names, those of the tags too, sorted.
     pub takes: Vec<Takes>,
     pub ways: CreatureWays,
+    /// `harm` is a kind of harm, by its whole name ([`unknown_harms`]).
+    pub strikes: BTreeMap<String, CreatureStrike>,
+    pub struck: Option<WhenStruck>,
+    /// `on` holds blocks by their whole names, those of the tags too.
+    pub home: Option<CreatureHome>,
     /// `into` is another creature, by its whole name.
     pub grows: Option<Grows>,
     /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
@@ -786,6 +905,26 @@ pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<Content
             message: format!("`gives`: no loaded pack has the table `{table}`"),
         })
         .collect()
+}
+
+/// What `creatures` strike with that is no kind of harm of `harms`, which may be read after them.
+#[must_use]
+pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<ContentError> {
+    let mut unknown = Vec::new();
+    for (name, creature) in creatures.iter() {
+        for (strike, says) in &creature.strikes {
+            if harms.get(&says.harm).is_none() {
+                let harm = &says.harm;
+                unknown.push(ContentError::Creature {
+                    at: format!("creature `{name}`"),
+                    message: format!(
+                        "`strikes.{strike}.harm`: no loaded pack has the harm `{harm}`"
+                    ),
+                });
+            }
+        }
+    }
+    unknown
 }
 
 /// The creatures of a set of packs, by name (`pack:name`), and where they come from.

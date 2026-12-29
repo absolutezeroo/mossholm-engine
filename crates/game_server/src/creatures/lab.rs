@@ -13,6 +13,7 @@ use game_sim::{Bodies, DayAnchor, TICK_HZ, VoxelWorld};
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
 
+use super::harmed::DiesOf;
 use super::rules::{Rules, Step, Test};
 use super::{
     Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, Kind, KindId, Kinds, Land, Over, floor_near,
@@ -77,6 +78,8 @@ pub struct KindReport {
     pub travelled: f32,
     /// How many calls one made in a day.
     pub calls: f32,
+    /// How many of them the others killed: a kill leaves the field.
+    pub killed: u32,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -96,7 +99,7 @@ pub struct GaugeReport {
     pub lowest: f32,
     pub mean: f32,
     pub highest: f32,
-    /// Whether one of its deeds adds to it.
+    /// Whether one of its deeds adds to it, an attack apart: it may find nobody to go after.
     pub added_to: bool,
 }
 
@@ -114,15 +117,15 @@ pub fn run_creature_lab(
     content: &PackWorldgen,
     lab: &CreatureLab,
 ) -> Result<CreatureLabReport, CreatureLabError> {
-    let (kinds, bodies, day) = read(blocks, content)?;
-    live(&kinds, (blocks, &bodies), day.anchor(), lab)
+    let (kinds, bodies, day, harms) = read(blocks, content)?;
+    live(&kinds, (blocks, &bodies, &harms), day.anchor(), lab)
 }
 
-/// The creatures, the bodies and the days of a world to be made of `blocks` and `content`.
+/// The creatures, the bodies, the days and the harms of a world to be made of `blocks` and `content`.
 fn read(
     blocks: &BlockRegistry,
     content: &PackWorldgen,
-) -> Result<(Kinds, Bodies, WorldDay), CreatureLabError> {
+) -> Result<(Kinds, Bodies, WorldDay, TouchRules), CreatureLabError> {
     let bodies = Bodies::of_packs(&content.bodies)
         .map_err(|error| CreatureLabError::Bodies(error.to_string()))?;
     let rules = &content.rules;
@@ -136,7 +139,7 @@ fn read(
         &hurts,
     );
     let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
-    Ok((kinds, bodies, day))
+    Ok((kinds, bodies, day, touch))
 }
 
 /// So many of a kind.
@@ -194,12 +197,13 @@ struct Lived {
     read: i64,
     travelled: f64,
     calls: u32,
+    killed: bool,
 }
 
 /// [`run_creature_lab`] with what is read of the content.
 fn live(
     kinds: &Kinds,
-    (blocks, bodies): (&BlockRegistry, &Bodies),
+    (blocks, bodies, harms): (&BlockRegistry, &Bodies, &TouchRules),
     day: &DayAnchor,
     lab: &CreatureLab,
 ) -> Result<CreatureLabReport, CreatureLabError> {
@@ -233,6 +237,7 @@ fn live(
             read: 0,
             travelled: 0.0,
             calls: 0,
+            killed: false,
         };
         lived.insert(number, new);
     }
@@ -245,8 +250,20 @@ fn live(
     for tick in 0..ticks {
         creatures.tick(kinds, land, Over::at(day.hour(tick)), usize::MAX);
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
-        // Nobody is told, and none leaves: how one lives is what is looked at.
-        creatures.dying.clear();
+        // There is no player to be struck.
+        creatures.land_blows(kinds, land, harms, |_| false);
+        // One that others kill leaves. None does by itself: how one lives is what is looked at.
+        creatures.dying.retain(|_, of| *of == DiesOf::Hunted);
+        for id in creatures.dying.keys() {
+            if let Some(lived) = lived.get_mut(id) {
+                lived.killed = true;
+            }
+        }
+        creatures.bury(kinds);
+        // Nobody is told.
+        creatures.hurt.clear();
+        creatures.gone.clear();
+        creatures.died.clear();
         creatures.changed.clear();
         creatures.acted.clear();
         for (id, _) in creatures.called.drain(..) {
@@ -345,7 +362,10 @@ fn report(
             lowest: lowest as f32 / 1000.0,
             mean: (sum as f64 / reads.max(1) as f64 / 1000.0) as f32,
             highest: highest as f32 / 1000.0,
-            added_to: rules.does.iter().any(|deed| deed.steps.iter().any(adds)),
+            added_to: (rules.does.iter()).any(|deed| {
+                let attacks = |step: &Step| matches!(step, Step::Attack { .. });
+                deed.steps.iter().any(adds) && !deed.steps.iter().any(attacks)
+            }),
         }
     });
     let travelled: f64 = these.iter().map(|lived| lived.travelled).sum();
@@ -357,6 +377,7 @@ fn report(
         gauges: gauges.collect(),
         travelled: (travelled / f64::from(game_voxel::SUB_BLOCK_UNITS)) as f32 / whole_days,
         calls: these.iter().map(|lived| lived.calls as f32).sum::<f32>() / whole_days,
+        killed: these.iter().map(|lived| u32::from(lived.killed)).sum(),
     }
 }
 
@@ -396,6 +417,9 @@ impl CreatureLabReport {
                 "  goes {:.0} blocks and calls {:.0} times a day",
                 kind.travelled, kind.calls
             );
+            if kind.killed > 0 {
+                let _ = writeln!(text, "  {} killed by the others", kind.killed);
+            }
             let never: Vec<&str> = (kind.deeds.iter())
                 .filter(|deed| deed.a_day == 0.0)
                 .map(|deed| deed.name.as_str())

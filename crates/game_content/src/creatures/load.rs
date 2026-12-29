@@ -7,14 +7,16 @@ use game_voxel::light::MAX_LIGHT_LEVEL;
 use serde::de::DeserializeOwned;
 
 use super::{
-    Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureSenses, CreatureSource,
-    CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling,
-    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
-    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
-    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
-    MAX_FEELINGS, MAX_SPAWNS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST,
-    MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step,
-    Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, Who, Worth,
+    CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE, Creature, CreatureCall, CreatureFile,
+    CreatureGroup, CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile,
+    CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling, GROUP_MOST_RANGE,
+    GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
+    MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
+    MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
+    MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
+    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE,
+    SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE,
+    WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -23,7 +25,7 @@ use crate::gauges::{
     AfterDeath, AtMin, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges,
     ShownTo, problems,
 };
-use crate::items::ItemTags;
+use crate::items::{ItemTags, MAX_PUSH};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
@@ -255,12 +257,14 @@ fn parsed<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError
 struct Own {
     /// Its gauges, by their whole names.
     gauges: BTreeSet<String>,
-    /// Those that what it feels makes go up.
+    /// Those that somebody makes go up: by what it feels, by a call or by a blow.
     felt: BTreeSet<String>,
     senses: bool,
     /// The kinds of its group; none for one that lives alone.
     group: BTreeSet<String>,
     calls: BTreeSet<String>,
+    strikes: BTreeSet<String>,
+    home: bool,
     /// The tests it holds, those inside another counted.
     tests: usize,
 }
@@ -273,12 +277,19 @@ impl Checks<'_> {
         if let Some(group) = &mut group {
             self.group(group, name, file.senses.is_some(), known);
         }
+        let heeded = file.heeds.iter().map(|heeds| (&heeds.gauge, heeds.adds));
+        let struck = file.struck.iter().flat_map(|struck| &struck.gauges);
+        let felt = heeded.chain(struck.map(|moved| (&moved.gauge, moved.by)));
         let mut own = Own {
             gauges: gauges.keys().cloned().collect(),
-            felt: BTreeSet::new(),
+            felt: (felt.filter(|(_, by)| *by > 0))
+                .map(|(gauge, _)| gauge.clone())
+                .collect(),
             senses: file.senses.is_some(),
             group: (group.iter().flat_map(|group| &group.of).cloned()).collect(),
             calls: file.calls.keys().cloned().collect(),
+            strikes: file.strikes.keys().cloned().collect(),
+            home: file.home.is_some(),
             tests: 0,
         };
         if let Some(senses) = &file.senses {
@@ -343,6 +354,21 @@ impl Checks<'_> {
                 "`resists_push`: {resists_push} is not from 0 to 100"
             ));
         }
+        self.count("strikes", file.strikes.len(), 0..=MAX_CREATURE_STRIKES);
+        let mut strikes = file.strikes;
+        for (name, strike) in &mut strikes {
+            self.strike(name, strike);
+        }
+        let mut struck = file.struck;
+        if let Some(struck) = &mut struck {
+            self.struck(struck, &own);
+        }
+        let mut home = file.home;
+        if let Some(CreatureHome { on }) = &mut home
+            && !on.is_empty()
+        {
+            self.blocks_of("home.on", on, known);
+        }
         let mut grows = file.grows;
         if let Some(grows) = &mut grows {
             self.grows(grows, name, known);
@@ -368,10 +394,71 @@ impl Checks<'_> {
             does,
             takes,
             ways,
+            strikes,
+            struck,
+            home,
             grows,
             gives,
             resists_push,
         })
+    }
+
+    /// The harm it names is looked for once those of the packs are read ([`super::unknown_harms`]).
+    fn strike(&mut self, name: &str, strike: &mut CreatureStrike) {
+        self.call_name("strikes", name);
+        let CreatureStrike {
+            harm,
+            amount,
+            reach,
+            push,
+            lands_s,
+            every_s,
+        } = strike;
+        let at = format!("strikes.{name}");
+        if let Some(whole) = self.name(&format!("{at}.harm"), harm) {
+            *harm = whole;
+        }
+        if !(1..=MAX_CREATURE_BLOW).contains(amount) {
+            self.refuse(format!("`{at}.amount`: expected above 0, to 1000"));
+        }
+        if !(0..=i32::from(MAX_PUSH)).contains(push) {
+            let most = f64::from(MAX_PUSH) / 1000.0;
+            self.refuse(format!("`{at}.push`: expected 0 to {most}"));
+        }
+        self.within(&format!("{at}.reach"), *reach, CREATURE_REACH_RANGE);
+        self.within(
+            &format!("{at}.every_s"),
+            *every_s,
+            CREATURE_BLOW_EVERY_S_RANGE,
+        );
+        // Not `<=`: no number is refused too.
+        if !(*lands_s >= 0.0 && *lands_s <= *every_s) {
+            self.refuse(format!(
+                "`{at}.lands_s` is {lands_s}, expected 0 to its `every_s`, {every_s}"
+            ));
+        }
+    }
+
+    fn struck(&mut self, struck: &mut WhenStruck, own: &Own) {
+        let WhenStruck { trust, gauges } = struck;
+        if trust.unsigned_abs() > MAX_TRUST.unsigned_abs() {
+            self.refuse("`struck.trust`: expected -100 to 100".to_owned());
+        }
+        if *trust == 0 && gauges.is_empty() {
+            self.refuse("`struck`: it changes nothing: give it `trust` or `gauges`".to_owned());
+        }
+        self.gauges_moved("struck", gauges, own);
+    }
+
+    /// The gauges of its own that something at `at` moves.
+    fn gauges_moved(&mut self, at: &str, gauges: &mut [TakesGauge], own: &Own) {
+        self.count(&format!("{at}.gauges"), gauges.len(), 0..=MAX_TAKES_GAUGES);
+        for TakesGauge { gauge, by } in gauges {
+            self.own_gauge(&format!("{at}.gauges"), gauge, &own.gauges);
+            if *by == 0 {
+                self.refuse(format!("`{at}.gauges`: `{gauge}` by 0 changes nothing"));
+            }
+        }
     }
 
     fn grows(&mut self, grows: &mut Grows, name: &str, known: &Known<'_>) {
@@ -464,7 +551,8 @@ impl Checks<'_> {
             | Who::Stranger(_)
             | Who::Holding(_)
             | Who::Striker
-            | Who::Parent => {
+            | Who::Parent
+            | Who::Young => {
                 self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
             }
         }
@@ -640,9 +728,9 @@ impl Checks<'_> {
             Who::Cause(_) => self.refuse(format!(
                 "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
             )),
-            Who::Leader | Who::Group | Who::Striker | Who::Parent => self.refuse(format!(
-                "`{at}.of`: it feels for a kind: say `player` or `one_of`"
-            )),
+            Who::Leader | Who::Group | Who::Striker | Who::Parent | Who::Young => self.refuse(
+                format!("`{at}.of`: it feels for a kind: say `player` or `one_of`"),
+            ),
         }
         self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);
         self.within(&format!("{at}.within"), *within, 1.0..=*SENSES_RANGE.end());
@@ -662,7 +750,7 @@ impl Checks<'_> {
             self.refuse(format!("`{at}`: it senses nobody without `senses`"));
         }
         match who {
-            Who::Player | Who::Striker | Who::Parent => {}
+            Who::Player | Who::Striker | Who::Parent | Who::Young => {}
             Who::OneOf(names) => self.kinds_of(at, names, known),
             Who::Holding(names) => self.items_of(at, names, known),
             Who::Trusted(trust) | Who::Stranger(trust) => {
@@ -682,7 +770,7 @@ impl Checks<'_> {
                 self.own_gauge(at, gauge, &own.gauges);
                 if own.gauges.contains(gauge) && !own.felt.contains(gauge) {
                     self.refuse(format!(
-                        "`{at}`: nothing it `feels` makes `{gauge}` go up, so nobody is its cause"
+                        "`{at}`: nothing it `feels` or `heeds`, and no blow, makes `{gauge}` go up, so nobody is its cause"
                     ));
                 }
             }
@@ -782,13 +870,7 @@ impl Checks<'_> {
         if trust.unsigned_abs() > MAX_TRUST.unsigned_abs() {
             self.refuse(format!("`{at}.trust`: expected -100 to 100"));
         }
-        self.count(&format!("{at}.gauges"), gauges.len(), 0..=MAX_TAKES_GAUGES);
-        for TakesGauge { gauge, by } in gauges {
-            self.own_gauge(&format!("{at}.gauges"), gauge, &own.gauges);
-            if *by == 0 {
-                self.refuse(format!("`{at}.gauges`: `{gauge}` by 0 changes nothing"));
-            }
-        }
+        self.gauges_moved(&at, gauges, own);
         if let Some(deed) = does
             && !all.iter().any(|one| one.name == *deed)
         {
@@ -907,6 +989,10 @@ impl Checks<'_> {
             CreatureTest::HarmedWithin(s) => {
                 self.within(at, *s, HARMED_S_RANGE);
             }
+            CreatureTest::HomeWithin(blocks) => {
+                self.has_home(at, own);
+                self.within(at, *blocks, WITHIN_RANGE);
+            }
             CreatureTest::GroupOf(count) => {
                 if own.group.is_empty() {
                     self.refuse(format!("`{at}`: it keeps to nobody without `group`"));
@@ -986,6 +1072,12 @@ impl Checks<'_> {
         }
     }
 
+    fn has_home(&mut self, at: &str, own: &Own) {
+        if !own.home {
+            self.refuse(format!("`{at}`: it has no `home`"));
+        }
+    }
+
     fn worth(&mut self, at: &str, worth: &mut Worth, known: &Known<'_>, own: &Own) {
         match worth {
             Worth::Low(gauge) | Worth::High(gauge) => self.own_gauge(at, gauge, &own.gauges),
@@ -1010,7 +1102,28 @@ impl Checks<'_> {
             Step::Wander { within, pace: _ } => {
                 self.within(&format!("{at}.within"), *within, WITHIN_RANGE);
             }
-            Step::Stand { s } | Step::LookAround { s } | Step::Sleep { s } => lasts(self, *s),
+            Step::Stand { s } | Step::LookAround { s } | Step::Sleep { s } | Step::Hide { s } => {
+                lasts(self, *s);
+            }
+            Step::GoHome { pace: _ } => self.has_home(at, own),
+            Step::Attack {
+                who,
+                by,
+                s,
+                blows,
+                pace: _,
+            } => {
+                lasts(self, *s);
+                self.who(&format!("{at}.who"), who, known, own);
+                if !own.strikes.contains(&*by) {
+                    self.refuse(format!("`{at}.by`: it has no `{by}` among its `strikes`"));
+                }
+                if let Some(blows) = blows.filter(|blows| !(1..=MAX_STEP_BLOWS).contains(blows)) {
+                    self.refuse(format!(
+                        "`{at}.blows` is {blows}, expected 1 to {MAX_STEP_BLOWS}"
+                    ));
+                }
+            }
             Step::Act { name, s } => {
                 lasts(self, *s);
                 if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {

@@ -422,6 +422,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     young keep up with their mother, and go back to her once she is calm? Kids leap about: too much? Listen to a foal, a donkey foal, a kid, a lynx kitten, a fox cub: those of the grown played
     higher, do they please you? Bear cubs, seen from near: is the mother too calm about you (she defends them with F3)?
 
+11zzl. **They hunt, hide and defend** (`docs/specs/fauna.md`, F3), neither built nor tested yet. `/creature wolf 3`, then `/creature sheep 4` twenty blocks away, and wait until they are hungry (a few minutes; `/why`
+    on one says how much): they come at a walk, run, bite and eat. Do they kill too often, or never? Does the bite show while they run? Walk up to a rabbit or a marmot at its hole: it goes in,
+    and comes out later. Walk between a bear and her cub: she looks, then strikes; what does it take from you, too much? Strike a calf: the cow comes at you, though she let you near before.
+    Strike a bull, a ram, a donkey: do they strike back as they should? The clips: bite, ram, maul, stomp (`target/creature_models/strikes.png`). In a safe place, and in creative, none strikes you.
+    `creatures_strike_players: false` in `server.ron`: they threaten and strike nobody.
+
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.

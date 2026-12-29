@@ -6,8 +6,17 @@
         "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
     },
     does: [
+        // Struck, it strikes back, unless it has too little left; then it runs.
+        (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 3)]),
+            while: gauge(name: "life", at_least: 3), do: attack(who: striker, by: "ram", s: (4, 8), blows: 2), again_s: (3, 7)),
         // He stands where the ewes already run.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 65), while: gauge(name: "fear", at_least: 20),
             do: flee(from: cause("fear"), to: 20)),
     ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "ram": (harm: "charge", amount: 2, reach: 0.6, push: 8, lands_s: 0.4, every_s: 1.4),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

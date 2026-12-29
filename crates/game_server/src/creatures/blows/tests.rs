@@ -1,0 +1,440 @@
+//! Creatures that strike: who is killed, who is missed or spared, and what those that are struck, hide or defend their
+//! young do.
+
+use game_persistence::StoredTrust;
+use game_sim::{TICK_HZ, VoxelWorld};
+use game_voxel::BlockPos;
+
+use super::super::harmed::Attacker;
+use super::super::tests::{MORNING, Shipped, feet, field, gauge, player, shipped_and, went};
+use super::super::{DEFAULT_CREATURE_WAY_PLACES, apart};
+use super::*;
+use crate::mechanisms::HarmKind;
+
+const LIFE: &str = "mossholm_survival:life";
+const HUNGER: &str = "mossholm_survival:hunger";
+const ANGER: &str = "mossholm_survival:anger";
+
+/// The creatures of these tests. What each strikes with takes 1 of a life.
+const FILES: [(&str, &str); 11] = [
+    // It goes after its prey until that one is dead, then eats.
+    (
+        "hunter.ron",
+        r#"(
+            body: "wolf",
+            gauges: {"life": (max: 10, at_min: die), "hunger": (max: 100, start: 0)},
+            senses: (smells: 24),
+            strikes: {"bite": (harm: "bite", amount: 1, reach: 1)},
+            does: [
+                (name: "hunt", rank: 1, when: all([knows(who: one_of(["prey", "hider"])), gauge(name: "hunger", under: 40)]),
+                    do: attack(who: one_of(["prey", "hider"]), by: "bite", s: 30),
+                    then: [act(name: "graze", s: 1), adds(gauge: "hunger", amount: 50)]),
+                (name: "wait", do: stand(s: 1)),
+            ],
+        )"#,
+    ),
+    // One that strikes twice, and no more.
+    (
+        "jabber.ron",
+        r#"(
+            based_on: "hunter",
+            does: [(name: "hunt", rank: 1, when: knows(who: one_of(["prey"])),
+                do: attack(who: one_of(["prey"]), by: "bite", s: 30, blows: 2), again_s: 3600)],
+        )"#,
+    ),
+    // Far reaching, for blows that are given by hand.
+    (
+        "striker.ron",
+        r#"(body: "wolf", gauges: {"life": (max: 1, at_min: die)},
+            strikes: {"bite": (harm: "bite", amount: 1, reach: 3, push: 4)})"#,
+    ),
+    (
+        "prey.ron",
+        r#"(body: "cow", gauges: {"life": (max: 5, at_min: die)})"#,
+    ),
+    // In its hole at once, and for long.
+    (
+        "hider.ron",
+        r#"(body: "cow", gauges: {"life": (max: 5, at_min: die)}, does: [(name: "hide", do: hide(s: 1000))])"#,
+    ),
+    // It comes back to its home once it is far from it.
+    (
+        "digger.ron",
+        r#"(body: "hen", home: (on: ["stone"]), senses: (hears: 1), does: [
+            (name: "back", rank: 1, when: not(home_within(3)), do: go_home()),
+            (name: "wait", do: stand(s: 0.5)),
+        ])"#,
+    ),
+    (
+        "picky.ron",
+        r#"(body: "hen", home: (on: ["dirt"]), does: [(name: "wait", do: stand(s: 0.5))])"#,
+    ),
+    // It strikes who comes near its young.
+    (
+        "mother.ron",
+        r#"(
+            body: "cow",
+            gauges: {"life": (max: 10, at_min: die), "anger": (max: 100, start: 0)},
+            senses: (smells: 24),
+            feels: [(of: one_of(["hunter"]), gauge: "anger", within: 12, each_s: 100, when: knows(who: young, within: 10))],
+            strikes: {"ram": (harm: "bite", amount: 1)},
+            struck: (trust: -40, gauges: [(gauge: "anger", by: 5)]),
+            does: [
+                (name: "defend", rank: 1, when: gauge(name: "anger", at_least: 50), do: attack(who: cause("anger"), by: "ram", s: 10)),
+                (name: "wait", do: stand(s: 0.5)),
+            ],
+        )"#,
+    ),
+    // She strikes only who struck her young, which calls for it.
+    (
+        "ewe.ron",
+        r#"(
+            body: "cow",
+            gauges: {"life": (max: 10, at_min: die), "anger": (max: 100, start: 0)},
+            senses: (sees: (range: 24, angle: 360), smells: 24),
+            calls: {"distress": (reaches: 32, about: striker)},
+            heeds: [(call: "distress", of: one_of(["lamb"]), gauge: "anger", adds: 80)],
+            strikes: {"ram": (harm: "bite", amount: 1)},
+            does: [
+                (name: "defend", rank: 1, when: gauge(name: "anger", at_least: 50), do: attack(who: cause("anger"), by: "ram", s: 10)),
+                (name: "wait", do: stand(s: 0.5)),
+            ],
+        )"#,
+    ),
+    (
+        "lamb.ron",
+        r#"(based_on: "ewe", without: ["does.defend", "strikes"], grows: (into: "ewe", after_s: 600000),
+            voice: [(call: "distress", when: harmed_within(4), every_s: (1, 1))])"#,
+    ),
+    // It goes after players.
+    (
+        "guard.ron",
+        r#"(body: "wolf", senses: (smells: 24), strikes: {"bite": (harm: "bite", amount: 1.5)},
+            does: [(name: "strike", do: attack(who: player, by: "bite", s: 30))])"#,
+    ),
+];
+
+/// The first player, standing at `feet`, with nothing in hand.
+fn attacker(feet: SubBlockPos) -> Attacker {
+    Attacker {
+        player: PlayerId::new(1).unwrap(),
+        feet,
+        eyes: 3 * SUB_BLOCK_UNITS / 2,
+        sensed: true,
+        with: None,
+    }
+}
+
+struct Fight {
+    shipped: Shipped,
+    world: VoxelWorld,
+    creatures: Creatures,
+    players: Vec<Met>,
+    /// Whether nothing harms the players.
+    safe: bool,
+    struck: Vec<StruckPlayer>,
+    /// Those that others killed.
+    hunted: Vec<CreatureId>,
+}
+
+impl Fight {
+    fn new() -> Self {
+        let young = [(
+            "young.ron",
+            r#"(based_on: "prey", grows: (into: "mother", after_s: 600000))"#,
+        )];
+        let files: Vec<_> = FILES.into_iter().chain(young).collect();
+        Self {
+            shipped: shipped_and(&files),
+            world: field(),
+            creatures: Creatures::default(),
+            players: Vec::new(),
+            safe: false,
+            struck: Vec::new(),
+            hunted: Vec::new(),
+        }
+    }
+
+    fn put(&mut self, name: &str, x: i32, z: i32) -> CreatureId {
+        self.shipped
+            .put(&mut self.creatures, &self.world, name, x, z)
+    }
+
+    /// As the server does each tick, for `s` seconds.
+    fn lives(&mut self, s: u32) {
+        let kinds = &self.shipped.kinds;
+        let land = self.shipped.land(&self.world);
+        for _ in 0..s * TICK_HZ {
+            self.creatures.meet(self.players.clone(), kinds);
+            self.creatures.tick(kinds, land, MORNING, 100);
+            let most = DEFAULT_CREATURE_WAY_PLACES as usize;
+            self.creatures.look_now(kinds, land, most);
+            let safe = self.safe;
+            let struck = self
+                .creatures
+                .land_blows(kinds, land, &self.shipped.harms, |met| {
+                    safe && met.kind.is_none()
+                });
+            self.struck.extend(struck);
+            let dying = self.creatures.dying.iter();
+            let hunted = dying.filter(|(_, of)| **of == DiesOf::Hunted);
+            self.hunted.extend(hunted.map(|(id, _)| *id));
+            self.creatures.bury(kinds);
+        }
+    }
+
+    /// The first strike of each of `by` lands on the other of its pair, all in one tick.
+    fn land(&mut self, by: &[(CreatureId, CreatureId)]) {
+        let blows = by.iter().map(|&(id, who)| Lands {
+            id,
+            by: 0,
+            who: Other::Creature(who),
+        });
+        self.creatures.blows = blows.collect();
+        let land = self.shipped.land(&self.world);
+        let (kinds, harms) = (&self.shipped.kinds, &self.shipped.harms);
+        self.creatures.land_blows(kinds, land, harms, |_| false);
+    }
+
+    /// In thousandths; `None` for one that is no more.
+    fn has(&self, id: CreatureId, name: &str) -> Option<i32> {
+        gauge((&self.creatures, &self.shipped.kinds), id, name)
+    }
+
+    fn at(&self, id: CreatureId) -> SubBlockPos {
+        self.creatures.feet(id).unwrap()
+    }
+
+    fn bite(&self) -> HarmKind {
+        let mut harms = self.shipped.harms.kinds().iter();
+        harms
+            .find(|harm| harm.name == "mossholm_survival:bite")
+            .unwrap()
+            .clone()
+    }
+
+    /// `young` is born of `mother`.
+    fn born_of(&mut self, young: CreatureId, mother: CreatureId) {
+        let key = self.creatures.all[&mother].row.map(|row| row.key);
+        let young = self.creatures.all.get_mut(&young).unwrap();
+        young.row.as_mut().unwrap().mother = key;
+    }
+}
+
+#[test]
+fn a_hunter_kills_what_it_hunts_and_eats() {
+    let mut fight = Fight::new();
+    let hunter = fight.put("hunter", 0, 0);
+    let prey = fight.put("prey", 10, 0);
+    fight.lives(4);
+    let life = fight.has(prey, LIFE);
+    assert!(life.is_none_or(|life| life < 5000), "{life:?}");
+    fight.lives(20);
+    assert_eq!(fight.hunted, [prey]);
+    assert!(fight.creatures.get(prey).is_none());
+    assert_eq!(fight.has(hunter, HUNGER), Some(50_000));
+}
+
+/// One of them gave the last blow: the other was after it too, and eats with it.
+#[test]
+fn a_pack_eats_together() {
+    let mut fight = Fight::new();
+    let pack = [fight.put("hunter", 0, 0), fight.put("hunter", 0, 4)];
+    let prey = fight.put("prey", 8, 2);
+    fight.lives(20);
+    assert_eq!(fight.hunted, [prey]);
+    let fed = pack.map(|id| fight.has(id, HUNGER));
+    assert_eq!(fed, [Some(50_000); 2]);
+}
+
+#[test]
+fn it_is_over_after_so_many_blows() {
+    let mut fight = Fight::new();
+    fight.put("jabber", 0, 0);
+    let prey = fight.put("prey", 6, 0);
+    fight.lives(20);
+    assert_eq!(fight.has(prey, LIFE), Some(3000));
+}
+
+/// By where both are as it lands, and by what is between them.
+#[test]
+fn a_blow_is_missed_from_too_far_and_through_a_wall() {
+    let mut fight = Fight::new();
+    let striker = fight.put("striker", 0, 0);
+    let (near, far) = (fight.put("prey", 3, 0), fight.put("prey", 0, 7));
+    fight.land(&[(striker, near), (striker, far)]);
+    assert_eq!(
+        (fight.has(near, LIFE), fight.has(far, LIFE)),
+        (Some(4000), Some(5000))
+    );
+    let pushed = fight.creatures.all[&near].state.vel;
+    assert!(pushed.x > 0, "away from who struck it: {pushed:?}");
+
+    let stone = fight.shipped.stone();
+    for (y, z) in (0..4).flat_map(|y| (-3..=3).map(move |z| (y, z))) {
+        fight.world.set_block(BlockPos::new(1, y, z), stone);
+    }
+    fight.land(&[(striker, near)]);
+    assert_eq!(fight.has(near, LIFE), Some(4000));
+}
+
+/// Neither thought first: both blows land.
+#[test]
+fn two_may_kill_each_other() {
+    let mut fight = Fight::new();
+    let (one, other) = (fight.put("striker", 0, 0), fight.put("striker", 2, 0));
+    fight.land(&[(one, other), (other, one)]);
+    assert_eq!(fight.creatures.dying.len(), 2);
+    assert!(
+        fight
+            .creatures
+            .dying
+            .values()
+            .all(|of| *of == DiesOf::Hunted)
+    );
+}
+
+/// Nobody senses it, no blow meets it, and it knows of nothing done to it.
+#[test]
+fn one_that_hides_is_found_by_nobody() {
+    let mut fight = Fight::new();
+    let hider = fight.put("hider", 3, 0);
+    fight.lives(1);
+    let hunter = fight.put("hunter", 0, 0);
+    let striker = fight.put("striker", 3, 3);
+    fight.lives(10);
+    assert_eq!(fight.has(hider, LIFE), Some(5000));
+    assert_eq!(fight.at(hunter), feet(0, 0, 0), "it went after nobody");
+    fight.land(&[(striker, hider)]);
+    assert_eq!(fight.has(hider, LIFE), Some(5000));
+    let from = (fight.at(hider), 2 * SUB_BLOCK_UNITS);
+    let known = (&fight.shipped.kinds, &fight.shipped.bodies);
+    let mut met = fight.creatures.boxes_back(from, 0, known);
+    assert!(met.all(|(id, _)| id != hider));
+}
+
+#[test]
+fn it_comes_back_to_where_it_first_stood() {
+    let mut fight = Fight::new();
+    let digger = fight.put("digger", 2, 2);
+    let picky = fight.put("picky", 2, 10);
+    fight.lives(1);
+    let home = |fight: &Fight, id| fight.creatures.all[&id].mind.home();
+    assert_eq!(home(&fight, digger), Some(feet(2, 0, 2)));
+    assert_eq!(home(&fight, picky), None, "on nothing it makes one on");
+
+    went(&mut fight.creatures, digger, 1, feet(20, 0, 2));
+    fight.lives(40);
+    let far = apart(fight.at(digger), feet(2, 0, 2));
+    assert!(far <= 3.0, "{far}");
+    assert_eq!(home(&fight, digger), Some(feet(2, 0, 2)));
+}
+
+/// It is walled in elsewhere: it makes its home there, and does not try for ever.
+#[test]
+fn one_with_no_way_home_makes_another() {
+    let mut fight = Fight::new();
+    let digger = fight.put("digger", 2, 2);
+    fight.lives(1);
+    let stone = fight.shipped.stone();
+    for (x, z) in (-2..=2).flat_map(|x| (-2..=2).map(move |z| (x, z))) {
+        if i32::max(x.abs(), z.abs()) == 2 {
+            for y in 0..4 {
+                fight
+                    .world
+                    .set_block(BlockPos::new(20 + x, y, 10 + z), stone);
+            }
+        }
+    }
+    went(&mut fight.creatures, digger, 1, feet(20, 0, 10));
+    fight.lives(60);
+    let home = fight.creatures.all[&digger].mind.home().unwrap();
+    assert!(apart(home, feet(20, 0, 10)) < 3.0, "{home:?}");
+}
+
+/// Beside her young only: a hunter that comes near her alone is nothing to her.
+#[test]
+fn a_mother_strikes_who_comes_near_her_young() {
+    for (is_hers, strikes) in [(true, true), (false, false)] {
+        let mut fight = Fight::new();
+        let mother = fight.put("mother", 0, 0);
+        let young = fight.put("young", 0, 4);
+        if is_hers {
+            fight.born_of(young, mother);
+        }
+        let hunter = fight.put("hunter", 9, 0);
+        fight.lives(12);
+        let life = fight.has(hunter, LIFE);
+        assert_eq!(life != Some(10_000), strikes, "{life:?}");
+    }
+}
+
+/// Its young says by whom it was struck: she goes after that one, whom she feels nothing for by herself.
+#[test]
+fn a_mother_strikes_who_struck_her_young() {
+    let mut fight = Fight::new();
+    let (mother, young) = (fight.put("ewe", 0, 0), fight.put("lamb", 0, 4));
+    fight.born_of(young, mother);
+    fight.players = vec![player(feet(4, 0, 4))];
+    fight.lives(5);
+    assert_eq!(fight.struck, [], "nobody did anything yet");
+    let by = attacker(feet(4, 0, 4));
+    let bite = fight.bite();
+    let kinds = &fight.shipped.kinds;
+    assert!(fight.creatures.harm(young, (&bite, 1000), by, kinds));
+    fight.lives(8);
+    assert!(!fight.struck.is_empty());
+}
+
+/// By a player's blow: it trusts that one less, down to nothing, and feels what its file says.
+#[test]
+fn one_that_is_struck_trusts_who_did_it_less() {
+    let mut fight = Fight::new();
+    let mother = fight.put("mother", 0, 0);
+    let by = attacker(feet(0, 0, 2));
+    let trust = |fight: &mut Fight, value| {
+        let trust = StoredTrust {
+            player: by.player,
+            value,
+            seen: 0,
+        };
+        let creature = fight.creatures.all.get_mut(&mother).unwrap();
+        creature.mind.remembers(vec![trust], None);
+    };
+    let bite = fight.bite();
+    for (before, after) in [(90_000, Some(50_000)), (30_000, None)] {
+        trust(&mut fight, before);
+        let was = fight.has(mother, ANGER).unwrap();
+        let kinds = &fight.shipped.kinds;
+        assert!(fight.creatures.harm(mother, (&bite, 1000), by, kinds));
+        let trusts = fight.creatures.all[&mother].mind.trusts();
+        assert_eq!(trusts.first().map(|trust| trust.value), after);
+        assert_eq!(fight.has(mother, ANGER), Some(was + 5000));
+    }
+}
+
+/// What each blow does is handed on, to be done by who keeps the gauges of the players.
+#[test]
+fn a_player_is_struck_unless_it_is_spared() {
+    let strikes = |safe, change: fn(&mut Met)| {
+        let mut fight = Fight::new();
+        fight.put("guard", 0, 0);
+        let mut met = player(feet(5, 0, 0));
+        change(&mut met);
+        (fight.players, fight.safe) = (vec![met], safe);
+        fight.lives(10);
+        fight
+    };
+    let fight = strikes(false, |_| {});
+    assert!((3..=10).contains(&fight.struck.len()), "{:?}", fight.struck);
+    let bite = StruckPlayer {
+        player: PlayerId::new(1).unwrap(),
+        harm: fight.shipped.harms.kind("mossholm_survival:bite").unwrap(),
+        amount: 1500,
+    };
+    assert!(fight.struck.iter().all(|struck| *struck == bite));
+
+    assert_eq!(strikes(true, |_| {}).struck, [], "nothing harms there");
+    let builds = strikes(false, |met| met.is_nothing = true);
+    assert_eq!(builds.struck, [], "creatures do not heed it");
+}

@@ -49,4 +49,6 @@
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fruits"], does: "turn_away"),
     ],
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
 )

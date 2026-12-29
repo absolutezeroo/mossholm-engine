@@ -3,7 +3,7 @@
     based_on: "cow",
     body: "mossholm_survival:calf",
     // Nothing to have of one so small, and it is light.
-    without: ["gives", "resists_push"],
+    without: ["gives", "resists_push", "strikes", "does.defend", "does.warn"],
     grows: (into: "cow", after_s: (1500, 1900)),
     gauges: {
         "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
@@ -19,5 +19,11 @@
         ], again_s: (20, 60)),
         // It runs for nothing.
         (name: "frolic", weight: 0.8, do: wander(within: 8, pace: run), again_s: (15, 60)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "here", every_s: (35, 150)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 45), every_s: (3, 7)),
     ],
 )

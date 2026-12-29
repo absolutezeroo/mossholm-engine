@@ -2,7 +2,8 @@
 //! are ([`next_anim`]), without the layers of a player: no arm, no emote. Its gaits go on with the distance it
 //! travels. A movement its model has no clip for plays its neighbour's.
 //!
-//! Over them, while its body rests, what the server says it does ([`Acting`], ADR 0097), then its head turned
+//! Over them, while its body rests or for what is played on the move too, what the server says it does ([`Acting`],
+//! ADR 0097), then its head turned
 //! to who it looks at ([`Neck`]).
 
 use std::collections::BTreeMap;
@@ -65,6 +66,8 @@ pub struct CreatureClips {
 struct PlayedAct {
     clip: Clip,
     fade: f32,
+    /// Over its steps too.
+    moving: bool,
 }
 
 /// The bone that turns to who it looks at.
@@ -114,7 +117,9 @@ impl CreatureClips {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
                     }
                     let fade = f32::from(act.fade_ms) / 1000.0;
-                    acts.insert(name.clone(), Arc::new(PlayedAct { clip, fade }));
+                    let moving = act.moving;
+                    let played = PlayedAct { clip, fade, moving };
+                    acts.insert(name.clone(), Arc::new(played));
                 }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
@@ -171,8 +176,8 @@ impl Acting {
         rests: bool,
         acts: &BTreeMap<String, Arc<PlayedAct>>,
     ) {
-        let wanted = act.filter(|_| rests);
-        let wanted = wanted.and_then(|name| Some((name, acts.get(name.as_str())?)));
+        let wanted = act.and_then(|name| Some((name, acts.get(name.as_str())?)));
+        let wanted = wanted.filter(|(_, act)| rests || act.moving);
         if let Some((name, act)) = wanted
             && self.0.last().is_none_or(|last| last.name != *name)
         {

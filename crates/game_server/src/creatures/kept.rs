@@ -243,6 +243,7 @@ impl Creatures {
             saved: clock,
             mother: row.mother,
             became: row.became,
+            home: creature.mind.home(),
             gauges,
             trusts: creature.mind.trusts().to_vec(),
         };
@@ -355,7 +356,7 @@ impl Creatures {
         let number = self.put((id, held), comes)?;
         self.kept.here.insert(key, number);
         if let Some(creature) = self.all.get_mut(&number) {
-            creature.mind.remembers(record.trusts.clone());
+            creature.mind.remembers(record.trusts.clone(), record.home);
             creature.row = Some(Row {
                 key,
                 chunk: Some(chunk),

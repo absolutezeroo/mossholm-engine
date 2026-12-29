@@ -3,7 +3,7 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py` and `wilds.py`, and the other sex and the young of some in `families.py` and `litters.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py` and `wilds.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
@@ -20,6 +20,7 @@ import blocky  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
 from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
+from blows import blows  # noqa: E402
 from families import all_families  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
@@ -351,7 +352,7 @@ def acts(beast, joint):
         # Its head and its legs in: only its back is left.
         ball = {"body": breath(0.06), nod: {"rotation": still((-14, 0, 0)), "position": still((0, 0.7, 3.9))}, **legs}
         own.append(("curl", 4.0, True, ball))
-    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own]
+    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod)]
 
 
 def rears(beast, joint, nod, deg):

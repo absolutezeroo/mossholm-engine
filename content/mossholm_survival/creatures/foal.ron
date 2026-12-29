@@ -2,7 +2,7 @@
 (
     based_on: "horse",
     // Nothing to have of one so small.
-    without: ["gives", "resists_push", "does.gallop"],
+    without: ["gives", "resists_push", "does.gallop", "strikes", "does.defend", "does.warn"],
     body: "mossholm_survival:foal",
     grows: (into: "horse", after_s: (1600, 2100)),
     gauges: {
@@ -19,5 +19,11 @@
         ], again_s: (20, 60)),
         // It runs for nothing.
         (name: "frolic", weight: 1, do: wander(within: 12, pace: run), again_s: (15, 60)),
+    ],
+    voice: [
+        // Its mother comes.
+        (call: "distress", when: harmed_within(4), every_s: (1, 2)),
+        (call: "here", every_s: (60, 240)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),
     ],
 )

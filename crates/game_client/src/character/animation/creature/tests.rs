@@ -114,14 +114,15 @@ fn one_falls_with_what_it_has() {
     }
 }
 
-/// Every act of a shipped look comes in and goes without a jump, and is over once the creature walks.
+/// Every act of a shipped look comes in and goes without a jump, and is over once the creature walks, but for those
+/// that are played on the move.
 #[test]
 fn the_shipped_creatures_do_what_they_are_told_to() {
     let looks = looks();
     let still = motion(0.0, true);
     for (name, look) in &looks {
         assert!(!look.acts.is_empty(), "{name}");
-        for act in look.acts.keys() {
+        for (act, says) in &look.acts {
             let mut animator = animator(&looks, name);
             assert_eq!(animator.clips.head.is_some(), look.head.is_some());
             let mut last = played(&mut animator, still, 30);
@@ -147,9 +148,39 @@ fn the_shipped_creatures_do_what_they_are_told_to() {
             let walk = motion(Gait::of(&BodyMotion::DEFAULT).walk, true);
             // Said to do it still, as a message on its way may.
             does(&mut animator, walk, (Some(act), None), 20);
-            assert!(animator.acting.0.is_empty(), "{name}: {act} as it walks");
+            let goes_on = usize::from(says.moving);
+            assert_eq!(
+                animator.acting.0.len(),
+                goes_on,
+                "{name}: {act} as it walks"
+            );
         }
     }
+}
+
+/// One that strikes on the run is seen to strike, over the steps it goes on with.
+#[test]
+fn a_blow_is_seen_over_the_steps() {
+    let looks = looks();
+    let gait = Gait::of(&BodyMotion::DEFAULT);
+    let strike = |act: Option<&str>| {
+        let mut animator = animator(&looks, "mossholm_survival:wolf");
+        let runs = motion(gait.run, true);
+        played(&mut animator, runs, 30);
+        // Frame after frame: a blow comes back to where it began.
+        let frames: Vec<_> = (0..45)
+            .map(|_| does(&mut animator, runs, (act, None), 1))
+            .collect();
+        assert_eq!(animator.fades.current(), BodySlot::Run);
+        frames
+    };
+    let (runs, bites) = (strike(None), strike(Some("bite")));
+    let far = runs
+        .iter()
+        .zip(&bites)
+        .map(|(one, other)| widest(one, other));
+    let far = far.fold(0.0, f32::max);
+    assert!(far > 5.0, "{far}");
 }
 
 /// From one act to another, it never stands up in between; one its model has no clip for shows nothing.
