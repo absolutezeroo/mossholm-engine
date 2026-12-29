@@ -53,3 +53,24 @@ fn scripts_go_by_the_names_of_the_file() {
     assert!(refuse("left", Some("late")).is_err());
     assert!(refuse("up", Some("shut")).is_err());
 }
+
+/// Nothing without a name, whatever the count; with one, a known item and a count that a stack's number holds.
+#[test]
+fn an_item_is_shown_with_a_count_or_emptied() {
+    let kind = ItemTypeId(4);
+    let shown =
+        |item, count| super::shown_item(item, count, |name| (name == "ns:item").then_some(kind));
+    let stack = |count| Ok(NonZeroU16::new(count).map(|count| (kind, count)));
+    let refused = Err("no such item, or no count of it");
+    assert_eq!(shown(Some("ns:item"), 1), stack(1));
+    assert_eq!(shown(Some("ns:item"), 65_535), stack(65_535));
+    for count in [0, 65_536, u32::MAX] {
+        assert_eq!(shown(Some("ns:item"), count), refused, "{count}");
+    }
+    for count in [0, 1] {
+        assert_eq!(shown(Some("ns:gone"), count), refused, "{count}");
+    }
+    for count in [0, 1, u32::MAX] {
+        assert_eq!(shown(None, count), Ok(None), "{count}");
+    }
+}

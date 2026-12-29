@@ -74,6 +74,10 @@ pub struct StatusRules {
     /// takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up.
     #[serde(default)]
     pub resists: BTreeMap<String, u8>,
+    /// The part of the push of blows it takes away, in percent: 100 for a body that no blow moves. Two statuses add
+    /// up.
+    #[serde(default)]
+    pub resists_push: u8,
     /// Whether a player who dies still has it as it comes back.
     #[serde(default)]
     pub survives_death: bool,
@@ -150,6 +154,8 @@ pub struct StatusBody {
 /// ```ron
 /// // content/mymod/statuses/deft.ron: a third faster at mining, and a block further
 /// (lasts_s: 60, hands: (mine: 30, reach: 1))
+/// // content/mymod/statuses/tired.ron: blows that take less, and come slower
+/// (lasts_s: 20, hands: (strike: -30, recover: -25))
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -160,6 +166,12 @@ pub struct StatusHands {
     /// How much further they reach, in blocks, or less far under 0: from -4 to 8.
     #[serde(deserialize_with = "thousandths")]
     pub reach: i32,
+    /// How much more their blows take, in percent: 50 for half as much again, -100 for nothing, from -100 to 400.
+    /// With what they hold as with nothing in them.
+    pub strike: i16,
+    /// How fast their blows follow one another, in percent: 30 for a third faster, -50 for twice as long, from -90
+    /// to 400. A blow then lands that much sooner, or later, too.
+    pub recover: i16,
 }
 
 impl StatusHands {

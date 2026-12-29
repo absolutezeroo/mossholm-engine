@@ -377,7 +377,7 @@ The modes (`modes.*`, ADR 0099) go through `ModeSwitch`, which `/mode` uses too 
 
 The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeather` as `/time` and `/weather` do, in the tick's batch (`ItemSystem::saves`). `time.on_part` and `weather.on_changed` compare the sky at each run with what was last told; a script's own change takes note without telling.
 
-Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns an `InputValue` into what a script has and back); `on_pressed` carries what the inputs held as the action was pressed.
+Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns an `InputValue` into what a script has and back), and what a value that shows an item takes is judged by `scripts::screens::shown_item`; `on_pressed` carries what the inputs held as the action was pressed.
 
 **Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`; no message nor script uses them yet): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
 
@@ -506,7 +506,10 @@ placed, and whose mode is `harmed`; it goes through the others. Nobody strikes a
 keeps the other out, or a place where nothing harms, spares both sides of its border. `PlayerTrail` is written after each tick's movement when the player moved or changed
 posture, by the world's clock, and forgotten when it is put elsewhere, comes back to life (`Placing`) or takes another body. The harm goes
 through `Lasting::deal` like a block's or a script's (`Source::Player`): what resists it, what it wears and its death are those of any
-harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. Test over two clients:
+harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. What the statuses of either do is in `Fights` (`gauges/status.rs`, worked out as they
+change, like what they resist): how much the blows of one take, and how much of a push the other feels. How fast blows come is in
+`HandsChange::recover`, which the client predicts: it shortens the wait before a blow lands as much as the pace, or a quick one would begin before
+the last had landed. Test over two clients:
 `game_client`'s `net::tests::edits::strikes`.
 
 ### Using what is in hand

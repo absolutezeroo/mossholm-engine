@@ -812,3 +812,43 @@ fn a_harm_a_script_deals_is_told_to_the_servers_rules_alone() {
     });
     assert_eq!((news, dealt, again), (vec![], true, vec![]));
 }
+
+/// The player whose blow it was, and what it held, are told with the harm; that player again with the death.
+#[test]
+fn who_strikes_is_told_with_the_harm_and_with_the_death() {
+    let mut game = Game::new();
+    game.app
+        .init_resource::<Told>()
+        .add_systems(FixedPostUpdate, news::tell.after(step))
+        .add_observer(|became: On<'_, '_, Became>, mut told: ResMut<'_, Told>| {
+            if matches!(became.what, News::Dealt { .. } | News::Died { .. }) {
+                told.0.push(became.what);
+            }
+        });
+    let by = PlayerId::new(9).unwrap();
+    let source = Source::Player {
+        by,
+        with: Some(game_voxel::ItemTypeId(3)),
+    };
+    let harm = game.act(|on| {
+        let harm = on.bodies.touch.named("cold").unwrap();
+        assert!(on.deal(harm, 5_000, source));
+        harm
+    });
+    let dealt = |amount| News::Dealt {
+        harm,
+        amount,
+        source,
+    };
+    game.ticks(1);
+    assert_eq!(game.app.world().resource::<Told>().0, [dealt(5_000)]);
+    // More than it has: what it had is what was taken.
+    game.act(|on| on.deal(harm, 90_000, source));
+    game.ticks(1);
+    let died = News::Died {
+        harm: Some(harm),
+        by: Some(by),
+    };
+    let told = &game.app.world().resource::<Told>().0;
+    assert_eq!(*told, [dealt(5_000), dealt(15_000), died]);
+}

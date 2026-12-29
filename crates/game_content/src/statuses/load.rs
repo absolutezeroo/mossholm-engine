@@ -348,11 +348,26 @@ fn problems(rules: &StatusRules) -> Vec<String> {
             found.push(format!("`{name}` is in both `allows` and `cannot`"));
         }
     }
-    let StatusHands { mine, reach } = rules.hands;
-    if !(-90..=MAX_BODY_PERCENT).contains(&mine) {
-        found.push(format!(
-            "`hands.mine: {mine}` is not from -90 to {MAX_BODY_PERCENT}"
-        ));
+    let StatusHands {
+        mine,
+        reach,
+        strike,
+        recover,
+    } = rules.hands;
+    for (field, percent, least) in [
+        ("mine", mine, -90),
+        ("strike", strike, -100),
+        ("recover", recover, -90),
+    ] {
+        if !(least..=MAX_BODY_PERCENT).contains(&percent) {
+            found.push(format!(
+                "`hands.{field}: {percent}` is not from {least} to {MAX_BODY_PERCENT}"
+            ));
+        }
+    }
+    if rules.resists_push > 100 {
+        let percent = rules.resists_push;
+        found.push(format!("`resists_push: {percent}` is more than 100"));
     }
     if !HANDS_REACH_RANGE.contains(&reach) {
         let (least, most) = (

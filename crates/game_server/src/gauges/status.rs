@@ -40,6 +40,8 @@ pub(crate) struct StatusKind {
     hands: HandsChange,
     /// The part of each kind of harm it takes away, in hundredths, counted once.
     resists: Vec<(u16, u8)>,
+    /// How it changes the blows of its player and those that strike it, counted once.
+    fights: Fights,
     survives_death: bool,
     then: Option<u16>,
 }
@@ -63,6 +65,43 @@ impl StatusKind {
             body: self.body.times(times),
             hands: self.hands.times(times),
         }
+    }
+}
+
+/// What the statuses of a player do to blows, each in percent. The server's alone: a client predicts none of it.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Fights {
+    /// How much more its own take, under 0 for less.
+    strike: i32,
+    /// The part of the push of the others' that it does not feel.
+    resists_push: i32,
+}
+
+impl Fights {
+    /// The most of a blow's own harm its player's take, in percent: as for the rest of what statuses change.
+    const MOST: i32 = 500;
+
+    /// This and `other`, `times` over.
+    fn and(self, other: Self, times: u8) -> Self {
+        let times = i32::from(times);
+        Self {
+            strike: (self.strike).saturating_add(other.strike.saturating_mul(times)),
+            resists_push: (self.resists_push)
+                .saturating_add(other.resists_push.saturating_mul(times)),
+        }
+    }
+
+    /// What a blow that takes `amount` takes from this player's hands.
+    pub fn strikes(self, amount: i32) -> i32 {
+        let percent = self.strike.saturating_add(100).clamp(0, Self::MOST);
+        i32::try_from(i64::from(amount) * i64::from(percent) / 100).unwrap_or(i32::MAX)
+    }
+
+    /// What this player feels of a push of `speed`.
+    pub fn feels(self, speed: u16) -> u16 {
+        let left = 100 - self.resists_push.clamp(0, 100);
+        let felt = i32::from(speed) * left / 100;
+        u16::try_from(felt).unwrap_or(speed)
     }
 }
 
@@ -114,6 +153,11 @@ impl StatusKinds {
                 hands: HandsChange {
                     mine: rules.hands.mine,
                     reach: rules.hands.reach_units(),
+                    recover: rules.hands.recover,
+                },
+                fights: Fights {
+                    strike: rules.hands.strike.into(),
+                    resists_push: rules.resists_push.min(100).into(),
                 },
                 resists: (0..)
                     .zip(touch.kinds())
@@ -524,11 +568,12 @@ impl Lasting<'_, '_> {
         self.settle();
     }
 
-    /// Works out again what all of them do to the gauges and to what harms.
+    /// Works out again what all of them do to the gauges, to what harms and to blows.
     pub(super) fn settle(&mut self) {
         let mut moves: Vec<Move> = Vec::new();
         let mut raises: Vec<(usize, i32)> = Vec::new();
         let mut resists: Vec<(u16, u8)> = Vec::new();
+        let mut fights = Fights::default();
         for held in self.statuses.iter() {
             let Some(kind) = self.bodies.statuses.of(held) else {
                 continue;
@@ -537,6 +582,7 @@ impl Lasting<'_, '_> {
                 each_s: one.each_s.saturating_mul(i32::from(held.times)),
                 ..one.clone()
             }));
+            fights = fights.and(kind.fights, held.times);
             raises.extend(
                 (kind.raises.iter())
                     .map(|&(gauge, by)| (gauge, by.saturating_mul(i32::from(held.times)))),
@@ -560,6 +606,7 @@ impl Lasting<'_, '_> {
         };
         self.gauges.sway(self.rules, sway, self.at.clock);
         self.gauges.harmed.resists = resists;
+        self.gauges.fights = fights;
     }
 
     /// Adds to gauges at once, in thousandths, or takes from them by a kind of harm or by none, what comes

@@ -197,11 +197,18 @@ fn a_chain_is_followed_in_time() {
         // Over the end of the count of ticks too.
         let since = Tick(u32::MAX - 3);
         let now = Tick(since.0.wrapping_add(ticks));
-        next_blow(&strikes, Some((since, number)), now)
+        // What the hands took for it, not what its file says: here the same.
+        next_blow(
+            &strikes,
+            Some((since, number, 15 * (number as u32 + 1))),
+            now,
+        )
     };
     assert_eq!([after(0, 15), after(0, 33), after(0, 34)], [1, 1, 0]);
     assert_eq!([after(1, 30), after(1, 48), after(1, 49)], [0, 0, 0]);
     assert_eq!(after(2, 1), 0, "a place it does not have");
+    let slowed = |ticks| next_blow(&strikes, Some((Tick(0), 0, 30)), Tick(ticks));
+    assert_eq!([slowed(48), slowed(49)], [1, 0], "by slower hands");
 }
 
 /// Away from who strikes, off the ground, and it comes to rest again: a slight blow about half a block farther.

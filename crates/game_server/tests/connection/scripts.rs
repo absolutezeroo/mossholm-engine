@@ -1,19 +1,20 @@
 //! A mod's script, end to end: what a client does is heard by it, and what it asks reaches the
 //! client.
 
+use std::num::NonZeroU16;
 use std::path::Path;
 
 use game_content::items::{Durability, ItemRegistry};
 use game_content::screens::{ScreenDef, ScreenDefs, ValueDef, ValueKind};
 use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
-use game_protocol::{ClientIntent, ScreenValue, UiToClient, WorldToClient};
+use game_protocol::{BoundedText, ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{
     ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings,
     insert_scripts,
 };
 use game_sim::{Items, Tick};
-use game_voxel::{BlockId, BlockPos};
+use game_voxel::{BlockId, BlockPos, ItemTypeId};
 use lightyear::prelude::MessageSender;
 
 use crate::commands::send_command;
@@ -555,6 +556,15 @@ fn a_protected_area_keeps_a_player_out() {
     assert_eq!(server_block(&net, second), Some(before));
 }
 
+/// What the client was told of its screens, in order.
+fn told_of_screens(net: &Net) -> Vec<UiToClient> {
+    let ui = &net.client.world().resource::<Received>().ui;
+    ui.iter()
+        .filter(|message| !matches!(message, UiToClient::Slots { .. }))
+        .cloned()
+        .collect()
+}
+
 /// Breaking a block opens a screen with a price; pressing its button breaks the other one.
 #[test]
 fn a_script_opens_a_screen_and_hears_its_button() {
@@ -588,14 +598,7 @@ fn a_script_opens_a_screen_and_hears_its_button() {
         inventory: None,
     });
     send_break(&mut net, 0, first);
-    let screens = |net: &Net| -> Vec<UiToClient> {
-        let ui = &net.client.world().resource::<Received>().ui;
-        ui.iter()
-            .filter(|message| !matches!(message, UiToClient::Slots { .. }))
-            .cloned()
-            .collect()
-    };
-    net.step_until(|net| screens(net).len() >= 2);
+    net.step_until(|net| told_of_screens(net).len() >= 2);
     for _ in 0..10 {
         net.step();
     }
@@ -611,7 +614,7 @@ fn a_script_opens_a_screen_and_hears_its_button() {
             now: ScreenValue::Number(7),
         },
     ];
-    assert_eq!(screens(&net), opened);
+    assert_eq!(told_of_screens(&net), opened);
     net.client
         .world_mut()
         .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
@@ -621,6 +624,151 @@ fn a_script_opens_a_screen_and_hears_its_button() {
             action: 0,
         });
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
+}
+
+/// The screen `ns:shop`, which shows an item and a text.
+fn with_shown_item(net: &mut Net) {
+    let value = |name: &str, kind| ValueDef {
+        name: name.to_owned(),
+        kind,
+    };
+    let shop = ScreenDef {
+        values: vec![
+            value("shown", ValueKind::Item),
+            value("why", ValueKind::Text { max_length: 256 }),
+        ],
+        ..ScreenDef::default()
+    };
+    net.server.insert_resource(PackScreens {
+        defs: ScreenDefs::new([("ns:shop".to_owned(), shop)].into()),
+        inventory: None,
+    });
+}
+
+/// What the client is told when the screen of [`with_shown_item`] shows `item`.
+fn shows_item(item: Option<(ItemTypeId, u16)>) -> UiToClient {
+    let item = item.map(|(kind, count)| (kind, NonZeroU16::new(count).expect("not zero")));
+    UiToClient::ScreenValue {
+        session: 1,
+        value: 0,
+        now: ScreenValue::Item(item),
+    }
+}
+
+/// What the client is told when the screen of [`with_shown_item`] shows `text`.
+fn shows_text(text: &str) -> UiToClient {
+    UiToClient::ScreenValue {
+        session: 1,
+        value: 1,
+        now: ScreenValue::Text(BoundedText::new(text).expect("short enough")),
+    }
+}
+
+/// What is asked of a value that shows an item is told in the order it was asked. What is refused tells the
+/// client nothing, so what was shown stays, and the script hears each refusal afterwards, in the same order: an
+/// unknown item comes before an unknown value, and before a value of another kind.
+#[test]
+fn a_screen_shows_an_item_until_told_otherwise_and_refusals_are_heard_in_order() {
+    let shipped = game_content::test_support::shipped();
+    let (kind, item) = shipped.items.iter().next().expect("the game has items");
+    let item = &item.name;
+    let source = format!(
+        r#"blocks.on_broken(function(event)
+            local p = event.player
+            screens.open(p, "ns:shop")
+            screens.set_item(p, "ns:shop", "shown", "{item}", 3)
+            screens.set_item(p, "ns:shop", "shown", "ns:nothing", 2)
+            screens.set_item(p, "ns:shop", "gone", "ns:nothing")
+            screens.set_item(p, "ns:shop", "why", "ns:nothing")
+            screens.set_item(p, "ns:shop", "gone", "{item}")
+            screens.set_item(p, "ns:shop", "why", "{item}")
+            screens.set_item(p, "ns:shop", "why", nil)
+            screens.set_item(p, "ns:shop", "shown", nil)
+            screens.set_item(p, "ns:shop", "shown", "{item}")
+            screens.set_item(p, "ns:shop", "shown", "{item}", 65535)
+        end)
+        server.on_refused(function(event)
+            local told = event.command .. " " .. event.name .. ": " .. event.why
+            screens.set_text(event.player, "ns:shop", "why", told)
+        end)"#
+    );
+    let (mut net, [cell, _]) = with_script(&source);
+    with_shown_item(&mut net);
+    send_break(&mut net, 0, cell);
+    let no_item = "no such item, or no count of it";
+    let no_value = "the screen has no value \"gone\"";
+    let wrong_kind = "the value is not of its kind or past its bounds";
+    let refused = |name: &str, why: &str| shows_text(&format!("screens.set_item {name}: {why}"));
+    let expected = [
+        UiToClient::OpenScreen {
+            session: 1,
+            screen: 0,
+        },
+        shows_item(Some((kind, 3))),
+        shows_item(None),
+        shows_item(Some((kind, 1))),
+        shows_item(Some((kind, 65535))),
+        refused("shown", no_item),
+        refused("gone", no_item),
+        refused("why", no_item),
+        refused("gone", no_value),
+        refused("why", wrong_kind),
+        refused("why", wrong_kind),
+    ];
+    net.step_until(|net| told_of_screens(net).len() >= expected.len());
+    for _ in 0..10 {
+        net.step();
+    }
+    assert_eq!(told_of_screens(&net), expected);
+}
+
+/// What a call asks a screen to show is not told when the transaction it opened fails.
+#[test]
+fn a_transaction_that_fails_leaves_the_item_a_screen_shows() {
+    let shipped = game_content::test_support::shipped();
+    let (kind, item) = shipped.items.iter().next().expect("the game has items");
+    let item = &item.name;
+    let source = format!(
+        r#"local times = 0
+        blocks.on_broken(function(event)
+            local p = event.player
+            times += 1
+            if times == 1 then
+                screens.open(p, "ns:shop")
+                screens.set_item(p, "ns:shop", "shown", "{item}", 3)
+            else
+                transactions.open("buy", p)
+                screens.set_item(p, "ns:shop", "shown", nil)
+                items.take(p, "{item}", 1)
+            end
+        end)
+        transactions.on_ended(function(event)
+            screens.set_text(event.player, "ns:shop", "why", if event.done then "made" else "not made")
+        end)"#
+    );
+    let (mut net, [first, second]) = with_script(&source);
+    with_shown_item(&mut net);
+    assert_eq!(holds(&mut net, item), 0, "nothing to take");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told_of_screens(net).len() >= 2);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| told_of_screens(net).len() >= 3);
+    for _ in 0..10 {
+        net.step();
+    }
+    let expected = [
+        UiToClient::OpenScreen {
+            session: 1,
+            screen: 0,
+        },
+        shows_item(Some((kind, 3))),
+        shows_text("not made"),
+    ];
+    assert_eq!(told_of_screens(&net), expected);
 }
 
 #[test]

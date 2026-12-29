@@ -47,10 +47,10 @@ pub(crate) use death::Dead;
 pub(crate) use explain::{Explains, shown};
 pub(crate) use given::{GivenKinds, ItemsGive, with_given};
 pub(crate) use harm::BodyRules;
-use harm::{Harmed, Hit, Where};
+use harm::{Harmed, Hit, Killer, Where};
 use news::Ends;
 pub(crate) use news::{Became, News, Source, Struck, Why};
-pub(crate) use status::{Lasting, Moment, StatusKinds, entering as statuses_entering};
+pub(crate) use status::{Fights, Lasting, Moment, StatusKinds, entering as statuses_entering};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
 #[derive(Resource, Deref, Debug, Default)]
@@ -62,6 +62,8 @@ pub(crate) struct GaugeRules(pub Gauges);
 pub(crate) struct PlayerGauges {
     held: GaugesHeld,
     harmed: Harmed,
+    /// What its statuses do to blows.
+    fights: Fights,
     /// Its client knows the values and the rates.
     told: bool,
     /// What the database was last given, by number.
@@ -109,6 +111,11 @@ impl PlayerGauges {
         self
     }
 
+    /// What its statuses do to the blows it strikes, and to those that strike it.
+    pub fn fights(&self) -> Fights {
+        self.fights
+    }
+
     pub fn value(&self, rules: &Gauges, number: usize, now: u64) -> Option<i32> {
         rules.value(&self.held, number, now)
     }
@@ -154,14 +161,16 @@ impl PlayerGauges {
         rules.emptied(&self.held, now)
     }
 
-    /// Whether its player dies at `now`, and the kind of harm it dies of.
-    fn dies(&mut self, bodies: &BodyRules, rules: &Gauges, now: u64) -> Option<Option<u16>> {
+    /// Whether its player dies at `now`, and what it dies of.
+    fn dies(&mut self, bodies: &BodyRules, rules: &Gauges, now: u64) -> Option<Killer> {
         let killer = self.harmed.killer.take();
         if !rules.emptied(&self.held, now) {
             return None;
         }
-        let by_itself = || bodies.touch.kind(rules.killed_by(&self.held, now)?);
-        Some(killer.or_else(by_itself))
+        Some(killer.unwrap_or_else(|| Killer {
+            harm: (rules.killed_by(&self.held, now)).and_then(|harm| bodies.touch.kind(harm)),
+            by: None,
+        }))
     }
 
     /// Stops every gauge: its player is dead.
@@ -457,9 +466,10 @@ fn step(
             abilities.inert = true;
         }
         if !was_dead {
-            gauges.harmed.note(News::Died { harm: killer });
+            let Killer { harm, by } = killer;
+            gauges.harmed.note(News::Died { harm, by });
         }
-        let kind = killer.and_then(|kind| content.kind(kind));
+        let kind = killer.harm.and_then(|kind| content.kind(kind));
         debug!(
             ?entity,
             harm = kind.map(|kind| kind.name.as_str()),

@@ -7,7 +7,8 @@ use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
     Actor, Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, Recipes, SimPos, Tick,
-    VoxelWorld, breaks_at_once, mining_outcome, part_at, try_edit_by, try_edit_traced, worked_by,
+    VoxelWorld, breaks_at_once, mining_outcome, pace_tick, part_at, try_edit_by, try_edit_traced,
+    worked_by,
 };
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
 use lightyear::prelude::client::Client;
@@ -190,6 +191,8 @@ pub(crate) fn edit_from_mouse(
             slot: selected.0,
             items: items.as_deref(),
             may: mode.rules().strikes,
+            // As the server will count them, that begins the blow at the next tick at the soonest.
+            hands: mode.hands(pace_tick(Tick(tick.0.wrapping_add(1)))),
         },
         *tick,
         &mut senders,

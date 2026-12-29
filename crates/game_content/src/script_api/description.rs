@@ -1639,6 +1639,16 @@ pub const API: &[Module] = &[
                         Kind::Text,
                         "`fall`, `block`, `fluid`, `status`, `command`, `script`, `item` or `player`, one struck by another.",
                     ),
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose blow it was, when it was one.",
+                    },
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What that player struck with, nothing for an empty hand.",
+                    },
                 ],
             },
             Event {
@@ -1650,6 +1660,11 @@ pub const API: &[Module] = &[
                         name: "harm",
                         of: Type::Optional(Kind::Harm),
                         doc: "What killed them, when a kind of harm did.",
+                    },
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose blow killed them, when one did.",
                     },
                 ],
             },

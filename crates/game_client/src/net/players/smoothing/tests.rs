@@ -1,6 +1,8 @@
 //! The states a player's updates give, drawn frame by frame: a clock and one player, without
 //! any app. The end-to-end side is `net/tests/players.rs`.
 
+use game_protocol::{BoundedList, ContentName};
+use game_sim::{BodyChange, HandsChange, Status};
 use game_voxel::SUB_BLOCK_UNITS;
 
 use super::*;
@@ -449,13 +451,35 @@ fn the_changes_kept_are_in_order_and_bounded() {
 /// third of a chain at the third's time.
 #[test]
 fn a_blow_is_drawn_until_it_lands() {
+    blows_are_drawn(HandsChange::default());
+}
+
+/// A status that slows the hands is told with its player: the others draw them as slow.
+#[test]
+fn slowed_blows_are_drawn_as_slow() {
+    blows_are_drawn(HandsChange {
+        recover: -50,
+        ..HandsChange::default()
+    });
+}
+
+fn blows_are_drawn(hands: HandsChange) {
+    let status = Status {
+        name: ContentName::new("a:tired").unwrap(),
+        times: 1,
+        until: None,
+        body: BodyChange::default(),
+        hands,
+    };
+    let statuses = BoundedList::new(vec![status]).map(Statuses);
     let items = Items(game_content::test_support::shipped().items.clone());
     let sword = items.id_of("mossholm_survival:iron_sword").unwrap();
     let strikes = items.get(sword).unwrap().strikes.clone().unwrap();
-    let lands = |number: usize| blow_ticks(strikes.blows[number].lands_ms);
+    let lands = |number: usize| hands.striking(blow_ticks(strikes.blows[number].lands_ms));
     assert_ne!(lands(0), lands(2), "or this proves nothing");
     let mut player = OtherPlayer::default();
     player.hands.hear(90, PlayerHand { item: Some(sword) });
+    player.statuses.hear(90, statuses.unwrap());
     let struck = |struck| PlayerAction {
         struck,
         ..PlayerAction::default()
@@ -466,7 +490,7 @@ fn a_blow_is_drawn_until_it_lands() {
     for (number, count) in [255, 0, 1].into_iter().enumerate() {
         player.actions.hear(since, struck(count));
         begins.push((since, lands(number)));
-        since += blow_ticks(strikes.blows[number].every_ms);
+        since += hands.striking(blow_ticks(strikes.blows[number].every_ms));
     }
     let mut landed = Vec::new();
     for tick in 90..since {

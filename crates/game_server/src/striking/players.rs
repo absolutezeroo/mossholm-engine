@@ -5,14 +5,15 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
-    Bodies, BodyState, MoveState, PlayModes, PlayerMode, SimPos, SimVel, Statuses, Tick,
+    Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerMode, SimPos, SimVel, Statuses,
+    Tick, hands_of,
 };
 use game_voxel::{Aabb, SubBlockPos};
 
 use super::{Landing, Met};
 use crate::between_players::PlayersHarmPlayers;
 use crate::gauges::{
-    BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source, push_player,
+    BodyRules, Dead, Fights, GaugeRules, Lasting, Moment, PlayerGauges, Source, push_player,
 };
 use crate::player_interest::PlayerInterest;
 use crate::session::{Placing, SessionPlayer};
@@ -66,6 +67,14 @@ impl Struck<'_, '_> {
             .collect()
     }
 
+    /// What the statuses of `player` do to its blows, and to how fast they come at `now`.
+    pub fn hands(&self, player: Entity, now: Tick) -> (Fights, HandsChange) {
+        let Ok((.., (gauges, statuses), _)) = self.bodies.get(player) else {
+            return Default::default();
+        };
+        (gauges.fights(), hands_of(Some(statuses), now))
+    }
+
     /// Where the feet of `player` are.
     pub fn feet(&self, player: Entity) -> Option<SubBlockPos> {
         let (_, (feet, ..), ..) = self.bodies.get(player).ok()?;
@@ -95,13 +104,18 @@ impl Struck<'_, '_> {
             statuses: &mut statuses,
             at: Moment::after(now, *self.clock),
         };
-        if !lasting.deal(landing.harm, landing.deals.amount, Source::Player) {
+        let source = Source::Player {
+            by: landing.by.player,
+            with: landing.by.with,
+        };
+        if !lasting.deal(landing.harm, landing.deals.amount, source) {
             return false;
         }
         // One that dies of it falls where it is.
         if !gauges.emptied(rules, self.clock.ticks()) {
             let from = (landing.by.feet, landing.blow.yaw);
-            push_player(feet.0, (&mut vel, &mut movement), from, landing.deals.push);
+            let push = gauges.fights().feels(landing.deals.push);
+            push_player(feet.0, (&mut vel, &mut movement), from, push);
         }
         true
     }

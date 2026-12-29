@@ -14,8 +14,8 @@ use game_content::items::{Holding, Strikes};
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
-    Blow, Bodies, BodyState, Items, MoveAbilities, PlayModes, PlayerMode, SimPos, Tick, VoxelWorld,
-    blow_ticks, next_blow, struck,
+    Blow, Bodies, BodyState, HandsChange, Items, MoveAbilities, PlayModes, PlayerMode, SimPos,
+    Tick, VoxelWorld, blow_ticks, next_blow, struck,
 };
 use game_voxel::{Aabb, BlockRegistry, ItemTypeId, SubBlockPos};
 use lightyear::prelude::LocalTimelineShift;
@@ -77,6 +77,8 @@ pub struct Striking {
     last: Option<Begun>,
     /// The blows begun so far, wrapping: the last one's number.
     begun: u32,
+    /// What its player's statuses change of its hands, as the server counts them.
+    hands: HandsChange,
 }
 
 impl Striking {
@@ -99,7 +101,8 @@ impl Striking {
             return false;
         };
         let last = self.last.filter(|last| last.held == held);
-        let number = next_blow(strikes, last.map(|last| (last.since, last.number)), now);
+        let last = last.map(|last| (last.since, last.number, last.every));
+        let number = next_blow(strikes, last, now);
         let Some(blow) = strikes.blows.get(number) else {
             return false;
         };
@@ -118,8 +121,8 @@ impl Striking {
             since: now,
             number,
             held,
-            lands: blow_ticks(blow.lands_ms),
-            every: blow_ticks(blow.every_ms),
+            lands: self.hands.striking(blow_ticks(blow.lands_ms)),
+            every: self.hands.striking(blow_ticks(blow.every_ms)),
         });
         self.begun = self.begun.wrapping_add(1);
         true
@@ -213,6 +216,8 @@ pub(super) struct Before<'a> {
     pub items: Option<&'a Items>,
     /// The rules of its mode let it.
     pub may: bool,
+    /// What its statuses change of its hands.
+    pub hands: HandsChange,
 }
 
 impl Fighting<'_, '_> {
@@ -227,6 +232,7 @@ impl Fighting<'_, '_> {
         let Some(striking) = self.striking.as_deref_mut() else {
             return false;
         };
+        striking.hands = before.hands;
         let (hand, own) = before.weapon().unzip();
         let (creatures, bodies) = (self.creatures.as_deref(), self.bodies.as_deref());
         let (from, others) = (self.players.single().ok(), &self.others);

@@ -257,17 +257,31 @@ fn a_status_allows_what_it_does_not_forbid() {
 
 #[test]
 fn a_status_changes_the_hands_within_bounds() {
-    let deft = r#"(hands: (mine: 30, reach: 1.5))"#;
+    let deft = "(hands: (mine: 30, reach: 1.5, strike: -100, recover: 400), resists_push: 100)";
     let statuses = load(&[], &[("deft.ron", deft)]).unwrap();
-    let hands = statuses.iter().next().unwrap().1.hands;
+    let deft = statuses.iter().next().unwrap().1;
+    let hands = deft.hands;
     assert_eq!((hands.mine, hands.reach_units()), (30, 6_144));
+    assert_eq!((hands.strike, hands.recover), (-100, 400));
+    assert_eq!(deft.resists_push, 100);
     for (hands, said) in [
         ("mine: -91", "`hands.mine: -91` is not from -90 to 400"),
         ("mine: 401", "`hands.mine: 401`"),
+        (
+            "strike: -101",
+            "`hands.strike: -101` is not from -100 to 400",
+        ),
+        ("strike: 401", "`hands.strike: 401`"),
+        (
+            "recover: -91",
+            "`hands.recover: -91` is not from -90 to 400",
+        ),
         ("reach: 8.5", "`hands.reach` is from -4 to 8"),
         ("reach: -5", "`hands.reach` is from -4 to 8"),
     ] {
         let error = load(&[], &[("deft.ron", &*format!("(hands: ({hands}))"))]).unwrap_err();
         assert!(error.contains(said), "{hands}: {error}");
     }
+    let error = load(&[], &[("firm.ron", "(resists_push: 101)")]).unwrap_err();
+    assert!(error.contains("`resists_push: 101`"), "{error}");
 }

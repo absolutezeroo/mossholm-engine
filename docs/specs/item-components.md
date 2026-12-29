@@ -635,13 +635,16 @@ of several blows add up to 20 blocks a second at most. Players are pushed by the
 
 As written, C6e, first part (protocol 73): players strike one another where the world lets them, among those their client receives and where it draws
 them; harm, resistances, what is worn and death as for any harm; the push. `players_harm_players` is in the world's database, not in `world.ron`,
-which is written once: off, and changed by `/pvp`. A blow goes through a player whose mode spares it. Left for the second part: `strike`, `recover` and `resists_push` of what a
-status does, and `harms.on_dealt` that says by whom and with what.
+which is written once: off, and changed by `/pvp`. A blow goes through a player whose mode spares it.
+
+As written, C6e, second part (protocol 74): a status changes the blows of who has it, `hands: (strike, recover)`, in percent: how much they take, how fast they land and
+follow one another; and `resists_push`, the part of a push it takes away. `recover` alone is told to the clients, which predict the pace; the rest is the server's.
+A blow that takes nothing pushes nobody and wears nothing. Scripts hear it (script API 0.15.0): `harms.on_dealt` has `by`, the player, and `item`, what they held (not `with`,
+a word of WIT); `harms.on_died` has `by`. Of a status that the blow gave and that kills later, nobody is named. What is done to creatures is told to no script yet:
+their module is step V8 of `creatures.md`.
 
 As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
-`at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. Left for the next ones:
-scripts told of blows
-(C6e, with `harms.on_dealt`); `recover` and `strike` of what a status does to hands (C6e). The game's animals leave meat, leather and feathers
+`at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. The game's animals leave meat, leather and feathers
 (`loot/` of the game pack), but the crab, nothing.
 
 
@@ -677,7 +680,7 @@ scripts told of blows
 | Struck again at once by several | each attacker has their own time; no shared shield of time |
 | Nobody there | the arm swings, nothing is worn |
 | A block nearer than the target | mined, not struck |
-| Scripts | `harms.on_dealt` gains who did it and with what |
+| Scripts | `harms.on_dealt` says who did it and with what, `harms.on_died` who |
 
 ## C7: thrown and drawn
 

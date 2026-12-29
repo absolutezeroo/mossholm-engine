@@ -313,10 +313,11 @@ fn golden_component_bytes() {
         glide_fall: -20,
         can: BodyChange::CAN_GLIDE,
     };
-    // v63: and of the hands.
+    // v63: and of the hands; v74: how fast they strike, its last.
     let defter = HandsChange {
         mine: 30,
         reach: -4096,
+        recover: -20,
     };
     let held = [
         status(1, None, BodyChange::default(), HandsChange::default()),

@@ -1,2 +1,6 @@
-// Worn on the hands. What is seen of them is said in `assets/items/gloves.ron`.
-(stack: (max: 1), worn: (slot: "examples_worn:hands", by_use: true))
+// Worn on the hands, whoever wears them strikes harder and faster, and is pushed less: `statuses/wrapped.ron`. What is seen of
+// them is said in `assets/items/gloves.ron`.
+(
+    stack: (max: 1),
+    worn: (slot: "examples_worn:hands", gives: ["examples_worn:wrapped"], by_use: true),
+)

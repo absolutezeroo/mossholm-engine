@@ -34,6 +34,7 @@ use bevy::prelude::*;
 use game_content::blocks::ScriptParam;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
+use game_protocol::PlayerId;
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
     HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsTakenOffEvent,
@@ -41,14 +42,14 @@ use game_script::{
     PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
     ScriptHost, StatusesEndedEvent, StatusesStartedEvent, stored_value,
 };
-use game_sim::{Blocks, GaugeNames, PlayModes, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
 use crate::edit::{
     Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
 };
 use crate::emotes::EmoteAsked;
-use crate::gauges::{Became, BodyRules, News};
+use crate::gauges::{Became, BodyRules, News, Source};
 use crate::inventory::{ContainerUsed, RestedStacks, WornChanged, WornHeard, WornJudge};
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
@@ -533,7 +534,7 @@ fn became(
     became: On<'_, '_, Became>,
     players: Query<'_, '_, &SessionPlayer>,
     names: Option<Res<'_, GaugeNames>>,
-    bodies: Option<Res<'_, BodyRules>>,
+    (bodies, items): (Option<Res<'_, BodyRules>>, Option<Res<'_, Items>>),
     frame: Option<ResMut<'_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
@@ -544,7 +545,8 @@ fn became(
     let (Some(names), Some(bodies)) = (names, bodies) else {
         return;
     };
-    let Some(event) = news_event(player, became.what, &names, &bodies) else {
+    let content = (&*names, &*bodies, items.as_deref());
+    let Some(event) = news_event(player, became.what, content) else {
         return;
     };
     if let Some(mut frame) = frame {
@@ -554,7 +556,11 @@ fn became(
 }
 
 /// `news` of `player` as scripts hear it; `None` for what the packs have no name for.
-fn news_event(player: u32, news: News, names: &GaugeNames, bodies: &BodyRules) -> Option<Event> {
+fn news_event(
+    player: u32,
+    news: News,
+    (names, bodies, items): (&GaugeNames, &BodyRules, Option<&Items>),
+) -> Option<Event> {
     let status = |kind| Some(bodies.statuses.get(kind)?.name.as_str().to_owned());
     let harm = |kind| Some(bodies.kind(kind)?.name.clone());
     // Values are held in thousandths.
@@ -578,15 +584,25 @@ fn news_event(player: u32, news: News, names: &GaugeNames, bodies: &BodyRules) -
             harm: kind,
             amount,
             source,
-        } => Event::HarmsDealt(HarmsDealtEvent {
-            player,
-            harm: harm(kind)?,
-            amount: units(amount),
-            source: source.as_str().to_owned(),
-        }),
-        News::Died { harm: kind } => Event::HarmsDied(HarmsDiedEvent {
+        } => {
+            let (by, with) = match source {
+                Source::Player { by, with } => (Some(by.get()), with),
+                _ => (None, None),
+            };
+            let item = with.and_then(|with| items?.get(with));
+            Event::HarmsDealt(HarmsDealtEvent {
+                player,
+                harm: harm(kind)?,
+                amount: units(amount),
+                source: source.as_str().to_owned(),
+                by,
+                item: item.map(|item| item.name.clone()),
+            })
+        }
+        News::Died { harm: kind, by } => Event::HarmsDied(HarmsDiedEvent {
             player,
             harm: kind.and_then(harm),
+            by: by.map(PlayerId::get),
         }),
         News::Respawned => Event::HarmsRespawned(HarmsRespawnedEvent { player }),
     })

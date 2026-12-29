@@ -64,7 +64,8 @@ pub(super) fn struck_by_creatures(
             let took = lasting.deal(blow.harm, blow.amount, Source::Creature);
             // One that dies of it falls where it is.
             if took && !gauges.emptied(&rules, clock.ticks()) {
-                push_player(feet.0, (&mut vel, &mut movement), blow.from, blow.push);
+                let push = gauges.fights().feels(blow.push);
+                push_player(feet.0, (&mut vel, &mut movement), blow.from, push);
             }
         }
     }

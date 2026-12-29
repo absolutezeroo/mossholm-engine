@@ -674,6 +674,10 @@ Written 2026-12-27, neither built nor tested yet; API 0.13.0 (ADR 0099, [`modes.
   comes in with.
 - **Asked every tick**: it costs what sixteen commands do.
 
+### Who struck
+
+API 0.15.0 (ADR 0101). `harms.on_dealt` has `by`, the player whose blow it was, and `item`, what they held; `harms.on_died` has `by`. Its `source` is then `player`.
+
 ### What a player wears
 
 Written 2026-12-27, neither built nor tested yet; API 0.14.0 (ADR 0100). `items.on_wearing` and `items.on_taking_off`,

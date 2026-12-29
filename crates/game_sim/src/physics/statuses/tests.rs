@@ -230,12 +230,18 @@ fn a_status_lends_a_flight_and_a_glide_until_it_ends() {
 #[test]
 fn the_hands_are_changed_by_all_that_holds() {
     let with = |mine, reach, until| Status {
-        hands: HandsChange { mine, reach },
+        hands: HandsChange {
+            mine,
+            reach,
+            recover: 2 * mine,
+        },
         ..status("m:a", until, BodyChange::default())
     };
     let held = statuses(vec![with(50, SUB_BLOCK_UNITS, None), with(50, 0, Some(5))]);
     assert_eq!(hands_of(Some(&held), Tick(4)).mining(30), 15);
     assert_eq!(hands_of(Some(&held), Tick(5)).mining(30), 20);
+    assert_eq!(hands_of(Some(&held), Tick(4)).striking(30), 10);
+    assert_eq!(hands_of(Some(&held), Tick(5)).striking(30), 15);
     assert_eq!(hands_of(None, Tick(5)), HandsChange::default());
     let body = BodyMotion::DEFAULT;
     let further = hands_of(Some(&held), Tick(5)).on(body);
@@ -252,8 +258,15 @@ fn the_hands_are_never_changed_past_their_bounds() {
         let hands = HandsChange {
             mine: all,
             reach: i32::from(all) * SUB_BLOCK_UNITS,
+            recover: all,
         };
         assert_eq!(hands.mining(0), 0);
+        // A blow that lands before the next one may begin still does.
+        for (lands, every) in [(0, 1), (5, 15), (8, 24), (15, 15)] {
+            let (lands, next) = (hands.striking(lands), hands.striking(every));
+            assert!(lands <= next && next >= 1, "{all}: {lands}, {next}");
+        }
+        assert!((60..=3_000).contains(&hands.striking(300)), "{all}");
         assert!((1..=10).contains(&hands.mining(1)), "{all}");
         assert!((60..=3_000).contains(&hands.mining(300)), "{all}");
         let reach = hands.on(body).reach;
@@ -262,7 +275,9 @@ fn the_hands_are_never_changed_past_their_bounds() {
     let most = HandsChange {
         mine: 400,
         reach: 8 * SUB_BLOCK_UNITS,
+        recover: -90,
     };
     assert_eq!(most.times(u8::MAX).mine, i16::MAX);
     assert_eq!(most.times(3).reach, 24 * SUB_BLOCK_UNITS);
+    assert_eq!(most.times(3).recover, -270);
 }

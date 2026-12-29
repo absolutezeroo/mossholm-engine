@@ -25,7 +25,7 @@ use game_net::{Act, PlayerAction};
 use game_protocol::{CreatureId, ItemId, PlayerId};
 use game_sim::{
     Blocks, Blow, Bodies, BodyState, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
-    VoxelWorld, blow_ticks, next_blow, struck,
+    VoxelWorld, blow_ticks, next_blow, pace_tick, struck,
 };
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
@@ -195,7 +195,8 @@ impl Striking {
     /// Which of `strikes` comes at `now` with the stack `stack`.
     fn next(&self, now: Tick, stack: (u16, Option<ItemId>), strikes: &StrikesFile) -> usize {
         let last = self.last.filter(|last| last.stack == stack);
-        next_blow(strikes, last.map(|last| (last.since, last.number)), now)
+        let last = last.map(|last| (last.since, last.number, last.every));
+        next_blow(strikes, last, now)
     }
 }
 
@@ -338,6 +339,16 @@ fn strike(
                 (weapons.hand.as_ref()?, kinds.hand()?)
             };
             let blow = strikes.blows.get(begun.number)?;
+            let deals = *weapon.blows.get(begun.number)?;
+            let (fights, _) = others.hands(player, now);
+            let deals = Deals {
+                amount: fights.strikes(deals.amount),
+                ..deals
+            };
+            // Hands so weakened that they take nothing push nobody, and wear nothing.
+            if deals.amount <= 0 {
+                return None;
+            }
             let eyes = bodies.of(state).eyes;
             let from = SubBlockPos {
                 y: feet.0.y.saturating_add(eyes),
@@ -351,7 +362,7 @@ fn strike(
                 blow: Blow::looking(from, input.0, strikes.reach, blow.arc),
                 back: begun.behind.within(*limits),
                 harm: weapon.harm,
-                deals: *weapon.blows.get(begun.number)?,
+                deals,
                 by: Attacker {
                     player: session.player,
                     feet: feet.0,
@@ -395,13 +406,14 @@ fn strike(
             let stack = (slot, held.map(|held| held.item));
             let number = striking.next(now, stack, strikes);
             let blow = strikes.blows.get(number).ok_or("it has no such blow")?;
+            let (_, hands) = others.hands(player, pace_tick(now));
             Ok(Begun {
                 since: now,
                 number,
                 stack,
                 own,
-                lands: Some(blow_ticks(blow.lands_ms)),
-                every: blow_ticks(blow.every_ms),
+                lands: Some(hands.striking(blow_ticks(blow.lands_ms))),
+                every: hands.striking(blow_ticks(blow.every_ms)),
                 behind: asked.behind,
             })
         })();
