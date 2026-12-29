@@ -5,9 +5,11 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::ecs::world::CommandQueue;
 use game_content::gauges::{GaugeBounds, GaugeTable};
+use game_content::screens::{Direction, SCREEN_TEXT_SIZE};
 
 use super::*;
-use crate::previews::PreviewStamp;
+use crate::previews::{PreviewStamp, Previewed};
+use crate::ui::fit::Covering;
 use crate::ui::test_support::{
     WINDOWS, add_layout, add_widgets, assert_reachable, bounds, show_in, wear_shipped,
 };

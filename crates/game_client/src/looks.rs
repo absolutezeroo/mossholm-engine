@@ -17,28 +17,25 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        ButtonTextures, Click, ComponentSource, Components, Direction, Element, ElementKind, Fill,
-        Flow, MAX_COMPONENTS, MAX_HUDS, MENUS, SCREEN_TEXT_SIZE, ScreenLook, SlotLook, StylePack,
-        Styles, check_hud, check_menu, gauge_name, hud_name, menu_texture_ids, said_of_gauge,
+        ButtonTextures, Click, ComponentSource, Components, Element, ElementKind, Flow,
+        MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
+        check_menu, gauge_name, hud_name, menu_texture_ids,
     },
 };
 
 use game_sim::GaugeNames;
 
 use crate::content;
-use crate::previews::{PreviewKey, Previewed, stands_for};
+use crate::previews::PreviewKey;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::appear;
 use crate::ui::breathing::Breathes;
 use crate::ui::button::{ButtonPictures, UiButton, passage};
 use crate::ui::cycler::cycler;
-use crate::ui::fit::Covering;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
-use crate::ui::look::{
-    colour, framed, image, length, node, of_words, picture, revealed, text_colour, word_shadow,
-};
+use crate::ui::look::{colour, framed, image, node, of_words, picture};
 use crate::ui::origin;
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
@@ -54,7 +51,9 @@ pub(crate) mod actions;
 pub(crate) mod again;
 pub(crate) mod choices;
 mod gauges;
+mod pictures;
 pub(crate) mod tips;
+mod words;
 
 pub(crate) use again::{DrawAgain, DrawnAgain};
 pub(crate) use gauges::{HudFill, HudShown, HudText};
@@ -858,6 +857,9 @@ fn scroll_of(element: &Element) -> Option<&Element> {
     element.children.iter().find_map(scroll_of)
 }
 
+/// Why an element is not built: the world has not the gauge it reads, or there are no words for it.
+struct NotBuilt;
+
 /// Where an element being built is.
 #[derive(Clone, Copy, Default)]
 struct Within<'a> {
@@ -940,20 +942,10 @@ impl Builder<'_> {
     ) -> Option<Entity> {
         let in_button = within.button;
         // What a display follows of the gauges; one the world has not is not built.
-        let (mut shown, mut fills) = (None, None);
+        let mut shown = None;
         if let Some(gauges) = self.gauges {
             if let Some(condition) = &element.visible_if {
                 shown = Some(HudShown::of(gauges, self.pack, condition)?);
-            }
-            if let ElementKind::Image {
-                fill: Some(Fill { value, .. }),
-                ..
-            }
-            | ElementKind::Progress {
-                value: Some(value), ..
-            } = &element.kind
-            {
-                fills = Some(self.gauge(value)?);
             }
         } else if element
             .visible_if
@@ -962,6 +954,7 @@ impl Builder<'_> {
         {
             return None;
         }
+        let filled_by = self.filled_by(&element.kind).ok()?;
         let theme = self.parts.theme;
         let mut node = node(&element.layout, self.pixels.scale);
         match &element.kind {
@@ -1033,81 +1026,7 @@ impl Builder<'_> {
             ElementKind::Template { .. } => return None,
             _ => {}
         }
-        // The menu's value it shows, if it shows one.
-        let mut shows = None;
-        let mut says = None;
-        // The words of the element, with the size and colour of what says nothing.
-        let words = match &element.kind {
-            ElementKind::Text {
-                text,
-                value,
-                size,
-                color,
-                ..
-            } => {
-                let words = match value {
-                    Some(value) if self.gauges.is_some() => {
-                        let (gauge, max) = said_of_gauge(value);
-                        let gauge = self.gauge(gauge)?;
-                        says = Some(HudText { gauge, max });
-                        Some(String::new())
-                    }
-                    // An item's text, else the menu's; nothing to show is not built.
-                    Some(name) => {
-                        let of_item = within.item.and_then(|item| {
-                            let found = item.values.iter().find(|(own, _)| own == name);
-                            found.map(|(_, value)| value.clone())
-                        });
-                        shows = Some(name.clone());
-                        Some(of_item.or_else(|| (self.facts.value)(name))?)
-                    }
-                    None => text.as_ref().map(|key| self.parts.texts.get(key)),
-                };
-                let own = if self.pixels.of_a_screen {
-                    f32::from(SCREEN_TEXT_SIZE)
-                } else if in_button {
-                    theme.button_font_size
-                } else {
-                    theme.notice_font_size
-                };
-                Some((words.unwrap_or_default(), *size, own, color, theme.text))
-            }
-            ElementKind::GameName { size, color } => Some((
-                crate::GAME_TITLE.to_owned(),
-                *size,
-                theme.title_font_size,
-                color,
-                theme.text,
-            )),
-            ElementKind::Notice { size, color } => {
-                let notice = self.facts.notice?;
-                Some((
-                    notice.to_owned(),
-                    *size,
-                    theme.notice_font_size,
-                    color,
-                    theme.notice_text,
-                ))
-            }
-            ElementKind::Version { size, color } => Some((
-                version(self.parts.texts),
-                *size,
-                theme.small_font_size,
-                color,
-                theme.faint_text,
-            )),
-            ElementKind::Status { size, color } => {
-                let status = self.facts.status.as_ref()?;
-                Some((
-                    status.words.clone(),
-                    *size,
-                    theme.notice_font_size,
-                    color,
-                    theme.text,
-                ))
-            }
-            _ => None,
-        };
+        let words = self.words(&element.kind, within).ok()?;
         if words.is_some() {
             of_words(&mut node);
         }
@@ -1122,12 +1041,6 @@ impl Builder<'_> {
         }
         if let Some(responsive) = Responsive::of(&element.layout) {
             entity.insert(responsive);
-        }
-        if let Some(name) = shows {
-            entity.insert(MenuValue(name));
-        }
-        if let Some(says) = says {
-            entity.insert(says);
         }
         if self.over_game
             && matches!(
@@ -1189,115 +1102,15 @@ impl Builder<'_> {
                 self.pixels.scale,
             ));
         }
-        if let Some((words, size, own, color, its)) = words {
-            let size = size.map_or(own, f32::from);
-            entity.insert((
-                Text::new(words),
-                TextFont {
-                    font_size: FontSize::Px(size * self.pixels.scale),
-                    ..default()
-                },
-                TextColor(text_colour(color.as_deref(), theme, its)),
-                TextLayout::justify(if within.left && !in_button {
-                    Justify::Left
-                } else {
-                    Justify::Center
-                }),
-            ));
+        if let Some(words) = words {
+            let justify = if within.left && !in_button {
+                Justify::Left
+            } else {
+                Justify::Center
+            };
+            words.write(&mut entity, justify, self.pixels.scale);
         }
-        if let ElementKind::Text {
-            shadow: Some(shadow),
-            ..
-        } = &element.kind
-        {
-            entity.insert(word_shadow(shadow, theme, self.pixels.scale));
-        }
-        match &element.kind {
-            ElementKind::Status { .. } => {
-                if let Some(status) = &self.facts.status {
-                    (status.mark)(&mut entity);
-                }
-            }
-            ElementKind::Progress { color, back, .. } => {
-                let back = text_colour(back.as_deref(), theme, theme.faint_text);
-                let filled = text_colour(color.as_deref(), theme, theme.text);
-                if let Some(gauge) = fills {
-                    let toward = Direction::Right;
-                    let (window, _) = revealed(toward, Val::ZERO, Val::ZERO);
-                    entity.insert(BackgroundColor(back)).with_child((
-                        window,
-                        HudFill { gauge, toward },
-                        BackgroundColor(filled),
-                        Pickable::IGNORE,
-                    ));
-                } else {
-                    entity.insert((MenuProgress, BackgroundColor(back), Visibility::Hidden));
-                    entity.with_child((
-                        MenuProgressFill,
-                        Node {
-                            width: Val::ZERO,
-                            height: Val::Percent(100.0),
-                            ..default()
-                        },
-                        BackgroundColor(filled),
-                    ));
-                }
-            }
-            ElementKind::Icon { blinks_s } => {
-                if let Some(icon) = within.item.and_then(|item| item.icon.as_deref()) {
-                    entity.insert(picture(self.image(icon), element.slice, self.pixels.scale));
-                }
-                if let Some(seconds) = blinks_s {
-                    entity.insert(Blinks(f32::from(*seconds)));
-                }
-            }
-            ElementKind::Preview {
-                fallback,
-                fit,
-                focus,
-            } => {
-                let id = within.item.map_or("", |item| item.id.as_str());
-                let fallback = stands_for(fallback, id)
-                    .map(|name| self.image(name))
-                    .unwrap_or_default();
-                entity.insert(picture(fallback.clone(), None, self.pixels.scale));
-                if let Some(covering) = Covering::of(*fit, *focus) {
-                    entity.insert(covering);
-                }
-                if let Some(key) = within.item.and_then(|item| item.preview.clone()) {
-                    entity.insert(Previewed { key, fallback });
-                }
-            }
-            ElementKind::Image {
-                texture,
-                fill,
-                fit,
-                focus,
-                tint,
-            } => {
-                let mut picture = picture(self.image(texture), element.slice, self.pixels.scale);
-                picture.color = text_colour(tint.as_deref(), theme, picture.color);
-                if let (Some(fill), Some(gauge)) = (fill, fills) {
-                    let toward = fill.toward;
-                    let layout = &element.layout;
-                    let size = |side| length(side, self.pixels.scale);
-                    let (window, full) = revealed(toward, size(layout.width), size(layout.height));
-                    entity.with_child((
-                        window,
-                        HudFill { gauge, toward },
-                        Pickable::IGNORE,
-                        children![(full, picture, Pickable::IGNORE)],
-                    ));
-                } else {
-                    entity.insert(picture);
-                    if let Some(covering) = Covering::of(*fit, *focus) {
-                        // A scene behind the menu: a click on it is a click on nothing.
-                        entity.insert((covering, Pickable::IGNORE));
-                    }
-                }
-            }
-            _ => {}
-        }
+        self.pictured(&mut entity, element, filled_by, within.item);
         if self.over_game {
             entity.insert(Pickable::IGNORE);
         }
