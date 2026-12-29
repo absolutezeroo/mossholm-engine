@@ -391,7 +391,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `/creature cow 5`. Aim at a cow and hold the button: two quick cuts then a wide one, over and over, the arm touching as the cow
     turns red and is heard. It runs, then dies after a few blows. Click as fast as you can: no faster than held. Aim at the ground with
     nobody near: the sword mines as before, and does not strike a cow that walks by until you let go; strike, then look at the
-    ground without letting go: it does not mine. Swing at the sky. Grass between you and a cow: it is the grass that goes; is that what you want?
+    ground without letting go: it does not mine. Swing at the sky.
     With a pickaxe or a bare hand, aim at a cow: struck weakly (`hand.ron`), the pickaxe
     loses no use; aim at the ground beside it: it mines, the cow feels nothing; press at the sky and
     come down to the ground without letting go: one swing, then it mines. In first person and from behind. Then join with a second client: it sees the blows.
