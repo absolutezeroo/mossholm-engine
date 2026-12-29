@@ -3,28 +3,29 @@
 //!
 //! The order the server hears them in is set by the test, never left to chance: a client that is not stepped sends and
 //! receives nothing. What each player reads comes from its own messages; where the stack is in the end, from the rows
-//! of the closed file ([`stored_stacks`]).
+//! of the closed file ([`stored_stacks`]). What happened is kept by the [`Case`] (`docs/specs/playtesting.md`).
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
-use std::path::Path;
 
 use bevy::prelude::*;
 use game_persistence::WriterThread;
 use game_protocol::{
-    ClientIntent, Container, Edit, EditResult, ItemId, PlaceAim, PlayerId, Seen, SlotAction,
-    SlotRef, UiToClient, WorldToClient,
+    ClientIntent, Container, Edit, EditResult, ItemId, PlaceAim, PlayerId, PreGameToClient, Seen,
+    SlotAction, SlotRef, UiToClient, WorldToClient,
 };
 use game_server::{ChunkSaves, Inventory, Placing, SessionPlayer};
 use game_sim::{EDIT_COOLDOWN_TICKS, Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Face};
 use lightyear::prelude::client::Disconnect;
+use serde_json::json;
 
 use crate::items::{command, open};
 use crate::slots::here;
 use crate::support::{
-    DEADLINE, Guest, Net, Place, Received, TempDir, faults, registry, send, server_block,
-    stored_stacks,
+    Case, DEADLINE, Finding, Guest, Net, Place, PreGame, Received, Stage, registry, send,
+    server_block, stored_stacks,
 };
 
 const CHEST: &str = "mossholm_survival:chest";
@@ -41,6 +42,13 @@ enum Who {
 
 impl Who {
     const BOTH: [Self; 2] = [Self::Host, Self::Guest];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::Guest => "guest",
+        }
+    }
 
     const fn other(self) -> Self {
         match self {
@@ -180,7 +188,11 @@ fn place_chest(net: &mut Net) -> BlockPos {
 }
 
 /// Two players at a chest, in a world on disk.
-struct Table {
+struct Table<'c> {
+    /// What is kept of it all.
+    case: &'c mut Case,
+    /// How many messages of each client are in the trace already: on the interface's channel, and on the world's.
+    heard: [(usize, usize); 2],
     net: Net,
     guest: Guest,
     writer: WriterThread,
@@ -191,11 +203,23 @@ struct Table {
     gone: Option<Who>,
 }
 
-impl Table {
+impl<'c> Table<'c> {
     /// Both in game, the chest open before each. `cell`: where it is, `None` in a new world, where the host puts it
     /// down with the stack in it.
-    fn open(path: &Path, cell: Option<BlockPos>) -> Self {
-        let (mut net, writer, host) = open(path);
+    fn open(case: &'c mut Case, cell: Option<BlockPos>) -> Self {
+        // Opened again, it is what came of the race that is looked at.
+        if cell.is_none() {
+            case.stage(Stage::Prepare);
+        }
+        let (mut net, writer, host) = open(&case.world_file());
+        let announced =
+            (net.client.world().resource::<PreGame>().received.iter()).find_map(|message| {
+                match message {
+                    PreGameToClient::Announce { content_hash, .. } => Some(*content_hash),
+                    _ => None,
+                }
+            });
+        case.content(announced.unwrap());
         let new = cell.is_none();
         let cell = cell.unwrap_or_else(|| {
             command(&mut net, 1, "give iron_ingot 64");
@@ -208,6 +232,8 @@ impl Table {
             .find(|&player| player != host)
             .unwrap();
         let mut table = Self {
+            case,
+            heard: [(0, 0); 2],
             net,
             guest,
             writer,
@@ -250,11 +276,47 @@ impl Table {
         }
     }
 
+    fn tick(&self) -> Option<u32> {
+        Some(self.net.server.world().resource::<Tick>().0)
+    }
+
     fn send(&mut self, who: Who, intent: ClientIntent) {
+        let tick = self.tick();
+        self.case.note(tick, who.name(), "sent", &intent);
         match who {
             Who::Host => send(&mut self.net.client, self.net.client_entity, intent),
             Who::Guest => send(&mut self.guest.app, self.guest.entity, intent),
         }
+    }
+
+    /// Puts in the trace what each client was told since the last time: its interface, and the answers to its edits.
+    fn hear(&mut self) {
+        let tick = self.tick();
+        for who in Who::BOTH {
+            let (ui, world) = self.heard[who as usize];
+            // Not through `app`: only the clients are borrowed, and the case is written to.
+            let app = match who {
+                Who::Host => &self.net.client,
+                Who::Guest => &self.guest.app,
+            };
+            let received = app.world().resource::<Received>();
+            for message in &received.ui[ui..] {
+                self.case.note(tick, who.name(), "told", message);
+            }
+            for message in &received.messages[world..] {
+                if matches!(message, WorldToClient::EditAck { .. }) {
+                    self.case.note(tick, who.name(), "told", message);
+                }
+            }
+            self.heard[who as usize] = (received.ui.len(), received.messages.len());
+        }
+    }
+
+    /// From now on `who` sends and receives nothing.
+    fn cut(&mut self, who: Who) {
+        self.gone = Some(who);
+        let tick = self.tick();
+        self.case.note(tick, who.name(), "cut", &());
     }
 
     fn present(&self) -> impl Iterator<Item = Who> + use<> {
@@ -272,15 +334,18 @@ impl Table {
                 self.guest.catch_up(&self.net);
             }
         }
+        self.hear();
     }
 
     #[track_caller]
     fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let deadline = std::time::Instant::now() + DEADLINE;
+        self.case.waits_for(Some(what));
         while !done(self) {
             assert!(std::time::Instant::now() < deadline, "never: {what}");
             self.step();
         }
+        self.case.waits_for(None);
     }
 
     /// `who` uses the chest, and is shown what it holds.
@@ -343,9 +408,42 @@ impl Table {
             .collect()
     }
 
+    /// Server: how many items the host carries, and the guest.
+    fn held(&mut self) -> [u16; 2] {
+        Who::BOTH.map(|who| {
+            let carried = self.carried(who);
+            carried.values().map(|(_, count)| count.get()).sum()
+        })
+    }
+
+    /// Ends the case unless the players carry one stack between them, `owner` having it if it is said.
+    #[track_caller]
+    fn expect_held(&mut self, when: &str, held: [u16; 2], owner: Option<Who>) {
+        let total = held[0].saturating_add(held[1]);
+        let shape = match total.cmp(&STACK) {
+            Ordering::Less => Some("lost"),
+            Ordering::Greater => Some("duplicated"),
+            Ordering::Equal => {
+                let misplaced = owner.is_some_and(|who| held[who as usize] != STACK);
+                misplaced.then_some("misplaced")
+            }
+        };
+        let tick = self.tick();
+        self.case.note(tick, "server", "holds", &held);
+        self.case.judge(shape.map(|shape| Finding {
+            rule: "inventory.carried_total",
+            item: ITEM.to_owned(),
+            shape,
+            when: when.to_owned(),
+            expected: json!({ "total": STACK, "owner": owner.map(Who::name) }),
+            found: json!({ "host": held[0], "guest": held[1] }),
+        }));
+    }
+
     /// Steps until the server gave the stack, and stops there: who has it, neither client being told yet.
     fn given(&mut self) -> Who {
         let deadline = std::time::Instant::now() + DEADLINE;
+        self.case.waits_for(Some("the stack is taken"));
         loop {
             assert!(
                 std::time::Instant::now() < deadline,
@@ -354,19 +452,29 @@ impl Table {
             // The host's client goes before the server and the guest's after it, so the tick that gives the stack is
             // the last one stepped and both still have to hear of it.
             self.net.step();
-            let taken = Who::BOTH.map(|who| !self.carried(who).is_empty());
-            match taken {
-                [false, false] => self.guest.catch_up(&self.net),
-                [host, guest] => {
-                    assert!(host != guest, "both have the stack");
-                    return if host { Who::Host } else { Who::Guest };
+            let held = self.held();
+            let winner = match held.map(|count| count > 0) {
+                [false, false] => {
+                    self.guest.catch_up(&self.net);
+                    continue;
                 }
-            }
+                [true, false] => Who::Host,
+                [false, true] => Who::Guest,
+                [true, true] => {
+                    self.expect_held("as the server gave it", held, None);
+                    continue;
+                }
+            };
+            self.case.waits_for(None);
+            let tick = self.tick();
+            self.case.note(tick, "server", "gave", &winner.name());
+            return winner;
         }
     }
 
     /// Both ask for the whole stack on what they read before, in that order; the winner.
     fn race(&mut self, order: Order, cut: Cut) -> Who {
+        self.case.stage(Stage::Play);
         let asked = Who::BOTH.map(|who| all_of(self.app(who), self.in_chest(who), here(0)));
         let wholes = Who::BOTH.map(|who| self.wholes(who));
         let ask = |table: &mut Self, who: Who| table.send(who, asked[who as usize].clone());
@@ -388,7 +496,7 @@ impl Table {
             assert_eq!(winner, who, "the one the server heard first");
         }
         if cut == Cut::Winner {
-            self.gone = Some(winner);
+            self.cut(winner);
         }
         if let Order::First(_) = order {
             ask(self, loser);
@@ -399,7 +507,7 @@ impl Table {
             });
         }
         if cut == Cut::Loser {
-            self.gone = Some(loser);
+            self.cut(loser);
         }
         if self.gone.is_some() {
             self.until("the server gives the lost link up", |table| {
@@ -411,6 +519,7 @@ impl Table {
 
     /// Every client still there reads what the server holds, and an empty chest.
     fn settle(&mut self) {
+        self.case.stage(Stage::Settle);
         self.until("each client reads what is", |table| {
             table.present().all(|who| {
                 let read = view(table.app(who), Container::Player).slots;
@@ -444,85 +553,112 @@ impl Table {
     }
 }
 
-/// The race, then the file, then the same world opened again by both.
-fn play(name: &str, order: Order, cut: Cut) {
-    let temp = TempDir::new(name);
-    let path = temp.path().join("world.sqlite");
-    let mut table = Table::open(&path, None);
+/// The race, then the file, then the same world opened again by both. `test` is the name of the function that asks.
+fn play(test: &str, order: Order, cut: Cut) {
+    let parameters = json!({ "order": format!("{order:?}"), "cut": format!("{cut:?}") });
+    let mut case = Case::new(
+        &format!("chest::{test}"),
+        "CHEST-01",
+        "container.take",
+        parameters,
+    );
+    let mut table = Table::open(&mut case, None);
     let winner = table.race(order, cut);
     table.settle();
     if cut == Cut::Winner {
         let told = view(table.app(winner), Container::Player).slots;
         assert!(told.is_empty(), "cut before it was told: {told:?}");
     } else {
-        assert_eq!(
-            table.carried(winner).len(),
-            1,
-            "{winner:?} still has the stack"
-        );
+        let held = table.held();
+        table.expect_held("before it closed", held, Some(winner));
     }
     let (cell, players) = (table.cell, table.players);
     let owner = Place::Player(i64::from(players[winner as usize].get()));
+    let all = (ITEM, i64::from(STACK), owner);
     table.close();
-    let check = |when: &str| {
-        let stored = stored_stacks(&path);
-        let fault = faults(&stored, ITEM, i64::from(STACK), owner);
-        assert_eq!(fault, None, "{when}, {winner:?} being {owner:?}");
-    };
-    check("once closed");
+    let stored = stored_stacks(&case.world_file());
+    case.check_total("once closed", &stored, all);
 
-    let mut table = Table::open(&path, Some(cell));
+    let mut table = Table::open(&mut case, Some(cell));
     assert_eq!(table.players, players, "the same two players");
     table.settle();
-    let held = Who::BOTH.map(|who| -> u16 {
-        let carried = table.carried(who);
-        carried.values().map(|(_, count)| count.get()).sum()
-    });
-    let mut expected = [0, 0];
-    expected[winner as usize] = STACK;
-    assert_eq!(held, expected, "the host's, then the guest's");
+    let held = table.held();
+    table.expect_held("opened again", held, Some(winner));
     table.close();
-    check("opened and closed again");
+    let stored = stored_stacks(&case.world_file());
+    case.check_total("opened and closed again", &stored, all);
 }
 
 /// Nobody else asks: what the other player sees goes all the same.
 #[test]
 fn a_stack_taken_alone_leaves_the_chest_of_both() {
-    play("chest-alone", Order::Alone(Who::Guest), Cut::Nobody);
+    play(
+        "a_stack_taken_alone_leaves_the_chest_of_both",
+        Order::Alone(Who::Guest),
+        Cut::Nobody,
+    );
 }
 
 #[test]
 fn the_first_heard_has_the_stack_when_it_is_the_host() {
-    play("chest-host", Order::First(Who::Host), Cut::Nobody);
+    play(
+        "the_first_heard_has_the_stack_when_it_is_the_host",
+        Order::First(Who::Host),
+        Cut::Nobody,
+    );
 }
 
 #[test]
 fn the_first_heard_has_the_stack_when_it_is_the_guest() {
-    play("chest-guest", Order::First(Who::Guest), Cut::Nobody);
+    play(
+        "the_first_heard_has_the_stack_when_it_is_the_guest",
+        Order::First(Who::Guest),
+        Cut::Nobody,
+    );
 }
 
 #[test]
 fn two_requests_at_once_give_one_stack() {
-    play("chest-together", Order::Together, Cut::Nobody);
+    play(
+        "two_requests_at_once_give_one_stack",
+        Order::Together,
+        Cut::Nobody,
+    );
 }
 
 /// The server gave it, its client never knew: it is there when the player comes back.
 #[test]
 fn a_host_cut_off_before_it_is_told_keeps_what_it_took() {
-    play("chest-host-cut", Order::First(Who::Host), Cut::Winner);
+    play(
+        "a_host_cut_off_before_it_is_told_keeps_what_it_took",
+        Order::First(Who::Host),
+        Cut::Winner,
+    );
 }
 
 #[test]
 fn a_guest_cut_off_before_it_is_told_keeps_what_it_took() {
-    play("chest-guest-cut", Order::First(Who::Guest), Cut::Winner);
+    play(
+        "a_guest_cut_off_before_it_is_told_keeps_what_it_took",
+        Order::First(Who::Guest),
+        Cut::Winner,
+    );
 }
 
 #[test]
 fn a_guest_refused_then_cut_off_takes_nothing_with_it() {
-    play("chest-guest-refused", Order::First(Who::Host), Cut::Loser);
+    play(
+        "a_guest_refused_then_cut_off_takes_nothing_with_it",
+        Order::First(Who::Host),
+        Cut::Loser,
+    );
 }
 
 #[test]
 fn a_host_refused_then_cut_off_takes_nothing_with_it() {
-    play("chest-host-refused", Order::First(Who::Guest), Cut::Loser);
+    play(
+        "a_host_refused_then_cut_off_takes_nothing_with_it",
+        Order::First(Who::Guest),
+        Cut::Loser,
+    );
 }

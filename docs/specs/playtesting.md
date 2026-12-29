@@ -1,0 +1,59 @@
+# Automated playtesting: reports, replays, CRAFT-01
+
+The guide is `docs/design/gameplay/MOSSHOLM_AUTOMATED_PLAYTESTING.md` (its ids: QA-01 to QA-13, CHEST-01...). This is
+what is built of it, in order, accepted by the owner on 2026-12-29.
+
+| Step | Content | State |
+|---|---|---|
+| P0 | CHEST-01: two players, one stack, a cut link, a restart (`tests/connection/chest.rs`) | written 2026-12-29 |
+| P1 | What a case leaves: manifest, trace, report, world (`tests/connection/support/evidence.rs`; QA-04) | written 2026-12-29 |
+| P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | open |
+| P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | open |
+| P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off | open |
+
+Not in it: cases made from the packs, exploration, reduction, a coverage ledger, campaigns, what a player sees and
+hears (QA-06, QA-08 to QA-13), a server killed rather than closed (`game_persistence`'s kill tests), and a scenario
+format, which comes with A9 of `ai-control-and-bots.md` once two cases show what it must say.
+
+## A case
+
+A test of the binary `connection` that plays real clients against the real server. It owns a `Case`, declared before
+whatever holds the world's files, and tells it where it is: `Prepare`, `Play`, `Settle`.
+
+| Verdict | When |
+|---|---|
+| `passed` | the test ended |
+| `failed` | a rule was judged and is broken (`Case::judge`, `Case::check_total`) |
+| `blocked` | a panic while preparing: nothing was tried |
+| `inconclusive` | any other panic, a wait past its deadline included: it proves no defect by itself |
+
+Where a stack is in the end is read in the rows of the closed file, by the test's own SQL: a check that went through
+the server's code would share its mistakes.
+
+## What it leaves
+
+`target/qa/last/<test>/` at every run, `target/qa/runs/<test>-<ms>-<pid>-<n>/` when it did not pass. Never sent anywhere:
+throwaway worlds and made-up players only.
+
+- `manifest.json`: `format`, `case`, `operation`, `parameters`, the test by its `package`, `binary` and `test`, `commit`
+  and `modified`, `protocol`, `content` (the hash the server announced), `seed`.
+- `trace.jsonl`: one line for each thing sent, told, held, cut or read: `tick`, `who`, `did`, `what`. Stacks are named by
+  their rank in the trace and the ticks inside a message are left out, so two runs read the same.
+- `report.json`: `at_ms`, `verdict`, `issue`, `stage`, `waited_for`, and for a broken rule `severity`, `rule`, `item`,
+  `shape`, `when`, `expected`, `found`.
+- `world.sqlite`, unless the database was still open (`world_kept`).
+
+**The issue** is the name that runs which ended the same way share: `rule/operation/item/shape`, for example
+`inventory.closed_total/container.take/mossholm_survival:iron_ingot/duplicated`; for a run that broke no rule,
+`verdict/operation/what was waited for`. No world, place, tick nor id in it.
+
+## Where it departs from the guide
+
+- **No shared `issues.jsonl`**: nextest runs each test in a process of its own, and all would write it. Issues are
+  grouped when they are read.
+- **A replay plays the case again** rather than its messages: the case is a script with a fixed seed on a new world.
+- **No `first_bad_tick`**: a test cannot read what the server's containers hold, so it would be made up. `when` says which
+  look found it.
+- **No cursor in the count**: the server has none, a stack held by the pointer is in its slot until the action.
+- **The trace is written at every run**: a test may not read a variable that would ask for it (INV-22), and a run that
+  passed is what a failure is compared with.

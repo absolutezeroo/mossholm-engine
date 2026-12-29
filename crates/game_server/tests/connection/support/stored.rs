@@ -48,6 +48,26 @@ pub(crate) enum Fault {
     Misplaced { found: Vec<(Place, i64)> },
 }
 
+impl Fault {
+    /// Its kind, in one word.
+    pub(crate) const fn shape(&self) -> &'static str {
+        match self {
+            Self::Lost { .. } => "lost",
+            Self::Duplicated { .. } => "duplicated",
+            Self::Misplaced { .. } => "misplaced",
+        }
+    }
+
+    /// Every place the item was found in, and how many there.
+    pub(crate) fn found(&self) -> &[(Place, i64)] {
+        match self {
+            Self::Lost { found, .. }
+            | Self::Duplicated { found, .. }
+            | Self::Misplaced { found } => found,
+        }
+    }
+}
+
 /// Every stack of the world database at `path`, closed by its server. The ledger of each stack adds up to what it
 /// holds, or this fails.
 pub(crate) fn stored_stacks(path: &Path) -> Vec<StoredCount> {

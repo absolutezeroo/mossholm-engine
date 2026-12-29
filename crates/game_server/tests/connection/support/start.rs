@@ -138,7 +138,7 @@ impl Net {
             );
         }
         let generator = WorldGenerator::with_fluids(
-            7,
+            super::WORLD_SEED,
             &worldgen(&registry),
             &registry,
             &game_content::test_support::shipped_fluids(),
@@ -193,7 +193,7 @@ impl Net {
         let tiles = tiles.unwrap_or_else(|| {
             let registry = server.world().resource::<Blocks>().0.clone();
             let generator = WorldGenerator::with_fluids(
-                7,
+                super::WORLD_SEED,
                 &worldgen(&registry),
                 &registry,
                 &game_content::test_support::shipped_fluids(),
