@@ -7,7 +7,8 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, NetClientPlugin, PROTOCOL_ID};
 use game_server::{
-    EditLimits, HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld, TileGenerator,
+    ContentRules, EditLimits, HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld,
+    TileGenerator,
 };
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_worldgen::WorldGenerator;
@@ -63,6 +64,21 @@ impl Net {
             Self::build(options, Some((client, loads, players)), None),
             writer,
         )
+    }
+
+    /// Tells the server which blocks hold stacks or open a screen, as the binaries do from the packs. The harness starts
+    /// without the content's rules, none of its blocks doing anything: a use of a chest is accepted there and opens
+    /// nothing.
+    pub(crate) fn insert_container_rules(&mut self) {
+        let shipped = game_content::test_support::shipped();
+        let all = ContentRules::new(&shipped.rules, &shipped.registry, Default::default());
+        let rules = ContentRules {
+            containers: all.containers,
+            opens: all.opens,
+            works: all.works,
+            ..ContentRules::default()
+        };
+        game_server::insert_content_rules(&mut self.server, std::sync::Arc::new(rules));
     }
 
     pub(crate) fn build(

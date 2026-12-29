@@ -212,6 +212,7 @@ impl<'c> Table<'c> {
             case.stage(Stage::Prepare);
         }
         let (mut net, writer, host) = open(&case.world_file());
+        net.insert_container_rules();
         let announced =
             (net.client.world().resource::<PreGame>().received.iter()).find_map(|message| {
                 match message {
