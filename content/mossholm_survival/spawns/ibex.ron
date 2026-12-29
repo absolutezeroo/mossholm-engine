@@ -1,7 +1,11 @@
-// On the heights. What each field is: `docs/pack-reference/spawns.md`.
+// On the heights: does, a male or two, and kids. What each field is: `docs/pack-reference/spawns.md`.
 (
-    creature: "ibex",
-    with_land: (one_in: 20, group: (3, 7)),
+    creature: "ibex_doe",
+    with_land: (one_in: 20, group: (2, 4)),
+    with: [
+        (creature: "ibex", count: (1, 2)),
+        (creature: "ibex_kid", count: (0, 3)),
+    ],
     where: (
         biomes: [
             "core:mountains",

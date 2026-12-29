@@ -1,0 +1,7 @@
+// The body of the moose cow (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:moose",
+    width: 1.0,
+    height: 2.0,
+    eyes: 1.8,
+)

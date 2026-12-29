@@ -1,0 +1,8 @@
+// The body of the bear cub (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:bear",
+    width: 0.55,
+    height: 0.8,
+    eyes: 0.65,
+    walk: (speed: 1.3, sprint: 2.8),
+)

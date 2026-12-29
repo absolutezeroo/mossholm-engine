@@ -1,0 +1,8 @@
+// The body of the moose calf (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:moose_cow",
+    width: 0.55,
+    height: 1.4,
+    eyes: 1.3,
+    walk: (speed: 1.8, sprint: 2.9),
+)

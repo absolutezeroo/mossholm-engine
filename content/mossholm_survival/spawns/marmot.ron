@@ -2,6 +2,9 @@
 (
     creature: "marmot",
     with_land: (one_in: 22, group: (3, 6)),
+    with: [
+        (creature: "marmot_pup", count: (0, 3)),
+    ],
     where: (
         biomes: [
             "core:mountains",

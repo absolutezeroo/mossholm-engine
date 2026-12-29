@@ -1,0 +1,9 @@
+(
+    files: ["yap_1", "yap_2", "yap_3"],
+    volume: (0.23, 0.27),
+    pitch: (1.39, 1.52),
+    heard_from: 26,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.young_yaps",
+)

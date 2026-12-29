@@ -16,7 +16,7 @@
         (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 13, each_s: -60),
     ],
     // Those it keeps to: the oldest leads.
-    group: (within: 30, most: 10),
+    group: (within: 30, most: 12, of: ["ibex", "ibex_doe", "ibex_kid"]),
     // It fears what another of them saw, before it sees it.
     heeds: [
         (call: "alarm", gauge: "fear", adds: 60),

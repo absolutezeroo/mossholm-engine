@@ -2,6 +2,9 @@
 (
     creature: "donkey",
     with_land: (one_in: 70, group: (1, 3)),
+    with: [
+        (creature: "donkey_foal", count: (0, 1)),
+    ],
     where: (
         biomes: [
             "core:plains",

@@ -1,0 +1,12 @@
+// She has no antlers and says little; a calf is often behind her. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "moose",
+    without: ["calls.bellow"],
+    body: "mossholm_survival:moose_cow",
+    gauges: {
+        "life": (max: 18, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    voice: [
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),
+    ],
+)

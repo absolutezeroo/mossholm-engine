@@ -1,0 +1,23 @@
+// It plays at what its mother does for good; what it eats is brought to it. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "lynx",
+    // Nothing to have of one so small, and nothing fears it.
+    without: ["gives", "tags", "gauges.hunger", "does.stalk"],
+    body: "mossholm_survival:lynx_kitten",
+    grows: (into: "lynx", after_s: (1500, 2000)),
+    gauges: {
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    voice: [
+        (call: "yowl", every_s: (40, 180)),
+        (call: "snarl", when: gauge(name: "fear", at_least: 30), every_s: (3, 8)),
+    ],
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 7))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        (name: "prowl", weight: 3, do: wander(within: 7), again_s: (2, 8)),
+        // It runs for nothing.
+        (name: "pounce", weight: 1.5, do: wander(within: 5, pace: run), again_s: (8, 35)),
+    ],
+)

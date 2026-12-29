@@ -1,0 +1,27 @@
+// It leaves the bears to its mother. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "arctic_fox",
+    // Nothing to have of one so small, and nothing fears it.
+    without: ["gives", "tags", "does.stalk", "does.trail"],
+    body: "mossholm_survival:arctic_fox_cub",
+    grows: (into: "arctic_fox", after_s: (1200, 1600)),
+    gauges: {
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 6))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 1.5), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // Sooner than its elders.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 40), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 18)),
+        (name: "trot", weight: 3, do: wander(within: 7), again_s: (1, 5)),
+        // It runs for nothing.
+        (name: "dash", weight: 1.5, do: wander(within: 6, pace: run), again_s: (8, 35)),
+    ],
+)

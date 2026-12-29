@@ -1,0 +1,8 @@
+// The body of the lynx kitten (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:lynx",
+    width: 0.45,
+    height: 0.65,
+    eyes: 0.55,
+    walk: (speed: 1.4, sprint: 2.8),
+)

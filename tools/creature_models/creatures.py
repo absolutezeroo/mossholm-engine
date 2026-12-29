@@ -497,8 +497,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    # Those of `litters.py` are only drawn on the sheets until the owner has seen them.
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + (all_litters() if where == SHEETS else [])]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))

@@ -16,7 +16,7 @@
         (of: holding(["#fodder", "#fruits", "#grains"]), gauge: "fear", within: 2, each_s: -20),
     ],
     // Those it keeps to: the oldest leads.
-    group: (within: 24, most: 8, of: ["goat"]),
+    group: (within: 24, most: 10, of: ["goat", "kid"]),
     does: [
         (name: "graze", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture", "#soil"], within: 14), then: [
             act(name: "graze", s: (4, 10)),

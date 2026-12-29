@@ -2,6 +2,9 @@
 (
     creature: "horse",
     with_land: (one_in: 40, group: (3, 6)),
+    with: [
+        (creature: "foal", count: (0, 2)),
+    ],
     where: (
         biomes: [
             "core:plains",

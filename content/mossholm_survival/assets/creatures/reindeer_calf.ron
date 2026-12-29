@@ -1,0 +1,21 @@
+// What the reindeer calf looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "reindeer",
+    model: "models/creatures/reindeer_calf.glb",
+    plays: {
+        walk: (clip: "walk", stride: 1.23),
+        run: (clip: "run", stride: 2.01),
+    },
+    calls: {
+        "here": [(sound: "mossholm_survival:young_grunts", from: "head")],
+        "alarm": [(sound: "mossholm_survival:young_barks", from: "head")],
+    },
+    steps: (loud: 0.45, pitch: 1.3, each: 0.9),
+    coats: [
+        // As many of each as its elder has: it keeps its colour as it grows.
+        (weight: 4),
+        (weight: 3, skin: "models/creatures/reindeer_calf_pale.png"),
+    ],
+    sizes: (0.9, 1.1),
+)

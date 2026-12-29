@@ -1,0 +1,16 @@
+// What the polar cub looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "polar_bear",
+    model: "models/creatures/polar_cub.glb",
+    plays: {
+        walk: (clip: "walk", stride: 0.61),
+        run: (clip: "run", stride: 0.88),
+    },
+    calls: {
+        "huff": [(sound: "mossholm_survival:young_grunts", from: "head")],
+        "growl": [(sound: "mossholm_survival:raccoon_snarls", from: "head")],
+    },
+    steps: (loud: 0.5, pitch: 1.0, each: 0.6),
+    sizes: (0.9, 1.1),
+)

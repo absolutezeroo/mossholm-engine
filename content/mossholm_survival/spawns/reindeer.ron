@@ -2,6 +2,9 @@
 (
     creature: "reindeer",
     with_land: (one_in: 30, group: (4, 8)),
+    with: [
+        (creature: "reindeer_calf", count: (0, 3)),
+    ],
     where: (
         biomes: [
             "core:snowy_taiga",

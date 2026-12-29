@@ -1,0 +1,8 @@
+// With the others and the kids, a little shyer than the males. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "ibex",
+    body: "mossholm_survival:ibex_doe",
+    gauges: {
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+    },
+)
