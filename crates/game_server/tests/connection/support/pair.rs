@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_persistence::WriterThread;
 use game_protocol::{
-    ClientIntent, Container, Edit, EditResult, ItemId, PlaceAim, PlayerId, PreGameToClient, Seen,
-    SlotAction, SlotRef, UiToClient, WorldToClient,
+    ClientIntent, CommandLine, CommandOutcome, Container, Edit, EditResult, ItemId, PlaceAim,
+    PlayerId, PreGameToClient, Seen, SlotAction, SlotRef, UiToClient, WorldToClient,
 };
 use game_server::{ChunkSaves, Inventory, Placing, SessionPlayer};
 use game_sim::{EDIT_COOLDOWN_TICKS, Tick, VoxelWorld};
@@ -20,6 +20,7 @@ use lightyear::prelude::client::Disconnect;
 use super::{
     Case, DEADLINE, Guest, Net, NetOptions, PreGame, Received, registry, send, server_block,
 };
+use crate::commands::command_replies;
 use crate::items::open_with;
 
 /// One of the two.
@@ -258,7 +259,8 @@ impl<'c> Pair<'c> {
         }
     }
 
-    /// Puts in the trace what each client was told since the last time: its interface, and the answers to its edits.
+    /// Puts in the trace what each client was told since the last time: its interface, and the answers to its edits
+    /// and commands.
     pub(crate) fn hear(&mut self) {
         let tick = self.tick();
         for who in Who::BOTH {
@@ -273,7 +275,10 @@ impl<'c> Pair<'c> {
                 self.case.note(tick, who.name(), "told", message);
             }
             for message in &received.messages[world..] {
-                if matches!(message, WorldToClient::EditAck { .. }) {
+                if matches!(
+                    message,
+                    WorldToClient::EditAck { .. } | WorldToClient::CommandReply { .. }
+                ) {
                     self.case.note(tick, who.name(), "told", message);
                 }
             }
@@ -379,6 +384,25 @@ impl<'c> Pair<'c> {
         (self.container(who).slots.values())
             .map(|(_, count)| count.get())
             .sum()
+    }
+
+    /// The host types `line`, a command, which must be done.
+    pub(crate) fn command(&mut self, line: &str) {
+        let before = command_replies(&self.net).len();
+        self.seq += 1;
+        let asked = ClientIntent::Command {
+            request_id: self.seq,
+            line: CommandLine::new(line).unwrap(),
+        };
+        self.send(Who::Host, asked);
+        self.until("the command is answered", |pair| {
+            command_replies(&pair.net).len() > before
+        });
+        let answer = command_replies(&self.net).pop().unwrap().1;
+        assert!(
+            matches!(answer, CommandOutcome::Done(_)),
+            "{line}: {answer:?}"
+        );
     }
 
     /// How many times `who` was sent its whole inventory: again at each action refused as stale.

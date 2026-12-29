@@ -9,7 +9,7 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 | P1 | What a case leaves: manifest, trace, report, world (`tests/connection/support/evidence.rs`; QA-04) | done 2026-12-29 |
 | P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | done 2026-12-29 |
 | P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | written 2026-12-29 |
-| P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off | open |
+| P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off (`tests/connection/craft.rs`) | written 2026-12-29 |
 
 Not in it: cases made from the packs, exploration, reduction, a coverage ledger, campaigns, what a player sees and
 hears (QA-06, QA-08 to QA-13), a server killed rather than closed (`game_persistence`'s kill tests), and a scenario
@@ -80,3 +80,18 @@ emptied by hand.
   anything being wrong;
 - it adds a line to `replays.jsonl` in the run's folder. The runs its attempts left are listed there, and `qa issues`
   counts them apart: replaying makes no new occurrence.
+
+## CRAFT-01
+
+| Test (`craft::`) | What must be true |
+|---|---|
+| `as_many_are_made_as_there_is_room_for` | eight asked, room for three: three logs go, twelve planks come, the client is told three and `NoRoom` |
+| `a_hopper_and_two_players_share_what_there_is` | the same while a hopper empties the chest the guest takes from: what the guest asks on an old view is refused whole, no log is lost nor made twice, and the hopper goes on after the restart |
+| `the_last_use_of_a_tool_makes_one_and_leaves_what_it_leaves` | the product is made, the bottle left empty, the tool worn out, and a second try makes nothing |
+| `without_room_the_last_use_is_not_spent` | nothing is taken, worn nor made |
+| `a_grid_closed_without_room_falls_into_the_hopper` | what lay in the grid falls at the player's feet, and the hopper brings all of it to the chest |
+| `a_grid_cut_off_is_given_back_when_its_player_returns` | it is saved with its player, and in its inventory at the next session |
+
+Each ends as CHEST-01: the file read, the world opened again by both, the file read again. No shipped recipe wears a tool
+nor leaves anything, so the two tests of the last use add a recipe of their own; every shipped tool can be mended, so
+its last use leaves it worn out rather than gone.
