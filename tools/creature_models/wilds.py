@@ -393,7 +393,8 @@ def moose():
     a.box("scut", "tail", (-1, 1, 26, 29.6, 12.3, 13.6), plain("deep"))
     p = leg_paint("deep", "pale", "hoof", 0.72)
     a.leg("front", 3, -7.4, 20, 10, p, w=3, d=3), a.leg("hind", 2.9, 9.4, 20.5, 11, p, w=3, d=3, back=True)
-    a.gait = dict(walk=22, run=38, bob=0.6)
+    # Its neck is too short for its legs: it eats what stands, not the grass.
+    a.gait = dict(walk=22, run=38, bob=0.6, bows=-62, dips=-48)
     return a
 
 
@@ -495,11 +496,11 @@ def caprine(name, ramps, k, horns, wide, beard):
           ("deep", 0.45) if side(t) and t.row == t.h - 1 else ("belly", 0.6))
     if beard:
         a.box("beard", "head", s(-0.8, 0.8, 15.4, 19.7, -15.8, -14), lambda t: ("belly", 0.6 - 0.05 * t.row))
-    a.pair("ear", "head", s(2.2, 5.6, 21.8, 23.6, -11, -9.9), lambda t: ("ear", 0.55) if t.face == "north" and t.row else ("coat", 0.58), tilt=(0, 0, -14 if name == "ibex" else 16), about=s(2.4, 22.6, -10.4))
+    a.pair("ear", "head", s(2.2, 5.6, 21.8, 23.6, -11, -9.9), lambda t: ("ear", 0.55) if t.face == "north" and t.row else ("coat", 0.58), tilt=(0, 0, -14 if name.startswith("ibex") else 16), about=s(2.4, 22.6, -10.4))
     ring = lambda t: ("groove" if t.frow % 4 == 0 and t.face != "south" else "horn", 0.62 if t.face == "north" else 0.52)
     arc(a, "horn", "head", s(1.4, 24.2, -11.4), horns, wide, ring, 9)
     a.box("scut", "tail", s(-0.9, 0.9, 16.4, 19.4, 7.6, 9), lambda t: ("deep" if t.face != "south" else "belly", 0.58), tilt=(26, 0, 0))
-    p = leg_paint("coat", "deep" if name == "ibex" else "belly", "hoof", 0.55, 1.5)
+    p = leg_paint("coat", "deep" if name.startswith("ibex") else "belly", "hoof", 0.55, 1.5)
     a.leg("front", 2.1 * k, -5.2 * k, 10 * k, 5 * k, p, w=2, d=2), a.leg("hind", 1.9 * k, 6 * k, 10.4 * k, 5.6 * k, p, w=2, d=2, back=True)
     a.gait = dict(walk=25, run=44, bob=0.5)
     return a

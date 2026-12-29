@@ -77,7 +77,10 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 - Where: the most asked of a biome is 47 groups for 100 pieces of land (plains), under the 50 that share it. Rats and salamanders come under something, in the dark.
 - Voices computed for eight (`yap`, `yowl`, `neigh`, `snort`, `bray`, `whistle`, `squeak`, `chitter`), those of others played lower or higher for the rest.
 
-**Left of F2:** the females and the young that show (a moose without antlers, a cub, a foal, a kid, a fox cub, a reindeer calf), their picture first; what it costs, by `creature-lab`.
+**Drawn 2026-12-29:** two females (moose, ibex) and fourteen young, by `tools/creature_models/litters.py`, on the review sheets alone until the owner has seen them (`target/creature_models/litters.png`,
+`litters_coats.png`).
+
+**Left of F2:** the files of these; what it all costs, by `creature-lab`.
 
 ## Cases
 
