@@ -5,10 +5,10 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 
 | Step | Content | State |
 |---|---|---|
-| P0 | CHEST-01: two players, one stack, a cut link, a restart (`tests/connection/chest.rs`) | written 2026-12-29 |
-| P1 | What a case leaves: manifest, trace, report, world (`tests/connection/support/evidence.rs`; QA-04) | written 2026-12-29 |
-| P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | written 2026-12-29 |
-| P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | open |
+| P0 | CHEST-01: two players, one stack, a cut link, a restart (`tests/connection/chest.rs`) | done 2026-12-29 |
+| P1 | What a case leaves: manifest, trace, report, world (`tests/connection/support/evidence.rs`; QA-04) | done 2026-12-29 |
+| P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | done 2026-12-29 |
+| P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | written 2026-12-29 |
 | P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off | open |
 
 Not in it: cases made from the packs, exploration, reduction, a coverage ledger, campaigns, what a player sees and
@@ -27,8 +27,13 @@ whatever holds the world's files, and tells it where it is: `Prepare`, `Play`, `
 | `blocked` | a panic while preparing: nothing was tried |
 | `inconclusive` | any other panic, a wait past its deadline included: it proves no defect by itself |
 
+Its two players are a `Pair` (`tests/connection/support/pair.rs`): what they send goes through it, so that the trace has
+it; `cut` stops one's link without a word; `close` lets both leave and closes the file. Its server has the rules of the
+blocks that hold, show and move stacks (`NetOptions::container_rules`), which the harness of the other tests leaves out.
+
 Where a stack is in the end is read in the rows of the closed file, by the test's own SQL: a check that went through
-the server's code would share its mistakes.
+the server's code would share its mistakes. A case says what there must be of each item (`Expected`): what there was,
+more what it made on purpose, less what it used; and where, when one place alone is right.
 
 ## What it leaves
 
