@@ -10,6 +10,7 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 | P2 | `cargo xtask qa issues` and `qa replay` (QA-04, QA-05) | done 2026-12-29 |
 | P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | written 2026-12-29 |
 | P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off (`tests/connection/craft.rs`) | written 2026-12-29 |
+| P5 | BREAK-01, which the guide does not have: two players, one block, a tool at its last use (`tests/connection/breaking.rs`) | written 2026-12-29 |
 
 Not in it: cases made from the packs, exploration, reduction, a coverage ledger, campaigns, what a player sees and
 hears (QA-06, QA-08 to QA-13), a server killed rather than closed (`game_persistence`'s kill tests), and a scenario
@@ -95,3 +96,14 @@ emptied by hand.
 Each ends as CHEST-01: the file read, the world opened again by both, the file read again. No shipped recipe wears a tool
 nor leaves anything, so the two tests of the last use add a recipe of their own; every shipped tool can be mended, so
 its last use leaves it worn out rather than gone.
+
+## BREAK-01
+
+`breaking::a_block_broken_by_two_goes_once_and_wears_one_tool`. Each player has a tool with one use left (written in the
+closed file between two sessions: `wear_out`), both mine the same block and break it in the same tick. One is accepted,
+whichever the server hears first; its tool is worn out and the other's is as it was; the block gave one item; each
+client is told once that it went. The file is read, the world opened again by both, the file read again: the block is
+gone, and the tools as they were left.
+
+What a run of the edits notes for the systems after it (the use owed, the block gone and by whom, the sounds) is
+pinned without a network by `edit::systems::paid_tests`.

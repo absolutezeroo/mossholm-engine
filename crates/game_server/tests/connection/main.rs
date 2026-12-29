@@ -15,6 +15,7 @@
 
 mod support;
 
+mod breaking;
 mod chest;
 mod commands;
 mod craft;

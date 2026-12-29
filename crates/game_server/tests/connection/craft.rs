@@ -6,7 +6,6 @@
 use game_content::recipes::{RecipeSource, RecipeTable, load_recipes};
 use game_content::test_support as packs;
 use game_protocol::{ClientIntent, FIRST_GRID_SLOT, MoveInput, RecipeStop, SlotAction, UiToClient};
-use game_server::{Inventory, SessionPlayer};
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 use serde_json::json;
 
@@ -305,19 +304,6 @@ fn a_hopper_and_two_players_share_what_there_is() {
     check(&mut case, "opened and closed again", &expected);
 }
 
-/// The wear of each of the tools the host has.
-fn wear_of_tools(pair: &mut Pair<'_>) -> Vec<u16> {
-    let host = pair.players[Who::Host as usize];
-    let world = pair.net.server.world_mut();
-    let mut players = world.query::<(&SessionPlayer, &Inventory)>();
-    (players.iter(world))
-        .filter(|(session, _)| session.player == host)
-        .flat_map(|(_, inventory)| inventory.iter())
-        .filter(|(_, stack)| stack.name == TOOL)
-        .map(|(_, stack)| stack.wear)
-        .collect()
-}
-
 /// All the uses of a tool asked at once, and a bottle that is left empty. `room`: a slot is free for what is made.
 fn last_use(test: &str, room: bool) {
     let mut case = Case::new(
@@ -357,7 +343,7 @@ fn last_use(test: &str, room: bool) {
     if room {
         expect_made(&mut pair, PRODUCT, (1, None));
         // Something mends it, so its last use leaves it worn out: there is nothing more to make with it.
-        assert_eq!(wear_of_tools(&mut pair), [uses]);
+        assert_eq!(pair.wear_of(Who::Host, TOOL), [uses]);
         pair.send(Who::Host, craft(recipe, 1));
         pair.until("the host is told again", |pair| {
             made(pair, Who::Host).len() == 2
@@ -365,7 +351,7 @@ fn last_use(test: &str, room: bool) {
         expect_made(&mut pair, PRODUCT, (0, Some(RecipeStop::Changed)));
     } else {
         expect_made(&mut pair, PRODUCT, (0, Some(RecipeStop::NoRoom)));
-        assert_eq!(wear_of_tools(&mut pair), [0]);
+        assert_eq!(pair.wear_of(Who::Host, TOOL), [0]);
         assert_eq!(pair.carried(Who::Host), before, "nothing is taken");
     }
     close_inventory(&mut pair);

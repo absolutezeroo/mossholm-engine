@@ -124,6 +124,29 @@ pub(crate) fn stored_stacks(path: &Path) -> Vec<StoredCount> {
     stacks.chain(owed).collect()
 }
 
+/// Has every `item` of the world database at `path`, closed by its server, lose `wear` uses in all: what would take as
+/// many blocks to do in game. How many there were.
+pub(crate) fn wear_out(path: &Path, item: &str, wear: u16) -> u64 {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(path)
+            .connect()
+            .await
+            .unwrap();
+        let done = sqlx::query("UPDATE item SET wear = ? WHERE type_name = ?")
+            .bind(i64::from(wear))
+            .bind(item)
+            .execute(&mut connection)
+            .await
+            .unwrap();
+        connection.close().await.unwrap();
+        done.rows_affected()
+    })
+}
+
 /// What a closed world must hold of one item, once what was made and used on purpose is counted.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Expected<'a> {

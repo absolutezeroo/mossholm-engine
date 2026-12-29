@@ -36,7 +36,7 @@ pub(crate) use received::{
     CreaturesReceived, FarReceived, Received, drain_creatures, drain_far_messages,
     drain_world_messages,
 };
-pub(crate) use stored::{Expected, Fault, Place, StoredCount, faults, stored_stacks};
+pub(crate) use stored::{Expected, Fault, Place, StoredCount, faults, stored_stacks, wear_out};
 
 pub(crate) const SERVER_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);

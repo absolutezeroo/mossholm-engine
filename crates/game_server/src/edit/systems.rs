@@ -843,4 +843,6 @@ pub(crate) fn send_edit_results(
 }
 
 #[cfg(test)]
+mod paid_tests;
+#[cfg(test)]
 mod tests;

@@ -438,6 +438,19 @@ impl<'c> Pair<'c> {
             .sum()
     }
 
+    /// Server: the uses taken from each `item` that `who` carries.
+    pub(crate) fn wear_of(&mut self, who: Who, item: &str) -> Vec<u16> {
+        let player = self.players[who as usize];
+        let world = self.net.server.world_mut();
+        let mut players = world.query::<(&SessionPlayer, &Inventory)>();
+        (players.iter(world))
+            .filter(|(session, _)| session.player == player)
+            .flat_map(|(_, inventory)| inventory.iter())
+            .filter(|(_, stack)| stack.name == item)
+            .map(|(_, stack)| stack.wear)
+            .collect()
+    }
+
     /// Whether every client still there reads its inventory as the server holds it.
     pub(crate) fn agree(&mut self) -> bool {
         (self.present())
