@@ -1,0 +1,7 @@
+// The body of the ibex doe (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:ibex",
+    width: 0.75,
+    height: 1.3,
+    eyes: 1.2,
+)

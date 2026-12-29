@@ -1,0 +1,8 @@
+// The body of the raccoon kit (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:raccoon",
+    width: 0.4,
+    height: 0.5,
+    eyes: 0.4,
+    walk: (speed: 1.0, sprint: 2.7),
+)

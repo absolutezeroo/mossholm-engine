@@ -1,0 +1,27 @@
+// Never far from its mother, on the snow. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "polar_bear",
+    // Nothing to have of one so small, and nothing fears it.
+    without: ["gives", "resists_push", "tags", "does.stalk"],
+    body: "mossholm_survival:polar_cub",
+    grows: (into: "polar_bear", after_s: (1800, 2400)),
+    gauges: {
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 6))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 2), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // Sooner than its elders.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 35), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 18)),
+        (name: "roam", weight: 3, do: wander(within: 8), again_s: (2, 8)),
+        // It runs for nothing.
+        (name: "frolic", weight: 1.2, do: wander(within: 7, pace: run), again_s: (10, 45)),
+    ],
+)

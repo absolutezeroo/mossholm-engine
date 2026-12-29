@@ -1,0 +1,17 @@
+// What the moose cow looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "moose",
+    model: "models/creatures/moose_cow.glb",
+    plays: {
+        walk: (clip: "walk", stride: 1.87),
+        run: (clip: "run", stride: 3.08),
+    },
+    steps: (loud: 1.2, pitch: 0.75, each: 1.5),
+    coats: [
+        (weight: 4),
+        (tint: (232, 222, 212)),
+        (tint: (204, 190, 178)),
+    ],
+    sizes: (0.92, 1.05),
+)

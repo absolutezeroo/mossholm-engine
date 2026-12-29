@@ -1,0 +1,8 @@
+// The body of the kid (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:goat",
+    width: 0.5,
+    height: 0.85,
+    eyes: 0.75,
+    walk: (speed: 1.4, sprint: 2.9),
+)

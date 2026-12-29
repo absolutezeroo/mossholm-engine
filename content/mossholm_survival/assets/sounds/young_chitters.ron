@@ -1,0 +1,9 @@
+(
+    files: ["chitter_1", "chitter_2", "chitter_3"],
+    volume: (0.20, 0.24),
+    pitch: (1.34, 1.47),
+    heard_from: 14,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.chitters",
+)

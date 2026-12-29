@@ -1,0 +1,8 @@
+// The body of the badger cub (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:badger",
+    width: 0.4,
+    height: 0.45,
+    eyes: 0.35,
+    walk: (speed: 1.0, sprint: 2.5),
+)

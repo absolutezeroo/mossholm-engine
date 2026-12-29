@@ -1,0 +1,26 @@
+// All ears. It has not learnt to be stubborn yet. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "donkey",
+    // Nothing to have of one so small.
+    without: ["gives", "resists_push"],
+    body: "mossholm_survival:donkey_foal",
+    grows: (into: "donkey", after_s: (1500, 2000)),
+    gauges: {
+        "life": (max: 6, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 6))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 2), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // Sooner than its elders.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 20)),
+        // It runs for nothing.
+        (name: "frolic", weight: 0.8, do: wander(within: 7, pace: run), again_s: (15, 60)),
+    ],
+)

@@ -418,6 +418,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Horses gallop together now and then. Do the feet hold the ground, above all those of the smallest? In a dark cave or a cellar: do rats come, too many, too few?
     The voices: neigh, bray, whistle, squeak, chitter, yap and yowl are computed; which sound wrong? Do the calls come too often? Too many animals in one land, too few in another
     (`one_in` of `spawns/`)? Land you visited before gets its share of them too, once.
+11zzk. **Their females and young**, neither built nor tested yet. In a new world, look for a moose cow and her red calf, a bear and her cubs, foxes and theirs, ibexes with kids on the rocks. Do the
+    young keep up with their mother, and go back to her once she is calm? Kids leap about: too much? Listen to a foal, a donkey foal, a kid, a lynx kitten, a fox cub: those of the grown played
+    higher, do they please you? Bear cubs, seen from near: is the mother too calm about you (she defends them with F3)?
 
 ## The player (10 minutes)
 

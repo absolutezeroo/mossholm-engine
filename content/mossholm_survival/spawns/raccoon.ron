@@ -2,6 +2,9 @@
 (
     creature: "raccoon",
     with_land: (one_in: 45, group: (1, 3)),
+    with: [
+        (creature: "raccoon_kit", count: (0, 3)),
+    ],
     where: (
         biomes: [
             "core:forest",

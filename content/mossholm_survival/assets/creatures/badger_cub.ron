@@ -1,0 +1,20 @@
+// What the badger cub looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "badger",
+    model: "models/creatures/badger_cub.glb",
+    plays: {
+        walk: (clip: "walk", stride: 0.29),
+        run: (clip: "run", stride: 0.41),
+    },
+    calls: {
+        "here": [(sound: "mossholm_survival:small_snuffles", from: "head")],
+    },
+    steps: (loud: 0.25, pitch: 1.5, each: 0.35),
+    coats: [
+        // As many of each as its elder has: it keeps its colour as it grows.
+        (weight: 4),
+        (tint: (226, 218, 210)),
+    ],
+    sizes: (0.9, 1.1),
+)

@@ -1,0 +1,16 @@
+// A cow, with a calf or two at times, in the same woods. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "moose_cow",
+    with_land: (one_in: 100, group: (1, 1)),
+    with: [
+        (creature: "moose_calf", count: (0, 2)),
+    ],
+    where: (
+        biomes: [
+            "core:taiga",
+            "core:snowy_taiga",
+            "core:birch_forest",
+        ],
+        on: ["#pasture", "snow_block"],
+    ),
+)

@@ -9,7 +9,7 @@
         (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 10, each_s: -50),
     ],
     // Those it keeps to: the oldest leads.
-    group: (within: 40, most: 16),
+    group: (within: 40, most: 20, of: ["reindeer", "reindeer_calf"]),
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
         "here": (reaches: 20),
