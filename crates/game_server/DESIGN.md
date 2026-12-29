@@ -488,14 +488,16 @@ Tests `consuming/tests.rs`.
 ### Striking
 
 ADR 0101, `src/striking.rs`. `ClientIntent::Strike` says when its player pressed and how late it sees the others, nothing else.
-`Striking`, on each player, keeps one press that waits and the last blow begun: with it come the pace, the chain and
+`Striking`, on each player, keeps one press that waits and the last blow begun, asked of `may_strike` (`edit/check.rs`: the mode's rule `strikes`, the role's `mossholm.interact`): with it come the pace, the chain and
 when the blow lands. `strike` runs in `FixedPostUpdate` after what is consumed: it finds who strikes at that tick, then all who are
 struck (`Creatures::boxes_back`, `game_sim::struck`), then does it all, in the order of the players' numbers. What a blow takes
 is in `Weapons`, made from the packs once; how far, how wide and how fast is the item's own, which the client knows.
 
 A body is put back by its `Trail` (`src/trail.rs`): the places it left in the last half second, written as it moves,
 so one that stands costs nothing. The number told is cut to `strike_rewind_ms`. An area that keeps the attacker from using what is
-there, and a place where nothing harms, spare who is in them now. A use is taken once, if anybody was struck.
+there, and a place where nothing harms, spare who is in them now. A use is taken once, if anybody was struck; what strikes as a bare
+hand (`ItemRegistry::strikes`) loses none. A blow whose player dies, changes what it holds or comes to a mode that does not strike before
+it lands is lost, its pace kept.
 Tests `striking/tests.rs`, `trail.rs`.
 
 ### Using what is in hand

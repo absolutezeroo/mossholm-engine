@@ -64,6 +64,8 @@ pub struct PackFolder {
     pub gauges: Vec<(String, String)>,
     /// Its `modes/` files (ADR 0099; none without the folder).
     pub modes: Vec<(String, String)>,
+    /// Its `hand.ron` (ADR 0101; none without the file).
+    pub hand: Vec<(String, String)>,
 }
 
 /// Every pack of `content` (`game_content::listing::pack_folders`), read as `game_server::startup`
@@ -95,6 +97,11 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
                 skies: optional("skies")?,
                 gauges: optional("gauges")?,
                 modes: optional("modes")?,
+                hand: if path.join("hand.ron").is_file() {
+                    vec![("hand.ron".to_owned(), read(&path.join("hand.ron"))?)]
+                } else {
+                    Vec::new()
+                },
                 id,
                 path,
             })
@@ -117,6 +124,7 @@ pub fn sources(packs: &[PackFolder]) -> Vec<PackSource<'_, String>> {
             sky_files: &pack.skies,
             gauge_files: &pack.gauges,
             mode_files: &pack.modes,
+            hand_files: &pack.hand,
         })
         .collect()
 }

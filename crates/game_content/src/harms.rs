@@ -209,6 +209,12 @@ pub fn load_harms<S: AsRef<str>>(
             errors.push(problem(&format!("item `{item}`"), unknown(harm)));
         }
     }
+    if let Some(rules) = loaded.rules.striking.hand() {
+        let harm = &rules.harm;
+        if !harms.contains_key(harm) && !broken.contains(harm) {
+            errors.push(problem("the bare hand (`hand.ron`)", unknown(harm)));
+        }
+    }
     if errors.is_empty() {
         Ok(PackHarms(harms))
     } else {

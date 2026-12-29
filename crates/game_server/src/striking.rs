@@ -16,10 +16,10 @@
 //! was struck with, once, in the tick's batch with what it did. Creatures alone are struck so far.
 
 use std::collections::BTreeMap;
-use std::num::{NonZeroU8, NonZeroU16};
+use std::num::NonZeroU8;
 
 use bevy::prelude::*;
-use game_content::items::{Strikes as StrikesFile, StrikingItems};
+use game_content::items::{Holding, Strikes as StrikesFile, StrikesRules, StrikingItems};
 use game_net::{Act, PlayerAction};
 use game_protocol::{CreatureId, ItemId};
 use game_sim::{
@@ -32,7 +32,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{Creatures, Kinds};
-use crate::edit::{edit_rights, is_ahead};
+use crate::edit::{is_ahead, may_strike};
 use crate::gauges::{BodyRules, Dead};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::item_use::Uses;
@@ -72,7 +72,11 @@ impl StrikeLimits {
 /// What the packs' items do as they strike, by their names: the server's part, beside what both sides know
 /// (`ItemType::strikes`).
 #[derive(Resource, Clone, Debug, Default)]
-pub(crate) struct Weapons(BTreeMap<String, Weapon>);
+pub(crate) struct Weapons {
+    items: BTreeMap<String, Weapon>,
+    /// The bare hand, and all that does not strike by itself.
+    hand: Option<Weapon>,
+}
 
 #[derive(Clone, Debug)]
 struct Weapon {
@@ -93,18 +97,22 @@ struct Deals {
 impl Weapons {
     /// Those of `items` whose harm is one of `touch`: the content was checked, so all of them.
     pub(crate) fn new(items: &StrikingItems, touch: &TouchRules) -> Self {
-        let weapons = items.iter().filter_map(|(name, rules)| {
+        let weapon = |rules: &StrikesRules| {
             let blows = rules.blows.iter().map(|blow| Deals {
                 amount: blow.amount,
                 most: NonZeroU8::new(blow.most).unwrap_or(NonZeroU8::MIN),
             });
-            let weapon = Weapon {
+            Some(Weapon {
                 harm: touch.kind(&rules.harm)?,
                 blows: blows.collect(),
-            };
-            Some((name.to_owned(), weapon))
-        });
-        Self(weapons.collect())
+            })
+        };
+        Self {
+            items: (items.iter())
+                .filter_map(|(name, rules)| Some((name.to_owned(), weapon(rules)?)))
+                .collect(),
+            hand: items.hand().and_then(weapon),
+        }
     }
 }
 
@@ -135,9 +143,12 @@ struct Begun {
     since: Tick,
     /// In the chain of what it is struck with.
     number: usize,
-    /// The stack in the hand, and its slot.
-    stack: (u16, ItemId),
-    lands: u32,
+    /// The slot in the hand, and the stack there if there is one.
+    stack: (u16, Option<ItemId>),
+    /// By what that item says; else as a bare hand does.
+    own: bool,
+    /// `None`: lost on its way, its pace kept.
+    lands: Option<u32>,
     every: u32,
     creatures_behind: u8,
 }
@@ -165,11 +176,11 @@ impl Striking {
 
     /// The blow that lands at `now`.
     fn lands(&self, now: Tick) -> Option<Begun> {
-        self.last.filter(|last| last.age(now) == last.lands)
+        self.last.filter(|last| last.lands == Some(last.age(now)))
     }
 
     /// Which of `strikes` comes at `now` with the stack `stack`.
-    fn next(&self, now: Tick, stack: (u16, ItemId), strikes: &StrikesFile) -> usize {
+    fn next(&self, now: Tick, stack: (u16, Option<ItemId>), strikes: &StrikesFile) -> usize {
         let last = self.last.filter(|last| last.stack == stack);
         next_blow(strikes, last.map(|last| (last.since, last.number)), now)
     }
@@ -220,9 +231,8 @@ struct Landing {
     harm: u16,
     deals: Deals,
     by: Attacker,
-    stack: (u16, ItemId),
-    /// How many uses it takes of the stack once it strikes someone.
-    costs: u16,
+    /// The stack that wears once it strikes someone, and by how many uses.
+    wears: Option<((u16, ItemId), u16)>,
 }
 
 /// What blows are judged by.
@@ -252,34 +262,50 @@ fn strike(
     let mut landings = Vec::new();
     for (player, mut striking, mut action, body, who, slot, mode, dead) in &mut players {
         // Read first: most players strike nobody, and a mutable access marks what it touches changed.
+        if dead {
+            // The pace stays: one that comes back at once strikes no sooner for it, nor with the blow it died in.
+            if striking.asked.is_some() || striking.last.is_some_and(|last| last.lands.is_some()) {
+                striking.asked = None;
+                striking.last = striking.last.map(|last| Begun {
+                    lands: None,
+                    ..last
+                });
+            }
+            continue;
+        }
         if striking.asked.is_none() && striking.lands(now).is_none() {
             continue;
         }
         let ((feet, input, state), (session, link)) = (body, who);
         let rules = modes.rules(mode);
         let slot = slot.map_or(0, |slot| slot.0);
-        if dead {
-            // The pace stays: one that comes back at once strikes no sooner for it.
-            striking.asked = None;
-            continue;
-        }
         let mut land = |begun: Begun, items: &ItemSystem<'_, '_>| {
-            let held =
-                (items.held(player, slot)).filter(|held| (slot, held.item) == begun.stack)?;
-            let id = kinds.id_of(&held.name)?;
-            let item = kinds.get(id)?;
-            let weapon = weapons.0.get(&held.name)?;
-            let blow = item.strikes.as_ref()?.blows.get(begun.number)?;
+            let held = items.held(player, slot);
+            let stack = (slot, held.map(|held| held.item));
+            // Its mode may be another since: two sets of stacks may both leave the hand empty.
+            if stack != begun.stack || !rules.strikes {
+                return None;
+            }
+            let id = held.and_then(|held| kinds.id_of(&held.name));
+            let item = id.and_then(|id| kinds.get(id));
+            let (weapon, strikes) = if begun.own {
+                let (held, item) = (held?, item?);
+                (weapons.items.get(&held.name)?, item.strikes.as_ref()?)
+            } else {
+                (weapons.hand.as_ref()?, kinds.hand()?)
+            };
+            let blow = strikes.blows.get(begun.number)?;
             let eyes = bodies.of(state).eyes;
             let from = game_voxel::SubBlockPos {
                 y: feet.0.y.saturating_add(eyes),
                 ..feet.0
             };
-            let reach = item.strikes.as_ref()?.reach;
-            let costs = (item.durability.as_ref()).map_or(0, |wears| wears.costs.strike);
+            // A weapon that strikes as a bare hand does is not used for it.
+            let wears = item.filter(|_| begun.own && !rules.free_items);
+            let costs = wears.and_then(|item| Some(item.durability.as_ref()?.costs.strike));
             landings.push(Landing {
                 player,
-                blow: Blow::looking(from, input.0, reach, blow.arc),
+                blow: Blow::looking(from, input.0, strikes.reach, blow.arc),
                 back: u32::from(begun.creatures_behind).min(limits.rewind).into(),
                 harm: weapon.harm,
                 deals: *weapon.blows.get(begun.number)?,
@@ -288,10 +314,10 @@ fn strike(
                     feet: feet.0,
                     eyes,
                     sensed: rules.sensed,
-                    with: Some(id),
+                    with: id,
                 },
-                stack: begun.stack,
-                costs: if rules.free_items { 0 } else { costs },
+                wears: (begun.stack.1.zip(costs))
+                    .map(|(item, costs)| ((begun.stack.0, item), costs)),
             });
             Some(())
         };
@@ -303,8 +329,8 @@ fn strike(
         };
         let began = (|| {
             let rights = link.and_then(|link| rights.get(link.owner).ok());
-            if !edit_rights(server.as_deref(), rights, rules).1 {
-                return Err("its player may not interact");
+            if !may_strike(server.as_deref(), rights, rules) {
+                return Err("its player may not strike");
             }
             if matches!(action.act, Act::Consuming { .. }) && action.act.shows_at(now) {
                 return Err("its player consumes something");
@@ -312,26 +338,26 @@ fn strike(
             if !items.saves().accepts_edits() {
                 return Err("what it does could not be saved");
             }
-            let held = items.held(player, slot).ok_or("nothing is in the hand")?;
-            let item = (kinds.id_of(&held.name))
-                .and_then(|id| kinds.get(id))
-                .ok_or("no such item")?;
-            let strikes = item.strikes.as_ref().ok_or("it strikes nobody")?;
-            if item.is_worn_out(held.wear) && !rules.free_items {
-                return Err("it is worn out");
-            }
-            // One that came to wear may still be held in piles, which nothing wears.
-            if item.durability.is_some() && held.quantity != NonZeroU16::MIN && !rules.free_items {
-                return Err("only one alone strikes, of what wears");
-            }
-            let stack = (slot, held.item);
+            let held = items.held(player, slot);
+            let holding = held.and_then(|held| {
+                let item = kinds.get(kinds.id_of(&held.name)?)?;
+                Some(Holding {
+                    item,
+                    worn_out: item.is_worn_out(held.wear) && !rules.free_items,
+                    // One that came to wear may still be held in piles, which nothing wears.
+                    count: (!rules.free_items).then_some(held.quantity.get()),
+                })
+            });
+            let (strikes, own) = kinds.strikes(holding).ok_or("it strikes nobody")?;
+            let stack = (slot, held.map(|held| held.item));
             let number = striking.next(now, stack, strikes);
             let blow = strikes.blows.get(number).ok_or("it has no such blow")?;
             Ok(Begun {
                 since: now,
                 number,
                 stack,
-                lands: blow_ticks(blow.lands_ms),
+                own,
+                lands: Some(blow_ticks(blow.lands_ms)),
                 every: blow_ticks(blow.every_ms),
                 creatures_behind: asked.creatures_behind,
             })
@@ -341,7 +367,7 @@ fn strike(
                 striking.last = Some(begun);
                 // The others see the arm go, whoever it meets.
                 action.struck = action.struck.wrapping_add(1);
-                if begun.lands == 0 {
+                if begun.lands == Some(0) {
                     land(begun, &items);
                 }
             }
@@ -388,8 +414,8 @@ fn strike(
                 &creature_kinds,
             );
         }
-        if any && landing.costs > 0 {
-            items.take_uses(landing.player, landing.stack, landing.costs);
+        if let Some((stack, costs)) = landing.wears.filter(|(_, costs)| any && *costs > 0) {
+            items.take_uses(landing.player, stack, costs);
         }
     }
 }

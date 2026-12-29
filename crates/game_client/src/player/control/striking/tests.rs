@@ -4,8 +4,8 @@ use game_content::items::StrikeBlow;
 
 use super::*;
 
-const SWORD: (usize, ItemTypeId) = (0, ItemTypeId(7));
-const OTHER: (usize, ItemTypeId) = (1, ItemTypeId(8));
+const SWORD: Held = (0, Some(ItemTypeId(7)));
+const OTHER: Held = (1, Some(ItemTypeId(8)));
 const PRESSED: Button = Button {
     held: true,
     pressed: true,
@@ -40,7 +40,9 @@ fn begins(striking: &mut Striking, ticks: u32, button: impl Fn(u32) -> Button) -
         .filter(|&tick| {
             // Two frames in each tick: nothing begins twice.
             let now = Tick(100 + tick);
-            let began = striking.step(button(tick), Some((SWORD, &strikes)), now, |_| true);
+            let began = striking.step(button(tick), Some((SWORD, &strikes)), now, |_| {
+                Press::Strikes
+            });
             let again = striking.step(
                 Button {
                     pressed: false,
@@ -85,13 +87,29 @@ fn pressing_fast_wins_nothing() {
 fn a_press_that_finds_nobody_mines_until_it_is_let_go() {
     let (mut striking, strikes) = (Striking::default(), chain());
     let hand = Some((SWORD, &strikes));
-    assert!(!striking.step(PRESSED, hand, Tick(100), |_| false));
+    assert!(!striking.step(PRESSED, hand, Tick(100), |_| Press::Mines));
     assert!(!striking.strikes);
-    assert!(!striking.step(HELD, hand, Tick(101), |_| true));
+    assert!(!striking.step(HELD, hand, Tick(101), |_| Press::Strikes));
     assert!(!striking.strikes, "whoever comes by since");
-    striking.step(FREE, hand, Tick(102), |_| true);
-    assert!(striking.step(PRESSED, hand, Tick(103), |_| true));
+    striking.step(FREE, hand, Tick(102), |_| Press::Strikes);
+    assert!(striking.step(PRESSED, hand, Tick(103), |_| Press::Strikes));
     assert!(striking.strikes);
+}
+
+/// Failed otherwise: a tool pressed at the sky and brought to a block, the button held, mined nothing.
+#[test]
+fn a_swing_into_the_air_is_one_and_leaves_the_button_to_mine() {
+    let (mut striking, strikes) = (Striking::default(), chain());
+    let hand = Some((SWORD, &strikes));
+    assert!(striking.step(PRESSED, hand, Tick(100), |_| Press::Swings));
+    assert!(!striking.strikes);
+    for tick in 101..140 {
+        assert!(!striking.step(HELD, hand, Tick(tick), |_| Press::Strikes));
+    }
+    // Pressed before the last one is over, it does not wait.
+    assert!(striking.step(PRESSED, hand, Tick(140), |_| Press::Swings));
+    assert!(!striking.step(PRESSED, hand, Tick(142), |_| Press::Swings));
+    assert!(!striking.step(HELD, hand, Tick(180), |_| Press::Strikes));
 }
 
 /// The blow that comes says how wide it looks; another item, or too long a wait, begins the chain again.
@@ -102,9 +120,9 @@ fn the_chain_goes_on_and_begins_again() {
         let mut asked = None;
         striking.step(PRESSED, Some((held, &strikes)), Tick(tick), |arc| {
             asked = Some(arc);
-            true
+            Press::Strikes
         });
-        striking.step(FREE, Some((held, &strikes)), Tick(tick), |_| true);
+        striking.step(FREE, Some((held, &strikes)), Tick(tick), |_| Press::Strikes);
         asked.unwrap()
     };
     let mut striking = Striking::default();
@@ -122,13 +140,16 @@ fn the_chain_goes_on_and_begins_again() {
 fn what_is_put_away_strikes_nobody() {
     let (mut striking, strikes) = (Striking::default(), chain());
     let hand = Some((SWORD, &strikes));
-    assert!(striking.step(PRESSED, hand, Tick(100), |_| true));
-    assert!(!striking.step(PRESSED, hand, Tick(103), |_| true), "waits");
-    assert!(!striking.step(HELD, None, Tick(104), |_| true));
+    assert!(striking.step(PRESSED, hand, Tick(100), |_| Press::Strikes));
+    assert!(
+        !striking.step(PRESSED, hand, Tick(103), |_| Press::Strikes),
+        "waits"
+    );
+    assert!(!striking.step(HELD, None, Tick(104), |_| Press::Strikes));
     assert!(striking.strikes && !striking.waits);
-    assert!(!striking.step(HELD, None, Tick(120), |_| true));
+    assert!(!striking.step(HELD, None, Tick(120), |_| Press::Strikes));
     // A press of its own is another matter.
-    assert!(!striking.step(PRESSED, None, Tick(121), |_| true));
+    assert!(!striking.step(PRESSED, None, Tick(121), |_| Press::Strikes));
     assert!(!striking.strikes);
 }
 
@@ -139,7 +160,9 @@ fn it_is_under_way_until_it_lands_and_lands_once() {
         (striking.under_way(Tick(9)), striking.landed(Tick(9))),
         (None, 0)
     );
-    striking.step(PRESSED, Some((SWORD, &strikes)), Tick(100), |_| true);
+    striking.step(PRESSED, Some((SWORD, &strikes)), Tick(100), |_| {
+        Press::Strikes
+    });
     let under_way = |spent| {
         Some(UnderWay {
             start: 1,
@@ -165,10 +188,65 @@ fn the_pace_follows_the_clocks_jump() {
     app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin));
     let press = |app: &mut App, tick| {
         let mut striking = app.world_mut().resource_mut::<Striking>();
-        striking.step(PRESSED, Some((SWORD, &strikes)), Tick(tick), |_| true)
+        striking.step(PRESSED, Some((SWORD, &strikes)), Tick(tick), |_| {
+            Press::Strikes
+        })
     };
     assert!(press(&mut app, 100));
     app.world_mut().trigger(LocalTimelineShift { delta: -20 });
     assert!(!press(&mut app, 94));
     assert!(press(&mut app, 95));
+}
+
+/// What the server would judge by: the item's own blows, else the bare hand's.
+#[test]
+fn a_hand_strikes_with_what_it_holds_or_bare() {
+    use crate::player::control::HotbarSlot;
+    let shipped = game_content::test_support::shipped();
+    let items = Items(shipped.items.clone());
+    let sword = items.id_of("mossholm_survival:iron_sword").unwrap();
+    let stick = items.id_of("mossholm_survival:stick").unwrap();
+    let own = items.get(sword).unwrap().strikes.as_ref();
+    let hand = items.hand();
+    assert!(own.is_some() && hand.is_some() && own != hand);
+    let slot = |item, worn_out, count| HotbarSlot {
+        block: None,
+        item,
+        worn_out,
+        count,
+    };
+    let slots = vec![
+        slot(Some(sword), false, 1),
+        slot(Some(sword), true, 1),
+        slot(Some(sword), false, 2),
+        slot(Some(stick), false, 9),
+        slot(None, false, 0),
+    ];
+    let world = VoxelWorld::default();
+    let strikes = |free_items, may| {
+        let hotbar = Hotbar {
+            slots: slots.clone(),
+            free_items,
+        };
+        [0, 1, 2, 3, 4].map(|slot| {
+            let before = Before {
+                world: &world,
+                blocks: &shipped.registry,
+                camera: None,
+                block: None,
+                hotbar: &hotbar,
+                slot,
+                items: Some(&items),
+                may,
+            };
+            before.weapon().map(|((_, strikes), by_itself)| {
+                assert_eq!(by_itself, Some(strikes) == own);
+                by_itself
+            })
+        })
+    };
+    let [own, bare] = [Some(true), Some(false)];
+    assert_eq!(strikes(false, true), [own, bare, bare, bare, bare]);
+    assert_eq!(strikes(true, true), [own, own, own, bare, bare]);
+    assert_eq!(strikes(false, false), [None; 5], "its mode does not let it");
 }

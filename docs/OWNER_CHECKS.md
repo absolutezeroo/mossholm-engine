@@ -392,8 +392,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     turns red and is heard. It runs, then dies after a few blows. Click as fast as you can: no faster than held. Aim at the ground with
     nobody near: the sword mines as before, and does not strike a cow that walks by until you let go; strike, then look at the
     ground without letting go: it does not mine. Swing at the sky. Grass between you and a cow: it is the grass that goes; is that what you want?
-    With a pickaxe beside a cow: it mines, the cow feels nothing. In first person and from behind. Then join with a second client: it sees the blows.
-    Is the rhythm good, the red too much, the sound right?
+    With a pickaxe or a bare hand, aim at a cow: struck weakly (`hand.ron`), the pickaxe
+    loses no use; aim at the ground beside it: it mines, the cow feels nothing; press at the sky and
+    come down to the ground without letting go: one swing, then it mines. In first person and from behind. Then join with a second client: it sees the blows.
+    Is the rhythm good, the red too much, the sound right? The three blows of a sword each have their gesture (a cut, one back, a
+    wide sweep), only looked at from outside, in still pictures: in first person, is the hand where it should be?
 
 ## The player (10 minutes)
 

@@ -507,10 +507,11 @@ Placements (step B3-2b, ADR 0035): `aim::place_edit` names the **aimed cell** it
 
 ### Striking
 
-ADR 0101, `player/control/striking.rs`. With what strikes in hand (`strikes` of its item, a use left, one alone of what wears, a mode
-that `interacts`), a press of the break button asks `game_sim::struck`, the server's function, of the creatures where they are
+ADR 0101, `player/control/striking.rs`. In a mode that `strikes`, with a weapon or as a bare hand does
+(`ItemRegistry::strikes`; neither without a `hand.ron`), a press of the break button asks `game_sim::struck`, the server's function, of the creatures where they are
 **drawn** (`Creatures::boxes_drawn`): it strikes if one is nearer than the block aimed at, or if none is aimed at; else it mines. What the press
-decided holds until the button is let go. `Striking` keeps the server's pace and its chain (`game_sim::next_blow`, both sides'): held
+decided holds until the button is let go, but for what is no weapon: with nobody and no block there it swings once (`Press::Swings`), and
+the button held mines the block it comes to. `Striking` keeps the server's pace and its chain (`game_sim::next_blow`, both sides'): held
 down, the button strikes again when the last blow is over; a press before that waits, one at most, and is only sent when its blow begins.
 The server counts from when it began the last one: a press that reached it late leaves it that late while the button is held. Late by nearly
 a whole blow, the next press finds its one place taken and is lost, and the arm is a blow ahead until the chain begins again. Accepted: it
@@ -520,7 +521,8 @@ takes a stall of half a second with a blow of that length, and no blow is ever d
 creatures by the age of the newest tick heard, since they go on by themselves from there. The server bounds both.
 
 The arm goes at once: `animation::Arm::striking` gives the blow to `Swing` as a block that is mined, whose contact falls when the blow
-lands. Another player's comes from the count `PlayerAction::struck`, as it is drawn; its place in the chain is worked out from the item in
+lands, with the clip the packs give that blow of the chain (`Does::Strike`, `strike` of `assets/animations/`), or as it mines
+without one. Another player's comes from the count `PlayerAction::struck`, as it is drawn; its place in the chain is worked out from the item in
 its hand (`OtherPlayer::strike`). What the blow did is the server's word alone: see "Statuses and harms". Tests
 `player::control::striking::tests`, `a_blow_is_drawn_until_it_lands`, `a_body_is_struck_where_it_is_drawn`.
 

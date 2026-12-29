@@ -34,6 +34,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         },
         PackSource {
             dir: MOD_DIR,
@@ -46,6 +47,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         },
     ])
 }

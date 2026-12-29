@@ -170,6 +170,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }];
     let loaded = crate::blocks::load_packs(&sources).unwrap();
     let registry = &loaded.registry;

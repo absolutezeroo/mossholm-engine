@@ -85,6 +85,9 @@ pub struct ModeRules {
     pub picks_up: bool,
     /// Whether they throw what they hold.
     pub throws: bool,
+    /// Whether they strike others, creatures included, with what they hold or a bare hand, if their role lets
+    /// them use things.
+    pub strikes: bool,
     /// Whether they take any item, as many as they want, and make stacks go.
     pub catalogue: bool,
     /// The set of slots they hold, `pack:name`: the modes that write the same one share it. Changing for a mode
@@ -114,6 +117,7 @@ impl ModeRules {
         interacts: true,
         picks_up: true,
         throws: true,
+        strikes: true,
         catalogue: false,
         inventory: None,
         inventory_screen: None,
@@ -134,7 +138,7 @@ pub struct ModeRule(usize);
 /// A rule that holds or not: the name its field has in the file, and how it is read.
 type HeldRule = (&'static str, fn(&ModeRules) -> bool);
 
-const HELD_RULES: [HeldRule; 13] = [
+const HELD_RULES: [HeldRule; 14] = [
     ("free_blocks", |rules| rules.free_blocks),
     ("free_items", |rules| rules.free_items),
     ("breaks_at_once", |rules| rules.breaks_at_once),
@@ -147,6 +151,7 @@ const HELD_RULES: [HeldRule; 13] = [
     ("interacts", |rules| rules.interacts),
     ("picks_up", |rules| rules.picks_up),
     ("throws", |rules| rules.throws),
+    ("strikes", |rules| rules.strikes),
     ("catalogue", |rules| rules.catalogue),
 ];
 

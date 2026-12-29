@@ -192,6 +192,7 @@ impl Game {
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         }])
         .unwrap();
         let source = StructureSource {

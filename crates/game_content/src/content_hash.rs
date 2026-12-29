@@ -30,7 +30,8 @@
 //! whether what is in hand spares blocks where they break at once, last of each item, and the modes
 //! in name order with the one a new world proposes, last of all; version 32 the slots where things are worn that
 //! each screen group shows, last of the group; version 33 the name of each after its number; version 34 how
-//! statuses let bodies glide; version 35 what players give each screen and what its actions commit them to, last of it. Aliases are never hashed nor sent (a registry and its
+//! statuses let bodies glide; version 35 what players give each screen and what its actions commit them to, last of it;
+//! version 38 (ADR 0101) how a bare hand strikes, after the items, and whether the players of each mode strike. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -49,7 +50,7 @@ use game_voxel::{
 
 use crate::bodies::PackBodies;
 use crate::gauges::GaugeTable;
-use crate::items::ItemRegistry;
+use crate::items::{ItemRegistry, Strikes};
 use crate::modes::ModeTable;
 use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
@@ -57,7 +58,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 37;
+pub const CONTENT_HASH_VERSION: u8 = 38;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -238,7 +239,8 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
 /// of the uses it takes, one of the name of the block it places, one of its tool, one of how it is
 /// consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
-/// spares blocks (version 31) and an option of how it strikes (ADR 0101, version 37).
+/// spares blocks (version 31) and an option of how it strikes (ADR 0101, version 37). After them all, an
+/// option of how a bare hand strikes (version 38).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -285,13 +287,18 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
             }
         }
         out.push(u8::from(item.spares_blocks));
-        match &item.strikes {
-            None => out.push(0),
-            Some(strikes) => {
-                out.push(1);
-                // Numbers: nothing postcard may refuse.
-                out.extend(postcard::to_stdvec(strikes).unwrap_or_default());
-            }
+        encode_strikes(item.strikes.as_ref(), out);
+    }
+    encode_strikes(items.hand(), out);
+}
+
+fn encode_strikes(strikes: Option<&Strikes>, out: &mut Vec<u8>) {
+    match strikes {
+        None => out.push(0),
+        Some(strikes) => {
+            out.push(1);
+            // Numbers: nothing postcard may refuse.
+            out.extend(postcard::to_stdvec(strikes).unwrap_or_default());
         }
     }
 }
@@ -800,7 +807,10 @@ mod tests {
                 lands_ms: 150,
             }],
         });
-        shipped.items = ItemRegistry::new(types, &shipped.registry).unwrap();
+        let hand = shipped.items.hand().cloned();
+        assert!(hand.is_some());
+        let items = ItemRegistry::new(types, &shipped.registry).unwrap();
+        shipped.items = items.with_hand(hand.clone()).unwrap();
         let mut ours = Vec::new();
         encode_items(&shipped.items, &mut ours);
         assert!(
@@ -842,7 +852,7 @@ mod tests {
                 },
             )
             .collect();
-        assert_eq!(ours, postcard::to_stdvec(&mirror).unwrap());
+        assert_eq!(ours, postcard::to_stdvec(&(mirror, hand)).unwrap());
     }
 
     /// Which one players have included: a `u16` postcard writes as our varint.

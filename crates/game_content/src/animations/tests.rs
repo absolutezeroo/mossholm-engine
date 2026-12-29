@@ -91,6 +91,43 @@ fn a_pack_adds_an_entry_for_a_tool_of_its_own() {
     assert_eq!(dig.model.as_deref(), Some("mod/models/dig.glb"));
 }
 
+/// By what is in hand and by which blow; a number no chain has is refused with its entry.
+#[test]
+fn a_blow_has_its_own_entries() {
+    let file = r#"(
+        character: "base:player",
+        strike: [
+            (clip: "cut", contact: 0.2, blow: 1, with: item("base:blade")),
+            (clip: "back", contact: 0.2, blow: 2),
+            (clip: "hit", model: "models/hit.glb", contact: 0.1),
+        ],
+    )"#;
+    let mut one = base();
+    one.files.push(("blows.ron".into(), file.into()));
+    let animations = load(&[one]).unwrap();
+    let clip = |with, blow| animations.strike[&(with, blow)].clip.clip.as_str();
+    assert_eq!(clip(InHand::Item("base:blade".into()), Some(1)), "cut");
+    assert_eq!(clip(InHand::Anything, Some(2)), "back");
+    assert_eq!(clip(InHand::Anything, None), "hit");
+    let models: Vec<_> = animations.models().into_keys().collect();
+    assert_eq!(models, ["base/models/hit.glb"]);
+    let told = animations.about_nothing(&crate::items::ItemRegistry::default());
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("strike with item"), "{told:?}");
+    for (entry, said) in [
+        ("contact: 0.2, blow: 0", "blow 0: a chain has 1 to 8 blows"),
+        ("contact: 0.2, blow: 9", "blow 9: a chain has 1 to 8 blows"),
+        ("contact: 0.0", "a `contact` of 0"),
+    ] {
+        let file = BASE.replace(
+            "mine:",
+            &format!(r#"strike: [(clip: "a", {entry})], mine:"#),
+        );
+        let told = refused(&file);
+        assert!(told.contains(said), "{entry}: {told}");
+    }
+}
+
 /// Mining, using, holding and consuming one item are four entries.
 #[test]
 fn the_hand_has_an_entry_for_each_thing_it_does() {

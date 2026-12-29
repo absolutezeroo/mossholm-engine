@@ -202,6 +202,18 @@ pub enum Does {
     Mine,
     /// Places a block, or uses one.
     Use,
+    /// Strikes others with so many a blow of its chain, 1 for the first; an entry without a number is for them all.
+    Strike(Option<u8>),
+}
+
+impl Does {
+    /// How precisely an entry for this is about `wanted`, more being better; `None`: it is not.
+    fn precision(self, wanted: Self) -> Option<u8> {
+        match (self, wanted) {
+            (Self::Strike(None), Self::Strike(Some(_))) => Some(0),
+            _ => (self == wanted).then_some(1),
+        }
+    }
 }
 
 /// How precisely an entry is about `item` (`None`: the empty hand), more being better; `None` when it
@@ -246,9 +258,11 @@ impl Clips {
             }
         }
         let mut swings = Vec::new();
-        let mines = said.mine.iter().map(|entry| ("mine", Does::Mine, entry));
-        let uses = said.uses.iter().map(|entry| ("use", Does::Use, entry));
-        for (what, does, (with, entry)) in mines.chain(uses) {
+        let mines = (said.mine.iter()).map(|(with, entry)| ("mine", Does::Mine, with, entry));
+        let blows = (said.strike.iter())
+            .map(|((with, blow), entry)| ("strike", Does::Strike(*blow), with, entry));
+        let uses = (said.uses.iter()).map(|(with, entry)| ("use", Does::Use, with, entry));
+        for (what, does, with, entry) in mines.chain(blows).chain(uses) {
             let at = format!("{}: {what} with {with}: `{}`", entry.file, entry.clip.clip);
             let contact = entry.clip.contact;
             match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
@@ -428,10 +442,11 @@ impl Clips {
         let best = |wanted: Does| {
             let fitting = self.swings.iter().enumerate();
             fitting
-                .filter(|(_, (does, ..))| *does == wanted)
-                .filter_map(|(place, (_, with, _))| Some((precision(with, item)?, place)))
+                .filter_map(|(place, (does, with, _))| {
+                    Some((precision(with, item)?, does.precision(wanted)?, place))
+                })
                 .max()
-                .map(|(_, place)| place)
+                .map(|(.., place)| place)
         };
         best(does).or_else(|| best(Does::Mine))
     }

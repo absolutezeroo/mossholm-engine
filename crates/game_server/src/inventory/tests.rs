@@ -404,6 +404,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let pack = PackSource {
         dir: "content/m",

@@ -5,14 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::registry::is_valid_name;
 
 use super::{
-    AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
+    AnimationPack, AnimationsFile, BlowClip, BodySlot, CharacterAnimations, Filled, InHand,
     MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS,
-    MAX_STATUS_CLIPS, Poise, STRIDE_RANGE,
+    MAX_STATUS_CLIPS, OfBlow, Poise, STRIDE_RANGE, StrikeClip,
 };
 use crate::{
     ContentError, LoadError,
     emotes::MAX_EMOTES,
     file_stem, is_pack_path,
+    items::MAX_BLOWS,
     pack::{PackManifest, pack_set},
     parse_ron_with,
     particles::{ClipParticles, clip_problems},
@@ -53,6 +54,7 @@ struct Entry<T> {
 struct Slots {
     body: BTreeMap<BodySlot, Entry<super::BodyClip>>,
     mine: BTreeMap<InHand, Entry<super::StrikeClip>>,
+    strike: BTreeMap<OfBlow, Entry<super::StrikeClip>>,
     uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
     consume: BTreeMap<InHand, Entry<super::ConsumeClip>>,
@@ -162,17 +164,35 @@ impl Load<'_> {
         ] {
             for mut clip in entries {
                 let at = format!("{}: {what} with {}", source.file, clip.with);
-                self.clip(&at, source.pack, &clip.clip, &mut clip.model);
-                // Not `<=`: a contact that is no number is refused too.
-                if !(clip.contact > 0.0 && clip.contact.is_finite()) {
-                    let message = format!("a `contact` of {}, expected above 0", clip.contact);
-                    self.error(&at, message);
-                }
-                self.clip_name(&at, clip.first_person.as_deref());
-                self.in_hand(&at, source, &clip.with);
+                self.arm(&at, source, &mut clip);
                 let with = clip.with.clone();
                 fill(into, with, clip, &at, source, &mut self.errors);
             }
+        }
+        for entry in read.strike {
+            let BlowClip {
+                clip,
+                model,
+                contact,
+                first_person,
+                with,
+                blow,
+            } = entry;
+            let mut clip = StrikeClip {
+                clip,
+                model,
+                contact,
+                first_person,
+                with: with.clone(),
+            };
+            let which = blow.map_or_else(String::new, |blow| format!(", blow {blow}"));
+            let at = format!("{}: strike with {with}{which}", source.file);
+            if blow.is_some_and(|blow| !(1..=MAX_BLOWS).contains(&usize::from(blow))) {
+                self.error(&at, format!("a chain has 1 to {MAX_BLOWS} blows"));
+            }
+            self.arm(&at, source, &mut clip);
+            let of = (with, blow);
+            fill(&mut slots.strike, of, clip, &at, source, &mut self.errors);
         }
         for mut clip in read.hold {
             let at = format!("{}: hold with {}", source.file, clip.with);
@@ -256,6 +276,18 @@ impl Load<'_> {
         }
     }
 
+    /// The clip of an arm that strikes, for whatever it does.
+    fn arm(&mut self, at: &str, source: Source<'_>, clip: &mut StrikeClip) {
+        self.clip(at, source.pack, &clip.clip, &mut clip.model);
+        // Not `<=`: a contact that is no number is refused too.
+        if !(clip.contact > 0.0 && clip.contact.is_finite()) {
+            let message = format!("a `contact` of {}, expected above 0", clip.contact);
+            self.error(at, message);
+        }
+        self.clip_name(at, clip.first_person.as_deref());
+        self.in_hand(at, source, &clip.with);
+    }
+
     /// The item or the class an entry is for.
     fn in_hand(&mut self, at: &str, source: Source<'_>, with: &InHand) {
         if let InHand::Class(name) | InHand::Item(name) = with {
@@ -320,6 +352,7 @@ impl Load<'_> {
             }
             for (what, count, most) in [
                 ("mine", slots.mine.len(), MAX_HAND_CLIPS),
+                ("strike", slots.strike.len(), MAX_HAND_CLIPS),
                 ("use", slots.uses.len(), MAX_HAND_CLIPS),
                 ("hold", slots.hold.len(), MAX_HAND_CLIPS),
                 ("consume", slots.consume.len(), MAX_HAND_CLIPS),
@@ -334,6 +367,7 @@ impl Load<'_> {
             let animations = CharacterAnimations {
                 body: filled(slots.body),
                 mine: filled(slots.mine),
+                strike: filled(slots.strike),
                 uses: filled(slots.uses),
                 hold: filled(slots.hold),
                 consume: filled(slots.consume),

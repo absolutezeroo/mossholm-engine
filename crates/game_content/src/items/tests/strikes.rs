@@ -1,7 +1,10 @@
 //! The `strikes` section: what is told to clients, what the server keeps, and every wrong one with its file.
 
+use super::MOD_MANIFEST;
 use super::consumed::{problems, with_items};
-use crate::items::{StrikeBlow, Strikes};
+use crate::blocks::{PackSource, load_packs};
+use crate::items::{Holding, StrikeBlow, Strikes};
+use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 
 const BLADE: &str = r#"(
     durability: (max: 200, costs: (strike: 2)),
@@ -126,4 +129,85 @@ fn the_swords_of_the_game_strike() {
         })
         .collect();
     assert_eq!(chains, [3; 5]);
+}
+
+/// Its harm, its times and its blows are held to what an item's are, and only a game's pack has one.
+#[test]
+fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
+    let packs = |hand: &'static str, game: bool| {
+        let engine = PackSource {
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
+            block_files: &ENGINE_BLOCK_FILES,
+            tag_files: &[],
+            item_files: &[],
+            body_files: &[],
+            screen_files: &[],
+            sky_files: &[],
+            gauge_files: &[],
+            mode_files: &[],
+            hand_files: &[],
+        };
+        let manifest = if game {
+            MOD_MANIFEST.replacen('(', "(game: true, ", 1)
+        } else {
+            MOD_MANIFEST.to_owned()
+        };
+        let pack = PackSource {
+            dir: "content/mymod",
+            manifest: &manifest,
+            block_files: &[],
+            hand_files: &[("hand.ron", hand)],
+            ..engine
+        };
+        load_packs(&[engine, pack]).map_err(|error| error.to_string())
+    };
+    const HAND: &str = r#"(harm: "mymod:blow", reach: 2, blows: [(amount: 1, every_s: 0.4)])"#;
+    let loaded = packs(HAND, true).unwrap();
+    let hand = loaded.items.hand().unwrap();
+    assert_eq!((hand.reach, hand.blows[0].every_ms), (8192, 400));
+    assert_eq!(loaded.rules.striking.hand().unwrap().harm, "mymod:blow");
+    for (hand, game, said) in [
+        (HAND, false, "only a game pack"),
+        (
+            r#"(harm: "mymod:blow", blows: [])"#,
+            true,
+            "expected 1 to 8",
+        ),
+        (
+            r#"(harm: "other:blow", blows: [(amount: 1, every_s: 1)])"#,
+            true,
+            "other:blow",
+        ),
+        ("(blows: [])", true, "harm"),
+    ] {
+        let told = packs(hand, game).unwrap_err();
+        assert!(
+            told.contains("mymod/hand.ron") && told.contains(said),
+            "{told}"
+        );
+    }
+}
+
+/// What strikes with a thing in hand: its own blows, or the bare hand's.
+#[test]
+fn what_does_not_strike_by_itself_strikes_as_a_hand() {
+    let shipped = crate::test_support::shipped();
+    let items = &shipped.items;
+    let get = |name: &str| items.get(items.id_of(name).unwrap()).unwrap();
+    let sword = get("mossholm_survival:iron_sword");
+    let own = |item, worn_out, count| {
+        let held = Holding {
+            item,
+            worn_out,
+            count,
+        };
+        items.strikes(Some(held)).unwrap().1
+    };
+    assert!(own(sword, false, Some(1)) && own(sword, false, None));
+    assert!(!own(sword, true, Some(1)) && !own(sword, false, Some(2)));
+    assert!(!own(get("mossholm_survival:stick"), false, Some(1)));
+    assert_eq!(items.strikes(None), Some((items.hand().unwrap(), false)));
+    let none = items.clone().with_hand(None).unwrap();
+    assert_eq!(none.strikes(None), None);
 }

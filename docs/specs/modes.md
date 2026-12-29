@@ -48,7 +48,8 @@ empty is survival. The two shipped modes are `mossholm_survival`'s, and the engi
 - **Life, hunger, statuses and cooldowns** follow the player: changing twice heals nothing.
 - **While the world does not save**, no mode changes.
 - **Leaks accepted**: what one who builds freely throws, puts in a chest or places is there for all. A pack that minds
-  gives a mode `throws: false` and `interacts: false`.
+  gives a mode `throws: false` and `interacts: false`. `interacts` says nothing of blows: a mode that only watches says
+  `strikes: false` too.
 
 ### The catalogue
 

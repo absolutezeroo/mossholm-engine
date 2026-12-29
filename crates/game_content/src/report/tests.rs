@@ -526,6 +526,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 sky_files: &[],
                 gauge_files: &[],
                 mode_files: &[],
+                hand_files: &[],
             },
             crate::blocks::PackSource {
                 dir: "content/game",
@@ -538,6 +539,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 sky_files: &[],
                 gauge_files: &[],
                 mode_files: &[],
+                hand_files: &[],
             },
         ])
         .unwrap();

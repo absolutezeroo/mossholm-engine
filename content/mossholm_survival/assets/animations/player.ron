@@ -17,6 +17,15 @@
         climb: (clip: "climb", stride: 1.2),
     },
     mine: [(clip: "break", contact: 0.24, first_person: "break_fp")],
+    strike: [
+        (clip: "cut", contact: 0.16, first_person: "cut_fp", blow: 1, with: item("mossholm_survival:copper_sword")),
+        (clip: "cut", contact: 0.16, first_person: "cut_fp", blow: 1, with: item("mossholm_survival:golden_sword")),
+        (clip: "cut", contact: 0.16, first_person: "cut_fp", blow: 1, with: item("mossholm_survival:iron_sword")),
+        (clip: "cut", contact: 0.16, first_person: "cut_fp", blow: 1, with: item("mossholm_survival:stone_sword")),
+        (clip: "cut", contact: 0.16, first_person: "cut_fp", blow: 1, with: item("mossholm_survival:wooden_sword")),
+        (clip: "cut_back", contact: 0.16, first_person: "cut_back_fp", blow: 2),
+        (clip: "sweep", contact: 0.3, first_person: "sweep_fp", blow: 3),
+    ],
     use: [(clip: "place", contact: 0.12, first_person: "place_fp")],
     hold: [(clip: "hold", first_person: "hold_fp")],
     consume: [

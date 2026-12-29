@@ -133,8 +133,8 @@ pub(crate) fn mine_nothing(
 /// [`predict_edit`]. Reach was already checked by the aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
 /// used (`use_in_hand`). Between the block's own press and the placement, a hand that takes the source of a fluid
 /// under the crosshair takes it, and one that holds a fluid pours it (`aim::fluid_edit`). A creature nearer than the block that takes
-/// what is in hand has the press before all of it (`touching`). With what strikes in hand, the break button strikes who is
-/// nearer than the block (`striking`), and then mines nothing until it is let go.
+/// what is in hand has the press before all of it (`touching`). The break button strikes who is nearer than the block
+/// (`striking`), and then mines nothing until it is let go.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -189,7 +189,7 @@ pub(crate) fn edit_from_mouse(
             hotbar: &hotbar,
             slot: selected.0,
             items: items.as_deref(),
-            may: mode.rules().interacts,
+            may: mode.rules().strikes,
         },
         *tick,
         &mut senders,

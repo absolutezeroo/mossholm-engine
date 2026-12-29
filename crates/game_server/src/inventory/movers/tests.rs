@@ -100,6 +100,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();

@@ -341,6 +341,14 @@ pub fn load_content(
         let gauge_files = optional("gauges")?;
         // And `modes/` (ADR 0099).
         let mode_files = optional("modes")?;
+        // And `hand.ron` (ADR 0101), one file.
+        let hand = dir.join("hand.ron");
+        let mut hand_files = Vec::new();
+        if hand.is_file() {
+            let text = std::fs::read_to_string(&hand)
+                .with_context(|| format!("reading {}", hand.display()))?;
+            hand_files.push(("hand.ron".to_owned(), text));
+        }
         files.push((
             shown,
             text,
@@ -352,6 +360,7 @@ pub fn load_content(
             sky_files,
             gauge_files,
             mode_files,
+            hand_files,
         ));
         // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
         script_files.push((id.clone(), optional("scripts")?));
@@ -382,6 +391,7 @@ pub fn load_content(
                 sky_files,
                 gauge_files,
                 mode_files,
+                hand_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -394,6 +404,7 @@ pub fn load_content(
                     sky_files,
                     gauge_files,
                     mode_files,
+                    hand_files,
                 }
             },
         )

@@ -1,14 +1,15 @@
-//! The break button of a player who holds what strikes (ADR 0101). A press strikes if a body is nearer than the
-//! block aimed at, or if none is aimed at; else it mines, until it is let go. The button held down goes on
-//! striking at the pace of the item's file, and a press that comes too early waits for its turn, one at most: the
-//! same pace, and the same chain of blows, as the server keeps.
+//! The break button of a player who strikes (ADR 0101), with a weapon or a bare hand. A press strikes if a body is
+//! nearer than the block aimed at, or if none is aimed at; else it mines, until it is let go. What is no weapon
+//! strikes the air once, and mines the block it comes to. The button held down
+//! goes on striking at the pace of the item's file, and a press that comes too early waits for its turn, one at
+//! most: the same pace, and the same chain of blows, as the server keeps.
 //!
 //! The server is told when, never whom (`ClientIntent::Strike`), and how late this client draws the others. The arm
 //! goes at once, and touches when the blow lands; what comes of it is the server's word alone.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::Strikes;
+use game_content::items::{Holding, Strikes};
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
@@ -27,14 +28,16 @@ use crate::net::players::smoothing::DrawnClock;
 use crate::player::camera::OrbitCamera;
 use crate::units::to_blocks_f32;
 
+/// The slot in the hand, and what it holds.
+type Held = (usize, Option<ItemTypeId>);
+
 /// A blow begun, in ticks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Begun {
     since: Tick,
     /// In the chain of what it is struck with.
     number: usize,
-    /// The slot, and what it held.
-    held: (usize, ItemTypeId),
+    held: Held,
     lands: u32,
     every: u32,
 }
@@ -52,6 +55,16 @@ pub(super) struct Button {
     pub pressed: bool,
 }
 
+/// What a press of the break button is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Press {
+    /// Strikes, and goes on until the button is let go.
+    Strikes,
+    /// One blow into the air; held, the button mines whatever it comes to.
+    Swings,
+    Mines,
+}
+
 /// The blows of this client's player.
 #[derive(Resource, Default, Debug)]
 pub struct Striking {
@@ -65,14 +78,14 @@ pub struct Striking {
 }
 
 impl Striking {
-    /// The button is as `button` says at `now`, with `hand`, what is in it if it strikes. `finds`: whether a blow
-    /// so wide has someone to strike, asked at a press alone. Gives whether a blow begins.
+    /// The button is as `button` says at `now`, with `hand`, what is in it if it strikes. `finds`: what a press
+    /// is for, with a blow so wide, asked at a press alone. Gives whether a blow begins.
     fn step(
         &mut self,
         button: Button,
-        hand: Option<((usize, ItemTypeId), &Strikes)>,
+        hand: Option<(Held, &Strikes)>,
         now: Tick,
-        finds: impl FnOnce(u16) -> bool,
+        finds: impl FnOnce(u16) -> Press,
     ) -> bool {
         if !button.held {
             self.strikes = false;
@@ -88,11 +101,13 @@ impl Striking {
         let Some(blow) = strikes.blows.get(number) else {
             return false;
         };
-        if button.pressed {
-            self.strikes = finds(blow.arc);
-            self.waits = self.strikes;
-        }
         let over = (self.last).is_none_or(|last| last.age(now) >= last.every);
+        if button.pressed {
+            let press = finds(blow.arc);
+            self.strikes = press == Press::Strikes;
+            // Into the air it is now or never: the button may be mining by the time its turn comes.
+            self.waits = self.strikes || (press == Press::Swings && over);
+        }
         if !over || !(self.waits || self.strikes) {
             return false;
         }
@@ -123,6 +138,12 @@ impl Striking {
             spent,
             needed: last.lands,
         })
+    }
+
+    /// Which blow of its chain the last one is, 1 for the first.
+    pub fn number(&self) -> u8 {
+        let number = self.last.map_or(0, |last| last.number);
+        u8::try_from(number + 1).unwrap_or(u8::MAX)
     }
 
     /// The blows landed so far, whoever they met: a change is one more.
@@ -168,14 +189,13 @@ impl Fighting<'_, '_> {
         let Some(striking) = self.striking.as_deref_mut() else {
             return false;
         };
-        let hand = before.weapon();
+        let (hand, own) = before.weapon().unzip();
         let (creatures, bodies) = (self.creatures.as_deref(), self.bodies.as_deref());
         let from = self.players.single().ok();
         let begins = striking.step(button, hand, now, |arc| {
-            let Some(block) = before.block else {
-                // Nothing to mine: into the air, at least.
-                return true;
-            };
+            if before.block.is_none() && own == Some(true) {
+                return Press::Strikes;
+            }
             let found = (|| {
                 let ((_, strikes), bodies) = (hand?, bodies?);
                 let ((feet, body), camera) = (from?, before.camera?);
@@ -191,9 +211,17 @@ impl Fighting<'_, '_> {
                 let blow = Blow::looking(eyes, look, strikes.reach, arc);
                 let there = creatures?.boxes_drawn(bodies);
                 let met = struck(before.world, before.blocks, &blow, there, NonZeroU8::MAX);
-                Some(met.iter().any(|met| to_blocks_f32(met.far) < block))
+                Some((met.iter()).any(|met| {
+                    before
+                        .block
+                        .is_none_or(|block| to_blocks_f32(met.far) < block)
+                }))
             })();
-            found.unwrap_or(false)
+            match (found, before.block) {
+                (Some(true), _) => Press::Strikes,
+                (_, Some(_)) => Press::Mines,
+                (_, None) => Press::Swings,
+            }
         });
         if begins && let Ok(mut sender) = senders.single_mut() {
             let (players_behind, creatures_behind) =
@@ -209,15 +237,18 @@ impl Fighting<'_, '_> {
 }
 
 impl Before<'_> {
-    /// What is in the hand, if the server lets it strike.
-    fn weapon(&self) -> Option<((usize, ItemTypeId), &Strikes)> {
-        // One without a use left is not in use.
-        let held = self.hotbar.in_use(self.slot).filter(|_| self.may)?;
-        let item = self.items?.get(held.item)?;
-        // Of what wears, one alone strikes, unless it is not counted.
-        let piled = item.durability.is_some() && held.count.is_some_and(|count| count > 1);
-        let strikes = item.strikes.as_ref().filter(|_| !piled)?;
-        Some(((self.slot, held.item), strikes))
+    /// What is in the hand and how it strikes, as the server judges it, and whether that is what the item
+    /// itself says; `None`: it strikes nobody.
+    fn weapon(&self) -> Option<((Held, &Strikes), bool)> {
+        let items = self.items.filter(|_| self.may)?;
+        let (held, free) = (self.hotbar.get(self.slot), self.hotbar.free_items);
+        let holding = (held.item.and_then(|item| items.get(item))).map(|item| Holding {
+            item,
+            worn_out: held.worn_out && !free,
+            count: (!free).then_some(held.count),
+        });
+        let (strikes, own) = items.strikes(holding)?;
+        Some((((self.slot, held.item), strikes), own))
     }
 }
 

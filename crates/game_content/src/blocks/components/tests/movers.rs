@@ -29,6 +29,7 @@ fn load(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }]);
     loaded.map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),

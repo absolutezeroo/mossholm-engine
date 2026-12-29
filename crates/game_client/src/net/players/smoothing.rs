@@ -30,6 +30,7 @@ use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
+use game_content::items::Holding;
 use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
 use game_sim::{BodyState, Items, MoveState, SimPos, SimVel, TICK_HZ, Tick, blow_ticks, next_blow};
 use game_voxel::{ItemTypeId, SubBlockPos};
@@ -213,7 +214,8 @@ struct DrawnBlow {
     since: u32,
     /// In the chain of what it strikes with.
     number: usize,
-    item: ItemTypeId,
+    /// In its hand; `None`: nothing.
+    item: Option<ItemTypeId>,
     /// In ticks.
     lands: u32,
     landed: bool,
@@ -299,6 +301,12 @@ impl OtherPlayer {
         })
     }
 
+    /// Which blow of its chain the last one drawn is, 1 for the first.
+    pub fn blow_number(&self) -> u8 {
+        let number = self.blow.map_or(0, |blow| blow.number);
+        u8::try_from(number + 1).unwrap_or(u8::MAX)
+    }
+
     /// Whether a blow of its lands at this frame, whoever it meets.
     pub fn landed(&self) -> bool {
         self.landed
@@ -373,8 +381,14 @@ impl OtherPlayer {
     fn strike(&mut self, items: Option<&Items>) {
         if self.struck {
             self.blow = (|| {
-                let item = self.hand.item?;
-                let strikes = items?.get(item)?.strikes.as_ref()?;
+                let (items, item) = (items?, self.hand.item);
+                // Whether it has a use left is not told: as if it had.
+                let holding = item.and_then(|item| items.get(item)).map(|item| Holding {
+                    item,
+                    worn_out: false,
+                    count: None,
+                });
+                let (strikes, _) = items.strikes(holding)?;
                 let last = self.blow.filter(|last| last.item == item);
                 let last = last.map(|last| (Tick(last.since), last.number));
                 let number = next_blow(strikes, last, Tick(self.since));

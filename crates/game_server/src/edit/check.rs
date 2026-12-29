@@ -192,16 +192,32 @@ pub(crate) fn edit_rights(
     rights: Option<&crate::commands::Rights>,
     rules: &ModeRules,
 ) -> (bool, bool) {
-    let holds = |name: &str| {
-        server
-            .and_then(|server| server.capabilities.id(name))
-            .zip(rights)
-            .is_some_and(|(id, rights)| rights.capabilities.contains(id))
-    };
+    let holds = |name| holds(server, rights, name);
     (
         rules.builds && holds(crate::roles::BUILD),
         rules.interacts && holds(crate::roles::INTERACT),
     )
+}
+
+/// Whether `rights` and the mode of these `rules` let a player strike (ADR 0101): what its role lets it use, and
+/// what its mode says of blows alone.
+pub(crate) fn may_strike(
+    server: Option<&crate::commands::ServerRights>,
+    rights: Option<&crate::commands::Rights>,
+    rules: &ModeRules,
+) -> bool {
+    rules.strikes && holds(server, rights, crate::roles::INTERACT)
+}
+
+fn holds(
+    server: Option<&crate::commands::ServerRights>,
+    rights: Option<&crate::commands::Rights>,
+    name: &str,
+) -> bool {
+    server
+        .and_then(|server| server.capabilities.id(name))
+        .zip(rights)
+        .is_some_and(|(id, rights)| rights.capabilities.contains(id))
 }
 
 impl Editor {

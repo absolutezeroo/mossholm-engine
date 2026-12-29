@@ -583,12 +583,12 @@ impl Arm {
         }
     }
 
-    /// This, or a blow with `item` if there is one: `blow` until it lands, then `lands`, once. It is fitted as a
-    /// block that is mined, so that the arm touches as the blow lands.
+    /// This, or a blow with `item` if there is one: `blow` until it lands, then `lands`, once; `number`: which one of
+    /// its chain. It is fitted as a block that is mined, so that the arm touches as the blow lands.
     fn striking(
         self,
         blow: Option<Mined>,
-        lands: bool,
+        (lands, number): (bool, u8),
         item: Option<&ItemType>,
         clips: &Clips,
     ) -> Self {
@@ -602,7 +602,7 @@ impl Arm {
                 ..blow
             }),
             struck: lands,
-            swing: clips.swing_with(Does::Mine, item),
+            swing: clips.swing_with(Does::Strike(Some(number)), item),
             ..self
         }
     }
@@ -669,7 +669,15 @@ impl LocalArm<'_, '_> {
             Some((under_way.start, ticks / second))
         });
         let arm = Arm::new(mined, struck, of(mining.item()), of(hand.item), clips);
-        let arm = arm.striking(blow.map(fits), before.2 != landed, of(hand.item), clips);
+        let arm = arm.striking(
+            blow.map(fits),
+            (
+                before.2 != landed,
+                striking.map_or(1, |striking| striking.number()),
+            ),
+            of(hand.item),
+            clips,
+        );
         arm.consuming(consumed, of(consuming.and_then(Consuming::item)), clips)
     }
 
@@ -702,7 +710,7 @@ impl LocalArm<'_, '_> {
             needed: f32::from(blow.needed) / second,
         });
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
-            .striking(blow, other.landed(), item, clips)
+            .striking(blow, (other.landed(), other.blow_number()), item, clips)
             .consuming(consumed, item, clips)
     }
 }

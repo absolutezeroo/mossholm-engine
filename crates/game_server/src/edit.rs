@@ -98,7 +98,7 @@ use game_sim::VoxelWorld;
 pub use check::{EditContext, EditRejection, Editor};
 #[cfg(test)]
 pub(crate) use check::{check_and_apply, within_reach};
-pub(crate) use check::{edit_rights, reaches};
+pub(crate) use check::{edit_rights, may_strike, reaches};
 pub use limiter::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimiter,
     EditLimits, INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,

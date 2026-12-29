@@ -175,7 +175,9 @@ is the server's alone. Its gauges, statuses and harms are checked once those are
 
 **How an item strikes** (`src/items/strikes.rs`, ADR 0101): the `strikes` section (`StrikesRules`), a chain of 1 to 8 blows. Both sides
 know the reach, the arcs and the times (`Strikes`, hashed and in the snapshot); the harm, how much, how many and the push are the
-server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`harms.rs`).
+server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`harms.rs`). A game pack's `hand.ron`, written
+the same, is how a bare hand strikes (`ItemRegistry::hand`, after the items in the hash and the snapshot). `ItemRegistry::strikes` tells
+both sides which of the two holds: what does not strike by itself, is worn out, or wears and lies in a pile, strikes as a hand does.
 
 **What goes into a holder** (`src/items/holders.rs`): `accepts`, `rejects` and `collects` of `holds` are read with the
 items into `ServerRules::holders` (`HolderItems`, only the types that say one of them), and their names looked up by

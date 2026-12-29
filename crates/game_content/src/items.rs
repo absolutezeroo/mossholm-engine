@@ -35,7 +35,7 @@ pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub use held::{HeldItems, HeldRules, MAX_GIVEN};
 pub use holders::{HolderItems, MAX_HOLDER_NAMES, load_holders};
-pub(crate) use load::{ItemPack, load_items};
+pub(crate) use load::{ItemPack, load_hand, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{
@@ -118,6 +118,18 @@ pub const MAX_HOLD_SLOTS: u16 = 1024;
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct ItemRegistry {
     types: Vec<ItemType>,
+    /// How a bare hand strikes, and whatever does not strike by itself.
+    hand: Option<Strikes>,
+}
+
+/// What a player holds, for what it strikes with.
+#[derive(Clone, Copy, Debug)]
+pub struct Holding<'a> {
+    pub item: &'a ItemType,
+    /// It has no use left.
+    pub worn_out: bool,
+    /// How many there are; `None` where they are not counted.
+    pub count: Option<u16>,
 }
 
 /// Why item types were refused.
@@ -164,6 +176,8 @@ pub enum ItemError {
     BadCooldown { name: String, problem: String },
     #[error("item `{name}`: `strikes`: {problem}")]
     BadStrikes { name: String, problem: String },
+    #[error("the bare hand: {0}")]
+    BadHand(String),
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
     LeavesNothing {
         name: String,
@@ -251,7 +265,32 @@ impl ItemRegistry {
             }
             previous = Some(&item.name);
         }
-        Ok(Self { types })
+        Ok(Self { types, hand: None })
+    }
+
+    /// These, and how a bare hand strikes; without it, it strikes nobody.
+    pub fn with_hand(self, hand: Option<Strikes>) -> Result<Self, ItemError> {
+        match hand.as_ref().and_then(Strikes::problem) {
+            Some(problem) => Err(ItemError::BadHand(problem)),
+            None => Ok(Self { hand, ..self }),
+        }
+    }
+
+    /// How a bare hand strikes.
+    pub fn hand(&self) -> Option<&Strikes> {
+        self.hand.as_ref()
+    }
+
+    /// How a player who holds `held` strikes, and whether that is what the item itself says: worn out, or in a pile
+    /// though it wears, it strikes as a bare hand does. The server and the clients ask the same.
+    pub fn strikes(&self, held: Option<Holding<'_>>) -> Option<(&Strikes, bool)> {
+        let own = held.and_then(|held| {
+            let piled = held.item.durability.is_some() && held.count.is_some_and(|count| count > 1);
+            // Of the registry, which outlives what is held.
+            let item = self.get(self.id_of(&held.item.name)?)?;
+            item.strikes.as_ref().filter(|_| !held.worn_out && !piled)
+        });
+        (own.map(|own| (own, true))).or_else(|| Some((self.hand.as_ref()?, false)))
     }
 
     pub fn len(&self) -> usize {
