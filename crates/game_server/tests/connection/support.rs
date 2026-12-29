@@ -1,10 +1,12 @@
 //! The harness: a started server and one connected client, the messages the client keeps,
 //! and the helpers more than one topic uses.
 
+mod guest;
 mod options;
 mod players;
 mod received;
 mod start;
+mod stored;
 
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -21,6 +23,7 @@ use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkPos, LocalPos, SubBlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+pub(crate) use guest::{Guest, send};
 pub(crate) use options::{Handshake, NetOptions, PreGame, answer_pre_game};
 pub(crate) use players::{
     break_and_save, hold_buttons, hold_input, hold_move, leave, send_break, send_break_at,
@@ -30,6 +33,7 @@ pub(crate) use received::{
     CreaturesReceived, FarReceived, Received, drain_creatures, drain_far_messages,
     drain_world_messages,
 };
+pub(crate) use stored::{Place, faults, stored_stacks};
 
 pub(crate) const SERVER_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);

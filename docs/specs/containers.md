@@ -118,6 +118,10 @@ revision on either side; a slot past the count. Server: open, two players on one
 out of reach, block gone, break refused until read, and what is spilled. Client: container slots drawn
 from their copy, clicks that name the right side.
 
+Two players on one container, over real links and across a restart: `tests/connection/chest.rs`. Both ask for the
+same stack, in each order and at once, and the winner's or the loser's link is cut at the worst moment. Where the
+stack is in the end is counted in the rows of the closed file (`tests/connection/support/stored.rs`), wherever it lies.
+
 ## Not in this step
 
 Furnaces and any processing (recipes and timed work first), hoppers and signals that read a
