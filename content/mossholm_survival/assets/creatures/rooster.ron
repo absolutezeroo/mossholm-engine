@@ -1,0 +1,20 @@
+// What the rooster looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "hen",
+    model: "models/creatures/rooster.glb",
+    plays: {
+        walk: (clip: "walk", stride: 0.53),
+        run: (clip: "run", stride: 0.67),
+    },
+    calls: {
+        "crow": [(sound: "mossholm_survival:cockcrow", from: "head")],
+    },
+    steps: (loud: 0.35, pitch: 1.6, each: 0.4),
+    coats: [
+        (weight: 5),
+        (weight: 3, skin: "models/creatures/rooster_white.png"),
+        (weight: 2, skin: "models/creatures/rooster_black.png"),
+    ],
+    sizes: (0.94, 1.06),
+)

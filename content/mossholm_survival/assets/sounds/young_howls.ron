@@ -1,0 +1,9 @@
+(
+    files: ["wild_wolf_answer_1", "wild_wolf_answer_2"],
+    volume: (0.259, 0.308),
+    pitch: (1.44, 1.58),
+    heard_from: 48,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.young_howls",
+)

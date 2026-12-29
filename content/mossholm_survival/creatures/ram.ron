@@ -1,0 +1,13 @@
+// He faces what the ewes run from, a little longer than they do. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "sheep",
+    body: "mossholm_survival:ram",
+    gauges: {
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // He stands where the ewes already run.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 65), while: gauge(name: "fear", at_least: 20),
+            do: flee(from: cause("fear"), to: 20)),
+    ],
+)

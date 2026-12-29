@@ -2,6 +2,9 @@
 (
     creature: "wolf",
     with_land: (one_in: 80, group: (2, 4)),
+    with: [
+        (creature: "wolf_pup", count: (0, 2)),
+    ],
     where: (
         biomes: [
             "core:dark_forest",

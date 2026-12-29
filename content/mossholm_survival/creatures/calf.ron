@@ -1,0 +1,21 @@
+// Beside its mother, and off at a run for nothing. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "cow",
+    body: "mossholm_survival:calf",
+    grows: (into: "cow", after_s: (1500, 1900)),
+    gauges: {
+        "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 6))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 2), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // It runs for nothing.
+        (name: "frolic", weight: 0.8, do: wander(within: 8, pace: run), again_s: (15, 60)),
+    ],
+)

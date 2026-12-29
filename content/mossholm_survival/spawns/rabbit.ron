@@ -4,6 +4,9 @@
     with_land: (one_in: 16, group: (1, 3)),
     // Some come back where they were hunted, slowly.
     over_time: (every_s: 900, most_near: 2),
+    with: [
+        (creature: "kit", count: (0, 2)),
+    ],
     where: (
         biomes: [
             "core:plains",

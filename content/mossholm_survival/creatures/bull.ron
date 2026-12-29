@@ -1,0 +1,13 @@
+// He leads no more than another, but he looks long at what comes before he moves. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "cow",
+    body: "mossholm_survival:bull",
+    gauges: {
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // He stands where the cows already run.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
+            do: flee(from: cause("fear"), to: 20)),
+    ],
+)

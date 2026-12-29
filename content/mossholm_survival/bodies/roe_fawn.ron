@@ -1,0 +1,8 @@
+// The body of a roe's fawn (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:roebuck",
+    width: 0.45,
+    height: 1.0,
+    eyes: 0.9,
+    walk: (speed: 1.8, sprint: 2.9),
+)

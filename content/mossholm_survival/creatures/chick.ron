@@ -1,0 +1,16 @@
+// Behind the hen, in short runs. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "hen",
+    body: "mossholm_survival:chick",
+    grows: (into: "hen", after_s: (900, 1200)),
+    gauges: {
+        "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 3))]),
+            do: approach(who: parent, stops: 2, pace: run), again_s: (3, 10)),
+        // It runs for nothing.
+        (name: "dash", weight: 1.2, do: wander(within: 3, pace: run), again_s: (6, 25)),
+    ],
+)

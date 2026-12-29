@@ -1,0 +1,9 @@
+(
+    files: ["wild_bleats_1", "wild_bleats_2"],
+    volume: (0.311, 0.370),
+    pitch: (0.75, 0.82),
+    heard_from: 32,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.deep_bleats",
+)

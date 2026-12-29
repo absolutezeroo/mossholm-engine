@@ -1,0 +1,12 @@
+// The doe of the roebuck, a little shyer than he is. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "roebuck",
+    body: "mossholm_survival:roe",
+    gauges: {
+        "life": (max: 7, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 36)),
+    ],
+)

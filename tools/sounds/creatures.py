@@ -142,6 +142,15 @@ def cackle(turn):
     return joined(*parts)
 
 
+def cockcrow(turn):
+    """Two short notes, a high one, then the long one that falls."""
+    x = [(0, peep(0.16, 430, 620, 0.7)), (0.2, peep(0.13, 560, 700, 0.8)), (0.36, peep(0.24, 640, 900 + 40 * turn, 0.95))]
+    long = voice(1.0 + 0.12 * turn, [(0, 760), (0.18, 930 + 30 * turn), (0.6, 820), (1, 470)], [(0, CLUCK), (1, CLUCK)], rough=0.55, breath=0.1, shakes=(9, 0.05),
+                 tilt=0.8)
+    x.append((0.62, shape(long, [(0, 0), (0.06, 1), (0.65, 0.8), (1, 0)])))
+    return joined(*x)
+
+
 def howl(turn):
     round_ = [(480, 170, 1.0), (950, 240, 0.35), (2300, 400, 0.05)]
     up = [1, 1.15, 0.88][turn]
@@ -202,6 +211,7 @@ def chew(turn):
 
 
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
+        "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
         "tick": (tick, 3), "chew": (chew, 3)}
 

@@ -1,0 +1,9 @@
+(
+    files: ["wild_squeals_1", "wild_squeals_2", "wild_squeals_3"],
+    volume: (0.255, 0.304),
+    pitch: (1.25, 1.37),
+    heard_from: 24,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.young_squeals",
+)

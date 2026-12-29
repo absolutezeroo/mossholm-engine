@@ -1,0 +1,22 @@
+// What the lamb looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    based_on: "sheep",
+    model: "models/creatures/lamb.glb",
+    plays: {
+        walk: (clip: "walk", stride: 0.81),
+        run: (clip: "run", stride: 1.21),
+    },
+    calls: {
+        "here": [(sound: "mossholm_survival:young_bleats", from: "head")],
+        "alarm": [(sound: "mossholm_survival:young_bleats", from: "head")],
+    },
+    steps: (loud: 0.4, pitch: 1.5, each: 0.6),
+    coats: [
+        // As many of each as its elder has: it keeps its colour as it grows.
+        (weight: 12),
+        (weight: 2, skin: "models/creatures/lamb_grey.png"),
+        (weight: 1, skin: "models/creatures/lamb_black.png"),
+    ],
+    sizes: (0.9, 1.1),
+)

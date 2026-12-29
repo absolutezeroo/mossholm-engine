@@ -2,6 +2,10 @@
 (
     creature: "hen",
     with_land: (one_in: 28, group: (2, 5)),
+    with: [
+        (creature: "rooster", count: (0, 1)),
+        (creature: "chick", count: (0, 4)),
+    ],
     where: (
         biomes: [
             "core:plains",

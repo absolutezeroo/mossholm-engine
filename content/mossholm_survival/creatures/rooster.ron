@@ -1,0 +1,21 @@
+// He crows as the day comes, and keeps an eye on the sky and on the hens. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "hen",
+    body: "mossholm_survival:rooster",
+    gauges: {
+        "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    calls: {
+        "crow": (reaches: 48),
+    },
+    voice: [
+        (call: "here", every_s: (15, 60)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+        // Again and again at dawn, now and then by day; never with something to fear near.
+        (call: "crow", when: all([hours(from: 5, to: 8), gauge(name: "fear", under: 12)]), every_s: (20, 60)),
+        (call: "crow", when: all([hours(from: 8, to: 19), gauge(name: "fear", under: 12)]), every_s: (240, 700)),
+    ],
+    does: [
+        (name: "look", weight: 3, do: look_around(s: (1, 4))),
+    ],
+)

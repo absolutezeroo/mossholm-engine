@@ -1,0 +1,7 @@
+// The rooster's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:hen",
+    width: 0.45,
+    height: 0.95,
+    eyes: 0.85,
+)

@@ -1,0 +1,8 @@
+// The piglet's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:pig",
+    width: 0.4,
+    height: 0.5,
+    eyes: 0.4,
+    walk: (speed: 1.3, sprint: 2.5),
+)

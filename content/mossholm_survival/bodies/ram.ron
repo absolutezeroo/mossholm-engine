@@ -1,0 +1,7 @@
+// The ram's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:sheep",
+    width: 0.8,
+    height: 1.25,
+    eyes: 1.1,
+)

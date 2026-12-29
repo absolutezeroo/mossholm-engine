@@ -1,0 +1,21 @@
+// It stays near, and sits still more than it hops. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "rabbit",
+    body: "mossholm_survival:kit",
+    grows: (into: "rabbit", after_s: (700, 1000)),
+    gauges: {
+        "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 4))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 1.5), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // It runs for nothing.
+        (name: "dash", weight: 0.6, do: wander(within: 5, pace: run), again_s: (15, 50)),
+    ],
+)

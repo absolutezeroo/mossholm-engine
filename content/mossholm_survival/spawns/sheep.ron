@@ -2,6 +2,10 @@
 (
     creature: "sheep",
     with_land: (one_in: 18, group: (3, 7)),
+    with: [
+        (creature: "ram", count: (0, 1)),
+        (creature: "lamb", count: (0, 3)),
+    ],
     where: (
         biomes: [
             "core:plains",

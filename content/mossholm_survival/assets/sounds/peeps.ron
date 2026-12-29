@@ -1,0 +1,9 @@
+(
+    files: ["wild_clucks_1", "wild_clucks_2", "wild_clucks_3", "wild_clucks_4"],
+    volume: (0.148, 0.176),
+    pitch: (2.02, 2.21),
+    heard_from: 10,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.peeps",
+)

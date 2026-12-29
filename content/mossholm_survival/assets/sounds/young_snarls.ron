@@ -1,0 +1,9 @@
+(
+    files: ["wild_snarls_1", "wild_snarls_2"],
+    volume: (0.288, 0.343),
+    pitch: (1.39, 1.52),
+    heard_from: 14,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.young_snarls",
+)

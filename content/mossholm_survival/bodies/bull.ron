@@ -1,0 +1,7 @@
+// The bull's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:cow",
+    width: 1.0,
+    height: 1.6,
+    eyes: 1.4,
+)

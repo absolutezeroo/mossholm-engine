@@ -2,6 +2,9 @@
 (
     creature: "boar",
     with_land: (one_in: 28, group: (2, 5)),
+    with: [
+        (creature: "boarlet", count: (0, 4)),
+    ],
     where: (
         biomes: [
             "core:forest",

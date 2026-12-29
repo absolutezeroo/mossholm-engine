@@ -1,0 +1,8 @@
+// The kit's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:rabbit",
+    width: 0.25,
+    height: 0.4,
+    eyes: 0.3,
+    walk: (speed: 1.0, sprint: 2.4),
+)

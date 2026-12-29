@@ -28,7 +28,7 @@
     ],
     // It fears what another of them saw, before it sees it.
     heeds: [
-        (call: "alarm", of: one_of(["doe", "roebuck", "stag"]), gauge: "fear", adds: 50),
+        (call: "alarm", of: one_of(["doe", "fawn", "roe", "roebuck", "roe_fawn", "stag"]), gauge: "fear", adds: 50),
     ],
     does: [
         // Struck, it runs from who did it, whatever it was doing.

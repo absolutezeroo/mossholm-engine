@@ -17,7 +17,7 @@
         (of: player, gauge: "fear", within: 7, each_s: 45, at_once: 10),
     ],
     // Its pack: the oldest leads.
-    group: (within: 40, most: 6),
+    group: (within: 40, most: 8, of: ["wolf", "wolf_pup"]),
     // One howls in the night, and the others answer it, once: only a howl gives the urge.
     calls: {
         "howl": (reaches: 48),

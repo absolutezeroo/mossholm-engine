@@ -1,0 +1,8 @@
+// The calf's body (ADR 0055): what is not here is its elder's or its mate's.
+(
+    based_on: "mossholm_survival:cow",
+    width: 0.6,
+    height: 1.0,
+    eyes: 0.9,
+    walk: (speed: 1.6, sprint: 2.9),
+)

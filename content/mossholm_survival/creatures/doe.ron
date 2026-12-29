@@ -18,7 +18,7 @@
         (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 14, each_s: -70),
     ],
     // Those it keeps to: the oldest leads.
-    group: (within: 32, most: 8),
+    group: (within: 32, most: 10, of: ["doe", "fawn"]),
     // What it says, heard as any noise is, by who hunts it too.
     calls: {
         "alarm": (reaches: 40, about: cause("fear")),
@@ -28,7 +28,7 @@
     ],
     // It fears what another of them saw, before it sees it.
     heeds: [
-        (call: "alarm", of: one_of(["doe", "roebuck", "stag"]), gauge: "fear", adds: 60),
+        (call: "alarm", of: one_of(["doe", "fawn", "roe", "roebuck", "roe_fawn", "stag"]), gauge: "fear", adds: 60),
     ],
     does: [
         // Struck, it runs from who did it, whatever it was doing.

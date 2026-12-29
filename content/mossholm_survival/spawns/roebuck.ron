@@ -1,7 +1,11 @@
-// Alone or by two, where the woods are light. What each field is: `docs/pack-reference/spawns.md`.
+// A roe or two, with a buck and a fawn at times, where the woods are light. What each field is: `docs/pack-reference/spawns.md`.
 (
-    creature: "roebuck",
+    creature: "roe",
     with_land: (one_in: 28, group: (1, 2)),
+    with: [
+        (creature: "roebuck", count: (0, 1)),
+        (creature: "roe_fawn", count: (0, 2)),
+    ],
     where: (
         biomes: [
             "core:plains",

@@ -1,0 +1,21 @@
+// It leaps about, and is never far from its mother. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "sheep",
+    body: "mossholm_survival:lamb",
+    grows: (into: "sheep", after_s: (1200, 1500)),
+    gauges: {
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    does: [
+        // To its mother before all but what it fears, and before it sleeps.
+        (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 5))]),
+            do: approach(who: parent, stops: 2), again_s: (3, 10)),
+        // It drinks, as long as she is near.
+        (name: "nurse", weight: 6, by: [low("hunger")], when: knows(who: parent, within: 14), do: approach(who: parent, stops: 1.5), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 20),
+        ], again_s: (20, 60)),
+        // It runs for nothing.
+        (name: "frolic", weight: 1.2, do: wander(within: 7, pace: run), again_s: (10, 45)),
+    ],
+)

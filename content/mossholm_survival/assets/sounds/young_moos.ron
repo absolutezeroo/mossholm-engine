@@ -1,0 +1,9 @@
+(
+    files: ["wild_moos_1", "wild_moos_2", "wild_moos_3"],
+    volume: (0.330, 0.392),
+    pitch: (1.39, 1.52),
+    heard_from: 32,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.young_moos",
+)
