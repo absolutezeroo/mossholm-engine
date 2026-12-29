@@ -152,8 +152,10 @@ fn help_lists_and_describes_only_runnable_commands() {
         outcome(&mut app, &host, "help"),
         CommandOutcome::Done(ReplyText::new(
             "mossholm.help.list",
+            // As many names as an argument holds, then the next one.
             &[
-                "boom, grant, help, kick, particle, remember, revoke, role, scripts, sound, vitals, whoami, why"
+                "boom, grant, help, kick, particle, pvp, remember, revoke, role, scripts, sound, vitals, whoami",
+                "why"
             ]
         ))
     );

@@ -100,7 +100,7 @@ const FILES: [(&str, &str); 12] = [
         r#"(
             body: "cow",
             gauges: {"life": (max: 10, at_min: die), "anger": (max: 100, start: 0)},
-            senses: (sees: (range: 24, angle: 360), smells: 24),
+            senses: (sees: (range: 24, angle: 360), hears: 1, smells: 24),
             calls: {"distress": (reaches: 32, about: striker)},
             heeds: [(call: "distress", of: one_of(["lamb"]), gauge: "anger", adds: 80)],
             strikes: {"ram": (harm: "bite", amount: 1)},

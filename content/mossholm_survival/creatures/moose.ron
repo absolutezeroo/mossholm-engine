@@ -51,7 +51,8 @@
     // Far heavier than the stag.
     resists_push: 50,
     heeds: [
-        (call: "alarm", gauge: "fear", adds: 40),
+        // It keeps to no group: its own are named.
+        (call: "alarm", of: one_of(["moose", "moose_cow", "moose_calf"]), gauge: "fear", adds: 40),
         // Whoever struck its young is struck.
         (call: "distress", of: one_of(["moose_calf"]), gauge: "anger", adds: 80),
     ],
