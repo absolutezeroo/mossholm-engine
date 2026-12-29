@@ -152,7 +152,7 @@ pub(crate) fn floor(net: &mut Net, height: i32) -> BlockPos {
 pub(crate) fn place_on(net: &mut Net, seq: u32, under: BlockPos, name: &str) -> BlockPos {
     net.steps(EDIT_COOLDOWN_TICKS as usize);
     let kinds = registry();
-    let kind = kinds.type_of(name).expect(name);
+    let kind = kinds.type_of(name).unwrap();
     let place = Edit::Place {
         against: under,
         face: Face::PosY,
