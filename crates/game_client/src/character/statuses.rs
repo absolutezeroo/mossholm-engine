@@ -36,6 +36,7 @@ pub(super) fn plugin(app: &mut App) {
             // Each writes what starts.
             .after(super::sounds::sound)
             .after(super::creatures::gives::call)
+            .after(super::creatures::struck::burst)
             .before(play),
     );
 }

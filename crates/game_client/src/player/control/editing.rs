@@ -19,6 +19,7 @@ use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
 use super::mode::OwnMode;
+use super::striking::{Before, Button, Fighting, Striking};
 use super::touching::Touching;
 use crate::cooldowns::Cooldowns;
 use crate::creatures::Creatures;
@@ -112,9 +113,13 @@ pub(super) fn stop_mining(mining: &mut Mining, tick: Tick, senders: &mut Senders
 pub(crate) fn mine_nothing(
     tick: Option<Res<'_, Tick>>,
     mut mining: ResMut<'_, Mining>,
+    striking: Option<ResMut<'_, Striking>>,
     mut senders: Senders<'_, '_>,
 ) {
     mining.let_go();
+    if let Some(mut striking) = striking {
+        striking.let_go();
+    }
     if let Some(tick) = tick {
         stop_mining(&mut mining, *tick, &mut senders);
     }
@@ -128,7 +133,8 @@ pub(crate) fn mine_nothing(
 /// [`predict_edit`]. Reach was already checked by the aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
 /// used (`use_in_hand`). Between the block's own press and the placement, a hand that takes the source of a fluid
 /// under the crosshair takes it, and one that holds a fluid pours it (`aim::fluid_edit`). A creature nearer than the block that takes
-/// what is in hand has the press before all of it (`touching`).
+/// what is in hand has the press before all of it (`touching`). With what strikes in hand, the break button strikes who is
+/// nearer than the block (`striking`), and then mines nothing until it is let go.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -153,7 +159,7 @@ pub(crate) fn edit_from_mouse(
         ResMut<'_, Consuming>,
         ResMut<'_, Cooldowns>,
     ),
-    mut touching: Touching<'_>,
+    (mut touching, mut fighting): (Touching<'_>, Fighting<'_, '_>),
     mut senders: Senders<'_, '_>,
 ) -> Option<Edit> {
     let grabbed = windows
@@ -165,7 +171,30 @@ pub(crate) fn edit_from_mouse(
         actions.just_pressed(action::BREAK),
         grabbed,
     );
-    if !breaking || hit.is_none() {
+    let pressed = breaking && actions.just_pressed(action::BREAK);
+    if pressed {
+        // Told first: nobody strikes with a full mouth.
+        super::consuming::stop(&mut consuming, *tick, &mut senders);
+    }
+    let strikes = fighting.press(
+        Button {
+            held: breaking,
+            pressed,
+        },
+        &Before {
+            world: &world,
+            blocks: &blocks,
+            camera: cameras.single().ok(),
+            block: hit.map(|hit| hit.distance),
+            hotbar: &hotbar,
+            slot: selected.0,
+            items: items.as_deref(),
+            may: mode.rules().interacts,
+        },
+        *tick,
+        &mut senders,
+    );
+    if !breaking || strikes || hit.is_none() {
         stop_mining(&mut mining, *tick, &mut senders);
     }
     let uses = actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK);
@@ -233,7 +262,7 @@ pub(crate) fn edit_from_mouse(
         let orbit = cameras.single().ok()?;
         return crate::player::aim::place_edit(&hit, block, orbit.move_yaw(), orbit.pitch, sneak);
     }
-    if !breaking {
+    if !breaking || strikes {
         return None;
     }
     let edit = crate::player::aim::break_edit(&world, &hit)?;

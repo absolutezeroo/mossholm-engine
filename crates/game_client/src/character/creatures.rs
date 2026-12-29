@@ -4,7 +4,8 @@
 //! body's size.
 //!
 //! Those of a kind are not all alike: each has one of the coats of its look, and its size, by a number the server
-//! gives it once. What is heard of them, and what they raise as they move, is in [`gives`].
+//! gives it once. What is heard of them, and what they raise as they move, is in [`gives`]; what a harm shows on
+//! them, in [`struck`].
 //!
 //! An entity for each creature drawn, the nearest first ([`CreatureSettings`]), its model under it. A model is
 //! loaded when a creature of its kind is first near, once for them all, and kept until the packs' files or the
@@ -12,6 +13,7 @@
 
 mod coats;
 pub(super) mod gives;
+pub(super) mod struck;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;

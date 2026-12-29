@@ -444,3 +444,72 @@ fn the_changes_kept_are_in_order_and_bounded() {
     }
     assert_eq!(changes.0.len(), MAX_HEARD);
 }
+
+/// The blows of another player, as its server counts them: each lands once, when the item in its hand says, and the
+/// third of a chain at the third's time.
+#[test]
+fn a_blow_is_drawn_until_it_lands() {
+    let items = Items(game_content::test_support::shipped().items.clone());
+    let sword = items.id_of("mossholm_survival:iron_sword").unwrap();
+    let strikes = items.get(sword).unwrap().strikes.clone().unwrap();
+    let lands = |number: usize| blow_ticks(strikes.blows[number].lands_ms);
+    assert_ne!(lands(0), lands(2), "or this proves nothing");
+    let mut player = OtherPlayer::default();
+    player.hands.hear(90, PlayerHand { item: Some(sword) });
+    let struck = |struck| PlayerAction {
+        struck,
+        ..PlayerAction::default()
+    };
+    player.actions.hear(90, struck(254));
+    let mut since = 100;
+    let mut begins = Vec::new();
+    for (number, count) in [255, 0, 1].into_iter().enumerate() {
+        player.actions.hear(since, struck(count));
+        begins.push((since, lands(number)));
+        since += blow_ticks(strikes.blows[number].every_ms);
+    }
+    let mut landed = Vec::new();
+    for tick in 90..since {
+        player.act(f64::from(tick), 3.0);
+        player.strike(Some(&items));
+        if player.landed() {
+            landed.push(tick);
+        }
+        let on_its_way =
+            (begins.iter()).find(|(since, lands)| (*since..since + lands).contains(&tick));
+        let drawn = player
+            .striking()
+            .map(|act| (act.start, u32::from(act.needed)));
+        assert_eq!(drawn, on_its_way.copied(), "at {tick}");
+    }
+    let expected: Vec<u32> = begins.iter().map(|(since, lands)| since + lands).collect();
+    assert_eq!(landed, expected);
+}
+
+/// What was struck with a thing that strikes nobody here, or before it was seen, draws nothing.
+#[test]
+fn a_blow_that_nothing_here_explains_is_not_drawn() {
+    let mut player = OtherPlayer::default();
+    let struck = |struck| PlayerAction {
+        struck,
+        ..PlayerAction::default()
+    };
+    player.actions.hear(100, struck(9));
+    player.actions.hear(110, struck(10));
+    for now in [100.0, 110.0, 111.0] {
+        player.act(now, 3.0);
+        player.strike(None);
+        assert!(player.striking().is_none() && !player.landed());
+    }
+}
+
+/// The two delays a blow is told with: the players' drawing, and the newest word of the server.
+#[test]
+fn how_late_the_others_are_drawn_is_counted_from_ones_own_tick() {
+    let mut clock = DrawnClock::default();
+    assert_eq!(clock.behind(Tick(100)), (0, 0), "nothing heard yet");
+    clock.advance(0.5, Some(94), 3.0);
+    assert_eq!(clock.behind(Tick(100)), (9, 6));
+    assert_eq!(clock.behind(Tick(80)), (0, 0), "never ahead");
+    assert_eq!(clock.behind(Tick(5000)), (255, 255));
+}

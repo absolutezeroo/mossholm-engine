@@ -387,6 +387,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     outside; a log is refused and comes back to its slot. Throw it while it is open: it closes; pick it up: all is still
     there. Put it on the back (it stays closed) and dig again: it still takes in. Leave right after digging and come back:
     nothing is missing or doubled. Do the picture and the screen's colours suit you?
+11zzg. **Striking** (ADR 0101), neither built nor tested yet: a new world with cheats, in survival, `/give mossholm_survival:iron_sword`,
+    `/creature cow 5`. Aim at a cow and hold the button: two quick cuts then a wide one, over and over, the arm touching as the cow
+    turns red and is heard. It runs, then dies after a few blows. Click as fast as you can: no faster than held. Aim at the ground with
+    nobody near: the sword mines as before, and does not strike a cow that walks by until you let go; strike, then look at the
+    ground without letting go: it does not mine. Swing at the sky. Grass between you and a cow: it is the grass that goes; is that what you want?
+    With a pickaxe beside a cow: it mines, the cow feels nothing. In first person and from behind. Then join with a second client: it sees the blows.
+    Is the rhythm good, the red too much, the sound right?
 
 ## The player (10 minutes)
 

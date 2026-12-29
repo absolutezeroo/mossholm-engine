@@ -19,12 +19,12 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 
 use bevy::prelude::*;
-use game_content::items::StrikingItems;
+use game_content::items::{Strikes as StrikesFile, StrikingItems};
 use game_net::{Act, PlayerAction};
 use game_protocol::{CreatureId, ItemId};
 use game_sim::{
     Blocks, Blow, Bodies, BodyState, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
-    VoxelWorld, blow_ticks, struck,
+    VoxelWorld, blow_ticks, next_blow, struck,
 };
 use lightyear::prelude::ControlledBy;
 
@@ -139,8 +139,6 @@ struct Begun {
     stack: (u16, ItemId),
     lands: u32,
     every: u32,
-    /// How long after `every` the next of the chain may still follow.
-    chain: u32,
     creatures_behind: u8,
 }
 
@@ -170,11 +168,10 @@ impl Striking {
         self.last.filter(|last| last.age(now) == last.lands)
     }
 
-    /// Which blow of a chain of `count` comes at `now` with the stack `stack`.
-    fn next(&self, now: Tick, stack: (u16, ItemId), count: usize) -> usize {
-        (self.last)
-            .filter(|last| last.stack == stack && last.age(now) <= last.every + last.chain)
-            .map_or(0, |last| (last.number + 1) % count.max(1))
+    /// Which of `strikes` comes at `now` with the stack `stack`.
+    fn next(&self, now: Tick, stack: (u16, ItemId), strikes: &StrikesFile) -> usize {
+        let last = self.last.filter(|last| last.stack == stack);
+        next_blow(strikes, last.map(|last| (last.since, last.number)), now)
     }
 }
 
@@ -328,7 +325,7 @@ fn strike(
                 return Err("only one alone strikes, of what wears");
             }
             let stack = (slot, held.item);
-            let number = striking.next(now, stack, strikes.blows.len());
+            let number = striking.next(now, stack, strikes);
             let blow = strikes.blows.get(number).ok_or("it has no such blow")?;
             Ok(Begun {
                 since: now,
@@ -336,7 +333,6 @@ fn strike(
                 stack,
                 lands: blow_ticks(blow.lands_ms),
                 every: blow_ticks(blow.every_ms),
-                chain: blow_ticks(strikes.chain_ms),
                 creatures_behind: asked.creatures_behind,
             })
         })();

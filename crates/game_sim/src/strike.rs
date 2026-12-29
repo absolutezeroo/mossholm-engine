@@ -4,12 +4,13 @@
 
 use std::num::NonZeroU8;
 
+use game_content::items::Strikes;
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
-use crate::VoxelWorld;
 use crate::physics::collision::overlaps_solid;
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
+use crate::{Tick, VoxelWorld};
 
 /// How far apart the places are at which the way to a body is looked at: a thirty-second of a block, half of the
 /// thinnest box a block has.
@@ -21,6 +22,25 @@ const SIGHT_STEP: i32 = SUB_BLOCK_UNITS / 32;
 pub fn blow_ticks(ms: u32) -> u32 {
     let ticks = (u64::from(ms) * u64::from(crate::TICK_HZ) + 500) / 1000;
     u32::try_from(ticks).unwrap_or(u32::MAX)
+}
+
+/// Which blow of `strikes` begins at `now`, by its place: the next one if `last`, when the last one began and its
+/// place, struck with the same stack, is not too long ago; else the first. The server and the clients follow the
+/// chain with it.
+#[must_use]
+pub fn next_blow(strikes: &Strikes, last: Option<(Tick, usize)>, now: Tick) -> usize {
+    let Some((since, number)) = last else {
+        return 0;
+    };
+    let Some(blow) = strikes.blows.get(number) else {
+        return 0;
+    };
+    let most = blow_ticks(blow.every_ms).saturating_add(blow_ticks(strikes.chain_ms));
+    if now.0.wrapping_sub(since.0) <= most {
+        (number + 1) % strikes.blows.len()
+    } else {
+        0
+    }
 }
 
 /// Where a blow comes from and where it goes.

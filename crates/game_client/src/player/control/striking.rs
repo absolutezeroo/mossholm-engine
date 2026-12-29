@@ -1,0 +1,237 @@
+//! The break button of a player who holds what strikes (ADR 0101). A press strikes if a body is nearer than the
+//! block aimed at, or if none is aimed at; else it mines, until it is let go. The button held down goes on
+//! striking at the pace of the item's file, and a press that comes too early waits for its turn, one at most: the
+//! same pace, and the same chain of blows, as the server keeps.
+//!
+//! The server is told when, never whom (`ClientIntent::Strike`), and how late this client draws the others. The arm
+//! goes at once, and touches when the blow lands; what comes of it is the server's word alone.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_content::items::Strikes;
+use game_net::IntentChannel;
+use game_protocol::{ClientIntent, MoveInput};
+use game_sim::{
+    Blow, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld, blow_ticks, next_blow, struck,
+};
+use game_voxel::{BlockRegistry, ItemTypeId, SubBlockPos};
+use lightyear::prelude::LocalTimelineShift;
+use std::num::NonZeroU8;
+
+use super::LocalPlayer;
+use super::editing::Senders;
+use super::hotbar::Hotbar;
+use super::mining::UnderWay;
+use crate::creatures::Creatures;
+use crate::net::players::smoothing::DrawnClock;
+use crate::player::camera::OrbitCamera;
+use crate::units::to_blocks_f32;
+
+/// A blow begun, in ticks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Begun {
+    since: Tick,
+    /// In the chain of what it is struck with.
+    number: usize,
+    /// The slot, and what it held.
+    held: (usize, ItemTypeId),
+    lands: u32,
+    every: u32,
+}
+
+impl Begun {
+    fn age(&self, now: Tick) -> u32 {
+        now.0.wrapping_sub(self.since.0)
+    }
+}
+
+/// The break button, in one frame.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Button {
+    pub held: bool,
+    pub pressed: bool,
+}
+
+/// The blows of this client's player.
+#[derive(Resource, Default, Debug)]
+pub struct Striking {
+    /// The button is held by a press that struck: it mines nothing until it is let go.
+    strikes: bool,
+    /// A press that waits for the last blow to be over.
+    waits: bool,
+    last: Option<Begun>,
+    /// The blows begun so far, wrapping: the last one's number.
+    begun: u32,
+}
+
+impl Striking {
+    /// The button is as `button` says at `now`, with `hand`, what is in it if it strikes. `finds`: whether a blow
+    /// so wide has someone to strike, asked at a press alone. Gives whether a blow begins.
+    fn step(
+        &mut self,
+        button: Button,
+        hand: Option<((usize, ItemTypeId), &Strikes)>,
+        now: Tick,
+        finds: impl FnOnce(u16) -> bool,
+    ) -> bool {
+        if !button.held {
+            self.strikes = false;
+        }
+        let Some((held, strikes)) = hand else {
+            // Put away: what it was pressed for is no longer there. The button is to be let go all the same.
+            self.waits = false;
+            self.strikes &= !button.pressed;
+            return false;
+        };
+        let last = self.last.filter(|last| last.held == held);
+        let number = next_blow(strikes, last.map(|last| (last.since, last.number)), now);
+        let Some(blow) = strikes.blows.get(number) else {
+            return false;
+        };
+        if button.pressed {
+            self.strikes = finds(blow.arc);
+            self.waits = self.strikes;
+        }
+        let over = (self.last).is_none_or(|last| last.age(now) >= last.every);
+        if !over || !(self.waits || self.strikes) {
+            return false;
+        }
+        self.waits = false;
+        self.last = Some(Begun {
+            since: now,
+            number,
+            held,
+            lands: blow_ticks(blow.lands_ms),
+            every: blow_ticks(blow.every_ms),
+        });
+        self.begun = self.begun.wrapping_add(1);
+        true
+    }
+
+    /// The controls are off, or the rules are others: the button is to be pressed again. The pace stays.
+    pub(super) fn let_go(&mut self) {
+        self.strikes = false;
+        self.waits = false;
+    }
+
+    /// The blow that has not landed yet at `now`.
+    pub fn under_way(&self, now: Tick) -> Option<UnderWay> {
+        let last = self.last?;
+        let spent = last.age(now);
+        (spent < last.lands).then_some(UnderWay {
+            start: self.begun,
+            spent,
+            needed: last.lands,
+        })
+    }
+
+    /// The blows landed so far, whoever they met: a change is one more.
+    pub fn landed(&self, now: Tick) -> u32 {
+        let on_its_way = u32::from(self.under_way(now).is_some());
+        self.begun.wrapping_sub(on_its_way)
+    }
+}
+
+/// What a press of the break button is judged from, beside what [`super::edit_from_mouse`] reads.
+#[derive(SystemParam)]
+pub(crate) struct Fighting<'w, 's> {
+    striking: Option<ResMut<'w, Striking>>,
+    creatures: Option<Res<'w, Creatures>>,
+    clock: Option<Res<'w, DrawnClock>>,
+    bodies: Option<Res<'w, Bodies>>,
+    players: Query<'w, 's, (&'static SimPos, Option<&'static BodyState>), With<LocalPlayer>>,
+}
+
+/// What the player sees and holds as it presses.
+pub(super) struct Before<'a> {
+    pub world: &'a VoxelWorld,
+    pub blocks: &'a BlockRegistry,
+    pub camera: Option<&'a OrbitCamera>,
+    /// How far the block aimed at is, in blocks.
+    pub block: Option<f32>,
+    pub hotbar: &'a Hotbar,
+    pub slot: usize,
+    pub items: Option<&'a Items>,
+    /// The rules of its mode let it.
+    pub may: bool,
+}
+
+impl Fighting<'_, '_> {
+    /// Goes on with the button. Whether it is held by a press that struck: then it mines nothing.
+    pub(super) fn press(
+        &mut self,
+        button: Button,
+        before: &Before<'_>,
+        now: Tick,
+        senders: &mut Senders<'_, '_>,
+    ) -> bool {
+        let Some(striking) = self.striking.as_deref_mut() else {
+            return false;
+        };
+        let hand = before.weapon();
+        let (creatures, bodies) = (self.creatures.as_deref(), self.bodies.as_deref());
+        let from = self.players.single().ok();
+        let begins = striking.step(button, hand, now, |arc| {
+            let Some(block) = before.block else {
+                // Nothing to mine: into the air, at least.
+                return true;
+            };
+            let found = (|| {
+                let ((_, strikes), bodies) = (hand?, bodies?);
+                let ((feet, body), camera) = (from?, before.camera?);
+                let eyes = SubBlockPos {
+                    y: feet.0.y.saturating_add(bodies.of(body).eyes),
+                    ..feet.0
+                };
+                let look = MoveInput {
+                    yaw: camera.move_yaw(),
+                    pitch: camera.move_pitch(),
+                    ..MoveInput::default()
+                };
+                let blow = Blow::looking(eyes, look, strikes.reach, arc);
+                let there = creatures?.boxes_drawn(bodies);
+                let met = struck(before.world, before.blocks, &blow, there, NonZeroU8::MAX);
+                Some(met.iter().any(|met| to_blocks_f32(met.far) < block))
+            })();
+            found.unwrap_or(false)
+        });
+        if begins && let Ok(mut sender) = senders.single_mut() {
+            let (players_behind, creatures_behind) =
+                (self.clock.as_deref()).map_or((0, 0), |clock| clock.behind(now));
+            sender.send::<IntentChannel>(ClientIntent::Strike {
+                tick: now.0,
+                players_behind,
+                creatures_behind,
+            });
+        }
+        striking.strikes
+    }
+}
+
+impl Before<'_> {
+    /// What is in the hand, if the server lets it strike.
+    fn weapon(&self) -> Option<((usize, ItemTypeId), &Strikes)> {
+        // One without a use left is not in use.
+        let held = self.hotbar.in_use(self.slot).filter(|_| self.may)?;
+        let item = self.items?.get(held.item)?;
+        // Of what wears, one alone strikes, unless it is not counted.
+        let piled = item.durability.is_some() && held.count.is_some_and(|count| count > 1);
+        let strikes = item.strikes.as_ref().filter(|_| !piled)?;
+        Some(((self.slot, held.item), strikes))
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    crate::session::reset_on_leave::<Striking>(app);
+    app.init_resource::<Striking>().add_observer(shift);
+}
+
+/// The client's clock jumped: what it counts moves with it.
+fn shift(shift: On<'_, '_, LocalTimelineShift>, mut striking: ResMut<'_, Striking>) {
+    if let Some(last) = striking.last.as_mut() {
+        last.since = Tick(last.since.0.wrapping_add_signed(shift.delta));
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -15,6 +15,7 @@ mod hotbar;
 mod mining;
 mod mode;
 mod picking;
+mod striking;
 mod throwing;
 mod touching;
 
@@ -47,8 +48,9 @@ pub use hotbar::Hotbar;
 #[cfg(test)]
 pub use hotbar::HotbarSlot;
 use hotbar::{fill_hotbar, tell_selected};
-pub use mining::Mining;
+pub use mining::{Mining, UnderWay};
 pub(crate) use mode::OwnMode;
+pub use striking::Striking;
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -87,6 +89,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<Mining>(app);
     hand::plugin(app);
     consuming::plugin(app);
+    striking::plugin(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<NoclipToggle>()
