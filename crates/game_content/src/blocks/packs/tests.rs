@@ -785,3 +785,100 @@ fn every_mistake_of_a_block_says_where_it_is_written() {
         "{told:?}"
     );
 }
+
+/// What the blocks and the items of a pack show on screens: each is found in the screens of every pack, and what is not
+/// is told at its file, all of it at once: containers, works, what holds stacks, then what opens.
+#[test]
+fn every_screen_that_is_named_wrong_is_told_in_order() {
+    let manifest = game("m", ON_ENGINE);
+    let chest = |screen: &str| {
+        format!(
+            r#"(color: (1, 1, 1), components: [interact(action: use), push(reaction: stays),
+                container(screen: "{screen}")])"#
+        )
+    };
+    let bench = |screen: &str| {
+        format!(
+            r#"(color: (1, 1, 1), components: [interact(action: use), opens(screen: "{screen}")])"#
+        )
+    };
+    let oven = |input: &str| {
+        format!(
+            r#"(color: (1, 1, 1), components: [interact(action: use), push(reaction: stays),
+                container(screen: "m:oven"), works(input: "{input}", output: "out")])"#
+        )
+    };
+    let oven_screen = r#"(slots: [
+        (name: "in", count: 2, from: Block, makes: ["m:press"]),
+        (name: "out", count: 3, from: Block, accepts: Nothing),
+        (name: "hotbar", count: 9),
+    ])"#;
+    let screens = [
+        ("bare.ron", r#"(slots: [(name: "hotbar", count: 9)])"#),
+        ("oven.ron", oven_screen),
+    ];
+    let load = |blocks: [&str; 3], items: &[(&str, &str)]| {
+        let [bench, chest, oven] = blocks;
+        let blocks = [
+            ("bench.ron", bench),
+            ("chest.ron", chest),
+            ("oven.ron", oven),
+        ];
+        load_packs(&[
+            source("content/mossholm", ENGINE, ENGINE_FILES),
+            PackSource {
+                item_files: items,
+                screen_files: &screens,
+                ..source("content/m", &manifest, &blocks)
+            },
+        ])
+    };
+
+    let blocks = [bench("m:bare"), chest("m:oven"), oven("in")];
+    let rules = load(blocks.each_ref().map(String::as_str), &[])
+        .unwrap()
+        .rules;
+    let of_oven = |name: &str| (name.to_owned(), "m:oven".to_owned());
+    assert_eq!(
+        rules.containers,
+        [of_oven("m:chest"), of_oven("m:oven")].into()
+    );
+    assert_eq!(
+        rules.opens,
+        [("m:bench".to_owned(), "m:bare".to_owned())].into()
+    );
+    assert!(rules.works.keys().eq(["m:oven"]));
+
+    let blocks = [bench("m:oven"), chest("m:gone"), oven("none")];
+    let pouch = r#"(holds: (slots: 2, per_slot: 9, screen: "m:gone"))"#;
+    let told = invalid(load(
+        blocks.each_ref().map(String::as_str),
+        &[("pouch.ron", pouch)],
+    ));
+    let told: Vec<String> = told.iter().map(ToString::to_string).collect();
+    let expected = [
+        (
+            "content/m/blocks/chest.ron",
+            "`container`: `m:gone` is no screen with a `from: Block` slot group",
+        ),
+        (
+            "content/m/blocks/oven.ron",
+            "`works`: `input: \"none\"` is no group `from: Block` of the block's screen",
+        ),
+        (
+            "m/items/pouch.ron",
+            "`screen`: `m:gone` is no screen with a `from: Held` slot group",
+        ),
+        (
+            "content/m/blocks/bench.ron",
+            "`opens`: `m:oven` has a `from: Block` slot group, for a block with `container`",
+        ),
+    ];
+    assert_eq!(told.len(), expected.len(), "{told:#?}");
+    for (told, (file, message)) in told.iter().zip(expected) {
+        assert!(
+            told.starts_with(file) && told.ends_with(message),
+            "{told:?} is not {message:?} in {file}"
+        );
+    }
+}
