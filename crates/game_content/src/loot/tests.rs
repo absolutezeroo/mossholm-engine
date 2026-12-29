@@ -428,5 +428,8 @@ fn the_shipped_loot_loads() {
         manifest: &manifest,
         files: &GAME_LOOT_FILES,
     };
-    load_loot(&[tables], &loaded, tags).unwrap();
+    let loot = load_loot(&[tables], &loaded, tags).unwrap();
+    let creatures = crate::test_support::shipped_creatures();
+    let unknown = crate::creatures::unknown_tables(&creatures, &loot);
+    assert!(unknown.is_empty(), "{unknown:?}");
 }

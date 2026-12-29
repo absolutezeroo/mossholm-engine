@@ -78,4 +78,6 @@
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
             trust: 3, does: "enjoy"),
     ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:hen",
 )

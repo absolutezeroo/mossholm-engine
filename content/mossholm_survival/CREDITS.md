@@ -144,7 +144,8 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `wooden_shovel.png`, `wooden_sword.png`, `apple.png`, `bowl.png`, `bread.png`, `charcoal.png`, `dried_kelp.png`,
 `bucket.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
-`gold_ingot.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
+`gold_ingot.png`, `beef.png`, `cooked_beef.png`, `mutton.png`, `cooked_mutton.png`, `chicken.png`, `cooked_chicken.png`,
+`leather.png`, `feather.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
 `golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
 
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
@@ -152,7 +153,12 @@ Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hoppe
 Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
 (`tools/item_pictures/consumed.py`).
 
-Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png` (Faithful `wheat_seeds.png`).
+Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png` (Faithful `wheat_seeds.png`),
+`pork.png` (Faithful `porkchop.png`), `cooked_pork.png` (Faithful `cooked_porkchop.png`), `rabbit_meat.png` (Faithful
+`rabbit.png`), `cooked_rabbit_meat.png` (Faithful `cooked_rabbit.png`).
+
+Modified: `venison.png` and `cooked_venison.png` are Faithful's `beef.png` and `cooked_beef.png` tinted by us
+(`tools/item_pictures/consumed.py`).
 
 Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
 `<wood>_log_side.png`):

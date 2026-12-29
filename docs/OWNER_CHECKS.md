@@ -397,6 +397,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     come down to the ground without letting go: one swing, then it mines. In first person and from behind. Then join with a second client: it sees the blows.
     Is the rhythm good, the red too much, the sound right? The three blows of a sword each have their gesture (a cut, one back, a
     wide sweep), only looked at from outside, in still pictures: in first person, is the hand where it should be?
+11zzh. **What animals leave**, neither built nor tested yet. Kill one of each: `/creature cow`, `pig`, `boar`, `sheep`, `hen`, `songbird`,
+    `rabbit`, `doe`, `roebuck`, `stag`, `wolf`, `crab`: meat, leather or feathers lie where it was (the crab leaves nothing). Eat a raw one,
+    then smelt one in a furnace and eat it. Too much or too little (`loot/`), too filling or not enough (`items/`)? Does the venison, a
+    darker beef, look right beside the beef?
 
 ## The player (10 minutes)
 

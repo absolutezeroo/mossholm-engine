@@ -63,4 +63,6 @@
             trust: 3, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fruits", "#grains"], does: "turn_away"),
     ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:boar",
 )

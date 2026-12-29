@@ -55,4 +55,6 @@
         (name: "prowl", weight: 4, do: wander(within: 24), again_s: (1, 5)),
         (name: "lope", weight: 0.6, do: wander(within: 30, pace: run), again_s: (15, 45)),
     ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:wolf",
 )
