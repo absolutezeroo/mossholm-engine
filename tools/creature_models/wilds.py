@@ -21,15 +21,20 @@ COATS.update({
 INK = {"eye": "#17110f", "glint": "#f6eee0", "nose": "#211a19", "dark": "#332925"}
 
 
-def gaze(t, col, row, iris=None):
-    """An eye one unit wide on the front of a head, `col` units from each edge: its glint, and its iris on the outer side."""
-    c = min(t.col, t.w - 1 - t.col)
-    if t.face != "north" or c != col or t.row != row:
+def gaze(t, row, iris=None):
+    """The eye of one that looks ahead: at the edge of the front of its head, and round the corner by its dark rim, so that
+    it is one eye from anywhere. Two texels wide, or three with an `iris`, its pupil a slit in the middle."""
+    r = t.frow - FINE * row
+    if not 0 <= r < FINE:
         return None
-    outer = (t.fcol % FINE == 0) == (t.col < t.w / 2)
-    if t.frow % FINE == 0 and outer:
+    if side(t):
+        return ("eye", 0.25) if t.ffront == 0 else None
+    f = min(t.fcol, t.fw - 1 - t.fcol)
+    if t.face != "north" or f >= (3 if iris else 2):
+        return None
+    if (r, f) == (0, 0):
         return "glint", 0.9
-    return (iris, 0.62) if iris and outer else ("eye", 0.25)
+    return (iris, 0.62) if iris and f != 1 else ("eye", 0.25)
 
 
 def blobs(t, size, wide, seed=0):
@@ -87,9 +92,7 @@ def bear():
     a.box("nape", "neck", (-3.7, 3.7, 10.5, 19.4, -14.5, -9.5), lambda t: ("deep" if t.y < 13 + ragged(t, 2) else "coat", 0.62), tilt=(-6, 0, 0))
 
     def head(t):
-        if found := gaze(t, 1, 3):
-            return found
-        if side(t) and (found := bead(t, 0, 3)):
+        if found := gaze(t, 3):
             return found
         if t.face == "north" and t.row > 3 or t.face == "up" and abs(t.x) < 1.5:
             return "pale", 0.5
@@ -125,9 +128,7 @@ def polar_bear():
     a.box("nape", "neck", (-3.5, 3.5, 13, 22, -19, -11), lambda t: ("deep" if t.face == "down" or t.y < 14 + ragged(t, 1.4) else "coat", 0.6), tilt=(12, 0, 0), about=(0, 17, -11))
 
     def head(t):
-        if found := gaze(t, 1, 2):
-            return found
-        if side(t) and (found := bead(t, 0, 2)):
+        if found := gaze(t, 2):
             return found
         return ("deep" if side(t) and t.row > 4 else "coat"), 0.62
     a.box("face", "head", (-3.3, 3.3, 17.5, 24, -24, -18), head)
@@ -149,7 +150,7 @@ def polar_bear():
 
 # ------------------------------------------------------------------ small hunters
 def raccoon():
-    a = Beast("raccoon", {**INK, "coat": "#8a8178", "deep": "#514a46", "white": "#e6dfd0", "mask": "#2b2526", "ear": "#5b504a"}, hair(0.10, 2))
+    a = Beast("raccoon", {**INK, "coat": "#8a8178", "deep": "#514a46", "white": "#e6dfd0", "mask": "#2b2526", "iris": "#b9854a", "ear": "#5b504a"}, hair(0.10, 2))
     a.bone("body", "root", (0, 6, 0)), a.bone("head", "body", (0, 8, -4)), a.bone("tail", "body", (0, 7, 6.5)), a.bone("tail_end", "tail", (0, 6.5, 11.5))
 
     def coat(t):
@@ -161,7 +162,7 @@ def raccoon():
 
     def head(t):
         # White brows, the mask from one cheek to the other, white cheeks.
-        if found := gaze(t, 1, 2):
+        if found := gaze(t, 2, "iris"):
             return found
         if t.face == "north":
             return ("deep", 0.7) if t.row == 0 else ("mask", 0.5) if t.row in (2, 3) else ("white", 0.62)
@@ -205,13 +206,11 @@ def vulpine(name, ramps, leg, round_, socks):
           lambda t: ("white" if t.face == "north" or t.y < 9 + y + ragged(t, 1.8) else "coat", 0.6), tilt=(-10, 0, 0))
 
     def head(t):
-        if found := gaze(t, 1, 2, "iris"):
+        if found := gaze(t, 2, "iris"):
             return found
         if t.face == "north":
             return ("white", 0.62) if t.row > 2 and t.col not in (2, 3) or t.row > 1 and t.col in (0, 5) else ("coat", 0.66)
         if side(t):
-            if found := bead(t, 0, 2):
-                return found
             return ("white" if t.row > 2 + (t.front > 2) else "coat"), 0.6
         return ("white" if t.face == "down" else "coat"), 0.63
     a.box("face", "head", (-3, 3, 10.5 + y, 15.6 + y, -11.4, -7), head)
@@ -328,15 +327,13 @@ def lynx():
     a.box("nape", "neck", (-2.4, 2.4, 10.6, 18, -8.8, -5), lambda t: ("white" if t.face == "north" or t.y < 12.5 else "coat", 0.57), tilt=(-12, 0, 0))
 
     def head(t):
-        if found := gaze(t, 1, 2, "iris"):
+        if found := gaze(t, 2, "iris"):
             return found
         if t.face == "north":
             if t.row < 2 and t.col in (2, 4):
                 return "spot", 0.66
             return ("white", 0.62) if t.row > 3 or t.row == 3 and t.col != 3 else ("coat", 0.62)
         if side(t):
-            if found := bead(t, 0, 2):
-                return found
             if t.row == 3 and t.front in (1, 2, 3):
                 return "spot", 0.62
             return ("white" if t.row > 3 else "coat"), 0.6
