@@ -184,7 +184,8 @@ items into `ServerRules::holders` (`HolderItems`, only the types that say one of
 `load_holders` once the tags of items are read, as for the slots of containers (`tags::named`, shared). Before that such a
 type takes nothing in. The registry's `Holds` keeps the two numbers alone. `screen` names the
 screen its use opens, whose groups `from: Held` (`SlotHolder::Held`) show no more slots than it has: checked by
-`load_packs`, once the screens are read. Tests: `items/tests/holders.rs`.
+`load_packs`, once the screens are read (`blocks/packs/shown.rs`, as the screens that blocks name). Tests: `items/tests/holders.rs`,
+`blocks/packs/tests.rs`.
 
 **Item tags** (`src/items/tags.rs`, ADR 0092): `item_tags/<stem>.ron` declares `pack:stem`, an item joins with
 `tags: [...]` in its file (its own pack's or a dependency's). A block tag is an item tag too, holding the items

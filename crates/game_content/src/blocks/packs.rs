@@ -10,6 +10,7 @@
 //! plays with is [`choice`]'s.
 
 mod choice;
+mod shown;
 
 pub use choice::{
     ChosenPacks, FormerIds, PackChoice, add_ons_of, choose_game, choose_packs, game_pack_of,
@@ -29,7 +30,7 @@ use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{ItemJoins, ItemPack, ItemRegistry, StrikesRules, load_hand, load_items};
 use crate::modes::{ModeSource, ModeTable, load_modes};
-use crate::screens::{MAX_SCREENS, ScreenDefs, SlotHolder, load_definitions};
+use crate::screens::{ScreenDefs, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
 use crate::{
     ContentError, LoadError,
@@ -430,99 +431,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .filter(|block| super::components::type_keeps_data(block))
         .map(|block| block.name.clone())
         .collect();
-    let containers: BTreeMap<String, String> = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| {
-            let screen = super::components::type_container(block)?;
-            let shown = screens
-                .get(screen)
-                .map_or(0, |screen| screen.slots_of(SlotHolder::Block));
-            if shown == 0 {
-                errors.push(ContentError::Screen {
-                    at: block.file.clone(),
-                    message: format!(
-                        "`container`: `{screen}` is no screen with a `from: Block` slot group"
-                    ),
-                });
-            }
-            Some((block.name.clone(), screen.to_owned()))
-        })
-        .collect();
-    let mut works = BTreeMap::new();
-    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
-        let screen = super::components::type_container(block).and_then(|name| screens.get(name));
-        match super::components::working(block, screen) {
-            None => {}
-            Some(Ok(working)) => {
-                works.insert(block.name.clone(), working);
-            }
-            Some(Err(wrong)) => {
-                errors.extend(wrong.into_iter().map(|message| ContentError::Screen {
-                    at: block.file.clone(),
-                    message,
-                }));
-            }
-        }
-    }
-    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
-        let screen = super::components::type_container(block).map(|name| screens.get(name));
-        let wrong = super::components::group_problems(block, screen).into_iter();
-        errors.extend(wrong.map(|message| ContentError::Screen {
-            at: block.file.clone(),
-            message,
-        }));
-    }
-    for (name, screen) in holders.screens() {
-        let held = screens.get(screen);
-        let shown = held.map_or(0, |screen| screen.slots_of(SlotHolder::Held));
-        // One whose own file is wrong is no item, and told already.
-        let slots = (items.iter().find(|item| item.name == name))
-            .and_then(|item| item.holds)
-            .map_or(shown, |holds| holds.slots);
-        let problem = if shown == 0 {
-            format!("`screen`: `{screen}` is no screen with a `from: Held` slot group")
-        } else if shown > slots {
-            format!("`screen`: `{screen}` shows {shown} slots `from: Held`, and it holds {slots}")
-        } else {
-            continue;
-        };
-        let (pack, stem) = name.split_once(':').unwrap_or(("", name));
-        errors.push(ContentError::Item {
-            at: format!("{pack}/items/{stem}.ron"),
-            error: crate::items::ItemError::BadHolder {
-                name: name.to_owned(),
-                problem,
-            },
-        });
-    }
-    let mut opens = BTreeMap::new();
-    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
-        let Some(screen) = super::components::type_opens(block) else {
-            continue;
-        };
-        let problem = match screens.get(screen) {
-            None => Some(format!("`opens`: no loaded pack has the screen `{screen}`")),
-            Some(shown) if shown.slots_of(SlotHolder::Block) > 0 => Some(format!(
-                "`opens`: `{screen}` has a `from: Block` slot group, for a block with `container`"
-            )),
-            Some(shown) if shown.slots_of(SlotHolder::Held) > 0 => Some(format!(
-                "`opens`: `{screen}` has a `from: Held` slot group, for an item that `holds` stacks"
-            )),
-            Some(_) => None,
-        };
-        errors.extend(problem.map(|message| ContentError::Screen {
-            at: block.file.clone(),
-            message,
-        }));
-        opens.insert(block.name.clone(), screen.to_owned());
-    }
-    if screens.len() > MAX_SCREENS {
-        errors.push(ContentError::Screen {
-            at: "the screens".to_owned(),
-            message: format!("{} screens, at most {MAX_SCREENS}", screens.len()),
-        });
-    }
+    let shown = shown::shown(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        (&items, &holders),
+        &screens,
+        &mut errors,
+    );
     let body_packs: Vec<BodySource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -533,14 +447,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let bodies = match load_bodies(&body_packs) {
-        Ok(bodies) => bodies,
-        Err(LoadError::Invalid(found)) => {
-            errors.extend(found);
-            PackBodies::default()
-        }
-        Err(other) => return Err(other),
-    };
+    let bodies = or_told(load_bodies(&body_packs), &mut errors)?;
     let sky_packs: Vec<SkyPack<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -551,14 +458,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let skies = match load_skies(&sky_packs) {
-        Ok(skies) => skies,
-        Err(LoadError::Invalid(found)) => {
-            errors.extend(found);
-            PackSkies::default()
-        }
-        Err(other) => return Err(other),
-    };
+    let skies = or_told(load_skies(&sky_packs), &mut errors)?;
     let gauge_packs: Vec<GaugeSource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -569,14 +469,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let gauges = match load_gauges(&gauge_packs) {
-        Ok(gauges) => gauges,
-        Err(LoadError::Invalid(found)) => {
-            errors.extend(found);
-            PackGauges::default()
-        }
-        Err(other) => return Err(other),
-    };
+    let gauges = or_told(load_gauges(&gauge_packs), &mut errors)?;
     let mode_packs: Vec<ModeSource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -587,14 +480,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let modes = match load_modes(&mode_packs, &screens) {
-        Ok(modes) => modes,
-        Err(LoadError::Invalid(found)) => {
-            errors.extend(found);
-            ModeTable::default()
-        }
-        Err(other) => return Err(other),
-    };
+    let modes = or_told(load_modes(&mode_packs, &screens), &mut errors)?;
     let registry = build_registry(errors, &loaded, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
@@ -730,10 +616,10 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             striking,
             lying,
             scripted,
-            containers,
-            opens,
+            containers: shown.containers,
+            opens: shown.opens,
             keeps_data,
-            works,
+            works: shown.works,
             worked,
             movers,
             reservoirs,
@@ -748,6 +634,21 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         sources,
         tags,
     })
+}
+
+/// What was `read`, or nothing with its mistakes added to `errors`, so that those of the other files are told with
+/// them. Any other error ends the load.
+fn or_told<T: Default>(
+    read: Result<T, LoadError>,
+    errors: &mut Vec<ContentError>,
+) -> Result<T, LoadError> {
+    match read {
+        Err(LoadError::Invalid(found)) => {
+            errors.extend(found);
+            Ok(T::default())
+        }
+        read => read,
+    }
 }
 
 /// The manifests of `packs`, each given as its folder (as shown to the user) and the text of its
