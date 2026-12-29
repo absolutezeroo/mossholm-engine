@@ -409,7 +409,8 @@ fn a_grid_closed_without_room_falls_into_the_hopper() {
 
     let mut cells = None;
     let mut pair = Pair::open(&mut case, None, |net| {
-        let floor = floor(net, 3);
+        // The two blocks, and the host on them up to its head: what leaves it inside a block goes aside.
+        let floor = floor(net, 4);
         let sink = place_on(net, 0, floor, CHEST);
         cells
             .insert([sink, place_on(net, 1, sink, HOPPER)])
