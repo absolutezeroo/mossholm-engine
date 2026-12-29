@@ -457,12 +457,14 @@ fn a_block_placed_with_its_data_follows_what_was_there() {
     };
     bench.give(0, carried(1));
 
-    // No room for it: nothing is taken.
+    // No room for its data, where the block itself would fit: nothing is taken.
+    let free = BlockPos::new(1, 0, 1);
+    assert_eq!(bench.at(Face::PosY.neighbor(free)), BlockId::AIR);
     bench.app.insert_resource(BlockDataLimits {
         block_bytes: 1,
         ..BlockDataLimits::default()
     });
-    bench.edit(0, place_on(FLOOR, block));
+    bench.edit(0, place_on(free, block));
     assert_refused(&bench.run());
     assert_eq!(*bench.of::<HandStock>(0), carried(1));
 
