@@ -1,0 +1,36 @@
+// Many together, always on their way: who leads goes far, and the others come after. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "doe",
+    body: "mossholm_survival:reindeer",
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 110, at_once: 25),
+        (of: stranger(50), gauge: "fear", within: 10, each_s: 50, at_once: 10),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 10, each_s: -50),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 40, most: 16),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 20),
+    },
+    voice: [
+        (call: "here", every_s: (25, 110)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 6)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 55),
+    ],
+    does: [
+        // Lichen under the snow, or what is green.
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture", "snow_block"], within: 14), then: [
+            act(name: "graze", s: (4, 11)),
+            adds(gauge: "hunger", amount: 11),
+        ]),
+        // The one that leads goes far; the others follow it.
+        (name: "trek", weight: 2, when: all([group_of(3), not(knows(who: leader))]), do: wander(within: 44), again_s: (30, 100)),
+        (name: "rejoin", weight: 8, when: all([knows(who: leader), not(knows(who: leader, within: 10))]),
+            do: approach(who: leader, stops: 5)),
+    ],
+)

@@ -1,0 +1,13 @@
+// Alone, in the cold woods. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "moose",
+    with_land: (one_in: 50, group: (1, 1)),
+    where: (
+        biomes: [
+            "core:taiga",
+            "core:snowy_taiga",
+            "core:birch_forest",
+        ],
+        on: ["#pasture", "snow_block"],
+    ),
+)

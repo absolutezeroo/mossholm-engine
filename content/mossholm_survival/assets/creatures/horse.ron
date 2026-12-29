@@ -1,0 +1,31 @@
+// What the horse looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/horse.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 1.66),
+        run: (clip: "run", stride: 2.95),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", at_s: 0.6, every_s: 2.5)]),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "here": [(sound: "mossholm_survival:neighs", from: "head")],
+        "alarm": [(sound: "mossholm_survival:horse_snorts", from: "head")],
+    },
+    steps: (loud: 1.4, pitch: 0.85, each: 1.4),
+    coats: [
+        (weight: 4),
+        (weight: 4, skin: "models/creatures/horse_chestnut.png"),
+        (weight: 2, skin: "models/creatures/horse_black.png"),
+        (weight: 2, skin: "models/creatures/horse_palomino.png"),
+        (weight: 2, skin: "models/creatures/horse_grey.png"),
+    ],
+    sizes: (0.94, 1.06),
+)

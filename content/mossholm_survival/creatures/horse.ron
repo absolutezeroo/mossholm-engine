@@ -1,0 +1,55 @@
+// Herds of the open land: they graze, doze on their feet, and now and then all gallop for nothing. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "cow",
+    without: ["does.lie"],
+    body: "mossholm_survival:horse",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 16, at_min: die, changes: [(each_s: 0.05)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
+    },
+    senses: (sees: (range: 26, angle: 340), hears: 1.6, smells: 8),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 110, at_once: 25),
+        (of: stranger(40), gauge: "fear", within: 6, each_s: 32, at_once: 8),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 6, each_s: -32),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 36, most: 10, of: ["horse"]),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "here": (reaches: 44),
+        "alarm": (reaches: 32, about: cause("fear")),
+    },
+    voice: [
+        (call: "here", every_s: (60, 240)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 50),
+    ],
+    does: [
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 44)),
+        (name: "sleep", rank: 5, when: hours(from: 23, to: 4), do: sleep(s: (60, 180))),
+        // Nobody grazes alone: back to the one that leads when it is far, at a run.
+        (name: "rejoin", weight: 6, when: all([knows(who: leader), not(knows(who: leader, within: 14))]),
+            do: approach(who: leader, stops: 5, pace: run)),
+        (name: "doze", weight: 3, when: hours(from: 11.5, to: 15), do: stand(s: (30, 80)), again_s: (20, 60)),
+        (name: "gallop", weight: 0.5, do: wander(within: 40, pace: run), again_s: (60, 200)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#fodder", "#fruits"]), within: 10), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#fodder", "#fruits"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+            trust: 4, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#fodder", "#fruits"], does: "turn_away"),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:horse",
+)

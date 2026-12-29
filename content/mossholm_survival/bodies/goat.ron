@@ -1,0 +1,11 @@
+// The goat's body (ADR 0055).
+(
+    width: 0.7,
+    height: 1.25,
+    eyes: 1.15,
+    reach: 1.5,
+    walk: (speed: 1.5, sprint: 2.9, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.7),
+    can: (climb: false, fly: false, noclip: false),
+)

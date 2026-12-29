@@ -1,0 +1,3 @@
+// Creature tag `mossholm_survival:small_hunters` (ADR 0097): those that hunt the small ones alone. A creature of any pack
+// joins it with `tags: [...]` in its own file; what is small fears them, a herd does not.
+(description: "They hunt what is small: mice, rabbits, birds.")

@@ -1,0 +1,14 @@
+// Alone, in the deep woods and up to the mountains. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "bear",
+    with_land: (one_in: 70, group: (1, 1)),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:mountains",
+        ],
+        on: ["#pasture"],
+    ),
+)

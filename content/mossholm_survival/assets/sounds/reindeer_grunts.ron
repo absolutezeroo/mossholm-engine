@@ -1,0 +1,9 @@
+(
+    files: ["wild_grunts_1", "wild_grunts_2", "wild_grunts_3", "wild_grunts_4", "wild_grunts_5"],
+    volume: (0.32, 0.38),
+    pitch: (0.69, 0.76),
+    heard_from: 24,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.reindeer_grunts",
+)

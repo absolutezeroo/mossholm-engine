@@ -111,7 +111,7 @@ def bear():
     a.box("stub", "tail", (-1.5, 1.5, 13.5, 16.5, 11.8, 13.3), plain("deep"))
     p = paws("coat", "deep", 0.75, "claw")
     a.leg("front", 3.4, -7, 10, 5, p, w=5, d=5), a.leg("hind", 3.7, 7.6, 10, 5, p, w=5, d=5, back=True)
-    a.gait = dict(walk=22, run=36, bob=0.6)
+    a.gait = dict(walk=22, run=36, bob=0.6, rears=62)
     return a
 
 
@@ -144,7 +144,7 @@ def polar_bear():
     a.box("stub", "tail", (-1.5, 1.5, 15, 18, 12.8, 14.3), plain("coat"))
     p = paws("coat", "coat", 0.5, "claw")
     a.leg("front", 3.3, -7.6, 11, 5.5, p, w=5, d=5), a.leg("hind", 3.9, 8.4, 11, 5.5, p, w=5, d=6, back=True)
-    a.gait = dict(walk=21, run=36, bob=0.6)
+    a.gait = dict(walk=21, run=36, bob=0.6, rears=60)
     return a
 
 
@@ -185,7 +185,7 @@ def raccoon():
     a.box("brush_end", "tail_end", (-1.2, 1.2, 4.1, 6.5, 11.6, 16), lambda t: ("mask", 0.5) if t.z > 14.4 else ring(t), tilt=(8, 0, 0), about=(0, 5.3, 11.6))
     p = paws("deep", "mask", 0.55)
     a.leg("front", 2, -2.8, 4, 2, p, w=2, d=2), a.leg("hind", 2.6, 4.6, 4, 2, p, w=2, d=3, back=True)
-    a.gait = dict(walk=28, run=44, bob=0.6)
+    a.gait = dict(walk=28, run=44, bob=0.6, rears=62)
     return a
 
 
@@ -308,7 +308,7 @@ def hedgehog():
     a.pair("ear", "head", (1.1, 2.3, 4, 5.4, -3.6, -2.6), lambda t: ("deep", 0.5), tilt=(0, 0, -18), about=(1.6, 4.2, -3))
     p = lambda t: ("deep", 0.5)
     a.leg("front", 1.7, -1.4, 1.6, 0.8, p, w=1, d=1), a.leg("hind", 1.9, 2.8, 1.6, 0.8, p, w=1, d=2, back=True)
-    a.gait = dict(walk=32, run=46, bob=0.3)
+    a.gait = dict(walk=32, run=46, bob=0.3, curls=True)
     return a
 
 
@@ -575,7 +575,7 @@ def rodent(name, ramps, k, ear, tail, long):
     a.box("whip_end", "tail_end", (-0.4, 0.6, 0.6 * k, 0.6 * k + 1, long * k + tail / 2 - 0.4, long * k + tail), plain("pink", 0.46), tilt=(-6, 0, 0))
     p = lambda t: ("pink", 0.55)
     a.leg("front", 0.9 * k, -1.1 * k, 1 * k, 0.5 * k, p, w=1, d=1), a.leg("hind", 1.2 * k, 1.9 * k, 1 * k, 0.5 * k, p, w=1, d=max(1, round(1.4 * k)), back=True)
-    a.gait = dict(walk=34, run=50, bob=0.25)
+    a.gait = dict(walk=34, run=50, bob=0.25, rears=58)
     return a
 
 
@@ -619,7 +619,7 @@ def marmot():
     a.box("brush", "tail", (-1.5, 1.5, 3.4, 6.2, 6.7, 12), lambda t: ("black" if t.z > 10.4 - jagged(t, 1.6) else "deep", 0.58), tilt=(12, 0, 0))
     p = paws("coat", "deep", 0.6)
     a.leg("front", 2.3, -2.8, 3, 1.5, p, w=2, d=2), a.leg("hind", 2.8, 4.4, 3, 1.5, p, w=2, d=3, back=True)
-    a.gait = dict(walk=30, run=44, bob=0.5)
+    a.gait = dict(walk=30, run=44, bob=0.5, rears=70)
     return a
 
 

@@ -408,6 +408,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `creatures/calf.ron`)? `/time` to five in the morning beside a rooster: does the crow please you (computed, `tools/sounds/creatures.py`), and the voices of
     the young, which are those of the grown played higher (`assets/sounds/young_*.ron`, `peeps.ron`)? Is a wolf pup's howl right? Are there too many animals now,
     or too few (`count` in `spawns/`)? A young one leaves nothing where it dies.
+11zzj. **Eighteen animals of the land** (`docs/specs/fauna.md`, F2), neither built nor tested yet. Walk new land of each kind, or `/creature bear`, `polar_bear`, `moose`,
+    `reindeer 6`, `horse 5`, `donkey`, `goat 3`, `ibex 4`, `lynx`, `fox`, `arctic_fox`, `raccoon 2`, `badger`, `marmot 5`, `hedgehog`, `rat 4`, `mouse 3`, `salamander`.
+    Walk towards a bear: it stands up, growls, then goes away at a walk. Walk towards marmots: one stands guard, whistles, all run. Towards a hedgehog, at night: it is a ball until
+    you leave. `/creature fox` beside `/creature mouse 3` or a hen: it stops, then pounces (it catches nothing yet); cows do not mind it. An arctic fox beside a polar bear follows it.
+    Horses gallop together now and then. Do the feet hold the ground, above all those of the smallest? In a dark cave or a cellar: do rats come, too many, too few?
+    The voices: neigh, bray, whistle, squeak, chitter, yap and yowl are computed; which sound wrong? Do the calls come too often? Too many animals in one land, too few in another
+    (`one_in` of `spawns/`)? Land you visited before gets its share of them too, once.
 
 ## The player (10 minutes)
 

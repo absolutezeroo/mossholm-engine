@@ -1,0 +1,16 @@
+// Where the caves are damp. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "salamander",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 120, most_near: 3, away: (14, 40), group: (1, 2)),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        biomes: [
+            "mossholm_survival:mossy_caves",
+            "mossholm_survival:dripstone_caves",
+        ],
+        on: ["#pasture", "#rock"],
+        under_sky: false,
+        lit: (0, 9),
+    ),
+)

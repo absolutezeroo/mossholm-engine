@@ -1,0 +1,20 @@
+// In the grass, from dusk to morning above all. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "mouse",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 90, most_near: 4, away: (14, 40), group: (1, 2)),
+    hours: (16, 10),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:savanna",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture"],
+    ),
+)

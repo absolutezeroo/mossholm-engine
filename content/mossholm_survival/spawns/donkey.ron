@@ -1,0 +1,12 @@
+// A few, where the land is dry. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "donkey",
+    with_land: (one_in: 70, group: (1, 3)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:savanna",
+        ],
+        on: ["#pasture"],
+    ),
+)

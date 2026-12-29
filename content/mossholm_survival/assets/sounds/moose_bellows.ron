@@ -1,0 +1,9 @@
+(
+    files: ["wild_bellows_1", "wild_bellows_2"],
+    volume: (0.46, 0.55),
+    pitch: (0.75, 0.82),
+    heard_from: 72,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.moose_bellows",
+)

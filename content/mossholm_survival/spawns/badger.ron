@@ -1,0 +1,14 @@
+// A family, where the ground is soft. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "badger",
+    with_land: (one_in: 60, group: (1, 3)),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+        ],
+        on: ["#pasture"],
+    ),
+)

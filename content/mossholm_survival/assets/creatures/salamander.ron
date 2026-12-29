@@ -1,0 +1,23 @@
+// What the salamander looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/salamander.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.25),
+        run: (clip: "run", stride: 0.31),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    steps: (loud: 0.05, pitch: 2.0, each: 0.3),
+    coats: [
+        (weight: 4),
+        (tint: (255, 226, 190)),
+    ],
+    sizes: (0.88, 1.12),
+)

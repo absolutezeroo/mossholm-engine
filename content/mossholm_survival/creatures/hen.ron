@@ -1,7 +1,7 @@
 // Short steps, short halts, one eye on everything. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:hen",
-    tags: ["prey"],
+    tags: ["prey", "small_prey"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
@@ -14,7 +14,7 @@
     ways: (never: ["#fences"], drops: 4),
     senses: (sees: (range: 12, angle: 320, dark: 0.25), hears: 1.2),
     feels: [
-        (of: one_of(["#hunters"]), gauge: "fear", within: 12, each_s: 120, at_once: 30),
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 12, each_s: 120, at_once: 30),
         (of: stranger(30), gauge: "fear", within: 3, each_s: 60, at_once: 10),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#grains"]), gauge: "fear", within: 3, each_s: -60),

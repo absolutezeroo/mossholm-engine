@@ -1,0 +1,32 @@
+// Slow and bright, out in the dark and in the rain. Nothing eats it: its colours say why. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:salamander",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.12)]),
+    },
+    // Into the shallows; it goes round nothing.
+    ways: (fluids: wades, straight: true),
+    senses: (sees: (range: 6, angle: 300, dark: 1), hears: 0.4, smells: 6, every_s: 1),
+    feels: [
+        (of: player, gauge: "fear", within: 2.5, each_s: 40, at_once: 5),
+    ],
+    does: [
+        (name: "bolt", rank: 30, when: harmed_within(4), while: harmed_within(4), do: flee(from: striker, to: 8)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 60), while: gauge(name: "fear", at_least: 20),
+            do: flee(from: cause("fear"), to: 5)),
+        // Out of the sun, unless it rains.
+        (name: "shade", rank: 6, when: all([under_sky, hours(from: 7, to: 19), not(weather(["mossholm_survival:rain", "mossholm_survival:storm"]))]), do: to_cover(within: 12), again_s: (20, 60)),
+        (name: "sleep", rank: 5, when: all([hours(from: 9, to: 17), not(weather(["mossholm_survival:rain", "mossholm_survival:storm"]))]), do: sleep(s: (60, 180))),
+        (name: "hunt", weight: 6, by: [low("hunger")], do: go_to(blocks: ["#rock", "#soil", "#pasture"], within: 6), then: [
+            act(name: "graze", s: (2, 6)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "still", weight: 2, do: act(name: "lie", s: (6, 25)), again_s: (5, 20)),
+        (name: "look", do: look_around(s: (1, 4))),
+        (name: "creep", weight: 4, do: wander(within: 5), again_s: (1, 5)),
+    ],
+)

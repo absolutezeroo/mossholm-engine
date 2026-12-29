@@ -1,0 +1,12 @@
+// Colonies of the heights. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "marmot",
+    with_land: (one_in: 22, group: (3, 6)),
+    where: (
+        biomes: [
+            "core:mountains",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture", "#rock"],
+    ),
+)

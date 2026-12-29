@@ -67,10 +67,17 @@ files that name a biome ask for more together, each is thinned in proportion. A 
 
 ## What F2 is
 
-**Drawn 2026-12-29:** the models of the 18, by `tools/creature_models/wilds.py`, on the review sheets alone until the owner has seen them (`target/creature_models/wilds.png` and
-`wilds_coats.png`).
+**Written 2026-12-29, neither compiled nor tested:** the eighteen, models seen by the owner that day (`tools/creature_models/wilds.py`). By files alone: no line of the engine.
 
-**Left of F2:** their files (bodies, minds, looks, voices, places), then the females and the young that show: a moose without antlers, a cub, a foal, a kid.
+- Two more groups: `small_hunters` (fox, arctic fox, raccoon, badger) go after `small_prey` (mouse, rat, hen, rabbit, songbird, marmot), which fear them; a herd does not. Bears and lynxes are
+  `hunters` with the wolf, and a wolf goes round a bear. They go after what they hunt and catch nothing before F3.
+- Ways of their own: the arctic fox trails the polar bear; the marmot that stands guard whistles for all; the hedgehog rolls itself up where others flee; the donkey stares before it moves; who leads the
+  reindeer goes far; the raccoon turns over what it found; the bear stands up to see. Two clips for it: `rear` and `curl`.
+- The light life: mouse and salamander look about them seldom, go straight and are not kept with the world; the rat too, but it finds its way; the hedgehog is kept.
+- Where: the most asked of a biome is 47 groups for 100 pieces of land (plains), under the 50 that share it. Rats and salamanders come under something, in the dark.
+- Voices computed for eight (`yap`, `yowl`, `neigh`, `snort`, `bray`, `whistle`, `squeak`, `chitter`), those of others played lower or higher for the rest.
+
+**Left of F2:** the females and the young that show (a moose without antlers, a cub, a foal, a kid, a fox cub, a reindeer calf), their picture first; what it costs, by `creature-lab`.
 
 ## Cases
 

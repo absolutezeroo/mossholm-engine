@@ -1,0 +1,9 @@
+(
+    files: ["yowl_1", "yowl_2"],
+    volume: (0.38, 0.45),
+    pitch: (0.96, 1.05),
+    heard_from: 72,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.yowls",
+)

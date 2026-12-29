@@ -1,0 +1,36 @@
+// Alone, as tall as a house door, into the water as well as out of it. It looks long before it goes. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "stag",
+    body: "mossholm_survival:moose",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 20, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 50, at_once: 5),
+        (of: stranger(70), gauge: "fear", within: 9, each_s: 35, at_once: 8),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 9, each_s: -35),
+    ],
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "alarm": (reaches: 40, about: cause("fear")),
+        "bellow": (reaches: 48),
+    },
+    voice: [
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),
+        (call: "bellow", when: hours(from: 17, to: 8), every_s: (90, 300)),
+    ],
+    does: [
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 70), while: gauge(name: "fear", at_least: 25),
+            do: flee(from: cause("fear"), to: 30)),
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 18), then: [
+            act(name: "graze", s: (6, 16)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "roam", weight: 3, do: wander(within: 24), again_s: (3, 10)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:moose",
+)

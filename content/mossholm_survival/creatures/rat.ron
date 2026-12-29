@@ -1,0 +1,41 @@
+// In cellars and caves, several together, and bold when they are. It keeps out of the sun. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "mouse",
+    body: "mossholm_survival:rat",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+    },
+    // It goes round what is in its way: it knows the place.
+    ways: (drops: 6, fluids: swims),
+    senses: (sees: (range: 10, angle: 320, dark: 1), hears: 2, smells: 16, every_s: 0.5),
+    feels: [
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 9, each_s: 130, at_once: 35),
+        (of: stranger(40), gauge: "fear", within: 4, each_s: 80, at_once: 15),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#grains", "#fruits", "bread"]), gauge: "fear", within: 4, each_s: -80),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 16, most: 8),
+    does: [
+        (name: "shade", rank: 3, when: all([under_sky, hours(from: 6.5, to: 19)]), do: to_cover(within: 16, pace: run), again_s: (20, 60)),
+        (name: "sleep", rank: 5, when: hours(from: 11, to: 15), do: sleep(s: (60, 180))),
+        (name: "gnaw", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#rock", "#soil"], within: 6), then: [
+            act(name: "graze", s: (2, 6)),
+            adds(gauge: "hunger", amount: 9),
+        ]),
+        (name: "rejoin", weight: 4, when: all([knows(who: leader), not(knows(who: leader, within: 6))]),
+            do: approach(who: leader, stops: 2)),
+        (name: "scurry", weight: 3, do: wander(within: 9), again_s: (0.5, 4)),
+        (name: "dart", weight: 1.5, do: wander(within: 6, pace: run), again_s: (3, 12)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#grains", "#fruits", "bread"]), within: 9), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#grains", "#fruits", "bread"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#grains", "#fruits", "bread"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+            trust: 5, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#grains", "#fruits", "bread"], does: "turn_away"),
+    ],
+)

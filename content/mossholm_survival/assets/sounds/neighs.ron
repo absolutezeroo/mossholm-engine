@@ -1,0 +1,9 @@
+(
+    files: ["neigh_1", "neigh_2", "neigh_3"],
+    volume: (0.42, 0.50),
+    pitch: (0.96, 1.05),
+    heard_from: 64,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.neighs",
+)

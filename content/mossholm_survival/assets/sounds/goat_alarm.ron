@@ -1,0 +1,9 @@
+(
+    files: ["wild_sheep_alarm_1", "wild_sheep_alarm_2"],
+    volume: (0.37, 0.44),
+    pitch: (1.13, 1.24),
+    heard_from: 38,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.goat_bleats",
+)

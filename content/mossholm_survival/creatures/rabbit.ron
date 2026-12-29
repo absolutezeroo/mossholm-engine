@@ -1,7 +1,7 @@
 // Still, then gone: awake at dawn and at dusk, and afraid of all that moves. What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:rabbit",
-    tags: ["prey"],
+    tags: ["prey", "small_prey"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
@@ -14,7 +14,7 @@
     ways: (never: ["#fences"]),
     senses: (sees: (range: 18, angle: 340, dark: 0.8), hears: 2, smells: 4),
     feels: [
-        (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 150, at_once: 40),
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 16, each_s: 150, at_once: 40),
         (of: stranger(40), gauge: "fear", within: 9, each_s: 90, at_once: 20),
         // One who holds what it eats frightens it no more than it is drawn.
         (of: holding(["#fodder", "#fruits"]), gauge: "fear", within: 9, each_s: -90),

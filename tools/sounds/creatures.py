@@ -180,6 +180,83 @@ def bellow(turn):
     return shape(x, [(0, 0), (0.15, 0.9), (0.6, 1), (1, 0)])
 
 
+def yap(turn):
+    """A fox's: thin, two or three in a row, the last one drawn out."""
+    mouth = [(1050, 260, 1.0), (2100, 420, 0.6), (3400, 700, 0.25)]
+    def one(seconds, up, loud):
+        x = voice(seconds, [(0, 520 * up), (0.3, 830 * up), (1, 480 * up)], [(0, mouth), (1, mouth)], rough=0.55, breath=0.22, tilt=0.75)
+        return loud * shape(x, [(0, 0), (0.1, 1), (0.5, 0.6), (1, 0)])
+    parts = [(0.24 * k, one(0.15, 1 + 0.05 * k, 0.8)) for k in range(1 + turn)]
+    return joined(*parts, (0.24 * (1 + turn), one(0.42, 1.12, 1)))
+
+
+def yowl(turn):
+    """A large cat's, at night: it opens, holds and closes."""
+    wide = [(760, 200, 1.0), (1500, 280, 0.55), (2700, 500, 0.2)]
+    x = voice(1.1 + 0.25 * turn, [(0, 210), (0.3, 390 + 25 * turn), (0.6, 360), (1, 190)], [(0, SHUT), (0.35, wide), (0.65, wide), (1, SHUT)],
+              rough=0.5, breath=0.14, shakes=(13, 0.05), tilt=0.95)
+    return shape(x, [(0, 0), (0.2, 0.6), (0.45, 1), (0.8, 0.5), (1, 0)])
+
+
+def neigh(turn):
+    """High at first, then down in a long shake."""
+    mouth = [(980, 260, 1.0), (1900, 380, 0.65), (3000, 600, 0.3)]
+    x = voice(1.5 + 0.2 * turn, [(0, 480), (0.1, 880 + 50 * turn), (0.35, 760), (0.75, 460), (1, 260)], [(0, mouth), (0.7, mouth), (1, OPEN)],
+              rough=0.4, breath=0.16, shakes=(11 + turn, 0.28), tilt=0.85)
+    return shape(x, [(0, 0), (0.06, 1), (0.5, 0.85), (0.85, 0.4), (1, 0)])
+
+
+def snort(turn):
+    """Air through a large nose, in a flutter."""
+    count = int((0.42 + 0.08 * turn) * RATE)
+    air = passed(DICE.standard_normal(count)[:, None], low=2600, high=180)[:, 0]
+    t = np.arange(count) / RATE
+    flutter = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(np.linspace(34, 19, count)) / RATE)
+    return shape(air / np.abs(air).max() * np.where(t < 0.1, 1, flutter), [(0, 0), (0.1, 1), (0.5, 0.7), (1, 0)])
+
+
+def bray(turn):
+    """In and out, a squeak then a honk, slower and slower."""
+    high, low = [(1150, 300, 1.0), (2300, 500, 0.4)], [(560, 180, 1.0), (1150, 260, 0.8), (2400, 480, 0.3)]
+    at, parts = 0.0, []
+    for k in range(3 + turn):
+        up = shape(voice(0.3, [(0, 560), (1, 700)], [(0, high), (1, high)], rough=0.8, breath=0.5, tilt=0.8), [(0, 0), (0.3, 0.5), (1, 0)])
+        out = shape(voice(0.46 + 0.03 * k, [(0, 300), (0.3, 268), (1, 215)], [(0, low), (1, low)], rough=0.85, breath=0.2, tilt=0.65), [(0, 0), (0.1, 1), (0.7, 0.8), (1, 0)])
+        parts += [(at, 0.8 * up), (at + 0.27, (1 - 0.1 * k) * out)]
+        at += 0.76 + 0.05 * k
+    return joined(*parts)
+
+
+def whistle(turn):
+    """Sharp and short, as a small one of the mountains warns the others."""
+    def one(loud):
+        t = np.linspace(0, 1, int(0.17 * RATE))
+        hz = 2500 + 90 * turn + 950 * np.sin(np.pi * np.minimum(1, 1.25 * t))
+        phase = 2 * np.pi * np.cumsum(hz) / RATE
+        return loud * (np.sin(phase) + 0.18 * np.sin(2 * phase) + 0.03 * DICE.standard_normal(len(t))) * np.sin(np.pi * t) ** 0.6
+    return joined(*[(0.33 * k, one(1 - 0.12 * k)) for k in range(1 + turn)])
+
+
+def squeak(turn):
+    """A mouse's: short, high, up then down."""
+    def one(seconds, low):
+        t = np.linspace(0, 1, int(seconds * RATE))
+        phase = 2 * np.pi * np.cumsum(low + 1900 * np.sin(np.pi * t) + 120 * slow(len(t), 60)) / RATE
+        return (np.sin(phase) + 0.25 * np.sin(2 * phase)) * np.sin(np.pi * t)
+    return joined(*[(0.12 * k, (1 - 0.15 * k) * one(0.07 + 0.02 * DICE.random(), 3100 + 250 * DICE.random())) for k in range(1 + turn)])
+
+
+def chitter(turn):
+    """A raccoon's: a fast rattle in the throat, that rises and falls."""
+    mouth = [(900, 260, 1.0), (1900, 420, 0.6), (3200, 600, 0.25)]
+    count, parts = 9 + 3 * turn, []
+    for k in range(count):
+        up = 1 + 0.35 * np.sin(np.pi * k / count)
+        x = voice(0.055, [(0, 330 * up), (0.5, 430 * up), (1, 310 * up)], [(0, mouth), (1, mouth)], rough=0.6, breath=0.2, tilt=0.8)
+        parts.append((0.072 * k, (0.6 + 0.4 * np.sin(np.pi * k / count)) * shape(x, [(0, 0), (0.25, 1), (1, 0)])))
+    return joined(*parts)
+
+
 def thump(turn):
     """The hind feet of a rabbit on the ground."""
     parts = [(0, tap(170, 72 + 6 * turn, 0.16, 0.12))]
@@ -213,7 +290,9 @@ def chew(turn):
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
-        "tick": (tick, 3), "chew": (chew, 3)}
+        "tick": (tick, 3), "chew": (chew, 3),
+        "yap": (yap, 3), "yowl": (yowl, 2), "neigh": (neigh, 3), "snort": (snort, 3), "bray": (bray, 2), "whistle": (whistle, 3),
+        "squeak": (squeak, 3), "chitter": (chitter, 3)}
 
 
 def ready(name):
