@@ -182,6 +182,7 @@ fn each_item_is_worn_where_its_slot_is() {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let pack = PackSource {
         dir: "content/mymod",

@@ -203,6 +203,14 @@ impl Giving<'_, '_> {
         offset: (f32, f32, f32),
         carried: Vec3,
     ) {
+        let at = (self.bones.get(from)).map(|bone| bone.transform_point(offset.into()));
+        if let Ok(at) = at {
+            self.start_at(effect, at, carried);
+        }
+    }
+
+    /// As [`Self::start`], from the place `at`.
+    pub(super) fn start_at(&mut self, effect: &str, at: Vec3, carried: Vec3) {
         let Some(found) = self.looks.particles.effects.get(effect) else {
             if !self.unknown.contains(effect) {
                 warn!("a character asks for the particles `{effect}`, which no pack here has");
@@ -210,10 +218,6 @@ impl Giving<'_, '_> {
             }
             return;
         };
-        let Ok(bone) = self.bones.get(from) else {
-            return;
-        };
-        let at = bone.transform_point(offset.into());
         self.starts.push(Start {
             carried,
             ..Start::new(found, Place::point(at), None)

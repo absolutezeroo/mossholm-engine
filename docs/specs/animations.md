@@ -54,6 +54,8 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
         // When it touches, in seconds: this falls on the moment the block breaks.
         (clip: "dig", model: "models/animations/tools.glb", contact: 0.3, with: class("mymod:digger")),
     ],
+    // A blow at others: `contact` falls when it lands, `blow` is its place in the chain.
+    strike: [(clip: "slash", model: "models/animations/tools.glb", contact: 0.2, blow: 2, with: item("mymod:blade"))],
     // A block placed, or used.
     use: [(clip: "put", model: "models/animations/tools.glb", contact: 0.12)],
     // While something is held, over what the arm does: two equal keys make a pose.
@@ -76,11 +78,12 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 | `stride` | For `walk`, `run`, `sneak` and `climb` alone: blocks a cycle goes |
 | `fade_ms` | How long it takes to come in; without it, the player's setting |
 | `mine`, `use` | Clips played once a blow, each with its `contact` |
+| `strike` | As `mine`, for a blow at others. `blow`: its place in the chain, 1 to 8; without it, any. What is in hand counts before the place. Without an entry, the arm strikes as it mines |
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
 | `consume` | While an item is consumed (`with`: which, as for `hold`): a loop over the bones it keys, `first_person` its own view's. `particles` and `sounds` while it lasts, `end_particles` and `end_sounds` as one is gone |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `status` | By the status's name (`docs/specs/gauges.md`), a clip that goes round as long as the player has it, **added** to what the body does as `hold` is; several add up. Not drawn while it swims. `particles` and `sounds` on its beat |
-| `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
+| `first_person` | For `mine`, `strike`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
 | `poise` | How the character holds itself whatever plays, a number each ("How it holds itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
 

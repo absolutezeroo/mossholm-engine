@@ -2,9 +2,9 @@
 
     python3 tools/sounds/build.py <folder of the sources, unpacked> [name ...]
 
-Every source is CC0: `SOURCES` says where each comes from, and the packs' `CREDITS.md` repeats it. A
-folder of the sources is named as in `SOURCES`. Needs ffmpeg (libvorbis) and numpy. The files written are
-the ones the repository keeps: nothing runs this in a build.
+Every source is CC0: `SOURCES` says where each comes from. A
+folder of the sources is named as in `SOURCES`. Needs ffmpeg (libvorbis) and numpy. The packs play
+other recordings since 2026-12-28: a file written here is only kept with the sound that names it.
 """
 
 import pathlib

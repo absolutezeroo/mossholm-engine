@@ -49,6 +49,7 @@ impl Blocks {
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         }])
         .unwrap();
         loaded.rules.reservoirs = game_content::blocks::load_reservoirs(&loaded).unwrap();

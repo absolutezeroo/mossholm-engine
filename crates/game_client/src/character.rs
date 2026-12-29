@@ -117,6 +117,7 @@ impl Plugin for CharacterPlugin {
             .add_plugins((
                 creatures::plugin,
                 creatures::gives::plugin,
+                creatures::struck::plugin,
                 portrait::plugin,
             ));
     }

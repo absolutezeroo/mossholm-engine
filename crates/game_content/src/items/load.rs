@@ -198,7 +198,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 continue;
             };
             let name = format!("{}:{stem}", pack.manifest.id);
-            let mut read = match parse(&file, src) {
+            let mut read: ItemFile = match parse(&file, src) {
                 Ok(read) => read,
                 Err(error) => {
                     errors.push(error);
@@ -391,9 +391,42 @@ pub(crate) fn load_items<S: AsRef<str>>(
         PouringItems(pouring),
         held,
         holders,
-        StrikingItems(striking),
+        StrikingItems {
+            items: striking,
+            hand: None,
+        },
         joins,
     )
+}
+
+/// How a bare hand strikes, by the `hand.ron` of the pack in `dir`: `files` holds it alone, or nothing. A game's
+/// alone: with two of them, which one a hand follows would be a matter of names.
+pub(crate) fn load_hand<S: AsRef<str>>(
+    dir: &str,
+    manifest: &PackManifest,
+    files: &[(S, S)],
+    errors: &mut Vec<ContentError>,
+) -> Option<StrikesRules> {
+    let (name, text) = files.first()?;
+    let file = format!("{dir}/{}", name.as_ref());
+    let rules: StrikesRules = match parse(&file, text.as_ref()) {
+        Ok(rules) => rules,
+        Err(error) => {
+            errors.push(error);
+            return None;
+        }
+    };
+    let mut wrong = rules.problems(manifest);
+    wrong.extend(rules.told().problem());
+    if !manifest.game {
+        wrong.push("only a game pack (`game: true`) says how a bare hand strikes".to_owned());
+    }
+    let sound = wrong.is_empty();
+    errors.extend(wrong.into_iter().map(|problem| ContentError::Item {
+        at: file.clone(),
+        error: ItemError::BadHand(problem),
+    }));
+    sound.then_some(rules)
 }
 
 /// What is wrong with how the item `name` wears, which only the other items tell for its end. One of
@@ -474,7 +507,7 @@ fn wear_problems(
     problems
 }
 
-fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
+fn parse<T: serde::de::DeserializeOwned>(file: &str, src: &str) -> Result<T, ContentError> {
     if src.len() > MAX_ITEM_FILE_BYTES {
         return Err(ContentError::Item {
             at: file.to_owned(),

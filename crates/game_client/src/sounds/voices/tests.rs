@@ -23,10 +23,10 @@ const EAR: Vec3 = Vec3::new(8.5, 8.5, 8.5);
 impl Scene {
     fn new() -> Self {
         AsyncComputeTaskPool::get_or_init(TaskPool::new);
-        let folder = default_content_dir().join("mossholm/assets/audio");
+        let folder = default_content_dir().join("mossholm_survival/assets/audio");
         let read = |file: &str| std::fs::read(folder.join(file)).unwrap().into();
         let files = ["t:one", "t:two", "t:three"].map(str::to_owned);
-        let files = files.map(|name| (name, read("paddle_1.ogg")));
+        let files = files.map(|name| (name, read("mhx_chimes_1.ogg")));
         let mut world = VoxelWorld::default();
         let chunk = BlockPos::new(8, 8, 8).chunk();
         world.insert_chunk(chunk, game_voxel::ChunkStorage::Uniform(BlockId::AIR));

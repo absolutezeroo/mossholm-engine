@@ -3,7 +3,8 @@
     python3 tools/sounds/body.py
 
 Computed from noise and sines, from no recording: ours, under the repository's own licence. Needs ffmpeg
-(libvorbis) and numpy. The files written are the ones the repository keeps: nothing runs this in a build.
+(libvorbis) and numpy. The packs play other recordings since 2026-12-28: a file
+written here is only kept with the sound that names it.
 """
 
 import numpy as np

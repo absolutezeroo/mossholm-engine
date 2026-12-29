@@ -88,7 +88,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Noclip** | A movement mode that passes through solid blocks (ADR 0031, protocol v13): the held bit `MoveInput::NOCLIP`, honoured by the shared simulation only while flying and with the server-granted `MoveAbilities::noclip` (a `mossholm.noclip` cheat). The world's border and unloaded chunks still stop the player; leaving it inside blocks keeps it on until out (no entombing). Not the *free camera*, which moves no player. | — |
 | **Interpolation** | Another player is drawn slightly in the past (`other_players.delay_ms`, 100 ms by default), moving between two received states, for smooth movement. Only the drawing: its `SimPos` stays the last position received. | — |
 | **Lag compensation** | To find who a blow strikes, the server puts the others back to where the attacker saw them, within a bound (`strike_rewind_ms`, ADR 0101). Creatures so far; players and what is thrown later. | *rewind*. |
-| **Blow**, **chain** | One strike of an item, and the blows of an item one after the other (`strikes` of its file, ADR 0101): each has its pace, its width, when it lands and what it does. | — |
+| **Blow**, **chain** | One strike of an item, and the blows of an item one after the other (`strikes` of its file, ADR 0101): each has its pace, its width, when it lands and what it does. A bare hand's are in the game pack's `hand.ron`. | — |
 | **RTT** | *Round-trip time*: network round trip in ms. | `ping`. |
 | **Snapshot** | Full (or partial) state of a set of entities at a given tick. | — |
 | **Delta** / change-based replication | Sending only what changed since the last state acknowledged by the client. | — |

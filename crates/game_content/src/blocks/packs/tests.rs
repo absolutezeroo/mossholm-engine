@@ -32,6 +32,7 @@ fn source<'a>(
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }
 }
 

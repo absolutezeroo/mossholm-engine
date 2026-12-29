@@ -769,19 +769,29 @@ fn whom_a_creature_trusts_is_read_with_it() {
         ..Default::default()
     });
     assert_eq!(kept, [trust(2, 40)]);
+    drop(client);
+    writer.shutdown().unwrap();
     for refused in [
         vec![trust(1, 0)],
         vec![trust(1, 100_001)],
         vec![trust(1, 1); 9],
     ] {
+        // A world each: the first refusal halts its journal, and all that follows is refused for that.
+        let temp = TempDir::new("creature-trust-refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open_world(&temp, DbSettings::default());
         let refused = client.call_blocking(Request::CommitTick(TickBatch {
             creatures: vec![puts(refused)],
             ..Default::default()
         }));
-        assert!(matches!(refused, Err(DbError::InvalidBatch(_))));
+        assert!(
+            matches!(refused, Err(DbError::InvalidBatch(_))),
+            "{refused:?}"
+        );
+        drop(client);
+        writer.shutdown().unwrap();
     }
-    drop(client);
-    writer.shutdown().unwrap();
 }
 
 /// What lies in a chunk is read with where it lies, wherever it came from; one picked up or destroyed leaves

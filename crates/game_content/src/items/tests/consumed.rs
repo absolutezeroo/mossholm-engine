@@ -19,6 +19,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let pack = PackSource {
         dir: MOD_DIR,

@@ -140,6 +140,7 @@ fn packs() -> LoadedPacks {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }])
     .unwrap();
     // As the server does once it has read the tags of items.

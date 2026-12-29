@@ -374,7 +374,7 @@ pub(super) mod tests {
     #[test]
     fn one_stream_of_sound_alone_is_taken() {
         let folder = default_content_dir().join("mossholm/assets/audio");
-        let good = std::fs::read(folder.join("splash_1.ogg")).unwrap();
+        let good = std::fs::read(folder.join("mhx_splash_small_1.ogg")).unwrap();
         assert_eq!(judge(&good), Ok(()));
         // Another stream after it, or the same again.
         assert_eq!(judge(&[&good[..], &good].concat()), Err(Fault::Streams));

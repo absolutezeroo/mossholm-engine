@@ -505,6 +505,27 @@ The outline goes around every part of a block of several cells that stands (`gam
 
 Placements (step B3-2b, ADR 0035): `aim::place_edit` names the **aimed cell** itself (`against` = the hit block, never rewritten: no more "the block behind the plant"), its hit point measured in that cell; `game_sim::resolve_place` decides where the block goes, in the prediction as on the server (tests `a_side_click_on_a_plant_replaces_it`, the D01 test flipped; `net::tests::edits::shapes::a_completed_slab_is_predicted_exactly_as_the_server_resolves_it` and `two_clients_completing_one_slab_make_one_double_and_nothing_above`, on the shipped packs plus a test slab through `Game::with_registry`).
 
+### Striking
+
+ADR 0101, `player/control/striking.rs`. In a mode that `strikes`, with a weapon or as a bare hand does
+(`ItemRegistry::strikes`; neither without a `hand.ron`), a press of the break button asks `game_sim::struck`, the server's function, of the creatures where they are
+**drawn** (`Creatures::boxes_drawn`): it strikes if one is nearer than the block aimed at, or if none is aimed at; else it mines. What the press
+decided holds until the button is let go, but for what is no weapon: with nobody and no block there it swings once (`Press::Swings`), and
+the button held mines the block it comes to. `Striking` keeps the server's pace and its chain (`game_sim::next_blow`, both sides'): held
+down, the button strikes again when the last blow is over; a press before that waits, one at most, and is only sent when its blow begins.
+The server counts from when it began the last one: a press that reached it late leaves it that late while the button is held. Late by nearly
+a whole blow, the next press finds its one place taken and is lost, and the arm is a blow ahead until the chain begins again. Accepted: it
+takes a stall of half a second with a blow of that length, and no blow is ever doubled.
+
+`ClientIntent::Strike` names nobody. `DrawnClock::behind` says how late the others are drawn: the players by the clock's delay, the
+creatures by the age of the newest tick heard, since they go on by themselves from there. The server bounds both.
+
+The arm goes at once: `animation::Arm::striking` gives the blow to `Swing` as a block that is mined, whose contact falls when the blow
+lands, with the clip the packs give that blow of the chain (`Does::Strike`, `strike` of `assets/animations/`), or as it mines
+without one. Another player's comes from the count `PlayerAction::struck`, as it is drawn; its place in the chain is worked out from the item in
+its hand (`OtherPlayer::strike`). What the blow did is the server's word alone: see "Statuses and harms". Tests
+`player::control::striking::tests`, `a_blow_is_drawn_until_it_lands`, `a_body_is_struck_where_it_is_drawn`.
+
 ### Mixed cells
 
 Mining (ADR 0023, `player/control/mining.rs`): holding the break button on a block that takes time with what is in hand (`game_sim::mining_outcome`, the server's formula) sends `ClientIntent::Mine` once for each target (block, cell content, item in hand), then predicts the break when its ticks are over and the edit cooldown allows; a block that takes none still goes at the press, one for each. A square grows on the face being mined (`aim::draw_progress`; gizmos, until there is a crack texture). Releasing, looking away or changing hand starts again. Tests `player::control::mining::tests`.
@@ -521,7 +542,7 @@ Items that break (`character/held/moments.rs`): the server tells which item lost
 
 ### Modes
 
-The local player lives by the rules of its replicated `game_sim::PlayerMode` (ADR 0099), read through `player::control::mode::OwnMode`, never by a mode's name: breaking at once, reach and free placement are predicted by the functions of `game_sim` that the server uses. When it changes, `mode::begin_again` ends what the player mines or consumes.
+The local player lives by the rules of its replicated `game_sim::PlayerMode` (ADR 0099), read through `player::control::mode::OwnMode`, never by a mode's name: breaking at once, reach and free placement are predicted by the functions of `game_sim` that the server uses. When it changes, `mode::begin_again` ends what the player mines, consumes or strikes.
 
 Picking the block aimed at (`player/control/picking.rs`, action `PICK_BLOCK`): its item's place in the bar is picked, or its stack swaps there from the inventory, or a mode with the catalogue takes a new one.
 
@@ -750,6 +771,10 @@ For its own player: `statuses/list.rs` builds the look `statuses` again when a l
 the time left and the icons' blinking in between; `statuses/veil.rs` lays a colour over the view, under
 everything the screen says, and writes `player::camera::Lean`, a turn about where the camera looks, which
 leaves the aim as it is. Section `statuses` of `client.ron`: how much of both.
+
+A creature (`CreatureEvent::Hurt`, `character/creatures/struck.rs`) takes the colour of the harm as a player does; its particles and sounds start from
+the middle of its body, since its model has not the bones a harm's file names. They are kept apart from it (`Creatures::struck`): the one that dies
+of a blow is gone in the same frame.
 
 ### Reading the files again
 

@@ -32,6 +32,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let pack = PackSource {
         dir: "content/mymod",

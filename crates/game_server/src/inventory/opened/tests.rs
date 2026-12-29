@@ -86,6 +86,7 @@ impl Game {
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         };
         let pack = PackSource {
             dir: "content/m",

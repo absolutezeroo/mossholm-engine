@@ -477,7 +477,7 @@ pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
 /// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/`, its
-/// `skies/`, its `gauges/` and its `modes/`.
+/// `skies/`, its `gauges/`, its `modes/` and its `hand.ron`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -489,6 +489,7 @@ struct PackFiles {
     skies: Vec<(String, String)>,
     gauges: Vec<(String, String)>,
     modes: Vec<(String, String)>,
+    hand: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -508,6 +509,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 skies: read_optional_folder(&dir.join("skies"), read_block_files)?,
                 gauges: read_optional_folder(&dir.join("gauges"), read_block_files)?,
                 modes: read_optional_folder(&dir.join("modes"), read_block_files)?,
+                hand: read_optional_file(&dir, "hand.ron")?,
             })
         })
         .collect()
@@ -527,6 +529,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
             sky_files: &pack.skies,
             gauge_files: &pack.gauges,
             mode_files: &pack.modes,
+            hand_files: &pack.hand,
         })
         .collect()
 }
@@ -1249,6 +1252,16 @@ pub(crate) fn default_content_dirs() -> DefaultContentDirs {
 /// `VOXEL_CONTENT_DIR`, `crate::settings`).
 pub fn default_content_dir() -> PathBuf {
     default_content_dirs().choose(Path::is_dir)
+}
+
+/// The file `name` of `dir` as a folder of one, of none when it is not there.
+fn read_optional_file(dir: &Path, name: &str) -> anyhow::Result<Vec<(String, String)>> {
+    let path = dir.join(name);
+    if path.is_file() {
+        Ok(vec![(name.to_owned(), read_file(&path)?)])
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 pub(crate) fn read_file(path: &Path) -> anyhow::Result<String> {

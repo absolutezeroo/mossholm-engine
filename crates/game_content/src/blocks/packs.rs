@@ -27,7 +27,7 @@ use super::{
 };
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
-use crate::items::{ItemJoins, ItemPack, ItemRegistry, load_items};
+use crate::items::{ItemJoins, ItemPack, ItemRegistry, StrikesRules, load_hand, load_items};
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{MAX_SCREENS, ScreenDefs, SlotHolder, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
@@ -54,6 +54,8 @@ pub struct PackSource<'a, S> {
     pub sky_files: &'a [(S, S)],
     pub gauge_files: &'a [(S, S)],
     pub mode_files: &'a [(S, S)],
+    /// `hand.ron` alone, or nothing: how a bare hand strikes (ADR 0101).
+    pub hand_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -291,6 +293,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut mode_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut hand: Option<StrikesRules> = None;
     let mut sources = BTreeMap::new();
     let mut screens = BTreeMap::new();
     let mut accepts = BTreeMap::new();
@@ -309,6 +312,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         sky_files.push(pack.sky_files);
         gauge_files.push(pack.gauge_files);
         mode_files.push(pack.mode_files);
+        let struck = load_hand(pack.dir, manifest, pack.hand_files, &mut errors);
+        hand = hand.or(struck);
         for (stem, mut screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
             let name = format!("{}:{stem}", manifest.id);
             if name.len() > MAX_BLOCK_NAME_LEN {
@@ -407,8 +412,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying, fuels, pouring, held, holders, striking, item_joins) =
+    let (items, consumed, lying, fuels, pouring, held, holders, mut striking, item_joins) =
         load_items(&item_packs, &mut errors);
+    striking.hand = hand;
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -592,7 +598,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let registry = build_registry(errors, &loaded, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
-    let items = ItemRegistry::new(items, &registry).map_err(|error| {
+    let hand = striking.hand.as_ref().map(StrikesRules::told);
+    let items = ItemRegistry::new(items, &registry).and_then(|items| items.with_hand(hand));
+    let items = items.map_err(|error| {
         LoadError::Invalid(vec![ContentError::Item {
             at: "the items".to_owned(),
             error,

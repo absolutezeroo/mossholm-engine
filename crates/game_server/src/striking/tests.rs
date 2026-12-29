@@ -1,13 +1,16 @@
 //! Blows in a headless app: their pace, their chain, when they land, and what a client may not do.
 
 use game_content::harms::{HarmSource, load_harms};
+use game_content::modes::{ModeRules, ModeTable};
 use game_content::pack::parse_manifest;
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack};
 use game_protocol::{MoveInput, PlayerId};
-use game_sim::GaugeNames;
+use game_sim::{GameModes, GaugeNames};
 use game_voxel::BlockPos;
 use lightyear::prelude::Lifetime;
+
+use std::num::NonZeroU16;
 
 use super::*;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and, went};
@@ -68,7 +71,8 @@ impl Game {
                 touch.into(),
                 &names,
             ))
-            .insert_resource(Items(loaded.items))
+            // The bare hand strikes nobody but in the tests that are about it ([`Self::bare`]).
+            .insert_resource(Items(loaded.items.with_hand(None).unwrap()))
             .insert_resource(Blocks(blocks))
             .insert_resource(bodies)
             .insert_resource(kinds)
@@ -117,6 +121,21 @@ impl Game {
             link,
             creatures,
         }
+    }
+
+    /// The bare hand strikes as the game says.
+    fn bare(places: &[(i32, i32)]) -> Self {
+        let mut game = Self::new(places);
+        game.app.insert_resource(Items(shipped().items));
+        game
+    }
+
+    /// Its player lives by these rules.
+    fn lives_by(&mut self, rules: ModeRules) {
+        let modes = ModeTable::new(vec![("a:mode".to_owned(), rules)], None).unwrap();
+        self.app.insert_resource(GameModes(modes));
+        let world = self.app.world_mut();
+        world.entity_mut(self.player).insert(PlayerMode(0));
     }
 
     fn now(&self) -> Tick {
@@ -446,4 +465,89 @@ fn the_last_use_ends_what_strikes() {
     assert_eq!(game.took(), [4]);
     let action = *game.app.world().get::<PlayerAction>(game.player).unwrap();
     assert_eq!(action.struck, 1);
+}
+
+/// An empty hand, what does not strike by itself, a pile of what wears and a sword worn out: all strike as the bare
+/// hand does, and nothing wears for it.
+#[test]
+fn what_does_not_strike_by_itself_strikes_as_a_hand() {
+    let hand = shipped().items.hand().unwrap().clone();
+    let blow = hand.blows[0];
+    assert_eq!(blow.arc, 0, "it mines beside a body");
+    let struck = |change: &dyn Fn(&mut Game)| {
+        let mut game = Game::bare(&[NEAR]);
+        change(&mut game);
+        game.press(0);
+        game.ticks(blow_ticks(blow.lands_ms));
+        assert_eq!(game.done().1, 0);
+        (game.took()[0], game.done().2)
+    };
+    assert_eq!(struck(&|game| game.holds(7)), (1, 0), "an empty hand");
+    assert_eq!(struck(&|game| game.holds(1)), (1, 0), "a stick");
+    assert_eq!(struck(&|game| swords(game, 2, 0)), (1, 0), "a pile");
+    assert_eq!(struck(&|game| swords(game, 1, 130)), (1, 130), "worn out");
+    assert_eq!(struck(&|_| {}), (4, 1), "a sword is one");
+}
+
+/// What a hand held as the blow began is what it lands with.
+#[test]
+fn a_bare_hand_that_takes_something_loses_its_blow() {
+    let mut game = Game::bare(&[NEAR]);
+    game.holds(7);
+    game.press(0);
+    game.holds(0);
+    game.ticks(10);
+    assert_eq!(game.took(), [0]);
+}
+
+/// Nothing in the hand before and after: the stack alone would not tell.
+#[test]
+fn a_blow_is_lost_with_its_mode_or_its_life() {
+    let struck = |meanwhile: &dyn Fn(&mut Game)| {
+        let mut game = Game::bare(&[NEAR]);
+        game.holds(7);
+        game.press(0);
+        meanwhile(&mut game);
+        game.ticks(20);
+        (game.done().0, game.took()[0])
+    };
+    assert_eq!(struck(&|_| {}), (1, 1));
+    let quiet = |game: &mut Game| {
+        game.lives_by(ModeRules {
+            strikes: false,
+            ..ModeRules::PLAIN
+        });
+    };
+    assert_eq!(struck(&quiet), (1, 0));
+    let dies = |game: &mut Game| {
+        let player = game.player;
+        let world = game.app.world_mut();
+        world.entity_mut(player).insert(Dead::default());
+        game.ticks(1);
+        game.app.world_mut().entity_mut(player).remove::<Dead>();
+    };
+    assert_eq!(struck(&dies), (1, 0));
+}
+
+/// Each rule of a mode is of one effect: one that opens nothing may strike, and the reverse.
+#[test]
+fn a_mode_says_whether_its_players_strike() {
+    let struck = |rules: ModeRules| {
+        let mut game = Game::new(&[NEAR]);
+        game.lives_by(rules);
+        game.press(0);
+        game.ticks(10);
+        (game.done(), game.took()[0])
+    };
+    let plain = ModeRules::PLAIN;
+    let quiet = ModeRules {
+        strikes: false,
+        ..plain.clone()
+    };
+    assert_eq!(struck(quiet), ((0, 1, 0), 0));
+    let closed = ModeRules {
+        interacts: false,
+        ..plain
+    };
+    assert_eq!(struck(closed), ((1, 0, 1), 4));
 }

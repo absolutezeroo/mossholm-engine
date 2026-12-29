@@ -3,8 +3,8 @@
     python3 tools/sounds/creatures.py [name ...]
 
 A voice is a buzz whose overtones a mouth lets through or not, as a throat does it. Computed, from no recording: ours,
-under the repository's own licence. Needs ffmpeg (libvorbis) and numpy. The files written are the ones the repository
-keeps: nothing runs this in a build.
+under the repository's own licence. Needs ffmpeg (libvorbis) and numpy. The packs play other recordings since
+2026-12-28: a file written here is only kept with the sound that names it.
 """
 
 import sys

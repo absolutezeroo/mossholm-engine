@@ -191,6 +191,7 @@ fn a_block_opens_one_screen_when_used() {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }]);
     let Err(LoadError::Invalid(found)) = loaded else {
         panic!("expected a refused load");

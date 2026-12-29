@@ -122,3 +122,63 @@ fn an_item_is_used_as_its_most_precise_use_says_or_as_it_mines() {
     said.uses.clear();
     assert!((contact(&said) - 0.1).abs() < 1e-6);
 }
+
+/// Its item first, then its blow; a blow no entry is for is struck as the arm mines.
+#[test]
+fn a_blow_plays_the_clip_of_its_place_in_the_chain() {
+    let mut said = shipped_animations();
+    said.strike.clear();
+    let blow = |clip, contact, with: InHand, blow| {
+        let (with, entry) = mine(clip, contact, with);
+        ((with, blow), entry)
+    };
+    let digger = || InHand::Item("mod:digger".into());
+    said.strike.extend([
+        blow("land", 0.1, digger(), Some(1)),
+        blow("walk", 0.2, InHand::Anything, Some(2)),
+        blow("run", 0.3, digger(), None),
+    ]);
+    let clips = shipped_with(&said).0.unwrap();
+    let contact = |item: Option<&ItemType>, blow| {
+        let place = clips.swing_with(Does::Strike(Some(blow)), item).unwrap();
+        clips.swing(place).unwrap().contact
+    };
+    let item = item("mod:digger", "mod:digger");
+    let own = said.mine[&InHand::Anything].clip.contact;
+    for (item, blow, expected) in [
+        (Some(&item), 1, 0.1),
+        (Some(&item), 2, 0.3),
+        (None, 2, 0.2),
+        (None, 1, own),
+    ] {
+        let found = contact(item, blow);
+        assert!((found - expected).abs() < 1e-6, "blow {blow}: {found}");
+    }
+}
+
+/// The game's blades: a clip for each blow, that its own player sees too, in time to strike again and never so
+/// hurried that it lands late.
+#[test]
+fn the_shipped_blades_have_a_clip_for_each_blow() {
+    let clips = shipped_with(&shipped_animations()).0.unwrap();
+    let shipped = game_content::test_support::shipped();
+    let blades = (shipped.items.iter()).filter(|(_, item)| item.strikes.is_some());
+    let mut seen = 0;
+    for (_, item) in blades {
+        let blows = &item.strikes.as_ref().unwrap().blows;
+        let mut places = std::collections::BTreeSet::new();
+        for (number, blow) in (1..).zip(blows) {
+            let place = clips.swing_with(Does::Strike(Some(number)), Some(item));
+            let swing = clips.swing(place.unwrap()).unwrap();
+            assert!(swing.first_person.is_some(), "{}, {number}", item.name);
+            let [lands, every] = [blow.lands_ms, blow.every_ms].map(|ms| ms as f32 / 1000.0);
+            assert!(swing.contact / swing.fastest <= lands, "{}", item.name);
+            let over = lands + swing.clip.length() - swing.contact;
+            assert!(over <= every + 0.02, "{}, {number}: {over}", item.name);
+            places.insert(place);
+            seen += 1;
+        }
+        assert_eq!(places.len(), blows.len(), "{}: each its own", item.name);
+    }
+    assert_eq!(seen, 15);
+}

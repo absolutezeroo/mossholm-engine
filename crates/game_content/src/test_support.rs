@@ -54,6 +54,10 @@ pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/ite
 /// `content/mossholm_survival/families/` (block families).
 pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/families"));
 
+/// `content/mossholm_survival/hand.ron` (ADR 0101).
+pub static GAME_HAND_FILES: Files =
+    LazyLock::new(|| vec![("hand.ron", contents("mossholm_survival", "hand.ron"))]);
+
 /// `content/mossholm_survival/bodies/` (ADR 0055).
 pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bodies"));
 
@@ -182,6 +186,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         },
         crate::blocks::PackSource {
             dir: GAME_DIR,
@@ -194,6 +199,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             sky_files: &GAME_SKY_FILES,
             gauge_files: &GAME_GAUGE_FILES,
             mode_files: &GAME_MODE_FILES,
+            hand_files: &GAME_HAND_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -310,6 +316,7 @@ pub fn shipped_with<S: AsRef<str>>(
             sky_files: &[],
             gauge_files: &[],
             mode_files: &[],
+            hand_files: &[],
         },
         crate::blocks::PackSource {
             dir: GAME_DIR,
@@ -322,6 +329,7 @@ pub fn shipped_with<S: AsRef<str>>(
             sky_files: &GAME_SKY_FILES,
             gauge_files: &GAME_GAUGE_FILES,
             mode_files: &GAME_MODE_FILES,
+            hand_files: &GAME_HAND_FILES,
         },
     ])
 }

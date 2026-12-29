@@ -131,6 +131,7 @@ fn shown_by(groups: &str, sections: &str) -> String {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let pack = PackSource {
         dir: MOD_DIR,

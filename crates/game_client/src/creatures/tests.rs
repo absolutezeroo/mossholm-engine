@@ -65,7 +65,7 @@ impl Field {
 impl Creatures {
     /// Told so with no player there.
     fn hears(&mut self, event: CreatureEvent) {
-        self.told(event, std::iter::empty);
+        self.told(event, &Bodies::default(), std::iter::empty);
     }
 }
 
@@ -307,27 +307,47 @@ fn it_follows_the_player_the_server_means() {
     };
     let mut creatures = Creatures::default();
     // Not told of it yet.
-    creatures.told(acts(Some("graze"), None), there);
-    creatures.told(field.here(middle(), MoveInput::default()), there);
+    creatures.told(acts(Some("graze"), None), &field.bodies, there);
+    creatures.told(
+        field.here(middle(), MoveInput::default()),
+        &field.bodies,
+        there,
+    );
     assert_eq!(creatures.all[&ID].act, None);
 
-    creatures.told(acts(Some("graze"), Some(Looked::Player(middle()))), there);
+    creatures.told(
+        acts(Some("graze"), Some(Looked::Player(middle()))),
+        &field.bodies,
+        there,
+    );
     let known = &creatures.all[&ID];
     assert_eq!(known.looks_at, Some(LooksAt::Player(near)));
     assert_eq!(known.act, ActName::new("graze"));
     // A new state is not a new deed.
-    creatures.told(field.here(middle(), MoveInput::default()), there);
+    creatures.told(
+        field.here(middle(), MoveInput::default()),
+        &field.bodies,
+        there,
+    );
     assert_eq!(creatures.all[&ID].act, ActName::new("graze"));
 
     for place in [
         SubBlockPos::new(40 * U, 0, 24 * U),
         SubBlockPos::new(i32::MIN, i32::MAX, i32::MIN),
     ] {
-        creatures.told(acts(None, Some(Looked::Player(place))), there);
+        creatures.told(
+            acts(None, Some(Looked::Player(place))),
+            &field.bodies,
+            there,
+        );
         assert_eq!(creatures.all[&ID].looks_at, None);
     }
     let other = CreatureId(9);
-    creatures.told(acts(None, Some(Looked::Creature(other))), there);
+    creatures.told(
+        acts(None, Some(Looked::Creature(other))),
+        &field.bodies,
+        there,
+    );
     let known = &creatures.all[&ID];
     assert_eq!(known.looks_at, Some(LooksAt::Creature(other)));
     assert_eq!(known.act, None);
@@ -349,4 +369,50 @@ fn the_creature_aimed_at_is_the_nearest_before_a_block() {
     assert_eq!(aimed(Vec3::Y, f32::INFINITY, 5.0), None, "beside");
     assert_eq!(aimed(Vec3::NEG_X, 1.0, 5.0), None, "a block is nearer");
     assert_eq!(aimed(Vec3::NEG_X, f32::INFINITY, 1.0), None, "out of reach");
+}
+
+/// Told once, shown for as long as its look says; one that dies of it in the same frame is gone, and what struck it is
+/// told all the same.
+#[test]
+fn a_harm_is_told_once_from_the_middle_of_the_body() {
+    let field = Field::new();
+    let mut creatures = Creatures::default();
+    let by = ContentName::new("m:blow").unwrap();
+    let hurt = || CreatureEvent::Hurt {
+        id: ID,
+        by: ContentName::new("m:blow").unwrap(),
+    };
+    creatures.hears(hurt());
+    assert!(creatures.struck().is_empty(), "nobody is there");
+    creatures.hears(field.here(middle(), MoveInput::default()));
+    creatures.hears(hurt());
+    assert_eq!(creatures.all[&ID].hurt, Some((by.clone(), 0.0)));
+    creatures.advance(FRAME, field.land());
+    assert_eq!(creatures.all[&ID].hurt, Some((by, FRAME)));
+    creatures.hears(CreatureEvent::Dies { id: ID });
+    let [struck] = creatures.struck() else {
+        panic!("{:?}", creatures.struck());
+    };
+    let up = struck.at - sub_block_to_vec3(middle());
+    assert!(up.with_y(0.0).length() < 1e-3 && up.y > 0.2, "{up}");
+}
+
+/// The box a blow looks at is where the body is drawn, not where the simulation has it.
+#[test]
+fn a_body_is_struck_where_it_is_drawn() {
+    let field = Field::new();
+    let mut creatures = Creatures::default();
+    creatures.hears(field.here(middle(), MoveInput::default()));
+    let mut corrected = middle();
+    corrected.x += U;
+    creatures.hears(field.here(corrected, MoveInput::default()));
+    let at = |creatures: &Creatures| {
+        let (_, body) = creatures.boxes_drawn(&field.bodies).next().unwrap();
+        i32::midpoint(body.min.x, body.max.x)
+    };
+    assert!((at(&creatures) - middle().x).abs() <= 2, "not there yet");
+    for _ in 0..120 {
+        creatures.advance(FRAME, field.land());
+    }
+    assert!((at(&creatures) - corrected.x).abs() <= 2);
 }

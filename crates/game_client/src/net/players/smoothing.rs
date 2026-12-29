@@ -30,8 +30,9 @@ use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
+use game_content::items::Holding;
 use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
-use game_sim::{BodyState, MoveState, SimPos, SimVel, TICK_HZ};
+use game_sim::{BodyState, Items, MoveState, SimPos, SimVel, TICK_HZ, Tick, blow_ticks, next_blow};
 use game_voxel::{ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
 
@@ -105,6 +106,17 @@ impl DrawnClock {
         };
         self.now = Some(now);
         Some(now)
+    }
+
+    /// How many ticks before `now`, this client's own, the other players are drawn as they then were, and the
+    /// creatures: these go on by themselves from the newest word of the server, so they are as late as it is. What
+    /// a blow is judged by (ADR 0101), the server bounding it.
+    pub(crate) fn behind(&self, now: Tick) -> (u8, u8) {
+        let ago = |tick: f64| (f64::from(now.0) - tick).round().clamp(0.0, 255.0) as u8;
+        (
+            self.now.map_or(0, ago),
+            self.newest.map_or(0, |newest| ago(newest.into())),
+        )
     }
 }
 
@@ -196,6 +208,19 @@ pub struct DrawnAct {
     pub needed: u16,
 }
 
+/// A blow a player is drawn striking.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DrawnBlow {
+    since: u32,
+    /// In the chain of what it strikes with.
+    number: usize,
+    /// In its hand; `None`: nothing.
+    item: Option<ItemTypeId>,
+    /// In ticks.
+    lands: u32,
+    landed: bool,
+}
+
 /// Another player: the states received, oldest first, and the one drawn.
 #[derive(Component, Debug, Default)]
 pub struct OtherPlayer {
@@ -208,9 +233,15 @@ pub struct OtherPlayer {
     actions: Changes<PlayerAction>,
     /// The action drawn, and the moment.
     action: Option<(PlayerAction, f64)>,
+    /// The tick of that action.
+    since: u32,
+    /// The last blow it was drawn beginning.
+    blow: Option<DrawnBlow>,
+    landed: bool,
     broke: bool,
     used: bool,
     consumed: bool,
+    struck: bool,
     hands: Changes<PlayerHand>,
     hand: PlayerHand,
     emotes: Changes<PlayerEmote>,
@@ -260,6 +291,27 @@ impl OtherPlayer {
         })
     }
 
+    /// The blow it is drawn striking, until it lands.
+    pub fn striking(&self) -> Option<DrawnAct> {
+        let (blow, (_, now)) = (self.blow.filter(|blow| !blow.landed)?, self.action?);
+        Some(DrawnAct {
+            start: blow.since,
+            elapsed: (now - f64::from(blow.since)).max(0.0),
+            needed: u16::try_from(blow.lands).unwrap_or(u16::MAX),
+        })
+    }
+
+    /// Which blow of its chain the last one drawn is, 1 for the first.
+    pub fn blow_number(&self) -> u8 {
+        let number = self.blow.map_or(0, |blow| blow.number);
+        u8::try_from(number + 1).unwrap_or(u8::MAX)
+    }
+
+    /// Whether a blow of its lands at this frame, whoever it meets.
+    pub fn landed(&self) -> bool {
+        self.landed
+    }
+
     /// Whether a block it broke goes at this frame.
     pub fn broke(&self) -> bool {
         self.broke
@@ -304,7 +356,10 @@ impl OtherPlayer {
                 from.mix(DrawnGaze::of(to), t.clamp(0.0, 1.0) as f32)
             })
         });
-        let action = self.actions.at(now).map(|((_, action), _)| action);
+        let action = self.actions.at(now).map(|((since, action), _)| {
+            self.since = since;
+            action
+        });
         let before = self.action.map(|(action, _)| action).zip(action);
         self.broke = before.is_some_and(|(before, action)| before.broken != action.broken);
         self.used = before.is_some_and(|(before, action)| before.used != action.used);
@@ -317,7 +372,42 @@ impl OtherPlayer {
                 (played, elapsed)
             });
         self.hurt = self.hurts.at(now).map(|((_, hurt), _)| hurt);
+        self.struck = before.is_some_and(|(before, action)| before.struck != action.struck);
         self.action = action.map(|action| (action, now));
+    }
+
+    /// Its blows, after [`Self::act`]: one that begins has the time and the place in its chain that the item in its
+    /// hand says, as the server counts them.
+    fn strike(&mut self, items: Option<&Items>) {
+        if self.struck {
+            self.blow = (|| {
+                let (items, item) = (items?, self.hand.item);
+                // Whether it has a use left is not told: as if it had.
+                let holding = item.and_then(|item| items.get(item)).map(|item| Holding {
+                    item,
+                    worn_out: false,
+                    count: None,
+                });
+                let (strikes, _) = items.strikes(holding)?;
+                let last = self.blow.filter(|last| last.item == item);
+                let last = last.map(|last| (Tick(last.since), last.number));
+                let number = next_blow(strikes, last, Tick(self.since));
+                Some(DrawnBlow {
+                    since: self.since,
+                    number,
+                    item,
+                    lands: blow_ticks(strikes.blows.get(number)?.lands_ms),
+                    landed: false,
+                })
+            })();
+        }
+        self.landed = false;
+        if let (Some(blow), Some((_, now))) = (&mut self.blow, self.action)
+            && !blow.landed
+            && now - f64::from(blow.since) >= f64::from(blow.lands)
+        {
+            (blow.landed, self.landed) = (true, true);
+        }
     }
 
     /// Its state is `body` at `tick`. An older one than the last is ignored.
@@ -420,6 +510,7 @@ pub(crate) fn draw_other_players(
     time: Res<'_, Time<Real>>,
     settings: Res<'_, OtherPlayersSettings>,
     checkpoints: Res<'_, ReplicationCheckpointMap>,
+    items: Option<Res<'_, Items>>,
     mut clock: ResMut<'_, DrawnClock>,
     mut players: Query<
         '_,
@@ -491,6 +582,7 @@ pub(crate) fn draw_other_players(
     };
     for (.., mut player, mut transform) in &mut players {
         player.act(now, delay);
+        player.strike(items.as_deref());
         let Some(body) = player.draw(now, elapsed, delay, settings.jump_blocks) else {
             continue;
         };

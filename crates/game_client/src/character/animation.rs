@@ -68,7 +68,7 @@ use super::spawn::CharacterModel;
 use super::statuses::held;
 use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::player::camera::{OrbitCamera, Steps};
-use crate::player::control::{Consuming, LocalHand, LocalPlayer, Mining};
+use crate::player::control::{Consuming, LocalHand, LocalPlayer, Mining, Striking, UnderWay};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use carry::Carry;
 use clips::Pose;
@@ -583,6 +583,30 @@ impl Arm {
         }
     }
 
+    /// This, or a blow with `item` if there is one: `blow` until it lands, then `lands`, once; `number`: which one of
+    /// its chain. It is fitted as a block that is mined, so that the arm touches as the blow lands.
+    fn striking(
+        self,
+        blow: Option<Mined>,
+        (lands, number): (bool, u8),
+        item: Option<&ItemType>,
+        clips: &Clips,
+    ) -> Self {
+        if blow.is_none() && !lands {
+            return self;
+        }
+        Self {
+            mined: blow.map(|blow| Mined {
+                // Never the number of a block being mined.
+                start: blow.start ^ (1 << 31),
+                ..blow
+            }),
+            struck: lands,
+            swing: clips.swing_with(Does::Strike(Some(number)), item),
+            ..self
+        }
+    }
+
     /// This, consuming `item` for `elapsed` seconds since the start `since`.
     fn consuming(
         self,
@@ -606,13 +630,15 @@ impl Arm {
 #[derive(SystemParam)]
 pub(crate) struct LocalArm<'w, 's> {
     mining: Option<Res<'w, Mining>>,
+    striking: Option<Res<'w, Striking>>,
     consuming: Option<Res<'w, Consuming>>,
     hand: Option<Res<'w, LocalHand>>,
     tick: Option<Res<'w, Tick>>,
     items: Option<Res<'w, Items>>,
     fixed: Res<'w, Time<Fixed>>,
-    /// The blocks gone at the last frame, as `Mining` counts them, and those used, as `LocalHand`.
-    counted: Local<'s, (u32, u32)>,
+    /// The blocks gone at the last frame, as `Mining` counts them, those used, as `LocalHand`, and the blows
+    /// landed, as `Striking`.
+    counted: Local<'s, (u32, u32, u32)>,
 }
 
 impl LocalArm<'_, '_> {
@@ -622,14 +648,18 @@ impl LocalArm<'_, '_> {
             return Arm::default();
         };
         let hand = self.hand.as_deref().copied().unwrap_or_default();
-        let before = std::mem::replace(&mut *self.counted, (mining.broken(), hand.used));
+        let striking = self.striking.as_deref();
+        let landed = striking.map_or(0, |striking| striking.landed(**tick));
+        let before = std::mem::replace(&mut *self.counted, (mining.broken(), hand.used, landed));
         let struck = (before.0 != mining.broken(), before.1 != hand.used);
         let second = TICK_HZ as f32;
-        let mined = mining.under_way(**tick).map(|under_way| Mined {
+        let fits = |under_way: UnderWay| Mined {
             start: under_way.start,
             elapsed: (under_way.spent as f32 + self.fixed.overstep_fraction()) / second,
             needed: under_way.needed as f32 / second,
-        });
+        };
+        let mined = mining.under_way(**tick).map(fits);
+        let blow = striking.and_then(|striking| striking.under_way(**tick));
         let items = self.items.as_deref();
         let of = |item: Option<ItemTypeId>| items?.0.get(item?);
         let consuming = self.consuming.as_deref();
@@ -638,11 +668,17 @@ impl LocalArm<'_, '_> {
             let ticks = under_way.spent as f32 + self.fixed.overstep_fraction();
             Some((under_way.start, ticks / second))
         });
-        Arm::new(mined, struck, of(mining.item()), of(hand.item), clips).consuming(
-            consumed,
-            of(consuming.and_then(Consuming::item)),
+        let arm = Arm::new(mined, struck, of(mining.item()), of(hand.item), clips);
+        let arm = arm.striking(
+            blow.map(fits),
+            (
+                before.2 != landed,
+                striking.map_or(1, |striking| striking.number()),
+            ),
+            of(hand.item),
             clips,
-        )
+        );
+        arm.consuming(consumed, of(consuming.and_then(Consuming::item)), clips)
     }
 
     /// The emote this client's player plays, whose body is in `state`: as the server says, but for a
@@ -668,7 +704,13 @@ impl LocalArm<'_, '_> {
         let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
         let consumed =
             (other.consuming()).map(|consumed| (consumed.start, consumed.elapsed as f32 / second));
+        let blow = other.striking().map(|blow| Mined {
+            start: blow.start,
+            elapsed: blow.elapsed as f32 / second,
+            needed: f32::from(blow.needed) / second,
+        });
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
+            .striking(blow, (other.landed(), other.blow_number()), item, clips)
             .consuming(consumed, item, clips)
     }
 }

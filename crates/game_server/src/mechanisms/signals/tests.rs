@@ -1109,6 +1109,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }])
     .unwrap();
     // Each with a property its block has no more.

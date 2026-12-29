@@ -134,6 +134,44 @@ BREAK_FP = keyed([(0.0, BREAK_LOW), (0.08, seen((82, -8, -14), (2, -0.5, -5), (4
                   (0.31, seen((58, 14, 40), (0.3, -2.3, -5.7), (14, 0, 0))), (0.45, BREAK_LOW)])
 PLACE_FP = keyed([(0.0, HOLD_SEEN), (0.12, seen((66, 12, 10), (0.5, -2, -7), (10, 0, 0))), (0.3, HOLD_SEEN)])
 
+# ---- Blows of a blade (ADR 0101), layered as the stroke above: each touches at its contact, which the game fits to
+# when the blow lands. The arm is out in front, turned about the shoulder by its second angle, to the left when it is
+# above 0; the wrist lays the blade along the arm. The body goes ahead of the arm and the head stays on the target.
+def blow(arm, forearm, wrist, turn, lean=-4):
+    return {"arm_r": {"rotation": arm}, "forearm_r": {"rotation": (forearm, 0, 0)}, "hand_r": {"rotation": (wrist, 0, 0)},
+            "body": {"rotation": (lean, turn * 0.55, 0)}, "chest": {"rotation": (0, turn * 0.45, 0)},
+            "head": {"rotation": (-lean * 0.6, -turn * 0.8, 0)}}
+
+
+# From the upper right to the lower left.
+CUT_READY = blow((58, -28, 0), 48, -10, -8, -2)
+CUT = keyed([(0.0, CUT_READY), (0.08, blow((104, -62, 0), 52, -8, -24)), (0.16, blow((78, 6, 0), 8, -58, 12, -7)),
+             (0.23, blow((52, 52, 0), 14, -48, 26, -7)), (0.31, blow((48, 48, 0), 26, -30, 20, -5)), (0.46, CUT_READY)])
+# Back from the lower left to the upper right.
+BACK_READY = blow((52, 30, 0), 42, -20, 10, -2)
+CUT_BACK = keyed([(0.0, BACK_READY), (0.08, blow((50, 62, 0), 46, -20, 28)), (0.16, blow((80, 8, 0), 8, -58, -2, -6)),
+                  (0.23, blow((100, -48, 0), 16, -44, -24, -3)), (0.31, blow((96, -44, 0), 30, -28, -20, -2)), (0.46, BACK_READY)])
+# Drawn far back, then all the way around at the height of the chest.
+SWEEP_READY = blow((62, -40, 0), 44, -12, -12, -2)
+SWEEP = keyed([(0.0, SWEEP_READY), (0.16, blow((84, -92, 0), 34, -30, -44, 2)), (0.21, blow((84, -84, 0), 26, -40, -40, -2)),
+               (0.3, blow((82, 8, 0), 4, -66, 16, -9)), (0.39, blow((86, 56, 0), 10, -56, 44, -8)),
+               (0.5, blow((78, 50, 0), 24, -34, 36, -5)), (0.8, SWEEP_READY)])
+# The same as its own player sees them.
+CUT_SEEN = seen((64, -10, -6), (1.5, -1.4, -5), (40, 0, 0))
+CUT_FP = keyed([(0.0, CUT_SEEN), (0.08, seen((84, -26, -28), (3.2, -0.5, -5), (46, 0, 0))),
+                (0.16, seen((70, 14, 26), (0.4, -1.4, -6), (16, 0, 0))), (0.23, seen((58, 38, 48), (-1.8, -2.4, -5.6), (14, 0, 0))),
+                (0.31, seen((54, 34, 46), (-1.4, -3, -5.4), (22, 0, 0))), (0.46, CUT_SEEN)])
+BACK_SEEN = seen((60, 20, 26), (-0.4, -1.8, -5), (38, 0, 0))
+CUT_BACK_FP = keyed([(0.0, BACK_SEEN), (0.08, seen((58, 42, 48), (-2.2, -2, -5.2), (42, 0, 0))),
+                     (0.16, seen((70, 8, 6), (0.6, -1.4, -6), (16, 0, 0))), (0.23, seen((80, -26, -34), (3.2, -0.8, -5.4), (20, 0, 0))),
+                     (0.31, seen((78, -24, -30), (3, -1.2, -5.2), (30, 0, 0))), (0.46, BACK_SEEN)])
+SWEEP_SEEN = seen((66, -14, -14), (2, -1.2, -5), (40, 0, 0))
+SWEEP_FP = keyed([(0.0, SWEEP_SEEN), (0.16, seen((76, -40, -44), (4.4, -0.6, -4.6), (40, 0, 0))),
+                  (0.21, seen((76, -38, -42), (4.2, -0.6, -4.8), (34, 0, 0))), (0.3, seen((72, 12, 34), (0.2, -1.2, -6.4), (12, 0, 0))),
+                  (0.39, seen((66, 52, 58), (-3, -1.8, -5.6), (12, 0, 0))), (0.5, seen((60, 46, 54), (-2.4, -3, -5.2), (24, 0, 0))),
+                  (0.8, SWEEP_SEEN)])
+
+
 
 # ---- What is held is consumed (ADR 0086): over whatever the body does, for as long as the item takes. The
 # angles put the middle of what the hand holds at the mouth, its top up (eaten) or towards the face (drunk).
@@ -236,11 +274,16 @@ def wounded(p):
                 arm_l=(-6, -45, 6 - s), forearm_l=(72, 0, 0), arm_r=(3, 0, 2 + s))
 
 
-SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer", "eat", "drink", "eat_fp", "drink_fp"}  # few keys: catmullrom curves
+SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer", "eat", "drink", "eat_fp", "drink_fp",
+                *(clip + seen for clip in ("cut", "cut_back", "sweep") for seen in ("", "_fp"))}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
 SWING_CONTACT = 0.24
 PLACE_CONTACT = 0.12
+# The blows: their clip and its contact. A blade's first one, by the items that have it; the second and the third
+# are for whatever has so many. All else, a bare hand included, strikes as it mines.
+BLADES = [f"{metal}_sword" for metal in ("copper", "golden", "iron", "stone", "wooden")]
+BLOWS = {1: ("cut", 0.16), 2: ("cut_back", 0.16), 3: ("sweep", 0.3)}
 CLIMB_STRIDE = 1.2
 SNEAK_LENGTH, SNEAK = gait.cycle("sneak")
 ANIMS = [(name, length, how, tracks) for name, how in
@@ -253,6 +296,8 @@ ANIMS += [
          ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb)),
          ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD),
          ("break_fp", 0.45, "loop", BREAK_FP), ("place_fp", 0.3, "loop", PLACE_FP), ("hold_fp", 1.0, "loop", HOLD_FP),
+         ("cut", 0.46, "loop", CUT), ("cut_back", 0.46, "loop", CUT_BACK), ("sweep", 0.8, "loop", SWEEP),
+         ("cut_fp", 0.46, "loop", CUT_FP), ("cut_back_fp", 0.46, "loop", CUT_BACK_FP), ("sweep_fp", 0.8, "loop", SWEEP_FP),
          ("eat", 0.4, "loop", EAT), ("drink", 0.8, "loop", DRINK),
          ("eat_fp", 0.4, "loop", EAT_FP), ("drink_fp", 0.8, "loop", DRINK_FP),
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
@@ -287,8 +332,9 @@ SIPPED = ('clip: "drink", first_person: "drink_fp", fade_ms: 200, '
           'sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)]')
 CONSUMED = [(None, EATEN), *((name, SIPPED) for name in DRUNK)]
 CONSUME_CLIPS = {"eat", "drink"}
-FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp"}
-MASKED_CLIPS = {"break", "place", "hold", *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
+BLOW_CLIPS = {clip for clip, _ in BLOWS.values()}
+FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp", *(f"{clip}_fp" for clip in BLOW_CLIPS)}
+MASKED_CLIPS = {"break", "place", "hold", *BLOW_CLIPS, *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
 
 
 def complete(anims, bones):

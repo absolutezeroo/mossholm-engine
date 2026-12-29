@@ -1,0 +1,3 @@
+// How a player strikes with a bare hand, and with whatever does not strike by itself (ADR 0101).
+// Only what is aimed at: a tool mines beside a creature without hurting it.
+(harm: "mossholm_survival:blow", blows: [(amount: 1, every_s: 0.4, push: 2)])

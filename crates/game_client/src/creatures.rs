@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
 use game_protocol::{
-    ActName, CreatureEvent, CreatureId, CreatureName, CreatureState, Looked, MoveInput,
+    ActName, ContentName, CreatureEvent, CreatureId, CreatureName, CreatureState, Looked, MoveInput,
 };
 use game_sim::{Blocks, Bodies, BodyId, BodyState, PlayerState, SimPos, VoxelWorld, step_player};
 use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
@@ -19,6 +19,7 @@ use crate::coords::sub_block_to_vec3;
 use crate::net::CreaturesTold;
 use crate::schedule::ClientSet;
 use crate::turns::Turns;
+use crate::units::to_blocks_f32;
 
 pub(crate) mod looks;
 
@@ -26,6 +27,8 @@ pub(crate) mod looks;
 const MOST_KEPT: usize = 8 * 1024;
 /// The most calls heard in a frame.
 const MOST_CALLS: usize = 256;
+/// The most harms seen and heard in a frame.
+const MOST_STRUCK: usize = 64;
 /// Past this many creatures to step in a frame, threads share them, so many each.
 const SHARE: usize = 64;
 /// How fast a correction fades, by second.
@@ -77,6 +80,8 @@ pub(crate) struct Creature {
     moves: bool,
     /// What is left of the last correction, in blocks.
     off: Vec3,
+    /// The last harm that struck it, and how many seconds ago.
+    pub hurt: Option<(ContentName, f32)>,
 }
 
 /// Whom a creature looks at.
@@ -96,6 +101,16 @@ pub(crate) struct Called(pub Vec<(CreatureId, ActName)>);
 pub(crate) struct Creatures {
     all: BTreeMap<CreatureId, Creature>,
     turns: Turns,
+    struck: Vec<Hurt>,
+}
+
+/// A harm that struck a creature. It may have died of it, and be no more.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Hurt {
+    /// The kind of harm, `pack:name`.
+    pub by: ContentName,
+    /// The middle of its body, where it was drawn.
+    pub at: Vec3,
 }
 
 impl Creatures {
@@ -124,6 +139,27 @@ impl Creatures {
         })
     }
 
+    /// The boxes of their bodies where they are drawn in this frame, for what the simulation asks of them.
+    pub fn boxes_drawn(&self, bodies: &Bodies) -> impl Iterator<Item = (CreatureId, Aabb)> {
+        self.all.iter().map(|(&id, creature)| {
+            let at = creature.state.pos;
+            let off = creature.drawn(self.turns.part_of(id.0)) - sub_block_to_vec3(at);
+            // Counted from where it is, which is exact however far that is.
+            let [x, y, z] = (off * SUB_BLOCK_UNITS as f32).round().as_ivec3().to_array();
+            let feet = SubBlockPos::new(
+                at.x.saturating_add(x),
+                at.y.saturating_add(y),
+                at.z.saturating_add(z),
+            );
+            (id, bodies.of(Some(&creature.held())).aabb(feet))
+        })
+    }
+
+    /// The harms that struck creatures since the last frame.
+    pub fn struck(&self) -> &[Hurt] {
+        &self.struck
+    }
+
     /// The nearest whose body, where it is drawn, the ray from `from` towards `way` meets before `most` blocks, no
     /// farther than `reach` from `eye`.
     pub fn aimed(
@@ -149,7 +185,7 @@ impl Creatures {
 
     /// What the server says happened. A creature it did not tell of, or one it says is where none may be, is
     /// left out. `players`: who is there, and where.
-    fn told<P>(&mut self, event: CreatureEvent, players: impl Fn() -> P)
+    fn told<P>(&mut self, event: CreatureEvent, bodies: &Bodies, players: impl Fn() -> P)
     where
         P: Iterator<Item = (Entity, SubBlockPos)>,
     {
@@ -188,6 +224,7 @@ impl Creatures {
                     before: state.pos,
                     moves: true,
                     off: Vec3::ZERO,
+                    hurt: None,
                 };
                 self.all.insert(id, creature);
             }
@@ -211,8 +248,17 @@ impl Creatures {
             }
             // Heard, and nothing else ([`follow`]).
             CreatureEvent::Calls { .. } => {}
-            // Not shown yet.
-            CreatureEvent::Hurt { .. } => {}
+            CreatureEvent::Hurt { id, by } => {
+                let part = self.turns.part_of(id.0);
+                if let Some(creature) = self.all.get_mut(&id) {
+                    let up = to_blocks_f32(bodies.of(Some(&creature.held())).height) / 2.0;
+                    if self.struck.len() < MOST_STRUCK {
+                        let at = creature.drawn(part) + Vec3::Y * up;
+                        self.struck.push(Hurt { by: by.clone(), at });
+                    }
+                    creature.hurt = Some((by, 0.0));
+                }
+            }
         }
     }
 
@@ -223,6 +269,9 @@ impl Creatures {
         let mut turns = Vec::new();
         for (&id, creature) in &mut self.all {
             creature.off *= faded;
+            if let Some((_, ago)) = &mut creature.hurt {
+                *ago += seconds;
+            }
             let ticks = passed.ticks_of(id.0);
             if creature.moves && ticks > 0 {
                 turns.push((creature, ticks));
@@ -383,6 +432,9 @@ pub(crate) fn follow(
     if !called.0.is_empty() {
         called.0.clear();
     }
+    if !creatures.struck.is_empty() {
+        creatures.struck.clear();
+    }
     if told.0.is_empty() && creatures.all.is_empty() {
         return;
     }
@@ -399,7 +451,7 @@ pub(crate) fn follow(
             }
             continue;
         }
-        creatures.told(event, || {
+        creatures.told(event, &bodies, || {
             players.iter().map(|(player, feet)| (player, feet.0))
         });
     }

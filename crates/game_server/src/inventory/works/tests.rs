@@ -80,6 +80,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let block = |works: &str| {
         format!(

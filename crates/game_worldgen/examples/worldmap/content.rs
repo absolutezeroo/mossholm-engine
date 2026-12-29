@@ -59,6 +59,11 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             optional("skies")?,
             optional("gauges")?,
             optional("modes")?,
+            if dir.join("hand.ron").is_file() {
+                vec![("hand.ron".to_owned(), read(&dir.join("hand.ron"))?)]
+            } else {
+                Vec::new()
+            },
         ));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -75,6 +80,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                 sky_files,
                 gauge_files,
                 mode_files,
+                hand_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -87,6 +93,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                     sky_files,
                     gauge_files,
                     mode_files,
+                    hand_files,
                 }
             },
         )

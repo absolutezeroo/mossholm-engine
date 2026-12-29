@@ -619,6 +619,11 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
             },
         });
     }
+    let hand = match reader.take::<u8>()? {
+        0 => None,
+        1 => Some(decode_strikes(&mut reader)?),
+        tag => return Err(SnapshotError::BadOption(tag)),
+    };
     let body_count = reader.len("bodies", MAX_BODIES)?;
     // Not reserved ahead, as the items.
     let mut bodies = Vec::new();
@@ -641,7 +646,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     } else {
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
-    let items = ItemRegistry::new(items, &registry)?;
+    let items = ItemRegistry::new(items, &registry)?.with_hand(hand)?;
     let worked = WorkedTable::new(worked, &registry, &items).map_err(RecipeTableError::Worked)?;
     let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
     let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));

@@ -294,13 +294,14 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 21 does not exist (yet; 20 is `UseOn`, the last).
+    // ClientIntent variant 22 does not exist (yet; 21 is `Strike`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[21, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[21, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[22, 0, 0, 0, 0]).is_err());
     // An item that is neither, and a creature cut off.
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 2, 0]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 1, 0]).is_err());

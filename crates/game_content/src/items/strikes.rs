@@ -82,7 +82,8 @@ impl Strikes {
     }
 }
 
-/// The `strikes` section of an item's file.
+/// The `strikes` section of an item's file, or the whole of `hand.ron`, which a game pack alone has: how a bare hand
+/// strikes, and whatever has no `strikes` of its own, a worn-out weapon included. Without that file they strike nobody.
 ///
 /// ```ron
 /// // content/mymod/items/blade.ron: two quick blows, then a wide one that pushes
@@ -152,7 +153,7 @@ fn one() -> u8 {
 
 impl StrikesRules {
     /// What both sides know of it. Under 0, a time is refused as out of its range.
-    pub(super) fn told(&self) -> Strikes {
+    pub(crate) fn told(&self) -> Strikes {
         let ms = |time: i32| u32::try_from(time).unwrap_or(u32::MAX);
         Strikes {
             reach: self.reach.unwrap_or(3 * SUB_BLOCK_UNITS),
@@ -188,11 +189,23 @@ impl StrikesRules {
 
 /// How the items of a set of packs strike, by the item's name.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct StrikingItems(pub(super) BTreeMap<String, StrikesRules>);
+pub struct StrikingItems {
+    pub(super) items: BTreeMap<String, StrikesRules>,
+    /// The bare hand (`hand.ron`).
+    pub(crate) hand: Option<StrikesRules>,
+}
 
 impl StrikingItems {
     /// Each with the name of its item, sorted by it.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &StrikesRules)> {
-        self.0.iter().map(|(name, rules)| (name.as_str(), rules))
+        self.items
+            .iter()
+            .map(|(name, rules)| (name.as_str(), rules))
+    }
+
+    /// The bare hand, and all that does not strike by itself.
+    #[must_use]
+    pub fn hand(&self) -> Option<&StrikesRules> {
+        self.hand.as_ref()
     }
 }

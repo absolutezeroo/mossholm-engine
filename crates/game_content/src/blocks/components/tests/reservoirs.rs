@@ -26,6 +26,7 @@ fn packs(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     }]);
     loaded.map_err(texts)
 }

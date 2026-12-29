@@ -317,7 +317,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   deer of the three kinds heed one another's bark; rabbits stamp; one wolf howls in the night and the others answer it once; stags
   bellow from evening to morning; small birds sing by day when it does not rain; rain sends sheep, pigs, hens, rabbits and birds under
   something, a storm cows too. Colours of eight kinds are pictures by the same generator, those of deer and boars are tints.
-  The voices are computed by `tools/sounds/creatures.py`, but for the songs, which are recordings the game had.
+  Their voices are recordings of the pack (`wild_*`, `mhx_*`).
 - Left for later: a call moves nothing of the body; a size by age (V7); `in_biome` (V10).
 
 ## V7: raising (plan accepted by the owner on 2026-12-28)

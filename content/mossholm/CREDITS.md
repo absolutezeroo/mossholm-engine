@@ -4,14 +4,6 @@ Third-party assets of the engine pack. Everything else in it is the project's ow
 
 ## Sounds
 
-Every recording of `assets/audio/` is made from recordings of [OpenGameArt](https://opengameart.org)
-released under **CC0 1.0** (<https://creativecommons.org/publicdomain/zero/1.0/>): no condition, no
-credit asked for. Their authors are thanked here all the same. Changed: cut, mixed, levelled, looped
-and written as Ogg Vorbis by `tools/sounds/build.py`, which says what each one is made of. Author and
-licence read on each page on 2026-12-26.
-
-- rubberduck, <https://opengameart.org/content/100-cc0-sfx-2>: `knock_*`, `thud_*`
-- rubberduck, <https://opengameart.org/content/40-cc0-water-splash-slime-sfx>: `paddle_*`, `splash_*`, `splash_small_*`
-- rubberduck, <https://opengameart.org/content/80-cc0-rpg-sfx>: `knock_*`
-- Kenney, <https://opengameart.org/content/interface-sounds>: `ui_choose`, `ui_close`, `ui_open`, `ui_press`, `ui_refused`, `ui_slide`, `ui_toggle`
-- Kenney, <https://opengameart.org/content/50-rpg-sound-effects>: `step_*`
+The recordings of `assets/audio/` (`mhx_*`, `ui_*`) came on 2026-12-28 from a sound pack made for this game alone:
+generated with ChatGPT (OpenAI) at the project owner's request, then edited and mixed. Licence: CC0 1.0 (public domain),
+<https://creativecommons.org/publicdomain/zero/1.0/>, chosen by the owner on 2026-12-29.

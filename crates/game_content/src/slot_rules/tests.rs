@@ -37,6 +37,7 @@ fn rules(accepts: &str) -> Result<(SlotRules, LoadedPacks), String> {
         sky_files: &[],
         gauge_files: &[],
         mode_files: &[],
+        hand_files: &[],
     };
     let screens = [("oven.ron", screen.as_str()), ("plain.ron", "()")];
     let pack = PackSource {

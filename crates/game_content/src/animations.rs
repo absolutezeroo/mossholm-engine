@@ -185,7 +185,12 @@ pub struct AnimationsFile {
     /// its class, and that before one for anything.
     #[serde(default)]
     pub mine: Vec<StrikeClip>,
-    /// Placing a block, or using one. An item without one strikes as it mines.
+    /// A blow at others with what is in hand (`strikes` in its file), by what that is, then by which blow of its
+    /// chain: an entry for the item goes before one for its class, and that before one for anything, whichever blow
+    /// they are for. Without one, the arm strikes as it mines.
+    #[serde(default)]
+    pub strike: Vec<BlowClip>,
+    /// Placing a block, or using one. Without one, the arm goes as it mines.
     #[serde(default, rename = "use")]
     pub uses: Vec<StrikeClip>,
     /// Added to what the arms do, as long as an item is in hand.
@@ -254,6 +259,32 @@ pub struct StrikeClip {
     #[serde(default)]
     pub with: InHand,
 }
+
+/// The clip of a blow.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlowClip {
+    /// The clip's name in its model.
+    pub clip: String,
+    /// As [`BodyClip::model`].
+    #[serde(default)]
+    pub model: Option<String>,
+    /// When it touches, in seconds from its start: the engine makes this fall on the tick the blow lands
+    /// (`lands_s` in the item's file).
+    pub contact: f32,
+    /// As [`StrikeClip::first_person`].
+    #[serde(default)]
+    pub first_person: Option<String>,
+    /// What must be in hand for it; anything, without it.
+    #[serde(default)]
+    pub with: InHand,
+    /// Which blow of the chain it is for, 1 for the first, up to 8; all of them, without it.
+    #[serde(default)]
+    pub blow: Option<u8>,
+}
+
+/// What a clip of a blow is for: what is in hand, and which blow of its chain, all of them without a number.
+pub type OfBlow = (InHand, Option<u8>);
 
 /// How an item is carried: what the clip turns from the rest is added to what the arms do, which go
 /// on swinging with the gait. Played in a loop; two equal keys
@@ -393,6 +424,7 @@ pub struct CharacterAnimations {
     /// By slot; [`BodySlot::Idle`] is always there.
     pub body: BTreeMap<BodySlot, Filled<BodyClip>>,
     pub mine: BTreeMap<InHand, Filled<StrikeClip>>,
+    pub strike: BTreeMap<OfBlow, Filled<StrikeClip>>,
     pub uses: BTreeMap<InHand, Filled<StrikeClip>>,
     pub hold: BTreeMap<InHand, Filled<HoldClip>>,
     pub consume: BTreeMap<InHand, Filled<ConsumeClip>>,
@@ -430,8 +462,9 @@ impl CharacterAnimations {
     #[must_use]
     pub fn models(&self) -> BTreeMap<&str, &str> {
         let body = (self.body.values()).map(|filled| (&filled.clip.model, &filled.file));
-        let strikes = (self.mine.values().chain(self.uses.values()))
-            .map(|filled| (&filled.clip.model, &filled.file));
+        let arms = self.mine.values().chain(self.strike.values());
+        let strikes =
+            (arms.chain(self.uses.values())).map(|filled| (&filled.clip.model, &filled.file));
         let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
         let consume = (self.consume.values()).map(|filled| (&filled.clip.model, &filled.file));
         let emote = (self.emote.values()).map(|filled| (&filled.clip.model, &filled.file));
@@ -465,7 +498,17 @@ impl CharacterAnimations {
                 )
             })
         }
+        let blows = self.strike.iter().map(|((with, _), filled)| {
+            (
+                "strike",
+                with,
+                filled.clip.clip.as_str(),
+                filled.file.as_str(),
+                filled.replaced.as_slice(),
+            )
+        });
         all("mine", &self.mine, |entry| &entry.clip)
+            .chain(blows)
             .chain(all("use", &self.uses, |entry| &entry.clip))
             .chain(all("hold", &self.hold, |entry| &entry.clip))
             .chain(all("consume", &self.consume, |entry| &entry.clip))

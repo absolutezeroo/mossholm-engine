@@ -551,7 +551,7 @@ mod tests {
     fn a_damaged_file_never_holds_the_game() {
         assert!(Recording::read(&Vec::new().into()).is_err());
         assert!(Recording::read(&b"OggS and then nothing of the kind".to_vec().into()).is_err());
-        let whole = shipped("mossholm:splash_1");
+        let whole = shipped("mossholm:mhx_splash_small_1");
         for cut in (0..whole.len()).step_by(whole.len() / 23) {
             let _ = Recording::read(&whole[..cut].into());
             let mut changed = whole.to_vec();
@@ -645,7 +645,7 @@ mod tests {
     fn one_is_read_once_and_a_bad_one_never_again() {
         AsyncComputeTaskPool::get_or_init(TaskPool::new);
         let files = [
-            ("a:good", shipped("mossholm:splash_1")),
+            ("a:good", shipped("mossholm:mhx_splash_small_1")),
             ("a:bad", vec![1, 2, 3].into()),
         ];
         let files = files.map(|(name, bytes)| (name.to_owned(), bytes));

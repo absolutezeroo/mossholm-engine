@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v71 — 2026-12-29
+
+- How a bare hand strikes, and which modes strike (ADR 0101). In the registry snapshot, an option of `strikes`, laid out as an item's, comes after the last item, before the bodies; each mode's rules have `strikes`, one raw byte, 0 or 1, after `throws`. `CONTENT_HASH_VERSION` 38.
+- No new message. Whoever holds nothing, or what does not strike by itself, sends `ClientIntent::Strike` too.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `26`, one zero more after the item types); `PROTOCOL_VERSION` 71: the LAN token request's and announcement's version byte becomes `47` (`tests/lan_golden.rs`).
+
 ## v70 — 2026-12-28
 
 - A player strikes (ADR 0101). A variant appended to `ClientIntent`: 21, `Strike { tick, players_behind, creatures_behind }` on the edits' channel: a varint of 32 bits, then two raw bytes, how many ticks before it the others were drawn. The server alone finds who is struck; it answers nothing.

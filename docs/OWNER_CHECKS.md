@@ -150,7 +150,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the echo. Have someone, or a fluid, behind a wall, then open a door in it: it comes from the door. A forest by day and
     by night, a beach, high up, deep down, under water, rain in the open and under a roof, a storm's thunder. The menus.
     Options, Audio: each volume, Echoes, Walls muffle sounds, Silent in the background. Change a number of
-    `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`. The recordings come from `tools/sounds/build.py`.
+    `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`.
 11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
     block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
     then go. Their pictures are the agent's (`life`, `breath`).
@@ -305,8 +305,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     (it runs from you) and the others come after it within a minute. Run at one sheep of a scattered herd: it bleats, and those that did not
     see you lift their heads. `/creature doe 4`, then frighten one: she barks, all run. At night, `/creature wolf 3`: wait for a howl; the
     others answer once, and it is heard from far. `/weather` rain beside a house or a wood: sheep, pigs and hens go under.
-    **Listen**: the voices are computed, not recorded. Say which sound false (cow, sheep, pig, hen, wolf, deer, stag, rabbit, crab, bird):
-    each is made again alone (`tools/sounds/creatures.py <name>`), or replaced by a recording. Are they too frequent (`every_s` of
+    **Listen** to the voices. Say which sound false (cow, sheep, pig, hen, wolf, deer, stag, rabbit, crab, bird):
+    each is replaced alone, by another recording. Are they too frequent (`every_s` of
     `creatures/`), too loud (`assets/sounds/`)? The steps of a cow and of a hen on several grounds. Then `/creature cow 500`, F3+P: the frame rate.
     **One prey a hunt**: a hungry wolf at dusk, two does: aim at the wolf and `/why`: "stalk", "about" which. Drive the other
     doe between them: it goes on after the first.
@@ -387,6 +387,16 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     outside; a log is refused and comes back to its slot. Throw it while it is open: it closes; pick it up: all is still
     there. Put it on the back (it stays closed) and dig again: it still takes in. Leave right after digging and come back:
     nothing is missing or doubled. Do the picture and the screen's colours suit you?
+11zzg. **Striking** (ADR 0101), neither built nor tested yet: a new world with cheats, in survival, `/give mossholm_survival:iron_sword`,
+    `/creature cow 5`. Aim at a cow and hold the button: two quick cuts then a wide one, over and over, the arm touching as the cow
+    turns red and is heard. It runs, then dies after a few blows. Click as fast as you can: no faster than held. Aim at the ground with
+    nobody near: the sword mines as before, and does not strike a cow that walks by until you let go; strike, then look at the
+    ground without letting go: it does not mine. Swing at the sky.
+    With a pickaxe or a bare hand, aim at a cow: struck weakly (`hand.ron`), the pickaxe
+    loses no use; aim at the ground beside it: it mines, the cow feels nothing; press at the sky and
+    come down to the ground without letting go: one swing, then it mines. In first person and from behind. Then join with a second client: it sees the blows.
+    Is the rhythm good, the red too much, the sound right? The three blows of a sword each have their gesture (a cut, one back, a
+    wide sweep), only looked at from outside, in still pictures: in first person, is the hand where it should be?
 
 ## The player (10 minutes)
 

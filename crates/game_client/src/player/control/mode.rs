@@ -10,6 +10,7 @@ use super::LocalPlayer;
 use super::consuming::{self, Consuming};
 use super::editing::{self, Senders};
 use super::mining::Mining;
+use super::striking::Striking;
 
 /// Reads the rules of this client's player; those of no mode while it has no player.
 #[derive(SystemParam)]
@@ -37,6 +38,7 @@ pub(super) fn begin_again(
     tick: Res<'_, Tick>,
     mut mining: ResMut<'_, Mining>,
     mut consuming: ResMut<'_, Consuming>,
+    mut striking: ResMut<'_, Striking>,
     mut senders: Senders<'_, '_>,
     mut last: Local<'_, Option<PlayerMode>>,
 ) {
@@ -48,4 +50,5 @@ pub(super) fn begin_again(
     *last = now;
     editing::stop_mining(&mut mining, *tick, &mut senders);
     consuming::stop(&mut consuming, *tick, &mut senders);
+    striking.let_go();
 }

@@ -176,3 +176,28 @@ proptest! {
         prop_assert!(found.iter().all(|one| all.iter().any(|other| other.who == one.who)));
     }
 }
+
+/// The next blow of a chain, up to the last tick it may, then the first again.
+#[test]
+fn a_chain_is_followed_in_time() {
+    let blow = |every_ms| game_content::items::StrikeBlow {
+        arc: 0,
+        every_ms,
+        lands_ms: 0,
+    };
+    let strikes = Strikes {
+        reach: 3 * U,
+        chain_ms: 600,
+        blows: vec![blow(500), blow(1000)],
+    };
+    assert_eq!(next_blow(&strikes, None, Tick(9)), 0);
+    let after = |number, ticks: u32| {
+        // Over the end of the count of ticks too.
+        let since = Tick(u32::MAX - 3);
+        let now = Tick(since.0.wrapping_add(ticks));
+        next_blow(&strikes, Some((since, number)), now)
+    };
+    assert_eq!([after(0, 15), after(0, 33), after(0, 34)], [1, 1, 0]);
+    assert_eq!([after(1, 30), after(1, 48), after(1, 49)], [0, 0, 0]);
+    assert_eq!(after(2, 1), 0, "a place it does not have");
+}
