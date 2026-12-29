@@ -243,6 +243,7 @@ fn a_hand_strikes_with_what_it_holds_or_bare() {
                 slot,
                 items: Some(&items),
                 may,
+                hands: HandsChange::default(),
             };
             before.weapon().map(|((_, strikes), by_itself)| {
                 assert_eq!(by_itself, Some(strikes) == own);
@@ -304,6 +305,7 @@ fn strikes_a_player(harm: bool, (mode, dead): (u8, bool), block: f32) -> bool {
             slot: 0,
             items: Some(&items),
             may: true,
+            hands: HandsChange::default(),
         };
         fighting.press(PRESSED, &before, Tick(100), &mut senders)
     };
@@ -319,4 +321,26 @@ fn a_press_strikes_a_player_only_where_it_may_be_harmed() {
     assert!(!strikes_a_player(false, alive, 2.5), "not in this world");
     assert!(!strikes_a_player(true, dead, 2.5));
     assert!(!strikes_a_player(true, spared, 2.5), "its mode spares it");
+}
+
+/// Hands that a status slows, or hurries, keep the chain and its order: the blow lands, then the next one begins.
+#[test]
+fn a_status_changes_the_pace_of_the_blows() {
+    let button = |tick| if tick == 0 { PRESSED } else { HELD };
+    let begins_with = |recover| {
+        let mut striking = Striking {
+            hands: HandsChange {
+                recover,
+                ..HandsChange::default()
+            },
+            ..Striking::default()
+        };
+        let begins = begins(&mut striking, 70, button);
+        let last = striking.last.unwrap();
+        assert!(last.lands <= last.every);
+        begins
+    };
+    // 15 and 24 ticks, twice as fast: 8 and 12; at half the speed: 30 and 48.
+    assert_eq!(begins_with(100)[..5], [0, 8, 20, 28, 40]);
+    assert_eq!(begins_with(-50), [0, 30]);
 }

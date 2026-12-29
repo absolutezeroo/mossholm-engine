@@ -404,6 +404,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     sword. First without `/pvp`: a blow at the other does nothing, and with a pickaxe the block behind the other is mined through them. `/pvp on`: three
     hearts go in a few cuts, the red, the sound and the push are seen from both sides. While the other runs across, aim at the body you see: it is struck.
     Does the one who is pushed slide or jump on their own screen? Is the push too much, a fight too short or too long (`amount`, `push` in `items/*_sword.ron`)?
+    With the pack `examples_worn`, one puts on `examples_worn:gloves`: they strike faster (a quarter), harder (half as much again), and are pushed less.
     One in a mode that nothing harms: the blow goes through. Die of it: the words, then come back. `/pvp off`, leave, open again: it is still off.
 11zzh. **What animals leave**, neither built nor tested yet. Kill one of each: `/creature cow`, `pig`, `boar`, `sheep`, `hen`, `songbird`,
     `rabbit`, `doe`, `roebuck`, `stag`, `wolf`, `crab`: meat, leather or feathers lie where it was (the crab leaves nothing). Eat a raw one,

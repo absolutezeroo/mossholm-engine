@@ -2917,6 +2917,12 @@ extern "C" bool exports_mod_harms_dealt(mod_harms_dealt_event_t* e, mod_list_com
     lua_pushnumber(script, e->amount);
     lua_setfield(script, -2, "amount");
     word("source", e->source);
+    if (e->by.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by.val));
+        lua_setfield(script, -2, "by");
+    }
+    if (e->item.is_some)
+        word("item", e->item.val);
     mossholm_script_api_types_harms_dealt_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DEALT, ret, err);
 }
@@ -2926,6 +2932,10 @@ extern "C" bool exports_mod_harms_died(mod_harms_died_event_t* e, mod_list_comma
     event(e->player);
     if (e->harm.is_some)
         word("harm", e->harm.val);
+    if (e->by.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by.val));
+        lua_setfield(script, -2, "by");
+    }
     mossholm_script_api_types_harms_died_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DIED, ret, err);
 }

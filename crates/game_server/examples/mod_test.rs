@@ -216,11 +216,18 @@ enum Step {
         harm: String,
         amount: f64,
         source: String,
+        /// Whose blow it was, and what it was struck with.
+        #[serde(default)]
+        by: Option<u32>,
+        #[serde(default)]
+        item: Option<String>,
     },
     Died {
         player: u32,
         #[serde(default)]
         harm: Option<String>,
+        #[serde(default)]
+        by: Option<u32>,
     },
     Respawned(u32),
     /// A player is now in this mode, by a command for instance.
@@ -1212,6 +1219,8 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 harm,
                 amount,
                 source,
+                by,
+                item,
             } => {
                 world.players.insert(player);
                 host.push(Event::HarmsDealt(HarmsDealtEvent {
@@ -1219,11 +1228,13 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     harm,
                     amount,
                     source,
+                    by,
+                    item,
                 }));
             }
-            Step::Died { player, harm } => {
+            Step::Died { player, harm, by } => {
                 world.players.insert(player);
-                host.push(Event::HarmsDied(HarmsDiedEvent { player, harm }));
+                host.push(Event::HarmsDied(HarmsDiedEvent { player, harm, by }));
             }
             Step::Respawned(player) => {
                 world.players.insert(player);

@@ -3,7 +3,10 @@
 use game_content::harms::{HarmSource, load_harms};
 use game_content::modes::{ModeRules, ModeTable};
 use game_content::pack::parse_manifest;
-use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
+use game_content::statuses::{StatusSource, load_statuses};
+use game_content::test_support::{
+    GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped,
+};
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{GameModes, GaugeNames, Gauges, MoveState, SimVel, Statuses};
@@ -15,7 +18,7 @@ use std::num::NonZeroU16;
 use super::*;
 use crate::between_players::PlayersHarmPlayers;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and, went};
-use crate::gauges::{GaugeRules, PlayerGauges};
+use crate::gauges::{GaugeRules, Lasting, Moment, PlayerGauges};
 use crate::inventory::{Inventory, InventoryLimits, ItemIds};
 use crate::mechanisms::FlowRules;
 use crate::player_interest::PlayerInterest;
@@ -26,6 +29,12 @@ const LIFE: &str = "mossholm_survival:life";
 /// Three blows: two of 4 every 15 ticks that land after 5, one of 5 that takes 24 and lands after 8.
 const SWORD: &str = "mossholm_survival:stone_sword";
 const STICK: &str = "mossholm_survival:stick";
+const STATUSES: [(&str, &str); 4] = [
+    ("strong.ron", "(again: stack(3), hands: (strike: 50))"),
+    ("spent.ron", "(hands: (strike: -100))"),
+    ("tired.ron", "(hands: (recover: -50))"),
+    ("firm.ron", "(again: stack(3), resists_push: 40)"),
+];
 /// In front of the player, at two blocks.
 const NEAR: (i32, i32) = (0, -2);
 
@@ -63,17 +72,26 @@ impl Game {
             files: &GAME_HARM_FILES,
         };
         let harms = load_harms(&[harms], &loaded).unwrap();
+        // The game's too: its harms and its gauges give some.
+        let files: Vec<_> = (GAME_STATUS_FILES.iter().copied())
+            .chain(STATUSES)
+            .collect();
+        let statuses = StatusSource {
+            dir: GAME_DIR,
+            manifest: &manifest,
+            files: &files,
+        };
+        let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &blocks);
         let names = GaugeNames(loaded.gauges.table());
         let server = ServerRights::builtin();
         let rights = server.rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0);
         let mut app = App::new();
         app.insert_resource(Weapons::new(&loaded.rules.striking, &touch))
-            .insert_resource(BodyRules::new(
-                FlowRules::default().into(),
-                touch.into(),
-                &names,
-            ))
+            .insert_resource(
+                BodyRules::new(FlowRules::default().into(), touch.into(), &names)
+                    .with_statuses(&statuses, &names),
+            )
             // The bare hand strikes nobody but in the tests that are about it ([`Self::bare`]).
             .insert_resource(Items(loaded.items.with_hand(None).unwrap()))
             .insert_resource(Blocks(blocks))
@@ -119,6 +137,32 @@ impl Game {
         game.app.insert_resource(PlayersHarmPlayers(true));
         let other = game.other(NEAR.0, NEAR.1);
         (game, other)
+    }
+
+    /// `player` has the status `name`, once more if it had it.
+    fn give(&mut self, player: Entity, name: &str) {
+        self.give_for(player, name, None);
+    }
+
+    /// The same, for so many ticks from the next one on.
+    fn give_for(&mut self, player: Entity, name: &str, lasts: Option<u32>) {
+        let world = self.app.world_mut();
+        let at = Moment::after(*world.resource::<Tick>(), *world.resource::<WorldClock>());
+        world.resource_scope(|world, bodies: Mut<'_, BodyRules>| {
+            world.resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                let mut players = world.query::<(&mut PlayerGauges, &mut Statuses)>();
+                let (mut gauges, mut statuses) = players.get_mut(world, player).unwrap();
+                let kind = bodies.statuses.named(name).unwrap();
+                let mut lasting = Lasting {
+                    bodies: &bodies,
+                    rules: &rules,
+                    gauges: &mut gauges,
+                    statuses: &mut statuses,
+                    at,
+                };
+                assert!(lasting.give(kind, lasts));
+            });
+        });
     }
 
     /// What `player` has left of its life, in whole points.
@@ -869,4 +913,82 @@ fn a_player_put_elsewhere_was_nowhere_before() {
         [1, 2, 3].map(|tick| back(&app, tick).unwrap().0.x),
         [901; 3]
     );
+}
+
+/// What the statuses of a player do to its blows, on a creature as on a player.
+#[test]
+fn a_status_changes_what_blows_take() {
+    let took = |names: &[&str]| {
+        let mut game = Game::new(&[NEAR]);
+        for name in names {
+            game.give(game.player, name);
+        }
+        game.press(0);
+        game.ticks(10);
+        (game.took()[0], game.done())
+    };
+    assert_eq!(took(&["strong"]), (6, (1, 0, 1)));
+    assert_eq!(took(&["strong", "strong"]), (8, (1, 0, 1)), "they add up");
+    // Seen, and nothing worn for it.
+    assert_eq!(took(&["spent"]), (0, (1, 0, 0)));
+
+    let (mut game, other) = Game::against();
+    game.give(game.player, "strong");
+    game.press(0);
+    game.ticks(5);
+    assert_eq!(game.life(other), 14);
+}
+
+/// Half as fast: the blows land and follow one another twice as late, and in the same order.
+#[test]
+fn a_status_changes_the_pace_of_blows() {
+    let mut game = Game::new(&[NEAR]);
+    game.give(game.player, "tired");
+    let (mut begins, mut lands) = (Vec::new(), Vec::new());
+    for tick in 0..80 {
+        let before = (game.done().0, game.done().2);
+        game.hold(1);
+        if game.done().0 != before.0 {
+            begins.push(tick);
+        }
+        if game.done().2 != before.1 {
+            lands.push(tick);
+        }
+    }
+    assert_eq!((begins, lands), (vec![0, 30, 60], vec![10, 40, 76]));
+    assert_eq!(game.took(), [4 + 4 + 5]);
+}
+
+#[test]
+fn a_status_keeps_its_player_from_being_pushed() {
+    let pushed = |times: usize| {
+        let (mut game, other) = Game::against();
+        for _ in 0..times {
+            game.give(other, "firm");
+        }
+        game.press(0);
+        game.ticks(5);
+        assert_eq!(game.life(other), 16, "struck all the same");
+        -game.app.world().get::<SimVel>(other).unwrap().0.z
+    };
+    let [free, less, still] = [0, 1, 3].map(pushed);
+    assert!(0 < less && less < free, "{less} of {free}");
+    assert_eq!(still, 0);
+}
+
+/// A status that is over by the end of the tick a blow begins in does not slow it: its client, which pressed a tick
+/// earlier, knows as much (`pace_tick`).
+#[test]
+fn the_pace_is_that_of_the_statuses_that_outlast_the_beginning() {
+    let lands = |lasts| {
+        let mut game = Game::new(&[NEAR]);
+        game.give_for(game.player, "tired", Some(lasts));
+        game.press(0);
+        (0..20).find(|_| {
+            game.ticks(1);
+            game.took() == [4]
+        })
+    };
+    // Begun in the first of its ticks: of one that has no other, nothing is felt.
+    assert_eq!([lands(1), lands(2), lands(3)], [4, 9, 9].map(Some));
 }

@@ -30,19 +30,23 @@ pub fn blow_ticks(ms: u32) -> u32 {
     u32::try_from(ticks).unwrap_or(u32::MAX)
 }
 
-/// Which blow of `strikes` begins at `now`, by its place: the next one if `last`, when the last one began and its
-/// place, struck with the same stack, is not too long ago; else the first. The server and the clients follow the
-/// chain with it.
+/// The tick whose statuses say how fast a blow goes that the server begins at `begins`: one that is over as that tick
+/// ends no longer counts. A client that asks for one begins it a tick earlier, before the server hears of it.
 #[must_use]
-pub fn next_blow(strikes: &Strikes, last: Option<(Tick, usize)>, now: Tick) -> usize {
-    let Some((since, number)) = last else {
+pub const fn pace_tick(begins: Tick) -> Tick {
+    Tick(begins.0.wrapping_add(1))
+}
+
+/// Which blow of `strikes` begins at `now`, by its place: the next one if `last`, when the last one began, its
+/// place and how many ticks the hands took for it, struck with the same stack, is not too long ago; else the first.
+/// The server and the clients follow the chain with it.
+#[must_use]
+pub fn next_blow(strikes: &Strikes, last: Option<(Tick, usize, u32)>, now: Tick) -> usize {
+    let Some((since, number, every)) = last else {
         return 0;
     };
-    let Some(blow) = strikes.blows.get(number) else {
-        return 0;
-    };
-    let most = blow_ticks(blow.every_ms).saturating_add(blow_ticks(strikes.chain_ms));
-    if now.0.wrapping_sub(since.0) <= most {
+    let most = every.saturating_add(blow_ticks(strikes.chain_ms));
+    if number < strikes.blows.len() && now.0.wrapping_sub(since.0) <= most {
         (number + 1) % strikes.blows.len()
     } else {
         0

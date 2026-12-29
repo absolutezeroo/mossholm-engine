@@ -506,7 +506,10 @@ placed, and whose mode is `harmed`; it goes through the others. Nobody strikes a
 keeps the other out, or a place where nothing harms, spares both sides of its border. `PlayerTrail` is written after each tick's movement when the player moved or changed
 posture, by the world's clock, and forgotten when it is put elsewhere, comes back to life (`Placing`) or takes another body. The harm goes
 through `Lasting::deal` like a block's or a script's (`Source::Player`): what resists it, what it wears and its death are those of any
-harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. Test over two clients:
+harm, the death found at the next tick. Then `push_away` changes its speed, which its client learns as a correction. What the statuses of either do is in `Fights` (`gauges/status.rs`, worked out as they
+change, like what they resist): how much the blows of one take, and how much of a push the other feels. How fast blows come is in
+`HandsChange::recover`, which the client predicts: it shortens the wait before a blow lands as much as the pace, or a quick one would begin before
+the last had landed. Test over two clients:
 `game_client`'s `net::tests::edits::strikes`.
 
 ### Using what is in hand

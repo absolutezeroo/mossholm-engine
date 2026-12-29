@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v74 — 2026-12-29
+
+- What a status does to how fast blows follow one another (ADR 0101). `HandsChange`, the end of each status of a player (`Statuses`, replicated), ends with `recover`, a zigzag varint of 16 bits, in percent more.
+- Goldens, for the owner's review: `golden_component_bytes` (the line of two statuses: one byte more each); `PROTOCOL_VERSION` 74: the LAN token request's and announcement's version byte becomes `4a` (`tests/lan_golden.rs`).
+
 ## v73 — 2026-12-29
 
 - Whether players may harm one another in the world (ADR 0101). A variant appended to `WorldToClient`: 25, `PlayersHarmPlayers(bool)`, one raw byte, 0 or 1. Sent when it is not what the client holds, which is no until told.

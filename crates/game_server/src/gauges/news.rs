@@ -4,7 +4,9 @@
 //! apart ([`Struck`]) for the server's own rules, whoever dealt it.
 
 use bevy::prelude::*;
+use game_protocol::PlayerId;
 use game_sim::{GaugeNames, Gauges, Sway};
+use game_voxel::ItemTypeId;
 
 use super::{GaugeRules, PlayerGauges};
 use crate::world::WorldClock;
@@ -36,6 +38,8 @@ pub(crate) enum News {
     },
     Died {
         harm: Option<u16>,
+        /// The player whose blow it was.
+        by: Option<PlayerId>,
     },
     Respawned,
 }
@@ -72,8 +76,11 @@ pub(crate) enum Source {
     Script,
     /// An item the player consumed.
     Item,
-    /// Another player, that struck it.
-    Player,
+    /// The player `by`, that struck it with what it had in hand.
+    Player {
+        by: PlayerId,
+        with: Option<ItemTypeId>,
+    },
 }
 
 impl Source {
@@ -87,7 +94,7 @@ impl Source {
             Self::Command => "command",
             Self::Script => "script",
             Self::Item => "item",
-            Self::Player => "player",
+            Self::Player { .. } => "player",
         }
     }
 }

@@ -5,14 +5,14 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
-    Bodies, BodyState, MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimVel, Statuses,
-    Tick, push_away,
+    Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimVel,
+    Statuses, Tick, hands_of, push_away,
 };
 use game_voxel::{Aabb, SubBlockPos};
 
 use super::{Landing, Met};
 use crate::between_players::PlayersHarmPlayers;
-use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
+use crate::gauges::{BodyRules, Dead, Fights, GaugeRules, Lasting, Moment, PlayerGauges, Source};
 use crate::player_interest::PlayerInterest;
 use crate::session::{Placing, SessionPlayer};
 use crate::trail::PlayerTrail;
@@ -65,6 +65,14 @@ impl Struck<'_, '_> {
             .collect()
     }
 
+    /// What the statuses of `player` do to its blows, and to how fast they come at `now`.
+    pub fn hands(&self, player: Entity, now: Tick) -> (Fights, HandsChange) {
+        let Ok((.., (gauges, statuses), _)) = self.bodies.get(player) else {
+            return Default::default();
+        };
+        (gauges.fights(), hands_of(Some(statuses), now))
+    }
+
     /// Where the feet of `player` are.
     pub fn feet(&self, player: Entity) -> Option<SubBlockPos> {
         let (_, (feet, ..), ..) = self.bodies.get(player).ok()?;
@@ -94,7 +102,11 @@ impl Struck<'_, '_> {
             statuses: &mut statuses,
             at: Moment::after(now, *self.clock),
         };
-        if !lasting.deal(landing.harm, landing.deals.amount, Source::Player) {
+        let source = Source::Player {
+            by: landing.by.player,
+            with: landing.by.with,
+        };
+        if !lasting.deal(landing.harm, landing.deals.amount, source) {
             return false;
         }
         // One that dies of it falls where it is.
@@ -106,7 +118,7 @@ impl Struck<'_, '_> {
                 ..PlayerState::default()
             };
             let from = (landing.by.feet, landing.blow.yaw);
-            push_away(&mut body, from, landing.deals.push);
+            push_away(&mut body, from, gauges.fights().feels(landing.deals.push));
             vel.set_if_neq(SimVel(body.vel));
             movement.set_if_neq(body.movement);
         }

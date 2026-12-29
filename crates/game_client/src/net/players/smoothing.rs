@@ -33,7 +33,8 @@ use bevy::prelude::*;
 use game_content::items::Holding;
 use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
 use game_sim::{
-    Bodies, BodyState, Items, MoveState, SimPos, SimVel, TICK_HZ, Tick, blow_ticks, next_blow,
+    Bodies, BodyState, Items, MoveState, SimPos, SimVel, Statuses, TICK_HZ, Tick, blow_ticks,
+    hands_of, next_blow, pace_tick,
 };
 use game_voxel::{Aabb, ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
@@ -164,6 +165,13 @@ impl<T: Clone + PartialEq> Changes<T> {
         }
     }
 
+    /// [`Self::hear`], for what costs something to copy.
+    fn hear_of(&mut self, tick: u32, value: &T) {
+        if self.0.back().is_none_or(|(_, held)| held != value) {
+            self.hear(tick, value.clone());
+        }
+    }
+
     /// The value at `now` (the first one before its tick) and the next, each with its tick.
     fn at(&mut self, now: f64) -> Option<((u32, T), Option<(u32, T)>)> {
         while (self.0.get(1)).is_some_and(|(tick, _)| f64::from(*tick) <= now) {
@@ -220,6 +228,7 @@ struct DrawnBlow {
     item: Option<ItemTypeId>,
     /// In ticks.
     lands: u32,
+    every: u32,
     landed: bool,
 }
 
@@ -245,6 +254,8 @@ pub struct OtherPlayer {
     consumed: bool,
     struck: bool,
     hands: Changes<PlayerHand>,
+    /// Read as a blow begins, for how fast it goes.
+    statuses: Changes<Statuses>,
     hand: PlayerHand,
     emotes: Changes<PlayerEmote>,
     /// The emote drawn, and the ticks since it started.
@@ -394,7 +405,7 @@ impl OtherPlayer {
     }
 
     /// Its blows, after [`Self::act`]: one that begins has the time and the place in its chain that the item in its
-    /// hand says, as the server counts them.
+    /// hand says, as the server counts them, and as long as the statuses it had then make them.
     fn strike(&mut self, items: Option<&Items>) {
         if self.struck {
             self.blow = (|| {
@@ -407,13 +418,18 @@ impl OtherPlayer {
                 });
                 let (strikes, _) = items.strikes(holding)?;
                 let last = self.blow.filter(|last| last.item == item);
-                let last = last.map(|last| (Tick(last.since), last.number));
+                let last = last.map(|last| (Tick(last.since), last.number, last.every));
                 let number = next_blow(strikes, last, Tick(self.since));
+                let blow = strikes.blows.get(number)?;
+                let statuses = self.statuses.at(self.since.into());
+                let statuses = statuses.map(|((_, statuses), _)| statuses);
+                let hands = hands_of(statuses.as_ref(), pace_tick(Tick(self.since)));
                 Some(DrawnBlow {
                     since: self.since,
                     number,
                     item,
-                    lands: blow_ticks(strikes.blows.get(number)?.lands_ms),
+                    lands: hands.striking(blow_ticks(blow.lands_ms)),
+                    every: hands.striking(blow_ticks(blow.every_ms)),
                     landed: false,
                 })
             })();
@@ -545,6 +561,7 @@ pub(crate) fn draw_other_players(
                 Option<&PlayerHurt>,
             ),
             &ConfirmHistory,
+            Option<&Statuses>,
             &mut OtherPlayer,
             &mut Transform,
         ),
@@ -558,6 +575,7 @@ pub(crate) fn draw_other_players(
         &movement,
         (held, look, action, hand, emote, hurt),
         confirmed,
+        statuses,
         mut player,
         _,
     ) in &mut players
@@ -579,6 +597,9 @@ pub(crate) fn draw_other_players(
             }
             if let Some(&action) = action {
                 player.actions.hear(tick.0, action);
+            }
+            if let Some(statuses) = statuses {
+                player.statuses.hear_of(tick.0, statuses);
             }
             if let Some(&hand) = hand {
                 player.hands.hear(tick.0, hand);

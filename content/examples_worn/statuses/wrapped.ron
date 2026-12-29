@@ -1,0 +1,5 @@
+// Hands that strike harder and faster, on a body that blows push less (ADR 0101). An item gives it, so it has no `lasts_s`.
+(
+    hands: (strike: 50, recover: 25),
+    resists_push: 40,
+)

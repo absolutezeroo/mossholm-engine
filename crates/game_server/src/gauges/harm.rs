@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::items::{ConsumedItems, HeldItems};
 use game_content::statuses::PackStatuses;
-use game_protocol::ContentName;
+use game_protocol::{ContentName, PlayerId};
 use game_sim::{
     BodyMotion, Doing, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld,
     climbs_at, landed_on, touched,
@@ -129,6 +129,13 @@ pub(super) struct LastHarm {
     pub at: u64,
 }
 
+/// What a player dies of: a kind of harm, when it is one, and the player whose blow it was.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(super) struct Killer {
+    pub harm: Option<u16>,
+    pub by: Option<PlayerId>,
+}
+
 /// What a player took, and what it may take next.
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Harmed {
@@ -141,8 +148,8 @@ pub(crate) struct Harmed {
     pub(super) resists: Vec<(u16, u8)>,
     /// The statuses its harms give, each once, until they are given.
     pub(super) gives: Vec<u16>,
-    /// The kind that emptied a gauge that kills, until the death is told.
-    pub(super) killer: Option<u16>,
+    /// The harm that emptied a gauge that kills, until the death is told.
+    pub(super) killer: Option<Killer>,
     /// The first kind that took from it since its clients were last told ([`Self::struck`]).
     struck: Option<u16>,
     /// What became of the player, until it is told ([`super::news`]).
@@ -254,7 +261,13 @@ impl Harmed {
         last.of_mode = !whoever && !took && held.doing().has(Doing::UNHARMED);
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
-            self.killer = Some(kind);
+            self.killer = Some(Killer {
+                harm: Some(kind),
+                by: match source {
+                    Source::Player { by, .. } => Some(by),
+                    _ => None,
+                },
+            });
         }
         if took {
             self.struck.get_or_insert(kind);

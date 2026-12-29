@@ -515,7 +515,9 @@ the button held mines the block it comes to. `Striking` keeps the server's pace 
 down, the button strikes again when the last blow is over; a press before that waits, one at most, and is only sent when its blow begins.
 The server counts from when it began the last one: a press that reached it late leaves it that late while the button is held. Late by nearly
 a whole blow, the next press finds its one place taken and is lost, and the arm is a blow ahead until the chain begins again. Accepted: it
-takes a stall of half a second with a blow of that length, and no blow is ever doubled.
+takes a stall of half a second with a blow of that length, or a status that changes the pace (`HandsChange::recover`) and that one side counts and the other not
+yet: one given or taken off while its news is on the way. Both count those that outlast the tick the server begins the blow in (`game_sim::pace_tick`), so one that
+merely ends is no such case. No blow is ever doubled. Another player's blows are drawn at the pace of the statuses it had as each began.
 
 `ClientIntent::Strike` names nobody. `DrawnClock::behind` says how late the others are drawn: the players by the clock's delay, the
 creatures by the age of the newest tick heard, since they go on by themselves from there. The server bounds both.

@@ -177,3 +177,58 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
     let host = scripts.0.lock().expect("not poisoned");
     assert!(host.hears(game_script::Hook::BlocksBroken));
 }
+
+/// A script hears who struck a player and with what, by their names; of any other harm, that nobody did.
+#[test]
+fn a_blow_is_heard_with_who_struck_and_with_what() {
+    use game_content::harms::{HarmSource, load_harms};
+    use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, shipped};
+
+    let loaded = shipped();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let touch = crate::mechanisms::TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
+    let names = GaugeNames(loaded.gauges.table());
+    let harm = touch.named("blow").unwrap();
+    let bodies = BodyRules::new(
+        crate::mechanisms::FlowRules::default().into(),
+        touch.into(),
+        &names,
+    );
+    let sword = loaded.items.id_of("mossholm_survival:iron_sword");
+    let items = Items(loaded.items);
+    let hears = |source| {
+        let dealt = News::Dealt {
+            harm,
+            amount: 4_500,
+            source,
+        };
+        match news_event(1, dealt, (&names, &bodies, Some(&items))) {
+            Some(Event::HarmsDealt(event)) => {
+                assert_eq!((event.player, event.amount), (1, 4.5));
+                assert_eq!(event.harm, "mossholm_survival:blow");
+                (event.source, event.by, event.item)
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    let by = PlayerId::new(9).unwrap();
+    let struck = |with| hears(Source::Player { by, with });
+    let item = Some("mossholm_survival:iron_sword".to_owned());
+    assert_eq!(struck(sword), ("player".to_owned(), Some(9), item));
+    assert_eq!(struck(None), ("player".to_owned(), Some(9), None));
+    assert_eq!(hears(Source::Fall), ("fall".to_owned(), None, None));
+    let died = News::Died {
+        harm: Some(harm),
+        by: Some(by),
+    };
+    let died = news_event(1, died, (&names, &bodies, Some(&items)));
+    assert!(matches!(
+        died,
+        Some(Event::HarmsDied(HarmsDiedEvent { by: Some(9), .. }))
+    ));
+}

@@ -139,7 +139,7 @@ pub struct BlowRules {
     #[serde(default = "one")]
     pub most: u8,
     /// How fast it pushes away who it strikes, in blocks a second, up to 20, and a little off the ground; not at all
-    /// without this. What the creature struck `resists_push` is taken off.
+    /// without this. What the creature struck `resists_push`, or the statuses of the player struck, is taken off.
     #[serde(default, deserialize_with = "thousandths")]
     pub push: i32,
 }

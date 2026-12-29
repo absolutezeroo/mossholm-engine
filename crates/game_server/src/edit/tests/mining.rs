@@ -311,7 +311,10 @@ fn a_start_long_over_times_nothing() {
 }
 
 fn hands(mine: i16) -> HandsChange {
-    HandsChange { mine, reach: 0 }
+    HandsChange {
+        mine,
+        ..HandsChange::default()
+    }
 }
 
 /// Whether the stone at 3 may be broken with `tool`, `in_hand` from its start or not, once the hands were so

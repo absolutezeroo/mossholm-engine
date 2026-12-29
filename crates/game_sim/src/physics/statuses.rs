@@ -34,6 +34,9 @@ const LEAST_GRAVITY: i32 = 10;
 /// ever.
 const LEAST_MINING: i32 = 10;
 
+/// The least speed statuses leave hands that strike, likewise.
+const LEAST_RECOVERY: i32 = 10;
+
 /// The least speed statuses leave a glider that comes down, in percent of its body's own: it always does.
 const LEAST_GLIDE_FALL: i32 = 10;
 
@@ -134,6 +137,8 @@ pub struct HandsChange {
     pub mine: i16,
     /// How much further they reach, in 1/4096 of a block, under 0 for less.
     pub reach: i32,
+    /// How fast their blows follow one another, in percent more, under 0 for less (protocol v74).
+    pub recover: i16,
 }
 
 impl HandsChange {
@@ -143,6 +148,7 @@ impl HandsChange {
         Self {
             mine: self.mine.saturating_add(other.mine),
             reach: self.reach.saturating_add(other.reach),
+            recover: self.recover.saturating_add(other.recover),
         }
     }
 
@@ -152,6 +158,7 @@ impl HandsChange {
         Self {
             mine: self.mine.saturating_mul(i16::from(times)),
             reach: self.reach.saturating_mul(i32::from(times)),
+            recover: self.recover.saturating_mul(i16::from(times)),
         }
     }
 
@@ -159,8 +166,15 @@ impl HandsChange {
     /// does.
     #[must_use]
     pub fn mining(self, ticks: u32) -> u32 {
-        let took = (u64::from(ticks) * 100).div_ceil(u64::from(self.speed()));
-        u32::try_from(took).unwrap_or(u32::MAX)
+        slowed(ticks, self.speed())
+    }
+
+    /// How long what takes `ticks` of a blow takes these hands, before it lands as before the next one: rounded
+    /// up, so that what comes first still does.
+    #[must_use]
+    pub fn striking(self, ticks: u32) -> u32 {
+        let speed = (100 + i32::from(self.recover)).clamp(LEAST_RECOVERY, MOST);
+        slowed(ticks, speed.unsigned_abs())
     }
 
     /// How fast these hands mine, in percent of ordinary ones: never none.
@@ -180,6 +194,12 @@ impl HandsChange {
             ..body
         }
     }
+}
+
+/// How long what takes `ticks` takes at `speed` percent, which is never none: rounded up.
+fn slowed(ticks: u32, speed: u32) -> u32 {
+    let took = (u64::from(ticks) * 100).div_ceil(u64::from(speed.max(1)));
+    u32::try_from(took).unwrap_or(u32::MAX)
 }
 
 /// How the way a body moves is changed, each in percent more, under 0 for less.

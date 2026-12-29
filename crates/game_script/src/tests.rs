@@ -1472,8 +1472,8 @@ fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
         r#"gauges.on_reached(function(e) print("reached", e.player, e.gauge, e.value) end)
         statuses.on_started(function(e) print("started", e.player, e.status) end)
         statuses.on_ended(function(e) print("ended", e.player, e.status, e.why) end)
-        harms.on_dealt(function(e) print("dealt", e.player, e.harm, e.amount, e.source) end)
-        harms.on_died(function(e) print("died", e.player, e.harm) end)
+        harms.on_dealt(function(e) print("dealt", e.player, e.harm, e.amount, e.source, e.by, e.item) end)
+        harms.on_died(function(e) print("died", e.player, e.harm, e.by) end)
         harms.on_respawned(function(e) print("back", e.player) end)"#,
     );
     let player = 7;
@@ -1498,8 +1498,27 @@ fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
             harm: "ns:harm".to_owned(),
             amount: 1.5,
             source: "fall".to_owned(),
+            by: None,
+            item: None,
         }),
-        Event::HarmsDied(HarmsDiedEvent { player, harm: None }),
+        Event::HarmsDealt(HarmsDealtEvent {
+            player,
+            harm: "ns:harm".to_owned(),
+            amount: 2.0,
+            source: "player".to_owned(),
+            by: Some(9),
+            item: Some("ns:item".to_owned()),
+        }),
+        Event::HarmsDied(HarmsDiedEvent {
+            player,
+            harm: None,
+            by: None,
+        }),
+        Event::HarmsDied(HarmsDiedEvent {
+            player,
+            harm: Some("ns:harm".to_owned()),
+            by: Some(9),
+        }),
         Event::HarmsRespawned(HarmsRespawnedEvent { player }),
     ] {
         host.push(event);
@@ -1513,8 +1532,10 @@ fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
             "reached\t7\tns:gauge\t0",
             "started\t7\tns:status",
             "ended\t7\tns:status\ttime",
-            "dealt\t7\tns:harm\t1.5\tfall",
-            "died\t7\tnil",
+            "dealt\t7\tns:harm\t1.5\tfall\tnil\tnil",
+            "dealt\t7\tns:harm\t2\tplayer\t9\tns:item",
+            "died\t7\tnil\tnil",
+            "died\t7\tns:harm\t9",
             "back\t7",
         ]
     );
