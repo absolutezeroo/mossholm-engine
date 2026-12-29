@@ -27,7 +27,8 @@ Contents of an `assets/animations/<name>.ron` file.
 | `character` | text | refused | `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on. |
 | `body` | map from [BodySlot](characters.md#bodyslot) to [BodyClip](#bodyclip) | allowed | The clip of each movement of the whole body, by its name. |
 | `mine` | list of [StrikeClip](#strikeclip) | allowed | What an arm plays as it mines, by what is in hand: an entry for the item goes before one for its class, and that before one for anything. |
-| `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
+| `strike` | list of [BlowClip](#blowclip) | allowed | A blow at others with what is in hand (`strikes` in its file), by what that is, then by which blow of its chain: an entry for the item goes before one for its class, and that before one for anything, whichever blow they are for. Without one, the arm strikes as it mines. |
+| `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. Without one, the arm goes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `consume` | list of [ConsumeClip](#consumeclip) | allowed | As long as the item in hand is being consumed (`consumed` in its file). Without one, the arm goes on carrying it. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
@@ -80,6 +81,19 @@ Any item whose `tool` is of this class.
 Written `item(…)`, with text.
 
 This item.
+
+## BlowClip
+
+The clip of a blow.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | The clip's name in its model. |
+| `model` | text | allowed | As `BodyClip::model`. |
+| `contact` | number | refused | When it touches, in seconds from its start: the engine makes this fall on the tick the blow lands (`lands_s` in the item's file). |
+| `first_person` | text | allowed | As `StrikeClip::first_person`. |
+| `with` | [InHand](#inhand) | allowed | What must be in hand for it; anything, without it. |
+| `blow` | whole number, 0 to 255 | allowed | Which blow of the chain it is for, 1 for the first, up to 8; all of them, without it. |
 
 ## HoldClip
 

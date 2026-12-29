@@ -15,6 +15,7 @@ Contents of a definition file.
 | `actions` | list of text | allowed | The names of what its buttons may ask the server, at most 64. |
 | `inputs` | list of [InputDef](#inputdef) | allowed | What the player gives it, at most 16: the server judges each and holds it. |
 | `confirms` | list of [ConfirmDef](#confirmdef) | allowed | The actions that commit the player to what the screen shows, each once. |
+| `lists` | list of [ListDef](#listdef) | allowed | The lists that the server fills row by row while the screen is open, at most 4. |
 
 ## SlotGroup
 
@@ -113,7 +114,7 @@ One thing the player gives the screen. Its words are texts of the language files
 |---|---|---|---|
 | `name` | text | refused | What the look calls it: 1 to 32 of `[a-z0-9_]`, once among the inputs and the values of the screen. |
 | `kind` | [InputKind](#inputkind) | refused | What it takes. |
-| `reasons` | list of text | allowed | Why a script may refuse one of its options, at most 16 keys, none of them an option's. |
+| `reasons` | list of text | allowed | Why a script may refuse one of its options, at most 16 keys, none of them an option's. A `Row` has none: they are its list's. |
 
 ## InputKind
 
@@ -128,6 +129,14 @@ One of a few, which a `Radio` or a `Dropdown` shows.
 | `options` | list of text | refused | Their keys, 2 to 32 of `[a-z0-9_]`, in the order shown. |
 | `start` | text | allowed | The one made as the screen opens; the first without. |
 
+### `Row`
+
+One row of a list, or none, which is what it starts on.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of one of the `lists`. One input at most is of each. |
+
 ## ConfirmDef
 
 An action that commits the player: the server takes it once, and only for what the player was shown.
@@ -136,3 +145,13 @@ An action that commits the player: the server takes it once, and only for what t
 |---|---|---|---|
 | `action` | text | refused | One of the `actions`. |
 | `of` | list of text | refused | What it commits to: names of `inputs` and of `values`, at least one. A choice made in one of those inputs asks a script to set those values again before the action may be pressed. |
+
+## ListDef
+
+A list whose rows a script gives and changes, each one shown the same way.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | What the look and the scripts call it: 1 to 32 of `[a-z0-9_]`, once among the lists, the inputs and the values of the screen. |
+| `columns` | list of [ValueDef](#valuedef) | refused | What each row holds, 1 to 8 of the kinds of `values`; a text there has a `max_length` of 1 to 64. A row gives them all. None is called `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides. |
+| `reasons` | list of text | allowed | Why a script may refuse that a row be chosen, at most 16 keys. Their words are texts of the language files, `<pack>.screen.<screen>.<list>.<key>`. |

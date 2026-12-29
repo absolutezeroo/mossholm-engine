@@ -49,9 +49,11 @@ Contents of a `creatures/<name>.ron` file.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `body` | text | refused | The body it moves with, a file of `bodies/`: `name`, or `pack:name`. |
+| `based_on` | text | allowed | Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise. `gauges`, `calls`, `does` and `takes` go entry by entry, by their names: one of the same name takes the place of the other's, a new one comes after them. Any other field that is written here is the whole of it. 8 files one on the other at most. |
+| `without` | list of text | allowed | What it does not take from the one it is based on: a field (`"group"`), or an entry of one (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`). |
+| `body` | text | allowed | The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the creature it is based on. |
 | `tags` | list of text | allowed | The groups it is of, files of `creature_tags/`: `name`, or `pack:name`. |
-| `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `gauges/`, without `gives`, `at_min` and `harm`. The other places of this file name one by the same name. |
+| `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"` is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty. |
 | `senses` | [CreatureSenses](#creaturesenses) | allowed | How it knows of others; without it, of nobody. |
 | `feels` | list of [Feeling](#feeling) | allowed | What those it senses do to its gauges, 16 at most. |
 | `group` | [CreatureGroup](#creaturegroup) | allowed | Those it keeps to; without it, it lives alone. |
@@ -61,6 +63,9 @@ Contents of a `creatures/<name>.ron` file.
 | `does` | list of [Deed](#deed) | allowed | What it does by itself, 64 deeds at most. It stands still without any. |
 | `takes` | list of [Takes](#takes) | allowed | What a player who uses what is in hand on it does to it, 16 rules at most: the first that fits is done. An item that none names is used as if the creature were not there; one that a rule names, while none fits, does nothing. |
 | `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
+| `grows` | [Grows](#grows) | allowed | What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only passes does not grow. |
+| `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that was struck and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
+| `resists_push` | whole number, 0 to 255 | allowed | How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item says, 100 not at all. |
 
 ## GaugeRules
 
@@ -224,6 +229,7 @@ that matter to its file, and forgets one it has not sensed for 10 seconds.
 | `sees` | [Sight](#sight) | allowed | What it sees, no block between; it sees nothing without it, nor while it sleeps. |
 | `hears` | number | allowed | How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same work in the same place is heard less and less. |
 | `smells` | number | allowed | How far it smells, in blocks, through walls: 0 to 48. |
+| `every_s` | number | allowed | It looks about it no more often than this, in seconds, 0 to 5: from 4 times a second near a player to once far from all without it. For small ones that come in numbers; what strikes it or what it hears still wakes it. |
 
 ## Sight
 
@@ -296,6 +302,14 @@ Written `holding(…)`, with list of text.
 
 A player who has one of these in hand: items, `pack:name`, or their tags, `"#pack:name"`.
 
+### `striker`
+
+The one that harmed it last, for as long as it knows where that one is.
+
+### `parent`
+
+The one it came with, or was born of, wherever it is within 48 blocks; none once that one is no more.
+
 ## CreatureTest
 
 What a file may ask of the creature it is of.
@@ -352,6 +366,12 @@ The light where it is, from 0 to 15, is from the least to the most: the night sk
 |---|---|---|
 | `least` | whole number, 0 to 255 | allowed |
 | `most` | whole number, 0 to 255 | allowed |
+
+### `harmed_within`
+
+Written `harmed_within(…)`, with number.
+
+Something took from it by a harm in the last so many seconds, 0.1 to 3600.
 
 ### `under_sky`
 
@@ -657,6 +677,7 @@ opens anything.
 | `likes` | list of text | allowed | The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most. |
 | `fluids` | [FluidWays](#fluidways) | allowed | The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads it there. |
 | `drops` | number | allowed | How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps. |
+| `straight` | `true` or `false` | allowed | `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is most of what one that goes far costs. For small ones that come in numbers. |
 
 ## FluidWays
 
@@ -667,3 +688,12 @@ How far into a fluid a creature goes by itself. One that is in a fluid already g
 | `never` | The default. Into none. |
 | `wades` | As long as it stands on the bottom. |
 | `swims` | Over any. |
+
+## Grows
+
+What a creature becomes.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `into` | text | refused | The creature it becomes, `name` or `pack:name`. |
+| `after_s` | [Between](#between) | refused | How long after it came to be, or became what it is, in seconds of the world's clock, whether somebody is there or not: a number, or the least and the most, 1 to 604800. A day of the world is 1200, unless its sky says otherwise. |

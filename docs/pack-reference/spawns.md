@@ -14,6 +14,7 @@ one for each kind of place; one that has none comes only by a command.
 | `creature` | text | refused | The creature that comes: `name` of this pack, or `pack:name`. |
 | `with_land` | [SpawnWithLand](#spawnwithland) | allowed | Some come with the land: once and for all, when a piece of it first comes into the view of a player, in worlds made before the pack too. |
 | `over_time` | [SpawnOverTime](#spawnovertime) | allowed | Some come over time, out of sight of the players. |
+| `with` | list of [SpawnBeside](#spawnbeside) | allowed | Who else comes with each group, beside it, 8 kinds at most: the other sex, the young. |
 | `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to: all that is written must hold. |
 | `hours` | `(…)` of number, number | allowed | The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without it. |
 | `leaves` | [SpawnLeaves](#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
@@ -38,6 +39,15 @@ Creatures that come while somebody plays.
 | `near` | number | `64.0` | How far around the place these are counted, in blocks. |
 | `away` | [Between](creatures.md#between) | allowed | How far from the player they come, in blocks: `(least, most)`. |
 | `group` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How many come together: `(least, most)`. |
+
+## SpawnBeside
+
+Others that come with a group.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `creature` | text | refused | The creature: `name` of this pack, or `pack:name`. One that `grows` has one of the group for a parent. |
+| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How many, `(least, most)`, 0 to 16. |
 
 ## SpawnPlace
 

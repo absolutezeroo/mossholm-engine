@@ -40,6 +40,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/blocks/<name>.ron`](block-looks.md) | How a block looks. |
 | [`assets/textures/<path>.mossmeta`](textures.md) | How a texture is animated, glows or repeats. |
 | [`gauges/<name>.ron`](gauges.md) | What is measured of a player: its bounds and what makes it go up or down. |
+| [`hand.ron`](hand.md) | How a bare hand strikes, in a game pack: one file, written as the `strikes` of an item. |
 | [`modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
 | [`harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
 | [`statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |

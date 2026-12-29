@@ -32,8 +32,9 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `gives` and `calls` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
 | `replaces` | text | allowed | The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that of this pack with the file's name. |
-| `model` | text | refused | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. |
+| `model` | text | allowed | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. It must have one, of its own or of the look it is based on. |
 | `plays` | map from [BodySlot](characters.md#bodyslot) to [PartClip](characters.md#partclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
 | `acts` | map from text to [ActClip](#actclip) | allowed | The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's name, 32 at most. It plays over and over while the creature rests; one left out shows nothing. |
 | `head` | [TurningHead](#turninghead) | allowed | What of the model turns to who it looks at: nothing does without it. |
@@ -41,7 +42,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `calls` | map from text to list of [ClipSounds](#clipsounds) | allowed | What each of its calls sounds like, by the names of the `calls` of its file in `creatures/`; one left out is not heard. One whose `from` is left out comes from its head. `every_s` says nothing here: a call is made once. |
 | `steps` | [CreatureSteps](#creaturesteps) | allowed | The sound of its steps, on what each ground says a step sounds like. |
 | `coats` | list of [Coat](#coat) | allowed | The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long as it lives. As its model is painted without any. |
-| `sizes` | `(…)` of number, number | allowed | How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for each creature. Its body stays that of its file in `bodies/`. |
+| `sizes` | `(…)` of number, number | allowed | How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for each creature. Its body stays that of its file in `bodies/`. As its model is without it. |
 
 ## ActClip
 

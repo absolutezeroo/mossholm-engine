@@ -181,7 +181,8 @@ The `cooldown` section of an item's file.
 
 ## StrikesRules
 
-The `strikes` section of an item's file.
+The `strikes` section of an item's file, or the whole of `hand.ron`, which a game pack alone has: how a bare hand
+strikes, and whatever has no `strikes` of its own, a worn-out weapon included. Without that file they strike nobody.
 
 ```ron
 // content/mymod/items/blade.ron: two quick blows, then a wide one that pushes
@@ -213,7 +214,7 @@ One blow of the chain.
 | `lands_s` | number | `150` | The time from the press to when it strikes, in seconds, up to its `every_s`; 0.15 without this. The arm's clip is played so that it touches then. |
 | `arc` | whole number, 0 to 65535 | allowed | How wide it goes, in degrees from one side to the other, up to 360; without this, only what is aimed at is struck. Who is aimed at comes first, then the nearest. |
 | `most` | whole number, 0 to 255 | `1` | How many it strikes at once, 1 to 16; 1 without this. |
-| `push` | number | allowed | How fast it pushes away who it strikes, in blocks a second, up to 20; not at all without this. |
+| `push` | number | allowed | How fast it pushes away who it strikes, in blocks a second, up to 20, and a little off the ground; not at all without this. What the creature struck `resists_push` is taken off. |
 
 ## HoldsSection
 

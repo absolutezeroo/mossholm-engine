@@ -35,6 +35,7 @@ language files.
 | `interacts` | `true` or `false` | allowed | Whether they use blocks and open them, if their role lets them. |
 | `picks_up` | `true` or `false` | allowed | Whether they pick up what lies in the world. |
 | `throws` | `true` or `false` | allowed | Whether they throw what they hold. |
+| `strikes` | `true` or `false` | allowed | Whether they strike others, creatures included, with what they hold or a bare hand, if their role lets them use things. |
 | `catalogue` | `true` or `false` | allowed | Whether they take any item, as many as they want, and make stacks go. |
 | `inventory` | text | allowed | The set of slots they hold, `pack:name`: the modes that write the same one share it. Changing for a mode that has another puts the stacks aside, until the player is in one that has theirs. |
 | `inventory_screen` | text | allowed | The screen their inventory opens, `pack:name`, a file of `screens/`; the game's own without. |

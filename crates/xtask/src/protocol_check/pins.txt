@@ -2,20 +2,20 @@
 # at (audit 2, QUALITE-03): format, versions, fingerprint, file. Written by `cargo xtask
 # protocol-check --pin`, which refuses changed bytes at an unchanged version; never by hand.
 # A version that is not merged yet may change again: take this file back from the main branch first.
-protocol 69 8dd3983f64614b1e crates/game_protocol/tests/snapshots/creature_messages__golden_wire_format.snap
-protocol 69 da1535ad3c388559 crates/game_protocol/tests/snapshots/edit_messages__golden_wire_format.snap
-protocol 69 8e145f0750a0d0a6 crates/game_protocol/tests/snapshots/far_messages__golden_wire_format.snap
-protocol 69 8fce908c5a6cd5e1 crates/game_protocol/tests/snapshots/move_input__golden_wire_format.snap
-protocol 69 ddbde3e959563a1f crates/game_protocol/tests/snapshots/pre_game__golden_wire_format.snap
-protocol 69 bf1a0c8e557ed7f5 crates/game_protocol/tests/snapshots/ui_messages__golden_wire_format.snap
-protocol 69 5659a75cbeddf639 crates/game_protocol/tests/snapshots/world_to_client__golden_wire_format.snap
-protocol 69 5ce7dc4abfb62594 crates/game_protocol/tests/lan_golden.rs
-protocol 69 567489bb8461e1b8 crates/game_protocol/tests/command_golden.rs
-protocol 69 38634a45d793a47c crates/game_protocol/tests/appearance_golden.rs
-protocol 69 14ed9305dabc9528 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
-protocol 69 9d8deeea04226581 crates/game_net/tests/snapshots/wire_format__golden_registration_order.snap
-protocol 69 528e2fab0d4bb089 crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
-chunk 1+69 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap
-chunk 1+69 b7077eec7cf96ccc crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_paletted.snap
-chunk 1+69 66f4119f18867724 crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_uniform.snap
-far-tile 2+69 f65804088fbb0f4f crates/game_voxel/tests/far_golden.rs
+protocol 72 64459dc4cbe98cd6 crates/game_protocol/tests/snapshots/creature_messages__golden_wire_format.snap
+protocol 72 48673b3b0e2bfa1a crates/game_protocol/tests/snapshots/edit_messages__golden_wire_format.snap
+protocol 72 8e145f0750a0d0a6 crates/game_protocol/tests/snapshots/far_messages__golden_wire_format.snap
+protocol 72 8fce908c5a6cd5e1 crates/game_protocol/tests/snapshots/move_input__golden_wire_format.snap
+protocol 72 ddbde3e959563a1f crates/game_protocol/tests/snapshots/pre_game__golden_wire_format.snap
+protocol 72 62ff7179e45ee078 crates/game_protocol/tests/snapshots/ui_messages__golden_wire_format.snap
+protocol 72 5659a75cbeddf639 crates/game_protocol/tests/snapshots/world_to_client__golden_wire_format.snap
+protocol 72 ec39a764a6006946 crates/game_protocol/tests/lan_golden.rs
+protocol 72 567489bb8461e1b8 crates/game_protocol/tests/command_golden.rs
+protocol 72 38634a45d793a47c crates/game_protocol/tests/appearance_golden.rs
+protocol 72 1404951c868fb9b2 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
+protocol 72 9d8deeea04226581 crates/game_net/tests/snapshots/wire_format__golden_registration_order.snap
+protocol 72 da6c1eaa86d3e5e1 crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
+chunk 1+72 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap
+chunk 1+72 b7077eec7cf96ccc crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_paletted.snap
+chunk 1+72 66f4119f18867724 crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_uniform.snap
+far-tile 2+72 f65804088fbb0f4f crates/game_voxel/tests/far_golden.rs
