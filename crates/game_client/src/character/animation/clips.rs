@@ -264,6 +264,15 @@ pub struct Clip {
 impl Clip {
     /// `clip` for `skeleton`, or why it cannot be played.
     pub fn read(clip: &AnimationClip, skeleton: &Skeleton) -> Result<Self, String> {
+        Self::read_within(clip, skeleton, FARTHEST)
+    }
+
+    /// The same, for a body whose bones may be held `farthest` blocks from their places at rest.
+    pub fn read_within(
+        clip: &AnimationClip,
+        skeleton: &Skeleton,
+        farthest: f32,
+    ) -> Result<Self, String> {
         let length = clip.duration();
         if !(length > 0.0 && length <= LONGEST) {
             return Err(format!("it lasts {length} s, at most {LONGEST}"));
@@ -290,7 +299,7 @@ impl Clip {
             steps,
             tracks: tracks.collect(),
         };
-        read.check(skeleton)?;
+        read.check(skeleton, farthest)?;
         Ok(read)
     }
 
@@ -336,7 +345,7 @@ impl Clip {
         self
     }
 
-    fn check(&self, skeleton: &Skeleton) -> Result<(), String> {
+    fn check(&self, skeleton: &Skeleton, farthest: f32) -> Result<(), String> {
         let mut keyed = false;
         for (track, bone) in self.tracks.iter().zip(&skeleton.bones) {
             keyed |= track.rotation.is_some() || track.translation.is_some();
@@ -347,10 +356,10 @@ impl Clip {
             {
                 return Err(format!("it holds `{}` by no number", bone.name));
             }
-            let far = |place: &Vec3| place.distance(bone.rest.translation) > FARTHEST;
+            let far = |place: &Vec3| place.distance(bone.rest.translation) > farthest;
             if places.clone().any(far) {
                 return Err(format!(
-                    "it holds `{}` more than {FARTHEST} block from its place",
+                    "it holds `{}` more than {farthest} block(s) from its place",
                     bone.name
                 ));
             }

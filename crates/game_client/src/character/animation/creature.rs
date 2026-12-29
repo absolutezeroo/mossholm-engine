@@ -23,6 +23,10 @@ use super::part::{Also, PartBone, PartClips, hold};
 use super::slots::clip_named;
 use super::{AnimationSettings, Gait, InFluid, Motion, fade, next_anim, playback_speed};
 
+/// How far from its place at rest a clip may hold a bone, in blocks: one with long legs that lies down comes down by
+/// as much as they are long. Who strikes it aims at its box all the same.
+const FARTHEST: f32 = 2.0;
+
 /// One that sets off is out of what it did within this many seconds, however slowly it comes out of it at
 /// rest: it does not run lying down.
 const SETS_OFF: f32 = 0.25;
@@ -104,7 +108,7 @@ impl CreatureClips {
         let mut acts = BTreeMap::new();
         for (name, act, clip) in named {
             let at = format!("the act `{name}`: `{}`", act.clip);
-            match Clip::read(clip, &body.skeleton) {
+            match Clip::read_within(clip, &body.skeleton, FARTHEST) {
                 Ok(clip) => {
                     if let Some(gap) = clip.gap() {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
