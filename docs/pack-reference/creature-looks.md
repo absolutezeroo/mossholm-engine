@@ -52,6 +52,7 @@ The clip of an act.
 |---|---|---|---|
 | `clip` | text | refused | Its name in the model. |
 | `fade_ms` | whole number, 0 to 65535 | `400` | How long it takes to come in and to go, in milliseconds: 0 to 5000. |
+| `moving` | `true` or `false` | allowed | `true`: it is played over its steps too, as one that strikes on the run does; else only while it stands still. Its clip then holds the bones it moves alone. |
 | `sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds that go with it, 8 at most. |
 | `particles` | list of [ClipParticles](#clipparticles) | allowed | The particles that go with it, 8 at most. |
 

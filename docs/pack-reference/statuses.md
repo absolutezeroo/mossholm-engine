@@ -27,6 +27,7 @@ Contents of a `statuses/<name>.ron` file.
 | `cannot` | list of [Cannot](#cannot) | allowed | What it keeps the body from doing. |
 | `allows` | list of [Allows](#allows) | allowed | What it lets the body do, which only the server or a mode lets it do otherwise, or nothing does. What a status keeps it from doing wins. |
 | `resists` | map from text to whole number, 0 to 255 | allowed | The part of each harm it takes away, by the harm's name, from 1 to 100 percent; 100: the harm takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up. |
+| `resists_push` | whole number, 0 to 255 | allowed | The part of the push of blows it takes away, in percent: 100 for a body that no blow moves. Two statuses add up. |
 | `survives_death` | `true` or `false` | allowed | Whether a player who dies still has it as it comes back. |
 | `then` | text | allowed | The status, `pack:name`, that follows once its time is over. |
 
@@ -90,12 +91,16 @@ How a status changes what the hands do. The statuses of a player add up.
 ```ron
 // content/mymod/statuses/deft.ron: a third faster at mining, and a block further
 (lasts_s: 60, hands: (mine: 30, reach: 1))
+// content/mymod/statuses/tired.ron: blows that take less, and come slower
+(lasts_s: 20, hands: (strike: -30, recover: -25))
 ```
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `mine` | whole number | allowed | How fast they mine, in percent: 30 for a third faster, -50 for twice as long, from -90 to 400. What takes no time still takes none, and what takes some always does. |
 | `reach` | number | allowed | How much further they reach, in blocks, or less far under 0: from -4 to 8. |
+| `strike` | whole number | allowed | How much more their blows take, in percent: 50 for half as much again, -100 for nothing, from -100 to 400. With what they hold as with nothing in them. |
+| `recover` | whole number | allowed | How fast their blows follow one another, in percent: 30 for a third faster, -50 for twice as long, from -90 to 400. A blow then lands that much sooner, or later, too. |
 
 ## Cannot
 

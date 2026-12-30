@@ -44,6 +44,9 @@ Contents of a `creatures/<name>.ron` file.
         (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
             gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
     ],
+    strikes: { "kick": (harm: "mymod:blow", amount: 2, push: 5) },
+    struck: (trust: -40, gauges: [(gauge: "fear", by: 50)]),
+    home: (on: ["#mymod:pasture"]),
 )
 ```
 
@@ -63,8 +66,11 @@ Contents of a `creatures/<name>.ron` file.
 | `does` | list of [Deed](#deed) | allowed | What it does by itself, 64 deeds at most. It stands still without any. |
 | `takes` | list of [Takes](#takes) | allowed | What a player who uses what is in hand on it does to it, 16 rules at most: the first that fits is done. An item that none names is used as if the creature were not there; one that a rule names, while none fits, does nothing. |
 | `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
+| `strikes` | map from text to [CreatureStrike](#creaturestrike) | allowed | How it strikes, 8 ways at most, each by a name of its own, `[a-z0-9_]+`: the step `attack` says which, and its look what it plays meanwhile, the act of that name. |
+| `struck` | [WhenStruck](#whenstruck) | allowed | What a blow that takes something from it does to what it feels. |
+| `home` | [CreatureHome](#creaturehome) | allowed | The place it comes back to; without it, it has none. |
 | `grows` | [Grows](#grows) | allowed | What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only passes does not grow. |
-| `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that was struck and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
+| `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
 | `resists_push` | whole number, 0 to 255 | allowed | How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item says, 100 not at all. |
 
 ## GaugeRules
@@ -274,7 +280,8 @@ A creature of one of these kinds: names of creatures, `name` or `pack:name`, or 
 Written `cause(…)`, with text.
 
 The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
-is drawn to.
+is drawn to. For 30 seconds, also the one that a call it `heeds` was about, and the one that struck it, by what
+that adds to the gauge.
 
 ### `leader`
 
@@ -309,6 +316,10 @@ The one that harmed it last, for as long as it knows where that one is.
 ### `parent`
 
 The one it came with, or was born of, wherever it is within 48 blocks; none once that one is no more.
+
+### `young`
+
+The nearest of those that came with it, or were born of it, within 24 blocks.
 
 ## CreatureTest
 
@@ -372,6 +383,12 @@ The light where it is, from 0 to 15, is from the least to the most: the night sk
 Written `harmed_within(…)`, with number.
 
 Something took from it by a harm in the last so many seconds, 0.1 to 3600.
+
+### `home_within`
+
+Written `home_within(…)`, with number.
+
+Its `home` is within so many blocks, 1 to 64.
 
 ### `under_sky`
 
@@ -476,12 +493,12 @@ What a deed does with the creature's body.
 ### `wander`
 
 Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
-drop that would harm it.
+drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `within` | number | refused | How far at most, in blocks: 1 to 64. |
-| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
 
 ### `stand`
 
@@ -527,13 +544,14 @@ Stays where it is and looks at one it knows, its body turned to it. It cannot wh
 
 ### `flee`
 
-Goes away from one it knows. It cannot when it knows of none.
+Goes away from one it knows. It cannot when it knows of none. In the air, it comes down once it is far enough, or
+goes where the next step says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `from` | [Who](#who) | refused |  |
 | `to` | number | refused | How far from it is enough, in blocks: 1 to 64. |
-| `pace` | [Pace](#pace) | `Pace::Run` | How fast: `run`, unless it says `walk`. |
+| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`. |
 
 ### `approach`
 
@@ -544,7 +562,7 @@ or when there is no way.
 |---|---|---|---|
 | `who` | [Who](#who) | refused |  |
 | `stops` | number | refused | How near is enough, in blocks: 1 to 48. |
-| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
 
 ### `follow`
 
@@ -558,7 +576,7 @@ it.
 | `least` | number | allowed | How near is too near, in blocks: 0 to 48. |
 | `most` | number | refused | How far is too far, in blocks: 1 to 48, and above `least`. |
 | `s` | [Between](#between) | refused | How long, in seconds: a number, or the least and the most, 0 to 3600. |
-| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
 
 ### `to_cover`
 
@@ -568,7 +586,7 @@ when there is none, or no way to it.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `within` | number | refused | How far it looks for some, in blocks: 1 to 32. |
-| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
 
 ### `call`
 
@@ -586,7 +604,39 @@ stands on one. It cannot when there is none, or no way to it.
 |---|---|---|---|
 | `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. |
 | `within` | number | refused | How far it looks for one, in blocks: 1 to 32. |
-| `pace` | [Pace](#pace) | allowed | How fast: `walk`, unless it says `run`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+
+### `go_home`
+
+Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+
+### `hide`
+
+Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
+nothing, hears half as well, and plays the act `hide`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `s` | [Between](#between) | refused | How long, in seconds: a number, or the least and the most, 0 to 3600. |
+
+### `attack`
+
+Goes after one it knows, round what stands in its way, and strikes it each time it is near enough, until that one is
+dead. It cannot when it knows of none; it fails when it loses it, or when the time is over. Where a kill lies, each
+that was after it has done it: a pack eats together. No player is struck where nothing harms, nor by the settings of a
+server that wants none.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `who` | [Who](#who) | refused |  |
+| `by` | text | refused | How it strikes, one of its `strikes`. |
+| `s` | [Between](#between) | refused | How long at most, in seconds: a number, or the least and the most, 0 to 3600. |
+| `blows` | whole number, 0 to 255 | allowed | After how many blows that struck it is over, dead or not: 1 to 32. As many as it takes without it. |
+| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`. |
 
 ### `adds`
 
@@ -599,12 +649,16 @@ Adds to one of its gauges, or takes from it under 0, at once.
 
 ## Pace
 
-How fast a creature goes.
+How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
+what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
+first, on dry ground.
 
 | Written | What it is |
 |---|---|
 | `walk` | The default. At its body's `walk.speed`. |
 | `run` | At its body's sprint. |
+| `fly` | In the air, at its body's `fly.speed`. |
+| `fly_fast` | In the air, at the sprint of its body's `fly`. |
 
 ## Worth
 
@@ -677,6 +731,7 @@ opens anything.
 | `likes` | list of text | allowed | The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most. |
 | `fluids` | [FluidWays](#fluidways) | allowed | The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads it there. |
 | `drops` | number | allowed | How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps. |
+| `flies` | [Between](#between) | allowed | How high it flies, in blocks: a number, or the least and the most, 1 to 32, above the higher of where it left the ground and where it goes; 2 to 6 without it. Lower on a short way. |
 | `straight` | `true` or `false` | allowed | `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is most of what one that goes far costs. For small ones that come in numbers. |
 
 ## FluidWays
@@ -688,6 +743,37 @@ How far into a fluid a creature goes by itself. One that is in a fluid already g
 | `never` | The default. Into none. |
 | `wades` | As long as it stands on the bottom. |
 | `swims` | Over any. |
+
+## CreatureStrike
+
+A way a creature strikes others.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `harm` | text | refused | The kind of harm, a file of `harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its `takes_from` names, and nothing from one that has no such gauge. |
+| `amount` | number | refused | How much each blow takes: above 0, to 1000. |
+| `reach` | number | `0.8` | How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block. |
+| `push` | number | allowed | How fast who is struck is pushed away, in blocks a second, 0 to 20; what a creature resists is taken off. |
+| `lands_s` | number | `0.25` | How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is missed. |
+| `every_s` | number | `1.0` | How long from one blow to the next, in seconds: 0.2 to 10. |
+
+## WhenStruck
+
+What a blow does to what a creature feels, whatever struck it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `trust` | number | allowed | How much more it trusts the player who struck it, or less under 0, as is usual: -100 to 100. |
+| `gauges` | list of [TakesGauge](#takesgauge) | allowed | What it does to its gauges, 8 at most. |
+
+## CreatureHome
+
+The home of a creature: where it first stood when it had none. It is kept with the creature, and an age hands it to the
+next. Once it finds no way back to it, it makes another where it is.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `on` | list of text | allowed | The blocks it makes it on: names, `pack:name`, or tags, `"#pack:name"`, 64 at most. Any without it. |
 
 ## Grows
 

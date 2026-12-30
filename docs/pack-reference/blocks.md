@@ -151,6 +151,7 @@ How a block went.
 | `landed` | It fell where it cannot stay. |
 | `crushed` | A block that pushes crushed it, or one that fell on it. |
 | `changed` | Time or a rule turned it into another, and said that it gives. |
+| `hunted` | Not a block: a creature, that another creature killed. |
 
 ## Render
 
