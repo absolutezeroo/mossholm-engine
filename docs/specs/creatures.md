@@ -97,7 +97,7 @@ fears; `leader` and `group`, those it keeps to; `striker`, who harmed it last. T
 
 **Steps**, a closed list. What it cannot say, a script does. Read today: `wander`, `go_to` (blocks), `flee`, `approach`,
 `follow`, `to_cover`, `call`, `stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the
-look), `adds`.
+look), `adds`, `circle`, `go_home`, `hide`, `attack`, and `go_to_place`, where a script says.
 
 | Theme | Steps |
 |---|---|
@@ -261,7 +261,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 | `request_deed` about a player who is not in the world | Refused, or it would be about whoever is nearest |
 | `request_deed` about a player a step's `who` does not name | That step takes whom it would without the request |
 | `request_deed` while it is at a deed of a higher rank, or one that cannot be begun | Not begun: `refused`, if the deed is told |
-| `request_deed` of the deed it is at, about the same one | It goes on |
+| `request_deed` of the deed it is at, about the same one | It goes on; at another place, it is begun again |
+| `request_deed` at a place, of a deed with `go_to_place` | It stands in that cell, or beside it when it is a block, turned to it. Past 48 blocks: refused; no floor there: `refused`; no way to it: `failed` |
+| `go_to_place` in a deed that is not `asked` and `told` | Refused as the pack loads: only a script gives a place |
+| `request_deed` about another creature | A step whose `who` names its kind is about that one, and not the nearest. About itself, one that is gone or hides: refused |
 | Two requests before it thinks | The last one, a use's deed included |
 | `request_deed` of a deed with a `when` or a rest | Neither holds it back; its `while` still ends it |
 | What is asked and not yet begun, and the creature leaves the memory | Forgotten |

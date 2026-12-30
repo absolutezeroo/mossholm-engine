@@ -49,7 +49,7 @@ impl Creatures {
     }
 
     /// `who` as it is now, if anybody finds it.
-    fn found_at(&self, who: Other, kinds: &Kinds, land: Land<'_>) -> Option<Met> {
+    pub(super) fn found_at(&self, who: Other, kinds: &Kinds, land: Land<'_>) -> Option<Met> {
         match who {
             Other::Player(_) => self.players.iter().find(|met| met.who == who).copied(),
             Other::Creature(id) => {

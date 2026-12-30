@@ -17,7 +17,7 @@ use game_voxel::ItemTypeId;
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{
     Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed,
-    Creatures, Kinds, Land, Remains,
+    Creatures, DeedAbout, Kinds, Land, Remains,
 };
 use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
@@ -104,14 +104,14 @@ impl ScriptCreatures<'_, '_> {
         let creatures = creatures.bypass_change_detection();
         let amount =
             |amount| thousandths(amount).ok_or("the amount is no number or past a million");
+        let land = Land {
+            world: ground.world,
+            blocks: &ground.blocks.0,
+            bodies: ground.bodies,
+        };
         match command {
             Command::CreaturesSpawn(spawn) => {
                 let most = self.limits.as_ref().map_or(0, |limits| limits.most);
-                let land = Land {
-                    world: ground.world,
-                    blocks: &ground.blocks.0,
-                    bodies: ground.bodies,
-                };
                 let at = block_pos(spawn.at);
                 let id = creatures.spawn(&spawn.kind, at, (kinds, land), most)?;
                 let made = creatures.seen(id, kinds).map(|seen| {
@@ -131,8 +131,8 @@ impl ScriptCreatures<'_, '_> {
             }
             Command::CreaturesRequestDeed(request) => {
                 let about = request.player.map(player_named).transpose()?;
-                let asked = (request.deed.as_str(), about);
-                creatures.request_deed(CreatureId(request.id), asked, kinds)?;
+                let asked = (request.deed.as_str(), about.map(DeedAbout::Player));
+                creatures.request_deed(CreatureId(request.id), asked, (kinds, land))?;
                 Ok(None)
             }
             Command::CreaturesSetTrust(set) => {

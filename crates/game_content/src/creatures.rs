@@ -857,6 +857,13 @@ pub enum Step {
         #[serde(default)]
         pace: Pace,
     },
+    /// To the cell a mod's script gave with the deed (`creatures.request_deed`): it stands in it, or beside it, turned to it,
+    /// when it is a solid block. It cannot when the script gave none. Only for a deed that is `asked: true` and `told: true`.
+    GoToPlace {
+        /// How it goes: `walk`, unless it says another pace.
+        #[serde(default)]
+        pace: Pace,
+    },
     /// Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
     /// nothing, hears half as well, and plays the act `hide`.
     Hide {
@@ -951,6 +958,7 @@ impl Step {
             | Self::GoTo { pace, .. }
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
+            | Self::GoToPlace { pace }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }

@@ -22,7 +22,7 @@ use std::fmt::Write as _;
 
 use game_protocol::{ActName, MoveInput};
 use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
-use game_voxel::SubBlockPos;
+use game_voxel::{BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
 
 use super::herd::{GATHERS_EVERY, Herd};
@@ -160,6 +160,17 @@ pub(super) struct DeedNews {
     pub about: Option<Other>,
 }
 
+/// A deed that is asked for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Wanted {
+    /// Among the deeds of its kind.
+    deed: usize,
+    /// Whom it is about.
+    about: Option<Other>,
+    /// Where it is to be done.
+    place: Option<BlockPos>,
+}
+
 /// What it is doing.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Doing {
@@ -201,8 +212,10 @@ pub(super) struct Mind {
     astray: u8,
     /// The blow that lands at this thought: among the strikes of its kind, and on whom.
     deals: Option<(usize, Other)>,
-    /// A deed that somebody's use of something on it, or a script, asks for, and whom it is about.
-    wanted: Option<(usize, Option<Other>)>,
+    /// A deed that somebody's use of something on it, or a script, asks for.
+    wanted: Option<Wanted>,
+    /// The cell the last deed asked for that it began is about.
+    place: Option<BlockPos>,
     /// What became of the told deeds since the last thought.
     news: Vec<DeedNews>,
 }
@@ -355,6 +368,7 @@ impl Mind {
             astray: 0,
             deals: None,
             wanted: None,
+            place: None,
             news: Vec::new(),
         }
     }
