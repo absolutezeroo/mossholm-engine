@@ -22,6 +22,30 @@ A Rust module becomes a maintenance risk when unrelated rules keep changing toge
 
 The earlier column comes from the previous review of [51aab77](https://github.com/absolutezeroo/mossholm-engine/commit/51aab777c2d411a5105f54270188c05af10234bc). Counts span the signature through the closing brace, including comments and blank lines. They measure neither execution time nor cognitive complexity. The 1,199-line [creatures module](https://github.com/absolutezeroo/mossholm-engine/blob/2aa1ab0c962ce46cd444daa8a2bd578c8ae6791a/crates/game_server/src/creatures.rs) illustrates why totals mislead. Its think function spans 70 lines. Leave it alone until a specific responsibility leaks.
 
+## Carried out on 30 December 2026
+
+Fifteen responsibilities were taken out, each in its own commit with the problem it answers, after a test of what it did where none said it. No gameplay, byte or limit was meant to change. **They were written without being compiled or tested**: this section stands only once `cargo xtask ci` has passed.
+
+| Proposal | What has an owner now | Where |
+|---|---|---|
+| CQ-02 | What is known of each script command, what is asked of a body, calls made whole or not at all, the world lent to a handler | `game_server/src/scripts/commands.rs`, `scripts/run/vitals.rs`, `scripts/run/together.rs`, `scripts/world.rs` (`Lent`) |
+| CQ-04 | The rules packs make together, a pack's texts, what the server follows of the packs | `game_content/src/pack_rules.rs`, `blocks/packs.rs` (`PackTexts`), `blocks/packs/rules.rs` |
+| CQ-06 | Whose boxes keep a block back (settling and paying are as they were) | `game_server/src/gauges/death.rs` |
+| CQ-07 | What an opened world puts in the app, whether it has its first content, the rows of a tick | `game_server/src/startup.rs` (`insert_world`), `world/database/origin.rs`, `world/save/rows.rs` |
+| Not foreseen | Block types of a hostile snapshot with their shared bounds, news of the server for the client, one player's action on slots, each counter written once | `game_content/src/snapshot/decode/types.rs`, `game_client/src/net/world_sync/news.rs`, `game_server/src/inventory/requests/slot.rs`, `metrics.rs` |
+
+| Function | Lines, before → after |
+|---|---:|
+| `run_scripts` | 760 → 618 |
+| `decode_preimage` | 577 → 63 |
+| `apply_world_messages` | 413 → 355 |
+| `load_packs` | 353 → 238 |
+| `load_content` | 276 → 163 |
+| `apply_ui_requests` | 259 → 170 |
+| `open_world_database` | 248 → 173 |
+
+One defect came out of it: the content report judged the packs without the rules the server refuses at its start. Left as they are, for want of a rule written twice or of a caller that needs one part alone: `settle_edits`, `step_player`, the `Creatures` module. `run_scripts` stays long because it owns the order of events and effects, which CQ-02 asks to keep in one place.
+
 ## Existing work and plans
 
 - [Workspace lints](https://github.com/absolutezeroo/mossholm-engine/blob/2aa1ab0c962ce46cd444daa8a2bd578c8ae6791a/Cargo.toml) already warn on several panic paths. Bevy signatures explain the allowances for type_complexity and too_many_arguments. First inspect ordinary helpers that inherit those allowances.
