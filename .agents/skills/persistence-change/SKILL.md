@@ -43,7 +43,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 2. Serve it in `Database::handle` (`src/database.rs`): start-up reads and writes on `self.writer` (writes in `self.writer.begin_with("BEGIN IMMEDIATE")`); chunk and player loads only through `src/writer/load.rs`'s readers (a new kind of load is a `LoadRequest` variant, read in one read transaction), never a new read pool, committed, or rolled back **explicitly** on error (`rollback(tx)`: a dropped transaction only queues it).
 3. Queries: `sqlx::query` / `query_as::<_, (..)>` / `query_scalar::<_, T>` with `&'static str` SQL and bound parameters (`?1`, `?2`); never `format!` SQL, never `AssertSqlSafe`. A value read back is untrusted: convert with `try_from` and return `DbError::Corrupt` (no `unwrap`, no `as`, INV-03).
 4. A write that expects a state says so in SQL and checks `rows_affected` (see `append_block_names`: insert only at the next free id, else `DbError::NotAppended`). A failed expectation is a divergence: an error, never a silent repair.
-5. Tick side: `world_database.0.try_send(request)` in a system; on `SendError::Full` the writer is behind: refuse the action or keep it for the next tick, never wait and never drop a journal entry silently. Match the `Reply` by its `RequestId` when draining (`world/database.rs` `drain_replies` logs failures until a system of its own reads them).
+5. Tick side: `world_database.0.try_send(request)` in a system; on `SendError::Full` the writer is behind: refuse the action or keep it for the next tick, never wait and never drop a journal entry silently. Match the `Reply` by its `RequestId` when draining (`opening/database.rs` `drain_replies` logs failures until a system of its own reads them).
 6. Start-up only: the typed `*_blocking` helpers (`block_names_blocking`, ...), before any `try_send` (they refuse with `DbError::Busy` otherwise).
 
 ## 4. The per-tick journal (ADR 0024; S4b and I2)
@@ -65,13 +65,13 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 - Real files in a temporary folder per test (`TempDir` and the other shared helpers of `src/test_support.rs`: `block_on` on a current-thread runtime, `open`, `commit`, `execute`...; `game_server` has its own `src/test_support.rs` with `TempDir` and `WriteLock`, a write lock held from outside the writer), no `DATABASE_URL`, no `#[sqlx::test]`.
 - For a schema change: migrations down and up; reopening an existing file keeps its rows.
 - For a request: nominal case, every refusal (bad state, missing row, reused id), atomicity (a failing row leaves nothing of the request written), the round trip through the writer thread (`writer/tests.rs`) and the tick side (`a_full_queue_refuses_without_waiting`).
-- For a world-level change: open, close (`WorldCloser::close`), reopen, compare (`game_server/src/world/database/tests.rs`).
+- For a world-level change: open, close (`WorldCloser::close`), reopen, compare (`game_server/src/opening/database/tests.rs`).
 - For a change of what a tick commits (`TickBatch`, the commit's statements): extend the kill tests (`game_persistence/tests/kill.rs`): the test binary re-runs itself as a child (parameters on stdin, never an environment variable: INV-22) that commits a seeded workload and prints `sent N` / `acked N`; the parent kills it, reopens, and requires `integrity_check` ok, every chunk loadable and the database equal to the model after `N` ticks with `acked <= N <= sent`. Make the workload produce the new shape, and check the oracle still fails when the child lies (acks before the commit).
 - Items (I2): conservation proptest over random operation sequences, ECS-versus-database differential after each tick, kill-the-process tests at every step of a commit, the five dupe scenarios of ADR 0024.
 
 ```sh
 cargo nextest run -p game_persistence
-cargo nextest run -p game_server world::database
+cargo nextest run -p game_server opening::database
 cargo nextest run -p game integrated::
 ```
 
