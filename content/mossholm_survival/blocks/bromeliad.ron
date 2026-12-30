@@ -2,6 +2,7 @@
 // is in assets/blocks/bromeliad.ron, where it grows in worldgen.ron.
 (
     color: (210, 60, 80),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

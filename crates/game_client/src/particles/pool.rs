@@ -703,7 +703,7 @@ impl Pool {
 }
 
 /// Any way at all, evenly.
-pub(super) fn any_way(dice: &mut Dice) -> Vec3 {
+pub(crate) fn any_way(dice: &mut Dice) -> Vec3 {
     let up = dice.either();
     let (z, x) = (dice.share() * TAU).sin_cos();
     let flat = (1.0 - up * up).max(0.0).sqrt();

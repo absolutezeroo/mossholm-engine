@@ -180,6 +180,12 @@ const KINDS: [Kind; 50] = [
         "What a creature looks like: its model and the clips it plays as it moves.",
     ),
     kind(
+        "critters",
+        "assets/critters/<name>.ron",
+        "CritterFile",
+        "Small life that only makes a place alive: where it appears around the player, and how it goes about.",
+    ),
+    kind(
         "harm-looks",
         "assets/harms/<name>.ron",
         "HarmLookFile",

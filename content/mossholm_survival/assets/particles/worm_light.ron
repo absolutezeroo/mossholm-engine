@@ -1,0 +1,17 @@
+// The halo of a glow-worm's threads.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    matters: decor,
+    seen_from: 32,
+    emitters: [(
+        look: picture(texture: "glow"),
+        color: ["#4fe0d8"],
+        drawn: add,
+        glow: 1,
+        from: middle,
+        life_s: 5,
+        size: (0.9, 1.2),
+        opacity_over_life: [(0, 0), (0.5, 0.28), (1, 0)],
+        at_blocks: through,
+    )],
+)

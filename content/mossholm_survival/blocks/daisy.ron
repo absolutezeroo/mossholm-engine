@@ -2,6 +2,7 @@
 // is in assets/blocks/daisy.ron, where it grows in worldgen.ron.
 (
     color: (236, 236, 220),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

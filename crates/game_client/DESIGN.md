@@ -773,6 +773,14 @@ and particles, within 48 blocks; each call of the frame (`creatures::Called`), f
 is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),
 with the loudness and the pitch of the look (`PlayerDid::heard`): the blocks' own sounds and particles answer.
 
+**Critters** (ADR 0103). `critters.rs` keeps the small life that only makes a place alive: nothing of it is told or sent. The kinds are read by
+`critters/files.rs`. `live` draws points around the camera and keeps those where a kind may be, by the same `particles::air::Somewhere` as
+particles (hour, weather, light, sky, blocks), up to `most` of a kind and `creatures.critters` in all; it then has each go about
+(`critters/life.rs`: `Life`, in seconds and blocks, on what `Surroundings` says of the land), and leave when no place of its kind holds any more or
+the player is far. `character/creatures/critters.rs` draws them by the looks and the kits of creatures: each is a body that flies or rests, from which the
+animator picks its clips; crawling is the act `crawl`. They are drawn where they were a frame ago, since they go about after what tells the hour. What glows of
+a model has an unlit material (`KHR_materials_unlit`), which `character.wesl` leaves as it is.
+
 ### Statuses and harms
 
 ADR 0086. `statuses::looks` holds the packs' `assets/statuses/` and `assets/harms/`, read as the particles'

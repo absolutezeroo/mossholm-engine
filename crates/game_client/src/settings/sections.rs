@@ -660,6 +660,11 @@ section! {
         turn_rate: f32 = 1.0..=60.0 => {
             level: Level::Advanced,
         },
+        /// Small life around you at once at most, which only makes a place alive; 0 shows none.
+        critters: usize = 0..=512 => {
+            page: Page::Video,
+            level: Level::Player,
+        },
     }
 }
 

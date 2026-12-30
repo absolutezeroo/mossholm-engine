@@ -2,6 +2,7 @@
 // is in assets/blocks/bellflower.ron, where it grows in worldgen.ron.
 (
     color: (120, 110, 210),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

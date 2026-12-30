@@ -3,9 +3,12 @@ painted by hand, letter by letter, and its clips. Units, sides and the writer ar
 seen from near and never larger than a flower, they have no skinned legs and no gait.
 
 A plate is a box as thin as a sheet, seen from both sides: its picture has holes, which give a wing its outline.
-What glows is painted in the letters of `GLOWS`: `<name>_glow.png` is that alone, on black.
+A box painted in the letters of `GLOWS` glows: it is drawn as bright in the dark, and `<name>_glow.png` is what glows
+alone, on black, for the review pictures.
 
-Usage: python tools/creature_models/insects.py   (writes to `target/creature_models/`)
+Usage: python tools/creature_models/insects.py [--sheet-only]
+Writes the models and the pictures of the coats to the pack's `models/creatures/`; `--sheet-only`: each coat as a model of
+its own, to `target/creature_models/`, for review.
 """
 import io, math, os, sys
 
@@ -16,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 from beasts import FINE, chance  # noqa: E402
-from creatures import SHEETS, corners, tone, turned, wave  # noqa: E402
+from creatures import OUT, SHEETS, corners, tone, turned, wave  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 THIN = 0.04
@@ -33,9 +36,10 @@ class Part:
 
 
 class Insect:
-    def __init__(self, name, coats, clips, hangs=False):
-        """`coats`: the colours of the letters by the name of the coat, the first with none; `hangs`: from what is over it."""
-        self.name, self.coats, self.clips, self.hangs = name, coats, clips, hangs
+    def __init__(self, name, coats, clips, scale=1.0):
+        """`coats`: the colours of the letters by the name of the coat, the first with none; `scale`: how large it is in
+        the game, beside how it is drawn here, so that a small one has texels enough."""
+        self.name, self.coats, self.clips, self.scale = name, coats, clips, scale
         self.bones, self.parts = [("root", None, (0, 0, 0))], []
 
     def bone(self, name, parent, at):
@@ -109,21 +113,29 @@ def build(insect):
             x, tall = x + w, max(tall, h)
     canvas = (wide, 2 ** math.ceil(math.log2(y + tall)))
     joint = {b: np.array(p, float) for b, _, p in insect.bones}
-    low, high = min(p.b[2] for p in insect.parts), max(p.b[3] for p in insect.parts)
-    meshes = []
+    # A mesh for each bone, and another for what glows on it: a few to draw, not one a box.
+    k, whole = insect.scale, {}
     for part in insect.parts:
-        quads = []
         for face in faces:
             tw, th = size(part, face)
-            letters = [[letter(part, face, c, r) for c in range(tw)] for r in range(th)]
-            if all(one == "." for line in letters for one in line):
+            letters = {letter(part, face, c, r) for c in range(tw) for r in range(th)}
+            if letters == {"."}:
                 continue
+            glows = letters <= set(GLOWS)
+            assert glows or not letters & set(GLOWS), f"{part.name}: one that glows does so on all of a face"
             U, V = place[part.name, face]
             o, u, v, gw, gh = corners(part, face)
             ps, uv = [o, o + u * gw, o + u * gw + v * gh, o + v * gh], [(0, 0), (tw, 0), (tw, th), (0, th)]
-            quads.append(([list(np.round(turned(ps[k], part, joint[part.bone]) - joint[part.bone], 4)) for k in (0, 3, 2, 1)],
-                          [(U + uv[k][0], V + uv[k][1]) for k in (0, 3, 2, 1)]))
-        meshes.append((part.name, part.bone, quads))
+            name = part.bone + ("_glows" if glows else "_drawn")
+            whole.setdefault((name, part.bone), []).append(
+                ([list(np.round(k * (turned(ps[i], part, joint[part.bone]) - joint[part.bone]), 4)) for i in (0, 3, 2, 1)],
+                 [(U + uv[i][0], V + uv[i][1]) for i in (0, 3, 2, 1)]))
+    meshes = [(name, bone, quads) for (name, bone), quads in whole.items()]
+    bright = {name for name, *_ in meshes if name.endswith("_glows")}
+    bones = [(b, parent, tuple(k * c for c in p)) for b, parent, p in insect.bones]
+    clips = [(name, long, loops, {bone: {way: [(t, tuple(k * c for c in v) if way == "position" else v) for t, v in keys]
+                                         for way, keys in ways.items()} for bone, ways in tracks.items()})
+             for name, long, loops, tracks in insect.clips]
     first, out = next(iter(insect.coats.values())), {}
     for coat, colors in insect.coats.items():
         ramps = {k: blocky.ramp(c, 0.42, 1.32) for k, c in {**first, **colors}.items()}
@@ -136,15 +148,12 @@ def build(insect):
                         one = letter(part, face, c, r)
                         if one == ".":
                             continue
-                        # `rest` of the painter may be per coat: a letter that a coat makes a hole of.
-                        if {**first, **colors}[one] == "":
-                            continue
                         shade = 0.60 + {"up": 0.08, "down": 0.04 if part.b[3] - part.b[2] < 0.1 else -0.10}.get(face, -0.03) + 0.10 * (chance(U + c, V + r, 3) - 0.5)
                         color = tone(ramps[one], 0.72 if one in GLOWS else shade)
                         skin.putpixel((U + c, V + r), (*color, 255))
                         if one in GLOWS:
                             glow.putpixel((U + c, V + r), color)
-        out[coat] = (glb_bytes(insect.bones, meshes, [], skin, insect.clips, set()), skin, glow)
+        out[coat] = (glb_bytes(bones, meshes, [], skin, clips, set(), bright), skin, glow)
     return out
 
 
@@ -202,7 +211,7 @@ def butterfly():
     }, [
         ("fly", 0.36, True, {"wing_r": beats(1), "wing_l": beats(-1), "body": {"rotation": still(-14, 0, 0, length=0.36), "position": wave(0.36, lambda a: (0, -0.55 * math.cos(a), 0), 12)}}),
         ("rest", 4.0, True, {"wing_r": opens(1), "wing_l": opens(-1), "head": {"rotation": wave(4.0, lambda a: (4 * math.sin(3 * a), 0, 0))}}),
-    ])
+    ], 0.75)
     shape(a, "wing", wing)
     return a
 
@@ -220,7 +229,7 @@ def shape(a, name, wing):
 def peacock():
     """The butterfly with eyes on its wings: the same boxes, another picture of the wings."""
     a = butterfly()
-    b = Insect("butterfly_eyed", {"": {"m": "#b8432c", "u": "#6e5347", "e": "#2f2323", "v": "#2f2323", "d": "#e6c873", "s": "#3f6fc4", "t": "#221c26", "b": "#3a2a26", "h": "#5a3f35", "l": "#3a2a26"}}, a.clips)
+    b = Insect("butterfly_eyed", {"": {"m": "#b8432c", "u": "#6e5347", "e": "#2f2323", "v": "#2f2323", "d": "#e6c873", "s": "#3f6fc4", "t": "#221c26", "b": "#3a2a26", "h": "#5a3f35", "l": "#3a2a26"}}, a.clips, a.scale)
     shape(b, "eyed", lambda face, out, down, back, part: {"m": "u", "s": "u", "t": "u", "d": "u"}.get(EYED(face, out, down, back, part), EYED(face, out, down, back, part)) if face == "down" else EYED(face, out, down, back, part))
     return b
 
@@ -249,7 +258,7 @@ def ladybird():
         ("fly", 0.12, True, hovering(0.12, 14, -20)),
         ("walk", 0.4, True, {**steps(0.4, 22), "body": {"rotation": wave(0.4, lambda a: (0, 2 * math.sin(a), 0), 8)}}),
         ("rest", 4.0, True, {"head": {"rotation": wave(4.0, lambda a: (3 * math.sin(2 * a), 9 * math.sin(a), 0))}}),
-    ])
+    ], 0.6)
     a.bone("body", "root", (0, 1, 0)), a.bone("head", "body", (0, 1.2, -1.5))
     for side, s in (("r", 1), ("l", -1)):
         a.bone(f"cover_{side}", "body", (s * 0.4, 2.0, -1.5)), a.bone(f"wing_{side}", "body", (s * 0.5, 1.7, -1.3))
@@ -285,19 +294,33 @@ def feelers(a, at, long, turn, knob=0.0):
         a.pair("knob", "head", (x - knob, x + knob, y - knob, y + knob, z - long - 0.4, z - long), said(rest=["l"]), **held)
 
 
+def again(tracks, times, length):
+    """A short clip gone through `times` times, for one that is long for the sake of something else."""
+    return {bone: {way: [(round(t + n * length, 5), v) for n in range(times) for t, v in keys[n > 0:]] for way, keys in ways.items()}
+            for bone, ways in tracks.items()}
+
+
+def lit(length, on, off, far=-2.55):
+    """What glows is drawn into the chest while it is out: a clip moves, it colours nothing."""
+    return [(0, (0, 0, far)), (on, (0, 0, far)), (on + 0.04, (0, 0, 0)), (off, (0, 0, 0)), (off + 0.04, (0, 0, far)), (length, (0, 0, far))]
+
+
 def firefly():
     a = Insect("firefly", {
-        "": {"m": "#3a302c", "o": "#c9a24a", "r": "#cf6a3c", "k": "#231d1c", "f": "#8a8078", "l": "#2c2422", "g": "#b4f03c", "G": "#e4ff7a", "s": "#5a4a40"},
+        "": {"m": "#3a302c", "o": "#c9a24a", "r": "#cf6a3c", "k": "#231d1c", "f": "#8a8078", "l": "#2c2422", "g": "#b4f03c", "G": "#e4ff7a", "s": "#5a4a40", "d": "#8f8a4e"},
     }, [
-        ("fly", 0.1, True, hovering(0.1, 12, 24, cover=(-30, 40), thin=76)),
-        ("rest", 4.0, True, {"head": {"rotation": wave(4.0, lambda a: (3 * math.sin(2 * a), 0, 0))}, "body": {"position": wave(4.0, lambda a: (0, 0.05 * math.sin(a), 0))}}),
-    ])
+        ("fly", 2.4, True, {**again(hovering(0.1, 12, 24, cover=(-30, 40), thin=76), 24, 0.1), "lantern": {"position": lit(2.4, 0.2, 1.2)}}),
+        ("rest", 4.0, True, {"head": {"rotation": wave(4.0, lambda a: (3 * math.sin(2 * a), 0, 0))}, "body": {"position": wave(4.0, lambda a: (0, 0.05 * math.sin(a), 0))},
+                             "lantern": {"position": lit(4.0, 0.6, 2.2)}}),
+    ], 0.6)
     a.bone("body", "root", (0, 1, -0.6)), a.bone("head", "body", (0, 1.2, -1.6))
     for side, s in (("r", 1), ("l", -1)):
         a.bone(f"cover_{side}", "body", (s * 0.3, 1.8, -1.6)), a.bone(f"wing_{side}", "body", (s * 0.4, 1.6, -1.4))
-    a.part("chest", "body", (-0.9, 0.9, 0.6, 1.3, -1.6, 1.0), said(rest=["ss"]))
-    # The lantern: the end of its belly, longer than its covers.
-    a.part("lantern", "body", (-0.85, 0.85, 0.5, 1.4, 1.0, 3.5), said(rest=["gG"], up=["gG", "Gg", "gG", "Gg", "gg"], down=["GG"], side=["gGgGg", "GGGGG"], south=["Gg"]))
+    a.part("chest", "body", (-0.9, 0.9, 0.55, 1.35, -1.6, 1.0), said(rest=["ss"]))
+    # The end of its belly, and over it, while it is lit, its light: a skin that comes out of the chest.
+    a.bone("lantern", "body", (0, 0.95, 1.0))
+    a.part("belly", "body", (-0.75, 0.75, 0.68, 1.22, 1.0, 3.4), said(rest=["dd"]))
+    a.part("light", "lantern", (-0.82, 0.82, 0.62, 1.28, 1.02, 3.5), said(rest=["gG"], up=["gG", "Gg", "gG", "Gg", "gg"], down=["GG"], side=["gGgGg", "GGGGG"], south=["Gg"]))
     a.pair("cover", "cover_r", (0, 1.1, 1.3, 1.9, -1.6, 2.6), said(rest=["mm"], up=["mo", "mo", "mo", "mo", "mo", "mo", "mo", "oo"], side=["oooooooo"], south=["oo"]))
     a.part("shield", "head", (-0.9, 0.9, 1.0, 2.0, -2.7, -1.6), said(rest=["rr"], up=["ro", "kr", "kr"], north=["kr", "kr"], side=["oro", "rrr"]))
     a.part("skull", "head", (-0.6, 0.6, 0.7, 1.3, -3.1, -2.4), said(rest=["k"]))
@@ -315,7 +338,7 @@ def glow_worm():
     }, [
         ("rest", 6.0, True, {"body": {"rotation": wave(6.0, lambda a: (0, 5 * math.sin(a), 0))},
                              **{f"line{k}": {"rotation": wave(6.0, lambda a, k=k: (2.4 * math.sin(a + k), 0, 2.4 * math.cos(a + 2 * k)))} for k in range(6)}}),
-    ], hangs=True)
+    ], 0.85)
     a.bone("body", "root", (0, -0.5, 0))
     a.part("nest", "root", (-0.5, 0.5, -0.45, -0.4, -4.0, 4.0), drawn(["n.", "n", "n.", "n", "n.", "n", "n", "n."]))
     a.part("worm", "body", (-0.5, 0.5, -1.2, -0.3, -2.2, 1.6), said(rest=["mm"], side=["kmomomom", "ommmmmmm"], down=["k", "m", "o", "m", "o", "m", "o", "m"], north=["kk"]))
@@ -335,15 +358,22 @@ def all_insects():
 
 
 def main():
-    os.makedirs(SHEETS, exist_ok=True)
+    review = "--sheet-only" in sys.argv
+    where = SHEETS if review else OUT
+    os.makedirs(where, exist_ok=True)
     for insect in all_insects():
         for coat, (glb, skin, glow) in build(insect).items():
             name = insect.name + (f"_{coat}" if coat else "")
-            with open(os.path.join(SHEETS, f"{name}.glb"), "wb") as file:
-                file.write(glb)
-            if glow.getbbox():
-                glow.save(os.path.join(SHEETS, f"{name}_glow.png"))
-            print(f"{name}: {len(glb) // 1024} KiB, {len(insect.parts)} boxes, texture {skin.size}")
+            # The one with eyes on its wings is a coat of the other: its boxes are the same.
+            if review or not coat and insect.name != "butterfly_eyed":
+                blocky.write_if_changed(os.path.join(where, f"{name}.glb"), glb)
+                print(f"{name}: {len(glb) // 1024} KiB, {len(insect.parts)} boxes, texture {skin.size}")
+            else:
+                bytes_ = io.BytesIO()
+                skin.save(bytes_, "PNG", optimize=True)
+                blocky.write_if_changed(os.path.join(where, f"{name}.png"), bytes_.getvalue())
+            if review and glow.getbbox():
+                glow.save(os.path.join(where, f"{name}_glow.png"))
 
 
 if __name__ == "__main__":

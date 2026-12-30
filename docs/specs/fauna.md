@@ -31,7 +31,7 @@ with the others; both sexes where it shows, and young. All of it by files of pac
 | F1 | A file based on another, both sexes, young that grow, families that come together; the place shared between kinds, by biome; the light life | those of the animals there are |
 | F2 | On land | bear, raccoon, fox, badger, hedgehog, lynx, moose, horse, donkey, goat, mouse, ibex, marmot, polar bear, arctic fox, reindeer, rat, salamander |
 | F3 | Hunting for good: to catch, kill and eat; burrows and dens (`home`); a mother defends her young | the hunters |
-| F4 | The air of the place, and flowers, of which the game has none | butterfly, ladybird, firefly, glow-worm |
+| F4 | The air of the place, over the flowers of the land | butterfly, ladybird, firefly, glow-worm |
 | F5 | In the air: to fly, perch, glide; shoals | owl, woodpecker, crow, heron, gull, eagle, snowy owl, bat, bee |
 | F6 | In water: to swim up and down, to live on both sides of a bank; to come in water or near it | salmon, trout, sardine, jellyfish, cave fish, duck, frog, beaver, otter, sea turtle, seal |
 | F7 | Up trunks, walls and ceilings | squirrel, spider |
@@ -166,8 +166,37 @@ What the engine gained, for any pack:
 | Bees far from the eye | Beyond 48 blocks one alone is drawn |
 | One bee of a swarm is struck where another is drawn | Nothing: the one that the server has is struck, all go with it |
 
+## What F4's small life is
+
+**Written 2026-12-30, neither compiled nor tested.** The owner saw the drawings before they went in. The flowers came the same day, from another branch (`tools/plants/to_pack.py`).
+
+- `assets/critters/<name>.ron`, a new kind of file (ADR 0103, proposed), read by the client alone: where it appears around the player, said as particles say it (`appears`: hour, weather, light, sky, blocks
+  over and under), how it `flies`, `crawls`, `rests` or `hangs`, how `shy` it is, how many there are at `most`. A mod adds one with a file and a model, or takes the place of ours (`replaces`; `most: 0` for none).
+- Its look is one of `assets/creatures/`: coats, sizes, clips, sounds, particles, as for creatures.
+- The server has none of them. An option of the player says how many there are at once (`creatures.critters`, 64; 0 for none).
+- A tag of blocks, `flowers`: 33 plants join it. Butterflies appear over them and rest on them; bees gather from them (`gather`).
+
+| Critter | Where and when | What it does |
+|---|---|---|
+| Butterfly, five coats | Over flowers, by day, no rain | From one to the next, thrown about as it flies; opens and shuts its wings on them |
+| Ladybird, four coats | Grass and flowers, by day, no rain | Walks a little, opens its covers, flies on |
+| Firefly | Over the grass, on nights without rain | Its light comes and goes; farther off, the specks of the particles `firefly` stay |
+| Glow-worm, two coats | Under bare stone, in the dark | Hangs, its threads swaying |
+
+| Case | What happens |
+|---|---|
+| Its hour is over, it rains, the player goes far | It shrinks away in a second |
+| What it rests on is dug away | It flies on; one that only crawls comes down |
+| What it hangs from is dug away | It goes |
+| Shut in a room, over land that is not loaded | It finds nowhere to go, and goes |
+| Something stands in its way | It turns to another place; after 15 seconds too |
+| Its look is missing, or its model does not load | It is not drawn, and the log says so |
+| Two players side by side | Each sees their own |
+
+**Left of F4:** they rest at the height of the box one aims at, in the middle of the cell, not on the very petals: a plant is drawn a little aside.
+
 **Left of F5:** what they cost, by `creature-lab`, the owner asked first; shoals, with F6. With F7: the bat under a roof (its clip `sleep` hangs head down already; it sleeps on the ground until then),
-the woodpecker on the trunk itself. With F4: bees on flowers.
+the woodpecker on the trunk itself.
 
 ## Cases
 
