@@ -33,13 +33,14 @@ use crate::protected::SafeSpawn;
 use crate::roles::DefaultRoleFlight;
 use crate::screens::ListLimits;
 use crate::scripts::ScriptSettings;
-use crate::session::{JoinLimits, ticks_of_ms};
+use crate::session::JoinLimits;
 use crate::shutdown::ShutdownSettings;
 use crate::streaming::{
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_STREAMING_RADIUS, MAX_WINDOW,
     StreamingLimits,
 };
 use crate::striking::StrikeLimits;
+use crate::ticks::ticks_of_ms;
 use crate::world::BlockDataLimits;
 use crate::world::{AUTO_GENERATION_THREADS, WorldLimits, integrated_generation_threads};
 

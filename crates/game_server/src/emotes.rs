@@ -27,9 +27,9 @@ use game_protocol::{BoundedList, EmoteName, MAX_OFFERED_EMOTES, WorldToClient};
 use game_sim::{MoveState, TICK_HZ, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use crate::edit::is_ahead;
 use crate::gauges::Dead;
 use crate::streaming::ChunkStream;
+use crate::ticks::is_ahead;
 
 /// Default of `emote_cooldown_ticks` in `server.ron`: half a second.
 pub const DEFAULT_EMOTE_COOLDOWN_TICKS: u32 = 15;

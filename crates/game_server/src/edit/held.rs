@@ -18,10 +18,7 @@ use game_protocol::Edit;
 use game_sim::{EDIT_COOLDOWN_TICKS, Tick};
 use game_voxel::{BlockPos, ItemTypeId};
 
-/// How far ahead of the server a request's tick may be and still be waited for (one second):
-/// a client leads by its margin only once its messages have travelled, a few ticks on a good
-/// link, more under jitter.
-pub(super) const MAX_EDIT_LEAD_TICKS: u32 = game_sim::TICK_HZ;
+use crate::ticks::{MAX_EDIT_LEAD_TICKS, is_ahead};
 
 /// Requests one link may have waiting: what the cooldown lets a client predict within
 /// [`MAX_EDIT_LEAD_TICKS`], each edit with a mining started and one let go before it.
@@ -104,13 +101,6 @@ impl HeldEdits {
         }
         self.0.pop_front()
     }
-}
-
-/// Whether what a client says it did at `tick` waits, the server having simulated `now`: it is ahead,
-/// and by no more than a client leads.
-pub(crate) fn is_ahead(tick: Tick, now: Tick) -> bool {
-    // Wrapping: a late request's lead is huge, so out of the range too.
-    (1..=MAX_EDIT_LEAD_TICKS).contains(&tick.0.wrapping_sub(now.0))
 }
 
 /// Whether `tick` comes before `other`, the counter wrapping.

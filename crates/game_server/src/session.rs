@@ -26,7 +26,6 @@ pub use assets::{ServedAssets, ServedAssetsError};
 pub(crate) use cooldowns::{Cooldowns, tell_cooldowns};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
-pub use join::ticks_of_ms;
 pub use join::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal,

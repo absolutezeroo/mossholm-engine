@@ -85,7 +85,7 @@ pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, w
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub(crate) use gone::{Breaker, Gives, Gone};
-pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
+pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
 pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 

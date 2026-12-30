@@ -62,6 +62,7 @@ mod streaming;
 mod striking;
 #[cfg(test)]
 mod test_support;
+mod ticks;
 mod trail;
 mod world;
 

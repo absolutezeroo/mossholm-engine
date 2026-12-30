@@ -167,7 +167,7 @@ pub fn edit_delay_ticks(ms: u32) -> u32 {
     if ms == 0 {
         0
     } else {
-        crate::session::ticks_of_ms(ms)
+        crate::ticks::ticks_of_ms(ms)
     }
 }
 

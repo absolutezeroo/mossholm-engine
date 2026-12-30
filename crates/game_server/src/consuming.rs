@@ -27,13 +27,14 @@ use game_protocol::ItemId;
 use game_sim::{Items, PlayModes, PlayerMode, Statuses, TICK_HZ, Tick, status_ticks};
 use game_voxel::ItemTypeId;
 
-use crate::edit::{EditLimits, is_ahead};
+use crate::edit::EditLimits;
 use crate::gauges::{
     BodyRules, ConsumedKind, Dead, GaugeRules, GaugeStep, Lasting, Moment, PlayerGauges,
 };
 use crate::inventory::{ItemSystem, SelectedSlot, count_stocks};
 use crate::lying::LyingTurn;
 use crate::session::{Cooldowns, GaugeSaves, Placing, SessionPlayer};
+use crate::ticks::is_ahead;
 use crate::world::WorldClock;
 
 /// Ticks between two starts of a player: each is sent to everyone who sees it. One asked sooner waits.

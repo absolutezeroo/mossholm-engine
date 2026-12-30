@@ -40,7 +40,7 @@ use lightyear::prelude::ControlledBy;
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::creatures::{TouchesCreature, answer_touches};
-use crate::edit::{EditLimits, OwedUses, edit_rights, is_ahead, reaches, settle_edits};
+use crate::edit::{EditLimits, OwedUses, edit_rights, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{
     Holders, Inventory, ItemSystem, SelectedSlot, Wearing, WornItems, WornJudge, take_placed,
@@ -50,6 +50,7 @@ use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::{Cooldowns, Placing, SessionPlayer};
+use crate::ticks::is_ahead;
 use crate::world::ChunkSaves;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.

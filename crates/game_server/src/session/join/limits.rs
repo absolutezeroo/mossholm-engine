@@ -1,11 +1,10 @@
-//! How long a join may take: the setting `player_load_timeout_ms`, its range, and milliseconds in
-//! server ticks.
+//! How long a join may take: the setting `player_load_timeout_ms`, and its range.
 
 use bevy::prelude::*;
-use game_sim::TICK_HZ;
 
 use crate::session::placement::DEFAULT_MAX_RISE_BLOCKS;
 use crate::session::saves::DEFAULT_SAVE_INTERVAL_TICKS;
+use crate::ticks::ticks_of_ms;
 
 /// Default of `player_load_timeout_ms` in `server.ron`: how long a join may wait for its
 /// player's load (and for the confirmation of the player's earlier saves).
@@ -71,12 +70,4 @@ impl JoinLimits {
             max_new_players_per_hour_per_address: DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
         }
     }
-}
-
-/// `ms` milliseconds in whole server ticks, rounded up (at least 1).
-pub fn ticks_of_ms(ms: u32) -> u32 {
-    // From the exact rate, not `TICK_DURATION` (truncated to the nanosecond, it would make
-    // 10 s last 300.000003 ticks, rounded up to 301).
-    let ticks = (u64::from(ms) * u64::from(TICK_HZ)).div_ceil(1_000).max(1);
-    u32::try_from(ticks).unwrap_or(u32::MAX)
 }

@@ -24,6 +24,7 @@ mod limits;
 mod steps;
 
 use crate::appearance::PlayerLooks;
+use crate::ticks::ticks_of_ms;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
@@ -56,7 +57,7 @@ use crate::world::{
 pub use limits::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE,
-    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, ticks_of_ms,
+    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
 };
 
 #[cfg(test)]

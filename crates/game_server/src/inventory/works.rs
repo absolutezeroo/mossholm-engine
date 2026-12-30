@@ -32,8 +32,8 @@ use super::system::ItemSystem;
 use crate::edit::EditHolds;
 use crate::mechanisms::{BlockWorks, PackWorks};
 use crate::screens::ScreenSession;
-use crate::session::ticks_of_ms;
 use crate::streaming::ChunkStream;
+use crate::ticks::ticks_of_ms;
 use crate::world::{BlockWork, ChunkSaves, WorldClock};
 
 /// Default and range of `works_changes_per_tick`.

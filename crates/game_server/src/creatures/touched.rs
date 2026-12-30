@@ -29,11 +29,12 @@ use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
 use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, Touching};
 use crate::commands::{Rights, ServerRights};
-use crate::edit::{edit_rights, is_ahead};
+use crate::edit::edit_rights;
 use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::protected::Areas;
 use crate::session::{Placing, SessionPlayer};
+use crate::ticks::is_ahead;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.
 const BETWEEN_TOUCHES: u32 = TICK_HZ / 5;
