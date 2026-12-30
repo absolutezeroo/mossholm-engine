@@ -10,7 +10,7 @@ use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use lightyear::prelude::{Connected, MessageSender};
 
-use crate::terrain::far::FarViewSettings;
+use crate::terrain::far::{FarViewSettings, GrantedFarView};
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<FarViewSettings>()
@@ -24,11 +24,6 @@ pub fn plugin(app: &mut App) {
         );
     crate::session::reset_on_leave::<GrantedFarView>(app);
 }
-
-/// The far view the server last granted this client, in chunks (0: none); `None` until it
-/// answers. The fog and the camera's far plane follow it.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct GrantedFarView(pub Option<u8>);
 
 /// Whether to send the far view request: on a new connection (a reconnection starts without a
 /// far view on the server's side) and when the radius asked for differs from the one sent.

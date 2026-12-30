@@ -21,12 +21,11 @@ use game_sim::Blocks;
 use game_voxel::{BlockId, BlockRegistry, SurfaceTile, far::TileDecodeError};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
-use super::FarViewSettings;
 use super::tiles::FarTiles;
-use crate::net::far_view::GrantedFarView;
+use super::{FarMessages, FarViewSettings, GrantedFarView};
 
 pub fn plugin(app: &mut App) {
-    // The answer's resource is `net::far_view`'s (reset there with the session).
+    // `net::far_view` resets the answer with the session.
     app.init_resource::<FarInbox>()
         .init_resource::<GrantedFarView>()
         .add_systems(
@@ -40,9 +39,8 @@ pub fn plugin(app: &mut App) {
                 apply_far_messages.run_if(resource_exists::<Blocks>),
             )
                 .chain()
-                .in_set(crate::schedule::ClientSet::Receive)
-                // Both acknowledge through the one message sender.
-                .after(crate::net::apply_world_messages),
+                .in_set(FarMessages)
+                .in_set(crate::schedule::ClientSet::Receive),
         );
     crate::session::reset_on_leave::<FarInbox>(app);
 }

@@ -125,5 +125,4 @@ up shading net # the fog ends where the view does
 up shading player # the light an item gives in the hand
 up sounds menu # what is heard stops as the game is paused
 up terrain character # the poses follow the ground that falls
-up terrain net # the far view follows what the server grants
 up terrain shading # its materials hold the light of the frame

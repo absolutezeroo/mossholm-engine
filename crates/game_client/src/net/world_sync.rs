@@ -44,6 +44,7 @@ use crate::skies::weather::SkyWeather;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::StructureFell;
 use crate::terrain::fall::columns::DropContext;
+use crate::terrain::far::FarMessages;
 use crate::terrain::light::{LightWorker, TerrainLight};
 use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
@@ -107,6 +108,8 @@ pub fn plugin(app: &mut App) {
         // Command replies, for the console (read only by the windowed client's).
         .add_message::<CommandReplied>()
         .add_message::<CommandNamesArrived>()
+        // Both acknowledge through the one message sender.
+        .configure_sets(Update, FarMessages.after(apply_world_messages))
         // Not before the handshake installs the registry.
         .add_systems(
             Update,

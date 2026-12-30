@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 use game_voxel::{CHUNK_SIZE, TILE_SAMPLES, WORLD_MAX_Y, WORLD_MIN_Y, far::MAX_TILE_LEVEL};
 
-use crate::net::far_view::GrantedFarView;
+use crate::terrain::far::GrantedFarView;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(

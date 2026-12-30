@@ -32,6 +32,16 @@ use super::material::TerrainMaterial;
 
 pub use tiles::{FarTileSlice, FarTiles};
 
+/// The far view the server last granted this client, in chunks (0: none); `None` until it
+/// answers. The fog and the camera's far plane follow it.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct GrantedFarView(pub Option<u8>);
+
+/// The far messages of a frame, received then applied. Whoever answers the server through the same
+/// message sender orders itself against it (`net::world_sync`).
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct FarMessages;
+
 /// The far view's tunables (INV-22): `Default` is the code default, the `far_view` section of
 /// `client.ron` (`crate::settings`) overrides it. Values are clamped where used.
 #[derive(Resource, Clone, Debug, PartialEq)]

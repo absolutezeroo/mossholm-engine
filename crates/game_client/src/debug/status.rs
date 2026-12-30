@@ -27,7 +27,6 @@ use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use super::triangles::{Triangles, report::TriangleReport};
 use crate::local_player::LocalPlayer;
 use crate::net::edit_trace::EditTrace;
-use crate::net::far_view::GrantedFarView;
 use crate::net::inventory::InventoryMirror;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::net::view_wanted::ViewDistance;
@@ -38,6 +37,7 @@ use crate::player::control::{Hotbar, SelectedBlock};
 use crate::skies::hour::Moment;
 use crate::skies::{SkyTime, SkyWeather};
 use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::far::GrantedFarView;
 use crate::terrain::far::{FarTiles, FarViewSettings};
 use crate::terrain::meshing::MeshQueue;
 

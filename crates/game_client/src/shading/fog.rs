@@ -31,10 +31,10 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Face, appearance:
 
 use crate::app_state::AppState;
 use crate::coords::block_at;
-use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::net::view_wanted::ViewDistance;
 use crate::terrain::chunks::Appearances;
+use crate::terrain::far::GrantedFarView;
 
 use super::finite_clamp;
 use super::sky::limit::LimitedSky;

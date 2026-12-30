@@ -25,8 +25,8 @@ use super::tiles::{FarTiles, Finished};
 use super::{FarTileSlice, FarViewSettings};
 use crate::app_state::AppState;
 use crate::coords::tile_slice_origin;
-use crate::net::far_view::GrantedFarView;
 use crate::terrain::chunks::{Bucket, ChunkEntities, MeshSize};
+use crate::terrain::far::GrantedFarView;
 
 /// A block of the shipped registry (any but air: drawn).
 const DRAWN: BlockId = BlockId(1);

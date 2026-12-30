@@ -563,8 +563,8 @@ fn the_exclusive_sizes_are_the_screens() {
 /// Stage O-11: a drag asks the server once, at its end, and the row says what it granted.
 #[test]
 fn the_far_view_is_asked_on_release_and_the_servers_grant_is_said() {
-    use crate::net::far_view::GrantedFarView;
     use crate::terrain::far::FarViewSettings;
+    use crate::terrain::far::GrantedFarView;
     let far = SettingKey::new("far_view", "chunks");
     let (mut app, _) = app(Vec::new());
     press(&mut app, "options");
