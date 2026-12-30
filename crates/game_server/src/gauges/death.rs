@@ -8,8 +8,8 @@
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction};
 use game_protocol::BoundedText;
-use game_sim::{MoveAbilities, PrevSimPos, SimPos, SimVel, Tick};
-use game_voxel::SubBlockPos;
+use game_sim::{Bodies, BodyState, MoveAbilities, PrevSimPos, SimPos, SimVel, Tick};
+use game_voxel::{Aabb, SubBlockPos};
 
 use super::{GaugeRules, PlayerGauges};
 use crate::screens::ScreenSession;
@@ -41,6 +41,18 @@ impl Dead {
     pub fn ask_back(&mut self) {
         self.asked_back = true;
     }
+}
+
+/// The boxes of the living among `players`, each given as where it is, its body and whether it is dead: what no block
+/// is put in, nor moved into. Nobody sees the dead, who are in the way of nothing.
+pub(crate) fn boxes_of_living<'a>(
+    bodies: &Bodies,
+    players: impl Iterator<Item = (&'a SimPos, Option<&'a BodyState>, bool)>,
+) -> Vec<Aabb> {
+    players
+        .filter(|(.., dead)| !dead)
+        .map(|(at, body, _)| bodies.of(body).aabb(at.0))
+        .collect()
 }
 
 /// What a player was at ends with it: the screen it had open, and what the others saw it do.

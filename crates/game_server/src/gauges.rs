@@ -43,7 +43,7 @@ mod tests;
 use by_creatures::struck_by_creatures;
 pub(crate) use by_creatures::{StruckPlayer, StruckPlayers, push_player};
 pub(crate) use consumed::ConsumedKind;
-pub(crate) use death::Dead;
+pub(crate) use death::{Dead, boxes_of_living};
 pub(crate) use explain::{Explains, shown};
 pub(crate) use given::{GivenKinds, ItemsGive, with_given};
 pub(crate) use harm::BodyRules;

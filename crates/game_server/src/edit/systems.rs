@@ -30,7 +30,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::creatures::{Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
-use crate::gauges::Dead;
+use crate::gauges::{Dead, boxes_of_living};
 use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
@@ -161,12 +161,11 @@ impl Editors<'_, '_> {
         Some((player, editor))
     }
 
-    /// Every player's box, but the dead ones', which nobody sees: no block is placed in one.
+    /// The boxes of the players in which no block is placed.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().filter(|(.., dead, _)| !dead);
-        boxes
-            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
-            .collect()
+        let players = self.players.iter();
+        let players = players.map(|(at, body, .., dead, _)| (at, body, dead));
+        boxes_of_living(&self.bodies, players)
     }
 
     /// The boxes of the creatures around `at`, in which no block is placed either.
@@ -410,12 +409,11 @@ pub(crate) struct Standings<'w, 's> {
 }
 
 impl Standings<'_, '_> {
-    /// Every player's box, but the dead ones', which nobody sees.
+    /// The boxes of the players that blocks do not close on.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().filter(|(.., dead)| !dead);
-        boxes
-            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
-            .collect()
+        let players = self.players.iter();
+        let players = players.map(|(at, body, .., dead)| (at, body, dead));
+        boxes_of_living(&self.bodies, players)
     }
 
     /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a

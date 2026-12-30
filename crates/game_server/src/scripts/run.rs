@@ -41,7 +41,7 @@ use crate::creatures::harmed::Attacker;
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
-use crate::gauges::{BodyRules, Dead, GaugeRules, Moment, PlayerGauges};
+use crate::gauges::{BodyRules, Dead, GaugeRules, Moment, PlayerGauges, boxes_of_living};
 use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
@@ -117,13 +117,11 @@ impl Present<'_, '_> {
             .collect()
     }
 
-    /// Every player's box, but the dead ones', which nobody sees.
+    /// The boxes of the players in which scripts put no block.
     fn boxes(&self) -> Vec<Aabb> {
-        self.players
-            .iter()
-            .filter(|(.., dead, _, _)| !dead)
-            .map(|(_, _, at, body, ..)| self.bodies.of(body).aabb(at.0))
-            .collect()
+        let players = self.players.iter();
+        let players = players.map(|(_, _, at, body, .., dead, _, _)| (at, body, dead));
+        boxes_of_living(&self.bodies, players)
     }
 
     /// Whether the player `entity` is within the world with its feet in the middle of `cell`.
