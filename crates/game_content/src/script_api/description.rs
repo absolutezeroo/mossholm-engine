@@ -537,8 +537,8 @@ pub const API: &[Module] = &[
                       spent the steps it has for this: the block gives what its pack says. Not \
                       asked for a block whose breaking gives nothing at all (the wrong tool, a \
                       mode without `drops`), nor for what a container held or a creature leaves. \
-                      The block is gone already, and of the players only the one who broke it is \
-                      read.",
+                      The block is gone already, but `blocks.data` still reads what this mod kept \
+                      on it. Of the players only the one who broke it is read.",
                 fields: &[
                     Field {
                         name: "player",
@@ -564,7 +564,8 @@ pub const API: &[Module] = &[
                     Field {
                         name: "tool",
                         of: Type::Optional(Kind::Item),
-                        doc: "The tool that did the work, nothing for a hand.",
+                        doc: "The tool that did the work, nothing for a hand; for a block that goes at \
+                              once, whatever was in hand.",
                     },
                     Field {
                         name: "gives",
@@ -751,7 +752,7 @@ pub const API: &[Module] = &[
             Command {
                 name: "give_more",
                 doc: "Has the block give so many more of an item, new and without data: from \
-                      `on_block_gives` alone. Scripts bring an item to 4096 a block at most.",
+                      `on_block_gives` alone. Scripts bring what a block gives to 16 stacks at most.",
                 takes: &[
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many, 1 or more."),

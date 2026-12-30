@@ -1,5 +1,6 @@
 -- The ring finds more: who wears it when a block breaks under its hand gets one more of each thing the block gives.
--- Never of the block itself, or placing it and breaking it again would make as many as one likes.
+-- Never of the block itself, or placing it and breaking it again would make as many as one likes. A mod whose blocks are
+-- made of what they give, or placed by an item of another name, had better name the items it adds to.
 local RING = "examples:ring"
 
 local function wears(player, item)

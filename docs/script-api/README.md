@@ -159,12 +159,12 @@ The players' things.
   - `player: Player`: The player.
   - `recipe: string`: The recipe, `pack:name`, as `recipes.get` takes it.
   - `times: number`: How many times it was made at once.
-- `items.on_block_gives(handler)`: What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, and of the players only the one who broke it is read. The handler gets a `ItemsBlockGivesEvent`:
+- `items.on_block_gives(handler)`: What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, but `blocks.data` still reads what this mod kept on it. Of the players only the one who broke it is read. The handler gets a `ItemsBlockGivesEvent`:
   - `player: Player?`: Who broke it, nothing when nobody did or they left since.
   - `at: Pos`: The cell it was in, or came down in.
   - `block: BlockName`: The block, as it last stood.
   - `way: string`: How it went, as `by` in the `drops` of a block: `broken`, `unsupported`, `washed`, `landed`, `crushed` or `changed`.
-  - `tool: ItemName?`: The tool that did the work, nothing for a hand.
+  - `tool: ItemName?`: The tool that did the work, nothing for a hand; for a block that goes at once, whatever was in hand.
   - `gives: { Stack }`: What it gives so far, each item once, none when it gives nothing.
 - `items.on_wearing(handler)`: A player is about to put an item on: asked before, so that `items.refuse` keeps it off. When it takes the place of another, `on_taking_off` is asked of that one first. What a script, a command or a mode does is not asked. The handler gets a `ItemsWearingEvent`:
   - `player: Player`: The player.
@@ -208,7 +208,7 @@ The players' things.
 - `items.put_inside(player: Player, slot: number, from_slot: number, count: number)`: Moves items from another slot into the stack in a slot: all of the count, or none. They are the same items, with their wear and what mods keep on them; a stack inside may pass its item's usual stack, up to the holder's `per_slot`. Nothing goes into itself, and a stack that holds something goes into no other.
 - `items.take_inside(player: Player, slot: number, inner_slot: number, count: number)`: Moves items from a slot inside the stack in a slot out to the other slots, in stacks of their usual size: all of the count, or none.
 - `items.refuse(why: string)`: Refuses what a player is about to do, the whole of its action: from `on_wearing` or `on_taking_off` alone. The other scripts are not asked.
-- `items.give_more(item: ItemName, count: number)`: Has the block give so many more of an item, new and without data: from `on_block_gives` alone. Scripts bring an item to 4096 a block at most.
+- `items.give_more(item: ItemName, count: number)`: Has the block give so many more of an item, new and without data: from `on_block_gives` alone. Scripts bring what a block gives to 16 stacks at most.
 - `items.give_less(item: ItemName, count: number)`: Has the block give so many fewer of an item, none when it gives no more than that: from `on_block_gives` alone.
 
 ## `containers`

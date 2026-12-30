@@ -78,8 +78,9 @@ impl Default for Limits {
     }
 }
 
-/// The most of one item that scripts have one block give: a broken one must not fill a chunk with stacks.
-pub(crate) const MOST_GIVEN: u32 = 4096;
+/// The stacks that scripts bring what one block gives to, all its items together, at most: as many as `ground.drop`
+/// makes. A chunk holds a few hundred, and a new one takes the place of another there.
+pub(crate) const MOST_STACKS: u32 = 16;
 
 /// How often the engine's clock moves, in milliseconds: what `call_ms` is counted in.
 pub(crate) const CLOCK_MS: u64 = 5;

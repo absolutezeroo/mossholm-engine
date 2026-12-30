@@ -261,7 +261,7 @@ export type ItemsCraftedEvent = {
 	times: number,
 }
 
---- What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, and of the players only the one who broke it is read.
+--- What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, but `blocks.data` still reads what this mod kept on it. Of the players only the one who broke it is read.
 export type ItemsBlockGivesEvent = {
 	--- Who broke it, nothing when nobody did or they left since.
 	player: Player?,
@@ -271,7 +271,7 @@ export type ItemsBlockGivesEvent = {
 	block: BlockName,
 	--- How it went, as `by` in the `drops` of a block: `broken`, `unsupported`, `washed`, `landed`, `crushed` or `changed`.
 	way: string,
-	--- The tool that did the work, nothing for a hand.
+	--- The tool that did the work, nothing for a hand; for a block that goes at once, whatever was in hand.
 	tool: ItemName?,
 	--- What it gives so far, each item once, none when it gives nothing.
 	gives: { Stack },
@@ -813,7 +813,7 @@ declare items: {
 	on_consumed: (handler: (event: ItemsConsumedEvent) -> ()) -> (),
 	--- A player made a recipe in the grid of a screen. What it gives by chance is not said, `recipes.get` says what it may give. A block that works by itself is not heard here: `containers.on_taken` tells who takes what it made.
 	on_crafted: (handler: (event: ItemsCraftedEvent) -> ()) -> (),
-	--- What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, and of the players only the one who broke it is read.
+	--- What a block that went gives is drawn and about to be made: asked before, so that `items.give_more` and `items.give_less` change it. The scripts are asked in the order they are loaded, each being given what those before it left. A script that fails changes nothing, nor does any once a tick has spent the steps it has for this: the block gives what its pack says. Not asked for a block whose breaking gives nothing at all (the wrong tool, a mode without `drops`), nor for what a container held or a creature leaves. The block is gone already, but `blocks.data` still reads what this mod kept on it. Of the players only the one who broke it is read.
 	on_block_gives: (handler: (event: ItemsBlockGivesEvent) -> ()) -> (),
 	--- A player is about to put an item on: asked before, so that `items.refuse` keeps it off. When it takes the place of another, `on_taking_off` is asked of that one first. What a script, a command or a mode does is not asked.
 	on_wearing: (handler: (event: ItemsWearingEvent) -> ()) -> (),
@@ -853,7 +853,7 @@ declare items: {
 	take_inside: (player: Player, slot: number, inner_slot: number, count: number) -> (),
 	--- Refuses what a player is about to do, the whole of its action: from `on_wearing` or `on_taking_off` alone. The other scripts are not asked.
 	refuse: (why: string) -> (),
-	--- Has the block give so many more of an item, new and without data: from `on_block_gives` alone. Scripts bring an item to 4096 a block at most.
+	--- Has the block give so many more of an item, new and without data: from `on_block_gives` alone. Scripts bring what a block gives to 16 stacks at most.
 	give_more: (item: ItemName, count: number) -> (),
 	--- Has the block give so many fewer of an item, none when it gives no more than that: from `on_block_gives` alone.
 	give_less: (item: ItemName, count: number) -> (),

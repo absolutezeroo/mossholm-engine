@@ -299,9 +299,10 @@ impl ChangesGives for ScriptJudge {
             seen.inventory = Some(inventory.clone());
             view.players.insert(player.get(), seen);
         }
-        if let Some(looked) = lend(view, world, None) {
-            let known = |item: &str| items.id_of(item).is_some();
-            let (back, given) = host.give(looked, event, known);
+        if let Some(mut looked) = lend(view, world, None) {
+            looked.gone = Some((giving.at, giving.data.cloned()));
+            let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
+            let (back, given) = host.give(looked, event, size);
             take_back(back, view, world, None);
             *drawn = (given.into_iter())
                 .filter_map(|given| Some((items.id_of(&given.item)?, given.count)))
@@ -345,6 +346,7 @@ fn lend(
         items: Arc::clone(&view.items),
         worn: Arc::clone(&view.worn),
         data: view.data.clone(),
+        gone: None,
         // Nor these.
         reservoirs: Arc::default(),
         networks: view.networks.clone(),

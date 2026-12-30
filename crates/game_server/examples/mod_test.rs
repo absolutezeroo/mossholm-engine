@@ -1477,6 +1477,10 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 gives,
                 wanted,
             } => {
+                let known = Way::ALL.into_iter().filter(|&known| known != Way::Hunted);
+                if !known.map(Way::name).any(|known| known == way) {
+                    bail!("step {number}: no block goes `{way}`");
+                }
                 world.players.extend(player);
                 let stacks = gives.into_iter().map(|(item, count)| Stack {
                     item,
@@ -1492,7 +1496,8 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     gives: stacks.collect(),
                 };
                 let items = &pack.content.items;
-                let (back, given) = host.give(world, event, |item| items.id_of(item).is_some());
+                let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
+                let (back, given) = host.give(world, event, size);
                 world = back.context("the runtime failed")?;
                 let given: BTreeMap<_, _> =
                     given.into_iter().map(|of| (of.item, of.count)).collect();

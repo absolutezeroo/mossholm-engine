@@ -16,7 +16,7 @@ use crate::bindings::{
 };
 use crate::event::Event;
 use crate::faults::{Faults, LoadAgain, LoadedAgain, decides};
-use crate::limits::{CLOCK_MS, Limits, MOST_GIVEN};
+use crate::limits::{CLOCK_MS, Limits, MOST_STACKS};
 use crate::mods::{Others, pack_of};
 use crate::script::{Fault, Script, ScriptWorld, link, opens, writes_data};
 use crate::storage::{Change, Pack, Space};
@@ -118,15 +118,21 @@ fn refusal(command: Command) -> Option<String> {
     }
 }
 
-/// Adds `count` of `item` to `gives`, up to [`MOST_GIVEN`]: what a pack gives past that stays.
-fn give_more(gives: &mut Vec<Stack>, item: String, count: u32) {
+/// Adds `count` of `item` to `gives`, as far as all of it makes [`MOST_STACKS`] at most, `size` being how many of an item
+/// one holds: what a pack gives past that stays.
+fn give_more(gives: &mut Vec<Stack>, item: String, count: u32, size: impl Fn(&str) -> Option<u32>) {
+    let size = |item: &str| size(item).unwrap_or(1).max(1);
+    let others = gives.iter().filter(|given| given.item != item);
+    let others = others.map(|given| given.count.div_ceil(size(&given.item)));
+    let room = MOST_STACKS.saturating_sub(others.fold(0, u32::saturating_add));
+    let most = room.saturating_mul(size(&item));
     if let Some(given) = gives.iter_mut().find(|given| given.item == item) {
-        let most = given.count.max(MOST_GIVEN);
+        let most = most.max(given.count);
         given.count = given.count.saturating_add(count).min(most);
-    } else if count > 0 {
+    } else if count.min(most) > 0 {
         gives.push(Stack {
             item,
-            count: count.min(MOST_GIVEN),
+            count: count.min(most),
             wear: 0,
         });
     }
@@ -902,7 +908,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(script) = self.hearer(index, hook) else {
                 continue;
             };
-            let why = match self.ask(index, &mut world, event) {
+            let spent = *self.spent_on(hook) >= self.limits.tick_steps;
+            let asked = (!spent).then(|| self.ask(index, &mut world, event));
+            let why = match asked.flatten() {
                 // The last one asked is what is said.
                 Some(answer) => answer.said.into_iter().filter_map(refusal).next_back(),
                 None => Some(String::new()),
@@ -916,13 +924,14 @@ impl<W: ScriptWorld> ScriptHost<W> {
 
     /// Asks every script that hears `items.on_block_gives` what `giving` becomes, now and in load order: each is given
     /// what those before it left. One that fails or is stopped changes nothing, and once the steps such questions
-    /// have in a tick are spent none is asked: the block gives what its pack says. A change that names an item
-    /// which is not `known` is left to the server to refuse. `None` for the world as [`Self::decide`].
+    /// have in a tick are spent none is asked of the next block, which gives what its pack says: every script answers
+    /// for a block, or none. `size` says how many of an item a stack holds; a change that names one it does not know is
+    /// left to the server to refuse. `None` for the world as [`Self::decide`].
     pub fn give(
         &mut self,
         world: W,
         mut giving: ItemsBlockGivesEvent,
-        known: impl Fn(&str) -> bool,
+        size: impl Fn(&str) -> Option<u32>,
     ) -> (Option<W>, Vec<Stack>) {
         if self.deciding_gives >= self.limits.tick_steps {
             self.said.not_asked = self.said.not_asked.saturating_add(1);
@@ -941,10 +950,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
             };
             for command in answer.said {
                 match command {
-                    Command::ItemsGiveMore(more) if known(&more.item) => {
-                        give_more(&mut giving.gives, more.item, more.count);
+                    Command::ItemsGiveMore(more) if size(&more.item).is_some() => {
+                        give_more(&mut giving.gives, more.item, more.count, &size);
                     }
-                    Command::ItemsGiveLess(less) if known(&less.item) => {
+                    Command::ItemsGiveLess(less) if size(&less.item).is_some() => {
                         give_less(&mut giving.gives, &less.item, less.count);
                     }
                     command => self.deferred.push(Asked::by(&script, command)),
@@ -970,15 +979,14 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// Has the script at `index` hear `event` now, with `world` to read, and defers what it asks that does not answer
-    /// the event. `None` when it does not answer: it is stopped, it fails, or the tick's steps are spent.
+    /// the event. `None` when it does not answer: it is stopped, or it fails. Its caller looks at the tick's steps.
     fn ask(&mut self, index: usize, world: &mut Option<W>, event: &Event) -> Option<Answer> {
         let hook = event.hook();
-        let spent = *self.spent_on(hook);
         let hearing = self.scripts.get_mut(index)?;
         let (_, pack) = self.packs.get_mut(hearing.pack)?;
         let closed = hearing.script.stopped || hearing.again.is_some();
         // A pack whose data is not brought up to date yet decides nothing.
-        if closed || pack.upgrading || spent >= self.limits.tick_steps {
+        if closed || pack.upgrading {
             return None;
         }
         let lent = world.take()?;

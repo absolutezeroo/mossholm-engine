@@ -159,7 +159,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-04`, `MS-10`
+- **Holes**: `MS-03`, `MS-04`, `MS-10`, `MS-14`
 
 ### Small life
 

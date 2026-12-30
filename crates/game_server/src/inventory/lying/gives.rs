@@ -35,7 +35,7 @@ use super::owed::{NEVER, OwedGives, Pile};
 use super::{Changing, Floor, ItemSlot, tossing};
 use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
-use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
+use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves, DataGone};
 
 pub(crate) use asked::{ChangesGives, GivesJudge, Giving};
 
@@ -148,6 +148,8 @@ pub(crate) fn give_blocks(
         };
         let mut drawn = Drawn::new();
         rules.draw(&asked, table, &mut draw, &mut drawn);
+        let kind = blocks.block_type(went.block);
+        let is_its = |kept: &DataGone| kept.pos == went.pos && Some(kept.kind) == kind;
         if let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) {
             let breaker = went.by.and_then(|by| system.players.get(by.player).ok());
             let giving = Giving {
@@ -156,17 +158,16 @@ pub(crate) fn give_blocks(
                 way: went.way,
                 breaker: breaker.map(|(session, inventory)| (session.player, inventory)),
                 tool,
+                data: kept.iter().find(|kept| is_its(kept)).map(|kept| &kept.data),
             };
             judge.change_gives(&mut world, &giving, &mut drawn);
         }
         // Taken only by an item of the block itself: a rule that turns a block and then has it
         // give says two goings, the first of which gives nothing.
-        let kind = blocks.block_type(went.block);
         if let Some(own) = rules.own_item(&blocks, went.block)
             && let Some(count) = drawn.get_mut(&own)
             && *count > 0
-            && let Some(index) =
-                (kept.iter()).position(|kept| kept.pos == went.pos && Some(kept.kind) == kind)
+            && let Some(index) = kept.iter().position(is_its)
         {
             *count -= 1;
             owed.add(went.pos, (own, Some(kept.remove(index).data)), 1);

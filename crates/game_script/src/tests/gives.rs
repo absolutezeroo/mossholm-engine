@@ -1,7 +1,7 @@
 //! What scripts make of what a block gives: each in its turn, and never less than the packs say because one fails.
 
 use super::*;
-use crate::limits::MOST_GIVEN;
+use crate::limits::MOST_STACKS;
 
 /// A block that gives so many of each item, broken by the player 7.
 fn giving(gives: &[(&str, u32)]) -> ItemsBlockGivesEvent {
@@ -20,9 +20,18 @@ fn giving(gives: &[(&str, u32)]) -> ItemsBlockGivesEvent {
     }
 }
 
-/// What the scripts of `host` make of `gives`, where every item is known but `ns:none`.
+/// How many of an item a stack holds: 64, one of a tool; nothing for the item no pack has.
+fn size(item: &str) -> Option<u32> {
+    match item {
+        "ns:none" => None,
+        "ns:tool" => Some(1),
+        _ => Some(64),
+    }
+}
+
+/// What the scripts of `host` make of `gives`.
 fn given(host: &mut ScriptHost<Flat>, gives: &[(&str, u32)]) -> Vec<(String, u32)> {
-    let (world, given) = host.give(Flat, giving(gives), |item| item != "ns:none");
+    let (world, given) = host.give(Flat, giving(gives), size);
     assert!(world.is_some(), "the world comes back");
     given.into_iter().map(|of| (of.item, of.count)).collect()
 }
@@ -69,7 +78,7 @@ fn a_script_reads_what_a_block_gives_and_who_broke_it() {
         tool: None,
         ..giving(&[])
     };
-    let (_, given) = host.give(Flat, by_itself, |_| true);
+    let (_, given) = host.give(Flat, by_itself, size);
     assert_eq!(given.len(), 1);
 }
 
@@ -117,13 +126,25 @@ fn a_script_stopped_for_good_changes_nothing() {
 /// Whatever a script asks, one block gives a bounded heap; what a pack gives past it is the pack's.
 #[test]
 fn what_scripts_add_is_bounded() {
+    let most = 64 * MOST_STACKS;
     let mut host = with(&[r#"for _ = 1, 60 do items.give_more("ns:a", 65535) end"#]);
-    assert_eq!(given(&mut host, &[]), are(&[("ns:a", MOST_GIVEN)]));
-    assert_eq!(
-        given(&mut host, &[("ns:a", 1)]),
-        are(&[("ns:a", MOST_GIVEN)])
-    );
+    assert_eq!(given(&mut host, &[]), are(&[("ns:a", most)]));
+    assert_eq!(given(&mut host, &[("ns:a", 1)]), are(&[("ns:a", most)]));
     assert_eq!(given(&mut host, &[("ns:a", 9000)]), are(&[("ns:a", 9000)]));
+    // In stacks, not in items, and all of them together.
+    let mut host = with(&[r#"
+        items.give_more("ns:tool", 65535)
+        items.give_more("ns:a", 1)
+    "#]);
+    assert_eq!(given(&mut host, &[]), are(&[("ns:tool", MOST_STACKS)]));
+    assert_eq!(
+        given(&mut host, &[("ns:b", 65)]),
+        are(&[("ns:b", 65), ("ns:tool", MOST_STACKS - 2)])
+    );
+    let mut host = with(&[r#"for of = 1, 60 do items.give_more("ns:item_" .. of, 1) end"#]);
+    let stacks = usize::try_from(MOST_STACKS).expect("few");
+    assert_eq!(given(&mut host, &[]).len(), stacks);
+
     let mut host = with(&[r#"items.give_less("ns:a", 65535)"#]);
     assert_eq!(
         given(&mut host, &[("ns:a", 3), ("ns:b", 1)]),
@@ -206,4 +227,23 @@ fn past_a_ticks_steps_blocks_give_what_the_packs_say() {
     // The next tick has its steps again.
     assert_eq!(given(&mut host, &[("ns:a", 1)]), are(&[("ns:a", 2)]));
     assert_eq!(run(&mut host).not_asked, 0);
+}
+
+/// The one that takes away what another adds is asked of the same blocks as it.
+#[test]
+fn every_script_answers_for_a_block_or_none() {
+    let mut host = host(Limits {
+        tick_steps: 1,
+        ..Limits::default()
+    });
+    for (name, change) in [("ns:first", "give_more"), ("ns:second", "give_less")] {
+        let source = format!("items.on_block_gives(function() items.{change}('ns:a', 1) end)");
+        host.load(name, &source).expect("loads");
+    }
+    for _ in 0..2 {
+        assert_eq!(given(&mut host, &[("ns:a", 5)]), are(&[("ns:a", 5)]));
+    }
+    assert_eq!(run(&mut host).not_asked, 1);
+    let counted = host.take_stats(None).into_iter().map(|of| of.events);
+    assert_eq!(counted.collect::<Vec<_>>(), [1, 1]);
 }

@@ -687,8 +687,15 @@ fn a_tree_gives_logs_where_it_is_thick() {
     }
 }
 
-/// What one was asked: the block, the way it went, who broke it with how many stacks in hand, and the tool.
-type Question = (BlockId, Way, Option<(u32, usize)>, Option<ItemTypeId>);
+/// What one was asked: the block, the way it went, who broke it with how many stacks in hand, the tool, and what the
+/// block kept.
+type Question = (
+    BlockId,
+    Way,
+    Option<(u32, usize)>,
+    Option<ItemTypeId>,
+    Option<Vec<u8>>,
+);
 
 /// Takes away the cobblestone, gives three of [`OTHER`], and notes what it was asked.
 struct Changes(Arc<Mutex<Vec<Question>>>);
@@ -697,7 +704,8 @@ impl ChangesGives for Changes {
     fn change_gives(&mut self, _: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn) {
         let breaker = giving.breaker;
         let breaker = breaker.map(|(player, holds)| (player.get(), holds.iter().count()));
-        let question = (giving.block, giving.way, breaker, giving.tool);
+        let data = giving.data.map(|data| data.to_vec());
+        let question = (giving.block, giving.way, breaker, giving.tool, data);
         self.0.lock().unwrap().push(question);
         drawn.remove(&ITEMS.id_of(COBBLE).unwrap());
         drawn.insert(ITEMS.id_of(OTHER).unwrap(), 3);
@@ -742,8 +750,8 @@ fn what_a_block_gives_may_be_changed_before_it_is_made() {
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(OTHER, 3), here(OTHER, 3)]);
     let expected = [
-        (id(COBBLE), Way::Broken, Some((1, 1)), pick),
-        (id(STONE), Way::Unsupported, None, None),
+        (id(COBBLE), Way::Broken, Some((1, 1)), pick, Some(vec![7])),
+        (id(STONE), Way::Unsupported, None, None, None),
     ];
     assert_eq!(*asked.lock().unwrap(), expected);
 }

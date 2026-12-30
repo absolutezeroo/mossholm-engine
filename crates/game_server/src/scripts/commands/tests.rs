@@ -261,6 +261,7 @@ fn empty_world() -> Looked {
         items: Arc::default(),
         worn: Arc::default(),
         data: crate::world::BlockData::default(),
+        gone: None,
         reservoirs: Arc::default(),
         networks: Networks::default(),
         matches: Arc::default(),

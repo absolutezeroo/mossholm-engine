@@ -436,6 +436,7 @@ pub(super) fn run_scripts(
             worn: (worn.as_ref()).map_or_else(Arc::default, |worn| Arc::clone(&worn.0)),
             scripted: scripted.as_deref().cloned().unwrap_or_default(),
             data: writes.shared(),
+            gone: None,
             reservoirs: writes.reservoirs(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
             matches: writes.matches(),

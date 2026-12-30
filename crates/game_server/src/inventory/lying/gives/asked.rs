@@ -1,6 +1,8 @@
 //! Who else is asked what a block gives, once it is drawn and before it is made: the mods' scripts, which may add to
 //! it and take away from it.
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::PlayerId;
@@ -21,6 +23,8 @@ pub(crate) struct Giving<'a> {
     pub breaker: Option<(PlayerId, &'a Inventory)>,
     /// What did the work.
     pub tool: Option<ItemTypeId>,
+    /// What mods kept on the block.
+    pub data: Option<&'a Arc<[u8]>>,
 }
 
 pub(crate) trait ChangesGives: Send + Sync {
