@@ -42,7 +42,7 @@ use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::parts::bones_under;
 use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
-use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
+use crate::creatures::{CreatureSettings, Creatures, LooksAt};
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
