@@ -886,6 +886,7 @@ fn a_definition_whose_lists_cannot_be_is_refused() {
         // Names that a row has already.
         (r#"name: "price""#, r#"name: "why""#, "its own `why`"),
         (r#"name: "price""#, r#"name: "chosen""#, "its own `chosen`"),
+        (r#"name: "price""#, r#"name: "id""#, "its own `id`"),
         ("max: 9999", "max: 0", "min below max"),
         ("max_length: 64", "max_length: 65", "1 to 64"),
         (r#""sold_out""#, r#""sold_out", "sold_out""#, "already used"),

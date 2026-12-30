@@ -1,5 +1,8 @@
 //! What the host says of a block, its `params` or its properties, and of the inputs of a screen, as the guest reads a
-//! kept value (`guest/mossholm.cpp`, format 1): the host writes it, the script reads a table.
+//! kept value (`guest/mossholm.cpp`, format 1): the host writes it, the script reads a table. The other way round, what
+//! a script gives an input ([`scalar`]) and the rows of a list ([`rows`]).
+
+use std::collections::BTreeMap;
 
 use game_content::blocks::ScriptParam;
 
@@ -22,28 +25,103 @@ pub fn value(param: &ScriptParam) -> Vec<u8> {
 /// number with a fraction and for damaged bytes.
 #[must_use]
 pub fn scalar(kept: &[u8]) -> Option<ScriptParam> {
-    let &[FORMAT, tag, ref rest @ ..] = kept else {
-        return None;
-    };
-    match tag {
-        NO | YES if rest.is_empty() => Some(ScriptParam::Bool(tag == YES)),
-        NUMBER => {
-            let number = f64::from_le_bytes(rest.try_into().ok()?);
-            // All that an input may hold is far within them.
-            if number.fract() != 0.0 || number.abs() > f64::from(u32::MAX) {
-                return None;
+    let mut kept = Reader::of(kept)?;
+    let value = kept.scalar()?;
+    kept.0.is_empty().then_some(value)
+}
+
+/// One row of a list, as a script gives it: what is filed under each name.
+pub type RowFields = BTreeMap<String, ScriptParam>;
+
+/// Why what a script gives is no rows.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum NotRows {
+    #[error("the rows are a table of them, from the first on without a hole")]
+    NoList,
+    #[error("row {0} is not a table of what it holds, by name")]
+    NoRow(u32),
+    #[error("a row holds texts, whole numbers and booleans, not what row {row} has under {name:?}")]
+    Holds { row: u32, name: String },
+}
+
+/// The rows that `kept` holds, as the guest wrote a Lua list of tables, in its order.
+pub fn rows(kept: &[u8]) -> Result<Vec<RowFields>, NotRows> {
+    let mut kept = Reader::of(kept).ok_or(NotRows::NoList)?;
+    let count = kept.table().ok_or(NotRows::NoList)?;
+    let mut rows = Vec::new();
+    // Nothing is sized by a count read: each row takes bytes, and they run out.
+    for at in 1..=count {
+        if kept.scalar() != Some(ScriptParam::Int(i64::from(at))) {
+            return Err(NotRows::NoList);
+        }
+        let fields = kept.table().ok_or(NotRows::NoRow(at))?;
+        let mut row = RowFields::new();
+        for _ in 0..fields {
+            let Some(ScriptParam::Text(name)) = kept.scalar() else {
+                return Err(NotRows::NoRow(at));
+            };
+            let Some(value) = kept.scalar() else {
+                let name = name.chars().take(MAX_NAMED).collect();
+                return Err(NotRows::Holds { row: at, name });
+            };
+            row.insert(name, value);
+        }
+        rows.push(row);
+    }
+    kept.0.is_empty().then_some(rows).ok_or(NotRows::NoList)
+}
+
+/// The most characters of a name of the script's that an error says again.
+const MAX_NAMED: usize = 64;
+
+/// What is left to read of a kept value.
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    /// `kept`, past its format.
+    fn of(kept: &'a [u8]) -> Option<Self> {
+        let (&format, rest) = kept.split_first()?;
+        (format == FORMAT).then_some(Self(rest))
+    }
+
+    fn bytes<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (bytes, rest) = self.0.split_first_chunk()?;
+        self.0 = rest;
+        Some(*bytes)
+    }
+
+    fn count(&mut self) -> Option<u32> {
+        self.bytes().map(u32::from_le_bytes)
+    }
+
+    /// The pairs of the table that begins here.
+    fn table(&mut self) -> Option<u32> {
+        let [tag] = self.bytes()?;
+        (tag == TABLE).then(|| self.count())?
+    }
+
+    fn scalar(&mut self) -> Option<ScriptParam> {
+        let [tag] = self.bytes()?;
+        match tag {
+            NO | YES => Some(ScriptParam::Bool(tag == YES)),
+            NUMBER => {
+                let number = f64::from_le_bytes(self.bytes()?);
+                // All that an input or a column may hold is far within them.
+                if number.fract() != 0.0 || number.abs() > f64::from(u32::MAX) {
+                    return None;
+                }
+                #[expect(clippy::cast_possible_truncation, reason = "whole, and small enough")]
+                let number = number as i64;
+                Some(ScriptParam::Int(number))
             }
-            #[expect(clippy::cast_possible_truncation, reason = "whole, and small enough")]
-            let number = number as i64;
-            Some(ScriptParam::Int(number))
+            TEXT => {
+                let length = usize::try_from(self.count()?).ok()?;
+                let (words, rest) = self.0.split_at_checked(length)?;
+                self.0 = rest;
+                Some(ScriptParam::Text(String::from_utf8(words.to_vec()).ok()?))
+            }
+            _ => None,
         }
-        TEXT => {
-            let (length, words) = rest.split_first_chunk::<4>()?;
-            let whole = usize::try_from(u32::from_le_bytes(*length)) == Ok(words.len());
-            let words = whole.then(|| String::from_utf8(words.to_vec()).ok())??;
-            Some(ScriptParam::Text(words))
-        }
-        _ => None,
     }
 }
 

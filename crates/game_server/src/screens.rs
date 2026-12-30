@@ -11,22 +11,18 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::UiChannel;
-use game_protocol::{InputValue, ItemId, RecipeStop, ScreenValue, UiToClient};
+use game_protocol::{ItemId, RecipeStop, ScreenValue, UiToClient};
 use game_voxel::BlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::streaming::ChunkStream;
 
 mod inputs;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the scripts that fill the lists are to come")
-)]
 mod lists;
 mod shown;
 
 pub(crate) use inputs::{OnScreen, Taken};
-pub(crate) use lists::Lists;
+pub(crate) use lists::{Audience, ListOf, Lists, Looking, NewRow};
 pub use shown::{
     DEFAULT_LIST_BYTES_PER_PLAYER, DEFAULT_LIST_BYTES_PER_TICK, LIST_BYTES_PER_PLAYER_RANGE,
     LIST_BYTES_PER_TICK_RANGE, ListLimits,
@@ -85,6 +81,15 @@ pub(crate) struct ScreenUsed {
     pub did: ScreenDid,
 }
 
+/// What an input holds, as scripts go by it: a row by its id, which it had as this was said and may have no more.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Held {
+    /// The option of that place.
+    Choice(u8),
+    /// `None` while none is chosen.
+    Row(Option<String>),
+}
+
 /// By the places of the screen's definition.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum ScreenDid {
@@ -92,12 +97,12 @@ pub(crate) enum ScreenDid {
     /// It asked for that action, while the inputs held these.
     Pressed {
         action: u8,
-        inputs: Vec<InputValue>,
+        inputs: Vec<Held>,
     },
     /// It gave that input another value, which the server took.
     Entered {
         input: u8,
-        value: InputValue,
+        value: Held,
     },
 }
 

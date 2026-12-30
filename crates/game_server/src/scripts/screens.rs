@@ -1,64 +1,109 @@
-//! What scripts read and set of the inputs of a screen: by the names of its file, where the engine goes by places
-//! ([`crate::screens`]). A kind of input to come has its line in [`param`] and in [`value`], and nothing else here.
-//! What a value that shows an item takes is [`shown_item`].
+//! What scripts read and set of the inputs of a screen: by the names of its file, and a row by its id, where the engine
+//! goes by places and numbers ([`crate::screens`]). A kind of input to come has its line in [`param`] and in [`value`],
+//! and nothing else here. What a value that shows an item takes is [`shown_item`].
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use game_content::blocks::ScriptParam;
-use game_content::screens::{InputDef, ScreenDef, ScreenDefs};
+use game_content::screens::{InputDef, InputKind, ScreenDef, ScreenDefs};
 use game_protocol::InputValue;
 use game_voxel::ItemTypeId;
 
-use crate::screens::{OnScreen, ScreenSession};
+use crate::screens::{Held, Lists, Looking, OnScreen, ScreenSession};
 
-/// What each input of a screen holds, by name.
-pub(super) type Inputs = BTreeMap<String, ScriptParam>;
-
-/// `value` as a script has it: the key of the option, for a choice; nothing while no row is chosen.
-pub(super) fn param(input: &InputDef, value: &InputValue) -> Option<ScriptParam> {
-    match value {
-        InputValue::Choice(option) => {
+/// `held` as a script has it: the key of the option, for a choice; the id of the row, nothing while none is chosen.
+pub(super) fn param(input: &InputDef, held: &Held) -> Option<ScriptParam> {
+    match held {
+        Held::Choice(option) => {
             let key = input.options().get(usize::from(*option))?;
             Some(ScriptParam::Text(key.clone()))
         }
-        InputValue::Row(_) => None,
+        Held::Row(id) => id.clone().map(ScriptParam::Text),
     }
 }
 
-/// What a script gave, as `input` holds it; `None` for what it does not take.
-fn value(input: &InputDef, param: &ScriptParam) -> Option<InputValue> {
-    let ScriptParam::Text(key) = param else {
-        return None;
-    };
-    place_of(input.options(), key).map(InputValue::Choice)
+/// What a script gave, as `input` of the open screen holds it; `None` for what it does not take.
+fn value(
+    (shown, session): (OnScreen<'_>, &ScreenSession),
+    input: &InputDef,
+    param: Option<&ScriptParam>,
+) -> Option<InputValue> {
+    match (&input.kind, param) {
+        (InputKind::Choice { options, .. }, Some(ScriptParam::Text(key))) => {
+            place_of(options, key).map(InputValue::Choice)
+        }
+        (InputKind::Row { .. }, None) => Some(InputValue::Row(None)),
+        (InputKind::Row { .. }, Some(ScriptParam::Text(id))) => {
+            let row = session.row_named(shown, input, id)?;
+            Some(InputValue::Row(Some(row)))
+        }
+        _ => None,
+    }
 }
 
-fn place_of(names: &[String], name: &str) -> Option<u8> {
+pub(super) fn place_of(names: &[String], name: &str) -> Option<u8> {
     let at = names.iter().position(|held| held == name)?;
     u8::try_from(at).ok()
+}
+
+/// What an input of the open screen holds, for the length of the scripts' calls.
+enum Holds {
+    Is(ScriptParam),
+    /// The row of that number, in what the player looks at. Which it is, and whether it is there still, is looked up as
+    /// a script asks: another script may just have taken it away.
+    Row(Looking, u64),
 }
 
 /// The screen a player has open.
 pub(super) struct Shown {
     /// `pack:name`.
     pub name: String,
-    pub inputs: Inputs,
+    /// By name; nothing for one that holds no row.
+    inputs: BTreeMap<String, Holds>,
 }
 
 impl Shown {
     pub fn of(defs: &ScreenDefs, session: Option<&ScreenSession>) -> Option<Self> {
         let session = session?;
         let (name, definition) = defs.get(session.current()?)?;
+        let inputs = (0..).zip(&definition.inputs).filter_map(|(place, input)| {
+            let holds = match session.input(definition, place)? {
+                InputValue::Choice(option) => Holds::Is(param(input, &Held::Choice(option))?),
+                InputValue::Row(row) => Holds::Row(*session.rows_of(definition, input)?, row?.0),
+            };
+            Some((input.name.clone(), holds))
+        });
         Some(Self {
             name: name.to_owned(),
-            inputs: named(definition, &session.inputs(definition)),
+            inputs: inputs.collect(),
         })
+    }
+
+    /// What the input of that name holds, `lists` being those of the server.
+    pub fn input(&self, lists: &Lists, name: &str) -> Option<ScriptParam> {
+        match self.inputs.get(name)? {
+            Holds::Is(param) => Some(param.clone()),
+            Holds::Row(looking, row) => {
+                let id = lists.row(looking, *row)?;
+                Some(ScriptParam::Text(id.to_owned()))
+            }
+        }
+    }
+
+    /// The same where the lists are not at hand: a row is what it is now.
+    pub fn settled(self, lists: &Lists) -> Self {
+        let settle = |name: &String| Some((name.clone(), Holds::Is(self.input(lists, name)?)));
+        let inputs = self.inputs.keys().filter_map(settle).collect();
+        Self {
+            name: self.name,
+            inputs,
+        }
     }
 }
 
-/// What the inputs of `definition` hold, `held` being theirs in its order.
-pub(super) fn named(definition: &ScreenDef, held: &[InputValue]) -> Inputs {
+/// What the inputs of `definition` hold by name, `held` being theirs in its order: those that hold something.
+pub(super) fn named(definition: &ScreenDef, held: &[Held]) -> BTreeMap<String, ScriptParam> {
     (definition.inputs.iter().zip(held))
         .filter_map(|(input, held)| Some((input.name.clone(), param(input, held)?)))
         .collect()
@@ -69,15 +114,15 @@ fn found<'a>(definition: &'a ScreenDef, name: &str) -> Result<(u8, &'a InputDef)
     input.ok_or_else(|| format!("the screen has no input {name:?}"))
 }
 
-/// Sets the input `name` of the open screen, that of `shown`.
+/// Sets the input `name` of the open screen, that of `shown`; no row is chosen without `to`.
 pub(super) fn set(
     (shown, session): (OnScreen<'_>, &mut ScreenSession),
     name: &str,
     to: Option<&ScriptParam>,
 ) -> Result<(), String> {
     let (place, input) = found(shown.definition, name)?;
-    let to = to.and_then(|to| value(input, to));
-    let to = to.ok_or("the input does not take that value")?;
+    let to = value((shown, &*session), input, to);
+    let to = to.ok_or("the input does not take that value, or its list has no such row")?;
     let done = session.set_input(shown, place, &to);
     done.then_some(())
         .ok_or_else(|| "too much told in this tick".to_owned())

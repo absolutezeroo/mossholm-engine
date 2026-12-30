@@ -6,7 +6,7 @@ use game_content::screens::{
 use game_protocol::{InputValue, RowSays, ScreenValue};
 
 use super::super::lists::{Audience, MAX_CHANGES, MAX_ROWS, NewRow};
-use super::super::{OnScreen, PackScreens, Taken};
+use super::super::{Held, OnScreen, PackScreens, Taken};
 use super::*;
 
 const PACK: &str = "ns";
@@ -372,11 +372,18 @@ fn a_row_that_is_gone_is_neither_chosen_nor_bought() {
         player.chooses(&server, old);
         server.tick(&mut player);
         let offer = player.client.offer;
+        let by_id = [Held::Row(Some("0".to_owned()))];
+        assert_eq!(player.session.inputs(server.on()), by_id);
         goes(&mut server, &mut player);
         assert!(!player.buys(&server, offer), "{how}");
         assert_eq!(player.chooses(&server, old), Taken::No, "{how}");
         let held = player.session.input(server.on().definition, OFFER);
         assert_eq!(held, Some(InputValue::Row(None)), "{how}");
+        assert_eq!(
+            player.session.inputs(server.on()),
+            [Held::Row(None)],
+            "{how}"
+        );
         server.tick(&mut player);
         server.load(&mut player);
         assert_eq!(

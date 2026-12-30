@@ -323,6 +323,12 @@ impl Lists {
         found.copied().ok_or(Refused::NoSource)
     }
 
+    /// The list of a screen that the source of that name is for.
+    pub fn of(&self, (pack, name): (&str, &str)) -> Result<ListOf, Refused> {
+        let source = self.sources.get(&self.id(pack, name)?);
+        source.map(|source| source.of).ok_or(Refused::NoSource)
+    }
+
     fn source(&mut self, pack: &str, name: &str) -> Result<&mut Source, Refused> {
         let id = self.id(pack, name)?;
         self.sources.get_mut(&id).ok_or(Refused::NoSource)

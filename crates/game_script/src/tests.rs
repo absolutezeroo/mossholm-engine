@@ -471,7 +471,7 @@ fn the_inputs_of_a_screen_are_heard_read_and_set() {
         player: 7,
         screen: "ns:screen".to_owned(),
         name: "way".to_owned(),
-        value: crate::stored_value(&right),
+        value: Some(crate::stored_value(&right)),
     }));
     let inputs = ScriptParam::Map([("way".to_owned(), right)].into());
     host.push(Event::ScreensPressed(ScreensPressedEvent {
@@ -484,7 +484,7 @@ fn the_inputs_of_a_screen_are_heard_read_and_set() {
     assert_eq!(tick.failures, []);
     let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
     let set = |at: usize| match asked[at] {
-        Command::ScreensSetInput(set) => crate::read_scalar(&set.value),
+        Command::ScreensSetInput(set) => set.value.as_deref().and_then(crate::read_scalar),
         other => panic!("{other:?}"),
     };
     assert_eq!(set(0), Some(ScriptParam::Text("left".to_owned())));
@@ -495,6 +495,171 @@ fn the_inputs_of_a_screen_are_heard_read_and_set() {
     assert_eq!(set(5), Some(ScriptParam::Bool(false)));
     assert!(matches!(asked[6], Command::ScreensClose(_)));
     assert_eq!(asked.len(), 7);
+}
+
+/// While no row is chosen an input holds nothing: heard and set as `nil`, which is not a value forgotten.
+#[test]
+fn an_input_without_a_row_is_nil() {
+    let mut host = loaded(
+        r#"
+        screens.on_entered(function(event)
+            assert(event.name == "offer" and event.value == nil)
+            screens.set_input(event.player, event.screen, "offer", nil)
+            assert(not pcall(screens.set_input, event.player, event.screen, "offer"))
+        end)
+        "#,
+    );
+    host.push(Event::ScreensEntered(ScreensEnteredEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+        name: "offer".to_owned(),
+        value: None,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let [asked] = tick.commands.as_slice() else {
+        panic!("{:?}", tick.commands);
+    };
+    assert!(matches!(&asked.command, Command::ScreensSetInput(set) if set.value.is_none()));
+}
+
+#[test]
+fn the_rows_of_a_list_are_asked_as_they_are_written() {
+    let mut host = loaded(
+        r#"
+        blocks.on_broken(function(event)
+            lists.create("all", "ns:s", "offers")
+            lists.create("none", "ns:s", "offers", {})
+            lists.create("two", "ns:s", "offers", { 7, 8 })
+            lists.set("all", {
+                { id = "bread", price = 3, ready = true },
+                { id = "salt", refused = "sold_out", price = 4, ready = false },
+            })
+            lists.set("all", {})
+            lists.remove("all", { "bread", "salt" })
+            lists.remove("all", {})
+            screens.show_list(event.player, "ns:s", "offers", "two")
+            lists.allow("two", 9)
+            lists.forbid("two", 7)
+            lists.drop("two")
+        end)
+        "#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    let players = |at: usize| match asked[at] {
+        Command::ListsCreate(create) => create.players.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(players(0), None, "for everyone");
+    assert_eq!(players(1), Some(Vec::new()), "for nobody");
+    assert_eq!(players(2), Some(vec![7, 8]));
+    let rows = |at: usize| match asked[at] {
+        Command::ListsSet(set) => crate::read_rows(&set.rows).expect("rows"),
+        other => panic!("{other:?}"),
+    };
+    let text = |text: &str| ScriptParam::Text(text.to_owned());
+    let set = rows(3);
+    assert_eq!(set.len(), 2);
+    assert_eq!(set[0].get("id"), Some(&text("bread")));
+    assert_eq!(set[0].get("price"), Some(&ScriptParam::Int(3)));
+    assert_eq!(set[0].get("ready"), Some(&ScriptParam::Bool(true)));
+    assert_eq!((set[0].len(), set[1].len()), (3, 4));
+    assert_eq!(set[1].get("refused"), Some(&text("sold_out")));
+    assert!(rows(4).is_empty());
+    assert!(matches!(asked[5], Command::ListsRemove(remove) if remove.ids == ["bread", "salt"]));
+    assert!(matches!(asked[6], Command::ListsRemove(remove) if remove.ids.is_empty()));
+    assert!(matches!(asked[7], Command::ScreensShowList(show)
+        if (show.player, show.list.as_str(), show.source.as_str()) == (7, "offers", "two")));
+    assert!(matches!(asked[8], Command::ListsAllow(allow) if allow.player == 9));
+    assert!(matches!(asked[9], Command::ListsForbid(forbid) if forbid.player == 7));
+    assert!(matches!(asked[10], Command::ListsDrop(drop) if drop.source == "two"));
+    assert_eq!(asked.len(), 11);
+}
+
+/// Each is an error of the script's, which it may catch, and asks nothing.
+#[test]
+fn what_no_list_takes_is_an_error_of_the_script() {
+    let mut host = loaded(
+        r#"
+        blocks.on_broken(function(event)
+            local many, ids = {}, {}
+            for at = 1, 1025 do many[at] = at end
+            for at = 1, 1001 do ids[at] = "row" end
+            for _, wrong in {
+                function() lists.create("", "ns:s", "offers") end,
+                function() lists.create("all", "ns:s", "offers", 7) end,
+                function() lists.create("all", "ns:s", "offers", { "ada" }) end,
+                function() lists.create("all", "ns:s", "offers", many) end,
+                function() lists.create("all", "ns:s") end,
+                function() lists.allow("all") end,
+                function() lists.set("all") end,
+                function() lists.set("all", "bread") end,
+                function() lists.set("all", { { id = print } }) end,
+                function() lists.set("all", { { id = string.rep("x", 17000) } }) end,
+                function() lists.remove("all", "bread") end,
+                function() lists.remove("all", { 5 }) end,
+                function() lists.remove("all", ids) end,
+                function() lists.drop() end,
+                function() screens.show_list(event.player, "ns:s", "offers") end,
+            } do
+                assert(not pcall(wrong))
+            end
+        end)
+        "#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert!(tick.commands.is_empty(), "{:?}", tick.commands);
+}
+
+/// The guest writes them, and nothing vouches for the guest.
+#[test]
+fn damaged_rows_are_an_error() {
+    use crate::NotRows;
+
+    let map = |fields: &[(&str, ScriptParam)]| {
+        let fields = fields.iter().cloned();
+        ScriptParam::Map(
+            fields
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+        )
+    };
+    let id = |id: &str| ("id", ScriptParam::Text(id.to_owned()));
+    let read = |rows: &ScriptParam| crate::read_rows(&crate::stored_value(rows));
+    let list = ScriptParam::List;
+    let good = list(vec![
+        map(&[id("a"), ("price", ScriptParam::Int(3))]),
+        map(&[id("b")]),
+    ]);
+    assert_eq!(read(&good).map(|rows| rows.len()), Ok(2));
+    let good = crate::stored_value(&good);
+    for end in 0..good.len() {
+        assert!(crate::read_rows(&good[..end]).is_err(), "{end}");
+    }
+    assert!(crate::read_rows(&[&good[..], &[0]].concat()).is_err());
+
+    // Counts that no bytes follow: nothing is made of them.
+    let endless = [&[1, 5][..], &u32::MAX.to_le_bytes()].concat();
+    assert_eq!(crate::read_rows(&endless), Err(NotRows::NoList));
+    for wrong in [ScriptParam::Int(3), map(&[id("a")])] {
+        assert_eq!(read(&wrong), Err(NotRows::NoList), "{wrong:?}");
+    }
+    let words = list(vec![ScriptParam::Text("a".to_owned())]);
+    let list_in_list = list(vec![list(vec![ScriptParam::Int(1)])]);
+    for wrong in [words, list_in_list] {
+        assert_eq!(read(&wrong), Err(NotRows::NoRow(1)), "{wrong:?}");
+    }
+    let table = list(vec![map(&[id("a")]), map(&[("deep", list(Vec::new()))])]);
+    let why = NotRows::Holds {
+        row: 2,
+        name: "deep".to_owned(),
+    };
+    assert_eq!(read(&table), Err(why));
 }
 
 /// What a guest hands over may be any bytes.

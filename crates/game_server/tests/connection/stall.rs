@@ -1,9 +1,13 @@
 //! Screens that commit a player to what it reads, end to end: the ticket stall of `content/examples`, with two
-//! clients and its last ticket, then a confirmation of which nothing is a sale.
+//! clients and its last ticket, a confirmation of which nothing is a sale, then lists that a script fills.
+
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::{ScreenDef, ScreenDefs};
-use game_protocol::{ClientIntent, Edit, InputAnswer, InputValue, UiToClient};
+use game_protocol::{
+    ClientIntent, Edit, InputAnswer, InputValue, RowNumber, ScreenValue, UiToClient,
+};
 use game_server::{Inventory, PackScreens, PackScript, insert_scripts};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos};
@@ -315,4 +319,136 @@ fn a_confirmation_is_of_anything_and_is_heard_once() {
     net.steps(30);
     // What the script set at the first press: it heard no other.
     assert_eq!(answers(&net).last(), Some(&(left, None)));
+}
+
+/// The rows of a list as the client puts them together: why each is refused, and its numbers.
+fn rows_of(app: &App, of: u8) -> BTreeMap<u64, (Option<u8>, Vec<i32>)> {
+    let mut held = BTreeMap::new();
+    for message in &app.world().resource::<Received>().ui {
+        match message {
+            UiToClient::ListShown { list, .. } if *list == of => held.clear(),
+            UiToClient::ListRows { list, rows, .. } if *list == of => {
+                for row in rows.read().unwrap() {
+                    let numbers = row.says.columns.as_slice().iter().map(|value| match value {
+                        ScreenValue::Number(number) => *number,
+                        other => panic!("{other:?}"),
+                    });
+                    held.insert(row.number.0, (row.says.refused, numbers.collect()));
+                }
+            }
+            UiToClient::ListGone { list, rows, .. } if *list == of => {
+                for row in rows.as_slice() {
+                    held.remove(&row.0);
+                }
+            }
+            _ => {}
+        }
+    }
+    held
+}
+
+/// Two players read one list, and press for the same last ware in the same tick: one sale, which both read. Each has a
+/// second list of its own, of which the other is told nothing.
+#[test]
+fn a_list_filled_once_is_read_by_all_and_its_last_ware_sold_once() {
+    let source = r#"
+        local SCREEN = "ns:market"
+        local filled, sold = false, {}
+        blocks.on_broken(function(event)
+            if not filled then
+                filled = true
+                local rows = {}
+                for at = 1, 40 do
+                    rows[at] = { id = "ware-" .. at, price = at, by = 0 }
+                end
+                lists.create("wares", SCREEN, "offers")
+                lists.set("wares", rows)
+            end
+            local mine = "mine-" .. event.player
+            lists.create(mine, SCREEN, "mine", { event.player })
+            lists.set(mine, { { id = "own", price = event.player } })
+            screens.open(event.player, SCREEN)
+            screens.show_list(event.player, SCREEN, "offers", "wares")
+            screens.show_list(event.player, SCREEN, "mine", mine)
+        end)
+        screens.on_entered(function(event)
+            assert(event.name == "offer" and event.value == "ware-7")
+            assert(screens.input(event.player, SCREEN, "offer") == "ware-7")
+        end)
+        screens.on_pressed(function(event)
+            local id = event.inputs.offer
+            assert(id == "ware-7")
+            if sold[id] then
+                return
+            end
+            sold[id] = true
+            lists.set("wares", { { id = id, price = 7, by = event.player, refused = "sold_out" } })
+        end)
+    "#;
+    let file = r#"(
+        actions: ["buy"],
+        lists: [
+            (
+                name: "offers",
+                columns: [
+                    (name: "price", kind: Number(min: 0, max: 99)),
+                    (name: "by", kind: Number(min: 0, max: 9999)),
+                ],
+                reasons: ["sold_out"],
+            ),
+            (name: "mine", columns: [(name: "price", kind: Number(min: 0, max: 9999))]),
+        ],
+        inputs: [(name: "offer", kind: Row(of: "offers"))],
+        confirms: [(action: "buy", of: ["offer"])],
+    )"#;
+    let mut net = Net::new();
+    net.own_player();
+    let mut guest = Guest::join(&mut net);
+    run(&mut net, "ns:test", source.to_owned(), ("ns:market", file));
+    let [first, second] = two_blocks(&mut net);
+    guest.step_until(&mut net, "the second player has the land", |_, guest| {
+        let received = guest.app.world().resource::<Received>();
+        received.held.contains(&second.chunk())
+    });
+    let client = net.client_entity;
+    let asked = break_block(&net, first);
+    send(&mut net.client, client, asked);
+    send(&mut guest.app, guest.entity, break_block(&net, second));
+    let whole = |app: &App| rows_of(app, 0).len() == 40 && rows_of(app, 1).len() == 1;
+    guest.step_until(&mut net, "both have the lists", |net, guest| {
+        whole(&net.client) && whole(&guest.app)
+    });
+    assert_eq!(rows_of(&net.client, 0), rows_of(&guest.app, 0));
+    assert_ne!(rows_of(&net.client, 1), rows_of(&guest.app, 1));
+    assert_eq!((offered(&net.client), offered(&guest.app)), (None, None));
+
+    let offers = rows_of(&net.client, 0);
+    let (&row, says) = offers.iter().nth(6).unwrap();
+    assert_eq!(*says, (None, vec![7, 0]), "in the order they were given");
+    let choice = ClientIntent::ScreenInput {
+        session: 1,
+        input: 0,
+        value: InputValue::Row(Some(RowNumber(row))),
+    };
+    send(&mut net.client, client, choice.clone());
+    send(&mut guest.app, guest.entity, choice);
+    guest.step_until(&mut net, "both may buy it", |net, guest| {
+        offered(&net.client).is_some() && offered(&guest.app).is_some()
+    });
+    let (own, other) = (press(&net.client), press(&guest.app));
+    send(&mut net.client, client, own);
+    send(&mut guest.app, guest.entity, other);
+    let sold = |app: &App| rows_of(app, 0)[&row].0 == Some(0);
+    guest.step_until(&mut net, "both read that it is sold", |net, guest| {
+        sold(&net.client) && sold(&guest.app)
+    });
+    let after = rows_of(&net.client, 0);
+    assert_ne!(after[&row].1, [7, 0], "someone has it");
+    for _ in 0..30 {
+        guest.step(&mut net);
+    }
+    assert_eq!(rows_of(&net.client, 0), after);
+    assert_eq!(rows_of(&guest.app, 0), after);
+    assert_eq!(after.len(), 40);
+    assert_eq!((offered(&net.client), offered(&guest.app)), (None, None));
 }

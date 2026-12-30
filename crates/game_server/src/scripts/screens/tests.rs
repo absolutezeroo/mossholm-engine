@@ -1,7 +1,8 @@
-use game_content::screens::InputKind;
+use game_content::screens::{ListDef, ValueDef, ValueKind};
+use game_protocol::PlayerId;
 
 use super::*;
-use crate::screens::Lists;
+use crate::screens::{Audience, NewRow};
 
 fn definition() -> ScreenDef {
     let names = |names: [&str; 2]| names.map(str::to_owned).to_vec();
@@ -26,15 +27,16 @@ fn scripts_go_by_the_names_of_the_file() {
     let mut session = ScreenSession::default();
     assert!(Shown::of(&defs, Some(&session)).is_none(), "none is open");
     session.open(0);
+    let lists = Lists::default();
     let way = |session: &ScreenSession| {
         let shown = Shown::of(&defs, Some(session)).expect("open");
         assert_eq!(shown.name, "ns:ask");
-        shown.inputs.get("way").cloned()
+        assert_eq!(shown.input(&lists, "gone"), None);
+        shown.input(&lists, "way")
     };
     let text = |text: &str| ScriptParam::Text(text.to_owned());
     assert_eq!(way(&session), Some(text("left")));
 
-    let lists = Lists::default();
     let shown = OnScreen {
         definition: &definition,
         lists: &lists,
@@ -58,6 +60,84 @@ fn scripts_go_by_the_names_of_the_file() {
     assert_eq!(refuse("left", None), Ok(()));
     assert!(refuse("left", Some("late")).is_err());
     assert!(refuse("up", Some("shut")).is_err());
+}
+
+/// A script names a row by its id. What it reads is of now: a row that another script took away is not there, though the
+/// screen was looked at before.
+#[test]
+fn a_row_is_set_and_read_by_its_id() {
+    let offers = "offers".to_owned();
+    let definition = ScreenDef {
+        inputs: vec![InputDef {
+            name: "offer".to_owned(),
+            kind: InputKind::Row { of: offers.clone() },
+            reasons: Vec::new(),
+        }],
+        lists: vec![ListDef {
+            name: offers,
+            columns: vec![ValueDef {
+                name: "ready".to_owned(),
+                kind: ValueKind::Flag,
+            }],
+            reasons: Vec::new(),
+        }],
+        ..ScreenDef::default()
+    };
+    let defs = ScreenDefs::new([("ns:market".to_owned(), definition.clone())].into());
+    let wares = ("ns", "wares");
+    let row = |id: &str| NewRow {
+        id: id.to_owned(),
+        refused: false,
+        body: Box::default(),
+    };
+    let mut lists = Lists::default();
+    let made = lists.create(wares, (0, 0), Audience::Everyone);
+    made.expect("made");
+    lists
+        .set(wares, vec![row("bread"), row("salt")])
+        .expect("set");
+    let mut session = ScreenSession::default();
+    session.open(0);
+
+    let text = |text: &str| ScriptParam::Text(text.to_owned());
+    let set = |session: &mut ScreenSession, lists: &Lists, to: Option<ScriptParam>| {
+        let shown = OnScreen {
+            definition: &definition,
+            lists,
+        };
+        super::set((shown, session), "offer", to.as_ref())
+    };
+    let read = |session: &ScreenSession, lists: &Lists| {
+        let shown = Shown::of(&defs, Some(session)).expect("open");
+        let now = shown.input(lists, "offer");
+        assert_eq!(shown.settled(lists).input(&Lists::default(), "offer"), now);
+        now
+    };
+    assert!(
+        set(&mut session, &lists, Some(text("bread"))).is_err(),
+        "nothing is shown"
+    );
+    let shown = session.show_list(&lists, PlayerId::FIRST, wares, 0);
+    shown.expect("shown");
+    assert_eq!(read(&session, &lists), None);
+    for wrong in [text("gone"), ScriptParam::Int(1), ScriptParam::Bool(false)] {
+        assert!(set(&mut session, &lists, Some(wrong)).is_err());
+    }
+    assert_eq!(set(&mut session, &lists, Some(text("bread"))), Ok(()));
+    assert_eq!(read(&session, &lists), Some(text("bread")));
+    assert_eq!(set(&mut session, &lists, None), Ok(()));
+    assert_eq!(read(&session, &lists), None);
+
+    assert_eq!(set(&mut session, &lists, Some(text("salt"))), Ok(()));
+    let before = Shown::of(&defs, Some(&session)).expect("open");
+    lists.remove(wares, ["salt"]).expect("removed");
+    assert_eq!(before.input(&lists, "offer"), None);
+    lists.set(wares, vec![row("salt")]).expect("set");
+    assert_eq!(
+        before.input(&lists, "offer"),
+        None,
+        "another of the same id"
+    );
 }
 
 /// Nothing without a name, whatever the count; with one, a known item and a count that a stack's number holds.

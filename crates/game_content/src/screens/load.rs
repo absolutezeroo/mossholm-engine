@@ -387,7 +387,8 @@ fn check_list(file: &str, list: &ListDef, errors: &mut Errors) {
         wrong(format!("{reasons} reasons, at most {MAX_INPUT_REASONS}"));
     }
     for column in &list.columns {
-        if choice::FOLLOWED.contains(&column.name.as_str()) {
+        // By its `id` a script tells a row from the others.
+        if column.name == "id" || choice::FOLLOWED.contains(&column.name.as_str()) {
             wrong(format!("a row has its own `{}`: no column", column.name));
         }
         if let Some(problem) = value_problem(column.kind, MAX_COLUMN_TEXT) {

@@ -22,6 +22,9 @@ constexpr size_t MAX_COMMANDS = 64;
 constexpr size_t MAX_NAME = 256;
 constexpr double MAX_SECONDS = 1e9;
 constexpr size_t MAX_ALLOWED = 64;
+// The players a source of rows is made for, and the rows one command removes.
+constexpr size_t MAX_AUDIENCE = 1024;
+constexpr int MAX_REMOVED = 1000;
 constexpr int MAX_OFFERED = 64;
 // The handlers one script may register for one event.
 constexpr size_t MAX_HANDLERS = 64;
@@ -1532,13 +1535,16 @@ int screens_set_item(lua_State* L) {
 
 int screens_set_input(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_INPUT);
-    // No input holds a table, nor nothing.
-    if (lua_isnoneornil(L, 4) || lua_istable(L, 4))
-        luaL_error(L, "an input holds a text, a number or a boolean");
-    std::string kept = pack(L, 4);
+    // No input holds a table. Nothing is said as `nil`: a value forgotten is a mistake.
+    if (lua_isnone(L, 4) || lua_istable(L, 4))
+        luaL_error(L, "an input holds a text, a number or a boolean, or nil for no row");
+    bool holds = !lua_isnil(L, 4);
+    std::string kept = holds ? pack(L, 4) : std::string();
     SCREEN_OF(screens_set_input);
     out.val.screens_set_input.name = name(L, 3);
-    carry(out.val.screens_set_input.value, kept);
+    out.val.screens_set_input.value.is_some = holds;
+    if (holds)
+        carry(out.val.screens_set_input.value.val, kept);
     asked.push_back(out);
     return 0;
 }
@@ -1562,7 +1568,117 @@ int screens_allow_option(lua_State* L) {
     return 0;
 }
 
+int screens_show_list(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SHOW_LIST);
+    // Checked before the names are copied for the command, which an error would leave.
+    key(L, 4);
+    SCREEN_OF(screens_show_list);
+    out.val.screens_show_list.list = name(L, 3);
+    out.val.screens_show_list.source = name(L, 4);
+    asked.push_back(out);
+    return 0;
+}
+
 #undef SCREEN_OF
+
+int lists_create(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_CREATE);
+    key(L, 1);
+    // Left out, it is for everyone; an empty table is for nobody.
+    bool some = !lua_isnoneornil(L, 4);
+    std::vector<uint32_t> players;
+    if (some) {
+        luaL_checktype(L, 4, LUA_TTABLE);
+        size_t count = static_cast<size_t>(lua_objlen(L, 4));
+        if (count > MAX_AUDIENCE)
+            luaL_error(L, "a source is for at most %d players, or for everyone",
+                       static_cast<int>(MAX_AUDIENCE));
+        for (size_t i = 0; i < count; i++) {
+            lua_rawgeti(L, 4, static_cast<int>(i) + 1);
+            players.push_back(player(L, -1));
+            lua_pop(L, 1);
+        }
+    }
+    out.val.lists_create.source = name(L, 1);
+    out.val.lists_create.screen = name(L, 2);
+    out.val.lists_create.list = name(L, 3);
+    out.val.lists_create.players.is_some = some;
+    // Nothing is allocated for an empty list: nothing would free it.
+    if (!players.empty()) {
+        size_t size = players.size() * sizeof(uint32_t);
+        out.val.lists_create.players.val.ptr = static_cast<uint32_t*>(need(size));
+        out.val.lists_create.players.val.len = players.size();
+        std::memcpy(out.val.lists_create.players.val.ptr, players.data(), size);
+    }
+    asked.push_back(out);
+    return 0;
+}
+
+int lists_allow(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_ALLOW);
+    key(L, 1);
+    out.val.lists_allow.player = player(L, 2);
+    out.val.lists_allow.source = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int lists_forbid(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_FORBID);
+    key(L, 1);
+    out.val.lists_forbid.player = player(L, 2);
+    out.val.lists_forbid.source = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+// The rows go as a kept value: the server reads them, and says what is wrong with them.
+int lists_set(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_SET);
+    key(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    std::string kept = pack(L, 2);
+    out.val.lists_set.source = name(L, 1);
+    carry(out.val.lists_set.rows, kept);
+    asked.push_back(out);
+    return 0;
+}
+
+int lists_remove(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_REMOVE);
+    key(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+    int count = lua_objlen(L, 2);
+    if (count > MAX_REMOVED)
+        luaL_error(L, "more than %d rows removed at once", MAX_REMOVED);
+    // Checked whole before any of it is allocated: an error leaves nothing behind.
+    for (int i = 1; i <= count; i++) {
+        lua_rawgeti(L, 2, i);
+        borrowed(L, -1);
+        lua_pop(L, 1);
+    }
+    out.val.lists_remove.source = name(L, 1);
+    // Nothing is allocated for an empty list: nothing would free it.
+    if (count > 0)
+        out.val.lists_remove.ids.ptr =
+            static_cast<mod_string_t*>(need(count * sizeof(mod_string_t)));
+    out.val.lists_remove.ids.len = count;
+    for (int i = 1; i <= count; i++) {
+        lua_rawgeti(L, 2, i);
+        out.val.lists_remove.ids.ptr[i - 1] = name(L, -1);
+        lua_pop(L, 1);
+    }
+    asked.push_back(out);
+    return 0;
+}
+
+int lists_drop(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_LISTS_DROP);
+    key(L, 1);
+    out.val.lists_drop.source = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
 
 int particles_emit(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PARTICLES_EMIT);
@@ -2405,7 +2521,16 @@ const std::vector<Module>& modules() {
           {"set_item", screens_set_item},
           {"set_input", screens_set_input},
           {"refuse_option", screens_refuse_option},
-          {"allow_option", screens_allow_option}}},
+          {"allow_option", screens_allow_option},
+          {"show_list", screens_show_list}}},
+        {"lists",
+         {},
+         {{"create", lists_create},
+          {"allow", lists_allow},
+          {"forbid", lists_forbid},
+          {"set", lists_set},
+          {"remove", lists_remove},
+          {"drop", lists_drop}}},
         {"gauges",
          {{"on_reached", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GAUGES_REACHED}},
          {{"get", gauges_get},
@@ -2709,9 +2834,11 @@ extern "C" bool exports_mod_screens_entered(mod_screens_entered_event_t* e, mod_
     event(e->player);
     word("screen", e->screen);
     word("name", e->name);
-    std::string kept(reinterpret_cast<const char*>(e->value.ptr), e->value.len);
-    if (unpack(script, kept))
-        lua_setfield(script, -2, "value");
+    if (e->value.is_some) {
+        std::string kept(reinterpret_cast<const char*>(e->value.val.ptr), e->value.val.len);
+        if (unpack(script, kept))
+            lua_setfield(script, -2, "value");
+    }
     mossholm_script_api_types_screens_entered_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_ENTERED, ret, err);
 }

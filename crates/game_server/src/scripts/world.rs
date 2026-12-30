@@ -26,6 +26,7 @@ use crate::mechanisms::ReservoirRules;
 use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::reservoirs::Reservoir;
+use crate::screens::Lists;
 use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::block_data::BlockWrites;
@@ -113,6 +114,8 @@ pub(super) struct Lent {
     /// The stacks that lie.
     pub ground: GroundView,
     pub creatures: Creatures,
+    /// The rows of the screens' lists: what the ids of those chosen are looked up in.
+    pub lists: Lists,
 }
 
 impl Lent {
@@ -123,7 +126,7 @@ impl Lent {
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
         ground: &mut ItemSystem<'_, '_>,
-        creatures: &mut ScriptCreatures<'_, '_>,
+        (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
     ) -> Self {
         Self {
             world: std::mem::take(world.bypass_change_detection()),
@@ -132,6 +135,7 @@ impl Lent {
             fluids: fluids.lend(),
             ground: ground.lend_ground(),
             creatures: creatures.lend(),
+            lists: std::mem::take(lists.bypass_change_detection()),
         }
     }
 
@@ -143,7 +147,7 @@ impl Lent {
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
         ground: &mut ItemSystem<'_, '_>,
-        creatures: &mut ScriptCreatures<'_, '_>,
+        (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
     ) {
         // Without `..`: what is lent and not given back is lost, so a new field has to be named here.
         let Self {
@@ -153,6 +157,7 @@ impl Lent {
             fluids: lent_fluids,
             ground: lent_ground,
             creatures: lent_creatures,
+            lists: lent_lists,
         } = self;
         *world.bypass_change_detection() = lent_world;
         *messages.bypass_change_detection() = lent_messages;
@@ -160,6 +165,7 @@ impl Lent {
         fluids.give_back(lent_fluids);
         ground.give_back_ground(lent_ground);
         creatures.give_back(lent_creatures);
+        *lists.bypass_change_detection() = lent_lists;
     }
 }
 
@@ -694,7 +700,7 @@ impl ScriptWorld for Looked {
     fn screen_input(&self, player: u32, screen: &str, input: &str) -> Option<ScriptParam> {
         let shown = self.players.get(&player)?.screen.as_ref()?;
         let open = shown.name == screen;
-        open.then(|| shown.inputs.get(input).cloned())?
+        open.then(|| shown.input(&self.lent.lists, input))?
     }
 
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
