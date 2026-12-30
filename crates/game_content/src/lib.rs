@@ -67,6 +67,7 @@ pub mod missing;
 pub mod modes;
 mod named;
 pub mod pack;
+pub mod pack_rules;
 pub mod particles;
 mod program;
 pub mod recipes;

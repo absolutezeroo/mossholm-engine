@@ -6,7 +6,7 @@ section of the module you change, and update it in the same commit when its beha
 
 ## Contents
 
-- [Packs and loading](#packs-and-loading): Scope, Folder listing, One file per definition, Pack sets, Shipped packs and test support
+- [Packs and loading](#packs-and-loading): Scope, Folder listing, One file per definition, Pack sets, What packs say together, Shipped packs and test support
 - [Block properties, ids and missing content](#block-properties-ids-and-missing-content): Block properties, Deterministic order and world ids, Missing content
 - [Components and shapes](#components-and-shapes): Components, Tapered, Branching, Placed, Collapse, Swing, Joins, Light, Render, Sky cap
 - [Block tags](#block-tags)
@@ -40,6 +40,10 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 ### Pack sets
 
 **Pack sets** (`src/blocks/packs.rs`, ADR 0011 and ADR 0039 with its amendment): `load_packs(&[PackSource])` loads the engine pack and the packs on it together: ADR 0011's order (`load_order`: topological over hard dependencies, ties by id; a duplicate, the engine pack absent, a pack not depending on it, a dependency absent or out of range, a cycle, all reported at once), each pack in the folder named after it (`PackFolder`; `parse_manifests`, which the server calls first, names it and every manifest that does not parse at once) and written for an `api_version` of `SUPPORTED_API_VERSIONS` (`ApiVersion`; only 1 until scripts exist, required in every pack so that the number is there the day it changes), air only from the engine pack, ids air first then each pack in load order, its blocks by name (the shipped packs alone gives exactly `load_engine_pack`'s registry); `LoadedPacks::game_pack` is the one pack whose manifest says `game: true` (`NoGamePack`, `SeveralGamePacks`); what a world loads is `choose_packs(manifests, &PackChoice)` (`src/blocks/packs/choice.rs`, ADR 0072): its game (`choose_game`), the add-on packs it names, and every pack these depend on (`pack_set`); an add-on that is a game, or that needs another game, is refused (`AddOnIsAGame`, `AddOnOfAnotherGame`), one that is not installed is returned in `ChosenPacks::absent` for the caller to judge; an id that is not installed is first looked for in the installed packs' `former_ids`, for the game too (an installed id wins, one that several packs had is `SharedPackId`), and `FormerIds` gives the same answer to whoever compares ids; `add_ons_of` lists what can be added to a game (the New world form); `packs_left_out` names the packs of the folder a world does not load and why (the server warns at its start, the content report notes it); `pack_folders` is the content folder's listing rule (every folder a pack, anything else `NotAPack`). Until step E3 the shipped `mossholm` pack says `game: true` itself. Tests `src/blocks/packs/tests.rs`.
+
+### What packs say together
+
+`src/pack_rules.rs`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
 
 ### Shipped packs and test support
 

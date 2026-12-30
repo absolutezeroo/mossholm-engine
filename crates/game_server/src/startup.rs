@@ -17,14 +17,12 @@ use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_content::{
     blocks::{FormerIds, PackChoice},
-    creatures::{CreatureSource, PackCreatures},
-    emotes::{EmoteSource, PackEmotes},
+    creatures::PackCreatures,
     loot::PackLoot,
     missing::ConsentToken,
     modes::{ModeRules, modes_of},
     pack::{OnDeath, PackManifest},
-    recipes::RecipeTable,
-    scripts::{PackScript, ScriptSource},
+    pack_rules::PackRules,
     skins::WardrobePack,
 };
 use game_voxel::BlockRegistry;
@@ -308,16 +306,7 @@ pub fn load_content(
     let left_out = game_content::blocks::packs_left_out(&manifests, &chosen.game, &chosen.load);
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
-    let mut emote_files = Vec::with_capacity(wanted.len());
-    let mut creature_files = Vec::with_capacity(wanted.len());
-    let mut harm_files = Vec::with_capacity(wanted.len());
-    let mut status_files = Vec::with_capacity(wanted.len());
-    let mut worn_slot_files = Vec::with_capacity(wanted.len());
-    let mut structure_files = Vec::with_capacity(wanted.len());
-    let mut item_tag_files = Vec::with_capacity(wanted.len());
-    let mut loot_files = Vec::with_capacity(wanted.len());
-    let mut recipe_files = Vec::with_capacity(wanted.len());
-    let mut script_files = Vec::with_capacity(wanted.len());
+    let mut rule_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
             continue;
@@ -351,6 +340,7 @@ pub fn load_content(
                 .with_context(|| format!("reading {}", hand.display()))?;
             hand_files.push(("hand.ron".to_owned(), text));
         }
+        rule_files.push(PackRules::read(&id, &shown, optional)?);
         files.push((
             shown,
             text,
@@ -364,20 +354,6 @@ pub fn load_content(
             mode_files,
             hand_files,
         ));
-        // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
-        script_files.push((id.clone(), optional("scripts")?));
-        harm_files.push((id.clone(), optional("harms")?));
-        status_files.push((id.clone(), optional("statuses")?));
-        worn_slot_files.push((id.clone(), optional("worn_slots")?));
-        structure_files.push((id.clone(), optional("structures")?));
-        item_tag_files.push((id.clone(), optional("item_tags")?));
-        loot_files.push((id.clone(), optional("loot")?));
-        let recipes = (optional("recipes")?, optional("recipe_kinds")?);
-        recipe_files.push((id.clone(), recipes));
-        let creatures = ["creatures", "creature_tags", "spawns"];
-        let [creatures, tags, spawns] = creatures.map(optional);
-        creature_files.push((id.clone(), [creatures?, tags?, spawns?]));
-        emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
         .iter()
@@ -429,38 +405,11 @@ pub fn load_content(
             .collect();
         anyhow::bail!("loading the content packs:{list}");
     }
-    let worn_slots = load_worn_slots(content_dir, &worn_slot_files, &loaded)?;
-    game_content::worn::settle(&mut loaded, &worn_slots)
-        .context("loading where the packs' items are worn")?;
-    loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
-    loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
-    loaded.rules.structures = load_structures(content_dir, &structure_files, &loaded)?;
-    let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
-    let tags = load_item_tags(content_dir, &item_tag_files, &loaded)?;
-    let creatures = load_creatures(content_dir, &creature_files, &loaded, &tags)?;
-    let unknown = game_content::creatures::unknown_harms(&creatures, &loaded.rules.harms);
-    if !unknown.is_empty() {
-        return Err(game_content::LoadError::Invalid(unknown))
-            .context("loading how the packs' creatures strike");
+    let settled = game_content::pack_rules::settle(&mut loaded, &rule_files)?;
+    let nowhere = settled.recipes.made_nowhere(&loaded.screens);
+    if !nowhere.is_empty() {
+        warn!(recipes = ?nowhere, "no screen has a grid, nor a block that works, that makes these recipes");
     }
-    loaded.rules.holders = game_content::items::load_holders(&loaded, &tags)
-        .context("loading what goes into the packs' items that hold stacks")?;
-    loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags)
-        .context("loading what the packs' blocks count")?;
-    loaded.rules.movers = game_content::blocks::load_moved(&loaded, &tags)
-        .context("loading what the packs' blocks gather and throw")?;
-    loaded.rules.reservoirs = game_content::blocks::load_reservoirs(&loaded)
-        .context("loading the fluids that the packs' blocks keep")?;
-    let recipes = load_recipes(content_dir, &recipe_files, &loaded, &tags)?;
-    loaded.rules.slots = game_content::slot_rules::load_slot_rules(&loaded, &tags, &recipes)
-        .context("loading what the slots of the containers accept")?;
-    let loot = load_loot(content_dir, &loot_files, &loaded, tags)?;
-    let unknown = game_content::creatures::unknown_tables(&creatures, &loot);
-    if !unknown.is_empty() {
-        return Err(game_content::LoadError::Invalid(unknown))
-            .context("loading what the packs' creatures give");
-    }
-    let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::worldgen::load_worldgen(&text, &loaded.registry)
@@ -499,17 +448,10 @@ pub fn load_content(
         game_content::worldgen::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
-    // A biome that a sky, a list of what is given or where creatures come from names is one of the game's own land, or of what the packs
-    // make of it. Where they do not merge, only a new world is refused, and for that.
+    // Where the packs' lands do not merge, only a new world is refused, and for that: no biome is asked for.
     let lands: Vec<_> = merged.iter().chain([&settings]).collect();
     if merged.is_ok() {
-        let mut errors = game_content::skies::unknown_biomes(&loaded.skies, &lands);
-        errors.extend(game_content::loot::unknown_biomes(&loot, &lands));
-        errors.extend(game_content::creatures::unknown_biomes(&creatures, &lands));
-        if !errors.is_empty() {
-            return Err(game_content::LoadError::Invalid(errors))
-                .context("loading the content packs");
-        }
+        (settled.unknown_biomes(&loaded.skies, &lands)).context("loading the content packs")?;
     }
     // The game pack's inventory screen, by its number (`load_packs` checked it is there).
     let inventory_screen = loaded
@@ -548,11 +490,11 @@ pub fn load_content(
         rules: loaded.rules,
         items: loaded.items,
         bodies: loaded.bodies,
-        emotes,
-        creatures,
-        loot,
-        recipes,
-        scripts,
+        emotes: settled.emotes,
+        creatures: settled.creatures,
+        loot: settled.loot,
+        recipes: settled.recipes,
+        scripts: settled.scripts,
         screens: PackScreens {
             defs: loaded.screens,
             inventory: inventory_screen,
@@ -563,267 +505,6 @@ pub fn load_content(
         merged,
     };
     Ok((loaded.registry, worldgen))
-}
-
-/// The emotes of `loaded`, from each pack's `emotes/` files, by its id.
-fn load_emotes(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<PackEmotes> {
-    let packs: Vec<_> = files
-        .iter()
-        .filter_map(|(id, files)| {
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, loaded.manifest(id)?, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(|(dir, manifest, files)| EmoteSource {
-            dir,
-            manifest,
-            files,
-        })
-        .collect();
-    game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
-}
-
-/// The creatures of `loaded`, from each pack's `creatures/`, `creature_tags/` and `spawns/` files, by its id
-/// (ADR 0096).
-fn load_creatures(
-    content_dir: &Path,
-    files: &[(String, [Vec<(String, String)>; 3])],
-    loaded: &game_content::blocks::LoadedPacks,
-    tags: &game_content::items::ItemTags,
-) -> anyhow::Result<PackCreatures> {
-    let packs: Vec<_> = files
-        .iter()
-        .filter_map(|(id, files)| {
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, loaded.manifest(id)?, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(|(dir, manifest, [files, groups, spawns])| CreatureSource {
-            dir,
-            manifest,
-            files,
-            tags: groups,
-            spawns,
-        })
-        .collect();
-    game_content::creatures::load_creatures(&sources, loaded, tags)
-        .context("loading the packs' creatures")
-}
-
-/// The kinds of harm of `loaded`, from each pack's `harms/` files, by its id (ADR 0086).
-fn load_harms(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<game_content::harms::PackHarms> {
-    let packs: Vec<_> = files
-        .iter()
-        .filter_map(|(id, files)| {
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, loaded.manifest(id)?, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(|(dir, manifest, files)| game_content::harms::HarmSource {
-            dir,
-            manifest,
-            files,
-        })
-        .collect();
-    game_content::harms::load_harms(&sources, loaded).context("loading the packs' harms")
-}
-
-/// The structures of `loaded` that players build, from each pack's `structures/` files, by its id (ADR
-/// 0094).
-fn load_structures(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<game_content::structures::PackStructures> {
-    let packs: Vec<_> = files
-        .iter()
-        .filter_map(|(id, files)| {
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, loaded.manifest(id)?, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(
-            |(dir, manifest, files)| game_content::structures::StructureSource {
-                dir,
-                manifest,
-                files,
-            },
-        )
-        .collect();
-    game_content::structures::load_structures(&sources, loaded)
-        .context("loading the packs' structures")
-}
-
-/// The statuses of `loaded`, whose harms are read, from each pack's `statuses/` files, by its id
-/// (ADR 0086).
-fn load_statuses(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<game_content::statuses::PackStatuses> {
-    let packs: Vec<_> = files
-        .iter()
-        .filter_map(|(id, files)| {
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, loaded.manifest(id)?, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(
-            |(dir, manifest, files)| game_content::statuses::StatusSource {
-                dir,
-                manifest,
-                files,
-            },
-        )
-        .collect();
-    game_content::statuses::load_statuses(&sources, loaded, &loaded.rules.harms)
-        .context("loading the packs' statuses")
-}
-
-/// The slots where things are worn of `loaded`, from each pack's `worn_slots/` files, by its id.
-fn load_worn_slots(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<game_content::worn::WornSlots> {
-    let packs = of_packs(content_dir, files, loaded);
-    let sources: Vec<_> = (packs.iter())
-        .map(
-            |(dir, manifest, files)| game_content::worn::WornSlotSource {
-                dir,
-                manifest,
-                files,
-            },
-        )
-        .collect();
-    game_content::worn::load_worn_slots(&sources).context("loading the packs' slots to wear in")
-}
-
-/// The packs of `files`, those of each by its id, with their folders as messages show them.
-fn of_packs<'a, T>(
-    content_dir: &Path,
-    files: &'a [(String, T)],
-    loaded: &'a game_content::blocks::LoadedPacks,
-) -> Vec<(String, &'a PackManifest, &'a T)> {
-    let found = files.iter().filter_map(|(id, files)| {
-        let dir = content_dir.join(id).display().to_string();
-        Some((dir, loaded.manifest(id)?, files))
-    });
-    found.collect()
-}
-
-/// The tags of items of `loaded`, from each pack's `item_tags/` files, by its id (ADR 0092).
-fn load_item_tags(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<game_content::items::ItemTags> {
-    let packs = of_packs(content_dir, files, loaded);
-    let sources: Vec<_> = packs
-        .iter()
-        .map(
-            |(dir, manifest, files)| game_content::items::ItemTagSource {
-                dir,
-                manifest,
-                files,
-            },
-        )
-        .collect();
-    game_content::items::load_item_tags(&sources, loaded)
-        .context("loading the packs' tags of items")
-}
-
-/// The recipes of `loaded`, from each pack's `recipes/` and `recipe_kinds/` files, by its id (ADR 0092).
-fn load_recipes(
-    content_dir: &Path,
-    files: &[(String, (Vec<(String, String)>, Vec<(String, String)>))],
-    loaded: &game_content::blocks::LoadedPacks,
-    tags: &game_content::items::ItemTags,
-) -> anyhow::Result<RecipeTable> {
-    let packs = of_packs(content_dir, files, loaded);
-    let sources: Vec<_> = packs
-        .iter()
-        .map(
-            |(dir, manifest, (recipes, kinds))| game_content::recipes::RecipeSource {
-                dir,
-                manifest,
-                recipes,
-                kinds,
-            },
-        )
-        .collect();
-    let recipes = game_content::recipes::load_recipes(&sources, loaded, tags)
-        .context("loading the packs' recipes")?;
-    let nowhere = recipes.made_nowhere(&loaded.screens);
-    if !nowhere.is_empty() {
-        warn!(recipes = ?nowhere, "no screen has a grid, nor a block that works, that makes these recipes");
-    }
-    Ok(recipes)
-}
-
-/// What the blocks of `loaded` give when they go, with the tables of each pack's `loot/` files, by its id
-/// (ADR 0092).
-fn load_loot(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-    tags: game_content::items::ItemTags,
-) -> anyhow::Result<PackLoot> {
-    let packs = of_packs(content_dir, files, loaded);
-    let sources: Vec<_> = packs
-        .iter()
-        .map(|(dir, manifest, files)| game_content::loot::LootSource {
-            dir,
-            manifest,
-            files,
-        })
-        .collect();
-    game_content::loot::load_loot(&sources, loaded, tags)
-        .context("loading what the packs' blocks give")
-}
-
-/// The scripts of `loaded`, from each pack's `scripts/` files, by its id, in load order.
-fn load_scripts(
-    content_dir: &Path,
-    files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::blocks::LoadedPacks,
-) -> anyhow::Result<Vec<PackScript>> {
-    let packs: Vec<_> = loaded
-        .manifests
-        .iter()
-        .filter_map(|manifest| {
-            let (id, files) = files.iter().find(|(id, _)| *id == manifest.id)?;
-            let dir = content_dir.join(id).display().to_string();
-            Some((dir, manifest, files))
-        })
-        .collect();
-    let sources: Vec<_> = packs
-        .iter()
-        .map(|(dir, manifest, files)| ScriptSource {
-            dir,
-            manifest,
-            files,
-        })
-        .collect();
-    game_content::scripts::load_scripts(&sources).context("loading the packs' scripts")
 }
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format

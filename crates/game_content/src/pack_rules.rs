@@ -1,0 +1,265 @@
+//! What is read of a set of packs once their blocks, items and screens are loaded
+//! ([`load_packs`](crate::blocks::load_packs)): what harms, lasts, is worn, made, given, lives and runs. Each may
+//! name what any pack brings, so all of it is judged with the packs together, in one order ([`settle`]).
+//!
+//! The server plays with the result; the content report asks the same of the same files, so that no pack
+//! passes the one to be refused by the other.
+
+use crate::blocks::{LoadedPacks, load_moved, load_reservoirs, load_sensed};
+use crate::creatures::{self, CreatureSource, PackCreatures, load_creatures};
+use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
+use crate::harms::{HarmSource, load_harms};
+use crate::items::{ItemTagSource, load_holders, load_item_tags};
+use crate::loot::{self, LootSource, PackLoot, load_loot};
+use crate::pack::PackManifest;
+use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
+use crate::scripts::{PackScript, ScriptSource, load_scripts};
+use crate::skies::{self, PackSkies};
+use crate::slot_rules::load_slot_rules;
+use crate::statuses::{StatusSource, load_statuses};
+use crate::structures::{StructureSource, load_structures};
+use crate::worldgen::WorldgenSettings;
+use crate::worn::{self, WornSlotSource, load_worn_slots};
+use crate::{ContentError, LoadError};
+
+/// The files of a folder: `(file name, contents)`, sorted, a subfolder as `name/`.
+type Files = Vec<(String, String)>;
+
+/// The files of one pack that [`settle`] judges, a field a folder, empty for a folder that is not there.
+#[derive(Clone, Debug)]
+pub struct PackRules {
+    /// The pack's id: files of one that is not loaded are passed over.
+    pub id: String,
+    /// The pack's folder as messages show it.
+    pub dir: String,
+    pub worn_slots: Files,
+    pub harms: Files,
+    pub statuses: Files,
+    pub structures: Files,
+    pub emotes: Files,
+    pub item_tags: Files,
+    pub creatures: Files,
+    pub creature_tags: Files,
+    pub spawns: Files,
+    pub recipes: Files,
+    pub recipe_kinds: Files,
+    pub loot: Files,
+    pub scripts: Files,
+}
+
+impl PackRules {
+    /// Those of the pack `id`, whose folder is shown as `dir`: `read` gives the files of each folder of the pack,
+    /// named from the pack's own.
+    pub fn read<E>(
+        id: &str,
+        dir: &str,
+        mut read: impl FnMut(&'static str) -> Result<Files, E>,
+    ) -> Result<Self, E> {
+        Ok(Self {
+            id: id.to_owned(),
+            dir: dir.to_owned(),
+            worn_slots: read("worn_slots")?,
+            harms: read("harms")?,
+            statuses: read("statuses")?,
+            structures: read("structures")?,
+            emotes: read("emotes")?,
+            item_tags: read("item_tags")?,
+            creatures: read("creatures")?,
+            creature_tags: read("creature_tags")?,
+            spawns: read("spawns")?,
+            recipes: read("recipes")?,
+            recipe_kinds: read("recipe_kinds")?,
+            loot: read("loot")?,
+            scripts: read("scripts")?,
+        })
+    }
+}
+
+/// What [`settle`] reads beside the rules it gives the [`LoadedPacks`].
+#[derive(Clone, Debug)]
+pub struct Settled {
+    pub emotes: PackEmotes,
+    pub creatures: PackCreatures,
+    pub recipes: RecipeTable,
+    /// What the blocks give when they go, with the tables.
+    pub loot: PackLoot,
+    /// In load order.
+    pub scripts: Vec<PackScript>,
+}
+
+/// Why packs that load are refused all the same: what was being read, then what is wrong.
+#[derive(PartialEq, Eq, Debug, thiserror::Error)]
+#[error("{doing}")]
+pub struct NotSettled {
+    pub doing: &'static str,
+    #[source]
+    pub error: LoadError,
+}
+
+/// Says what was being read when it went wrong.
+fn doing(doing: &'static str) -> impl FnOnce(LoadError) -> NotSettled {
+    move |error| NotSettled { doing, error }
+}
+
+/// Each of `packs` that is loaded, with its manifest.
+fn named<'a>(
+    packs: &'a [PackRules],
+    loaded: &'a LoadedPacks,
+) -> impl Iterator<Item = (&'a PackRules, &'a PackManifest)> {
+    (packs.iter()).filter_map(move |pack| Some((pack, loaded.manifest(&pack.id)?)))
+}
+
+/// Reads the files of `packs`, whose blocks, items and screens are `loaded`, and gives `loaded` the rules they make: a
+/// loaded set of packs is what a server plays with once this is done. Each step reads what the steps before it
+/// gave, hence the order. What a land has is asked after ([`Settled::unknown_biomes`]).
+pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, NotSettled> {
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| WornSlotSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.worn_slots,
+        })
+        .collect();
+    let worn_slots =
+        load_worn_slots(&sources).map_err(doing("loading the packs' slots to wear in"))?;
+    worn::settle(loaded, &worn_slots).map_err(doing("loading where the packs' items are worn"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| HarmSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.harms,
+        })
+        .collect();
+    loaded.rules.harms = load_harms(&sources, loaded).map_err(doing("loading the packs' harms"))?;
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| StatusSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.statuses,
+        })
+        .collect();
+    loaded.rules.statuses = load_statuses(&sources, loaded, &loaded.rules.harms)
+        .map_err(doing("loading the packs' statuses"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| StructureSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.structures,
+        })
+        .collect();
+    loaded.rules.structures =
+        load_structures(&sources, loaded).map_err(doing("loading the packs' structures"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| EmoteSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.emotes,
+        })
+        .collect();
+    let emotes = load_emotes(&sources).map_err(doing("loading the packs' emotes"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| ItemTagSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.item_tags,
+        })
+        .collect();
+    let tags =
+        load_item_tags(&sources, loaded).map_err(doing("loading the packs' tags of items"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| CreatureSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.creatures,
+            tags: &pack.creature_tags,
+            spawns: &pack.spawns,
+        })
+        .collect();
+    let creatures =
+        load_creatures(&sources, loaded, &tags).map_err(doing("loading the packs' creatures"))?;
+    none_of(creatures::unknown_harms(&creatures, &loaded.rules.harms))
+        .map_err(doing("loading how the packs' creatures strike"))?;
+
+    loaded.rules.holders = load_holders(loaded, &tags).map_err(doing(
+        "loading what goes into the packs' items that hold stacks",
+    ))?;
+    loaded.rules.senses =
+        load_sensed(loaded, &tags).map_err(doing("loading what the packs' blocks count"))?;
+    loaded.rules.movers = load_moved(loaded, &tags)
+        .map_err(doing("loading what the packs' blocks gather and throw"))?;
+    loaded.rules.reservoirs =
+        load_reservoirs(loaded).map_err(doing("loading the fluids that the packs' blocks keep"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| RecipeSource {
+            dir: &pack.dir,
+            manifest,
+            recipes: &pack.recipes,
+            kinds: &pack.recipe_kinds,
+        })
+        .collect();
+    let recipes =
+        load_recipes(&sources, loaded, &tags).map_err(doing("loading the packs' recipes"))?;
+    loaded.rules.slots = load_slot_rules(loaded, &tags, &recipes)
+        .map_err(doing("loading what the slots of the containers accept"))?;
+
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| LootSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.loot,
+        })
+        .collect();
+    let loot =
+        load_loot(&sources, loaded, tags).map_err(doing("loading what the packs' blocks give"))?;
+    none_of(creatures::unknown_tables(&creatures, &loot))
+        .map_err(doing("loading what the packs' creatures give"))?;
+
+    // In the order the packs are loaded in, which the scripts run in.
+    let sources: Vec<_> = (loaded.manifests.iter())
+        .filter_map(|manifest| {
+            let pack = packs.iter().find(|pack| pack.id == manifest.id)?;
+            Some(ScriptSource {
+                dir: &pack.dir,
+                manifest,
+                files: &pack.scripts,
+            })
+        })
+        .collect();
+    let scripts = load_scripts(&sources).map_err(doing("loading the packs' scripts"))?;
+    Ok(Settled {
+        emotes,
+        creatures,
+        recipes,
+        loot,
+        scripts,
+    })
+}
+
+impl Settled {
+    /// Refuses a biome that a sky, a list of what is given or where creatures come from names and that none of
+    /// `lands` has: the game's own land and what the packs make of it.
+    pub fn unknown_biomes(
+        &self,
+        skies: &PackSkies,
+        lands: &[&WorldgenSettings],
+    ) -> Result<(), LoadError> {
+        let mut errors = skies::unknown_biomes(skies, lands);
+        errors.extend(loot::unknown_biomes(&self.loot, lands));
+        errors.extend(creatures::unknown_biomes(&self.creatures, lands));
+        none_of(errors)
+    }
+}
+
+fn none_of(errors: Vec<ContentError>) -> Result<(), LoadError> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
