@@ -2,6 +2,7 @@
 // is in assets/blocks/bluebell.ron, where it grows in worldgen.ron.
 (
     color: (90, 90, 200),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

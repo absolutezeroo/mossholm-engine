@@ -386,7 +386,7 @@ fn who_is_too_late_starts_again() {
     });
     assert_eq!(clients[0].received, 150, "all of them, from the first");
     let source = lists.sources.values().next().unwrap();
-    assert_eq!(source.gone.len(), MAX_ROWS);
+    assert_eq!(source.gone.len(), MAX_CHANGES, "more than its rows");
 }
 
 /// Past a bound nothing of the command is done.
@@ -449,6 +449,51 @@ fn what_is_past_a_bound_is_refused_whole() {
     other
         .create(("other", "7"), OF, Audience::Everyone)
         .unwrap();
+}
+
+/// Rows that say nothing take memory too: they are counted, and those removed are not remembered for ever.
+#[test]
+fn the_smallest_rows_of_a_pack_are_bounded_too() {
+    let mut lists = Lists::default();
+    let small: Vec<NewRow> = (0..MAX_ROWS).map(|id| row(id, "")).collect();
+    let names: Vec<String> = (0..=MAX_PACK_ROWS / MAX_ROWS)
+        .map(|n| n.to_string())
+        .collect();
+    for name in &names {
+        lists.create((PACK, name), OF, Audience::Everyone).unwrap();
+    }
+    let (last, full) = names.split_last().unwrap();
+    for name in full {
+        fill(&mut lists, (PACK, name), &small).unwrap();
+    }
+    let one = || vec![row("one", "")];
+    let refused = Err(Refused::TooManyInPack);
+    assert_eq!(lists.set((PACK, last), one()), refused);
+    lists
+        .set((PACK, &full[0]), vec![row(0, "a")])
+        .expect("in place of one");
+    lists.remove((PACK, &full[0]), ["1", "1"]).unwrap();
+    lists
+        .set((PACK, last), one())
+        .expect("the place of the one removed");
+    assert_eq!(lists.set((PACK, last), vec![row(2, "")]), refused);
+    assert!(lists.drop_source(PACK, &full[1]));
+    lists
+        .set((PACK, last), vec![row(2, "")])
+        .expect("room again");
+
+    // Set and removed again and again: what is remembered of them does not grow.
+    let mut lists = Lists::default();
+    lists.create(WARES, OF, Audience::Everyone).unwrap();
+    for _ in 0..5 {
+        fill(&mut lists, WARES, &small[..MAX_CHANGES]).unwrap();
+        let ids = small[..MAX_CHANGES].iter().map(|row| row.id.as_str());
+        lists.remove(WARES, ids).unwrap();
+        lists.deliver(&mut [], BUDGET.all, |_, _| {});
+    }
+    let source = lists.sources.values().next().unwrap();
+    assert_eq!((source.rows.len(), source.gone.len()), (0, MAX_CHANGES));
+    assert_eq!(lists.held.get(PACK), Some(&Held::default()));
 }
 
 /// Each pack has its own count of changes, over all its sources, whatever it does with them; it starts again at the next

@@ -14,6 +14,7 @@ use game_content::{
     blocks::PackTexts,
     catalogue::{Catalogue, CataloguePack},
     creature_looks::{CreatureLookPack, CreatureLooks},
+    critters::{CritterKinds, CritterPack},
     item_looks::{
         EveryItem, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
     },
@@ -361,6 +362,35 @@ pub fn load_creature_looks(
         checked.is_ok()
     });
     Ok(looks)
+}
+
+/// What every pack says of the small life that makes a place alive (ADR 0103), or `packs` alone.
+pub fn load_critters(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<CritterKinds> {
+    let read = pack_files(content_dir)?;
+    // A tag may be joined by the blocks of a pack this world has not: they are none of its blocks either.
+    let tags =
+        game_content::blocks::block_tags(&sources(&read)).context("loading the block tags")?;
+    let manifests = read.iter().map(|pack| (&*pack.dir, &*pack.manifest));
+    let manifests =
+        game_content::blocks::parse_manifests(manifests).context("loading the packs")?;
+    let files = (manifests.iter())
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id).join("assets/critters");
+            read_optional_folder(&dir, read_block_files)
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = (read.iter().zip(&manifests).zip(&files))
+        .filter(|((_, manifest), _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|((pack, manifest), files)| CritterPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::critters::load_critters(&packs, &tags).context("loading the critters")
 }
 
 /// The picture `name` of particles, `images` squares side by side: its size is checked before it is

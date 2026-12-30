@@ -1,0 +1,18 @@
+// By day on the grass and the flowers: it walks a little, opens its covers, and flies on.
+// What each field is: `docs/pack-reference/critters.md`. What it looks like: `assets/creatures/ladybird.ron`.
+(
+    look: "ladybird",
+    appears: [(
+        per_s: 40,
+        within: 14,
+        hours: (7, 18.5),
+        weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+        light: (9, 15),
+        over: ["mossholm_survival:grass_block", "#flowers"],
+    )],
+    most: 4,
+    flies: (speed: (0.9, 1.5), up: (0.3, 1.4), far: 5, sways: 0.08),
+    crawls: (speed: (0.1, 0.25), far: 1.4),
+    rests: (on: ["#flowers", "#pasture"], for_s: (2, 9)),
+    shy: 1,
+)

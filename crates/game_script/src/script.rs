@@ -215,6 +215,8 @@ const MAX_LINE: usize = 1024;
 const MAX_COMMANDS: usize = 64;
 const MAX_NAME: usize = 256;
 const MAX_OFFERED: usize = 64;
+/// The players a source of rows is made for, and the rows one command removes.
+const MAX_LISTED: (usize, usize) = (1024, 1000);
 /// The bytes of a text a screen shows: what one message of it may carry.
 const MAX_SCREEN_TEXT: usize = 256;
 /// A tooltip's lines and their values, and the bytes of each: what one message of it may carry.
@@ -283,15 +285,31 @@ fn bounded(command: &Command) -> bool {
         Command::ScreensSetItem(set) => {
             name(&set.screen) && name(&set.name) && set.item.as_ref().is_none_or(name)
         }
-        Command::ScreensSetInput(set) => {
-            name(&set.screen) && name(&set.name) && set.value.len() <= MAX_VALUE
-        }
+        Command::ScreensSetInput(set) => name(&set.screen) && name(&set.name) && value(&set.value),
         Command::ScreensRefuseOption(set) => [&set.screen, &set.name, &set.option, &set.reason]
             .into_iter()
             .all(name),
         Command::ScreensAllowOption(set) => {
             [&set.screen, &set.name, &set.option].into_iter().all(name)
         }
+        Command::ScreensShowList(show) => [&show.screen, &show.list, &show.source]
+            .into_iter()
+            .all(name),
+        Command::ListsCreate(create) => {
+            let players = create.players.as_ref().map_or(0, Vec::len);
+            [&create.source, &create.screen, &create.list]
+                .into_iter()
+                .all(name)
+                && players <= MAX_LISTED.0
+        }
+        Command::ListsAllow(allow) => name(&allow.source),
+        Command::ListsForbid(forbid) => name(&forbid.source),
+        // What the rows hold is the server's to judge.
+        Command::ListsSet(set) => name(&set.source) && set.rows.len() <= MAX_VALUE,
+        Command::ListsRemove(remove) => {
+            name(&remove.source) && remove.ids.len() <= MAX_LISTED.1 && remove.ids.iter().all(name)
+        }
+        Command::ListsDrop(drop) => name(&drop.source),
         Command::ItemsGive(give) => name(&give.item) && value(&give.data) && label(&give.lines),
         Command::ItemsSetLabel(set) => label(&set.lines),
         Command::ContainersSetLabel(set) => label(&set.lines),

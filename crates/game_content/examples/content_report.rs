@@ -45,6 +45,7 @@ use game_content::{
     blocks::{LoadedPacks, PackChoice},
     creature_looks::{CreatureLook, CreatureLookPack},
     creatures::CreatureSource,
+    critters::{CritterKinds, CritterPack},
     emotes::{EmoteSource, PackEmotes},
     item_looks::{ItemDrawn, ItemLookPack},
     items::ItemTags,
@@ -801,15 +802,39 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
             wrong.push(format!("`{name}`: no file `{pack}/{model}`"));
         }
     }
+    let critters = read_critters(packs, loaded)?;
+    wrong.extend(
+        (critters.iter())
+            .filter(|(_, critter)| !looks.contains_key(&critter.look))
+            .map(|(name, critter)| format!("the critter `{name}`: no look `{}`", critter.look)),
+    );
     if wrong.is_empty() {
         Ok(format!(
-            "ok, {} of them, {} files say where some come from",
+            "ok, {} of them, {} files say where some come from; {} kinds of critters",
             creatures.iter().len(),
-            creatures.spawns().len()
+            creatures.spawns().len(),
+            critters.len()
         ))
     } else {
         Err(wrong.join("\n"))
     }
+}
+
+/// The small life of the packs, as a client reads it (ADR 0103).
+fn read_critters(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<CritterKinds, String> {
+    let files = optional_files(packs, "assets/critters")?;
+    let sources = (packs.iter().zip(&files))
+        .map(|(pack, files)| {
+            let manifest = (loaded.manifest(&pack.id))
+                .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+            Ok(CritterPack {
+                dir: &pack.texts.dir,
+                manifest,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    game_content::critters::load_critters(&sources, &loaded.tags).map_err(|e| e.to_string())
 }
 
 /// What each character plays (ADR 0074), slot by slot, from which file and over which ones.

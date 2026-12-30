@@ -571,6 +571,8 @@
         "mossholm.setting.creatures.most.doc": "Creatures drawn at once at most, the nearest first.",
         "mossholm.setting.creatures.turn_rate": "Creature turning speed",
         "mossholm.setting.creatures.turn_rate.doc": "How fast creatures turn to where they go, per second.",
+        "mossholm.setting.creatures.critters": "Small life",
+        "mossholm.setting.creatures.critters.doc": "Small life around you at once at most, which only makes a place alive; 0 shows none.",
         "mossholm.setting.statuses.veil": "Colours over the view",
         "mossholm.setting.statuses.veil.doc": "How strong the colours are that a status or a harm lays over the view; 0 shows none.",
         "mossholm.setting.statuses.lean": "Shaking when struck",

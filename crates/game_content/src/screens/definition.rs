@@ -207,7 +207,7 @@ pub struct ListDef {
     /// of the screen.
     pub name: String,
     /// What each row holds, 1 to 8 of the kinds of `values`; a text there has a `max_length` of 1 to 64. A row gives
-    /// them all. None is called `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides.
+    /// them all. None is called `id`, `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides.
     pub columns: Vec<ValueDef>,
     /// Why a script may refuse that a row be chosen, at most 16 keys. Their words are texts of the language files,
     /// `<pack>.screen.<screen>.<list>.<key>`.

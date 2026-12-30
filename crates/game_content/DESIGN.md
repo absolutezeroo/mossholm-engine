@@ -545,6 +545,10 @@ pack. Also what is heard of it (`calls`, `steps`, the sounds and particles of `g
 by: `coat` and `size` of a look give those of a creature from its own number, the same for ever.
 The client's alone: an act without a clip is no error, it shows nothing.
 
+`load_critters` (`src/critters.rs`, ADR 0103) reads `assets/critters/<name>.ron`: small life that each client makes for itself. Where it
+appears is `Appears`, checked by the reader of particles, but its blocks may be tags too: the caller gives those of the packs
+(`blocks::block_tags`), and their members take their place. A tag nobody joins is refused: a list left empty would mean any block.
+
 ## Structures
 
 `src/structures.rs` (ADR 0094). `structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.

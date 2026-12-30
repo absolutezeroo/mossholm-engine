@@ -17,7 +17,7 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, Space, Tick, read_scalar,
+    Hook, Pos, ScreensShowListCommand, Space, Tick, read_scalar,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
@@ -31,6 +31,7 @@ use super::containers::ScriptContainers;
 use super::creatures::{Ground, ScriptCreatures};
 use super::items::{Hands, Written};
 use super::judge::Judged;
+use super::lists;
 use super::log::{Missed, Trouble};
 use super::screens::{self, Shown};
 use super::sky::Sky;
@@ -79,7 +80,7 @@ pub(super) struct Present<'w, 's> {
         ),
     >,
     screens: Res<'w, PackScreens>,
-    lists: Res<'w, Lists>,
+    lists: ResMut<'w, Lists>,
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     gauge_rules: Option<Res<'w, GaugeRules>>,
@@ -214,6 +215,18 @@ impl Present<'_, '_> {
                 return Err("the player does not have that screen open".to_owned());
             }
             ask(shown, session)
+        })
+    }
+
+    /// Shows a source of the pack `pack` in a list of the screen that a player has open.
+    fn show_list(&mut self, show: &ScreensShowListCommand, pack: &str) -> Result<(), String> {
+        let player = PlayerId::new(show.player).ok_or("the player left")?;
+        self.with_open(show.player, &show.screen, |shown, session| {
+            let list = shown.definition.list(&show.list);
+            let (place, _) = list.ok_or("the screen has no such list")?;
+            let source = (pack, show.source.as_str());
+            let done = session.show_list(shown.lists, player, source, place);
+            done.map_err(|why| why.to_string())
         })
     }
 
@@ -405,7 +418,7 @@ pub(super) fn run_scripts(
         &mut containers,
         &mut writes,
         &mut inventories,
-        &mut creatures,
+        (&mut creatures, &mut present.lists),
     );
     let looked =
         Looked {
@@ -450,7 +463,7 @@ pub(super) fn run_scripts(
             &mut containers,
             &mut writes,
             &mut inventories,
-            &mut creatures,
+            (&mut creatures, &mut present.lists),
         );
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| About::of(&asked.command).touched_player())
@@ -610,8 +623,11 @@ pub(super) fn run_scripts(
                         }
                     }
                     Command::ScreensSetInput(set) => {
-                        let to = read_scalar(&set.value);
                         let done = present.with_open(set.player, &set.screen, |shown, on| {
+                            // What cannot be read is no wish for nothing.
+                            let to = (set.value.as_deref())
+                                .map(|value| read_scalar(value).ok_or("no input takes that value"))
+                                .transpose()?;
                             screens::set((shown, on), &set.name, to.as_ref())
                         });
                         if done.is_ok()
@@ -633,6 +649,25 @@ pub(super) fn run_scripts(
                             screens::refuse((shown.definition, on), option, None)
                         })
                         .err(),
+                    Command::ScreensShowList(show) => {
+                        let done = present.show_list(show, pack_of(&asked.script));
+                        if done.is_ok()
+                            && let Some(seen) = looked.players.get_mut(&show.player)
+                        {
+                            present.read_screen(seen);
+                        }
+                        done.err()
+                    }
+                    command @ (Command::ListsCreate(_)
+                    | Command::ListsAllow(_)
+                    | Command::ListsForbid(_)
+                    | Command::ListsSet(_)
+                    | Command::ListsRemove(_)
+                    | Command::ListsDrop(_)) => {
+                        let id_of = |name: &str| items.as_deref()?.id_of(name);
+                        let of = (&present.screens.defs, &mut *present.lists);
+                        lists::ask(command, pack_of(&asked.script), of, id_of).err()
+                    }
                     Command::ContainersLoad(load) => containers
                         .load(
                             &asked.script,
@@ -867,7 +902,7 @@ pub(super) fn run_scripts(
             &mut containers,
             &mut writes,
             &mut inventories,
-            &mut creatures,
+            (&mut creatures, &mut present.lists),
         );
         (looked, told)
     });
@@ -883,7 +918,7 @@ pub(super) fn run_scripts(
         &mut containers,
         &mut writes,
         &mut inventories,
-        &mut creatures,
+        (&mut creatures, &mut present.lists),
     );
     heard.0.extend(creatures_made);
     for seen in looked.players.into_values() {

@@ -14,8 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::Resource;
 use game_protocol::PlayerId;
 
-/// The most rows of a source, and the removed ones it remembers.
+/// The most rows of a source.
 pub(crate) const MAX_ROWS: usize = 5_000;
+/// The most rows of the sources of a pack: one takes some hundred bytes of memory, however little it says.
+pub(crate) const MAX_PACK_ROWS: usize = 100_000;
 /// The most bytes of a row on the wire.
 pub(crate) const MAX_ROW_BYTES: usize = 256;
 /// The most bytes of the rows of a source, their ids included.
@@ -23,7 +25,8 @@ pub(crate) const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 /// The most bytes of the sources of a pack.
 pub(crate) const MAX_PACK_BYTES: usize = 8 * 1024 * 1024;
 /// The most rows that the scripts of a pack set and remove in a tick. A pack can count on it, so it is no setting; past it
-/// the tick would be long, whoever looks.
+/// the tick would be long, whoever looks. A source remembers as many removed rows, or as many as it has rows if that is
+/// more: past them, to start again costs no more than to be told what went.
 pub(crate) const MAX_CHANGES: usize = 1_000;
 /// The most sources of a pack.
 pub(crate) const MAX_SOURCES: usize = 1_024;
@@ -79,6 +82,8 @@ pub(crate) enum Refused {
     SourceTooLarge,
     #[error("the sources of a pack take {MAX_PACK_BYTES} bytes at most")]
     PackTooLarge,
+    #[error("the sources of a pack have {MAX_PACK_ROWS} rows at most")]
+    TooManyInPack,
 }
 
 /// A row as a script sets it.
@@ -254,7 +259,8 @@ impl Source {
         }
         let change = self.change();
         self.gone.insert(change, number);
-        if self.gone.len() > MAX_ROWS
+        let remembered = self.rows.len().max(MAX_CHANGES);
+        while self.gone.len() > remembered
             && let Some((forgotten, _)) = self.gone.pop_first()
         {
             self.forgotten = forgotten;
@@ -300,14 +306,30 @@ impl Looking {
     }
 }
 
+/// What the sources of a pack come to.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+struct Held {
+    rows: usize,
+    bytes: usize,
+}
+
+impl Held {
+    fn less(self, rows: usize, bytes: usize) -> Self {
+        Self {
+            rows: self.rows.saturating_sub(rows),
+            bytes: self.bytes.saturating_sub(bytes),
+        }
+    }
+}
+
 /// Every source, of all packs.
 #[derive(Resource, Clone, Default, Debug)]
 pub(crate) struct Lists {
     sources: BTreeMap<SourceId, Source>,
     /// Those of each pack, by name.
     named: BTreeMap<String, BTreeMap<String, SourceId>>,
-    /// The bytes of each pack's.
-    bytes: BTreeMap<String, usize>,
+    /// What each pack's come to.
+    held: BTreeMap<String, Held>,
     /// The rows each pack set and removed in this tick.
     changes: BTreeMap<String, usize>,
     /// The last number given to a row, then to a source.
@@ -321,6 +343,12 @@ impl Lists {
     fn id(&self, pack: &str, name: &str) -> Result<SourceId, Refused> {
         let found = self.named.get(pack).and_then(|named| named.get(name));
         found.copied().ok_or(Refused::NoSource)
+    }
+
+    /// The list of a screen that the source of that name is for.
+    pub fn of(&self, (pack, name): (&str, &str)) -> Result<ListOf, Refused> {
+        let source = self.sources.get(&self.id(pack, name)?);
+        source.map(|source| source.of).ok_or(Refused::NoSource)
     }
 
     fn source(&mut self, pack: &str, name: &str) -> Result<&mut Source, Refused> {
@@ -366,8 +394,8 @@ impl Lists {
     pub fn drop_source(&mut self, pack: &str, name: &str) -> bool {
         let id = (self.named.get_mut(pack)).and_then(|named| named.remove(name));
         let source = id.and_then(|id| self.sources.remove(&id));
-        if let (Some(source), Some(bytes)) = (&source, self.bytes.get_mut(pack)) {
-            *bytes = bytes.saturating_sub(source.bytes);
+        if let (Some(source), Some(held)) = (&source, self.held.get_mut(pack)) {
+            *held = held.less(source.rows.len(), source.bytes);
         }
         source.is_some()
     }
@@ -377,7 +405,7 @@ impl Lists {
         for id in self.named.remove(pack).unwrap_or_default().values() {
             self.sources.remove(id);
         }
-        self.bytes.remove(pack);
+        self.held.remove(pack);
         // Its scripts are read again: they fill their sources in this same tick.
         self.changes.remove(pack);
     }
@@ -389,6 +417,11 @@ impl Lists {
         (changes <= MAX_CHANGES)
             .then_some(changes)
             .ok_or(Refused::TooManyChanges)
+    }
+
+    /// Whether a pack may still change `rows` rows in this tick: to be asked before they are read and written.
+    pub fn may_change(&self, pack: &str, rows: usize) -> Result<(), Refused> {
+        self.with_changes(pack, rows).map(|_| ())
     }
 
     /// Has a source that is not for everyone be for `player` too, or no more.
@@ -415,7 +448,7 @@ impl Lists {
     /// no change.
     pub fn set(&mut self, (pack, name): (&str, &str), rows: Vec<NewRow>) -> Result<(), Refused> {
         let changes = self.with_changes(pack, rows.len())?;
-        let in_pack = self.bytes.get(pack).copied().unwrap_or_default();
+        let in_pack = self.held.get(pack).copied().unwrap_or_default();
         let mut last_row = self.last_row;
         let source = self.source(pack, name)?;
         let (mut added, mut taken, mut freed) = (0_usize, 0_usize, 0_usize);
@@ -441,9 +474,15 @@ impl Lists {
         if bytes > MAX_SOURCE_BYTES {
             return Err(Refused::SourceTooLarge);
         }
-        let in_pack = in_pack.saturating_add(taken).saturating_sub(freed);
-        if in_pack > MAX_PACK_BYTES {
+        let in_pack = Held {
+            rows: in_pack.rows.saturating_add(added),
+            bytes: in_pack.bytes.saturating_add(taken).saturating_sub(freed),
+        };
+        if in_pack.bytes > MAX_PACK_BYTES {
             return Err(Refused::PackTooLarge);
+        }
+        if in_pack.rows > MAX_PACK_ROWS {
+            return Err(Refused::TooManyInPack);
         }
         for row in rows {
             let number = source.numbers.get(&row.id).copied().unwrap_or_else(|| {
@@ -463,7 +502,7 @@ impl Lists {
         }
         source.bytes = bytes;
         self.last_row = last_row;
-        self.bytes.insert(pack.to_owned(), in_pack);
+        self.held.insert(pack.to_owned(), in_pack);
         self.changes.insert(pack.to_owned(), changes);
         Ok(())
     }
@@ -477,13 +516,14 @@ impl Lists {
         let ids = ids.into_iter();
         let changes = self.with_changes(pack, ids.len())?;
         let source = self.source(pack, name)?;
-        let before = source.bytes;
+        let before = (source.rows.len(), source.bytes);
         for id in ids {
             source.remove(id);
         }
-        let freed = before.saturating_sub(source.bytes);
-        if let Some(bytes) = self.bytes.get_mut(pack) {
-            *bytes = bytes.saturating_sub(freed);
+        let rows = before.0.saturating_sub(source.rows.len());
+        let freed = before.1.saturating_sub(source.bytes);
+        if let Some(held) = self.held.get_mut(pack) {
+            *held = held.less(rows, freed);
         }
         self.changes.insert(pack.to_owned(), changes);
         Ok(())

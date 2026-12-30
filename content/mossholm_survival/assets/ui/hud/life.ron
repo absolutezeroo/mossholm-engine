@@ -1,4 +1,4 @@
-// Mossholm | life
+// Mossholm | Clairière • life
 (
     root: (
         kind: Panel,
@@ -6,7 +6,7 @@
         children: [
             (
                 kind: Panel,
-                layout: (at: (x: 0, y: 71), from: BottomLeft, width: Percent(100), center: true),
+                layout: (at: (x: 0, y: 73), from: BottomLeft, width: Percent(100), center: true),
                 children: [
                     (
                         kind: Panel,

@@ -358,7 +358,7 @@ pub enum SkyOver {
 /// A place an effect appears in by itself, around the player. All that it says must hold.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct AppearsFile {
+pub(crate) struct AppearsFile {
     /// How often it would start if every place around did, above 0, to 200 a second: with a tenth of
     /// them that do, a tenth of it.
     pub per_s: f32,

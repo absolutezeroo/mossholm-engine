@@ -209,7 +209,7 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.18.0)
+### What is there (written 2026-12-30; API 0.19.0)
 
 `creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_died`, `on_made`; `get`, `around`,
 `gauge`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:

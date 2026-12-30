@@ -6,14 +6,14 @@
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
-//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
+//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
 //! The world it plays in holds what the steps said and no more: a cell no step named is not
 //! loaded, a block has one cell, and the step's number is its chunk's. What the scripts then ask
-//! is not made, but for the blocks they set, what they keep on blocks and on stacks, and a
-//! status, held from when a script gives it until one takes it: what they give, take or move is
+//! is not made, but for the blocks they set, what they keep on blocks and on stacks, the rows they give the lists of
+//! screens (their columns are not looked at), and a status, held from when a script gives it until one takes it: what they give, take or move is
 //! where it was. A transaction is made and its end heard, unless a step said that it fails: then
 //! nothing of its call is made. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
 //! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow, bail};
 use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
 use game_content::modes::{ModeRule, ModeTable};
-use game_content::screens::{InputDef, ScreenDefs};
+use game_content::screens::{InputDef, InputKind, ScreenDefs};
 use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_protocol::FIRST_WORN_SLOT;
@@ -36,7 +36,7 @@ use game_script::{
     ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
     PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
     ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TransactionsEndedEvent, WornStack, read_scalar, stored_value,
+    TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
 use serde::Deserialize;
 
@@ -183,7 +183,8 @@ enum Step {
     Entered {
         player: u32,
         name: String,
-        /// The key of an option.
+        /// The key of an option, or the id of a row of the list the screen shows; left out, for no row.
+        #[serde(default)]
         value: String,
         #[serde(default)]
         refused: bool,
@@ -268,6 +269,19 @@ struct Shown {
     inputs: BTreeMap<String, ScriptParam>,
     /// The options refused, by input.
     refused: BTreeSet<(String, String)>,
+    /// The source each of its lists shows, by the list's name.
+    lists: BTreeMap<String, SourceName>,
+}
+
+/// The pack of a source of rows, and its name there.
+type SourceName = (String, String);
+
+/// Rows that scripts show in the lists of screens.
+struct Source {
+    /// Nobody else sees it; `None` for everyone.
+    players: Option<BTreeSet<u32>>,
+    /// Whether each is refused, by id.
+    rows: BTreeMap<String, bool>,
 }
 
 /// The world a scenario plays in.
@@ -291,6 +305,7 @@ struct Played {
     /// The screens of the packs, and what each player has open.
     screen_defs: ScreenDefs,
     screens: BTreeMap<u32, Shown>,
+    sources: BTreeMap<SourceName, Source>,
     statuses: BTreeSet<(u32, String)>,
     /// The modes there are, and the number of the one each player was put in.
     modes: ModeTable,
@@ -359,6 +374,7 @@ impl Played {
             name: name.to_owned(),
             inputs: inputs.collect(),
             refused: BTreeSet::new(),
+            lists: BTreeMap::new(),
         };
         self.screens.insert(player, shown);
     }
@@ -369,38 +385,147 @@ impl Played {
         (shown.name == screen).then_some(shown)
     }
 
-    /// Gives an input `value`, if it is one of its options.
-    fn set_input(&mut self, (player, screen): (u32, &str), name: &str, value: ScriptParam) -> bool {
-        let ScriptParam::Text(option) = &value else {
+    /// Whether the row `id` of the list `list` of a player's open screen is refused; `None` for one it does not see.
+    fn row(&self, player: u32, list: &str, id: &str) -> Option<bool> {
+        let source = self
+            .sources
+            .get(self.screens.get(&player)?.lists.get(list)?)?;
+        let sees = (source.players.as_ref()).is_none_or(|players| players.contains(&player));
+        source.rows.get(id).copied().filter(|_| sees)
+    }
+
+    /// Whether the input `name` of a player's open screen takes `value`: one of its options, a row the player sees, or
+    /// none.
+    fn takes(&self, (player, screen): (u32, &str), name: &str, value: Option<&str>) -> bool {
+        self.input(screen, name)
+            .is_some_and(|input| match (&input.kind, value) {
+                (InputKind::Choice { options, .. }, Some(option)) => {
+                    options.iter().any(|known| known == option)
+                }
+                (InputKind::Row { of }, Some(id)) => self.row(player, of, id).is_some(),
+                (InputKind::Row { .. }, None) => true,
+                (InputKind::Choice { .. }, None) => false,
+            })
+    }
+
+    /// Gives an input `value`, if it takes it.
+    fn set_input(&mut self, on: (u32, &str), name: &str, value: Option<&str>) -> bool {
+        let known = self.takes(on, name, value);
+        let Some(shown) = self.shown(on.0, on.1).filter(|_| known) else {
             return false;
         };
-        let known =
-            (self.input(screen, name)).is_some_and(|input| input.options().contains(option));
-        let Some(shown) = self.shown(player, screen).filter(|_| known) else {
-            return false;
-        };
-        shown.inputs.insert(name.to_owned(), value);
+        match value {
+            Some(value) => {
+                let value = ScriptParam::Text(value.to_owned());
+                shown.inputs.insert(name.to_owned(), value);
+            }
+            None => {
+                shown.inputs.remove(name);
+            }
+        }
         true
     }
 
     /// What the server answers a player who gives an input `value`: the event the scripts hear, `None` when it is
     /// not taken.
-    fn enter(&mut self, player: u32, name: &str, option: &str) -> Option<Event> {
+    fn enter(&mut self, player: u32, name: &str, value: Option<&str>) -> Option<Event> {
         let shown = self.screens.get(&player)?;
-        if (shown.refused).contains(&(name.to_owned(), option.to_owned())) {
-            return None;
-        }
         let screen = shown.name.clone();
-        let value = ScriptParam::Text(option.to_owned());
-        let taken = self.set_input((player, &screen), name, value.clone());
+        if let Some(value) = value {
+            let option = (name.to_owned(), value.to_owned());
+            let row = match self.input(&screen, name).map(|input| &input.kind) {
+                Some(InputKind::Row { of }) => self.row(player, of, value),
+                _ => None,
+            };
+            if shown.refused.contains(&option) || row == Some(true) {
+                return None;
+            }
+        }
+        let taken = self.set_input((player, &screen), name, value);
         taken.then(|| {
             Event::ScreensEntered(ScreensEnteredEvent {
                 player,
                 screen,
                 name: name.to_owned(),
-                value: stored_value(&value),
+                value: value.map(|value| stored_value(&ScriptParam::Text(value.to_owned()))),
             })
         })
+    }
+
+    /// The rows chosen that are gone, or not to be seen any more, are chosen no more.
+    fn see_rows(&mut self) {
+        let mut gone = Vec::new();
+        for (&player, shown) in &self.screens {
+            for (name, value) in &shown.inputs {
+                let kind = self.input(&shown.name, name).map(|input| &input.kind);
+                if let (Some(InputKind::Row { of }), ScriptParam::Text(id)) = (kind, value)
+                    && self.row(player, of, id).is_none()
+                {
+                    gone.push((player, name.clone()));
+                }
+            }
+        }
+        for (player, name) in gone {
+            if let Some(shown) = self.screens.get_mut(&player) {
+                shown.inputs.remove(&name);
+            }
+        }
+    }
+
+    /// Ends a source: what shows it is an empty list.
+    fn drop_source(&mut self, source: &SourceName) {
+        self.sources.remove(source);
+        for shown in self.screens.values_mut() {
+            shown.lists.retain(|_, shows| shows != source);
+        }
+        self.see_rows();
+    }
+
+    /// Makes what `command`, one of `lists`, asks for `pack`.
+    fn make_rows(&mut self, pack: String, command: &Command) {
+        match command {
+            Command::ListsCreate(create) => {
+                let source = (pack, create.source.clone());
+                self.drop_source(&source);
+                let players = create.players.as_ref();
+                let made = Source {
+                    players: players.map(|players| players.iter().copied().collect()),
+                    rows: BTreeMap::new(),
+                };
+                self.sources.insert(source, made);
+            }
+            Command::ListsAllow(allow) => {
+                let source = self.sources.get_mut(&(pack, allow.source.clone()));
+                if let Some(players) = source.and_then(|source| source.players.as_mut()) {
+                    players.insert(allow.player);
+                }
+            }
+            Command::ListsForbid(forbid) => {
+                let source = self.sources.get_mut(&(pack, forbid.source.clone()));
+                if let Some(players) = source.and_then(|source| source.players.as_mut()) {
+                    players.remove(&forbid.player);
+                }
+            }
+            Command::ListsSet(set) => {
+                let source = self.sources.get_mut(&(pack, set.source.clone()));
+                if let (Some(source), Ok(rows)) = (source, read_rows(&set.rows)) {
+                    for row in rows {
+                        if let Some(ScriptParam::Text(id)) = row.get("id") {
+                            let refused = matches!(row.get("refused"), Some(ScriptParam::Text(_)));
+                            source.rows.insert(id.clone(), refused);
+                        }
+                    }
+                }
+            }
+            Command::ListsRemove(remove) => {
+                if let Some(source) = self.sources.get_mut(&(pack, remove.source.clone())) {
+                    source.rows.retain(|id, _| !remove.ids.contains(id));
+                }
+            }
+            Command::ListsDrop(drop) => self.drop_source(&(pack, drop.source.clone())),
+            _ => {}
+        }
+        self.see_rows();
     }
 
     /// What the inputs of the screen `screen` hold for `player`, as an event has them.
@@ -423,10 +548,34 @@ impl Played {
                 }
             }
             Command::ScreensSetInput(set) => {
-                if let Some(value) = read_scalar(&set.value) {
-                    self.set_input((set.player, &set.screen), &set.name, value);
+                let on = (set.player, set.screen.as_str());
+                match set.value.as_deref().map(read_scalar) {
+                    None => {
+                        self.set_input(on, &set.name, None);
+                    }
+                    Some(Some(ScriptParam::Text(value))) => {
+                        self.set_input(on, &set.name, Some(&value));
+                    }
+                    Some(_) => {}
                 }
             }
+            Command::ScreensShowList(show) => {
+                let source = (pack, show.source.clone());
+                let players = self.sources.get(&source).map(|source| &source.players);
+                let sees = players.is_some_and(|players| {
+                    (players.as_ref()).is_none_or(|players| players.contains(&show.player))
+                });
+                if let Some(shown) = self.shown(show.player, &show.screen).filter(|_| sees) {
+                    shown.lists.insert(show.list.clone(), source);
+                }
+                self.see_rows();
+            }
+            Command::ListsCreate(_)
+            | Command::ListsAllow(_)
+            | Command::ListsForbid(_)
+            | Command::ListsSet(_)
+            | Command::ListsRemove(_)
+            | Command::ListsDrop(_) => self.make_rows(pack, command),
             Command::ScreensRefuseOption(set) => {
                 if let Some(shown) = self.shown(set.player, &set.screen) {
                     (shown.refused).insert((set.name.clone(), set.option.clone()));
@@ -752,6 +901,13 @@ fn name(command: &Command) -> &'static str {
         Command::ScreensSetInput(_) => "screens.set_input",
         Command::ScreensRefuseOption(_) => "screens.refuse_option",
         Command::ScreensAllowOption(_) => "screens.allow_option",
+        Command::ScreensShowList(_) => "screens.show_list",
+        Command::ListsCreate(_) => "lists.create",
+        Command::ListsAllow(_) => "lists.allow",
+        Command::ListsForbid(_) => "lists.forbid",
+        Command::ListsSet(_) => "lists.set",
+        Command::ListsRemove(_) => "lists.remove",
+        Command::ListsDrop(_) => "lists.drop",
         Command::AreasProtect(_) => "areas.protect",
         Command::AreasRelease(_) => "areas.release",
         Command::ItemsGive(_) => "items.give",
@@ -1170,7 +1326,8 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 value,
                 refused,
             } => {
-                let heard = world.enter(player, &name, &value);
+                let given = Some(value.as_str()).filter(|value| !value.is_empty());
+                let heard = world.enter(player, &name, given);
                 if heard.is_none() != refused {
                     let was = if refused { "taken" } else { "refused" };
                     bail!("step {number}: {value:?} is {was} by the input {name}");

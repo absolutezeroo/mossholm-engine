@@ -78,7 +78,8 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Count => "u32",
         Kind::Number => "s32",
         Kind::Key => "storage-key",
-        Kind::Value => "stored-value",
+        // Written by the guest the same way, and read by the server.
+        Kind::Value | Kind::Rows => "stored-value",
         Kind::Flag => "bool",
         Kind::Text => "string",
         Kind::Seconds | Kind::Amount => "f64",
@@ -102,6 +103,7 @@ fn of(of: Type) -> String {
         Type::One(one) => kind(one).to_owned(),
         Type::Optional(one) => format!("option<{}>", kind(one)),
         Type::List(one) => format!("list<{}>", kind(one)),
+        Type::OptionalList(one) => format!("option<list<{}>>", kind(one)),
     }
 }
 
@@ -118,7 +120,8 @@ fn record(out: &mut String, doc: &str, name: &str, fields: &[Field]) {
 fn uses(types: &[Type]) -> Vec<&'static str> {
     let mut names = Vec::new();
     for of in types {
-        let (Type::One(one) | Type::Optional(one) | Type::List(one)) = *of;
+        let (Type::One(one) | Type::Optional(one) | Type::List(one) | Type::OptionalList(one)) =
+            *of;
         let name = kind(one);
         // The others are WIT's own.
         let own = matches!(

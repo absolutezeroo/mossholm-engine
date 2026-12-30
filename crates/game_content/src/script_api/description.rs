@@ -97,6 +97,12 @@ const FLUID_AMOUNT: Field = field("amount", Kind::Count, "Thousandths of a sourc
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
 const INPUT: Field = field("name", Kind::Text, "The input's name in the screen's file.");
+const LIST: Field = field("list", Kind::Text, "The list's name in the screen's file.");
+const SOURCE: Field = field(
+    "source",
+    Kind::Key,
+    "The name of the rows, this mod's own: 1 to 256 bytes.",
+);
 const OPTION: Field = field(
     "option",
     Kind::Text,
@@ -1386,11 +1392,12 @@ pub const API: &[Module] = &[
                     PLAYER,
                     SCREEN,
                     INPUT,
-                    field(
-                        "value",
-                        Kind::Value,
-                        "What it holds now, as its kind is: the key of the option, for a choice.",
-                    ),
+                    Field {
+                        name: "value",
+                        of: Type::Optional(Kind::Value),
+                        doc: "What it holds now, as its kind is: the key of the option, for a choice; the `id` of the \
+                              row, for a row, nothing for none.",
+                    },
                 ],
             },
         ],
@@ -1404,7 +1411,8 @@ pub const API: &[Module] = &[
             Read {
                 name: "input",
                 doc: "What an input of the open screen holds, as `on_entered` tells it; nothing if the \
-                      player does not have that screen open.",
+                      player does not have that screen open, or for a row while none is chosen: one that went \
+                      is chosen no more.",
                 takes: &[PLAYER, SCREEN, INPUT],
                 gives: Type::Optional(Kind::Value),
             },
@@ -1473,11 +1481,12 @@ pub const API: &[Module] = &[
                     PLAYER,
                     SCREEN,
                     INPUT,
-                    field(
-                        "value",
-                        Kind::Value,
-                        "What it is to hold, as its kind is: the key of an option, for a choice.",
-                    ),
+                    Field {
+                        name: "value",
+                        of: Type::Optional(Kind::Value),
+                        doc: "What it is to hold, as its kind is: the key of an option, for a choice; the `id` of a row \
+                              of the list the player looks at, for a row, `nil` for none.",
+                    },
                 ],
             },
             Command {
@@ -1500,6 +1509,84 @@ pub const API: &[Module] = &[
                 name: "allow_option",
                 doc: "Allows an option of the open screen again.",
                 takes: &[PLAYER, SCREEN, INPUT, OPTION],
+            },
+            Command {
+                name: "show_list",
+                doc: "Shows the rows of a source of `lists` in a list of the open screen, until it is closed or that list is \
+                      shown another. Refused for a player the source is not for, and for a source of another list.",
+                takes: &[PLAYER, SCREEN, LIST, SOURCE],
+            },
+        ],
+    },
+    Module {
+        name: "lists",
+        doc: "What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has \
+              its own, 1024 at most, of 100000 rows and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in \
+              `storage` what they are made of, and fill one before it is shown if this script did not yet.",
+        experimental: false,
+        events: &[],
+        reads: &[],
+        commands: &[
+            Command {
+                name: "create",
+                doc: "Makes an empty source for a list of a screen, in place of one of that name: whoever looked at that one \
+                      is left with an empty list, until it is shown another.",
+                takes: &[
+                    SOURCE,
+                    SCREEN,
+                    LIST,
+                    Field {
+                        name: "players",
+                        of: Type::OptionalList(Kind::Player),
+                        doc: "Whom it is for, 1024 at most: it can be shown to nobody else. For everyone when left out; an \
+                              empty table is for nobody yet.",
+                    },
+                ],
+            },
+            Command {
+                name: "allow",
+                doc: "Has a source be for one more player. Refused for a source for everyone.",
+                takes: &[SOURCE, PLAYER],
+            },
+            Command {
+                name: "forbid",
+                doc: "Has a source no longer be for a player, whose list is empty at once if it shows it. Refused for a \
+                      source for everyone.",
+                takes: &[SOURCE, PLAYER],
+            },
+            Command {
+                name: "set",
+                doc: "Adds rows after those there are, or puts them in the place of those of the same `id`: all of them, or \
+                      none if one is refused. Whoever looks is told what changed. A source has 5000 rows and 1 MiB at most; \
+                      a mod sets and removes 1000 rows a tick at most, in all.",
+                takes: &[
+                    SOURCE,
+                    field(
+                        "rows",
+                        Kind::Rows,
+                        "A table of rows, 16 KiB at most, about 150 of them, and what one event asks is 64 KiB at most: \
+                         fill a long list in several events, with `timers`. Each row is `{ id = \"..\", column = value }` with \
+                         every column of the list, an item by its name, or left out to show none. `refused` is why nobody \
+                         may choose it, one of the `reasons` of the list; `false` as if left out.",
+                    ),
+                ],
+            },
+            Command {
+                name: "remove",
+                doc: "Takes rows away: who had chosen one has chosen none. An `id` that is not there is nothing.",
+                takes: &[
+                    SOURCE,
+                    Field {
+                        name: "ids",
+                        of: Type::List(Kind::Text),
+                        doc: "The `id` of each, 1000 at most.",
+                    },
+                ],
+            },
+            Command {
+                name: "drop",
+                doc: "Ends a source: the lists that show it are empty.",
+                takes: &[SOURCE],
             },
         ],
     },

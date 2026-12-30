@@ -2,6 +2,7 @@
 // is in assets/blocks/thistle.ron, where it grows in worldgen.ron.
 (
     color: (150, 80, 170),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

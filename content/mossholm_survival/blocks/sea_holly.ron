@@ -2,6 +2,7 @@
 // is in assets/blocks/sea_holly.ron, where it grows in worldgen.ron.
 (
     color: (110, 140, 180),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

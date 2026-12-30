@@ -50,6 +50,8 @@ pub struct CreatureSettings {
     pub most: usize,
     /// How fast they turn to where they go (1/s).
     pub turn_rate: f32,
+    /// How many critters there are around the player at once at most.
+    pub critters: usize,
 }
 
 impl Default for CreatureSettings {
@@ -58,6 +60,7 @@ impl Default for CreatureSettings {
             distance: 192.0,
             most: 512,
             turn_rate: 6.0,
+            critters: 64,
         }
     }
 }

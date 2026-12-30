@@ -1,7 +1,7 @@
-// Mossholm | create
+// Mossholm | Clairière • create
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 210, veil: "152125", from: (x: 20, y: 0)),
+    appears: (ms: 150, veil: "10242a", from: (x: 0, y: 6)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,7 +12,7 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "0a171bb0", radius: 0),
+                frame: (gradient: (toward: Down, colors: ["091a2099", "071820b0", "07141bd6"]), radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
@@ -21,10 +21,10 @@
                     direction: Column,
                     width: Percent(96),
                     max_width: Px(1150),
-                    height: Percent(95),
+                    height: Percent(94),
                     gap: 10,
-                    padding: 20,
-                    responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
+                    padding: 18,
+                    responsive: [(when: (max_height: 560), height: Percent(100), gap: 7, padding: 12)],
                 ),
                 image: "mh_shell",
                 slice: 12,
@@ -32,14 +32,14 @@
                     (kind: Component(of: "heading", texts: {"label": "mossholm.solo.new_world"}, images: {"icon": "mh_sprout"})),
                     (
                         kind: Panel,
-                        layout: (width: Percent(100), grow: true, gap: 18),
+                        layout: (width: Percent(100), grow: true, gap: 12),
                         children: [
                             (
                                 kind: Panel,
                                 layout: (
                                     direction: Column,
-                                    gap: 9,
-                                    padding: 16,
+                                    gap: 8,
+                                    padding: 12,
                                     width: Px(394),
                                     height: Percent(100),
                                     responsive: [(when: (max_width: 900), width: Px(320))],
@@ -49,7 +49,7 @@
                                 children: [
                                     (
                                         kind: Image(texture: "mh_valley", fit: Cover),
-                                        layout: (width: Percent(100), height: Px(172), responsive: [(when: (max_height: 370), hidden: true)]),
+                                        layout: (width: Percent(100), height: Px(132), responsive: [(when: (max_height: 420), hidden: true)]),
                                     ),
                                     (kind: Text(text: "mossholm.create.name"), style: "section"),
                                     (kind: TextField(of: "world-name"), layout: (width: Percent(100))),
@@ -59,45 +59,48 @@
                             ),
                             (
                                 kind: Panel,
-                                layout: (direction: Column, grow: true, height: Percent(100), gap: 9, padding: 12),
+                                layout: (direction: Column, grow: true, height: Percent(100), gap: 7, padding: 10),
                                 children: [
                                     (
                                         kind: Button(on_click: [Do("mode")]),
-                                        layout: (width: Percent(100), height: Px(44)),
+                                        layout: (width: Percent(100), height: Px(42)),
                                         children: [
                                             (kind: Image(texture: "mh_sword"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))),
                                             (kind: Text(value: "mode")),
                                         ],
+                                        style: "soft",
                                     ),
-                                    (kind: Text(color: "c4d2c8", value: "mode-note", size: 15)),
+                                    (kind: Text(color: "c9dacf", value: "mode-note", size: 15)),
                                     (
                                         kind: Button(on_click: [Do("allow-cheats")]),
-                                        layout: (width: Percent(100), height: Px(44)),
+                                        layout: (width: Percent(100), height: Px(42)),
                                         children: [
                                             (kind: Image(texture: "mh_spark"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))),
                                             (kind: Text(value: "cheats")),
                                         ],
+                                        style: "soft",
                                     ),
                                     (
-                                        kind: Text(color: "c4d2c8", text: "mossholm.create.cheats_note", size: 15),
+                                        kind: Text(color: "c9dacf", text: "mossholm.create.cheats_note", size: 15),
                                         layout: (responsive: [(when: (max_height: 420), hidden: true)]),
                                     ),
                                     (
                                         kind: Button(on_click: [Do("on-death")]),
-                                        layout: (width: Percent(100), height: Px(44)),
+                                        layout: (width: Percent(100), height: Px(42)),
                                         children: [
                                             (kind: Image(texture: "mh_skull"), layout: (width: Px(20), height: Px(20), at: (x: 14, y: 10))),
                                             (kind: Text(value: "on-death")),
                                         ],
+                                        style: "soft",
                                     ),
                                     (
-                                        kind: Text(color: "c4d2c8", text: "mossholm.create.on_death_note", size: 15),
+                                        kind: Text(color: "c9dacf", text: "mossholm.create.on_death_note", size: 15),
                                         layout: (responsive: [(when: (max_height: 420), hidden: true)]),
                                     ),
                                     (
                                         kind: Panel,
                                         visible_if: "games",
-                                        layout: (gap: 14, center: true),
+                                        layout: (gap: 6, center: true),
                                         children: [(kind: Text(text: "mossholm.create.game")), (kind: Cycler(of: "game"))],
                                     ),
                                     (
@@ -128,7 +131,7 @@
                             ),
                         ],
                     ),
-                    (kind: Text(value: "error", color: "ffad8e", size: 18), layout: (max_width: Percent(100))),
+                    (kind: Text(value: "error", color: "ffaa91", size: 18), layout: (max_width: Percent(100))),
                     (
                         kind: Panel,
                         layout: (width: Percent(100), center: true, gap: 18),

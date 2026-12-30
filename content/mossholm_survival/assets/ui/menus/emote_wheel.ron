@@ -1,4 +1,4 @@
-// Mossholm | emote_wheel
+// Mossholm | Clairière • emote_wheel
 (
     root: (
         kind: Panel,
@@ -9,7 +9,7 @@
                     (
                         kind: Panel,
                         layout: (max_width: Px(170), padding: 7),
-                        frame: (background: "202d30f5", border: "687e74", border_width: 1, radius: 0),
+                        frame: (background: "12272ef5", border: "52786c", border_width: 1, radius: 0),
                         children: [(kind: Text(value: "hint", size: 15, color: "ffdd98"))],
                     ),
                 ],
@@ -20,7 +20,7 @@
                     (
                         kind: Panel,
                         layout: (width: Px(150), height: Px(38), center: true),
-                        frame: (background: "202d30f5", border: "687e74", border_width: 1, radius: 0),
+                        frame: (background: "12272ef5", border: "52786c", border_width: 1, radius: 0),
                         children: [(kind: Text(value: "emote", size: 20, color: "f1f8f2"))],
                     ),
                 ],
@@ -31,8 +31,8 @@
                     (
                         kind: Panel,
                         layout: (width: Px(150), height: Px(38), center: true),
-                        frame: (background: "b2c96c", border: "edffce", border_width: 2, radius: 0),
-                        children: [(kind: Text(value: "emote", size: 20, color: "12271f"))],
+                        frame: (background: "b0dc78", border: "ffe09e", border_width: 2, radius: 0),
+                        children: [(kind: Text(value: "emote", size: 20, color: "142815"))],
                     ),
                 ],
             ),

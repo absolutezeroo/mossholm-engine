@@ -1,4 +1,4 @@
-// Mossholm | saving
+// Mossholm | Clairière • saving
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -11,17 +11,17 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "08151d9a", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(704), padding: 32),
+                layout: (direction: Column, gap: 15, center: true, width: Percent(90), max_width: Px(606), padding: 26),
                 image: "mh_shell",
                 slice: 12,
                 children: [
                     (kind: Image(texture: "mh_sprout"), layout: (width: Px(42), height: Px(42))),
-                    (kind: Image(texture: "mh_flourish"), layout: (width: Px(288), height: Px(14))),
+                    (kind: Image(texture: "mh_flourish"), layout: (width: Px(260), height: Px(14))),
                     (kind: Status(size: 24)),
                 ],
             ),

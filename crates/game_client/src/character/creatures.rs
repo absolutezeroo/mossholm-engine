@@ -5,13 +5,14 @@
 //!
 //! Those of a kind are not all alike: each has one of the coats of its look, and its size, by a number the server
 //! gives it once. What is heard of them, and what they raise as they move, is in [`gives`]; what a harm shows on
-//! them, in [`struck`].
+//! them, in [`struck`]. The critters ([`crate::critters`]) are drawn by the same looks, in [`critters`].
 //!
 //! An entity for each creature drawn, the nearest first ([`CreatureSettings`]), its model under it. A model is
 //! loaded when a creature of its kind is first near, once for them all, and kept until the packs' files or the
 //! world's change.
 
 mod coats;
+mod critters;
 pub(super) mod gives;
 pub(super) mod struck;
 mod swarm;
@@ -41,7 +42,7 @@ use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::parts::bones_under;
 use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
-use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
+use crate::creatures::{CreatureSettings, Creatures, LooksAt};
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
@@ -80,14 +81,24 @@ pub(super) struct ShownCreatures {
     imported: HashSet<AssetId<StandardMaterial>>,
     /// The same in the coats they are drawn in.
     coated: Coated,
+    /// The entity of each critter, by its number.
+    critters: HashMap<u32, Entity>,
     /// See [`EMPTIED_FRAMES`].
     emptied: u8,
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ShownCreatures>().add_systems(
-        Update,
-        (forget_kits, draw, fly_about, animate_creatures)
+    app.init_resource::<ShownCreatures>()
+        .init_resource::<crate::critters::Critters>()
+        .add_systems(
+            Update,
+            (
+            forget_kits,
+            critters::draw,
+            draw,
+            fly_about,
+            animate_creatures,
+        )
             .chain()
             .in_set(PosesCharacters)
             .in_set(crate::schedule::ClientSet::Scene)
@@ -95,8 +106,10 @@ pub(super) fn plugin(app: &mut App) {
             // Never the same entities, which their queries cannot say.
             .after(follow_bodies)
             .before(HoldsItems)
+            // They are drawn where they were a frame ago, which nobody sees.
+            .before(crate::critters::live)
             .before(crate::shading::lighting::sync_materials),
-    );
+        );
 }
 
 /// The looks are of other files: each is loaded again when one of its kind is near.
@@ -112,6 +125,9 @@ fn forget_kits(
     let shown = &mut *shown;
     for (_, gone) in shown.all.drain() {
         commands.entity(gone.root).try_despawn();
+    }
+    for (_, gone) in shown.critters.drain() {
+        commands.entity(gone).try_despawn();
     }
     shown.kits.clear();
     shown.coated.clear();
@@ -135,13 +151,31 @@ struct Workshop<'w> {
 }
 
 impl Workshop<'_> {
-    /// Starts on the kit of `creature`'s kind. `imported`: the materials to forget with the kits.
+    /// The kit of `kind`, whose body is `held`, as far as it is ready.
+    fn kit<'k>(
+        &mut self,
+        (kind, held): (&CreatureName, BodyState),
+        kits: &'k mut HashMap<CreatureName, Kit>,
+        imported: &mut HashSet<AssetId<StandardMaterial>>,
+    ) -> &'k Kit {
+        let kit = kits
+            .entry(kind.clone())
+            .or_insert_with(|| self.start((kind, held), imported));
+        if let Kit::Loading(gltf, skins) = kit
+            && let Some(loaded) = self.loaded((kind, held), (gltf, skins), imported)
+        {
+            *kit = loaded;
+        }
+        kit
+    }
+
+    /// Starts on the kit of `kind`, whose body is `held`. `imported`: the materials to forget with the kits.
     fn start(
         &mut self,
-        creature: &Creature,
+        (kind, held): (&CreatureName, BodyState),
         imported: &mut HashSet<AssetId<StandardMaterial>>,
     ) -> Kit {
-        let look = self.looks.0.get(creature.kind.as_str());
+        let look = self.looks.0.get(kind.as_str());
         if let (Some(look), Some(server)) = (look, &self.server) {
             let skin = |skin: &String| read_skin(server, format!("{}/{skin}", look.pack));
             let skins = (look.coats.iter()).map(|coat| coat.skin.as_ref().map(skin));
@@ -150,17 +184,13 @@ impl Workshop<'_> {
                 skins.collect(),
             );
         }
-        debug!("the creature `{}` has no look", creature.kind.as_str());
-        self.boxed(creature, imported)
+        debug!("the creature `{}` has no look", kind.as_str());
+        self.boxed(held, imported)
     }
 
-    /// The box of the body of `creature`.
-    fn boxed(
-        &mut self,
-        creature: &Creature,
-        imported: &mut HashSet<AssetId<StandardMaterial>>,
-    ) -> Kit {
-        let body = self.bodies.motion(Some(&creature.held()));
+    /// The box of the body `held`.
+    fn boxed(&mut self, held: BodyState, imported: &mut HashSet<AssetId<StandardMaterial>>) -> Kit {
+        let body = self.bodies.motion(Some(&held));
         let (width, height) = (
             2.0 * to_blocks_f32(body.half_width),
             to_blocks_f32(body.height),
@@ -172,19 +202,19 @@ impl Workshop<'_> {
         Kit::Box(self.meshes.add(mesh), material)
     }
 
-    /// What became of the kit of `creature`'s kind, of which `gltf` and the `skins` are loading; `None` while they
-    /// are.
+    /// What became of the kit of `kind`, whose body is `held`, of which `gltf` and the `skins` are loading;
+    /// `None` while they are.
     fn loaded(
         &mut self,
-        creature: &Creature,
+        (kind, held): (&CreatureName, BodyState),
         (gltf, skins): (&Handle<Gltf>, &[Option<Handle<Image>>]),
         imported: &mut HashSet<AssetId<StandardMaterial>>,
     ) -> Option<Kit> {
-        let name = creature.kind.as_str();
+        let name = kind.as_str();
         let server = self.server.as_ref()?;
         if let Some(problem) = never_loads(server, gltf) {
             error!("the creature `{name}` is drawn as a box: {problem}");
-            return Some(self.boxed(creature, imported));
+            return Some(self.boxed(held, imported));
         }
         let there = |skin: &Handle<Image>| {
             server.is_loaded_with_dependencies(skin) || never_loads(server, skin).is_some()
@@ -211,7 +241,7 @@ impl Workshop<'_> {
         let scene = (model.default_scene.clone()).or_else(|| model.scenes.first().cloned());
         let Some(scene) = scene else {
             error!("the creature `{name}` is drawn as a box: its model has no scene");
-            return Some(self.boxed(creature, imported));
+            return Some(self.boxed(held, imported));
         };
         Some(Kit::Model(scene, self.clips(name, model), coats))
     }
@@ -313,14 +343,7 @@ fn draw(
             continue;
         }
         let moves = moves(heads);
-        let kit = kits
-            .entry(creature.kind.clone())
-            .or_insert_with(|| workshop.start(creature, imported));
-        if let Kit::Loading(gltf, skins) = kit
-            && let Some(loaded) = workshop.loaded(creature, (gltf, skins), imported)
-        {
-            *kit = loaded;
-        }
+        let kit = workshop.kit((&creature.kind, creature.held()), kits, imported);
         if matches!(kit, Kit::Loading(..)) {
             continue;
         }
@@ -345,7 +368,7 @@ fn draw(
             (&creature.kind, coat, size),
         );
         // None beside a box: it stands for them all.
-        if let (Some(swarm), Kit::Model(..)) = (look.and_then(|look| look.swarm), &*kit) {
+        if let (Some(swarm), Kit::Model(..)) = (look.and_then(|look| look.swarm), kit) {
             for number in 0..swarm.count_of(creature.own) {
                 let member = Member {
                     seed: u32::from(creature.own) << 8 | u32::from(number),

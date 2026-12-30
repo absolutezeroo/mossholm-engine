@@ -12,6 +12,7 @@ mod creatures;
 mod hear;
 mod items;
 mod judge;
+mod lists;
 mod log;
 mod reload;
 mod run;
@@ -643,17 +644,14 @@ fn used_screen(
     let event = match &used.did {
         ScreenDid::Closed => Event::ScreensClosed(ScreensClosedEvent { player, screen }),
         ScreenDid::Entered { input, value } => {
-            let input = definition.inputs.get(usize::from(*input));
-            let Some((input, value)) =
-                input.and_then(|input| Some((input, screens::param(input, value)?)))
-            else {
+            let Some(input) = definition.inputs.get(usize::from(*input)) else {
                 return;
             };
             Event::ScreensEntered(ScreensEnteredEvent {
                 player,
                 screen,
                 name: input.name.clone(),
-                value: stored_value(&value),
+                value: screens::param(input, value).as_ref().map(stored_value),
             })
         }
         ScreenDid::Pressed { action, inputs } => {

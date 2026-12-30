@@ -446,7 +446,8 @@ impl Checks<'_> {
         }
     }
 
-    fn appears(&mut self, file: AppearsFile) -> Appears {
+    /// A place something appears in by itself, checked.
+    pub(crate) fn appears(&mut self, file: AppearsFile) -> Appears {
         // Not `<=`: no number is refused too.
         if !(file.per_s > 0.0 && file.per_s <= 200.0) {
             self.refuse(format!(

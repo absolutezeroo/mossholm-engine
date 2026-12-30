@@ -1,0 +1,19 @@
+// What the butterfly looks like. Its model, its clips and the pictures of its coats are written by
+// `tools/creature_models/insects.py`; where it is found and what it does is in `assets/critters/butterfly.ron`.
+(
+    model: "models/creatures/butterfly.glb",
+    plays: {
+        // It opens and shuts its wings.
+        idle: (clip: "rest"),
+        fly: (clip: "fly"),
+    },
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "models/creatures/butterfly_blue.png"),
+        (weight: 4, skin: "models/creatures/butterfly_yellow.png"),
+        (weight: 4, skin: "models/creatures/butterfly_white.png"),
+        (weight: 3, skin: "models/creatures/butterfly_eyed.png"),
+    ],
+    sizes: (0.85, 1.1),
+    steps: (loud: 0),
+)

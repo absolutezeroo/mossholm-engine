@@ -1,0 +1,18 @@
+// The halo of a firefly's light, that goes with it.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    matters: decor,
+    seen_from: 40,
+    emitters: [(
+        look: picture(texture: "glow"),
+        color: ["#c8ff5a"],
+        drawn: add,
+        glow: 1,
+        from: middle,
+        keeps: 1,
+        life_s: 1.1,
+        size: 0.5,
+        opacity_over_life: [(0, 0), (0.12, 0.7), (0.8, 0.6), (1, 0)],
+        at_blocks: through,
+    )],
+)

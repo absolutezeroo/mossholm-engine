@@ -447,6 +447,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     up; is it too far to be seen? The woodpecker by a trunk: turned to it, its head in time with the sound? The heron by the water, turned to it. The gulls round you with bread in hand. The owl by day in a
     tree, by night on a mouse (`/creature mouse 3`). Five crows and an owl: they chase it. Strike a bee: they sting; do the bees stay together and not in the ground?
     Heard, never listened to so far: hoots, caws, croak, scream, drumming, bats, bees, wings. Too loud, too often? (`volume` in `assets/sounds/`, `every_s` in `voice`.)
+11zzo. **Small life of the place** (`docs/specs/fauna.md`, F4), neither built nor tested yet. A **new world**, for its flowers; no command makes one appear, it comes by itself within a few seconds.
+    By day in a meadow in bloom: butterflies of five colours from flower to flower. Do they seem to flutter, or to slide? Do they rest on the flowers or over them? Walk to one: does it fly off in time?
+    Ladybirds in the grass: large enough to be seen, not too large? `/time` to the night, no rain: fireflies; do the light and its halo go together? In a dark cave: glow-worms under the stone; too many, too
+    bright? Bees (`/creature bee 2`) on the flowers. All of them: too many, too few? (`most` and `per_s` in `assets/critters/`.) Options, Video, "Small life" at 0: none.
 
 ## The player (10 minutes)
 

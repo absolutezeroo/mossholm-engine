@@ -444,6 +444,9 @@
         // How fast creatures turn to where they go, per second.
         // Range: 1 to 60.
         // turn_rate: 6.0,
+        // Small life around you at once at most, which only makes a place alive; 0 shows none.
+        // Range: 0 to 512.
+        // critters: 64,
     ),
     // What statuses and harms do to the player's own view.
     statuses: (

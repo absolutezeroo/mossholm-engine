@@ -33,7 +33,7 @@ use crate::inventory::{Inventory, LetsWear, SelectedSlot, UiRequests, Wearing, W
 use crate::item_use::UsingItem;
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
-use crate::screens::{PackScreens, ScreenSession};
+use crate::screens::{Lists, PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
 use crate::striking::Striking;
@@ -355,7 +355,7 @@ pub(super) fn look(
             Option<&PlayerMode>,
         ),
     >,
-    screens: Res<'_, PackScreens>,
+    (screens, lists): (Res<'_, PackScreens>, Res<'_, Lists>),
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     (blocks, items, worn): (
         Res<'_, Blocks>,
@@ -426,7 +426,8 @@ pub(super) fn look(
                     feet: (feet.x, feet.y, feet.z),
                     slot: slot.map(|slot| slot.0),
                     look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
-                    screen: Shown::of(&screens.defs, screen),
+                    // The lists are not lent while an edit is decided.
+                    screen: Shown::of(&screens.defs, screen).map(|shown| shown.settled(&lists)),
                     inventory: inventory.cloned(),
                     vitals: Vitals::of(gauges, statuses, rules, at_tick),
                     mode: mode.map(|mode| mode.0),

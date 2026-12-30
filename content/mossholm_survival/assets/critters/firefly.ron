@@ -1,0 +1,17 @@
+// On the nights it does not rain, low over the grass. The specks of light farther off are the particles of that name.
+// What each field is: `docs/pack-reference/critters.md`. What it looks like: `assets/creatures/firefly.ron`.
+(
+    look: "firefly",
+    appears: [(
+        per_s: 60,
+        within: 16,
+        hours: (20, 5),
+        weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+        light: (0, 9),
+        over: ["mossholm_survival:grass_block", "#flowers"],
+    )],
+    most: 8,
+    flies: (speed: (0.5, 1.1), up: (0.5, 2.6), far: 5, sways: 0.25),
+    rests: (on: ["#flowers", "#pasture"], for_s: (4, 12)),
+    shy: 1.5,
+)
