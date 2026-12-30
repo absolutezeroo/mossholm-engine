@@ -287,7 +287,7 @@ What the engine gained, for any pack:
 ## What F8's scripts are
 
 **Written 2026-12-30, neither compiled nor tested.** Most of V8 was there already: the module `creatures` of the script API (`creatures.md`, "Scripts"). What was missing to give a
-creature work: a deed asked for may be about another creature, or a place, by the step `go_to_place`. The session of the scripts opens both in Luau, with who struck a creature when another creature did.
+creature work: a deed asked for may be about another creature, or a place, by the step `go_to_place`. Both are in Luau since the script API 0.23.0, with who struck a creature when another creature did (`by_creature`).
 
 `content/examples_creatures` shows a mod's own creature, by files and one script: a **donkey under a load**, `based_on` the game's, so that it grazes, sleeps and strikes back as they do.
 
