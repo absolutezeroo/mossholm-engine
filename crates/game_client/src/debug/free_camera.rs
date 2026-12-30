@@ -23,8 +23,9 @@ use bevy::{
 };
 
 use crate::debug_options::free_camera::{FreeCameraSettings, TOGGLE};
+use crate::local_player::CameraTarget;
 use crate::player::aim::TargetedBlock;
-use crate::player::camera::{CameraTarget, OrbitCamera};
+use crate::player::camera::OrbitCamera;
 
 pub fn plugin(app: &mut App) {
     if !app.is_plugin_added::<FreeCameraPlugin>() {

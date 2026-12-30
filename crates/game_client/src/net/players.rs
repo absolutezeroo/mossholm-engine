@@ -12,8 +12,7 @@ use lightyear::prelude::{Controlled, Predicted};
 
 use crate::character::Character;
 use crate::coords::sub_block_to_vec3;
-use crate::player::camera::CameraTarget;
-use crate::player::control::LocalPlayer;
+use crate::local_player::{CameraTarget, LocalPlayer};
 use smoothing::{DrawnClock, OtherPlayer, OtherPlayersSettings, draw_other_players};
 
 pub fn plugin(app: &mut App) {

@@ -65,6 +65,7 @@ up world creatures # they come and go with its chunks, what is to be written of 
 crate game_client
 
 domain coords
+domain local_player
 domain debug_options
 domain fields
 domain video_options
@@ -125,5 +126,4 @@ up shading player # the light an item gives in the hand
 up sounds menu # what is heard stops as the game is paused
 up terrain character # the poses follow the ground that falls
 up terrain net # the far view follows what the server grants
-up terrain player # what is near the player is meshed first
 up terrain shading # its materials hold the light of the frame

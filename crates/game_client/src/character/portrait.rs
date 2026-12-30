@@ -29,7 +29,7 @@ use super::raster::{Canvas, POINTS, brightness};
 use super::skin::{LookRow, SkinData};
 use super::skin_material::{SkinLooks, SkinMaterial};
 use super::spawn::{CharacterBones, CharacterModel};
-use crate::player::control::LocalPlayer;
+use crate::local_player::LocalPlayer;
 use crate::screens::Figure;
 use crate::shading::{ShadingLook, ShadingSettings};
 

@@ -17,8 +17,8 @@ use super::edits::{ExtraClient, Game};
 use super::harness::MAX_STEPS;
 use crate::app_state::AppState;
 use crate::coords::sub_block_to_vec3;
+use crate::local_player::LocalPlayer;
 use crate::net::world_sync::ChunkRevisions;
-use crate::player::control::LocalPlayer;
 
 /// Feet on the floor of the flat world, centred on the column of block (`x`, `z`).
 fn feet(x: i32, z: i32) -> SubBlockPos {

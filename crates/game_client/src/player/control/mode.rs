@@ -6,11 +6,11 @@ use bevy::prelude::*;
 use game_content::modes::ModeRules;
 use game_sim::{HandsChange, PlayModes, PlayerMode, Statuses, Tick, hands_of};
 
-use super::LocalPlayer;
 use super::consuming::{self, Consuming};
 use super::editing::{self, Senders};
 use super::mining::Mining;
 use super::striking::Striking;
+use crate::local_player::LocalPlayer;
 
 /// Reads the rules of this client's player; those of no mode while it has no player.
 #[derive(SystemParam)]

@@ -10,7 +10,7 @@ use game_net::IntentChannel;
 use game_protocol::{Appearance, ClientIntent};
 use lightyear::prelude::{Connected, MessageSender};
 
-use crate::player::control::LocalPlayer;
+use crate::local_player::LocalPlayer;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(

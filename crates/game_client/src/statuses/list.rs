@@ -9,8 +9,8 @@ use game_sim::{MoveAbilities, Status, Statuses, TICK_HZ, Tick};
 
 use super::looks::Looks;
 use crate::ClientPhase;
+use crate::local_player::LocalPlayer;
 use crate::looks::{self, Blinks, Facts, Item, MenuValue, Menus, OfItem, Parts};
-use crate::player::control::LocalPlayer;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 

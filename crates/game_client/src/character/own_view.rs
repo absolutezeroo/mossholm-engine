@@ -9,8 +9,8 @@ use game_sim::MoveAbilities;
 
 use super::animation::Animator;
 use super::spawn::{CharacterModel, KeyBones};
+use crate::local_player::LocalPlayer;
 use crate::player::camera::OrbitCamera;
-use crate::player::control::LocalPlayer;
 
 /// On a model: what of it is hidden.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default)]

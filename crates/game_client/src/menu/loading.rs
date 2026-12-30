@@ -22,10 +22,10 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use crate::app_state::AppState;
+use crate::local_player::LocalPlayer;
 use crate::net::connection::ConnectionSettings;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::net::view_wanted::ViewDistance;
-use crate::player::control::LocalPlayer;
 use crate::session::LeaveSession;
 use crate::terrain::sight::ChunkSight;
 use crate::texts::Texts;

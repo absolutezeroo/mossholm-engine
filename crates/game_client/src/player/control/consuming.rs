@@ -13,11 +13,11 @@ use game_sim::{GaugeNames, Items, TICK_HZ, Tick, is_under, status_ticks};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::LocalTimelineShift;
 
-use super::LocalPlayer;
 use super::editing::{SelectedBlock, Senders};
 use super::mining::UnderWay;
 use crate::cooldowns::Cooldowns;
 use crate::input::{Actions, action};
+use crate::local_player::LocalPlayer;
 use crate::player::control::Hotbar;
 use crate::session::ToldGauges;
 

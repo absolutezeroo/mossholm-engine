@@ -17,11 +17,12 @@ use super::animation::{Animator, PosesCharacters};
 use super::parts::Worn;
 use super::spawn::{CharacterBones, CharacterModel};
 use super::statuses::held;
+use crate::local_player::LocalPlayer;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::particles::looks::Looks;
 use crate::particles::pool::{Place, Start};
 use crate::particles::{Dice, Starts, StartsParticles, play};
-use crate::player::control::{Consuming, LocalPlayer};
+use crate::player::control::Consuming;
 use crate::schedule::ClientSet;
 use crate::units::BLOCKS_PER_SECOND_PER_UNIT;
 

@@ -17,7 +17,7 @@ use super::refresh::Refresh;
 pub use super::status::ConnectionState;
 use super::status::StatusSource;
 use crate::debug_options::{DebugAction, DebugSettings};
-use crate::player::control::LocalPlayer;
+use crate::local_player::LocalPlayer;
 
 use lines::{help_lines, status_lines, tp_command};
 

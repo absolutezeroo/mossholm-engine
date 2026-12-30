@@ -48,8 +48,7 @@ pub use together::Together;
 
 use super::chunks::{ChunkMeshes, Picture, build_mesh};
 use super::places::WorkPlaces;
-use crate::player::camera::OrbitCamera;
-use crate::player::control::LocalPlayer;
+use crate::local_player::{LocalPlayer, PlayerCamera};
 
 /// Tunables of the chunk mesh pipeline. `Default` is the code default; the `meshing` section
 /// of the client's `client.ron` (`crate::settings`) overrides it. Values out of range are
@@ -300,7 +299,7 @@ pub fn run_meshing(
     settings: Res<'_, MeshingSettings>,
     places: Res<'_, WorkPlaces>,
     players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
-    cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
+    cameras: Query<'_, '_, &Transform, With<PlayerCamera>>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
     mut threads: ResMut<'_, MeshThreads>,
     mut chunks: ChunkMeshes<'_, '_>,

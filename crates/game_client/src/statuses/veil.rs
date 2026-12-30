@@ -11,8 +11,8 @@ use super::looks::Looks;
 use super::struck::Struck;
 use super::{Laid, StatusSettings, left};
 use crate::ClientPhase;
+use crate::local_player::LocalPlayer;
 use crate::player::camera::Lean;
-use crate::player::control::LocalPlayer;
 
 /// The colour over the whole view, there only while there is some.
 #[derive(Component)]

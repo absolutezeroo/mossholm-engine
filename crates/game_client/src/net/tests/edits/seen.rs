@@ -14,11 +14,12 @@ use game_voxel::{Face, ItemTypeId};
 
 use super::game::{FAR, Game, NEAR};
 use super::mining::{TICKS, slow_stone};
+use crate::local_player::{LocalHand, LocalPlayer};
 use crate::net::emotes::AskEmote;
 use crate::net::players::smoothing::{DrawnAct, OtherPlayer};
 use crate::player::aim::TargetedBlock;
 use crate::player::control::{
-    Consuming, Hotbar, LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
+    Consuming, Hotbar, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
 };
 
 /// By hand.

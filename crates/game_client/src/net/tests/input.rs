@@ -9,8 +9,7 @@ use lightyear::prelude::{NetworkTarget, PeerId, Replicate};
 
 use super::{CLIENT_ID, Net};
 use crate::character::Character;
-use crate::player::camera::CameraTarget;
-use crate::player::control::LocalPlayer;
+use crate::local_player::{CameraTarget, LocalPlayer};
 
 #[test]
 fn the_predicted_player_becomes_the_local_player() {

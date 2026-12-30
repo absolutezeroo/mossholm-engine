@@ -1,19 +1,10 @@
 //! What this client's player holds, as an item: that of the place picked in the block bar. Told to the server for the others to see (`net::hand`), and drawn (`character::held`).
 
 use bevy::prelude::*;
-use game_voxel::ItemTypeId;
 
 use super::editing::SelectedBlock;
 use super::hotbar::Hotbar;
-
-/// The hand of this client's player.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct LocalHand {
-    /// `None`: nothing, or a block that no item places.
-    pub item: Option<ItemTypeId>,
-    /// The blocks it placed or used so far, wrapping: a change is one more.
-    pub used: u32,
-}
+use crate::local_player::LocalHand;
 
 pub(super) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LocalHand>(app);

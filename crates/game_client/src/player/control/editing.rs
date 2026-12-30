@@ -14,9 +14,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::Ra
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
-use super::LocalPlayer;
 use super::consuming::Consuming;
-use super::hand::LocalHand;
 use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
 use super::mode::OwnMode;
@@ -25,6 +23,7 @@ use super::touching::Touching;
 use crate::cooldowns::Cooldowns;
 use crate::creatures::Creatures;
 use crate::input::{Actions, action};
+use crate::local_player::{LocalHand, LocalPlayer};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;

@@ -27,10 +27,10 @@ use lightyear::prelude::{PredictionSystems, is_in_rollback};
 
 use crate::coords::sub_block_to_vec3;
 use crate::input::{Actions, action};
+use crate::local_player::{EasedCorrection, LocalPlayer};
 use crate::net::command_answers::CommandReplied;
 use crate::player::PlayerControlSystems;
 use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
-use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
 pub use consuming::Consuming;
@@ -43,7 +43,6 @@ use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 use flight::{MayFly, may_fly, seed_fly_toggle, toggle_fly};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
-pub use hand::LocalHand;
 pub use hotbar::Hotbar;
 #[cfg(test)]
 pub use hotbar::HotbarSlot;
@@ -51,11 +50,6 @@ use hotbar::{fill_hotbar, tell_selected};
 pub use mining::{Mining, UnderWay};
 pub(crate) use mode::OwnMode;
 pub use striking::Striking;
-
-/// The locally controlled player.
-#[derive(Component)]
-#[require(EasedCorrection)]
-pub struct LocalPlayer;
 
 /// A jump pressed in a frame, kept until a tick has read it. Without it, a tap shorter than
 /// a tick (33 ms) could fall in a frame that runs no tick and be missed.

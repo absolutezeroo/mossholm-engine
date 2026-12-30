@@ -140,7 +140,7 @@ fn the_pause_opened_again_starts_anew() {
     app.world_mut()
         .resource_mut::<NextState<ClientPhase>>()
         .set(ClientPhase::InGame);
-    app.world_mut().spawn(crate::player::control::LocalPlayer);
+    app.world_mut().spawn(crate::local_player::LocalPlayer);
     app.update();
     escape(&mut app);
     assert_eq!(on(&app), "resume");

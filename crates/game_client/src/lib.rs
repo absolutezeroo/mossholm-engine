@@ -23,6 +23,7 @@ mod happened;
 mod hud;
 mod input;
 mod lan;
+mod local_player;
 mod looks;
 mod lying;
 mod menu;

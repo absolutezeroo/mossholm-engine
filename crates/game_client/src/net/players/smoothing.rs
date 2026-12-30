@@ -40,7 +40,7 @@ use game_voxel::{Aabb, ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
 
 use crate::coords::sub_block_to_vec3;
-use crate::player::control::LocalPlayer;
+use crate::local_player::LocalPlayer;
 use crate::units::to_blocks;
 
 /// How fast the clock joins the moment it should draw, in ticks: slow enough to even out the

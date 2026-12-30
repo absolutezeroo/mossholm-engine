@@ -8,8 +8,8 @@ use game_protocol::{Appearance, BoundedList, ColorChoice, LayerChoice, LookName}
 
 use super::edits::Game;
 use crate::content::{default_content_dir, load_player_characters};
+use crate::local_player::LocalPlayer;
 use crate::net::appearance::DeclaredAppearance;
-use crate::player::control::LocalPlayer;
 
 fn name(text: &str) -> LookName {
     LookName::new(text).expect("a look name")

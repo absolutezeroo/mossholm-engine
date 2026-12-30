@@ -53,7 +53,7 @@ fn enter_session(app: &mut App, phase: ClientPhase) {
     app.world_mut()
         .resource_mut::<NextState<ClientPhase>>()
         .set(phase);
-    app.world_mut().spawn(crate::player::control::LocalPlayer);
+    app.world_mut().spawn(crate::local_player::LocalPlayer);
     app.update();
 }
 

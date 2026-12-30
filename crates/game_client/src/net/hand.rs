@@ -7,7 +7,7 @@ use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use lightyear::prelude::{Connected, MessageSender};
 
-use crate::player::control::{LocalHand, LocalPlayer};
+use crate::local_player::{LocalHand, LocalPlayer};
 
 pub fn plugin(app: &mut App) {
     app.add_systems(

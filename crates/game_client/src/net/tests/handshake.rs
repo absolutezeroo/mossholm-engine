@@ -12,8 +12,8 @@ use lightyear::prelude::MessageSender;
 
 use super::{Net, app_state, net_phase, told};
 use crate::AppState;
+use crate::local_player::LocalPlayer;
 use crate::net::{ClientPhase, ServerPacks};
-use crate::player::control::LocalPlayer;
 
 /// A client leaving a server after five seconds without its content or its player.
 fn impatient(client: &mut App) {

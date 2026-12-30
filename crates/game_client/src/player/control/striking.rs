@@ -21,11 +21,11 @@ use game_voxel::{Aabb, BlockRegistry, ItemTypeId, SubBlockPos};
 use lightyear::prelude::LocalTimelineShift;
 use std::num::NonZeroU8;
 
-use super::LocalPlayer;
 use super::editing::Senders;
 use super::hotbar::Hotbar;
 use super::mining::UnderWay;
 use crate::creatures::Creatures;
+use crate::local_player::LocalPlayer;
 use crate::net::players::PlayersHarmPlayers;
 use crate::net::players::smoothing::{DrawnClock, OtherPlayer};
 use crate::player::camera::OrbitCamera;

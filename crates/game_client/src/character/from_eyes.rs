@@ -18,8 +18,8 @@ use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
 use super::spawn::CharacterModel;
+use crate::local_player::LocalPlayer;
 use crate::player::camera::OrbitCamera;
-use crate::player::control::LocalPlayer;
 use crate::terrain::covered::everywhere;
 
 /// The first schedule of a frame.

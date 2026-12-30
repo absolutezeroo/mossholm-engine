@@ -14,9 +14,9 @@ use game_voxel::{
 };
 
 use crate::creatures::Creatures;
-use crate::player::camera::{CameraTarget, OrbitCamera};
+use crate::local_player::{CameraTarget, EasedCorrection};
+use crate::player::camera::OrbitCamera;
 use crate::player::control::{Hotbar, Mining, OwnMode, SelectedBlock};
-use crate::player::correction::EasedCorrection;
 use game_sim::{
     Blocks, Bodies, BodyState, HandsChange, Recipes, Tick, VoxelWorld, body_in, worked_by,
 };

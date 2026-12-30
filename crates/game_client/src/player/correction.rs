@@ -11,21 +11,11 @@ use game_sim::SimPos;
 use game_voxel::SubBlockPos;
 
 use crate::coords::sub_block_to_vec3;
+use crate::local_player::{EasedCorrection, LocalPlayer};
 use crate::player::camera::OrbitCameraSettings;
-use crate::player::control::LocalPlayer;
 
 /// A drawn offset shorter than this, in blocks, is over.
 const NOTHING: f32 = 1e-3;
-
-/// How far from its simulated position the local player is still drawn.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct EasedCorrection {
-    /// In blocks, from the simulated position to the drawn one.
-    offset: Vec3,
-    /// Its position when this frame's ticks were done: nothing but a correction changes it
-    /// before the next frame's.
-    left_at: Option<SubBlockPos>,
-}
 
 impl EasedCorrection {
     pub fn offset(&self) -> Vec3 {

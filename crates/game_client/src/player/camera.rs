@@ -28,9 +28,9 @@ mod eye;
 use eye::EyeSmoothing;
 
 use crate::debug_options::free_camera::camera_attached;
+use crate::local_player::{CameraTarget, EasedCorrection, LocalPlayer, PlayerCamera};
 use crate::player::PlayerControlSystems;
-use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
-use crate::player::correction::EasedCorrection;
+use crate::player::control::wheel_sets_fly_speed;
 use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
@@ -145,11 +145,8 @@ impl Steps {
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Lean(pub f32);
 
-/// The entity the camera orbits around; its `Transform` translation is at its feet.
 #[derive(Component)]
-pub struct CameraTarget;
-
-#[derive(Component)]
+#[require(PlayerCamera)]
 pub struct OrbitCamera {
     /// Radians, same convention as `Quat::from_rotation_y`: 0 looks towards -Z.
     pub yaw: f32,

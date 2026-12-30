@@ -190,7 +190,7 @@ fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
         .resource_mut::<NextState<ClientPhase>>()
         .set(ClientPhase::InGame);
     // The loading screen goes: Escape is no longer its Cancel.
-    app.world_mut().spawn(crate::player::control::LocalPlayer);
+    app.world_mut().spawn(crate::local_player::LocalPlayer);
     app.update();
     tap(&mut app, KeyCode::Escape);
     assert_eq!(pause(&app), Pause::Paused);

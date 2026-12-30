@@ -9,8 +9,8 @@ use game_sim::Tick;
 use game_voxel::ItemTypeId;
 
 use super::editing::Senders;
-use super::hand::LocalHand;
 use crate::creatures::Creatures;
+use crate::local_player::LocalHand;
 use crate::net::CreaturesTake;
 use crate::player::aim::TargetedCreature;
 

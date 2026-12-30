@@ -13,7 +13,8 @@ use game_sim::{Blocks, Bodies, BodyState, Items};
 use game_voxel::light::{Emission, MAX_LIGHT_LEVEL};
 
 use crate::character::ItemLooks;
-use crate::player::control::{Hotbar, LocalPlayer, SelectedBlock};
+use crate::local_player::LocalPlayer;
+use crate::player::control::{Hotbar, SelectedBlock};
 use crate::units::to_blocks_f32;
 
 /// `HeldLight` in `frame_light.wesl`: `color`'s red, green and blue are the held block's levels
