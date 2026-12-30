@@ -15,6 +15,8 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 ## Commands
 
+**Agents do not compile here** (the owner's rule: the machine cannot take the builds of every session). No `cargo check`, `build`, `clippy`, `test`, `run` or `xtask` unless the owner asks for it in the session: the owner runs them, and GitHub's CI builds and tests every push. Read its errors yourself rather than wait for the owner to paste them: `python tools/ci/errors.py <commit> --wait` some minutes after the push says whether it builds (`clippy`), without `--wait` what every job over by now says, tests included. A job that failed before your commit too is not yours: say so, do not mend it in passing. Never write that something builds or passes unless a run says so; before the push, write "not compiled". The commands below are for the owner, and for a session told to build.
+
 Show the command you ran and its output before saying "it passes".
 
 | Goal | Command |
@@ -57,6 +59,7 @@ Show the command you ran and its output before saying "it passes".
 | What a world needs before it opens with the current content, without opening it (ADR 0037: missing blocks with their cells and chunks and the consent token, mixed cells with a missing half or no rule, unreadable chunks, a removal interrupted, the backups) | `cargo xtask world-check <world dir>` (`--content DIR`, default `content/`; read-only, refuses a world another process holds, non-zero when action is needed; a world on an older schema gets its block table checked, its chunks not scanned); runs `game_server`'s `world_check` example |
 | Creatures lived in without the game (ADR 0097: how long and how often each deed is done, what the gauges come to, the deeds none ever did), on a flat field | `cargo xtask creature-lab <kind>[=count] ...` (`--days N`, `--floor BLOCK`, `--content DIR`; several kinds together show who hunts whom); runs `game_server`'s `creature_lab` example. What many of them cost, three runs side by side: `cargo xtask creature-lab <kind>=1000 --scene scattered\|packed\|panic\|maze` (`--seconds N`; with the machine idle) |
 | World report (the whole world drawn and measured from its 2D fields: seas, ponds, distance to the sea, heights, biomes, cost; before committing a change of the land) | `cargo xtask world-report` (`--seeds 42,7`, `--against old-worldgen.ron` puts another settings file beside the content's, `--out DIR`, default `target/world-report/`) |
+| What the CI says of a commit, the errors of each job that failed, as soon as that job is over (needs `gh`, compiles nothing) | `python tools/ci/errors.py [commit]` (the last push by default; `--wait [JOB]` waits for `clippy`, or `all`; `--job WORD`) |
 | Free disk space (Cargo keeps every build variant forever: hundreds of GB) | `cargo xtask target-gc` removes the artifact folders no build touched for 3 days (`--keep-days N`, `--dry-run`) in every build folder of the repository: the workspace crates' units in the main one (`$CARGO_TARGET_DIR` or `target/`), in a side one (`target/<name>/`, `target-agents/`) every unit once nothing was built there for that long, and in `$CARGO_BUILD_BUILD_DIR` each working tree's folder the same way, whole once its tree is removed; a removed one that is needed again is rebuilt. See "Working trees and build folders" |
 | Run | Single player (client + integrated server): `cargo run -p game` (title, Solo). Network: `cargo run -p game_server`, then `VOXEL_CONNECT_ADDR=127.0.0.1:5000 cargo run -p game_client --features dev` (joins at once and retries until the server answers), or without the variable the title's Multiplayer screen (Join); `cargo run -p game --features dev` offers both |
 
@@ -125,7 +128,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 
 ## Definition of done
 
-- `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo nextest run --workspace` pass, output shown.
+- `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo nextest run --workspace` pass, output shown: by the CI's run of the commit (`tools/ci/errors.py`), or by the owner's.
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - A changed reference (insta snapshot, golden bytes, golden trajectory, pinned hash) is never accepted by an agent (INV-15). The agent may write the new value so that the tests run, and lists it in the commit message, `References moved: <file>: <why>, awaiting the owner's review`, and at the top of its report. The owner reviews them in one pass before the branch is merged; the acceptance is its own commit, `Accept references: ...`.
 - Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
