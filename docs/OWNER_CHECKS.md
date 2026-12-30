@@ -610,6 +610,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a list; Escape closes the list, then the screen; everything works with the keyboard alone. Buy until few are left: what
     is too many is refused, and why is read (written in the stall, in a tip in the booth). `/restock` fills them again.
     Look at both at "Interface size" 100 % and 150 %: nothing cut, the words of a choice within its button.
+15c. **A market of forty offers.** The same world: give yourself `examples:market`, `examples:gallery` and 99 `examples:coin`,
+    place both and use them. The market: type the name of a ware, then of a seller (Ada, Bram...); put the offers by price, turn the
+    order round; choose one, "Buy". What is left goes down at once, what you bought is written below; a ring has one of each
+    seller, then "Sold out". Join the club: what you buy is told there. The gallery: the same offers as pictures, with what
+    is sold at the market already gone. The titles of the columns stand over them; nothing cut at 100 % and 150 %. With a second
+    player (point 15), both on the same ring: one has it, the other is told, and sees neither your purchases nor the club's.
 
 ## Stopping (5 minutes)
 

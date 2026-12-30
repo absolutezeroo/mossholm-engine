@@ -1,0 +1,176 @@
+// How `screens/market.ron` looks: a row for each offer, with a search and an order over them. Colours only.
+(
+    backdrop: "1c2026b3",
+    root: (
+        kind: Panel,
+        frame: (background: "3d444f", border: "77818f"),
+        layout: (direction: Column, gap: 5, padding: 9),
+        children: [
+            (kind: Text(text: "examples.screen.market.title", color: "e6e9ee")),
+            (
+                kind: Panel,
+                layout: (gap: 4),
+                children: [
+                    (
+                        kind: TextField(of: "offers.search", hint: "examples.screen.market.search"),
+                        layout: (width: Px(96), height: Px(14)),
+                    ),
+                    (
+                        kind: Button(on_click: [Do("offers.clear")]),
+                        layout: (center: true, width: Px(14), height: Px(14)),
+                        children: [(kind: Text(text: "examples.screen.market.clear"))],
+                    ),
+                    // Drawn as the menus' lists that open are.
+                    (kind: Dropdown(of: "offers.order"), layout: (width: Px(104))),
+                    (
+                        kind: Button(on_click: [Do("offers.reverse")]),
+                        layout: (center: true, width: Px(60), height: Px(14)),
+                        children: [
+                            (visible_if: "offers.reversed", kind: Text(text: "examples.screen.market.reversed", size: 7, color: "ffd071")),
+                            (kind: Text(text: "examples.screen.market.reverse", size: 7)),
+                        ],
+                    ),
+                ],
+            ),
+            // As wide as the columns of the rows, which fill theirs.
+            (
+                kind: Panel,
+                layout: (gap: 4, margin: (left: 27)),
+                children: [
+                    (kind: Text(text: "examples.screen.market.ware", size: 7, color: "aab2bd"), layout: (width: Px(106))),
+                    (kind: Text(text: "examples.screen.market.seller", size: 7, color: "aab2bd"), layout: (width: Px(40))),
+                    (kind: Text(text: "examples.screen.market.price", size: 7, color: "aab2bd"), layout: (width: Px(28))),
+                    (kind: Text(text: "examples.screen.market.left", size: 7, color: "aab2bd"), layout: (width: Px(65))),
+                ],
+            ),
+            (
+                kind: Scroll,
+                layout: (width: Px(290), height: Px(84)),
+                children: [
+                    (visible_if: "offers.loading", kind: Text(text: "examples.screen.market.loading", color: "aab2bd")),
+                    (visible_if: "offers.no_match", kind: Text(text: "examples.screen.market.no_match", color: "aab2bd")),
+                    (
+                        kind: List(of: "offers"),
+                        layout: (gap: 1),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (center: true, gap: 4, width: Px(278), height: Px(18)),
+                                children: [
+                                    // The one chosen: as wide in both cases, so that nothing beside it moves.
+                                    (visible_if: "chosen", kind: Panel, frame: (background: "ffd071"), layout: (width: Px(3), height: Px(14))),
+                                    (visible_if: "other", kind: Panel, layout: (width: Px(3), height: Px(14))),
+                                    (kind: Icon(of: "ware"), layout: (width: Px(16), height: Px(16))),
+                                    (kind: Text(value: "ware.name"), layout: (width: Px(106))),
+                                    (kind: Text(value: "seller", color: "aab2bd"), layout: (width: Px(40))),
+                                    (kind: Text(value: "price", color: "ffd071"), layout: (width: Px(28))),
+                                    (visible_if: "allowed", kind: Text(value: "left"), layout: (width: Px(65))),
+                                    // Why it cannot be chosen, in the player's language.
+                                    (visible_if: "refused", kind: Text(value: "why", size: 7, color: "ff9a8a"), layout: (width: Px(65))),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 6),
+                children: [
+                    // The game disables it whenever there is nothing to agree to.
+                    (
+                        kind: Button(on_click: [Action("buy")]),
+                        layout: (center: true, width: Px(150), height: Px(16)),
+                        children: [
+                            (visible_if: "buy.ready", kind: Text(text: "examples.screen.market.buy")),
+                            (visible_if: "buy.due", kind: Text(text: "examples.screen.market.choose")),
+                            (visible_if: "buy.sent", kind: Text(text: "examples.screen.market.wait")),
+                            (visible_if: "buy.changed", kind: Text(text: "examples.screen.market.changed")),
+                        ],
+                    ),
+                    (visible_if: "offers.searching", kind: Text(value: "offers.found", color: "aab2bd")),
+                    (visible_if: "offer.refused", kind: Text(value: "offer.why", color: "ff9a8a")),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 8),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (direction: Column, gap: 2),
+                        children: [
+                            (kind: Text(text: "examples.screen.market.bought", color: "e6e9ee")),
+                            (
+                                kind: Scroll,
+                                layout: (width: Px(138), height: Px(40)),
+                                children: [
+                                    (visible_if: "bought.empty", kind: Text(text: "examples.screen.market.nothing", color: "aab2bd")),
+                                    (
+                                        kind: List(of: "bought"),
+                                        children: [
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 4),
+                                                children: [
+                                                    (kind: Text(value: "count", color: "ffd071"), layout: (width: Px(20))),
+                                                    (kind: Text(value: "ware.name")),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (direction: Column, gap: 2),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (gap: 4),
+                                children: [
+                                    (kind: Text(text: "examples.screen.market.club", color: "e6e9ee")),
+                                    (
+                                        visible_if: "member",
+                                        kind: Button(on_click: [Action("leave")]),
+                                        layout: (center: true, width: Px(40), height: Px(10)),
+                                        children: [(kind: Text(text: "examples.screen.market.leave", size: 7))],
+                                    ),
+                                    (
+                                        visible_if: "guest",
+                                        kind: Button(on_click: [Action("join")]),
+                                        layout: (center: true, width: Px(40), height: Px(10)),
+                                        children: [(kind: Text(text: "examples.screen.market.join", size: 7))],
+                                    ),
+                                ],
+                            ),
+                            (
+                                kind: Scroll,
+                                layout: (width: Px(138), height: Px(40)),
+                                children: [
+                                    // Who is not of the club is shown nothing of it: the server sends no row.
+                                    (visible_if: "club.empty", kind: Text(text: "examples.screen.market.no_news", color: "aab2bd")),
+                                    (
+                                        kind: List(of: "club"),
+                                        children: [
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 4),
+                                                children: [
+                                                    (kind: Text(value: "who", color: "aab2bd")),
+                                                    (kind: Text(value: "ware.name")),
+                                                ],
+                                            ),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

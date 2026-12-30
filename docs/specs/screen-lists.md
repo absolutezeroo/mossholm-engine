@@ -217,6 +217,12 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
   an offer needs the row told as it is (section 3).
 - **500 loadings of 5,000 rows at once take about 13 s in all**, the first rows about 0.3 s; 100 take about 3 s. Computed from the budget, not measured.
 
+### To be measured (step 7)
+
+- **The server's part again**, with the 1,000 rows a pack changes in a tick at most: the command above.
+- **The client's part**: what a frame spends to search 5,000 rows and put them in order, as they come and as 40 of them change
+  (`cargo test -p game_client --profile profiling --lib measure_the_arranging -- --ignored --nocapture`).
+
 ## 9. Steps
 
 Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
@@ -225,7 +231,8 @@ yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. Step 4 is written on 
 `screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists. Step 5 is written on 2026-12-30, not compiled nor tested yet: `scripts/lists.rs`, `game_script::read_rows`,
 script API 0.18.0. `cargo xtask mod-test` plays the rows too, without looking at their columns. Step 6 is written on 2026-12-30, not compiled nor tested yet:
 `rows/arranged.rs` of the client, protocol 76, content hash 40. **What it costs is still to be measured** (step 7): a list in an order whose 5,000 rows are still coming, or change at every
-tick, is put in order again in each frame.
+tick, is put in order again in each frame. Step 7 is written on 2026-12-30, not compiled nor tested yet: `examples:market` and `examples:gallery`, one script (`scripts/market.luau`), its
+scenario (`tests/market.ron`) and two tests with two clients (`tests/connection/stall.rs`); of the measures, the two of section 8 are left to run.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.
