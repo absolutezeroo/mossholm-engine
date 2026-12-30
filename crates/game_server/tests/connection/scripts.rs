@@ -1043,6 +1043,108 @@ fn what_cannot_be_crafted_or_moved_is_refused_and_nothing_lies() {
     net.step_until(|net| holds(net, &item) == 1);
 }
 
+/// Two commands typed in one tick: the handler of the second reads what that of the first changed in each
+/// thing the server lends the scripts, its players' inventories, blocks, containers, fluids, lying stacks
+/// and creatures. A script that reads anything else stops, and the last block stays.
+#[test]
+fn a_handler_reads_all_that_the_one_before_it_changed() {
+    let temp = TempDir::new("script-lent");
+    let options = NetOptions {
+        container_rules: true,
+        ..NetOptions::default()
+    };
+    let (mut net, writer, player) =
+        crate::items::open_with(&temp.path().join("world.sqlite"), options);
+    let mut shipped = game_content::test_support::shipped();
+    shipped.rules.reservoirs = game_content::blocks::load_reservoirs(&shipped).unwrap();
+    let all = ContentRules::new(&shipped.rules, &shipped.registry, Default::default());
+    game_server::insert_content_rules(
+        &mut net.server,
+        std::sync::Arc::new(ContentRules {
+            containers: all.containers,
+            opens: all.opens,
+            reservoirs: all.reservoirs,
+            ..ContentRules::default()
+        }),
+    );
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let (_, feet) = net.server_players()[0];
+    let under = feet.0.block();
+    let [ready, looked] = [1, -1].map(|east| BlockPos::new(under.x + east, under.y - 1, under.z));
+    let source = format!(
+        r#"local item, water = "{item}", "mossholm_survival:water"
+        local x, y, z = {x}, {y}, {z}
+        local chest, tank = {{ x = x + 3, y = y - 1, z = z }}, {{ x = x + 5, y = y - 1, z = z }}
+        local low, high = {{ x = x - 6, y = y - 7, z = z }}, {{ x = x + 8, y = y + 8, z = z + 12 }}
+        local loaded, hen, revision = false, nil, nil
+        local function when_ready()
+            if loaded and hen then
+                blocks.set({{ x = x + 1, y = y - 1, z = z }}, "mossholm:air")
+            end
+        end
+        commands.add("prepare")
+        commands.add("change")
+        commands.add("look")
+        containers.on_loaded(function()
+            loaded = true
+            when_ready()
+        end)
+        creatures.on_made(function(event)
+            hen = event.id
+            when_ready()
+        end)
+        commands.on_typed(function(event)
+            local p = event.player
+            if event.name == "prepare" then
+                blocks.set(chest, "mossholm_survival:chest")
+                containers.load(chest)
+                creatures.spawn("mossholm_survival:hen", {{ x = x + 2, y = y + 2, z = z }})
+            elseif event.name == "change" then
+                revision = blocks.revision(tank)
+                blocks.set(tank, "mossholm_survival:water_tank[level=0]")
+                fluids.put(tank, water, 3000)
+                containers.give(chest, item, 3)
+                items.give(p, item, 2)
+                ground.drop({{ x = x + 1, y = y + 2, z = z + 6 }}, item, 4)
+                creatures.set_data(hen, {{ n = 5 }})
+            else
+                assert(string.find(blocks.get(tank), "water_tank", 1, true))
+                assert(blocks.revision(tank) ~= revision)
+                assert(fluids.held(tank) == water and fluids.amount(tank) == 3000)
+                assert(containers.count(chest, item) == 3)
+                assert(items.count(p, item) == 2)
+                assert(ground.stacks(low, high)[1].count == 4)
+                assert(creatures.data(hen).n == 5)
+                blocks.set({{ x = x - 1, y = y - 1, z = z }}, "mossholm:air")
+            end
+        end)"#,
+        item = kind.name,
+        x = under.x,
+        y = under.y,
+        z = under.z,
+    );
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source,
+        data_version: 0,
+    };
+    insert_scripts(&mut net.server, &[script], &[]);
+    net.step_until(|net| {
+        [ready, looked]
+            .iter()
+            .all(|&cell| server_block(net, cell).is_some_and(|block| block != BlockId::AIR))
+    });
+    send_command(&mut net, 1, "prepare");
+    net.step_until(|net| server_block(net, ready) == Some(BlockId::AIR));
+    // In one frame of the client: the server reads both in the same tick.
+    send_command(&mut net, 2, "change");
+    send_command(&mut net, 3, "look");
+    net.step_until(|net| server_block(net, looked) == Some(BlockId::AIR));
+    crate::items::close(net, writer, player);
+}
+
 /// A script makes a creature, reads it, harms it to death and hears of it.
 #[test]
 fn a_script_makes_a_creature_and_harms_it_to_death() {
