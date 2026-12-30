@@ -1,0 +1,82 @@
+# The order of the domains (top-level modules) of a library, from the lowest to the highest, checked by
+# `cargo xtask deps-check` (`order.rs`). A domain uses only those listed before it.
+#   crate <name>            what follows is of this crate
+#   domain <name>           its domains, the lowest first
+#   up <from> <to> # why    a link that still goes up
+# A new link that goes up fails. A line whose link is gone must be taken out. A crate with an order has no
+# line in `mutual_domains.txt`: one of two domains that name each other always goes up.
+
+crate game_server
+
+domain round_robin
+domain rate
+domain roles
+domain command
+domain log_writer
+domain signals
+domain gaze
+domain trail
+domain pack_files
+domain schedule
+domain mechanisms
+domain shutdown
+domain failures
+domain streaming
+domain screens
+domain effects
+domain lying
+domain world
+domain loot
+domain protected
+domain gauges
+domain appearance
+domain far
+domain explain
+domain edit
+domain session
+domain player_interest
+domain skies
+domain between_players
+domain cheats
+domain inventory
+domain creatures
+domain metrics
+domain consuming
+domain commands
+domain lan
+domain item_use
+domain emotes
+domain striking
+domain intents
+domain scripts
+domain config
+domain startup
+
+up appearance commands # runs after the commands, which it names
+up commands scripts # `/scripts`, and the commands that scripts add
+up creatures commands # what a player may do to a creature goes by its rights
+up edit commands # an edit goes by the rights of its player
+up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
+up edit intents # runs after the intents are read, which it names
+up edit session # an edit is the one of the player of a link, and waits for its cooldowns
+up effects skies # told after the weather, which it names
+up failures metrics # counts at the end of a tick, a schedule of the metrics
+up far session # milliseconds in ticks
+up gauges between_players # told after whether players harm one another, which it names
+up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
+up lan config # which addresses may be bound
+up metrics config # what the metrics file says of the settings
+up session commands # rights are given at a join, and movement follows them
+up session consuming # a change of mode ends what is consumed
+up session emotes # a player spawns with what its client asks of its emote
+up session inventory # a player enters with its stacks, and a change of mode exchanges them
+up shutdown metrics # the last line of the metrics, before the stopping frames
+up shutdown world # the final save
+up streaming world # sends the chunks of the world
+up world between_players # an opened world holds whether players harm one another
+up world config # opened by the settings
+up world creatures # an opened world holds them; they come and go with its chunks
+up world far # its generator carries the one of the far view
+up world inventory # an opened world holds the item ids and what blocks still owe
+up world session # an opened world holds the player ids
+up world skies # an opened world holds its hour and its weather

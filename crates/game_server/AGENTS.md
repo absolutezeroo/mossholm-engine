@@ -14,6 +14,9 @@ topic and the shared harness in `support.rs` and `support/` (a new file under `t
 linking the whole server: add a module instead); schedule order: `tests/schedule.rs`.
 The library's modules are private: what a binary, an example or a test outside `src/` needs gets a
 targeted `pub use` in `lib.rs`.
+The top-level modules have an order, `crates/xtask/src/deps_check/domain_order.txt`: one uses only those
+before it (`cargo xtask deps-check`). A new one gets its line there. Before listing a link that goes up, pass
+the value as an argument, or move what is needed to the lower one.
 
 ## Client input (INV-01, INV-02, INV-18, INV-28)
 

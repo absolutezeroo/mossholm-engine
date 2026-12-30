@@ -253,7 +253,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices` and 41 more
+  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist`, `dist::contents` and 42 more
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `fly_bench`, `fly_bench::options`, `fly_bench::ready`
@@ -287,8 +287,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `deps_check::domains`, `json`
   - used by: `(crate root)`, `ci`, `codemap::model`
 - **`deps_check::domains`** `crates/xtask/src/deps_check/domains.rs`: No new knot between the domains of a crate.
-  - uses: `(crate root)`, `codemap`, `codemap::model`
-  - used by: `deps_check`, `quality`, `quality::compare`, `quality::cycles`
+  - uses: `(crate root)`, `codemap`, `codemap::model`, `deps_check::order`
+  - used by: `deps_check`, `deps_check::order`, `quality`, `quality::compare`, `quality::cycles`
+- **`deps_check::order`** `crates/xtask/src/deps_check/order.rs`: The order of a crate's domains, from the lowest to the highest: a domain names only those below it.
+  - uses: `(crate root)`, `deps_check::domains`
+  - used by: `deps_check::domains`
 - **`dist`** `crates/xtask/src/dist.rs`: `cargo xtask dist`: the game as a player receives it (audit 2, QUALITE-02), std only.
   - uses: `(crate root)`, `ci`, `dist::contents`, `dist::notices`, `json`
   - used by: `(crate root)`, `ci`

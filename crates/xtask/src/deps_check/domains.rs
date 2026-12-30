@@ -3,10 +3,11 @@
 //! `cargo xtask deps-check` reads the links of the code map ([`crate::codemap`], tests left out)
 //! and refuses a pair of domains that name each other when `mutual_domains.txt` does not list it. A
 //! pair no longer mutual must leave the list, so the list only shrinks unless someone writes a
-//! reason in it.
+//! reason in it. A crate whose domains have an order is judged by it instead ([`super::order`]).
 
 use std::collections::BTreeSet;
 
+use super::order;
 use crate::Result;
 use crate::codemap::{self, CodeMap, Module};
 
@@ -21,19 +22,38 @@ pub(crate) type Link = (String, String, String);
 
 pub fn run() -> Result<()> {
     let listed = parse(LISTED)?;
-    let found = mutual(&codemap::read()?);
-    let problems = compare(&listed, &found);
-    if problems.is_empty() {
-        println!(
-            "xtask: no new pair of domains that name each other ({} known)",
-            listed.len()
-        );
-        return Ok(());
+    let orders = order::read()?;
+    let map = codemap::read()?;
+    let links = links(&map);
+    let mut found = mutual(&links);
+    found.retain(|(krate, ..)| !orders.contains_key(krate));
+    let mut problems = Vec::new();
+    for (file, told) in [
+        ("mutual_domains.txt", compare(&listed, &found)),
+        (
+            "domain_order.txt",
+            order::problems(&orders, &all(&map), &links),
+        ),
+    ] {
+        if !told.is_empty() {
+            let told = told.join("\n  ");
+            problems.push(format!(
+                "domains of a crate (crates/xtask/src/deps_check/{file}):\n  {told}"
+            ));
+        }
     }
-    Err(format!(
-        "domains of a crate (crates/xtask/src/deps_check/mutual_domains.txt):\n  {}",
-        problems.join("\n  ")
-    ))
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    println!(
+        "xtask: no new pair of domains that name each other ({} known)",
+        listed.len()
+    );
+    for (krate, order) in &orders {
+        let (domains, up) = order.counts();
+        println!("xtask: the {domains} domains of {krate} in order, but for {up} links that go up");
+    }
+    Ok(())
 }
 
 fn parse(text: &str) -> Result<BTreeSet<Pair>> {
@@ -65,6 +85,14 @@ pub(crate) fn domain(module: &Module) -> Option<(&str, &str)> {
     Some((module.krate.as_str(), module.path.first()?.as_str()))
 }
 
+/// Every domain of the workspace's libraries.
+fn all(map: &CodeMap) -> BTreeSet<(String, String)> {
+    (map.modules.iter())
+        .filter_map(domain)
+        .map(|(krate, domain)| (krate.to_owned(), domain.to_owned()))
+        .collect()
+}
+
 /// The links from a domain to another of the same crate.
 pub(crate) fn links(map: &CodeMap) -> BTreeSet<Link> {
     let domain = |index: usize| domain(map.modules.get(index)?);
@@ -79,8 +107,7 @@ pub(crate) fn links(map: &CodeMap) -> BTreeSet<Link> {
 }
 
 /// The pairs of domains that name each other, in the workspace's libraries.
-fn mutual(map: &CodeMap) -> BTreeSet<Pair> {
-    let links = links(map);
+fn mutual(links: &BTreeSet<Link>) -> BTreeSet<Pair> {
     links
         .iter()
         .filter(|(krate, from, to)| {
@@ -157,7 +184,10 @@ mod tests {
                 (3, 6),
             ],
         );
-        assert_eq!(mutual(&map), BTreeSet::from([pair("one", "a", "b")]));
+        assert_eq!(
+            mutual(&links(&map)),
+            BTreeSet::from([pair("one", "a", "b")])
+        );
     }
 
     #[test]

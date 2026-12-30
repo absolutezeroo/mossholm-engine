@@ -1,7 +1,7 @@
 # Pairs of domains (top-level modules of a library) that name each other, checked by
 # `cargo xtask deps-check` (`domains.rs`): `<crate> <domain> <domain>`, in order. Those below were
 # there when the check was written: every cheap cut was looked at, none was simpler alone. A new
-# line needs its reason after a `#`.
+# line needs its reason after a `#`. A crate that has an order (`domain_order.txt`) is not judged here.
 game_bots behaviour bot
 game_client character net
 game_client character settings
@@ -41,28 +41,6 @@ game_content blocks statuses # likewise, for the harms and the fluids that give 
 game_content blocks structures # likewise, for the cores that name one
 game_persistence error player
 game_persistence error request
-game_server between_players world # whether players harm one another: read as the world opens, saved with its ticks
-game_server commands creatures # `/creature` makes them, and what a player may do to one goes by its rights
-game_server commands session
-game_server config lan
-game_server config metrics
-game_server config world
-game_server consuming session # what is consumed is saved with its player, and a change of mode ends it
-game_server creatures edit # a change of a block wakes those beside it; what a player does to one is judged as its edits are
-game_server creatures world # they are saved and unloaded with its chunks, and follow its clock and its sky
-game_server edit intents
-game_server edit session
-game_server failures metrics
-game_server far session
-game_server far world
-game_server gauges session # what a player enters with and leaves, and where a dead one comes back
-game_server inventory session
-game_server inventory world
-game_server metrics shutdown
-game_server session world
-game_server shutdown world
-game_server skies world # the hour and the weather: read as the world opens, saved with its ticks
-game_server streaming world
 game_voxel appearance mesher
 game_voxel cell chunk
 game_voxel cell registry

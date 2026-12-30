@@ -3,6 +3,7 @@
 //! inside each crate ([`domains`]).
 
 pub(crate) mod domains;
+mod order;
 
 use std::collections::BTreeSet;
 use std::fs;
