@@ -285,6 +285,87 @@ fn what_a_mod_refuses_stays_where_it_was() {
     assert_eq!(held(&app), [(0, 10)]);
 }
 
+/// How many of [`BLOCK`] the chest of `cell` holds, then each of `players`.
+fn shared_out(app: &App, cell: BlockPos, players: &[Entity]) -> Vec<u16> {
+    let count = |held: &Inventory| held.iter().map(|(_, stack)| stack.quantity.get()).sum();
+    let chest = app.world().resource::<Containers>().get(cell);
+    let of = |player: &Entity| app.world().get::<Inventory>(*player).map_or(0, count);
+    std::iter::once(chest.map_or(0, count))
+        .chain(players.iter().map(of))
+        .collect()
+}
+
+/// The stack of `cell` taken by two players who both saw it there, in one tick: one has it, the other is refused,
+/// and none is made. The dead take nothing, whatever they have open.
+#[test]
+fn one_stack_asked_twice_goes_to_one_and_none_to_the_dead() {
+    let (mut app, first, _, cell) = app();
+    let session = SessionPlayer {
+        player: PlayerId::new(2).unwrap(),
+        session: PlayerSession::FIRST,
+    };
+    let second = (app.world_mut())
+        .spawn((session, Inventory::from_stored(Vec::new()), feet(0)))
+        .id();
+    app.update();
+    let players = [first, second];
+    for player in players {
+        used(&mut app, player, cell);
+    }
+    let there = |app: &App, player| SlotRef {
+        container: Container::Screen {
+            session: open(app, player).expect("open").0,
+        },
+        slot: 0,
+    };
+    let own = SlotRef {
+        container: Container::Player,
+        slot: 0,
+    };
+    let to = there(&app, first);
+    moved(&mut app, first, own, to);
+    assert_eq!(shared_out(&app, cell, &players), [10, 0, 0]);
+
+    let take = |app: &mut App, player: Entity| {
+        let held = app.world().resource::<Containers>().get(cell).unwrap();
+        let (_, stack) = held.iter().next().expect("the stack");
+        let action = SlotAction::Move {
+            from: Seen {
+                at: there(app, player),
+                item: stack.item,
+                count: stack.quantity,
+                revision: held.revision(),
+            },
+            to: own,
+            count: stack.quantity,
+        };
+        let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
+        requests.push(UiRequest::Slot(action));
+    };
+    let refused =
+        |app: &App| players.map(|player| app.world().get::<UiRequests>(player).unwrap().refused);
+    app.world_mut()
+        .entity_mut(first)
+        .insert(crate::gauges::Dead::default());
+    take(&mut app, first);
+    app.update();
+    assert_eq!(shared_out(&app, cell, &players), [10, 0, 0]);
+    assert_eq!(refused(&app), [1, 0]);
+
+    app.world_mut()
+        .entity_mut(first)
+        .remove::<crate::gauges::Dead>();
+    for player in players {
+        take(&mut app, player);
+    }
+    app.update();
+    let [chest, one, other] = shared_out(&app, cell, &players)[..] else {
+        panic!("three to count");
+    };
+    assert_eq!((chest, one + other, one * other), (0, 10, 0));
+    assert_eq!(refused(&app).iter().sum::<u32>(), 2, "the late one");
+}
+
 /// What opens a screen that shows nothing of the block: here the one of the inventory, at a lamp.
 fn at_a_lamp() -> (App, Entity, BlockPos) {
     let (mut app, player, _, cell) = app();
