@@ -149,6 +149,8 @@ fn new_looks_make_them_again() {
             steps: Default::default(),
             coats: Vec::new(),
             sizes: (1.0, 1.0),
+            glides: None,
+            swarm: None,
         }),
     );
     app.update();

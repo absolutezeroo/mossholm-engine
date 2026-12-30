@@ -114,7 +114,7 @@ back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
   (`fly`) and that it can (`can.fly`); a deed that flies with a body that cannot is refused. `ways: (flies: (2, 6))`: how high.
 - It takes off, goes up to its height, over what stands in its way, or beside it for a second when something is over it too, and comes down on the place it chose: dry, with room above it. No way is
   searched for. The flight is that of players (`step_player`), so that clients foresee it.
-- One that is in the air when what it does is over comes down first, on dry ground; over water it goes on until it finds some. What it plays at rest is not seen before.
+- One that is in the air when what it does is over comes down first, on dry ground; over water it looks about for some, 40 blocks around, and turns to it. What it plays at rest is not seen before.
 - The songbird: it flees by air, goes from tree to tree, comes down to peck, joins its leader by air and spends the night in a tree. Nothing holds it in a pen.
 
 | Case | What happens |

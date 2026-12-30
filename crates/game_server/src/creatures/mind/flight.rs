@@ -38,6 +38,9 @@ const QUARTER: i16 = 1 << 14;
 /// How many places are looked at for one to come down on, and how far up and down of its feet each, in blocks.
 const PLACES_TRIED: usize = 24;
 const PLACES_ASIDE: i32 = 14;
+/// How often one that is over nothing it may come down on looks for a place, one time in so many, and how far, in blocks.
+const LOOKS_FOR_LAND: f32 = 1.0 / 6.0;
+const LAND_WITHIN: f32 = 40.0;
 
 /// A flight under way.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -312,6 +315,9 @@ impl Mind {
     ) -> Option<SubBlockPos> {
         let around = &ask.around;
         let at = ask.state.pos;
+        // One that is high up looks about the ground under it.
+        let under = is_aloft(ask).then(|| around.falls(at, HIGHEST)).flatten();
+        let from = under.map_or(at, |(feet, _)| feet);
         let is_open = |feet: SubBlockPos| {
             !overlaps_solid(around.world, around.blocks, around.body.aabb(feet))
                 && (around.moved(feet, SubBlockPos::new(0, room, 0))).is_some()
@@ -320,7 +326,7 @@ impl Mind {
                 && !around.avoids(at, feet)
         };
         (0..PLACES_TRIED).find_map(|_| {
-            let column = self.drawn_near(at, within);
+            let column = self.drawn_near(from, within);
             (around.floor_of(column, kinds, PLACES_ASIDE))
                 // On what is lower than its cell too.
                 .map(|feet| match around.falls(feet, SUB_BLOCK_UNITS / 2) {
@@ -332,7 +338,8 @@ impl Mind {
     }
 
     /// One in the air that is not to fly comes down, whatever it does: on dry ground, or into a fluid that it swims in.
-    /// Over anything else it goes on, straight towards `held` until something stands before it, wherever it would look.
+    /// Over anything else it goes on towards `held`, wherever it would look, until something stands before it or it finds
+    /// where to come down.
     pub(super) fn comes_down(&mut self, ask: &Ask<'_>, input: &mut MoveInput, held: u16) {
         if self.doing.is_some_and(|doing| doing.act.flies()) {
             return;
@@ -355,7 +362,11 @@ impl Mind {
             input.buttons = MoveInput::FLY | MoveInput::SNEAK;
             return;
         }
-        input.yaw = held;
+        let land = (self.draws.share() < LOOKS_FOR_LAND)
+            .then(|| self.landing(ask, None, (LAND_WITHIN, room_over(ask)), |_| true))
+            .flatten();
+        let to_land = land.and_then(|land| towards(state.pos, land));
+        input.yaw = to_land.unwrap_or(held);
         let sees = sees(&around, pace_of(around.body, Pace::Fly));
         if !is_free(&around, state.pos, input.yaw, sees) {
             input.yaw = input.yaw.wrapping_add_signed(QUARTER);

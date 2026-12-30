@@ -119,8 +119,11 @@ impl Around<'_> {
     }
 
     /// The heading from `feet` to the middle of a block or a fluid of one of `kinds` in one of the four cells beside, or
-    /// just under them, as a bank is over what it holds; `None` when none is.
+    /// just under them, as a bank is over what it holds; `None` when none is, or when it stands on one of them.
     pub fn beside(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> Option<u16> {
+        if self.stands_on(feet, kinds) {
+            return None;
+        }
         let at = feet.block();
         [0, -1].into_iter().find_map(|down| {
             [(0, -1), (1, 0), (0, 1), (-1, 0)]

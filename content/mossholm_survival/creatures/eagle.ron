@@ -35,8 +35,8 @@
         // What others left. First of those that go to a block: what it lives on when it is tried in the lab.
         (name: "scavenge", weight: 3, by: [low("hunger")], when: hours(from: 5, to: 20), do: go_to(blocks: ["#rock", "#soil"], within: 20, pace: fly), then: [
             act(name: "graze", s: (3, 8)),
-            adds(gauge: "hunger", amount: 11),
-        ], again_s: (10, 40)),
+            adds(gauge: "hunger", amount: 18),
+        ], again_s: (10, 30)),
         (name: "sleep", rank: 5, when: hours(from: 20, to: 5), do: sleep(s: (60, 200))),
         // Down on it from its height. It wins some of these, and eats where the kill lies.
         (name: "stoop", rank: 2, when: all([gauge(name: "hunger", under: 60), hours(from: 5, to: 20), knows(who: one_of(["#small_prey"]))]),

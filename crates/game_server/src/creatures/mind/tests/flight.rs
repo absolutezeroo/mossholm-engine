@@ -1,5 +1,6 @@
 //! How one flies: over what stands in its way, down where it goes, and away.
 
+use super::super::steps::towards;
 use super::*;
 
 /// A body of the game's songbird, that flies 3 blocks high, with the deeds of `does`.
@@ -263,4 +264,36 @@ fn it_goes_beside_what_it_wants_and_faces_it() {
             assert!(off.is_none_or(|off| off < 6000), "{body} {wanted}: {off:?}");
         }
     }
+}
+
+/// Its heading leads it on over the water: it finds the land behind it, and comes back to it.
+#[test]
+fn one_that_is_done_flying_over_water_turns_to_the_land() {
+    let shipped = bird(r#"(name: "wait", do: act(name: "lie", s: 1000))"#);
+    let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
+    let mut world = field();
+    for (x, z) in (-64..52).flat_map(|x| (-64..64).map(move |z| (x, z))) {
+        world.set_fluid(BlockPos::new(x, 0, z), water);
+    }
+    let mut game = Game::new(&shipped, world, feet(40, 6, 0));
+    game.state.movement.on_ground = false;
+    game.state.movement.prev_buttons = MoveInput::FLY;
+    game.input.buttons = MoveInput::FLY;
+    // Away from it: the land is to the east, 12 blocks from there.
+    game.input.yaw = towards(feet(40, 6, 0), feet(0, 6, 0)).unwrap();
+    plays(&mut game, 90);
+    assert!(game.shown.act.is_some(), "{:?}", game.state);
+    assert!(game.state.pos.x > 51 * U, "{:?}", game.state);
+}
+
+/// From high up it looks about the ground, not about its own height.
+#[test]
+fn it_finds_a_place_from_far_above_the_ground() {
+    let shipped = bird(r#"(name: "perch", do: wander(within: 20, pace: fly))"#);
+    let mut game = Game::new(&shipped, field(), feet(0, 26, 0));
+    game.state.movement.on_ground = false;
+    game.state.movement.prev_buttons = MoveInput::FLY;
+    game.input.buttons = MoveInput::FLY;
+    game.think();
+    assert_eq!(game.does(), "perch");
 }

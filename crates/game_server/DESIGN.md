@@ -685,7 +685,8 @@ the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways
 (`MoveAbilities::OF_CREATURES`; the body's `can.fly` decides): up to its height above the ground it left, straight on, up over
 what stands before it, or beside it for a second under a ceiling; then down as steep as its two speeds allow. It lets its drift bring it to
 the place, chosen before (`Mind::landing`: 24 columns drawn, dry and open above). No nearer nor higher for 4 seconds, it fails. After each thought
-`Mind::comes_down` brings down one that is in the air for nothing, away from what it does not go into. Tests: `mind/tests/flight.rs`.
+`Mind::comes_down` brings down one that is in the air for nothing, away from what it does not go into: over
+water it goes on along its heading and, one look in six, draws places for one to come down on, and turns to it. Tests: `mind/tests/flight.rs`.
 A step `circle` flies to a place of the circle an eighth of it ahead, again and again (`Mind::circle`), its middle drawn beside where it was; what stands on
 it is gone round as on any flight. `go_to` with `beside` looks for a floor that has one of the blocks, or of the fluids, in the four cells beside it or just under them
 (`Around::beside`), and turns to it once there, on foot or in the air.
