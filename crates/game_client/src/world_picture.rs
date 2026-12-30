@@ -25,6 +25,8 @@ use bevy::render::gpu_readback::{ReadbackComplete, ReadbackOnce};
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::tasks::AsyncComputeTaskPool;
 
+use crate::app_state::AppState;
+use crate::session::SessionReset;
 use crate::terrain::places::WorkPlaces;
 
 mod pass;
@@ -208,6 +210,16 @@ fn cut(view: Vec2) -> Vec4 {
     let shown = picture / (picture / view).max_element() / view;
     let corner = (Vec2::ONE - shown) / 2.0;
     Vec4::new(corner.x, corner.y, shown.x, shown.y)
+}
+
+/// The picture goes with the session of its world, in a client that draws nothing too: whoever plays
+/// the world gives it one all the same.
+pub(crate) fn leave_with_the_session(app: &mut App) {
+    app.add_systems(OnExit(AppState::Session), forget.in_set(SessionReset));
+}
+
+fn forget(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<WorldPicture>();
 }
 
 pub(crate) fn plugin(app: &mut App) {

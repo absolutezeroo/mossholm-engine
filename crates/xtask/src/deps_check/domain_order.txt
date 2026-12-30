@@ -117,7 +117,6 @@ up net screens # a session drawn from a server's files says where the screens re
 up player console # nobody walks while they type
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
-up session world_picture # a session's end takes the picture of its world
 up shading character # the materials of the characters are lit with the others
 up shading net # the fog ends where the view does
 up shading player # the light an item gives in the hand

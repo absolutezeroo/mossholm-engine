@@ -147,6 +147,7 @@ impl Plugin for ClientCorePlugin {
                 app_state::plugin,
                 lan::plugin,
                 session::plugin,
+                world_picture::leave_with_the_session,
                 net::plugin,
                 terrain::chunks::plugin,
                 terrain::light::plugin,
