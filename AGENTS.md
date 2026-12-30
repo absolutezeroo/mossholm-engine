@@ -11,7 +11,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Networking: lightyear 0.31 (prediction; the client smooths the other players itself, a little in the past); postcard on the wire (ADR 0003 and 0004).
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the commit message (in English, like the rest of the repository). Work lands on the main branch by direct pushes, without pull requests: what a review needs is in the commit message.
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
-- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/pack-reference/` (generated: what every file of a pack may hold), `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/OWNER_CHECKS.md` (the one list of what waits for the owner's eyes: a step whose result must be seen adds its line there), `docs/adr/`.
+- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/pack-reference/` (generated: what every file of a pack may hold), `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/MODDING_SURFACE.md` (what packs and scripts can do with each subject, and the questions a feature answers first), `docs/OWNER_CHECKS.md` (the one list of what waits for the owner's eyes: a step whose result must be seen adds its line there), `docs/adr/`.
 
 ## Commands
 
@@ -39,6 +39,7 @@ Show the command you ran and its output before saying "it passes".
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | What each file of a pack may hold (`docs/pack-reference/`, generated from the types `game_content` reads; a new kind of file, or a function that reads a field, is listed in `crates/xtask/src/pack_reference.rs`) | `cargo xtask pack-reference` (check: `--check`, in `cargo xtask ci`) |
 | What a mod's script sees and may ask (`wit/`, `docs/script-api/`, written from `game_content::script_api`) | `cargo xtask script-api` (check: `--check`, in `cargo xtask ci`) |
+| Every kind of pack file and every script module has its place in `docs/MODDING_SURFACE.md` (a test too, so the CI checks it) | `cargo xtask modding-surface` |
 | The script runtime's guest (`crates/game_script/guest/mossholm.wasm`, committed; after a change of its sources, of `wit/` or of the Luau release; needs wasi-sdk in `target/tools/` or `WASI_SDK_PATH`) | `cargo xtask script-guest` |
 | Licenses / CVEs | `cargo deny check` |
 | The game as an archive for this system (executables of the `dist` profile, packs, every licence; published nowhere) | `cargo xtask dist` (`--check`, in `cargo xtask ci`: only judges what would go in; `--private`: licences not settled or changes not committed, never to share) |
@@ -124,6 +125,15 @@ One machine (8 cores) serves every session and agent. Each build variant of Bevy
 
 ## Before writing a step
 
+**Think of the mods first.** The game pack is one mod among others, so a feature that only the engine or that pack can change is not finished. Before the first line of a feature (a mechanic, a kind of thing, a rule, a screen), answer the questions of `docs/MODDING_SURFACE.md`, each by *yes and what*, *no and why*, or *later and its line in the roadmap*, and tell the owner the answers with the plan:
+
+- **`.ron`**: which values and behaviours are the pack's? A number a player notices (how far, how long, how much, how often) is never a `const`.
+- **Other packs**: can a second pack add, replace, take away, aim by a tag?
+- **Luau**: what can a script read, hear afterwards, refuse before, ask for, and keep on it?
+- **The rest**: looks, sounds and words from packs; a pack that is gone or a name that changed; `server.ron` bounds, modes, roles, commands; an example in `content/examples*` with its test.
+
+The section of the subject in that page changes in the same commit. "No" with a reason is a good answer; a question nobody asked is a defect of the review.
+
 Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the step's failure modes (twice in one frame, failing half way, concurrent, interrupted, a hostile peer for network code) and write each as a test before the code; network code goes through the `server-authority-review` checklist at design time, not only in review.
 
 ## Definition of done
@@ -132,6 +142,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - A changed reference (insta snapshot, golden bytes, golden trajectory, pinned hash) is never accepted by an agent (INV-15). The agent may write the new value so that the tests run, and lists it in the commit message, `References moved: <file>: <why>, awaiting the owner's review`, and at the top of its report. The owner reviews them in one pass before the branch is merged; the acceptance is its own commit, `Accept references: ...`.
 - Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
+- A feature: its section of `docs/MODDING_SURFACE.md` is up to date, each hole left has its `MS-..` line in the roadmap, and the message of the commit says what packs and scripts can do with it.
 - One topic per commit, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
 
 ## Do not

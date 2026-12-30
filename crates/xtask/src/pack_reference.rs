@@ -349,6 +349,11 @@ const KINDS: [Kind; 51] = [
     ),
 ];
 
+/// The page of each kind of file, by its name without `.md`.
+pub(super) fn kinds() -> impl Iterator<Item = &'static str> {
+    KINDS.into_iter().map(|kind| kind.page)
+}
+
 /// Types read from RON that no pack holds, and why.
 const NOT_IN_PACKS: [(&str, &str); 22] = [
     (

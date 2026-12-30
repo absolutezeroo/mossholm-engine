@@ -38,6 +38,10 @@ Chosen option: **<option>**, because <short justification tied to the drivers>.
 - Negative: …
 - What changes for agents or the code: (rules to add to AGENTS.md / INVARIANTS.md, lints, tests…)
 
+### What packs and scripts can do with it
+
+For anything a player meets, the answers to `docs/MODDING_SURFACE.md`: what is in the `.ron` files, what a second pack can add, replace or take away, what Luau reads, hears, refuses and asks for. "No" with its reason is an answer. Leave the heading out for a decision that touches none of it.
+
 ### Confirmation
 
 How we check that the decision is applied (test, lint, `cargo xtask …`, review) and which measurable criterion would call it into question.

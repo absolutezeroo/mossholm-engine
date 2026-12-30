@@ -511,6 +511,26 @@ default icon, never an error that stops the menu. Enabling and disabling packs p
 with it (ADR 0011's pack set recorded in the world, ADR 0039's E2c). It is client-only, so it can
 move earlier once that per-world pack set exists.
 
+## What packs and scripts cannot do yet
+
+The holes that `docs/MODDING_SURFACE.md` names, found by reading every subject on 2026-12-30 after the owner's remark that
+features came without a thought for `.ron` files and Luau. The order is a proposal: the owner sorts it. A line is taken as
+any other step; once it is done it says so here, and leaves that page.
+
+| Hole | What is missing | Status |
+|---|---|---|
+| MS-01 | `items.on_block_gives`: a script changes what a block gives before it is made. Promised by ADR 0092 and L2 of `docs/specs/items-in-the-world.md`, never written | Open |
+| MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Open |
+| MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Open |
+| MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
+| MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |
+| MS-08 | Fixed in the code: how far and how long after a throw a stack is picked up (`inventory/lying.rs`), and the half second between two harms of a fluid (`gauges/harm.rs`) | Open |
+| MS-05 | `body_changes/`, a pack that changes fields of a body of another (ADR 0055, step 10 of `docs/specs/bodies.md`): it waited for the add-on packs, which are there since ADR 0072 | Open |
+| MS-07 | A pack cannot change a block, an item, a gauge, a harm, a status or a mode of another. To decide first: which of them should be, since two packs that change one thing must be refused or put in order | Open, a decision first |
+| MS-10 | Only a block has `aliases`: an item, a creature, a gauge, a status or a mode that is renamed is another one for the worlds there are | Open |
+| MS-09 | A key or a setting that a pack adds to the options reaches no script (step O-14 of `docs/specs/options-menu.md`) | Open |
+| MS-11 | No example pack has a gauge, a harm, a mode, a critter, a sky, a sound, a key or a piece of land of its own: nothing proves that a second pack can | Open |
+
 ## Later (measured need first)
 
 8-byte vertices (P6 step 2), shadow cascade
