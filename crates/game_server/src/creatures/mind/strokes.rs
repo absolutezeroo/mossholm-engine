@@ -57,6 +57,11 @@ impl Swims {
         }
         now.saturating_sub(self.since) >= STUCK
     }
+
+    /// It goes on `far` units from its place: how much nearer it comes counts from here.
+    fn counts_from(&mut self, far: i64, now: u64) {
+        (self.nearest, self.since) = (far, now);
+    }
 }
 
 /// Whether it swam to `to`.
@@ -205,6 +210,8 @@ impl Mind {
                 let over = OVER.into_iter().find(|by| is_open(by * SUB_BLOCK_UNITS));
                 if let Some(by) = over {
                     (climbs, sinks, goes) = (by > 0, by < 0, false);
+                    // Farther from its place for as long as it rises or sinks: on its way all the same.
+                    swims.counts_from(left, now);
                 } else {
                     let ways = SIDES.map(|side| straight.wrapping_add_signed(side));
                     let Some(yaw) = ways.into_iter().find(|&yaw| on(at, yaw)) else {

@@ -16,7 +16,7 @@ use super::{Ask, DeedNews, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind, Phase};
 use crate::creatures::paths::{Goal, aside};
 use crate::creatures::rules::{Deed, Step};
 use crate::creatures::senses::{Other, apart};
-use crate::creatures::way::{Around, Way, Wet, ahead, yaw_to};
+use crate::creatures::way::{Around, Way, Wet, ahead, under, yaw_to};
 
 /// How near its home one is at home, in blocks.
 const AT_HOME: f32 = 1.0;
@@ -322,7 +322,8 @@ impl Mind {
                 }
                 let there = aside(at, to) <= ARRIVED;
                 if *seeks {
-                    if there && to.y.abs_diff(at.y) <= SUB_BLOCK_UNITS.unsigned_abs() {
+                    let level = to.y.abs_diff(at.y) <= SUB_BLOCK_UNITS.unsigned_abs();
+                    if there && level && !ask.around.is_out_of(to, ask.wet) {
                         return Goes::Done;
                     }
                     self.head(ask, input, (place(to), to), pace)
@@ -578,7 +579,8 @@ impl Mind {
                 pace,
             } => {
                 let is_in = ask.around.stands_in(at, blocks);
-                if ask.around.stands_on(at, blocks) && !(is_in && pace.swims()) {
+                let is_out = ask.around.is_out_of(under(at), ask.wet);
+                if ask.around.stands_on(at, blocks) && !is_out && !(is_in && pace.swims()) {
                     return Begun::Done;
                 }
                 let to = if is_in {

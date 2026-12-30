@@ -699,9 +699,9 @@ it is gone round as on any flight. `go_to` with `beside` looks for a floor that 
 
 **Swimming** (`creatures/mind/strokes.rs`). A step whose pace is `swim` or `swim_fast` goes by `Mind::swim`, straight through the fluid by the keys of
 `step_player` (`game_sim::SwimSpeeds` says what they bring its body to): over or under what stands before it, else beside, and it gives up when it comes
-no nearer for three seconds. No way is searched for; the places it draws are those it sees a free way to. A kind with `ways.fluids: lives`
+no nearer for three seconds, those it rises or sinks to get over something left out. No way is searched for; the places it draws are those it sees a free way to. A kind with `ways.fluids: lives`
 (`Around::lives_in`) rests in its fluid as on the ground: `Mind::keeps_deep` holds it between the depths of `ways.deep`, near the surface while it goes
-by the ordinary paces, towards a bank for one. What a body may not breathe is in the kind's `Ground` with what hurts it (`kinds::Perils`), for gauges that ask
+by the ordinary paces, towards a bank for one. It is at a place in a fluid only once it is in it (`Around::is_out_of`): on the edge of a bank its feet may be right over it. What a body may not breathe is in the kind's `Ground` with what hurts it (`kinds::Perils`), for gauges that ask
 for `breathless`. Tests: `mind/tests/strokes.rs`. `Spawns` puts those of `where.in` at a depth of the fluid, outside what a biome's files share. In the
 lab, those that live in a fluid have half of the field under one.
 

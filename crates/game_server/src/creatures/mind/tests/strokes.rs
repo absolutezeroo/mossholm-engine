@@ -179,15 +179,37 @@ fn it_goes_ashore_and_back() {
            (name: "launch", when: not(in_fluid), do: go_to(blocks: ["water"], within: 12), then: [stand(s: 2)])"#,
     );
     let mut game = afloat(&shipped, pool(&shipped, -4), 9);
-    let (mut lands, mut was_dry) = (0, false);
+    let (mut lands, mut is_ashore) = (0, false);
     for _ in 0..240 * TICK_HZ {
         game.tick();
-        let is_dry = game.state.movement.on_ground && game.state.pos.y == DEEP * U;
-        lands += usize::from(is_dry && !was_dry && game.state.pos.x < -4 * U);
-        let is_afloat = !game.state.movement.on_ground && game.state.pos.x > -3 * U;
-        was_dry = is_dry || (was_dry && !is_afloat);
+        let on_ground = game.state.movement.on_ground;
+        if on_ground && game.state.pos.y == DEEP * U && game.state.pos.x < -4 * U {
+            lands += usize::from(!is_ashore);
+            is_ashore = true;
+        } else if !on_ground && depth(&game) > 0 {
+            is_ashore = false;
+        }
     }
     assert!(lands >= 2, "{lands}: {:?}", game.state);
+}
+
+/// Its feet over the water and its side still on the bank, it is not in yet: it goes on.
+#[test]
+fn at_the_edge_of_the_bank_it_is_not_in_yet() {
+    let shipped = of_body(
+        "otter",
+        "deep: (0.32, 3)",
+        r#"(name: "launch", do: go_to(blocks: ["water"], within: 12), then: [stand(s: 1000)])"#,
+    );
+    let edge = SubBlockPos {
+        x: -4 * U + U / 20,
+        ..feet(0, DEEP, 0)
+    };
+    let mut game = Game::new(&shipped, pool(&shipped, -4), edge);
+    for _ in 0..20 * TICK_HZ {
+        game.tick();
+    }
+    assert!(depth(&game) > 0, "{:?}", game.state);
 }
 
 /// Out of the water, it cannot swim: it throws itself about until it is back in it.
