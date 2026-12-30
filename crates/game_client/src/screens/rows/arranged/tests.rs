@@ -188,3 +188,92 @@ fn a_search_reads_the_names_of_the_players_language() {
     assert_eq!(keys.len(), 1);
     assert_eq!(&*keys[0].id, "3");
 }
+
+/// What the longest list costs a frame that arranges it: `docs/specs/screen-lists.md`, "Performance". In the `profiling`
+/// profile, on a machine at rest.
+#[test]
+#[ignore = "measurement: run it by hand, with --nocapture"]
+fn measure_the_arranging_of_the_longest_list() {
+    const ROWS: u64 = 5_000;
+    /// About what a tick brings to a player.
+    const TOLD: u64 = 40;
+    const TIMES: u64 = 200;
+    let made = |number: u64, turn: u64| {
+        let mixed = (number * 7_919 + turn * 31) % 9_973;
+        let item = u16::try_from(mixed % 3).unwrap();
+        let price = i32::try_from(mixed).unwrap();
+        let seller = format!("Seller {}", mixed % 200);
+        row(number, (Some(item), price, &seller, mixed % 2 == 0))
+    };
+    let empty = || {
+        let mut rows = offers();
+        rows.shown(LIST);
+        rows
+    };
+    let whole = || {
+        let mut rows = empty();
+        assert!(rows.told(
+            LIST,
+            true,
+            (1..=ROWS).map(|number| made(number, 0)).collect()
+        ));
+        rows
+    };
+    let timed = |rows: &mut Rows| {
+        let start = std::time::Instant::now();
+        rows.arrange(&english);
+        std::hint::black_box(rows.keys(LIST).len());
+        start.elapsed().as_micros()
+    };
+    let report = |what: &str, mut times: Vec<u128>| {
+        times.sort_unstable();
+        let at = |part: usize| times[(times.len() - 1) * part / 100];
+        println!("{what} | {} | {} | {}", at(50), at(95), at(100));
+    };
+    println!("{ROWS} rows, in a frame | p50 us | p95 us | longest us");
+    let first = (0..20).map(|_| {
+        let mut rows = whole();
+        rows.put_in_order(LIST, 1);
+        timed(&mut rows)
+    });
+    report("arranged for the first time", first.collect());
+
+    let mut rows = whole();
+    for (what, order) in [
+        ("by a number", 1),
+        ("by the name of an item", 2),
+        ("by a text", 3),
+    ] {
+        let times = (0..TIMES).map(|_| {
+            rows.put_in_order(LIST, order);
+            timed(&mut rows)
+        });
+        report(what, times.collect());
+    }
+    for (what, typed) in [
+        ("a search that finds all", "seller"),
+        ("one that finds few", "199"),
+    ] {
+        let times = (0..TIMES).map(|_| {
+            rows.search(LIST, typed.to_owned());
+            timed(&mut rows)
+        });
+        report(what, times.collect());
+    }
+    rows.search(LIST, String::new());
+    let changing = (1..=TIMES).map(|turn| {
+        let told = (0..TOLD).map(|place| made(1 + (turn * TOLD + place) % ROWS, turn));
+        assert!(rows.told(LIST, true, told.collect()));
+        timed(&mut rows)
+    });
+    report("40 rows changed, by a text", changing.collect());
+
+    let mut rows = empty();
+    rows.put_in_order(LIST, 3);
+    let loading = (0..ROWS / TOLD).map(|turn| {
+        let told = (1..=TOLD).map(|place| made(turn * TOLD + place, 0));
+        assert!(rows.told(LIST, false, told.collect()));
+        timed(&mut rows)
+    });
+    report("40 more rows, by a text, up to all", loading.collect());
+}

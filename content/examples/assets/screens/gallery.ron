@@ -1,0 +1,74 @@
+// How `screens/gallery.ron` looks: the offers of the market as pictures, side by side on as many lines as it takes.
+(
+    backdrop: "1c2026b3",
+    root: (
+        kind: Panel,
+        frame: (background: "4a3947", border: "8f7789"),
+        layout: (direction: Column, gap: 6, padding: 10),
+        children: [
+            (
+                kind: Panel,
+                layout: (gap: 6),
+                children: [
+                    (kind: Text(text: "examples.screen.gallery.title", color: "eee6ec"), layout: (width: Px(60))),
+                    (
+                        kind: TextField(of: "offers.search", hint: "examples.screen.gallery.search"),
+                        layout: (width: Px(90), height: Px(14)),
+                    ),
+                ],
+            ),
+            // Every order in sight, drawn here.
+            (
+                kind: Radio(of: "offers.order"),
+                layout: (gap: 4),
+                children: [
+                    (
+                        kind: Button(on_click: [Do("choose")]),
+                        layout: (center: true, width: Px(60), height: Px(14)),
+                        children: [
+                            (visible_if: "chosen", kind: Text(value: "choice", color: "ffd071")),
+                            (visible_if: "other", kind: Text(value: "choice")),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Scroll,
+                layout: (width: Px(252), height: Px(126)),
+                children: [
+                    (visible_if: "offers.loading", kind: Text(text: "examples.screen.gallery.loading", color: "c9bac5")),
+                    (visible_if: "offers.no_match", kind: Text(text: "examples.screen.gallery.no_match", color: "c9bac5")),
+                    (
+                        kind: List(of: "offers"),
+                        layout: (direction: Row, gap: 4),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("choose")]),
+                                layout: (direction: Column, center: true, gap: 1, width: Px(56), height: Px(56)),
+                                children: [
+                                    (kind: Icon(of: "ware"), layout: (width: Px(24), height: Px(24))),
+                                    (kind: Text(value: "seller", size: 7, color: "c9bac5")),
+                                    (visible_if: "allowed", kind: Text(value: "price", color: "ffd071")),
+                                    (visible_if: "refused", kind: Text(value: "why", size: 7, color: "ff9a8a")),
+                                    // Under the picture chosen; as high in both cases.
+                                    (visible_if: "chosen", kind: Panel, frame: (background: "ffd071"), layout: (width: Px(40), height: Px(2))),
+                                    (visible_if: "other", kind: Panel, layout: (width: Px(40), height: Px(2))),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Button(on_click: [Action("buy")]),
+                layout: (center: true, width: Px(150), height: Px(16)),
+                children: [
+                    (visible_if: "buy.ready", kind: Text(text: "examples.screen.gallery.buy")),
+                    (visible_if: "buy.due", kind: Text(text: "examples.screen.gallery.choose")),
+                    (visible_if: "buy.sent", kind: Text(text: "examples.screen.gallery.wait")),
+                    (visible_if: "buy.changed", kind: Text(text: "examples.screen.gallery.changed")),
+                ],
+            ),
+        ],
+    ),
+)

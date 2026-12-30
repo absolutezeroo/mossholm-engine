@@ -1,12 +1,13 @@
 //! Screens that commit a player to what it reads, end to end: the ticket stall of `content/examples`, with two
-//! clients and its last ticket, a confirmation of which nothing is a sale, then lists that a script fills.
+//! clients and its last ticket, a confirmation of which nothing is a sale, then lists that a script fills, up to the
+//! market of `content/examples`.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::{ScreenDef, ScreenDefs};
 use game_protocol::{
-    ClientIntent, Edit, InputAnswer, InputValue, RowNumber, ScreenValue, UiToClient,
+    ClientIntent, Edit, InputAnswer, InputValue, RowNumber, RowSays, ScreenValue, UiToClient,
 };
 use game_server::{Inventory, PackScreens, PackScript, insert_scripts};
 use game_sim::Tick;
@@ -85,10 +86,11 @@ fn definition(source: &str) -> ScreenDef {
         .unwrap()
 }
 
-/// Gives the server the script `name` and the one screen it opens.
-fn run(net: &mut Net, name: &str, source: String, (screen, file): (&str, &str)) {
+/// Gives the server the script `name` and the screens it opens, each with its file.
+fn run(net: &mut Net, name: &str, source: String, screens: &[(&str, &str)]) {
+    let defs = (screens.iter()).map(|(screen, file)| ((*screen).to_owned(), definition(file)));
     net.server.insert_resource(PackScreens {
-        defs: ScreenDefs::new([(screen.to_owned(), definition(file))].into()),
+        defs: ScreenDefs::new(defs.collect()),
         inventory: None,
     });
     let script = PackScript {
@@ -153,7 +155,7 @@ fn run_stall(net: &mut Net, stock: u32, coins: u32) -> [String; 2] {
         .replace("examples:ticket", &ticket);
     let file = include_str!("../../../../content/examples/screens/stall.ron");
     let source = stands_in + &shop;
-    run(net, "examples:shop", source, ("examples:stall", file));
+    run(net, "examples:shop", source, &[("examples:stall", file)]);
     [coin, ticket]
 }
 
@@ -262,7 +264,7 @@ fn a_confirmation_is_of_anything_and_is_heard_once() {
     )"#;
     let mut net = Net::new();
     net.own_player();
-    run(&mut net, "ns:test", source.to_owned(), ("ns:gate", file));
+    run(&mut net, "ns:test", source.to_owned(), &[("ns:gate", file)]);
     let [first, second] = two_blocks(&mut net);
     let client = net.client_entity;
     let ask = |net: &mut Net, intent| send(&mut net.client, client, intent);
@@ -321,21 +323,15 @@ fn a_confirmation_is_of_anything_and_is_heard_once() {
     assert_eq!(answers(&net).last(), Some(&(left, None)));
 }
 
-/// The rows of a list as the client puts them together: why each is refused, and its numbers.
-fn rows_of(app: &App, of: u8) -> BTreeMap<u64, (Option<u8>, Vec<i32>)> {
+/// The rows of a list as the client puts them together.
+fn told_rows(app: &App, of: u8) -> BTreeMap<u64, RowSays> {
     let mut held = BTreeMap::new();
     for message in &app.world().resource::<Received>().ui {
         match message {
             UiToClient::ListShown { list, .. } if *list == of => held.clear(),
             UiToClient::ListRows { list, rows, .. } if *list == of => {
                 for row in rows.read().unwrap() {
-                    let columns = row.says.columns.as_slice().iter();
-                    let numbers = columns.map(|value| match value {
-                        ScreenValue::Number(number) => Some(*number),
-                        _ => None,
-                    });
-                    let numbers = numbers.collect::<Option<_>>().unwrap();
-                    held.insert(row.number.0, (row.says.refused, numbers));
+                    held.insert(row.number.0, row.says);
                 }
             }
             UiToClient::ListGone { list, rows, .. } if *list == of => {
@@ -347,6 +343,33 @@ fn rows_of(app: &App, of: u8) -> BTreeMap<u64, (Option<u8>, Vec<i32>)> {
         }
     }
     held
+}
+
+/// Why each row of a list is refused, and the numbers it says.
+fn rows_of(app: &App, of: u8) -> BTreeMap<u64, (Option<u8>, Vec<i32>)> {
+    let numbers = |says: &RowSays| {
+        let columns = says.columns.as_slice().iter();
+        let numbers = columns.filter_map(|value| match value {
+            ScreenValue::Number(number) => Some(*number),
+            _ => None,
+        });
+        numbers.collect()
+    };
+    let told = told_rows(app, of);
+    (told.iter())
+        .map(|(number, says)| (*number, (says.refused, numbers(says))))
+        .collect()
+}
+
+/// Whether the client was told anything at all of a list.
+fn heard_of(app: &App, of: u8) -> bool {
+    let ui = &app.world().resource::<Received>().ui;
+    ui.iter().any(|message| match message {
+        UiToClient::ListShown { list, .. }
+        | UiToClient::ListRows { list, .. }
+        | UiToClient::ListGone { list, .. } => *list == of,
+        _ => false,
+    })
 }
 
 /// Two players read one list, and press for the same last ware in the same tick: one sale, which both read. Each has a
@@ -406,7 +429,12 @@ fn a_list_filled_once_is_read_by_all_and_its_last_ware_sold_once() {
     let mut net = Net::new();
     net.own_player();
     let mut guest = Guest::join(&mut net);
-    run(&mut net, "ns:test", source.to_owned(), ("ns:market", file));
+    run(
+        &mut net,
+        "ns:test",
+        source.to_owned(),
+        &[("ns:market", file)],
+    );
     let [first, second] = two_blocks(&mut net);
     guest.step_until(&mut net, "the second player has the land", |_, guest| {
         let received = guest.app.world().resource::<Received>();
@@ -453,4 +481,210 @@ fn a_list_filled_once_is_read_by_all_and_its_last_ware_sold_once() {
     assert_eq!(rows_of(&guest.app, 0), after);
     assert_eq!(after.len(), 40);
     assert_eq!((offered(&net.client), offered(&guest.app)), (None, None));
+}
+
+/// The places of the market's lists in its screen.
+const OFFERS: u8 = 0;
+const BOUGHT: u8 = 1;
+const CLUB: u8 = 2;
+/// The place of the action that makes a player one of the club.
+const JOIN: u8 = 1;
+
+/// The market's own script and screens, run by the server of `net`: the names of what stands for the coins and for the
+/// rings.
+///
+/// As for the stall, a broken block stands for one used, and gives `coins`. The first to break one is at the first of
+/// `screens`, the next at the second.
+fn run_market(net: &mut Net, screens: [&str; 2], coins: u32) -> [String; 2] {
+    let market = include_str!("../../../../content/examples/scripts/market.luau");
+    let shipped = game_content::test_support::shipped();
+    let stacks = (shipped.items.iter()).filter(|(_, item)| u32::from(item.max_stack) >= coins);
+    let mut names = stacks.map(|(_, item)| item.name.clone());
+    let [coin, ring] = [(); 2].map(|()| names.next().unwrap());
+    let mut market = (market.replace("\"examples:coin\"", &format!("\"{coin}\"")))
+        .replace("\"examples:ring\"", &format!("\"{ring}\""));
+    for ware in [
+        "key",
+        "charm",
+        "ticket",
+        "strongbox",
+        "iron_door",
+        "post",
+        "cable",
+    ] {
+        let shipped = format!("\"examples:{ware}\"");
+        assert!(market.contains(&shipped), "{ware}");
+        market = market.replace(&shipped, &format!("\"{}\"", names.next().unwrap()));
+    }
+    let [first, second] = screens;
+    let stands_in = format!(
+        r#"local engine = blocks
+        local uses = 0
+        local blocks = {{
+            on_used = function(heard)
+                engine.on_broken(function(event)
+                    items.give(event.player, "{coin}", {coins})
+                    uses += 1
+                    heard(event)
+                end)
+            end,
+            params = function()
+                return {{ screen = if uses == 1 then "{first}" else "{second}" }}
+            end,
+        }}
+        "#
+    );
+    let files = [
+        (
+            "examples:market",
+            include_str!("../../../../content/examples/screens/market.ron"),
+        ),
+        (
+            "examples:gallery",
+            include_str!("../../../../content/examples/screens/gallery.ron"),
+        ),
+    ];
+    run(net, "examples:market", stands_in + &market, &files);
+    [coin, ring]
+}
+
+/// Has the client of `net` open the first screen of the market, then the guest the second: both have the forty offers.
+fn both_at_the_market(net: &mut Net, guest: &mut Guest) {
+    let [first, second] = two_blocks(net);
+    guest.step_until(net, "the second player has the land", |_, guest| {
+        let received = guest.app.world().resource::<Received>();
+        received.held.contains(&second.chunk())
+    });
+    let client = net.client_entity;
+    let asked = break_block(net, first);
+    send(&mut net.client, client, asked);
+    guest.step_until(net, "the first has the offers", |net, _| {
+        rows_of(&net.client, OFFERS).len() == 40
+    });
+    send(&mut guest.app, guest.entity, break_block(net, second));
+    guest.step_until(net, "the second has them", |_, guest| {
+        rows_of(&guest.app, OFFERS).len() == 40
+    });
+}
+
+/// The number, for that client, of the offer at `price` of which `left` are left.
+fn offer_at(app: &App, price: i32, left: i32) -> u64 {
+    let offers = rows_of(app, OFFERS);
+    let mut found = (offers.iter()).filter(|(_, (_, numbers))| *numbers == [price, left]);
+    let (&number, _) = found.next().unwrap();
+    assert!(found.next().is_none(), "one offer at {price}");
+    number
+}
+
+fn choose_row(number: u64) -> ClientIntent {
+    ClientIntent::ScreenInput {
+        session: 1,
+        input: 0,
+        value: InputValue::Row(Some(RowNumber(number))),
+    }
+}
+
+/// The market of `content/examples`: both players want the one ring of a seller. Then the first, who is of the club, buys
+/// a key: the other is told of what is left, and neither of the club nor of what the first bought.
+#[test]
+fn the_market_sells_its_last_ring_once_and_tells_each_player_its_own() {
+    const RING: (i32, i32) = (40, 1);
+    const KEY: (i32, i32) = (4, 12);
+    let mut net = Net::new();
+    net.own_player();
+    let mut guest = Guest::join(&mut net);
+    let [coin, ring] = run_market(&mut net, ["examples:market"; 2], 50);
+    both_at_the_market(&mut net, &mut guest);
+    guest.step_until(&mut net, "both have their own list", |net, guest| {
+        heard_of(&net.client, BOUGHT) && heard_of(&guest.app, BOUGHT)
+    });
+    let client = net.client_entity;
+    let join = ClientIntent::ScreenAction {
+        session: 1,
+        action: JOIN,
+    };
+    send(&mut net.client, client, join);
+    guest.step_until(&mut net, "the first is of the club", |net, _| {
+        heard_of(&net.client, CLUB)
+    });
+
+    let number = offer_at(&net.client, RING.0, RING.1);
+    assert_eq!(number, offer_at(&guest.app, RING.0, RING.1));
+    send(&mut net.client, client, choose_row(number));
+    send(&mut guest.app, guest.entity, choose_row(number));
+    guest.step_until(&mut net, "both may buy it", |net, guest| {
+        offered(&net.client).is_some() && offered(&guest.app).is_some()
+    });
+    let (own, other) = (press(&net.client), press(&guest.app));
+    for _ in 0..2 {
+        send(&mut net.client, client, own.clone());
+        send(&mut guest.app, guest.entity, other.clone());
+    }
+    let sold = |app: &App| rows_of(app, OFFERS)[&number] == (Some(0), vec![RING.0, 0]);
+    guest.step_until(&mut net, "both read that it is sold", |net, guest| {
+        sold(&net.client) && sold(&guest.app)
+    });
+    for _ in 0..30 {
+        guest.step(&mut net);
+    }
+    assert_eq!(held(&mut net, [&coin, &ring]), [[10, 1], [50, 0]]);
+    assert_eq!((offered(&net.client), offered(&guest.app)), (None, None));
+    let bought = [&net.client, &guest.app].map(|app| rows_of(app, BOUGHT).len());
+    assert!(bought == [1, 0] || bought == [0, 1], "{bought:?}");
+
+    let number = offer_at(&net.client, KEY.0, KEY.1);
+    send(&mut net.client, client, choose_row(number));
+    guest.step_until(&mut net, "the first may buy a key", |net, _| {
+        offered(&net.client).is_some()
+    });
+    let pressed = press(&net.client);
+    send(&mut net.client, client, pressed);
+    let left = |app: &App| rows_of(app, OFFERS)[&number] == (None, vec![KEY.0, KEY.1 - 1]);
+    guest.step_until(&mut net, "both read what is left", |net, guest| {
+        left(&net.client) && left(&guest.app)
+    });
+    for _ in 0..30 {
+        guest.step(&mut net);
+    }
+    assert_eq!(rows_of(&net.client, BOUGHT).len(), bought[0] + 1);
+    assert_eq!(rows_of(&guest.app, BOUGHT).len(), bought[1]);
+    // The club hears of its member alone, and nobody else of the club.
+    assert_eq!(told_rows(&net.client, CLUB).len(), bought[0] + 1);
+    assert!(!heard_of(&guest.app, CLUB));
+}
+
+/// The same offers in two screens, a list for each: what is bought at one is read at the other.
+#[test]
+fn what_the_gallery_sells_is_read_at_the_market() {
+    const POST: (i32, i32) = (2, 99);
+    let mut net = Net::new();
+    net.own_player();
+    let mut guest = Guest::join(&mut net);
+    let screens = ["examples:market", "examples:gallery"];
+    let [coin, ring] = run_market(&mut net, screens, 50);
+    both_at_the_market(&mut net, &mut guest);
+    let as_said = |app: &App| -> Vec<RowSays> { told_rows(app, OFFERS).into_values().collect() };
+    assert_eq!(as_said(&net.client), as_said(&guest.app));
+
+    // Another seller has something else at that price, and as many of it: the first of both is meant.
+    let number = |app: &App| {
+        let offers = rows_of(app, OFFERS);
+        let mut found = (offers.iter()).filter(|(_, (_, says))| *says == [POST.0, POST.1]);
+        *found.next().unwrap().0
+    };
+    let (own, other) = (number(&net.client), number(&guest.app));
+    send(&mut guest.app, guest.entity, choose_row(other));
+    guest.step_until(&mut net, "it may be bought", |_, guest| {
+        offered(&guest.app).is_some()
+    });
+    let pressed = press(&guest.app);
+    send(&mut guest.app, guest.entity, pressed);
+    let left = (None, vec![POST.0, POST.1 - 1]);
+    guest.step_until(&mut net, "both read what is left", |net, guest| {
+        rows_of(&net.client, OFFERS)[&own] == left && rows_of(&guest.app, OFFERS)[&other] == left
+    });
+    assert_eq!(as_said(&net.client), as_said(&guest.app));
+    assert_eq!(held(&mut net, [&coin, &ring]), [[48, 0], [50, 0]]);
+    // The gallery has no other list.
+    assert!(!heard_of(&guest.app, BOUGHT) && !heard_of(&guest.app, CLUB));
 }
