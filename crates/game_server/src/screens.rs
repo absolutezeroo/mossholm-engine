@@ -4,7 +4,9 @@
 //! (`inventory::requests`), in the order asked. Whoever changes a session, a player's request
 //! or a mod's script, leaves here what the client is to be told, and [`send_screens`] sends it:
 //! one path, so the messages keep the order of the changes. What a player gives a screen, and what its
-//! actions commit it to, is `inputs`.
+//! actions commit it to, is `inputs`; the lists it shows are `shown`, and what scripts put in them `lists`.
+
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
@@ -18,14 +20,17 @@ use crate::streaming::ChunkStream;
 mod inputs;
 #[cfg_attr(
     not(test),
-    expect(
-        dead_code,
-        reason = "the messages and the scripts that use the lists are to come"
-    )
+    expect(dead_code, reason = "the scripts that fill the lists are to come")
 )]
 mod lists;
+mod shown;
 
-pub(crate) use inputs::Taken;
+pub(crate) use inputs::{OnScreen, Taken};
+pub(crate) use lists::Lists;
+pub use shown::{
+    DEFAULT_LIST_BYTES_PER_PLAYER, DEFAULT_LIST_BYTES_PER_TICK, LIST_BYTES_PER_PLAYER_RANGE,
+    LIST_BYTES_PER_TICK_RANGE, ListLimits,
+};
 
 /// Messages one player is left to be told in a tick, past which values are refused: a screen
 /// has 64 values at most.
@@ -38,6 +43,14 @@ pub struct PackScreens {
     pub defs: ScreenDefs,
     /// The number of the inventory screen, if the game pack names one.
     pub inventory: Option<u16>,
+}
+
+impl PackScreens {
+    /// The screen of that number, as a session that has it open goes by it.
+    pub(crate) fn on<'a>(&'a self, screen: u16, lists: &'a Lists) -> Option<OnScreen<'a>> {
+        let (_, definition) = self.defs.get(screen)?;
+        Some(OnScreen { definition, lists })
+    }
 }
 
 /// On a player: the screen it has open, the numbers its sessions took, and what its client is
@@ -59,6 +72,8 @@ pub struct ScreenSession {
     /// Whether what lay in the grid of the screen before may still be there ([`Self::settle`]).
     just_opened: bool,
     given: inputs::Given,
+    /// What the lists of the open screen show, by their place: those that show something.
+    shown: BTreeMap<u8, shown::Shown>,
 }
 
 /// What a player did on the screen it has open, for whoever listens.
@@ -100,6 +115,7 @@ impl ScreenSession {
         self.shows_nothing();
         self.just_opened = true;
         self.given = inputs::Given::opened();
+        self.shown.clear();
         // What was still to be said of the screen before is moot: this one replaces it.
         self.untold.clear();
         self.untold.push(UiToClient::OpenScreen {
@@ -181,6 +197,7 @@ impl ScreenSession {
             self.open = None;
             self.shows_nothing();
             self.given = inputs::Given::default();
+            self.shown.clear();
             self.untold.clear();
         }
         open
@@ -193,6 +210,7 @@ impl ScreenSession {
         };
         self.shows_nothing();
         self.given = inputs::Given::default();
+        self.shown.clear();
         // After its opening, when that is still to be told: the client may be showing the
         // screen it replaced, which only this closes.
         self.untold.push(UiToClient::CloseScreen { session });
@@ -240,29 +258,64 @@ impl ScreenSession {
     }
 }
 
-/// Sends each player what became of its screen, but to a link cut off.
+impl ScreenSession {
+    /// Takes all that its client is to be told, and about how many bytes of it are of lists: what was left for it, then
+    /// the rows, then the offers, which stand for both.
+    fn take_told(&mut self, screens: &PackScreens, lists: &Lists) -> (Vec<UiToClient>, usize) {
+        let mut told = std::mem::take(&mut self.untold);
+        let (mut rows, bytes) = self.take_lists();
+        told.append(&mut rows);
+        if self.is_unsettled()
+            && let Some(on) = (self.current()).and_then(|open| screens.on(open, lists))
+        {
+            self.settle_offers(on);
+        }
+        told.append(&mut self.untold);
+        (told, bytes)
+    }
+}
+
+/// Sends each player what became of its screen, but to a link cut off. The rows of its lists are taken from what its
+/// link may be sent, as the chunks are, without waiting for them ([`ChunkStream::rows_left`]).
 pub(crate) fn send_screens(
     mut players: Query<'_, '_, (&mut ScreenSession, &ControlledBy)>,
-    mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
+    mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&mut ChunkStream>)>,
     screens: Res<'_, PackScreens>,
+    mut lists: ResMut<'_, Lists>,
+    limits: Res<'_, ListLimits>,
 ) {
+    let left = |link: Entity| match links.get(link) {
+        Ok((_, Some(stream))) => usize::try_from(stream.rows_left()).unwrap_or(0),
+        Ok((_, None)) => usize::MAX,
+        Err(_) => 0,
+    };
+    let looking = (players.iter_mut())
+        .filter(|(session, _)| session.shows_lists())
+        .map(|(session, controlled)| {
+            let most = left(controlled.owner).min(limits.bytes_per_player);
+            (most, session.into_inner())
+        });
+    shown::tell_lists(looking, &mut lists, limits.bytes_per_tick);
     for (mut session, controlled) in &mut players {
-        if session.is_unsettled()
-            && let Some((_, open)) = (session.current()).and_then(|open| screens.defs.get(open))
-        {
-            session.settle_offers(open);
-        }
-        if session.untold.is_empty() {
+        if session.untold.is_empty() && !session.is_unsettled() {
             continue;
         }
-        let untold = std::mem::take(&mut session.untold);
+        let (told, bytes) = session.take_told(&screens, &lists);
+        if told.is_empty() {
+            continue;
+        }
         let Ok((mut sender, stream)) = links.get_mut(controlled.owner) else {
             continue;
         };
-        if stream.is_some_and(ChunkStream::cut_off) {
-            continue;
+        if let Some(mut stream) = stream {
+            if stream.cut_off() {
+                continue;
+            }
+            if bytes > 0 {
+                stream.spend(bytes);
+            }
         }
-        for message in untold {
+        for message in told {
             sender.send::<UiChannel>(message);
         }
     }

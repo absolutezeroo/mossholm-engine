@@ -267,6 +267,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<SlotActionLimits>()
         .init_resource::<crate::gaze::GazeLimits>()
         .init_resource::<PackScreens>()
+        .init_resource::<crate::screens::Lists>()
+        .init_resource::<crate::screens::ListLimits>()
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<EditHolds>()
@@ -379,9 +381,11 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         // What the tick did to the screens, whoever did it. Before the inventories, which write
-        // the same channel.
+        // the same channel; after those that read the link's stream, from which the rows of the lists
+        // are taken.
         crate::screens::send_screens
             .in_set(ServerSet::Send)
+            .after(crate::effects::tell::<game_protocol::ItemBroke>)
             .before(sync::send_inventories)
             .run_if(crate::shutdown::running),
     );

@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v75 — 2026-12-30
+
+- The rows of a screen's list (ADR 0071, `docs/specs/screen-lists.md`). Three variants appended to `UiToClient`: 11, `ListShown { session, list, extent }`, a varint of 16 bits, one raw byte, then a `ListExtent`, a new enum of one variant, `Whole`; 12, `ListRows { session, list, loaded, rows }`, the third one raw byte, 0 or 1, the last a count of bytes, 1150 at most, then the rows one after the other; 13, `ListGone { session, list, rows }`, the last a count, 100 at most, of rows' numbers.
+- A row is its number, a varint of 64 bits, an option of one raw byte, the place of the reason nobody may choose it for, then a count of columns, 8 at most, each a `ScreenValue`. The bytes of rows are read apart from their message: a client that cannot read them drops the message.
+- `InputValue::Row` of a row that its player's list shows is taken from now on. No byte changes.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (three lines added); `PROTOCOL_VERSION` 75: the LAN token request's and announcement's version byte becomes `4b` (`tests/lan_golden.rs`).
+
 ## v74 — 2026-12-29
 
 - Creatures fly when their body can and `MoveInput::FLY` is held (ADR 0097, added on 2026-12-30, before any build of this version was given out): no byte changes, but both sides must step them so.

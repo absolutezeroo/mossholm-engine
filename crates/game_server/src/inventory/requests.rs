@@ -27,7 +27,7 @@ use crate::edit::{EditJudge, Judge, Moving};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
-use crate::screens::{PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
+use crate::screens::{Lists, PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
 use crate::session::Placing;
 
 /// Default of `slot_action_burst` in `server.ron`.
@@ -136,7 +136,7 @@ impl UiRequests {
 /// Answers a request that is not done, if its client waits for one on the open screen.
 fn turn_down(
     session: &mut ScreenSession,
-    screens: &PackScreens,
+    (screens, lists): (&PackScreens, &Lists),
     request: &UiRequest,
     why: InputAnswer,
 ) {
@@ -149,15 +149,13 @@ fn turn_down(
     else {
         return;
     };
-    let Some((_, definition)) = session
-        .screen(number)
-        .and_then(|screen| screens.defs.get(screen))
-    else {
+    let open = session.screen(number);
+    let Some(on) = open.and_then(|screen| screens.on(screen, lists)) else {
         return;
     };
     match *request {
-        UiRequest::ScreenInput { input, .. } => session.answer(definition, input, why),
-        UiRequest::ScreenConfirm { action, .. } => session.tell_offer_again(definition, action),
+        UiRequest::ScreenInput { input, .. } => session.answer(on.definition, input, why),
+        UiRequest::ScreenConfirm { action, .. } => session.tell_offer_again(on, action),
         _ => {}
     }
 }
@@ -328,7 +326,11 @@ pub(super) fn apply_ui_requests(
     // Who else is asked before a container changes or something is worn, and the world they read.
     mut judges: (Option<ResMut<'_, EditJudge>>, Option<ResMut<'_, WornJudge>>),
     mut world: Option<ResMut<'_, VoxelWorld>>,
-    (screens, works): (Res<'_, PackScreens>, Option<Res<'_, BlockWorks>>),
+    (screens, lists, works): (
+        Res<'_, PackScreens>,
+        Res<'_, Lists>,
+        Option<Res<'_, BlockWorks>>,
+    ),
     (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
     (tick, modes): (Res<'_, Tick>, PlayModes<'_>),
 ) {
@@ -346,7 +348,12 @@ pub(super) fn apply_ui_requests(
         for request in requests.queue.drain(..) {
             if !bucket.take(*tick) {
                 requests.dropped = requests.dropped.saturating_add(1);
-                turn_down(&mut session, &screens, &request, InputAnswer::TooFast);
+                turn_down(
+                    &mut session,
+                    (&screens, &lists),
+                    &request,
+                    InputAnswer::TooFast,
+                );
                 continue;
             }
             // The dead do nothing but close what is open.
@@ -354,7 +361,12 @@ pub(super) fn apply_ui_requests(
             let rules = modes.rules(stands.4);
             let done = match request {
                 _ if refused => {
-                    turn_down(&mut session, &screens, &request, InputAnswer::Dead);
+                    turn_down(
+                        &mut session,
+                        (&screens, &lists),
+                        &request,
+                        InputAnswer::Dead,
+                    );
                     false
                 }
                 UiRequest::Slot(ref action) => {
@@ -476,6 +488,10 @@ pub(super) fn apply_ui_requests(
                         })
                     });
                     if let Some(screen) = listed {
+                        // What it held a moment ago may be gone since.
+                        if let Some(on) = screens.on(screen, &lists) {
+                            session.see_rows(on);
+                        }
                         press(&mut commands, (player, &*session, screen), &screens, action);
                     }
                     listed.is_some()
@@ -486,9 +502,9 @@ pub(super) fn apply_ui_requests(
                     value,
                 } => {
                     let open = session.screen(number);
-                    let found = open.and_then(|open| Some((open, screens.defs.get(open)?.1)));
-                    let taken = found.map_or(Taken::No, |(screen, definition)| {
-                        let taken = session.give(definition, input, &value);
+                    let found = open.and_then(|open| Some((open, screens.on(open, &lists)?)));
+                    let taken = found.map_or(Taken::No, |(screen, on)| {
+                        let taken = session.give(on, input, &value);
                         if taken == Taken::New {
                             commands.trigger(ScreenUsed {
                                 player,
@@ -506,9 +522,8 @@ pub(super) fn apply_ui_requests(
                     offer,
                 } => {
                     let open = session.screen(number);
-                    let found = open.and_then(|open| Some((open, screens.defs.get(open)?.1)));
-                    let stood =
-                        found.filter(|(_, definition)| session.confirm(definition, action, offer));
+                    let found = open.and_then(|open| Some((open, screens.on(open, &lists)?)));
+                    let stood = found.filter(|&(_, on)| session.confirm(on, action, offer));
                     if let Some((screen, _)) = stood {
                         press(&mut commands, (player, &*session, screen), &screens, action);
                     }
@@ -532,7 +547,12 @@ pub(super) fn apply_ui_requests(
             }
         }
         for request in std::mem::take(&mut requests.lost) {
-            turn_down(&mut session, &screens, &request, InputAnswer::TooFast);
+            turn_down(
+                &mut session,
+                (&screens, &lists),
+                &request,
+                InputAnswer::TooFast,
+            );
         }
         if stale {
             if let Some(mut told) = told {
@@ -688,6 +708,7 @@ mod tests {
 
     use super::super::{Inventory, InventoryLimits, ItemIds};
     use super::*;
+    use crate::screens::OnScreen;
     use crate::session::SessionPlayer;
     use crate::world::ChunkSaves;
 
@@ -710,6 +731,7 @@ mod tests {
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
             .init_resource::<PackScreens>()
+            .init_resource::<Lists>()
             .init_resource::<Containers>()
             .add_systems(Update, apply_ui_requests);
         let session = SessionPlayer {
@@ -926,8 +948,13 @@ mod tests {
             requests.push(way(option));
         }
         app.update();
+        let lists = Lists::default();
+        let on = OnScreen {
+            definition: &definition,
+            lists: &lists,
+        };
         for option in [1, 0, 1, 0] {
-            expected.give(&definition, 0, &InputValue::Choice(option));
+            expected.give(on, 0, &InputValue::Choice(option));
         }
         for _ in 0..6 {
             expected.answer(&definition, 0, InputAnswer::TooFast);

@@ -1,6 +1,7 @@
 use game_content::screens::InputKind;
 
 use super::*;
+use crate::screens::Lists;
 
 fn definition() -> ScreenDef {
     let names = |names: [&str; 2]| names.map(str::to_owned).to_vec();
@@ -33,8 +34,13 @@ fn scripts_go_by_the_names_of_the_file() {
     let text = |text: &str| ScriptParam::Text(text.to_owned());
     assert_eq!(way(&session), Some(text("left")));
 
+    let lists = Lists::default();
+    let shown = OnScreen {
+        definition: &definition,
+        lists: &lists,
+    };
     let set = |session: &mut ScreenSession, name, to: Option<ScriptParam>| {
-        super::set((&definition, session), name, to.as_ref())
+        super::set((shown, session), name, to.as_ref())
     };
     assert_eq!(set(&mut session, "way", Some(text("right"))), Ok(()));
     for (name, wrong) in [

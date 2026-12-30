@@ -355,6 +355,10 @@ impl InventoryMirror {
                 action,
                 offer,
             }),
+            // No look draws a list yet: nothing is kept of them.
+            UiToClient::ListShown { .. }
+            | UiToClient::ListRows { .. }
+            | UiToClient::ListGone { .. } => None,
             UiToClient::RecipeMade {
                 session,
                 recipe,

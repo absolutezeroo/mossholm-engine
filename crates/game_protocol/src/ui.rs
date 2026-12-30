@@ -8,6 +8,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BoundedList, BoundedText, ItemId};
 
+mod rows;
+
+pub use rows::{
+    ListRow, MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES, MAX_ROWS_BYTES, RowNumber, RowSays, RowsBytes,
+    RowsUnreadable,
+};
+
 /// Slots one [`SlotAction::Split`] spreads a stack over.
 pub const MAX_SPLIT_SLOTS: usize = 64;
 /// The first of the slots of a player's grid (ADR 0092), past any inventory's: the grid of the screen it
@@ -21,6 +28,8 @@ pub const MAX_WORN: usize = 32;
 /// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
 /// whole inventory is several of them.
 pub const MAX_SLOT_CHANGES: usize = 42;
+/// Rows one [`UiToClient::ListGone`] takes away.
+pub const MAX_GONE_ROWS: usize = 100;
 /// Bytes of a screen's text value.
 pub const MAX_SCREEN_VALUE_BYTES: usize = 256;
 
@@ -178,9 +187,12 @@ pub enum InputValue {
     Row(Option<RowNumber>),
 }
 
-/// A row of a list that the server shows, never the number of another while it runs.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
-pub struct RowNumber(pub u64);
+/// How much of a list the server sends. Others are appended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ListExtent {
+    /// All its rows.
+    Whole,
+}
 
 /// What became of a [`crate::ClientIntent::ScreenInput`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -283,5 +295,26 @@ pub enum UiToClient {
         session: u16,
         action: u8,
         offer: Option<u32>,
+    },
+    /// The list of that index of the screen of `session` is empty from now on, and its rows come: the client holds
+    /// none of those it had there.
+    ListShown {
+        session: u16,
+        list: u8,
+        extent: ListExtent,
+    },
+    /// Rows of that list, each new or in place of the one of its number. With `loaded`, all there were when it was
+    /// shown have come; what comes after is what changes.
+    ListRows {
+        session: u16,
+        list: u8,
+        loaded: bool,
+        rows: RowsBytes,
+    },
+    /// Those rows of that list are there no more; one that the client does not hold is nothing.
+    ListGone {
+        session: u16,
+        list: u8,
+        rows: BoundedList<RowNumber, MAX_GONE_ROWS>,
     },
 }

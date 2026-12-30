@@ -10,7 +10,7 @@ use game_content::screens::{InputDef, ScreenDef, ScreenDefs};
 use game_protocol::InputValue;
 use game_voxel::ItemTypeId;
 
-use crate::screens::ScreenSession;
+use crate::screens::{OnScreen, ScreenSession};
 
 /// What each input of a screen holds, by name.
 pub(super) type Inputs = BTreeMap<String, ScriptParam>;
@@ -69,16 +69,16 @@ fn found<'a>(definition: &'a ScreenDef, name: &str) -> Result<(u8, &'a InputDef)
     input.ok_or_else(|| format!("the screen has no input {name:?}"))
 }
 
-/// Sets the input `name` of the open screen, that of `definition`.
+/// Sets the input `name` of the open screen, that of `shown`.
 pub(super) fn set(
-    (definition, session): (&ScreenDef, &mut ScreenSession),
+    (shown, session): (OnScreen<'_>, &mut ScreenSession),
     name: &str,
     to: Option<&ScriptParam>,
 ) -> Result<(), String> {
-    let (place, input) = found(definition, name)?;
+    let (place, input) = found(shown.definition, name)?;
     let to = to.and_then(|to| value(input, to));
     let to = to.ok_or("the input does not take that value")?;
-    let done = session.set_input(definition, place, &to);
+    let done = session.set_input(shown, place, &to);
     done.then_some(())
         .ok_or_else(|| "too much told in this tick".to_owned())
 }
