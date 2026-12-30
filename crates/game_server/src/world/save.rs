@@ -38,23 +38,19 @@
 //! The world's clock rides every batch, and goes alone when nothing else is saved for a while
 //! (`clock.rs`), with what is counted from it and changed ([`ChunkSaves::record_meta`]).
 //!
-//! [`ChunkSaves`] is made of four parts with their own invariants: the journal index
-//! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
-//! first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
+//! [`ChunkSaves`] is made of five parts with their own invariants: the tick's rows (`rows.rs`), the
+//! journal index (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for
+//! players), the first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use game_persistence::{
-    ColumnKey, CreatureKey, CreatureWrite, FluidRecord, JournalEdit, LandGiven, LyingPlace,
-    MetaChange, ModSpace, OwedGive, SkyRow, SurfaceWrite, TickBatch, WorkRecord,
-};
-use game_protocol::{ItemId, PlayerId};
+use game_persistence::{ColumnKey, TickBatch};
+use game_protocol::PlayerId;
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{ChunkPos, LocalPos};
+use game_voxel::ChunkPos;
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
-use crate::mechanisms::TimedRows;
 use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, SavingExplored, Stopping};
 
@@ -65,6 +61,7 @@ mod first_save;
 mod journal;
 mod players;
 mod record;
+mod rows;
 mod schedule;
 mod told;
 
@@ -77,6 +74,7 @@ use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
 use players::PlayerRows;
+use rows::TickRows;
 pub(crate) use schedule::SaveSchedule;
 pub use schedule::{
     DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS,
@@ -98,39 +96,11 @@ const _: () = assert!(MAX_CHECKPOINT_EDITS < game_persistence::MAX_JOURNAL_ROWS)
 /// The tick's side of world persistence: chunk rows and, in the same batch, the player rows.
 #[derive(Resource, Debug, Default)]
 pub struct ChunkSaves {
-    /// The tick's journal rows, in the order the edits were applied.
-    edits: Vec<JournalEdit>,
-    /// The tick's stored sky rows (ADR 0042): each chunk's latest, `None` to delete.
-    /// Each comes from an edit of its chunk in the same tick, so it is confirmed with it.
-    sky: BTreeMap<ChunkPos, Option<SkyRow>>,
-    /// The tick's stored surface rows (ADR 0046): each chunk column's latest. Derived
-    /// data like the sky rows: a lost row only makes the far view show the generated land
-    /// there, so it keeps no chunk unconfirmed.
-    surface: BTreeMap<ColumnKey, SurfaceWrite>,
+    /// What the tick changed, but for its players' rows, not handed to the writer yet.
+    rows: TickRows,
     /// Chunk columns with a surface row the writer has not confirmed (the far view keeps
     /// their entries in memory until then: `ServerSurface::release_written`).
     surface_unconfirmed: Confirmations<ColumnKey>,
-    /// The tick's rows of cells that change with time (ADR 0053): each cell's latest,
-    /// `None` to delete.
-    timed: TimedRows,
-    /// When chunks with such cells left the loaded world, `None` for one that is back: each one's
-    /// latest.
-    released: BTreeMap<ChunkPos, Option<u64>>,
-    /// Where the stacks that lie in the world came to be (ADR 0091): each one's chunk and latest place.
-    lying: BTreeMap<ItemId, (ChunkPos, LyingPlace)>,
-    /// What the blocks gone from a chunk are to leave still (ADR 0092): each chunk's latest list. It is read at
-    /// start-up alone, never with its chunk, so it keeps none unconfirmed.
-    owed: BTreeMap<ChunkPos, Vec<OwedGive>>,
-    /// The creatures that came, moved or are no more (ADR 0096): each one's latest.
-    creatures: BTreeMap<CreatureKey, CreatureWrite>,
-    /// The land that was given its creatures.
-    land_given: Vec<LandGiven>,
-    /// What mods keep on blocks, set or gone: each cell's latest.
-    data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
-    /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
-    work: BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>>,
-    /// The fluids blocks hold (ADR 0098), set or gone: each cell's latest.
-    fluids: BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
     leaving: BTreeSet<ChunkPos>,
     /// Those that may be loaded again since the last [`Self::take_gone`].
@@ -148,10 +118,6 @@ pub struct ChunkSaves {
     journal: JournalIndex,
     /// Explored chunks waiting for their first save.
     first_saves: FirstSaves,
-    /// What the world keeps beside its clock, changed and not sent yet: each key's latest.
-    meta: Vec<MetaChange>,
-    /// What mods changed of what they keep (ADR 0050), not sent yet: each key's latest.
-    mod_data: BTreeMap<(String, ModSpace, String), Option<Vec<u8>>>,
     /// What of the world's clock is not saved.
     clock: ClockSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
@@ -179,21 +145,8 @@ impl ChunkSaves {
     pub fn has_unsent(&self) -> bool {
         !self.halted
             && (self.carry.is_some()
-                || !self.edits.is_empty()
-                || !self.sky.is_empty()
-                || !self.surface.is_empty()
-                || !self.timed.is_empty()
-                || !self.released.is_empty()
-                || !self.lying.is_empty()
-                || !self.owed.is_empty()
-                || !self.creatures.is_empty()
-                || !self.land_given.is_empty()
-                || !self.data.is_empty()
-                || !self.work.is_empty()
-                || !self.fluids.is_empty()
+                || !self.rows.is_empty()
                 || !self.due.is_empty()
-                || !self.meta.is_empty()
-                || !self.mod_data.is_empty()
                 || self.players.has_pending()
                 || self.clock.is_due())
     }
@@ -305,7 +258,7 @@ impl ChunkSaves {
 
     /// The journal rows waiting for this tick's commit.
     pub fn queued_edits(&self) -> usize {
-        self.edits.len()
+        self.rows.edits.len()
     }
 
     /// Journal rows of loaded chunk `pos` since its last checkpoint (0 if unknown).

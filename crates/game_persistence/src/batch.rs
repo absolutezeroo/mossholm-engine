@@ -90,33 +90,61 @@ pub struct TickBatch {
 }
 
 impl TickBatch {
-    /// Nothing to save: committing it writes nothing.
+    /// Nothing to save: committing it writes nothing. Without `..`: a kind of row left out here would be
+    /// lost in a tick that has no other.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.new_players.is_empty()
-            && self.joins.is_empty()
-            && self.edits.is_empty()
-            && self.checkpoints.is_empty()
-            && self.sky.is_empty()
-            && self.surface.is_empty()
-            && self.timed.is_empty()
-            && self.released.is_empty()
-            && self.data.is_empty()
-            && self.work.is_empty()
-            && self.fluids.is_empty()
-            && self.items.is_empty()
-            && self.lying.is_empty()
-            && self.owed.is_empty()
-            && self.creatures.is_empty()
-            && self.land_given.is_empty()
-            && self.player_saves.is_empty()
-            && self.gauge_saves.is_empty()
-            && self.status_saves.is_empty()
-            && self.cooldown_saves.is_empty()
-            && self.mode_saves.is_empty()
-            && self.permissions.is_empty()
-            && self.meta.is_empty()
-            && self.mod_data.is_empty()
-            && self.clock.is_none()
+        let Self {
+            new_players,
+            joins,
+            edits,
+            checkpoints,
+            sky,
+            surface,
+            timed,
+            released,
+            data,
+            work,
+            fluids,
+            items,
+            lying,
+            owed,
+            creatures,
+            land_given,
+            player_saves,
+            gauge_saves,
+            status_saves,
+            cooldown_saves,
+            mode_saves,
+            permissions,
+            meta,
+            mod_data,
+            clock,
+        } = self;
+        new_players.is_empty()
+            && joins.is_empty()
+            && edits.is_empty()
+            && checkpoints.is_empty()
+            && sky.is_empty()
+            && surface.is_empty()
+            && timed.is_empty()
+            && released.is_empty()
+            && data.is_empty()
+            && work.is_empty()
+            && fluids.is_empty()
+            && items.is_empty()
+            && lying.is_empty()
+            && owed.is_empty()
+            && creatures.is_empty()
+            && land_given.is_empty()
+            && player_saves.is_empty()
+            && gauge_saves.is_empty()
+            && status_saves.is_empty()
+            && cooldown_saves.is_empty()
+            && mode_saves.is_empty()
+            && permissions.is_empty()
+            && meta.is_empty()
+            && mod_data.is_empty()
+            && clock.is_none()
     }
 }

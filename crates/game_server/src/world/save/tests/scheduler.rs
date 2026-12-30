@@ -388,7 +388,7 @@ fn edits_recorded_together_count_as_they_do_one_by_one() {
     let due: Vec<ChunkPos> = together.due.iter().copied().collect();
     assert_eq!(due, [chunk_x(1), chunk_x(2)]);
     assert_eq!(together.due, alone.due);
-    assert_eq!(together.edits.len(), edits.len());
+    assert_eq!(together.rows.edits.len(), edits.len());
 }
 
 /// A chunk on disk edited this tick without a due checkpoint, and given one by the age rule

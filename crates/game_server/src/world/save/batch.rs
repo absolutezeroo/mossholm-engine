@@ -4,9 +4,8 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    CellWrite, Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, FluidWrite, LyingWrite,
-    ModWrite, Outcome, OwedChunk, Reply, Request, RequestId, SendError, SkyWrite, SurfaceWrite,
-    TickBatch, TimedRelease, TimedWrite, WorkWrite,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, Outcome, Reply, Request, RequestId,
+    SendError, SurfaceWrite, TickBatch,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_voxel::ChunkPos;
@@ -14,6 +13,7 @@ use game_voxel::ChunkPos;
 use super::ChunkSaves;
 use super::players::batch_players;
 use super::record::{creature_chunks, item_chunks};
+use super::rows::TickRows;
 use super::schedule::SaveSchedule;
 use crate::world::ChunkBytes;
 
@@ -42,102 +42,8 @@ impl ChunkSaves {
             return Some(carry);
         }
         self.now = schedule.now;
-        let mut batch = TickBatch {
-            edits: std::mem::take(&mut self.edits),
-            // In the world: each comes from an edit there (`check_and_apply`).
-            sky: std::mem::take(&mut self.sky)
-                .into_iter()
-                .filter_map(|(pos, row)| {
-                    Some(SkyWrite {
-                        chunk: ChunkKey::of(pos)?,
-                        row,
-                    })
-                })
-                .collect(),
-            surface: std::mem::take(&mut self.surface).into_values().collect(),
-            timed: std::mem::take(&mut self.timed)
-                .into_iter()
-                .filter_map(|((pos, local), record)| {
-                    Some(TimedWrite {
-                        chunk: ChunkKey::of(pos)?,
-                        local,
-                        record,
-                    })
-                })
-                .collect(),
-            released: std::mem::take(&mut self.released)
-                .into_iter()
-                .filter_map(|(pos, at)| {
-                    Some(TimedRelease {
-                        chunk: ChunkKey::of(pos)?,
-                        at,
-                    })
-                })
-                .collect(),
-            ..Default::default()
-        };
-        batch.data = std::mem::take(&mut self.data)
-            .into_iter()
-            .filter_map(|((pos, local), data)| {
-                Some(CellWrite {
-                    chunk: ChunkKey::of(pos)?,
-                    local,
-                    data,
-                })
-            })
-            .collect();
-        batch.work = std::mem::take(&mut self.work)
-            .into_iter()
-            .filter_map(|((pos, local), work)| {
-                Some(WorkWrite {
-                    chunk: ChunkKey::of(pos)?,
-                    local,
-                    work,
-                })
-            })
-            .collect();
-        batch.fluids = std::mem::take(&mut self.fluids)
-            .into_iter()
-            .filter_map(|((pos, local), held)| {
-                Some(FluidWrite {
-                    chunk: ChunkKey::of(pos)?,
-                    local,
-                    held,
-                })
-            })
-            .collect();
-        batch.meta = std::mem::take(&mut self.meta);
-        batch.mod_data = std::mem::take(&mut self.mod_data)
-            .into_iter()
-            .map(|((pack, space, key), value)| ModWrite {
-                pack,
-                space,
-                key,
-                value,
-            })
-            .collect();
+        let mut batch = std::mem::take(&mut self.rows).into_batch();
         self.players.take_into(&mut batch);
-        batch.lying = std::mem::take(&mut self.lying)
-            .into_iter()
-            .filter_map(|(item, (pos, place))| {
-                Some(LyingWrite {
-                    chunk: ChunkKey::of(pos)?,
-                    item,
-                    place,
-                })
-            })
-            .collect();
-        batch.owed = std::mem::take(&mut self.owed)
-            .into_iter()
-            .filter_map(|(pos, list)| {
-                Some(OwedChunk {
-                    chunk: ChunkKey::of(pos)?,
-                    list,
-                })
-            })
-            .collect();
-        batch.creatures = std::mem::take(&mut self.creatures).into_values().collect();
-        batch.land_given = std::mem::take(&mut self.land_given);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
             match bytes.current(pos).and_then(checkpoint_from) {
@@ -185,21 +91,8 @@ impl ChunkSaves {
     ) {
         if self.halted {
             // Edits and joins are refused: only rows recorded before the halt can be here.
-            self.edits.clear();
-            self.sky.clear();
-            self.surface.clear();
-            self.timed.clear();
-            self.released.clear();
-            self.lying.clear();
-            self.owed.clear();
-            self.creatures.clear();
-            self.land_given.clear();
-            self.data.clear();
-            self.work.clear();
-            self.fluids.clear();
+            self.rows = TickRows::default();
             self.due.clear();
-            self.meta.clear();
-            self.mod_data.clear();
             self.players.clear_pending();
             return;
         }
@@ -218,21 +111,12 @@ impl ChunkSaves {
                 self.surface_unconfirmed.sent(id, columns);
                 // A carried batch went: a chunk with a later row of its cells or stacks recorded meanwhile,
                 // still pending, is not confirmed by this request (as the columns below).
-                let timed = self.timed.keys().map(|&(pos, _)| pos);
-                let pending: BTreeSet<ChunkPos> = timed
-                    .chain(self.released.keys().copied())
-                    .chain(self.lying.values().map(|&(pos, _)| pos))
-                    .chain(self.creatures.values().flat_map(creature_chunks))
-                    .chain(self.data.keys().map(|&(pos, _)| pos))
-                    .chain(self.work.keys().map(|&(pos, _)| pos))
-                    .chain(self.fluids.keys().map(|&(pos, _)| pos))
-                    .collect();
-                for pos in pending {
+                for pos in self.rows.chunks_behind() {
                     self.confirmations.recorded(pos);
                 }
                 // A carried batch went: a column with a later row recorded meanwhile, still
                 // pending, is not confirmed by this request (as the players below).
-                let pending: Vec<ColumnKey> = self.surface.keys().copied().collect();
+                let pending: Vec<ColumnKey> = self.rows.surface.keys().copied().collect();
                 for column in pending {
                     self.surface_unconfirmed.recorded(column);
                 }
@@ -266,23 +150,10 @@ impl ChunkSaves {
 
     /// Without a world database (tests): nothing is kept, nothing waits for a save.
     pub(super) fn discard(&mut self) {
-        self.edits.clear();
-        self.sky.clear();
-        self.surface.clear();
+        self.rows = TickRows::default();
         self.surface_unconfirmed.clear_unconfirmed();
-        self.timed.clear();
-        self.released.clear();
-        self.lying.clear();
-        self.owed.clear();
-        self.creatures.clear();
-        self.land_given.clear();
-        self.data.clear();
-        self.work.clear();
-        self.fluids.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
-        self.meta.clear();
-        self.mod_data.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
         self.players.confirmations.clear_unconfirmed();
@@ -353,27 +224,50 @@ impl ChunkSaves {
     }
 }
 
-/// Every chunk `batch` holds a row or a checkpoint of, once each.
+/// Every chunk `batch` holds a row or a checkpoint of, once each. Without `..`: a kind of row more
+/// says here whether a chunk waits for it.
 fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
-    let mut chunks: Vec<ChunkPos> = batch
-        .edits
-        .iter()
-        .map(|edit| edit.chunk.pos())
-        .chain(
-            batch
-                .checkpoints
-                .iter()
-                .map(|checkpoint| checkpoint.chunk.pos()),
-        )
-        .chain(batch.sky.iter().map(|write| write.chunk.pos()))
-        .chain(batch.timed.iter().map(|write| write.chunk.pos()))
-        .chain(batch.released.iter().map(|release| release.chunk.pos()))
-        .chain(batch.items.iter().flat_map(item_chunks))
-        .chain(batch.lying.iter().map(|write| write.chunk.pos()))
-        .chain(batch.creatures.iter().flat_map(creature_chunks))
-        .chain(batch.data.iter().map(|write| write.chunk.pos()))
-        .chain(batch.work.iter().map(|write| write.chunk.pos()))
-        .chain(batch.fluids.iter().map(|write| write.chunk.pos()))
+    let TickBatch {
+        edits,
+        checkpoints,
+        sky,
+        timed,
+        released,
+        data,
+        work,
+        fluids,
+        items,
+        lying,
+        creatures,
+        // Confirmed by column.
+        surface: _,
+        // Read at start-up alone, never with a chunk.
+        owed: _,
+        land_given: _,
+        // Of players (`batch_players`) and of the world.
+        new_players: _,
+        joins: _,
+        player_saves: _,
+        gauge_saves: _,
+        status_saves: _,
+        cooldown_saves: _,
+        mode_saves: _,
+        permissions: _,
+        meta: _,
+        mod_data: _,
+        clock: _,
+    } = batch;
+    let mut chunks: Vec<ChunkPos> = (edits.iter().map(|edit| edit.chunk.pos()))
+        .chain(checkpoints.iter().map(|checkpoint| checkpoint.chunk.pos()))
+        .chain(sky.iter().map(|write| write.chunk.pos()))
+        .chain(timed.iter().map(|write| write.chunk.pos()))
+        .chain(released.iter().map(|release| release.chunk.pos()))
+        .chain(items.iter().flat_map(item_chunks))
+        .chain(lying.iter().map(|write| write.chunk.pos()))
+        .chain(creatures.iter().flat_map(creature_chunks))
+        .chain(data.iter().map(|write| write.chunk.pos()))
+        .chain(work.iter().map(|write| write.chunk.pos()))
+        .chain(fluids.iter().map(|write| write.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

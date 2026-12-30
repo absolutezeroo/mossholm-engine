@@ -96,14 +96,14 @@ impl ChunkSaves {
             return;
         }
         self.confirmations.recorded(pos);
-        self.lying.insert(item, (pos, place));
+        self.rows.lying.insert(item, (pos, place));
     }
 
     /// All that the blocks gone from the chunk `pos` are to leave there still is `list` (ADR 0092): it rides the
     /// tick's batch with their change, or with the stacks made of it. Nothing while halted.
     pub(crate) fn record_owed(&mut self, pos: ChunkPos, list: Vec<OwedGive>) {
         if !self.halted {
-            self.owed.insert(pos, list);
+            self.rows.owed.insert(pos, list);
         }
     }
 
@@ -124,19 +124,19 @@ impl ChunkSaves {
                 self.leaving.insert(chunk);
             }
         }
-        if let Some(before) = self.creatures.remove(&write.key) {
+        if let Some(before) = self.rows.creatures.remove(&write.key) {
             write.from.extend(before.from);
             write.from.extend(before.now.map(|(chunk, _)| chunk));
             write.from.sort_unstable();
             write.from.dedup();
         }
-        self.creatures.insert(write.key, write);
+        self.rows.creatures.insert(write.key, write);
     }
 
     /// This land was given its creatures: with them, in the tick's batch. Nothing while halted.
     pub(crate) fn record_land_given(&mut self, given: impl IntoIterator<Item = LandGiven>) {
         if !self.halted {
-            self.land_given.extend(given);
+            self.rows.land_given.extend(given);
         }
     }
 
@@ -151,7 +151,7 @@ impl ChunkSaves {
         if !self.on_disk.contains(&pos) {
             self.due.insert(pos);
         }
-        self.data.insert((pos, local), data);
+        self.rows.data.insert((pos, local), data);
     }
 
     /// The block of `local` in the chunk `pos` is at `work` at the end of the tick, as
@@ -164,7 +164,7 @@ impl ChunkSaves {
         if !self.on_disk.contains(&pos) {
             self.due.insert(pos);
         }
-        self.work.insert((pos, local), work);
+        self.rows.work.insert((pos, local), work);
     }
 
     /// The block of `local` in the chunk `pos` holds `held` at the end of the tick, as
@@ -182,7 +182,7 @@ impl ChunkSaves {
         if !self.on_disk.contains(&pos) {
             self.due.insert(pos);
         }
-        self.fluids.insert((pos, local), held);
+        self.rows.fluids.insert((pos, local), held);
     }
 
     /// As [`Self::record_lying`] for a chunk that has just left the loaded world: it is not
@@ -268,9 +268,9 @@ impl ChunkSaves {
         if self.halted {
             return false;
         }
-        self.meta.retain(|change| change.key != key);
+        self.rows.meta.retain(|change| change.key != key);
         let value = Some(text);
-        self.meta.push(MetaChange { key, value });
+        self.rows.meta.push(MetaChange { key, value });
         true
     }
 
@@ -282,26 +282,26 @@ impl ChunkSaves {
         }
         for write in writes {
             let kept = (write.pack, write.space, write.key);
-            self.mod_data.insert(kept, write.value);
+            self.rows.mod_data.insert(kept, write.value);
         }
     }
 
     /// What blocks keep, set or gone, not sent yet.
     #[cfg(test)]
     pub(crate) fn pending_data(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>> {
-        &self.data
+        &self.rows.data
     }
 
     /// What blocks are at, set or gone, not sent yet.
     #[cfg(test)]
     pub(crate) fn pending_work(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>> {
-        &self.work
+        &self.rows.work
     }
 
     /// The fluids blocks hold, set or gone, not sent yet.
     #[cfg(test)]
     pub(crate) fn pending_fluids(&self) -> &BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>> {
-        &self.fluids
+        &self.rows.fluids
     }
 
     /// The item operations not sent yet (tests).
@@ -313,7 +313,7 @@ impl ChunkSaves {
     /// The list of `pos` not sent yet, if one was recorded (tests).
     #[cfg(test)]
     pub(crate) fn pending_owed(&self, pos: ChunkPos) -> Option<&[OwedGive]> {
-        self.owed.get(&pos).map(Vec::as_slice)
+        self.rows.owed.get(&pos).map(Vec::as_slice)
     }
 
     /// The player saves not sent yet (tests).
@@ -362,7 +362,7 @@ impl ChunkSaves {
                     Some((chunk, self.journal.rows(chunk).saturating_add(1)))
                 }
             };
-            self.edits.push(JournalEdit {
+            self.rows.edits.push(JournalEdit {
                 chunk: key,
                 revision,
                 local,
@@ -420,7 +420,7 @@ impl ChunkSaves {
         }
         for ((pos, local), record) in rows {
             self.confirmations.recorded(pos);
-            self.timed.insert((pos, local), record);
+            self.rows.timed.insert((pos, local), record);
         }
     }
 
@@ -432,7 +432,7 @@ impl ChunkSaves {
             return;
         }
         self.confirmations.recorded(pos);
-        self.released.insert(pos, at);
+        self.rows.released.insert(pos, at);
         if at.is_some() {
             self.leaving.insert(pos);
         }
@@ -448,7 +448,7 @@ impl ChunkSaves {
         }
         for (pos, row) in rows {
             self.confirmations.recorded(pos);
-            self.sky.insert(pos, row);
+            self.rows.sky.insert(pos, row);
         }
     }
 
@@ -461,7 +461,7 @@ impl ChunkSaves {
         }
         for write in writes {
             self.surface_unconfirmed.recorded(write.column());
-            self.surface.insert(write.column(), write);
+            self.rows.surface.insert(write.column(), write);
         }
     }
 }

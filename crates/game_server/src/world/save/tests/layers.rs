@@ -1,6 +1,6 @@
 //! What rides with a chunk: its second parts, its fluids, its sky, its surface, its timed cells.
 
-use crate::mechanisms::EditRecord;
+use crate::mechanisms::{EditRecord, TimedRows};
 use std::collections::BTreeSet;
 
 use game_persistence::{
@@ -29,6 +29,7 @@ fn a_mixed_cell_is_journaled_with_its_second_part() {
     assert!(!saves.halted());
     assert_eq!(
         saves
+            .rows
             .edits
             .iter()
             .map(|edit| edit.second)

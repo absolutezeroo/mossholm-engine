@@ -16,6 +16,7 @@ use game_voxel::SubBlockPos;
 use game_voxel::chunk::ColumnMask;
 
 use super::*;
+use crate::mechanisms::TimedRows;
 
 /// Its chunk is not read again from the database before the row is there.
 const KEEPS: bool = true;
