@@ -252,8 +252,8 @@ How much work runs at once behind the frame (`Places`, ADR 0089).
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices` and 39 more
+  - uses: `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
+  - used by: `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices` and 41 more
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `fly_bench`, `fly_bench::options`, `fly_bench::ready`
@@ -262,7 +262,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`, `dist`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
-  - used by: `(crate root)`, `ci`, `deps_check::domains`
+  - used by: `(crate root)`, `ci`, `deps_check::domains`, `quality::revision`
 - **`codemap::html`** `crates/xtask/src/codemap/html.rs`: `target/codemap/index.html`: the map as an interactive graph, one self-contained page (`view.html` with the data inlined as JSON) that opens from disk, offline.
   - uses: `codemap::model`
   - used by: `codemap`
@@ -271,9 +271,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `codemap`
 - **`codemap::model`** `crates/xtask/src/codemap/model.rs`: The workspace as a graph: its crates and their dependencies (from `cargo metadata`), the module tree of each library and binary target (walked from the root file through its `mod name;` declarations), and the module-to-module edges the sources name.
   - uses: `(crate root)`, `codemap::source`, `deps_check`, `json`
-  - used by: `codemap`, `codemap::html`, `codemap::markdown`, `deps_check::domains`
+  - used by: `codemap`, `codemap::html`, `codemap::markdown`, `deps_check::domains`, `quality::compare`, `quality::revision`
 - **`codemap::source`** `crates/xtask/src/codemap/source.rs`: What the code map reads from one Rust file, by a text scan (xtask stays dependency-free, so no `syn`): the first sentence of its `//!` doc, the child modules it declares, its `use` statements and the module paths it names inline (`crate::a::b`, `super::x`, `other::y`).
-  - used by: `codemap::model`, `engine_names`
+  - used by: `codemap::model`, `engine_names`, `quality::scan`
 - **`config_template`** `crates/xtask/src/config_template.rs`: `cargo xtask config-template`: the committed default configuration files, written or checked against what each binary prints.
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
@@ -288,7 +288,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`, `ci`, `codemap::model`
 - **`deps_check::domains`** `crates/xtask/src/deps_check/domains.rs`: No new knot between the domains of a crate.
   - uses: `(crate root)`, `codemap`, `codemap::model`
-  - used by: `deps_check`
+  - used by: `deps_check`, `quality`, `quality::compare`, `quality::cycles`
 - **`dist`** `crates/xtask/src/dist.rs`: `cargo xtask dist`: the game as a player receives it (audit 2, QUALITE-02), std only.
   - uses: `(crate root)`, `ci`, `dist::contents`, `dist::notices`, `json`
   - used by: `(crate root)`, `ci`
@@ -339,7 +339,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
-  - used by: `codemap`, `codemap::model`, `deps_check`, `dist`, `dist::notices`, `fly_bench`, `fly_bench::analysis`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `load_test::analysis` and 9 more
+  - used by: `codemap`, `codemap::model`, `deps_check`, `dist`, `dist::notices`, `fly_bench`, `fly_bench::analysis`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `load_test::analysis` and 11 more
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
   - uses: `(crate root)`, `fly_bench::game`, `load_test::analysis`, `load_test::grants`, `load_test::requires`, `load_test::scenario`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
   - used by: `(crate root)`
@@ -405,7 +405,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `profile`
 - **`protocol_check`** `crates/xtask/src/protocol_check.rs`: `cargo xtask protocol-check`: a change of the wire format since a base branch must come with a `PROTOCOL_VERSION` bump and a changelog entry.
   - uses: `(crate root)`, `protocol_check::pins`
-  - used by: `(crate root)`, `ci`, `protocol_check::pins`
+  - used by: `(crate root)`, `ci`, `protocol_check::pins`, `quality`
 - **`protocol_check::pins`** `crates/xtask/src/protocol_check/pins.rs`: The formats that leave the program, each version of them pinned to its bytes (audit 2, QUALITE-03).
   - uses: `(crate root)`, `env_check`, `perf::machine`, `protocol_check`
   - used by: `ci`, `protocol_check`
@@ -421,6 +421,24 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`qa::replay`** `crates/xtask/src/qa/replay.rs`: `cargo xtask qa replay`: the case of a kept run played again, on a new world each time.
   - uses: `(crate root)`, `json`, `perf::history`, `qa`, `qa::kept`
   - used by: `qa`
+- **`quality`** `crates/xtask/src/quality.rs`: `cargo xtask quality diff`: what a change does to the shape of the code, against the revision it started from (`docs/specs/quality-report.md`).
+  - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`
+  - used by: `(crate root)`, `quality::revision`
+- **`quality::compare`** `crates/xtask/src/quality/compare.rs`: What changed between two revisions, function by function, and what of it is worth a look.
+  - uses: `codemap::model`, `deps_check::domains`, `quality::revision`, `quality::scan`
+  - used by: `quality`, `quality::report`
+- **`quality::cycles`** `crates/xtask/src/quality/cycles.rs`: The domains of a crate that lead back to one another, directly or through others, against those that did before.
+  - uses: `deps_check::domains`
+  - used by: `quality`, `quality::report`
+- **`quality::report`** `crates/xtask/src/quality/report.rs`: The report, as it is printed and as it is written in `target/quality/diff.json`.
+  - uses: `json`, `quality::compare`, `quality::cycles`, `quality::revision`, `quality::scan`
+  - used by: `quality`
+- **`quality::revision`** `crates/xtask/src/quality/revision.rs`: The sources of one revision: the working tree as it is, or a commit written beside it, in a folder of `target/quality/` that goes with what was read.
+  - uses: `(crate root)`, `codemap`, `codemap::model`, `json`, `quality`, `quality::scan`
+  - used by: `quality`, `quality::compare`, `quality::report`
+- **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, and the fields of its structs.
+  - uses: `codemap::source`
+  - used by: `quality::compare`, `quality::report`, `quality::revision`
 - **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).
   - uses: `(crate root)`
   - used by: `(crate root)`, `ci`
