@@ -97,7 +97,7 @@ fears; `leader` and `group`, those it keeps to; `striker`, who harmed it last. T
 
 **Steps**, a closed list. What it cannot say, a script does. Read today: `wander`, `go_to` (blocks), `flee`, `approach`,
 `follow`, `to_cover`, `call`, `stand`, `sleep`, `look_at`, `look_around`, `act` (lying down and eating are acts, played by the
-look), `adds`.
+look), `adds`, `circle`, `go_home`, `hide`, `attack`, and `go_to_place`, where a script says.
 
 | Theme | Steps |
 |---|---|
@@ -209,11 +209,11 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.21.0)
+### What is there (written 2026-12-30; API 0.23.0)
 
 `creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_harmed`, `on_deed`, `on_died`,
-`on_made`, `on_came`; `get`, `around`, `gauge`, `trust`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
-`request_deed`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
+`on_made`, `on_came`; `get`, `around`, `gauge`, `trust`, `data`, `kind_is`, `deed`, `has_status`, `status_left`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
+`request_deed`, `give_status`, `take_status`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
 |---|---|
@@ -261,7 +261,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 | `request_deed` about a player who is not in the world | Refused, or it would be about whoever is nearest |
 | `request_deed` about a player a step's `who` does not name | That step takes whom it would without the request |
 | `request_deed` while it is at a deed of a higher rank, or one that cannot be begun | Not begun: `refused`, if the deed is told |
-| `request_deed` of the deed it is at, about the same one | It goes on |
+| `request_deed` of the deed it is at, about the same one | It goes on; at another place, it is begun again |
+| `request_deed` at a place, of a deed with `go_to_place` | It stands in that cell, or beside it when it is a block, turned to it. Past 48 blocks: refused; no floor there: `refused`; no way to it: `failed` |
+| `go_to_place` in a deed that is not `asked` and `told` | Refused as the pack loads: only a script gives a place |
+| `request_deed` about another creature | A step whose `who` names its kind is about that one, and not the nearest. About itself, one that is gone or hides: refused |
 | Two requests before it thinks | The last one, a use's deed included |
 | `request_deed` of a deed with a `when` or a rest | Neither holds it back; its `while` still ends it |
 | What is asked and not yet begun, and the creature leaves the memory | Forgotten |
@@ -285,6 +288,11 @@ the character is: nothing is taken from another game. **The first picture is sho
 | What a script reads of the players while it decides | As they were before the frame's requests: an item spent or moved a moment before may still be seen |
 | What deciding about creatures costs | Counted apart from that of the edits (`script_tick_steps` each): a blow into a herd never leaves blocks without a judge |
 | One blow refused for several creatures | The player is told why once |
+| `request_deed(id, deed, about)` | `about`: a player's number, or a table with one of `player`, `creature`, `at` (API 0.23.0). Two of them, or none in the table: the script's error |
+| `on_died`, `on_harmed` of what another creature did | `by_creature` says which; `by` is a player alone. It may be gone when the event is heard |
+| `on_deed` of a deed about another creature | `other` says which |
+| `kind_is(kind, tag)` | Whether the kind is in the group of creatures `tag` (`#` before it or not); `false` for a kind or a group no pack has |
+| `deed(id)` | The name of the deed it is at, told or not; nothing between two, or for one that is gone |
 
 Left for later: a creature's name, and `on_born`: no creature breeds yet (V7c).
 

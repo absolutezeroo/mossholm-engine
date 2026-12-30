@@ -17,7 +17,7 @@ use game_voxel::ItemTypeId;
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{
     Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed,
-    Creatures, Kinds, Land, Remains,
+    Creatures, DeedAbout, Kinds, Land, Remains,
 };
 use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
@@ -104,14 +104,14 @@ impl ScriptCreatures<'_, '_> {
         let creatures = creatures.bypass_change_detection();
         let amount =
             |amount| thousandths(amount).ok_or("the amount is no number or past a million");
+        let land = Land {
+            world: ground.world,
+            blocks: &ground.blocks.0,
+            bodies: ground.bodies,
+        };
         match command {
             Command::CreaturesSpawn(spawn) => {
                 let most = self.limits.as_ref().map_or(0, |limits| limits.most);
-                let land = Land {
-                    world: ground.world,
-                    blocks: &ground.blocks.0,
-                    bodies: ground.bodies,
-                };
                 let at = block_pos(spawn.at);
                 let id = creatures.spawn(&spawn.kind, at, (kinds, land), most)?;
                 let made = creatures.seen(id, kinds).map(|seen| {
@@ -130,9 +130,15 @@ impl ScriptCreatures<'_, '_> {
                 Ok(None)
             }
             Command::CreaturesRequestDeed(request) => {
-                let about = request.player.map(player_named).transpose()?;
-                let asked = (request.deed.as_str(), about);
-                creatures.request_deed(CreatureId(request.id), asked, kinds)?;
+                let player = request.player.map(player_named).transpose()?;
+                let mut about = (player.map(DeedAbout::Player).into_iter())
+                    .chain((request.creature).map(|id| DeedAbout::Creature(CreatureId(id))))
+                    .chain(request.at.map(|at| DeedAbout::Place(block_pos(at))));
+                let asked = (request.deed.as_str(), about.next());
+                if about.next().is_some() {
+                    return Err("a deed is about one thing".to_owned());
+                }
+                creatures.request_deed(CreatureId(request.id), asked, (kinds, land))?;
                 Ok(None)
             }
             Command::CreaturesSetTrust(set) => {
@@ -227,6 +233,7 @@ pub(super) fn creature_harmed(
         at: script_pos(harmed.cell),
         harm: harmed.harm.clone(),
         by: harmed.by.map(PlayerId::get),
+        by_creature: harmed.by_creature.map(|id| id.0),
     });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);
@@ -247,6 +254,7 @@ pub(super) fn creature_deed(
         deed: deed.deed.clone(),
         phase: deed.phase.name().to_owned(),
         player: deed.player.map(PlayerId::get),
+        other: deed.other.map(|id| id.0),
     });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);
@@ -270,6 +278,7 @@ pub(super) fn creature_died(
         at: script_pos(died.cell),
         by: died.by.map(PlayerId::get),
         item: item_name(items.as_deref(), died.with),
+        by_creature: died.by_creature.map(|id| id.0),
     });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);

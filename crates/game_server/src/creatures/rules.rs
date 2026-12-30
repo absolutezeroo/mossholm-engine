@@ -272,6 +272,9 @@ pub(super) enum Step {
     GoHome {
         pace: Pace,
     },
+    GoToPlace {
+        pace: Pace,
+    },
     Attack {
         who: Whom,
         /// Among its strikes.
@@ -311,6 +314,7 @@ impl Step {
             Self::Circle { .. } => "circle",
             Self::Call(_) => "call",
             Self::GoHome { .. } => "go_home",
+            Self::GoToPlace { .. } => "go_to_place",
             Self::Attack { .. } => "attack",
         }
     }
@@ -326,6 +330,7 @@ impl Step {
             | Self::ToCover { pace, .. }
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
+            | Self::GoToPlace { pace }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }
@@ -810,6 +815,7 @@ impl Maker<'_> {
                 rests: Rests::Hidden,
             },
             files::Step::GoHome { pace } => Step::GoHome { pace: *pace },
+            files::Step::GoToPlace { pace } => Step::GoToPlace { pace: *pace },
             files::Step::Attack {
                 who,
                 by,
@@ -960,6 +966,7 @@ fn matters(rules: &Rules) -> (Matters, bool) {
                 | Step::Adds { .. }
                 | Step::ToCover { .. }
                 | Step::GoHome { .. }
+                | Step::GoToPlace { .. }
                 | Step::Call(_) => {}
             }
         }

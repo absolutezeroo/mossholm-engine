@@ -386,6 +386,7 @@ fn of_deed(deed: &mut Deed, pack: &str) {
             | Step::ToCover { .. }
             | Step::Circle { .. }
             | Step::GoHome { .. }
+            | Step::GoToPlace { .. }
             | Step::Call(_) => {}
         }
     }

@@ -749,6 +749,7 @@ Written 2026-12-26, not yet built or tested.
 - `cargo xtask mod-new <id>`: a mod in the content folder, with a block that a script answers for
   (`use`, `script`, `blocks.params`, a `/<id>` command) and a test of it. Never writes over a
   folder.
+- `content/examples_creatures`: a creature that a script gives its work (`fauna.md`, F8).
 - `cargo xtask mod-test <id>`: the mod's content and scripts loaded as the server loads them,
   without a world, then the scenarios of `<id>/tests/*.ron`: what happens, and what the scripts
   then ask. A content error, a script that does not load or stops, a command nobody adds or a

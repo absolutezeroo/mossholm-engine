@@ -813,6 +813,8 @@ and of scripts are not asked.
 **Asked and told** (`creatures.request_deed`, `on_deed`, `on_harmed`). A request is noted on the mind as the deed a use asks for is,
 and begun at its next thought. The mind notes when a deed marked `told` begins and how it ends; `Creatures` keeps that and the harms one
 lived through, in the order they happened, until `report_to_scripts`, at the creatures' turn of the next fixed tick, whatever did them.
+A request may be about a player, another creature or a cell (`DeedAbout`): the cell is kept on the mind (`Mind::place`) for the step `go_to_place`, which no deed
+begun by itself may have.
 
 **Statuses** (`creatures/statuses.rs`). The players' own, held on the creature with their end in its ticks. What
 they come to (the sway of its gauges, the change of its body, its blows and its resists) is worked out when one

@@ -170,6 +170,7 @@ impl Creatures {
                 cell: creature.state.pos.block(),
                 harm: harm.name.to_string(),
                 by: by.and_then(|met| met.who.player()),
+                by_creature: by.and_then(|met| met.who.creature()),
             }));
             self.thinks_soon(id);
             self.write_by(id, now);
@@ -236,7 +237,7 @@ impl Creatures {
             });
             self.remove(id);
             self.died.insert(id);
-            if of == DiesOf::Hunted {
+            if matches!(of, DiesOf::Hunted(_)) {
                 self.killed.insert(id, self.now);
             }
         }
@@ -255,8 +256,8 @@ pub(super) enum DiesOf {
     Itself,
     /// A blow, with an item of this type, by this player when one struck it.
     Blow(Option<ItemTypeId>, Option<PlayerId>),
-    /// A blow of another creature.
-    Hunted,
+    /// A blow of this other creature.
+    Hunted(CreatureId),
 }
 
 /// One that died.
@@ -304,7 +305,11 @@ pub(super) fn die(
         } = buried;
         let (by, with) = match of {
             DiesOf::Blow(with, by) => (by, with),
-            DiesOf::Itself | DiesOf::Hunted => (None, None),
+            DiesOf::Itself | DiesOf::Hunted(_) => (None, None),
+        };
+        let by_creature = match of {
+            DiesOf::Hunted(by) => Some(by),
+            DiesOf::Itself | DiesOf::Blow(..) => None,
         };
         commands.trigger(CreatureDied {
             id,
@@ -312,6 +317,7 @@ pub(super) fn die(
             cell: feet.block(),
             by,
             with,
+            by_creature,
             data,
         });
         let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) else {
@@ -328,7 +334,7 @@ pub(super) fn die(
         let (way, tool) = match of {
             DiesOf::Blow(with, _) => (Way::Broken, with),
             DiesOf::Itself => (Way::Changed, None),
-            DiesOf::Hunted => (Way::Hunted, None),
+            DiesOf::Hunted(_) => (Way::Hunted, None),
         };
         let asked = Asked {
             registry: blocks,

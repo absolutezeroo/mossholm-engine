@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::luau::{event_type, of, takes};
+use super::luau::{command_takes, event_type, of, takes};
 use super::{API, RULES, VERSION};
 
 pub(super) fn write() -> String {
@@ -63,7 +63,7 @@ pub(super) fn write() -> String {
                 "- `{}.{}({})`: {}",
                 module.name,
                 command.name,
-                takes(command.takes),
+                command_takes(module.name, command),
                 command.doc
             );
         }

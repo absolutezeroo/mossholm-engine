@@ -220,6 +220,14 @@ pub trait ScriptWorld: 'static {
     fn creature_status(&self, _id: u32, _status: &str) -> Option<Option<f64>> {
         None
     }
+    /// Whether the kind of creatures `kind` is in the group `tag`.
+    fn creature_kind_is(&self, _kind: &str, _tag: &str) -> bool {
+        false
+    }
+    /// The name of the deed the creature `id` is at.
+    fn creature_deed(&self, _id: u32) -> Option<String> {
+        None
+    }
     /// What the creature `id` has of the gauge `gauge` of its kind.
     fn creature_gauge(&self, _id: u32, _gauge: &str) -> Option<f64> {
         None
@@ -767,6 +775,14 @@ impl<W: ScriptWorld> creatures::Host for State<W> {
 
     fn trust(&mut self, id: u32, player: u32) -> wasmtime::Result<Option<f64>> {
         Ok(self.read()?.creature_trust(id, player))
+    }
+
+    fn kind_is(&mut self, kind: String, tag: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.creature_kind_is(&kind, &tag))
+    }
+
+    fn deed(&mut self, id: u32) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.creature_deed(id))
     }
 
     fn has_status(&mut self, id: u32, status: String) -> wasmtime::Result<bool> {

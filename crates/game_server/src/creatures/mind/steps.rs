@@ -296,6 +296,11 @@ impl Mind {
         {
             turn(input, ask.around.beside(ask.state.pos, blocks), 0);
         }
+        if let (Some(Step::GoToPlace { .. }), Some(place)) =
+            (deed.steps.get(doing.step), self.place)
+        {
+            turn_to(input, ask.state.pos, place);
+        }
         doing.step += 1;
         self.next_step(doing, deed, ask, input)
     }
@@ -674,6 +679,17 @@ impl Mind {
                 }
                 self.begin_to(Some(home), ask, input, *pace)
             }
+            Step::GoToPlace { pace } => {
+                let Some(place) = self.place else {
+                    return Begun::Failed;
+                };
+                let to = place_by(ask, place, *pace);
+                let begun = self.begin_to(to, ask, input, *pace);
+                if matches!(begun, Begun::Done) {
+                    turn_to(input, at, place);
+                }
+                begun
+            }
             Step::Attack {
                 who,
                 by,
@@ -817,6 +833,38 @@ impl Mind {
 /// Whether it holds what it held: a jump is not judged half way.
 pub(super) fn is_in_the_air(ask: &Ask<'_>) -> bool {
     ask.wet == Wet::Dry && !ask.state.movement.on_ground
+}
+
+/// Where one that goes at `pace` stands to be at `cell`: in it, or on the nearest floor beside it when it is a block.
+fn place_by(ask: &Ask<'_>, cell: BlockPos, pace: Pace) -> Option<SubBlockPos> {
+    let (around, at) = (&ask.around, ask.state.pos);
+    if pace.swims() {
+        let feet = middle_of(cell);
+        return (around.wet(feet) == Some(Wet::Swims)).then_some(feet);
+    }
+    if let Some(feet) = around.floor_of(cell, None, 0) {
+        return Some(feet);
+    }
+    let beside = [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter();
+    beside
+        .filter_map(|(x, z)| {
+            around.floor_of(BlockPos::new(cell.x + x, cell.y, cell.z + z), None, 1)
+        })
+        .filter(|&feet| around.wet(feet) != Some(Wet::Swims))
+        .min_by_key(|&feet| (aside(at, feet), feet.x, feet.z))
+}
+
+/// The middle of the floor of `cell`.
+fn middle_of(cell: BlockPos) -> SubBlockPos {
+    let (corner, half) = (SubBlockPos::from_block(cell), SUB_BLOCK_UNITS / 2);
+    SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
+}
+
+/// Turns one that stands beside `cell` to it.
+fn turn_to(input: &mut MoveInput, at: SubBlockPos, cell: BlockPos) {
+    if at.block() != cell {
+        turn(input, towards(at, middle_of(cell)), 0);
+    }
 }
 
 /// To be at `to`.

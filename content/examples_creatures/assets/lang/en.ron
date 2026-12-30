@@ -1,0 +1,7 @@
+// The words of this pack in English (ADR 0073).
+(
+    texts: {
+        "examples_creatures.item.porter_bell": "Porter's bell",
+        "examples_creatures.item.pack_saddle": "Pack saddle",
+    },
+)

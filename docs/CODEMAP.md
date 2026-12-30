@@ -227,7 +227,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 294 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 296 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::strikes`, `game_content::modes`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::lying`, `game_protocol::world`, `game_persistence::creature`, `game_persistence::item::lying` and 102 more
@@ -2964,7 +2964,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::cell`, `game_voxel::light`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::day`, `creatures`, `world::sky`
   - used by: `creatures::over`, `creatures::spawns`
 - **`creatures::mind`** `crates/game_server/src/creatures/mind.rs`: What a creature decides by itself (ADR 0097): which of its deeds it does, and the input its body is moved by while it does it.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::names`, `game_sim`, `game_sim::day`, `game_sim::gauges`, `game_sim::physics::player`, `game_worldgen::hash`, `creatures::herd`, `creatures::mind::flight`, `creatures::mind::route`, `creatures::mind::says`, `creatures::mind::steps`, `creatures::over`, `creatures::rules`, `creatures::senses`, `creatures::way`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::names`, `game_sim`, `game_sim::day`, `game_sim::gauges`, `game_sim::physics::player`, `game_worldgen::hash`, `creatures::herd`, `creatures::mind::flight`, `creatures::mind::route`, `creatures::mind::says`, `creatures::mind::steps`, `creatures::over`, `creatures::rules`, `creatures::senses`, `creatures::way`
   - used by: `creatures`, `creatures::grown`, `creatures::mind::attack`, `creatures::mind::clings`, `creatures::mind::flight`, `creatures::mind::route`, `creatures::mind::says`, `creatures::mind::steps`, `creatures::mind::strokes`, `creatures::mind::touched`, `creatures::scripted`, `creatures::senses` and 3 more
 - **`creatures::mind::attack`** `crates/game_server/src/creatures/mind/attack.rs`: How a creature goes after another and strikes it (ADR 0097): it runs to it, begins a blow each time it is near enough, and has done once that one is dead.
   - uses: `game_voxel::spatial::fixed`, `game_content::creatures`, `game_protocol::input`, `game_sim::physics::body`, `creatures`, `creatures::mind`, `creatures::mind::flight`, `creatures::mind::steps`, `creatures::paths`, `creatures::senses`
@@ -2988,7 +2988,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::registry::state`, `game_voxel::spatial::fixed`, `game_content::between`, `game_content::creatures`, `game_protocol::input`, `game_sim`, `game_sim::physics::swim`, `creatures`, `creatures::mind`, `creatures::mind::steps`, `creatures::paths`, `creatures::way`
   - used by: `creatures::mind::route`, `creatures::mind::steps`
 - **`creatures::mind::touched`** `crates/game_server/src/creatures/mind/touched.rs`: What becomes of a creature that a player uses something on (ADR 0102): which of its rules that is, what it feels of it, and the deed it begins.
-  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `creatures`, `creatures::mind`, `creatures::mind::steps`, `creatures::rules`, `creatures::senses`
+  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `creatures`, `creatures::mind`, `creatures::mind::steps`, `creatures::rules`, `creatures::senses`
 - **`creatures::over`** `crates/game_server/src/creatures/over.rs`: What is over the creatures at a tick: the hour, the weather and the sky, and the light that reaches them.
   - uses: `game_voxel::light`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::world`, `creatures`, `creatures::light`, `skies::day`, `skies::weather`, `world::clock`, `world::sky`
   - used by: `commands::why`, `creatures`, `creatures::lab`, `creatures::lab::load`, `creatures::mind`, `creatures::touched`

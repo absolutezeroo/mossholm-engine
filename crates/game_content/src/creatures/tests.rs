@@ -966,11 +966,15 @@ fn what_is_done_to_a_creature_is_read_whole() {
 fn a_deed_for_scripts_alone_to_ask_for_is_told_to_them() {
     let creatures = load(&[(
         "pet.ron",
-        r#"(body: "walker", does: [(name: "sit", asked: true, told: true, do: stand(s: 1))])"#,
+        r#"(body: "walker", does: [
+            (name: "sit", asked: true, told: true, do: stand(s: 1)),
+            (name: "fetch", asked: true, told: true, do: go_to_place(pace: run)),
+        ])"#,
     )])
     .unwrap();
-    let sit = &creatures.get("mymod:pet").unwrap().does[0];
-    assert!(sit.asked && sit.told);
+    let pet = creatures.get("mymod:pet").unwrap();
+    assert!(pet.does[0].asked && pet.does[0].told);
+    assert_eq!(pet.does[1].step, Step::GoToPlace { pace: Pace::Run });
 }
 
 #[test]
@@ -1005,6 +1009,10 @@ fn a_rule_that_does_nothing_sound_is_refused() {
         (
             r#"(body: "walker", does: [(name: "a", asked: true, do: stand(s: 1))])"#.to_owned(),
             "no rule of `takes` asks for it",
+        ),
+        (
+            r#"(body: "walker", does: [(name: "a", told: true, do: go_to_place())])"#.to_owned(),
+            "goes where a script says",
         ),
     ] {
         let error = load(&[("a.ron", &text)]).unwrap_err();

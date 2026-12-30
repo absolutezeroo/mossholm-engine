@@ -3,10 +3,10 @@
 
 use game_persistence::StoredTrust;
 use game_protocol::{MoveInput, PlayerId};
-use game_voxel::{ItemTypeId, SubBlockPos};
+use game_voxel::{BlockPos, ItemTypeId, SubBlockPos};
 
 use super::steps::Goes;
-use super::{Ask, Mind, Phase};
+use super::{Ask, Mind, Phase, Wanted};
 use crate::creatures::rules::{Rules, Takes};
 use crate::creatures::senses::{Met, Other, trust_in};
 
@@ -60,20 +60,27 @@ impl Mind {
             self.inner.learn(met, now);
         }
         if let Some(deed) = rule.does {
-            self.wanted = Some((deed, Some(Other::Player(player))));
+            self.wanted = Some(Wanted {
+                deed,
+                about: Some(Other::Player(player)),
+                place: None,
+            });
         }
     }
 
-    /// Has it do the deed of this number, about `about`, met as `met` if it is: at its next thought. One that is at
-    /// it already goes on.
+    /// Has it do the deed of this number, about `about`, met as `met` if it is, at `place` if it is to be somewhere: at its
+    /// next thought. One that is at it already goes on.
     pub(in crate::creatures) fn request(
         &mut self,
         deed: usize,
         (about, met): (Option<Other>, Option<Met>),
+        place: Option<BlockPos>,
         now: u64,
     ) {
         let at_it = |doing: super::Doing| {
-            doing.deed == deed && about.is_none_or(|about| doing.about == Some(about))
+            doing.deed == deed
+                && about.is_none_or(|about| doing.about == Some(about))
+                && place.is_none_or(|place| self.place == Some(place))
         };
         if self.doing.is_some_and(at_it) {
             // The last asked wins: one noted before it is forgotten.
@@ -83,7 +90,7 @@ impl Mind {
         if let Some(met) = met {
             self.inner.learn(met, now);
         }
-        self.wanted = Some((deed, about));
+        self.wanted = Some(Wanted { deed, about, place });
     }
 
     /// From now on it trusts `player` by `value`, at the time `clock` of the world.
@@ -95,9 +102,10 @@ impl Mind {
     /// Begins the deed that was asked for, unless it is at one of a higher rank: it flees rather than eats.
     pub(super) fn do_what_is_wanted(&mut self, ask: &Ask<'_>, input: &mut MoveInput) {
         let does = &ask.rules.does;
-        let Some((index, about)) = self.wanted.take() else {
+        let Some(wanted) = self.wanted.take() else {
             return;
         };
+        let (index, about) = (wanted.deed, wanted.about);
         let Some(deed) = does.get(index) else {
             return;
         };
@@ -113,9 +121,10 @@ impl Mind {
             ..*input
         };
         let route = std::mem::take(&mut self.route);
+        let place = std::mem::replace(&mut self.place, wanted.place);
         let goes = self.begin((index, deed), about, ask, &mut begun);
         if goes != Goes::On {
-            self.route = route;
+            (self.route, self.place) = (route, place);
             if goes == Goes::Failed {
                 self.tell(ask.rules, ends, (index, Phase::Refused, about));
             }

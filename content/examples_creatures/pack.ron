@@ -1,0 +1,10 @@
+// A creature of a mod, that a script gives its work (ADR 0050, ADR 0097): a donkey under a load that carries from one chest to
+// another. What it is, it has from the game's donkey (`based_on`); what it does more and its look are files; which chests, and
+// when, is `scripts/porter.luau`. An add-on, loaded beside the game only when `packs` of server.ron, or of a world, names it.
+(
+    id: "examples_creatures",
+    version: "0.1.0",
+    api_version: 1,
+    // The game too: its donkey, its chest and its sounds.
+    depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
+)

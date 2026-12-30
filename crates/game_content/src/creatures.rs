@@ -6,7 +6,7 @@
 //! the name, the body and the act of each one near it; what it looks like is an entry of `assets/creatures/`
 //! ([`crate::creature_looks`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use serde::Deserialize;
@@ -857,6 +857,13 @@ pub enum Step {
         #[serde(default)]
         pace: Pace,
     },
+    /// To the cell a mod's script gave with the deed (`creatures.request_deed`): it stands in it, or beside it, turned to it,
+    /// when it is a solid block. It cannot when the script gave none. Only for a deed that is `asked: true` and `told: true`.
+    GoToPlace {
+        /// How it goes: `walk`, unless it says another pace.
+        #[serde(default)]
+        pace: Pace,
+    },
     /// Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
     /// nothing, hears half as well, and plays the act `hide`.
     Hide {
@@ -951,6 +958,7 @@ impl Step {
             | Self::GoTo { pace, .. }
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
+            | Self::GoToPlace { pace }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }
@@ -1063,6 +1071,8 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
 pub struct PackCreatures {
     creatures: BTreeMap<String, Creature>,
     spawns: BTreeMap<String, SpawnFile>,
+    /// The creatures of each group of `tags/creatures/`, both by their whole names.
+    tags: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl PackCreatures {
@@ -1073,6 +1083,13 @@ impl PackCreatures {
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Creature)> {
         (self.creatures.iter()).map(|(name, creature)| (name.as_str(), creature))
+    }
+
+    /// The groups the creature `name` is in, by their whole names.
+    pub fn tags_of<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        (self.tags.iter())
+            .filter(move |(_, members)| members.contains(name))
+            .map(|(tag, _)| tag.as_str())
     }
 
     /// The `world/spawns/` files, by name (`pack:name`): what they name is there, by its whole name.

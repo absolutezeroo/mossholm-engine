@@ -83,8 +83,8 @@ pub(crate) use over::{Above, Over};
 use paths::{Found, search};
 use scripted::CreatureNews;
 pub(crate) use scripted::{
-    Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, Remains,
-    SeenCreature,
+    Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, DeedAbout,
+    Remains, SeenCreature,
 };
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;

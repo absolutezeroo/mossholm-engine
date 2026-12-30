@@ -197,7 +197,11 @@ pub fn load_creatures<S: AsRef<str>>(
         errors.push(problem("spawns", message));
     }
     if errors.is_empty() {
-        Ok(PackCreatures { creatures, spawns })
+        Ok(PackCreatures {
+            creatures,
+            spawns,
+            tags: known.tags,
+        })
     } else {
         Err(LoadError::Invalid(errors))
     }
@@ -872,6 +876,17 @@ impl Checks<'_> {
                 "`takes`: {count} items in all, at most {MAX_TAKEN_ITEMS}"
             ));
         }
+        // A rule of `takes` gives no place, nor does one that begins by itself.
+        let placed =
+            |deed: &&Deed| (deed.steps()).any(|step| matches!(step, Step::GoToPlace { .. }));
+        for deed in does.iter().filter(placed) {
+            if !(deed.asked && deed.told) {
+                let name = &deed.name;
+                self.refuse(format!(
+                    "`does.{name}`: `go_to_place` goes where a script says: the deed is `asked: true` and `told: true`"
+                ));
+            }
+        }
         // The scripts are not read here: one that they ask for says so by being told to them.
         for deed in does.iter().filter(|deed| deed.asked && !deed.told) {
             let asks = |rule: &Takes| rule.does.as_ref() == Some(&deed.name);
@@ -1166,6 +1181,7 @@ impl Checks<'_> {
                 lasts(self, *s);
             }
             Step::GoHome { pace: _ } => self.has_home(at, own),
+            Step::GoToPlace { pace: _ } => {}
             Step::Attack {
                 who,
                 by,

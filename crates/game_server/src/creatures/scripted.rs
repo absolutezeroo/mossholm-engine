@@ -9,13 +9,15 @@ use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::harmed::DiesOf;
-use super::senses::{Met, Other, apart, trust_in};
+use super::senses::{Other, apart, trust_in};
 use super::{Creatures, DeedNews, Kind, Kinds, Land, NotMade, Phase, corners};
 use crate::inventory::StackData;
 
 /// The most one look around gives, and the farthest it looks, in blocks.
 pub(crate) const MOST_SEEN: usize = 64;
 pub(crate) const FARTHEST_SEEN: i32 = 32;
+/// The farthest place one is sent to, in blocks.
+const FARTHEST_SENT: f32 = 48.0;
 
 const GONE: &str = "the creature is gone";
 
@@ -38,6 +40,8 @@ pub(crate) struct CreatureDied {
     pub by: Option<PlayerId>,
     /// With what.
     pub with: Option<ItemTypeId>,
+    /// The creature whose blow it was, when one's.
+    pub by_creature: Option<CreatureId>,
     /// What mods kept on it.
     pub data: Option<StackData>,
 }
@@ -52,6 +56,18 @@ pub(crate) struct CreatureDeed {
     pub phase: Phase,
     /// The player its steps were about, if one.
     pub player: Option<PlayerId>,
+    /// The other creature they were about, if one.
+    pub other: Option<CreatureId>,
+}
+
+/// What a deed that a script asks for is about.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum DeedAbout {
+    Player(PlayerId),
+    /// Another creature: a step whose `who` names its kind is about that one.
+    Creature(CreatureId),
+    /// Where a step `go_to_place` goes.
+    Place(BlockPos),
 }
 
 /// A harm took from one, and it lives.
@@ -64,6 +80,8 @@ pub(crate) struct CreatureHarmed {
     pub harm: String,
     /// Who struck it, when a player did.
     pub by: Option<PlayerId>,
+    /// The creature that struck it, when one did.
+    pub by_creature: Option<CreatureId>,
 }
 
 /// How one appeared.
@@ -103,6 +121,7 @@ impl CreatureDeed {
             deed: deed.name.to_string(),
             phase: news.phase,
             player: news.about.and_then(Other::player),
+            other: news.about.and_then(Other::creature),
         })
     }
 }
@@ -258,25 +277,49 @@ impl Creatures {
         Ok(())
     }
 
-    /// Has `id` do the deed `name` of its kind, about the player `about` if it says one.
+    /// The name of the deed `id` is at, told or not.
+    pub(crate) fn deed_of<'a>(&self, id: CreatureId, kinds: &'a Kinds) -> Option<&'a str> {
+        let creature = self.all.get(&id)?;
+        let deeds = &kinds.get(creature.kind)?.rules.does;
+        Some(&*deeds.get(creature.mind.current_deed()?)?.name)
+    }
+
+    /// Has `id` do the deed `name` of its kind, about `about` if it says so.
     pub(crate) fn request_deed(
         &mut self,
         id: CreatureId,
-        (name, about): (&str, Option<PlayerId>),
-        kinds: &Kinds,
+        (name, about): (&str, Option<DeedAbout>),
+        (kinds, land): (&Kinds, Land<'_>),
     ) -> Result<(), &'static str> {
         if self.dying.contains_key(&id) {
             return Err("the creature is dying");
         }
         let now = self.now;
-        let met = about.and_then(|player| {
-            let is = |met: &&Met| met.who == Other::Player(player);
-            self.players.iter().find(is).copied()
-        });
-        if about.is_some() && met.is_none() {
-            // Or the deed would be about whoever is nearest.
-            return Err("no such player is there");
-        }
+        // One that is not found is refused, or the deed would be about whoever is nearest.
+        let (met, place) = match about {
+            None => (None, None),
+            Some(DeedAbout::Player(player)) => {
+                let met = self.found_at(Other::Player(player), kinds, land);
+                (Some(met.ok_or("no such player is there")?), None)
+            }
+            Some(DeedAbout::Creature(other)) => {
+                if other == id {
+                    return Err("a creature does nothing about itself");
+                }
+                let met = self.found_at(Other::Creature(other), kinds, land);
+                (
+                    Some(met.ok_or("the other creature is gone, or hides")?),
+                    None,
+                )
+            }
+            Some(DeedAbout::Place(place)) => {
+                let from = self.all.get(&id).ok_or(GONE)?.state.pos;
+                if !place.is_in_world() || apart(from, floor_of(place)) > FARTHEST_SENT {
+                    return Err("the place is too far from it");
+                }
+                (None, Some(place))
+            }
+        };
         let creature = self.all.get_mut(&id).ok_or(GONE)?;
         if creature.thinks.is_none() {
             return Err("no player is near: it does not move");
@@ -285,7 +328,7 @@ impl Creatures {
         let deed = (kind.rules.does.iter())
             .position(|deed| *deed.name == *name)
             .ok_or("its kind has no such deed")?;
-        (creature.mind).request(deed, (about.map(Other::Player), met), now);
+        (creature.mind).request(deed, (met.map(|met| met.who), met), place, now);
         self.thinks_soon(id);
         Ok(())
     }

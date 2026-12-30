@@ -49,7 +49,7 @@ impl Creatures {
     }
 
     /// `who` as it is now, if anybody finds it.
-    fn found_at(&self, who: Other, kinds: &Kinds, land: Land<'_>) -> Option<Met> {
+    pub(super) fn found_at(&self, who: Other, kinds: &Kinds, land: Land<'_>) -> Option<Met> {
         match who {
             Other::Player(_) => self.players.iter().find(|met| met.who == who).copied(),
             Other::Creature(id) => {
@@ -111,7 +111,7 @@ impl Creatures {
                 }
                 Other::Creature(target) => {
                     harms.kinds().get(usize::from(number)).is_some_and(|harm| {
-                        let by = (Some(attacker), DiesOf::Hunted);
+                        let by = (Some(attacker), DiesOf::Hunted(id));
                         let strikes = self.harm_by(target, (harm, amount), by, kinds);
                         if strikes {
                             self.push_from(target, from, strike.push, kinds);

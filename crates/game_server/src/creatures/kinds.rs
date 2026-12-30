@@ -22,6 +22,8 @@ pub(crate) struct Kind {
     pub name: CreatureName,
     pub body: BodyId,
     pub(super) rules: Rules,
+    /// The groups of creatures it is in, by their whole names.
+    tags: BTreeSet<Box<str>>,
     scripted: ScriptUses,
 }
 
@@ -112,6 +114,7 @@ impl Kinds {
             name: name.clone(),
             body: *body,
             rules: Rules::new(creature, &ids, (blocks, items), perils),
+            tags: creatures.tags_of(name.as_str()).map(Into::into).collect(),
             scripted: ScriptUses::default(),
         });
         Self(kinds.collect())
@@ -126,6 +129,13 @@ impl Kinds {
         let mut found = (self.0.iter().enumerate()).filter(|(_, kind)| of(kind));
         let (index, _) = found.next()?;
         found.next().is_none().then_some(KindId(index))
+    }
+
+    /// Whether the kind `kind` names is in the group `tag`, `#` before it or not.
+    pub(crate) fn is_in(&self, kind: &str, tag: &str) -> bool {
+        let tag = tag.strip_prefix('#').unwrap_or(tag);
+        let kind = self.named(kind).and_then(|id| self.get(id));
+        kind.is_some_and(|kind| kind.tags.contains(tag))
     }
 
     pub(crate) fn get(&self, id: KindId) -> Option<&Kind> {
