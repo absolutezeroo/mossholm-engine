@@ -1,4 +1,4 @@
-// Mossholm | breath
+// Mossholm | Clairière • breath
 (
     root: (
         kind: Panel,
@@ -6,7 +6,7 @@
         children: [
             (
                 kind: Panel,
-                layout: (at: (x: 0, y: 94), from: BottomLeft, width: Percent(100), center: true),
+                layout: (at: (x: 0, y: 96), from: BottomLeft, width: Percent(100), center: true),
                 children: [
                     (
                         kind: Panel,

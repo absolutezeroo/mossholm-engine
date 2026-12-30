@@ -1,7 +1,7 @@
-// Mossholm | solo
+// Mossholm | Clairière • solo
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 180, veil: "152125", from: (x: 16, y: 0)),
+    appears: (ms: 150, veil: "10242a", from: (x: 0, y: 6)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -12,7 +12,7 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "0a171bb0", radius: 0),
+                frame: (gradient: (toward: Down, colors: ["091a2099", "071820b0", "07141bd6"]), radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
@@ -21,10 +21,10 @@
                     direction: Column,
                     width: Percent(96),
                     max_width: Px(1160),
-                    height: Percent(90),
-                    gap: 14,
-                    padding: 20,
-                    responsive: [(when: (max_height: 520), height: Percent(100), padding: 12)],
+                    height: Percent(94),
+                    gap: 10,
+                    padding: 18,
+                    responsive: [(when: (max_height: 560), height: Percent(100), gap: 7, padding: 12)],
                 ),
                 image: "mh_shell",
                 slice: 12,
@@ -40,17 +40,17 @@
                     ),
                     (
                         kind: Panel,
-                        layout: (width: Percent(100), grow: true, gap: 14, responsive: [(when: (max_width: 900), direction: Column)]),
+                        layout: (width: Percent(100), grow: true, gap: 12, responsive: [(when: (max_width: 900), direction: Column)]),
                         children: [
                             (
                                 kind: Panel,
                                 layout: (
                                     direction: Column,
-                                    gap: 14,
+                                    gap: 10,
                                     padding: 10,
                                     width: Px(294),
                                     height: Percent(100),
-                                    responsive: [(when: (max_width: 900), direction: Row, width: Percent(100), height: Px(128), padding: 6, gap: 8)],
+                                    responsive: [(when: (max_width: 900), direction: Row, width: Percent(100), height: Px(120), padding: 8, gap: 14)],
                                 ),
                                 image: "mh_page",
                                 slice: 8,
@@ -78,7 +78,7 @@
                                     ),
                                     (
                                         kind: Image(texture: "mh_flourish"),
-                                        layout: (width: Px(270), height: Px(13), responsive: [(when: (max_height: 326), hidden: true)]),
+                                        layout: (width: Px(270), height: Px(13), responsive: [(when: (max_height: 342), hidden: true)]),
                                     ),
                                     (
                                         kind: Panel,
@@ -130,7 +130,7 @@
                                             from: BottomLeft,
                                             width: Px(270),
                                             height: Px(126),
-                                            responsive: [(when: (max_height: 470), hidden: true)],
+                                            responsive: [(when: (max_height: 482), hidden: true)],
                                         ),
                                     ),
                                 ],
@@ -283,8 +283,8 @@
                                                     (
                                                         kind: Panel,
                                                         layout: (
-                                                            gap: 12,
-                                                            padding: 12,
+                                                            gap: 10,
+                                                            padding: 10,
                                                             center: true,
                                                             width: Percent(100),
                                                             responsive: [(when: (max_width: 620), direction: Column)],
@@ -292,15 +292,15 @@
                                                         children: [
                                                             (
                                                                 kind: Panel,
-                                                                layout: (gap: 14, center: true, width: Percent(100), grow: true),
+                                                                layout: (gap: 12, center: true, width: Percent(100), grow: true),
                                                                 children: [
                                                                     (
                                                                         kind: Preview(fallback: ["mh_vista0", "mh_vista1", "mh_vista2", "mh_vista3", "mh_vista4", "mh_vista5"]),
-                                                                        layout: (width: Px(192), height: Px(108)),
+                                                                        layout: (width: Px(160), height: Px(90)),
                                                                     ),
                                                                     (
                                                                         kind: Panel,
-                                                                        layout: (direction: Column, grow: true),
+                                                                        layout: (direction: Column, grow: true, gap: 2),
                                                                         children: [
                                                                             (
                                                                                 kind: Panel,
@@ -308,7 +308,7 @@
                                                                                 children: [
                                                                                     (kind: Image(texture: "mh_asks"), visible_if: "asks", layout: (width: Px(18), height: Px(18))),
                                                                                     (kind: Image(texture: "mh_blocked"), visible_if: "blocked", layout: (width: Px(18), height: Px(18))),
-                                                                                    (kind: Text(value: "name", size: 23, color: "fff1d2")),
+                                                                                    (kind: Text(value: "name", size: 22, color: "fff1cf")),
                                                                                 ],
                                                                             ),
                                                                             (
@@ -322,7 +322,7 @@
                                                                             (kind: Text(value: "cheats-allowed", size: 16, color: "faint_text")),
                                                                             (kind: Text(value: "cheats-used", size: 16, color: "faint_text")),
                                                                             (kind: Text(value: "packs", size: 16, color: "faint_text")),
-                                                                            (kind: Text(value: "status", size: 16, color: "ffca9f")),
+                                                                            (kind: Text(value: "status", size: 16, color: "ffd69a")),
                                                                         ],
                                                                     ),
                                                                 ],
@@ -357,7 +357,7 @@
                                                                                 kind: Popup,
                                                                                 image: "mh_page",
                                                                                 slice: 8,
-                                                                                layout: (gap: 4, padding: 10, width: Px(230), height: Px(300)),
+                                                                                layout: (gap: 6, padding: 10, width: Px(242), height: Px(190)),
                                                                                 children: [
                                                                                     (
                                                                                         style: "soft",
@@ -386,7 +386,7 @@
                                                                                         layout: (width: Percent(100), gap: 8, height: Px(38)),
                                                                                         children: [
                                                                                             (kind: Image(texture: "mh_trash"), layout: (width: Px(18), height: Px(18))),
-                                                                                            (kind: Text(text: "mossholm.solo.delete", color: "ffaf96", size: 16)),
+                                                                                            (kind: Text(text: "mossholm.solo.delete", color: "ffa68f", size: 16)),
                                                                                         ],
                                                                                     ),
                                                                                 ],

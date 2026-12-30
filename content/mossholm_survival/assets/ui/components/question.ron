@@ -1,4 +1,4 @@
-// Mossholm | question
+// Mossholm | Clairière • question
 (
     texts: ["yes"],
     actions: ["yes", "no"],
@@ -6,7 +6,7 @@
     styles: {"yes": Optional(None)},
     root: (
         kind: Panel,
-        layout: (direction: Column, gap: 10, width: Percent(100), padding: 12),
+        layout: (direction: Column, gap: 12, width: Percent(100), padding: 14),
         children: [
             (
                 kind: List(of: "question"),

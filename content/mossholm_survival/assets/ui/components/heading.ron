@@ -1,12 +1,12 @@
-// Mossholm | heading
+// Mossholm | Clairière • heading
 (
     texts: ["label"],
     images: {"icon": Required},
     root: (
         kind: Panel,
-        layout: (center: true, gap: 10, responsive: [(when: (max_height: 440), hidden: true)]),
+        layout: (center: true, gap: 12, responsive: [(when: (max_height: 440), hidden: true)]),
         children: [
-            (kind: Image(texture: "$icon"), layout: (width: Px(28), height: Px(28))),
+            (kind: Image(texture: "$icon"), layout: (width: Px(26), height: Px(26))),
             (kind: Text(text: "$label"), style: "heading"),
         ],
     ),

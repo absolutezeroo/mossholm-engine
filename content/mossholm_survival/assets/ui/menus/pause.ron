@@ -1,7 +1,7 @@
-// Mossholm | pause
+// Mossholm | Clairière • pause
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 120, from: (x: 0, y: 6)),
+    appears: (ms: 105, from: (x: 0, y: 6)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -10,23 +10,26 @@
                 kind: Panel,
                 layout: (
                     direction: Column,
-                    gap: 12,
+                    gap: 10,
                     center: true,
                     width: Percent(90),
-                    max_width: Px(568),
-                    padding: 26,
+                    max_width: Px(510),
+                    padding: 22,
                     responsive: [(when: (max_height: 520), gap: 8, padding: 18)],
                 ),
                 image: "mh_shell",
                 slice: 12,
                 children: [
-                    (kind: Text(text: "mossholm.pause.title", size: 34, color: "ffedc8"), layout: (margin: (bottom: 0))),
-                    (kind: Image(texture: "mh_flourish"), layout: (width: Px(256), height: Px(15))),
+                    (kind: Text(text: "mossholm.pause.title", size: 30, color: "ffedc8"), layout: (margin: (bottom: 0))),
+                    (kind: Image(texture: "mh_flourish"), layout: (width: Px(320), height: Px(15))),
                     (
                         style: "action",
                         kind: Button(on_click: [Do("resume")]),
-                        layout: (width: Px(440), height: Px(56)),
-                        children: [(kind: Text(text: "mossholm.pause.resume"))],
+                        layout: (width: Px(440), height: Px(56), gap: 10),
+                        children: [
+                            (kind: Image(texture: "mh_play"), layout: (width: Px(16), height: Px(16))),
+                            (kind: Text(text: "mossholm.pause.resume")),
+                        ],
                     ),
                     (
                         style: "soft",
