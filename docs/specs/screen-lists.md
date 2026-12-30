@@ -217,22 +217,51 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
   an offer needs the row told as it is (section 3).
 - **500 loadings of 5,000 rows at once take about 13 s in all**, the first rows about 0.3 s; 100 take about 3 s. Computed from the budget, not measured.
 
-### To be measured (step 7)
+### Measured: both parts, once written (step 7, 2026-12-30, owner's machine, `profiling`)
 
-- **The server's part again**, with the 1,000 rows a pack changes in a tick at most: the command above.
-- **The client's part**: what a frame spends to search 5,000 rows and put them in order, as they come and as 40 of them change
-  (`cargo test -p game_client --profile profiling --lib measure_the_arranging -- --ignored --nocapture`).
+The server's part again, with the 1,000 rows a pack changes in a tick at most; same columns.
+
+| In a tick | 100 players | 500 players |
+|---|---|---|
+| All loading at once | 53, 55, 70 | 142, 147, 209 |
+| Nothing changed | 6, 6, 11 | 30, 32, 39 |
+| 1 row changed | 13, 13, 28 | 66, 68, 88 |
+| 50 rows changed | 128, 136, 160 | 293, 304, 336 |
+| 1,000 rows changed | 582, 1,214, 1,583 | 685, 1,077, 1,691 |
+
+- **Every target is reached**: 0.3 ms with 500 players and 50 rows changed (1 ms aimed at), 1.7 ms in the worst case (4 ms).
+- Nothing changed is not nothing at all: 30 microseconds for 500 players, the comparison made for each.
+
+The client's part: what a frame spends to search 5,000 rows and put them in order, in microseconds
+(`cargo test -p game_client --profile profiling --lib measure_the_arranging -- --ignored --nocapture`).
+
+| In a frame | median, 95th, longest |
+|---|---|
+| Arranged for the first time, by a number | 1,864, 2,149, 2,310 |
+| Put in order by a number | 482, 720, 1,795 |
+| By the name of an item | 538, 788, 876 |
+| By a text | 3,483, 5,554, 6,529 |
+| A search that finds all, the list by a text | 2,892, 3,614, 4,249 |
+| A search that finds few | 209, 215, 251 |
+| 40 rows changed, by a text | 2,800, 2,991, 3,734 |
+| 40 more rows, by a text, from none to all | 1,707, 3,904, 4,125 |
+
+- **What a player does stays far under the 16.7 ms** of `ui-long-lists.md`: 6.5 ms at the longest.
+- **What comes back tick after tick is under the 4 ms, at the 95th**, but takes most of them: a list of 5,000 rows put in order by a text costs about 3 ms in each frame that is told of a change, 30 times
+  a second at most, and none in the others. Accepted: it takes the longest list there may be, in its slowest order, changing without end. Were it too much one day, the rows changed alone could be put back
+  in their places.
+- Not in these numbers: the frame that then draws the rows in sight, which `ui-long-lists.md` measures for the menus.
 
 ## 9. Steps
 
-Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
-goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. Step 3 is written on 2026-12-30, not compiled nor tested
-yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. Step 4 is written on 2026-12-30, not compiled nor tested yet: `ui/long/kept.rs`, `screens/rows.rs` and
-`screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists. Step 5 is written on 2026-12-30, not compiled nor tested yet: `scripts/lists.rs`, `game_script::read_rows`,
-script API 0.18.0. `cargo xtask mod-test` plays the rows too, without looking at their columns. Step 6 is written on 2026-12-30, not compiled nor tested yet:
-`rows/arranged.rs` of the client, protocol 76, content hash 40. **What it costs is still to be measured** (step 7): a list in an order whose 5,000 rows are still coming, or change at every
-tick, is put in order again in each frame. Step 7 is written on 2026-12-30, not compiled nor tested yet: `examples:market` and `examples:gallery`, one script (`scripts/market.luau`), its
-scenario (`tests/market.ron`) and two tests with two clients (`tests/connection/stall.rs`); of the measures, the two of section 8 are left to run.
+All seven are written, measured, and tested by the CI (2026-12-30). What each is in the code:
+
+- on the server, `screens/lists.rs` (1), `screens/shown.rs` and `screens/inputs.rs` (3), `scripts/lists.rs` (5);
+- on the client, `ui/long/kept.rs`, `screens/rows.rs` and `screens/lists.rs` (4), `screens/rows/arranged.rs` (6). F3+U shows a screen with 40 rows made up in each of its lists;
+- `examples:market` and `examples:gallery` (7): one script, `scripts/market.luau`, its scenario `tests/market.ron`, which `cargo xtask mod-test examples` plays without looking at the columns, and two tests
+  with two clients in `tests/connection/stall.rs`.
+
+Left: the owner's check of the market in the game (`OWNER_CHECKS.md`, 15c).
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.
