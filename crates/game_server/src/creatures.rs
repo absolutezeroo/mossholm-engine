@@ -1220,7 +1220,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         crate::schedule::FinalSave,
         kept::keep_creatures_on_stop
-            .before(crate::joining::save_players_on_stop)
+            .before(Step::SavePlayersOnStop)
             .before(crate::world::commit_chunk_saves),
     );
 }

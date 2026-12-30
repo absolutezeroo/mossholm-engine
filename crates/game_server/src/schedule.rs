@@ -71,6 +71,8 @@ pub(crate) enum Step {
     TellPlayersHarm,
     /// The chunks are sent, last on their channel (stage [`ServerSet::Send`]).
     SendChunks,
+    /// The players still there are saved as the server stops (schedule [`FinalSave`]).
+    SavePlayersOnStop,
 }
 
 /// Runs last in every server tick, after `Last`: the metrics put it there, and measure the tick in it

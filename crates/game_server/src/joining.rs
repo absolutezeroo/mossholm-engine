@@ -24,8 +24,8 @@ pub(crate) use modes::{KeptMode, set_of};
 pub use pre_game::{
     ContentSnapshot, LinkPhase, PreGameViolations, WorldContentError, insert_world_registry,
 };
+pub(crate) use saves::GaugeSaves;
 pub use saves::LastSaved;
-pub(crate) use saves::{GaugeSaves, save_players_on_stop};
 
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, modes::KeptMode>();
@@ -40,7 +40,9 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             crate::schedule::FinalSave,
-            saves::save_players_on_stop.before(crate::world::commit_chunk_saves),
+            saves::save_players_on_stop
+                .in_set(Step::SavePlayersOnStop)
+                .before(crate::world::commit_chunk_saves),
         )
         .add_systems(
             Update,
