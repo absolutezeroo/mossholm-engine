@@ -48,12 +48,21 @@ impl Written {
     }
 }
 
+/// Makes what `changes` holds: nothing of it while the saves refuse.
+pub(super) fn commit(
+    changes: &mut Changes,
+    inventories: &mut ItemSystem<'_, '_>,
+    containers: &mut ScriptContainers<'_, '_>,
+) -> Result<(), String> {
+    inventories.commit(changes).map_err(str::to_owned)?;
+    containers.commit(changes);
+    Ok(())
+}
+
 impl Hands<'_, '_, '_, '_, '_, '_, '_> {
-    /// Makes what `changes` holds: nothing of it while the saves refuse.
+    /// [`commit`], with what it holds.
     pub(super) fn commit(&mut self, changes: &mut Changes) -> Result<(), String> {
-        self.inventories.commit(changes).map_err(str::to_owned)?;
-        self.containers.commit(changes);
-        Ok(())
+        commit(changes, self.inventories, self.containers)
     }
 
     /// Works `command`, asked by a script of `pack`, into `changes`; why it cannot be, in words.

@@ -17,7 +17,7 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
+    Hook, Pos, Space, Tick, read_scalar,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
@@ -25,11 +25,11 @@ use game_sim::{
 };
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
-use super::block_data::{self, BlockWrites, Planned};
+use super::block_data::{BlockWrites, Planned};
 use super::commands::{About, Effect};
 use super::containers::ScriptContainers;
 use super::creatures::{Ground, ScriptCreatures};
-use super::items::{Hands, Written, label_bytes};
+use super::items::{Hands, Written};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::screens::{self, Shown};
@@ -42,7 +42,7 @@ use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
 use crate::gauges::{BodyRules, Dead, GaugeRules, Moment, PlayerGauges};
-use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems, label_name};
+use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
@@ -52,8 +52,10 @@ use crate::session::{
 };
 use crate::world::{LoadedChunks, WorldClock, WorldLimits};
 
+mod together;
 mod vitals;
 
+use together::Together;
 pub(super) use vitals::thousandths;
 
 /// The players of the world, as scripts see them and as blocks would close on them.
@@ -471,22 +473,9 @@ pub(super) fn run_scripts(
             messages: &mut messages,
             now: tick.0,
         };
-        // A call that opens a transaction, or writes data: what it asks of items, fluids and data, and
-        // the blocks it sets (those where it writes, without a transaction), are made before the
-        // rest, or nothing it asked is.
-        let mut batch = batch;
-        let opens = |asked: &Asked| matches!(asked.command, Command::TransactionsOpen(_));
-        let transaction = batch.iter().position(opens).map(|at| batch.remove(at));
-        let reopened = batch.iter().any(opens);
-        batch.retain(|asked| !opens(asked));
-        if transaction.is_some() || batch.iter().any(|asked| made_together(&asked.command)) {
-            let (together, rest) = block_data::part(batch, transaction.is_some());
-            batch = rest;
-            made = (together.iter())
-                .map(|asked| About::of(&asked.command).cost)
-                .fold(made, usize::saturating_add)
-                .saturating_add(usize::from(transaction.is_some()));
-            let saving = inventories.saves().accepts_edits();
+        let (together, mut batch) = Together::part(batch);
+        if let Some(call) = &together {
+            made = made.saturating_add(call.cost());
             let mut hands = Hands {
                 items: items.as_deref(),
                 inventories: &mut inventories,
@@ -494,127 +483,18 @@ pub(super) fn run_scripts(
                 present: &present,
                 world: ctx.world,
             };
-            let mut changes = Changes::default();
-            let mut planned = Planned::default();
-            let mut sets: Vec<(&Asked, SetBlock)> = Vec::new();
-            let mut about_items = None;
-            let mut failed = None;
-            if let Some(open) = &transaction {
-                let why = if reopened {
-                    Some("a call opens one transaction")
-                } else if made > settings.commands_per_tick {
-                    Some("too many commands in this tick")
-                } else {
-                    None
-                };
-                failed = why.map(|why| (open, why.to_owned()));
-            }
-            for asked in &together {
-                if failed.is_some() {
-                    break;
-                }
-                let pack = pack_of(&asked.script);
-                let done = if made > settings.commands_per_tick {
-                    Err("too many commands in this tick".to_owned())
-                } else {
-                    match &asked.command {
-                        Command::BlocksSet(set) => SetBlock::of(ctx.registry, set).map(|set| {
-                            planned.places((hands.world, ctx.registry), set.pos, set.to);
-                            sets.push((asked, set));
-                        }),
-                        Command::BlocksSetData(set) => writes.work_out(
-                            &mut planned,
-                            (hands.world, ctx.registry),
-                            block_pos(set.at),
-                            (pack, set.value.as_deref()),
-                            saving,
-                            &mut written,
-                        ),
-                        Command::BlocksSetLabel(set) => {
-                            label_bytes(&set.lines, set.bar).and_then(|label| {
-                                writes.work_out(
-                                    &mut planned,
-                                    (hands.world, ctx.registry),
-                                    block_pos(set.at),
-                                    (&label_name(pack), label.as_deref()),
-                                    saving,
-                                    &mut written,
-                                )
-                            })
-                        }
-                        command @ (Command::FluidsPut(_)
-                        | Command::FluidsTake(_)
-                        | Command::FluidsMove(_)) => {
-                            writes.pour(&mut planned, (hands.world, ctx.registry), command, saving)
-                        }
-                        command => {
-                            about_items = Some(asked);
-                            hands.work_out(&mut changes, command, (pack, true), &mut written)
-                        }
-                    }
-                };
-                if let Err(why) = done {
-                    failed = Some((asked, why));
-                    break;
-                }
-            }
-            if failed.is_none()
-                && let Some(open) = &transaction
-            {
-                // All of them or none: a block once set is not taken back.
-                let places: Vec<_> = (sets.iter())
-                    .map(|(_, set)| (set.pos, (set.was, set.to)))
-                    .collect();
-                frame.quietly(open.of_a_change, open.of_a_network);
-                if let Err((index, why)) = frame.set_blocks(&mut ctx, &boxes, &places)
-                    && let Some(&(asked, _)) = sets.get(index)
-                {
-                    failed = Some((asked, not_set(ctx.registry, why)));
-                }
-                frame.quietly(false, false);
-            } else if failed.is_none() {
-                for (asked, set) in &sets {
-                    frame.quietly(asked.of_a_change, asked.of_a_network);
-                    let made = set.make(&mut frame, &mut ctx, &boxes);
-                    frame.quietly(false, false);
-                    if let Err(why) = made {
-                        failed = Some((*asked, why));
-                        break;
-                    }
-                }
-            }
-            if failed.is_none()
-                && let Some(last) = about_items
-            {
-                let mut hands = Hands {
-                    items: items.as_deref(),
-                    inventories: &mut inventories,
-                    containers: &mut containers,
-                    present: &present,
-                    world: ctx.world,
-                };
-                if let Err(why) = hands.commit(&mut changes) {
-                    failed = Some((last, why));
-                }
-            }
-            if let Some(open) = &transaction
-                && let Command::TransactionsOpen(opened) = &open.command
-            {
-                let why = failed.as_ref().map(|(_, why)| why.clone());
-                let ended = TransactionsEndedEvent {
-                    tag: opened.tag.clone(),
-                    done: why.is_none(),
-                    why,
-                    player: opened.player,
-                };
-                told.push((open.script.clone(), Event::TransactionsEnded(ended)));
-            }
-            match failed {
-                None => writes.commit(planned, &mut frame, ctx.registry, inventories.saves()),
-                Some((asked, why)) => {
-                    refuse(asked, why, &mut told, &mut trouble);
-                    batch.clear();
-                }
+            let too_many = made > settings.commands_per_tick;
+            let planned = call.plan(too_many, ctx.registry, &mut hands, &writes, &mut written);
+            let done = planned.and_then(|plan| {
+                let on = (&mut *frame, &mut ctx, boxes.as_slice());
+                plan.make(on, &mut writes, &mut inventories, &mut containers)
+            });
+            let why = done.as_ref().err().map(|(_, why)| why.as_str());
+            told.extend(call.ended(why));
+            // What it asked beside goes with it.
+            if let Err((asked, why)) = done {
+                refuse(asked, why, &mut told, &mut trouble);
+                batch.clear();
             }
         }
         for asked in batch {
