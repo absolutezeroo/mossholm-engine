@@ -7,7 +7,7 @@ use game_voxel::{BlockId, BlockPos, Face};
 
 use super::game::SPAWN_AREA;
 use super::{FAR, Game, NEAR, flat_world};
-use crate::settings::ViewDistance;
+use crate::net::view_wanted::ViewDistance;
 
 /// ADR 0041's amendment: a press on the shipped lamp puts it out on every machine, its light
 /// with it; of two presses in one frame the second is stale, never lighting it again.

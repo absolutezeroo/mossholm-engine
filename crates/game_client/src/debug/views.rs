@@ -21,8 +21,8 @@ use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use crate::coords::{chunk_origin, sub_block_to_vec3};
 use crate::debug_options::{DebugAction, DebugSettings};
+use crate::net::view_wanted::ViewDistance;
 use crate::player::control::LocalPlayer;
-use crate::settings::ViewDistance;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
 pub struct ChunkBorderGizmos;

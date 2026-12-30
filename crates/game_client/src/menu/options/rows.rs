@@ -20,8 +20,9 @@ use crate::fields::{Apply, FieldKind, FieldMeta, FieldValue, Page, Scale, Settin
 use crate::looks::{self, Facts, Item, MenuValue, Parts, Widget as LookWidget};
 use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, ViewLimit};
+use crate::net::view_wanted::ViewDistance;
 use crate::schedule::ClientSet;
-use crate::settings::{Save, SettingsStore, ViewDistance};
+use crate::settings::{Save, SettingsStore};
 use crate::texts::{Said, Texts};
 use crate::ui::cycler::show_choice;
 use crate::ui::slider::{Travel, UiSlider, show_slider};

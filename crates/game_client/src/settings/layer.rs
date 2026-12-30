@@ -18,7 +18,6 @@ use super::sections::{
     SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
-use super::view::ViewDistance;
 use crate::character::AnimationSettings;
 use crate::character::looks::AppearanceSettings;
 use crate::creatures::CreatureSettings;
@@ -32,6 +31,7 @@ use crate::input::KeyBindings;
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
+use crate::net::view_wanted::ViewDistance;
 use crate::particles::options::ParticleSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;

@@ -12,8 +12,8 @@ use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face};
 
 use super::game::SPAWN_AREA;
 use super::{Game, NEAR, flat_world};
+use crate::net::view_wanted::ViewDistance;
 use crate::net::world_sync::ChunkRevisions;
-use crate::settings::ViewDistance;
 use crate::terrain::fall::StructureFell;
 
 /// ADR 0045: blocks that lose what is under them, and one placed in the air, come down

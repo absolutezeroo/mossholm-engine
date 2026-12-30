@@ -15,8 +15,8 @@ use super::app_state;
 use super::edits::{Game, flat_world};
 use crate::AppState;
 use crate::net::view_distance::{GrantedViewDistance, ViewLimit, columns_held, most_chunks_held};
+use crate::net::view_wanted::ViewDistance;
 use crate::net::world_sync::WorldInbox;
-use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshingSettings;
 

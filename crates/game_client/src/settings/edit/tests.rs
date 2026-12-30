@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use super::super::disk::write_file_atomically;
 use super::super::store::{self, Forced, StoreInfo};
-use super::super::view::ViewDistance;
 use super::*;
 use crate::debug_options::DebugSettings;
+use crate::net::view_wanted::ViewDistance;
 use crate::shading::fog::FogSettings;
 
 const VIEW: SettingKey = SettingKey::new("", "view_distance");

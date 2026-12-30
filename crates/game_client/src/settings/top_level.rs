@@ -8,12 +8,12 @@ use bevy::prelude::*;
 
 use super::DEFAULT_CONNECT_ADDR;
 use super::layer::ClientSettingsLayer;
-use super::view::ViewDistance;
 use crate::content::default_content_dir;
 use crate::fields::read::Any;
 use crate::fields::{
     Apply, FieldMeta, FieldType, FieldValue, Level, Page, SettingKey, checked, kind_of,
 };
+use crate::net::view_wanted::ViewDistance;
 
 pub(crate) const CONNECT_ADDR: SettingKey = SettingKey::new("", "connect_addr");
 pub(crate) const VIEW_DISTANCE: SettingKey = SettingKey::new("", "view_distance");

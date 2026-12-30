@@ -33,7 +33,6 @@ mod player_folder;
 mod sections;
 mod store;
 mod top_level;
-mod view;
 mod writer;
 
 use std::fmt;
@@ -59,7 +58,8 @@ pub use layer::{ClientSettingsLayer, Reset, SETTINGS_VERSION};
 pub use packs::PackOptions;
 pub use player_folder::{TakenOver, data_dir, take_over_old_folders};
 pub use store::{SaveStatus, SettingsStore};
-pub use view::ViewDistance;
+
+pub use crate::net::view_wanted::ViewDistance;
 
 use crate::content::default_content_dir;
 use crate::fields::FieldType;

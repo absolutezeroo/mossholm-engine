@@ -11,7 +11,7 @@ use bevy::prelude::*;
 ///
 /// Only a wish: the server streams within its own `streaming_radius` cap whatever the client
 /// asks (INV-18, ADR 0020), and the fog follows what is actually drawn. Inserted by
-/// [`ClientSettings::insert_into`](super::ClientSettings::insert_into) before any plugin is
+/// `settings::ClientSettings::insert_into` before any plugin is
 /// built; [`Default`] is [`ViewDistance::DEFAULT`] (headless apps and tests).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ViewDistance(u32);

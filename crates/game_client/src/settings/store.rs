@@ -26,10 +26,10 @@ use super::edit::{Save, SettingError};
 use super::layer::{ClientSettingsLayer, write_file};
 use super::packs::PackSetting;
 use super::top_level;
-use super::view::ViewDistance;
 use super::writer::{SettingsWriter, WriteFn};
 use crate::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
 use crate::messages::{PlayerMessage, Tell};
+use crate::net::view_wanted::ViewDistance;
 use crate::schedule::ClientSet;
 
 /// How long the last frame waits for the settings to be written when the game exits. Not a

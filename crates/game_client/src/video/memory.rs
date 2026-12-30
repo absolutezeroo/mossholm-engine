@@ -23,7 +23,7 @@ use crate::app_state::AppState;
 use crate::net::view_distance::{
     GrantedViewDistance, ViewLimit, columns_held, effective_view_distance,
 };
-use crate::settings::ViewDistance;
+use crate::net::view_wanted::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshingSettings;
 
