@@ -9,7 +9,7 @@ use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
 use game_content::gauges::{GaugeTable, MAX_GAUGE_VALUE};
 use game_content::modes::ModeTable;
-use game_content::screens::{ScreenDef, ValueKind};
+use game_content::screens::ValueKind;
 use game_content::statuses::MAX_STATUS_MS;
 use game_persistence::{ModSpace, ModWrite};
 use game_protocol::{
@@ -44,7 +44,7 @@ use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems, label_name}
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
-use crate::screens::{PackScreens, ScreenSession};
+use crate::screens::{Lists, OnScreen, PackScreens, ScreenSession};
 use crate::session::{
     ModeSwitch, NotChanged, Placing, SessionPlayer, Sessions, Teleported, any_in_world,
 };
@@ -71,6 +71,7 @@ pub(super) struct Present<'w, 's> {
         ),
     >,
     screens: Res<'w, PackScreens>,
+    lists: Res<'w, Lists>,
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     gauge_rules: Option<Res<'w, GaugeRules>>,
@@ -229,11 +230,11 @@ impl Present<'_, '_> {
         &mut self,
         player: u32,
         name: &str,
-        ask: impl FnOnce(u16, &ScreenDef, &mut ScreenSession) -> Result<(), String>,
+        ask: impl FnOnce(u16, OnScreen<'_>, &mut ScreenSession) -> Result<(), String>,
     ) -> Result<(), String> {
         let number = self.screens.defs.number_of(name);
-        let Some((number, (_, definition))) =
-            number.and_then(|number| Some((number, self.screens.defs.get(number)?)))
+        let Some((number, shown)) =
+            number.and_then(|number| Some((number, self.screens.on(number, &self.lists)?)))
         else {
             return Err(format!("no screen {name:?}"));
         };
@@ -241,7 +242,7 @@ impl Present<'_, '_> {
         let Ok((.., Some(mut session), _, _, _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
-        ask(number, definition, &mut session)
+        ask(number, shown, &mut session)
     }
 
     /// As [`Self::with_screen`], if the player has that screen open.
@@ -249,13 +250,13 @@ impl Present<'_, '_> {
         &mut self,
         player: u32,
         name: &str,
-        ask: impl FnOnce(&ScreenDef, &mut ScreenSession) -> Result<(), String>,
+        ask: impl FnOnce(OnScreen<'_>, &mut ScreenSession) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.with_screen(player, name, |number, definition, session| {
+        self.with_screen(player, name, |number, shown, session| {
             if session.current() != Some(number) {
                 return Err("the player does not have that screen open".to_owned());
             }
-            ask(definition, session)
+            ask(shown, session)
         })
     }
 
@@ -309,7 +310,8 @@ impl Present<'_, '_> {
         name: &str,
         make: impl FnOnce(ValueKind) -> Option<ScreenValue>,
     ) -> Result<(), String> {
-        self.with_open(player, screen, |definition, session| {
+        self.with_open(player, screen, |shown, session| {
+            let definition = shown.definition;
             let found = (definition.values.iter())
                 .position(|value| value.name == name)
                 .and_then(|at| Some((u8::try_from(at).ok()?, definition.values.get(at)?.kind)));
@@ -758,8 +760,8 @@ pub(super) fn run_scripts(
                     }
                     Command::ScreensSetInput(set) => {
                         let to = read_scalar(&set.value);
-                        let done = present.with_open(set.player, &set.screen, |definition, on| {
-                            screens::set((definition, on), &set.name, to.as_ref())
+                        let done = present.with_open(set.player, &set.screen, |shown, on| {
+                            screens::set((shown, on), &set.name, to.as_ref())
                         });
                         if done.is_ok()
                             && let Some(seen) = looked.players.get_mut(&set.player)
@@ -769,15 +771,15 @@ pub(super) fn run_scripts(
                         done.err()
                     }
                     Command::ScreensRefuseOption(set) => present
-                        .with_open(set.player, &set.screen, |definition, on| {
+                        .with_open(set.player, &set.screen, |shown, on| {
                             let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((definition, on), option, Some(&set.reason))
+                            screens::refuse((shown.definition, on), option, Some(&set.reason))
                         })
                         .err(),
                     Command::ScreensAllowOption(set) => present
-                        .with_open(set.player, &set.screen, |definition, on| {
+                        .with_open(set.player, &set.screen, |shown, on| {
                             let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((definition, on), option, None)
+                            screens::refuse((shown.definition, on), option, None)
                         })
                         .err(),
                     Command::ContainersLoad(load) => containers

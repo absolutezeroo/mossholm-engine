@@ -3,6 +3,14 @@ use super::*;
 const PACK: &str = "ns";
 const WARES: (&str, &str) = (PACK, "wares");
 const OF: ListOf = (3, 0);
+/// The bytes that may be sent in a tick.
+#[derive(Clone, Copy)]
+struct Budget {
+    /// To each who looks.
+    each: usize,
+    all: usize,
+}
+
 /// What a tick of the server sends.
 const BUDGET: Budget = Budget {
     each: 4_800,
@@ -36,7 +44,7 @@ fn lists(rows: Vec<NewRow>) -> Lists {
 fn fill(lists: &mut Lists, name: (&str, &str), rows: &[NewRow]) -> Result<(), Refused> {
     for part in rows.chunks(MAX_CHANGES) {
         lists.set(name, part.to_vec())?;
-        lists.deliver(&mut [], BUDGET, |_, _| {});
+        lists.deliver(&mut [], BUDGET.all, |_, _| {});
     }
     Ok(())
 }
@@ -84,18 +92,14 @@ impl Client {
 /// A tick, which keeps within `budget`: the bytes told, as they are counted.
 fn tick(lists: &mut Lists, clients: &mut [Client], budget: Budget) -> usize {
     let mut looking: Vec<Looking> = clients.iter().map(|client| client.looking).collect();
-    let mut all: Vec<&mut Looking> = looking.iter_mut().collect();
+    let mut all: Vec<_> = looking.iter_mut().map(|one| (budget.each, one)).collect();
     let mut bytes = 0;
-    lists.deliver(&mut all, budget, |who, told| {
+    lists.deliver(&mut all, budget.all, |at, told| {
         let rows = told.rows.iter().map(|(_, says)| says.len() + ROW_OVERHEAD);
         let own = rows.sum::<usize>() + told.gone.len() * GONE_BYTES;
         assert!(own <= budget.each);
         bytes += own;
-        for client in &mut *clients {
-            if client.looking.player == who {
-                client.hears(&told);
-            }
-        }
+        clients[at].hears(&told);
     });
     for (client, looking) in clients.iter_mut().zip(looking) {
         client.looking = looking;
@@ -374,7 +378,7 @@ fn who_is_too_late_starts_again() {
             lists
                 .remove(WARES, part.iter().map(String::as_str))
                 .unwrap();
-            lists.deliver(&mut [], BUDGET, |_, _| {});
+            lists.deliver(&mut [], BUDGET.all, |_, _| {});
         }
     }
     ticks_until(&mut lists, &mut clients, |clients| {
@@ -517,9 +521,9 @@ fn measure_the_lists_told_to_many_players() {
                 .map(|number| lists.show(WARES, OF, player(number)).unwrap())
                 .collect();
             let deliver = |lists: &mut Lists, looking: &mut [Looking]| {
-                let mut all: Vec<&mut Looking> = looking.iter_mut().collect();
+                let mut all: Vec<_> = (looking.iter_mut()).map(|one| (BUDGET.each, one)).collect();
                 let mut bytes = 0;
-                lists.deliver(&mut all, BUDGET, |_, told| {
+                lists.deliver(&mut all, BUDGET.all, |_, told| {
                     bytes += told.rows.iter().map(|(_, says)| says.len()).sum::<usize>();
                 });
                 bytes

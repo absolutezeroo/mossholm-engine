@@ -104,6 +104,10 @@ use crate::player_interest::{
 };
 use crate::protected::SAFE_SPAWN_RANGE;
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
+use crate::screens::{
+    DEFAULT_LIST_BYTES_PER_PLAYER, DEFAULT_LIST_BYTES_PER_TICK, LIST_BYTES_PER_PLAYER_RANGE,
+    LIST_BYTES_PER_TICK_RANGE,
+};
 use crate::scripts;
 use crate::session::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
@@ -1490,6 +1494,23 @@ server_settings! {
                  Range: {} to {}.",
                 SLOT_ACTION_REFILL_TICKS_RANGE.start(),
                 SLOT_ACTION_REFILL_TICKS_RANGE.end()
+            );
+        /// Bytes of the lists of a player's screen per tick (`screens/shown.rs`).
+        screen_list_bytes_per_player: u32 = DEFAULT_LIST_BYTES_PER_PLAYER,
+            range(LIST_BYTES_PER_PLAYER_RANGE),
+            format!(
+                "Bytes a tick sends one player for the lists its screen shows: past it, the rest\n\
+                 comes in the next ticks. Range: {} to {}.",
+                LIST_BYTES_PER_PLAYER_RANGE.start(),
+                LIST_BYTES_PER_PLAYER_RANGE.end()
+            );
+        /// The same for all the players together.
+        screen_list_bytes_per_tick: u32 = DEFAULT_LIST_BYTES_PER_TICK,
+            range(LIST_BYTES_PER_TICK_RANGE),
+            format!(
+                "The same for all players together, each in turn. Range: {} to {}.",
+                LIST_BYTES_PER_TICK_RANGE.start(),
+                LIST_BYTES_PER_TICK_RANGE.end()
             );
         /// Changes of the blocks that work alone per tick (`inventory/works.rs`, ADR 0092).
         works_changes_per_tick: u32 = DEFAULT_WORKS_CHANGES_PER_TICK,

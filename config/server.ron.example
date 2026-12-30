@@ -569,6 +569,11 @@
     // Server ticks (30 per second) per inventory action given back.
     // Range: 1 to 3000.
     slot_action_refill_ticks: 3,
+    // Bytes a tick sends one player for the lists its screen shows: past it, the rest
+    // comes in the next ticks. Range: 1200 to 65536.
+    screen_list_bytes_per_player: 4800,
+    // The same for all players together, each in turn. Range: 4800 to 16777216.
+    screen_list_bytes_per_tick: 262144,
     // What the blocks that work alone finish or begin per tick, in all: past it, the
     // others wait for the next tick and lose nothing. Range: 1 to 4096.
     works_changes_per_tick: 64,

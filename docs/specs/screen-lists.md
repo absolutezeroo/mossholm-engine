@@ -102,7 +102,9 @@ the choice, which carries no offer: hence the row's number.
 - Removed, refused, or no longer to be seen, the row can be confirmed no more: the offer ends **in the tick of the change**, before any press is judged.
 - With a value in `of` too (a price for five), the script sets it as today.
 - An offer is made only of a row **that player's client was sent as it now is**: one still on its way has none.
-- Two players and one last unit: the first press sells; the script sets `left` to 0 and `refused`; the second press is for an offer that is gone.
+- Two players and one last unit: the first press sells; the script sets `left` to 0 and `refused`; the second press is for an offer that is gone. **When both presses come in the same tick**, both
+  offers stood as they were judged: the script is told of both, one after the other, and looks at its own stock before it sells, as for any action.
+- A row that goes (removed, forbidden, its source dropped, another shown) leaves none chosen, and the client is told so. A row refused stays chosen, as an option does, without an offer.
 
 ## 4. How it travels
 
@@ -126,7 +128,7 @@ from one opening to the next, and asks for nothing: there is no timeout to choos
 Messages, appended; a new protocol version and content hash version. The inputs of UI-08 and packs without a list stay as they are.
 
 - `UiToClient::ListShown { session, list, extent }`: starts from nothing. `extent` is `Whole`, the one there is today.
-- `ListRows { session, list, rows, loaded }`: each row with its number, why it is refused, and its columns. `loaded` once the first pass has ended.
+- `ListRows { session, list, loaded, rows }`: each row with its number, why it is refused, and its columns. `loaded` once the first pass has ended. The rows go as bytes, for they are encoded once.
 - `ListGone { session, list, rows }`.
 - `InputValue::Row(Option<..>)`: the number of a row, or none.
 
@@ -140,10 +142,11 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 | Bytes of a source; of all those of a pack | 1 MiB; 8 MiB |
 | Rows a pack sets and removes in a tick | 1,000 |
 | Sources of a pack; players a source is for, if not everyone | 1,024; 1,024 |
-| Sent to one player, in a tick | 4 messages of 1,200 bytes |
+| Sent to one player, in a tick, for all the lists of its screen | 4,800 bytes, about 4 messages |
 | Sent by the server for all lists, in a tick | 256 KiB |
 
-The last two are settings of `server.ron` (INV-22), the others are of the format: a script can count on them. Past one, the command is refused whole and the script told; nothing is
+The last two are settings of `server.ron` (INV-22), `screen_list_bytes_per_player` and `screen_list_bytes_per_tick`; what is sent is also taken from what each link may be sent, as its chunks are. The rows
+do not wait for the chunks: they take half of what a tick gives a link at most, and stop only when a slow link has too much on its way. The others are of the format: a script can count on them. Past one, the command is refused whole and the script told; nothing is
 cut in silence. A source of more than 1,000 rows is thus filled in several ticks, with a timer; the first ones can be shown meanwhile.
 
 ## 6. What the plan has that is left out, and the room kept for it
@@ -202,7 +205,8 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
 ## 9. Steps
 
 Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
-goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. The server takes no row but none until step 3, and a look for a screen with lists is refused until step 4 draws them.
+goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. A look for a screen with lists is refused until step 4 draws them. Step 3 is written on 2026-12-30, not compiled nor tested
+yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. No script can fill a list before step 5, so only tests do, and the client keeps nothing of what it is told until step 4.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.

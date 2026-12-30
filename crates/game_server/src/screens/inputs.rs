@@ -4,15 +4,26 @@
 //! An offer is a number that stands for what the player was told of the inputs and the values an action commits it
 //! to (`confirms` of the definition). It is taken once, and only while it is the last one made. There is none while
 //! a value is to be set again (after a choice made in one of those inputs, or the offer before was taken), nor while
-//! an input holds an option refused by now, or no row of its list. What is true of the world meanwhile is the script's to check, as it does
-//! what was asked.
+//! an input holds an option refused by now, or no row of its list. What is true of the world meanwhile is the script's
+//! to check, as it does what was asked.
+//!
+//! A row stands for all it says ([`Lists::stands`]): when any of it changes, the offer ends in that tick, and there is
+//! another once the player was told. A row that is gone, or no longer to be seen by the player, is chosen no more.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::screens::{ConfirmDef, InputDef, InputKind, ScreenDef};
 use game_protocol::{InputAnswer, InputValue, ScreenValue, UiToClient};
 
+use super::lists::{Lists, Looking};
 use super::{MAX_UNTOLD, ScreenSession};
+
+/// The definition of a player's open screen, and the lists its rows are looked up in.
+#[derive(Clone, Copy)]
+pub(crate) struct OnScreen<'a> {
+    pub definition: &'a ScreenDef,
+    pub lists: &'a Lists,
+}
 
 /// What the open screen holds of its player, by the places of the definition.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
@@ -21,6 +32,8 @@ pub(super) struct Given {
     held: BTreeMap<u8, InputValue>,
     /// The options refused, by input and option: the place of the reason.
     refused: BTreeMap<(u8, u8), u8>,
+    /// The inputs that hold a row the player may be committed to, and what it stood for when the offers were settled.
+    rows: BTreeMap<u8, u64>,
     /// The values as last told.
     values: BTreeMap<u8, ScreenValue>,
     /// Those set since the offers were settled, and whether that changed them.
@@ -49,19 +62,6 @@ pub(crate) enum Taken {
     /// The input held it already.
     Same,
     New,
-}
-
-/// Whether `input` takes `value` at all.
-fn takes(input: &InputDef, value: &InputValue) -> bool {
-    match (&input.kind, value) {
-        (InputKind::Choice { options, .. }, InputValue::Choice(option)) => {
-            usize::from(*option) < options.len()
-        }
-        // No list is shown to anyone yet: no row is there to be chosen.
-        (InputKind::Row { .. }, InputValue::Row(row)) => row.is_none(),
-        (InputKind::Choice { .. }, InputValue::Row(_))
-        | (InputKind::Row { .. }, InputValue::Choice(_)) => false,
-    }
 }
 
 fn starts_on(input: &InputDef) -> InputValue {
@@ -100,17 +100,12 @@ impl Given {
         held.unwrap_or_else(|| starts_on(definition))
     }
 
-    fn refuses(&self, input: u8, value: &InputValue) -> bool {
-        match value {
-            InputValue::Choice(option) => self.refused.contains_key(&(input, *option)),
-            InputValue::Row(_) => false,
-        }
-    }
-
     /// Whether the player may be committed to what the input of that place holds.
     fn stands(&self, input: u8, definition: &InputDef) -> bool {
-        let held = self.holds(input, definition);
-        held != InputValue::Row(None) && !self.refuses(input, &held)
+        match self.holds(input, definition) {
+            InputValue::Choice(option) => !self.refused.contains_key(&(input, option)),
+            InputValue::Row(_) => self.rows.contains_key(&input),
+        }
     }
 
     /// The value of that place was told to be `now`.
@@ -151,33 +146,110 @@ impl ScreenSession {
             .collect()
     }
 
+    /// The list that `input` is a row of, as the player looks at it.
+    fn rows_of(&self, definition: &ScreenDef, input: &InputDef) -> Option<&Looking> {
+        match &input.kind {
+            InputKind::Row { of } => self.looking(definition, of),
+            InputKind::Choice { .. } => None,
+        }
+    }
+
+    /// Whether `input` takes `value` at all: an option it has, a row its player may see, or none.
+    fn takes(&self, on: OnScreen<'_>, input: &InputDef, value: &InputValue) -> bool {
+        match (&input.kind, value) {
+            (InputKind::Choice { options, .. }, InputValue::Choice(option)) => {
+                usize::from(*option) < options.len()
+            }
+            (InputKind::Row { .. }, InputValue::Row(None)) => true,
+            (InputKind::Row { .. }, InputValue::Row(Some(row))) => {
+                let looking = self.rows_of(on.definition, input);
+                looking.is_some_and(|looking| on.lists.row(looking, row.0).is_some())
+            }
+            (InputKind::Choice { .. }, InputValue::Row(_))
+            | (InputKind::Row { .. }, InputValue::Choice(_)) => false,
+        }
+    }
+
+    /// Whether the player may not give `value`, which the input of that place takes.
+    fn refuses(
+        &self,
+        on: OnScreen<'_>,
+        (place, input): (u8, &InputDef),
+        value: &InputValue,
+    ) -> bool {
+        match value {
+            InputValue::Choice(option) => self.given.refused.contains_key(&(place, *option)),
+            InputValue::Row(None) => false,
+            InputValue::Row(Some(row)) => {
+                let looking = self.rows_of(on.definition, input);
+                !looking.is_some_and(|looking| on.lists.may_choose(looking, row.0))
+            }
+        }
+    }
+
+    /// Sees what became of the rows chosen: one that is there no more is chosen no more, and one that says something
+    /// else, or that nobody may choose by now, ends the offers it was in.
+    pub(crate) fn see_rows(&mut self, on: OnScreen<'_>) {
+        if self.given.held.is_empty() {
+            return;
+        }
+        for (place, input) in (0..).zip(&on.definition.inputs) {
+            let Some(&InputValue::Row(Some(row))) = self.given.held.get(&place) else {
+                continue;
+            };
+            let looking = self.rows_of(on.definition, input);
+            let there = looking.is_some_and(|looking| on.lists.row(looking, row.0).is_some());
+            let now = looking.and_then(|looking| on.lists.stands(looking, row.0));
+            if !there {
+                self.given.held.insert(place, InputValue::Row(None));
+                self.tell_input(place, InputValue::Row(None), None);
+            }
+            if self.given.rows.get(&place).copied() == now {
+                continue;
+            }
+            match now {
+                Some(now) => self.given.rows.insert(place, now),
+                None => self.given.rows.remove(&place),
+            };
+            for (confirm, offer) in on.definition.confirms.iter().zip(&mut self.given.offers) {
+                if confirm.of.contains(&input.name) {
+                    offer.number = None;
+                }
+            }
+            self.given.unsettled = true;
+        }
+    }
+
     /// The player gives `value` to an input of the open screen: judged, held, and answered.
-    pub(crate) fn give(&mut self, definition: &ScreenDef, input: u8, value: &InputValue) -> Taken {
-        let Some(asked) = definition.inputs.get(usize::from(input)) else {
+    pub(crate) fn give(&mut self, on: OnScreen<'_>, input: u8, value: &InputValue) -> Taken {
+        let Some(asked) = on.definition.inputs.get(usize::from(input)) else {
             return Taken::No;
         };
-        if !takes(asked, value) || self.given.refuses(input, value) {
-            self.answer(definition, input, InputAnswer::NotAllowed);
+        self.see_rows(on);
+        if !self.takes(on, asked, value) || self.refuses(on, (input, asked), value) {
+            self.answer(on.definition, input, InputAnswer::NotAllowed);
             return Taken::No;
         }
-        let taken = self.hold(definition, (input, asked), value);
-        self.answer(definition, input, InputAnswer::Accepted);
+        let taken = self.hold(on, (input, asked), value);
+        self.answer(on.definition, input, InputAnswer::Accepted);
         taken
     }
 
     fn hold(
         &mut self,
-        definition: &ScreenDef,
+        on: OnScreen<'_>,
         (place, input): (u8, &InputDef),
         value: &InputValue,
     ) -> Taken {
         if self.given.holds(place, input) == *value {
             return Taken::Same;
         }
-        self.settle_offers(definition);
+        self.settle_offers(on);
         self.given.held.insert(place, value.clone());
+        // What the row before stood for says nothing of this one.
+        self.given.rows.remove(&place);
         self.given
-            .end_offers(definition, |confirm| confirm.of.contains(&input.name));
+            .end_offers(on.definition, |confirm| confirm.of.contains(&input.name));
         Taken::New
     }
 
@@ -202,8 +274,9 @@ impl ScreenSession {
 
     /// Presses an action that commits the player to `offer`: `false` unless that is what stands now. It then stands
     /// no more. The client is told what does, in either case.
-    pub(crate) fn confirm(&mut self, definition: &ScreenDef, action: u8, offer: u32) -> bool {
-        self.settle_offers(definition);
+    pub(crate) fn confirm(&mut self, on: OnScreen<'_>, action: u8, offer: u32) -> bool {
+        let definition = on.definition;
+        self.settle_offers(on);
         let Some(place) = offer_of(definition, action) else {
             return false;
         };
@@ -213,31 +286,33 @@ impl ScreenSession {
             self.given
                 .end_offers(definition, |confirm| Some(&confirm.action) == name);
         }
-        self.tell_offer_again(definition, action);
+        self.tell_offer_again(on, action);
         stands
     }
 
     /// The client is to be told what the action of that place commits to, though it may be as it was: it waits
     /// for it.
-    pub(crate) fn tell_offer_again(&mut self, definition: &ScreenDef, action: u8) {
+    pub(crate) fn tell_offer_again(&mut self, on: OnScreen<'_>, action: u8) {
         if self.given.offers.is_empty() {
-            self.settle_offers(definition);
+            self.settle_offers(on);
         }
-        let place = offer_of(definition, action);
+        let place = offer_of(on.definition, action);
         if let Some(offer) = place.and_then(|place| self.given.offers.get_mut(place)) {
             offer.told = None;
             self.given.unsettled = true;
         }
     }
 
-    /// Whether [`Self::settle_offers`] has something to do.
+    /// Whether [`Self::settle_offers`] may have something to do: a row changes without its player's session knowing.
     pub(super) fn is_unsettled(&self) -> bool {
-        self.given.unsettled
+        self.given.unsettled || self.shows_lists()
     }
 
-    /// Makes the offers that can be made of what the open screen, that of `definition`, holds now, and has the client
-    /// told of those that changed. After the values it was told, which they stand for.
-    pub(super) fn settle_offers(&mut self, definition: &ScreenDef) {
+    /// Makes the offers that can be made of what the open screen, that of `on`, holds now, and has the client told of
+    /// those that changed. After the values and the rows it was told, which they stand for.
+    pub(super) fn settle_offers(&mut self, on: OnScreen<'_>) {
+        let definition = on.definition;
+        self.see_rows(on);
         let Some((session, _)) = self.open.filter(|_| self.given.unsettled) else {
             return;
         };
@@ -293,20 +368,15 @@ impl ScreenSession {
 impl ScreenSession {
     /// Sets an input of the open screen; `false` if it does not take `value`, or too much is told in this tick. A script
     /// may set what it refuses the player.
-    pub(crate) fn set_input(
-        &mut self,
-        definition: &ScreenDef,
-        input: u8,
-        value: &InputValue,
-    ) -> bool {
-        let asked = definition.inputs.get(usize::from(input));
-        let Some(asked) = asked.filter(|asked| takes(asked, value)) else {
+    pub(crate) fn set_input(&mut self, on: OnScreen<'_>, input: u8, value: &InputValue) -> bool {
+        let asked = on.definition.inputs.get(usize::from(input));
+        let Some(asked) = asked.filter(|asked| self.takes(on, asked, value)) else {
             return false;
         };
         if self.open.is_none() || self.untold.len() >= MAX_UNTOLD {
             return false;
         }
-        if self.hold(definition, (input, asked), value) == Taken::New {
+        if self.hold(on, (input, asked), value) == Taken::New {
             self.tell_input(input, value.clone(), None);
         }
         true

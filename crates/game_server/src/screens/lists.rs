@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::prelude::Resource;
 use game_protocol::PlayerId;
 
 /// The most rows of a source, and the removed ones it remembers.
@@ -52,6 +53,8 @@ pub(crate) struct SourceId(u64);
 /// Why what a script asked of a source was not done: nothing of it was.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 pub(crate) enum Refused {
+    #[error("no screen is open")]
+    NoScreen,
     #[error("no such source")]
     NoSource,
     #[error("the source is for another list")]
@@ -284,22 +287,21 @@ impl<'a> Iterator for Changed<'a> {
 /// What a player looks at: the list of its open screen, and how far it was told of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Looking {
-    pub player: PlayerId,
+    player: PlayerId,
     /// None once the source is gone, or no longer for that player.
     source: Option<SourceId>,
     reading: Reading,
 }
 
-/// The bytes that may be sent for the lists in a tick.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Budget {
-    /// To one player for one list.
-    pub each: usize,
-    pub all: usize,
+impl Looking {
+    /// Whether both look at the same source, and not at one that was gone when its list was last told of.
+    pub fn same_source(&self, other: &Self) -> bool {
+        self.source.is_some() && self.source == other.source
+    }
 }
 
 /// Every source, of all packs.
-#[derive(Clone, Default, Debug)]
+#[derive(Resource, Clone, Default, Debug)]
 pub(crate) struct Lists {
     sources: BTreeMap<SourceId, Source>,
     /// Those of each pack, by name.
@@ -540,28 +542,30 @@ impl Lists {
         (told && !row.is.refused).then_some(row.change)
     }
 
-    /// Gives `tell` what each of those who look is to be told in this tick, within `budget`. Three quarters of it are for
-    /// what changed, the rest and what is left of them for the loadings, each in turn from one tick to the next.
+    /// Gives `tell` what each of those who look is to be told in this tick, by its place in `looking`, where it comes with
+    /// the bytes it may be sent. All of them are sent `bytes` at most: three quarters for what changed, the rest and what
+    /// is left of them for the loadings, each in turn from one tick to the next.
     ///
     /// To be called once at each tick, also when nobody looks: the packs may then change rows again.
     pub fn deliver(
         &mut self,
-        looking: &mut [&mut Looking],
-        budget: Budget,
-        mut tell: impl FnMut(PlayerId, Told<'_>),
+        looking: &mut [(usize, &mut Looking)],
+        bytes: usize,
+        mut tell: impl FnMut(usize, Told<'_>),
     ) {
         self.changes.clear();
         let count = looking.len();
         let mut turns = self.turns;
-        let mut left = budget.all;
+        let mut left = bytes;
         // Decided before anything is told: who ends its loading in this tick is not served twice.
-        let loading: Vec<bool> = looking.iter().map(|one| !one.reading.loaded).collect();
+        let loading: Vec<bool> = looking.iter().map(|(_, one)| !one.reading.loaded).collect();
         for (loads, turn) in [false, true].into_iter().zip(&mut turns) {
-            let kept = if loads { 0 } else { budget.all / 4 };
+            let kept = if loads { 0 } else { bytes / 4 };
             let mut waits = None;
             for step in 0..count {
                 let at = (*turn % count + step) % count;
-                let (Some(one), Some(&is_loading)) = (looking.get_mut(at), loading.get(at)) else {
+                let (Some((most, one)), Some(&is_loading)) = (looking.get_mut(at), loading.get(at))
+                else {
                     continue;
                 };
                 if is_loading != loads || one.source.is_none() {
@@ -574,20 +578,20 @@ impl Lists {
                         loaded: true,
                         ..Told::default()
                     };
-                    tell(one.player, told);
+                    tell(at, told);
                     continue;
                 };
-                let room = budget.each.min(left.saturating_sub(kept));
+                let room = (*most).min(left.saturating_sub(kept));
                 let mut unused = room;
                 let told = source.tell(&mut one.reading, &mut unused);
                 left = left.saturating_sub(room - unused);
                 // Cut short by the others, not by its own share: it is first the next time.
                 let full = one.reading.pass.is_some() || one.reading.gone < source.last;
-                if full && room < budget.each && waits.is_none() {
+                if full && room < *most && waits.is_none() {
                     waits = Some(at);
                 }
                 if !told.is_empty() {
-                    tell(one.player, told);
+                    tell(at, told);
                 }
             }
             *turn = waits.unwrap_or(*turn);

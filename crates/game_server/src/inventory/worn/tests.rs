@@ -606,6 +606,7 @@ fn playing(stacks: &[(u16, &str, u16)]) -> (Game, Asked) {
         .init_resource::<VoxelWorld>()
         .init_resource::<Tick>()
         .init_resource::<Heard>()
+        .init_resource::<crate::screens::Lists>()
         .add_systems(Update, apply_ui_requests.before(put_in_place))
         .add_systems(Update, tell_worn.after(put_in_place))
         .add_observer(

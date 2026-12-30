@@ -391,6 +391,40 @@ fn what_a_client_never_confirms_stops_its_stream() {
     assert!(!stream.cut_off());
 }
 
+/// A screen that opens while the chunks come, on a link they use whole, budget or confirmations: its rows go out at each
+/// tick, and so do chunks. Failed before: the rows waited for the last chunk.
+#[test]
+fn the_rows_of_a_screen_do_not_wait_for_the_chunks() {
+    let cache = encoded_cache();
+    let cost = message_cost(cache.0.values().next().unwrap()) as i64;
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        bytes_per_tick: usize::try_from(cost).unwrap(),
+        burst_bytes: usize::try_from(cost).unwrap(),
+        ..limits(MAX_WINDOW)
+    });
+    stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
+    let most = stream.max_unconfirmed();
+    let mut chunks = 0;
+    for _ in 0..6 {
+        chunks += stream.next_messages(&cache, |_| false).len();
+        assert!(stream.budget_left() <= 0, "the chunks take it all");
+        assert!(stream.rows_left() >= LEAST_ROWS);
+        stream.spend(usize::try_from(cost / 4).unwrap());
+    }
+    assert!(chunks >= 3, "they go on beside the rows: {chunks}");
+    // As much unconfirmed as the chunks may leave: rows still go, and stop before the link is cut off.
+    for (unconfirmed, some) in [(most, true), (most + ROWS_SLACK, false)] {
+        let held = u64::try_from(unconfirmed).unwrap();
+        assert!(!stream.follow_unconfirmed(held, 0));
+        assert!(stream.budget_left() <= 0);
+        assert_eq!(stream.rows_left() > 0, some);
+        assert!(!stream.cut_off());
+    }
+    let limit = u64::try_from(stream.cut_off_at()).unwrap();
+    assert!(stream.follow_unconfirmed(limit, 0));
+    assert_eq!(stream.rows_left(), 0);
+}
+
 /// Far past that, only the changes around the client can have piled up: it gets no more of them
 /// either, for good, and it is said once.
 #[test]

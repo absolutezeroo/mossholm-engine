@@ -61,6 +61,7 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
         .init_resource::<EditHolds>()
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
+        .init_resource::<crate::screens::Lists>()
         .add_systems(
             Update,
             (follow_content, serve_containers, apply_ui_requests).chain(),

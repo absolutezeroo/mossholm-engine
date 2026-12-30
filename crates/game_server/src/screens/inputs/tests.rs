@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use game_content::screens::{ListDef, ValueDef, ValueKind};
 use game_protocol::RowNumber;
 
@@ -48,6 +50,15 @@ fn definition() -> ScreenDef {
     }
 }
 
+/// A screen whose lists show nothing: what they add is tested with them (`shown`).
+fn on(definition: &ScreenDef) -> OnScreen<'_> {
+    static NONE: LazyLock<Lists> = LazyLock::new(Lists::default);
+    OnScreen {
+        definition,
+        lists: &NONE,
+    }
+}
+
 fn opened() -> (ScreenDef, ScreenSession) {
     let mut session = ScreenSession::default();
     session.open(4);
@@ -60,7 +71,7 @@ fn length(session: &mut ScreenSession, now: i32) {
 
 /// What the client was last told of the offers of the action of that place, in this tick; `None` if nothing.
 fn offered(definition: &ScreenDef, session: &mut ScreenSession, action: u8) -> Option<Option<u32>> {
-    session.settle_offers(definition);
+    session.settle_offers(on(definition));
     let told = std::mem::take(&mut session.untold);
     told.into_iter().rev().find_map(|message| match message {
         UiToClient::ScreenOffer {
@@ -94,10 +105,10 @@ const fn choice(option: u8) -> InputValue {
 fn an_input_is_judged_held_and_answered() {
     let (screen, mut session) = opened();
     assert_eq!(session.inputs(&screen), [choice(1)], "what it starts on");
-    assert_eq!(session.give(&screen, WAY, &choice(2)), Taken::New);
-    assert_eq!(session.give(&screen, WAY, &choice(2)), Taken::Same);
-    assert_eq!(session.give(&screen, WAY, &choice(3)), Taken::No);
-    assert_eq!(session.give(&screen, 1, &choice(0)), Taken::No);
+    assert_eq!(session.give(on(&screen), WAY, &choice(2)), Taken::New);
+    assert_eq!(session.give(on(&screen), WAY, &choice(2)), Taken::Same);
+    assert_eq!(session.give(on(&screen), WAY, &choice(3)), Taken::No);
+    assert_eq!(session.give(on(&screen), 1, &choice(0)), Taken::No);
     assert_eq!(
         answers(&mut session),
         [
@@ -129,12 +140,15 @@ fn an_option_refused_is_not_taken_until_it_is_allowed_again() {
         .filter(|message| matches!(message, UiToClient::ScreenOption { .. }))
         .count();
     assert_eq!(told, 1);
-    assert_eq!(session.give(&screen, WAY, &choice(0)), Taken::No);
-    assert!(session.set_input(&screen, WAY, &choice(0)), "a script may");
+    assert_eq!(session.give(on(&screen), WAY, &choice(0)), Taken::No);
+    assert!(
+        session.set_input(on(&screen), WAY, &choice(0)),
+        "a script may"
+    );
     assert_eq!(session.input(&screen, WAY), Some(choice(0)));
     assert!(session.refuse_option(&screen, (WAY, 0), None));
-    assert!(session.set_input(&screen, WAY, &choice(2)));
-    assert_eq!(session.give(&screen, WAY, &choice(0)), Taken::New);
+    assert!(session.set_input(on(&screen), WAY, &choice(2)));
+    assert_eq!(session.give(on(&screen), WAY, &choice(0)), Taken::New);
 }
 
 /// There is an offer once the value is set, one alone, and it is taken once.
@@ -142,7 +156,7 @@ fn an_option_refused_is_not_taken_until_it_is_allowed_again() {
 fn an_offer_is_taken_once() {
     let (screen, mut session) = opened();
     assert_eq!(offered(&screen, &mut session, GO), None);
-    assert!(!session.confirm(&screen, GO, 0));
+    assert!(!session.confirm(on(&screen), GO, 0));
     assert_eq!(offered(&screen, &mut session, GO), Some(None), "told again");
     length(&mut session, 7);
     let offer = number(&screen, &mut session, GO);
@@ -150,10 +164,10 @@ fn an_offer_is_taken_once() {
     length(&mut session, 7);
     assert!(session.tell(0, ScreenValue::Flag(true)));
     assert_eq!(offered(&screen, &mut session, GO), None);
-    assert!(!session.confirm(&screen, GO, offer.wrapping_sub(1)));
+    assert!(!session.confirm(on(&screen), GO, offer.wrapping_sub(1)));
     assert_eq!(offered(&screen, &mut session, GO), Some(Some(offer)));
-    assert!(session.confirm(&screen, GO, offer));
-    assert!(!session.confirm(&screen, GO, offer), "a second press");
+    assert!(session.confirm(on(&screen), GO, offer));
+    assert!(!session.confirm(on(&screen), GO, offer), "a second press");
     assert_eq!(offered(&screen, &mut session, GO), Some(None));
     // The script says what it is from now on, though it is as it was.
     length(&mut session, 7);
@@ -167,8 +181,8 @@ fn a_choice_ends_the_offer_until_its_value_is_set_again() {
     length(&mut session, 7);
     let offer = number(&screen, &mut session, GO);
     // In one frame: another way, then the press.
-    assert_eq!(session.give(&screen, WAY, &choice(2)), Taken::New);
-    assert!(!session.confirm(&screen, GO, offer));
+    assert_eq!(session.give(on(&screen), WAY, &choice(2)), Taken::New);
+    assert!(!session.confirm(on(&screen), GO, offer));
     assert_eq!(offered(&screen, &mut session, GO), Some(None));
     length(&mut session, 7);
     assert_ne!(number(&screen, &mut session, GO), offer);
@@ -181,7 +195,7 @@ fn a_value_that_changes_makes_another_offer() {
     let old = number(&screen, &mut session, GO);
     length(&mut session, 9);
     // Not told yet, and already the old one is worth nothing.
-    assert!(!session.confirm(&screen, GO, old));
+    assert!(!session.confirm(on(&screen), GO, old));
     assert_ne!(number(&screen, &mut session, GO), old);
 }
 
@@ -193,7 +207,7 @@ fn no_offer_is_made_of_an_option_refused_since() {
     let offer = number(&screen, &mut session, GO);
     assert!(session.refuse_option(&screen, (WAY, 1), Some(0)));
     assert_eq!(session.input(&screen, WAY), Some(choice(1)));
-    assert!(!session.confirm(&screen, GO, offer));
+    assert!(!session.confirm(on(&screen), GO, offer));
     assert_eq!(offered(&screen, &mut session, GO), Some(None));
     assert!(session.refuse_option(&screen, (WAY, 1), None));
     assert_ne!(number(&screen, &mut session, GO), offer);
@@ -205,23 +219,23 @@ fn an_action_that_commits_to_no_value_has_an_offer_at_once() {
     let (screen, mut session) = opened();
     let drop = 1;
     let offer = number(&screen, &mut session, drop);
-    assert!(session.confirm(&screen, drop, offer));
-    assert!(!session.confirm(&screen, drop, offer), "a second press");
+    assert!(session.confirm(on(&screen), drop, offer));
+    assert!(!session.confirm(on(&screen), drop, offer), "a second press");
     assert_ne!(number(&screen, &mut session, drop), offer);
 }
 
 #[test]
 fn a_closed_screen_holds_nothing() {
     let (screen, mut session) = opened();
-    session.give(&screen, WAY, &choice(2));
+    session.give(on(&screen), WAY, &choice(2));
     assert!(session.dismiss());
     assert_eq!(session.input(&screen, WAY), None);
-    assert!(!session.set_input(&screen, WAY, &choice(0)));
+    assert!(!session.set_input(on(&screen), WAY, &choice(0)));
     assert!(!session.refuse_option(&screen, (WAY, 0), Some(0)));
-    assert!(!session.confirm(&screen, 1, 1));
+    assert!(!session.confirm(on(&screen), 1, 1));
 }
 
-/// No list is shown yet: the input of a row holds none, takes none of any number, and nobody is committed to it.
+/// Its list shows nothing: the input of a row holds none, takes none of any number, and nobody is committed to it.
 #[test]
 fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
     let screen = ScreenDef {
@@ -252,10 +266,10 @@ fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
     session.open(4);
     assert_eq!(session.inputs(&screen), std::slice::from_ref(&none));
     for wrong in [InputValue::Row(Some(RowNumber(1))), choice(0)] {
-        assert_eq!(session.give(&screen, 0, &wrong), Taken::No);
-        assert!(!session.set_input(&screen, 0, &wrong));
+        assert_eq!(session.give(on(&screen), 0, &wrong), Taken::No);
+        assert!(!session.set_input(on(&screen), 0, &wrong));
     }
-    assert_eq!(session.give(&screen, 0, &none), Taken::Same);
+    assert_eq!(session.give(on(&screen), 0, &none), Taken::Same);
     let refused = (none.clone(), Some(InputAnswer::NotAllowed));
     assert_eq!(
         answers(&mut session),
@@ -266,10 +280,10 @@ fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
         ]
     );
     assert_eq!(offered(&screen, &mut session, 0), None);
-    assert!(!session.confirm(&screen, 0, 0) && !session.confirm(&screen, 0, 1));
+    assert!(!session.confirm(on(&screen), 0, 0) && !session.confirm(on(&screen), 0, 1));
 
     // Nor does an input of a few options take a row.
     let (screen, mut session) = opened();
     let row = InputValue::Row(None);
-    assert_eq!(session.give(&screen, WAY, &row), Taken::No);
+    assert_eq!(session.give(on(&screen), WAY, &row), Taken::No);
 }
