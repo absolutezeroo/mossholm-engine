@@ -59,6 +59,8 @@ impl ServerSet {
 pub(crate) enum Step {
     /// The intents of every link with a player are read (stage [`ServerSet::Intents`]).
     ReadIntents,
+    /// The commands run (stage [`ServerSet::Commands`]).
+    RunCommands,
 }
 
 pub(crate) fn plugin(app: &mut App) {

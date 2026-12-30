@@ -19,7 +19,7 @@ mod saves;
 
 use bevy::prelude::*;
 
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 
 pub(crate) use abilities::{follow_rights, move_abilities};
 pub use assets::{ServedAssets, ServedAssetsError};
@@ -118,6 +118,6 @@ pub(crate) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(ServerSet::Commands)
-                .after(crate::commands::dispatch_commands),
+                .after(Step::RunCommands),
         );
 }

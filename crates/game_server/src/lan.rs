@@ -35,6 +35,7 @@ use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
 use crate::config::{Exposure, ExposureError, check_exposure};
+use crate::schedule::{ServerSet, Step};
 use crate::session::PreGameViolations;
 
 mod discovery;
@@ -364,8 +365,8 @@ pub fn plugin(app: &mut App) {
             // system it is not ordered against); the order itself does not matter.
             (tell_netcode_errors, reap_unauthenticated_links)
                 .chain()
-                .in_set(crate::schedule::ServerSet::Commands)
-                .after(crate::commands::dispatch_commands),
+                .in_set(ServerSet::Commands)
+                .after(Step::RunCommands),
         );
 }
 

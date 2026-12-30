@@ -16,6 +16,8 @@ use game_net::PlayerAppearance;
 use game_protocol::Appearance;
 use game_sim::Tick;
 
+use crate::schedule::{ServerSet, Step};
+
 /// Default server ticks between two looks applied to one player (1 s at 30 Hz).
 pub const DEFAULT_APPEARANCE_COOLDOWN_TICKS: u32 = 30;
 /// Code ceiling of [`AppearanceLimits::cooldown_ticks`] (one minute).
@@ -82,9 +84,9 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<AppearanceLimits>().add_systems(
         Update,
         apply_appearances
-            .in_set(crate::schedule::ServerSet::Commands)
+            .in_set(ServerSet::Commands)
             // A command may despawn or change players: the looks after it, in the same frame.
-            .after(crate::commands::dispatch_commands)
+            .after(Step::RunCommands)
             .run_if(crate::shutdown::running),
     );
 }

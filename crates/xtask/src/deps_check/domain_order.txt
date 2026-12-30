@@ -52,7 +52,6 @@ domain scripts
 domain config
 domain startup
 
-up appearance commands # runs after the commands, which it names
 up commands scripts # `/scripts`, and the commands that scripts add
 up creatures commands # what a player may do to a creature goes by its rights
 up edit commands # an edit goes by the rights of its player

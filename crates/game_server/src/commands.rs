@@ -72,7 +72,7 @@ use crate::command::{
 use crate::roles::{
     ADMIN, Capabilities, CapabilityId, CapabilitySet, OWNER_RANK, PLAYER, Roles, builtin_roles,
 };
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::session::{LinkControls, LinkIdentity, SessionPlayer};
 
 /// The most command lines read per link and frame; the rest are dropped and counted.
@@ -443,6 +443,7 @@ pub(crate) fn plugin(app: &mut App) {
             // reaper and the looks order themselves after it).
             dispatch_commands
                 .in_set(ServerSet::Commands)
+                .in_set(Step::RunCommands)
                 .run_if(crate::shutdown::running),
         )
         // Stage `Join`, once the players are placed: the intents (edit rights), the dispatcher
