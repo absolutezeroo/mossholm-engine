@@ -1,4 +1,4 @@
-//! The pure parts of joins: the timeout in ticks and refuse-new. The joins themselves run
+//! The pure parts of joins. The joins themselves run
 //! against the real server and client in `tests/connection/players.rs`.
 
 use game_persistence::{DbError, PlayerLookup, StoredPlayer};
@@ -7,23 +7,6 @@ use game_sim::{MoveAbilities, MoveState};
 use lightyear::prelude::PeerId;
 
 use super::*;
-
-#[test]
-fn the_load_timeout_is_rounded_up_to_whole_ticks() {
-    // 30 ticks per second, 33.3 ms each.
-    assert_eq!(JoinLimits::from_timeout_ms(10_000).load_timeout_ticks, 300);
-    assert_eq!(JoinLimits::from_timeout_ms(100).load_timeout_ticks, 3);
-    assert_eq!(JoinLimits::from_timeout_ms(1).load_timeout_ticks, 1);
-    assert_eq!(
-        JoinLimits::from_timeout_ms(0).load_timeout_ticks,
-        1,
-        "at least one tick"
-    );
-    assert_eq!(
-        JoinLimits::default(),
-        JoinLimits::from_timeout_ms(DEFAULT_PLAYER_LOAD_TIMEOUT_MS)
-    );
-}
 
 /// Refuse-new (INV-28): a second link of an identity joining or online gets no player; an
 /// identity whose player left may join again.

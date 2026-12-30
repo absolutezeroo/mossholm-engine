@@ -55,22 +55,12 @@ use lightyear::prelude::{
 
 use super::assets::{AssetDownload, ServedAssets};
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
-use super::join::{JoinContext, JoinLimits, JoinRefusal, Joining, SessionPlayer};
+use super::join::{JoinContext, JoinRefusal, Joining, SessionPlayer};
+use super::limits::JoinLimits;
 use crate::edit::EditLimiter;
 use crate::gauges::GaugeRules;
 use crate::screens::PackScreens;
 use crate::streaming::ChunkStream;
-
-/// Default of `pre_game_timeout_ms` in `server.ron`: how long a connected client may take to
-/// answer `Ready` (a snapshot of a few KiB, verified; the cache read later).
-pub const DEFAULT_PRE_GAME_TIMEOUT_MS: u32 = 30_000;
-/// Range of `pre_game_timeout_ms`.
-pub const PRE_GAME_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 1_000..=300_000;
-/// Default of `pre_game_violation_limit` in `server.ron`: a link is refused at its N-th
-/// violation ([`PreGameViolations`]; 3 are tolerated by default). An honest client has none.
-pub const DEFAULT_PRE_GAME_VIOLATION_LIMIT: u32 = 4;
-/// Range of `pre_game_violation_limit`.
-pub const PRE_GAME_VIOLATION_LIMIT_RANGE: std::ops::RangeInclusive<u32> = 1..=64;
 
 /// The world's registry as clients receive it: its content hash and its snapshot, built once
 /// at start-up (never per client: a send is a copy).

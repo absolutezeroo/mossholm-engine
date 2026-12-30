@@ -20,7 +20,6 @@
 //! single-client disconnect before X1). Without a world database (tests), nothing is saved:
 //! each identity gets a player of this run at once.
 
-mod limits;
 mod steps;
 
 use crate::appearance::PlayerLooks;
@@ -43,6 +42,7 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::LinkIdentity;
 use super::ids::PlayerIds;
+use super::limits::JoinLimits;
 use super::modes::{KeptMode, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
 use crate::edit::EditLimits;
@@ -52,12 +52,6 @@ use crate::rights::ServerRights;
 use crate::streaming::StreamingLimits;
 use crate::world::{
     ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,
-};
-
-pub use limits::{
-    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
-    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE,
-    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
 };
 
 #[cfg(test)]

@@ -22,27 +22,20 @@
 //! leave snapshot, never an older row. While the saves are halted nothing is recorded: the
 //! player's later moves are lost with the run, never written out of order.
 
-use std::ops::RangeInclusive;
-
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, StatusSave};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 
 use super::cooldowns::Cooldowns;
-use super::join::{JoinLimits, SessionPlayer};
+use super::join::SessionPlayer;
+use super::limits::JoinLimits;
 use super::placement::{Placing, Teleported};
 use crate::gauges::{BodyRules, GaugeRules, Moment, PlayerGauges};
 use crate::world::{ChunkSaves, WorldClock};
 
 #[cfg(test)]
 mod tests;
-
-/// Default of `player_save_interval_ticks` in `server.ron`: 30 s. Rows are tiny; the interval
-/// trades only the position lost in a crash, never consistency.
-pub const DEFAULT_SAVE_INTERVAL_TICKS: u32 = 900;
-/// Range of `player_save_interval_ticks` (1 s to 10 min).
-pub const SAVE_INTERVAL_TICKS_RANGE: RangeInclusive<u32> = 30..=18_000;
 
 /// On a player entity: the snapshot last handed to the writer (or the one it was loaded or
 /// created with). A save equal to it is not recorded.

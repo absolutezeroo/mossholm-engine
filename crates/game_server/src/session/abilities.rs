@@ -31,7 +31,7 @@ use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
 use super::SessionPlayer;
-use super::join::JoinLimits;
+use super::limits::JoinLimits;
 use super::placement::{Placing, Settle, place, posture_at, settle};
 use crate::gauges::PlayerGauges;
 use crate::rights::{Rights, ServerRights};

@@ -37,7 +37,8 @@ use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
 };
 
-use super::join::{JoinLimits, SessionPlayer};
+use super::join::SessionPlayer;
+use super::limits::JoinLimits;
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 #[cfg(test)]
