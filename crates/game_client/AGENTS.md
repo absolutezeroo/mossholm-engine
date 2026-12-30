@@ -180,6 +180,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 - No dependency on `game_persistence` or `sqlx`; never a normal dependency on `game_server`
   (dev-dependency allowed). No secret in the binary.
+- The top-level modules have an order, `crates/xtask/src/deps_check/domain_order.txt`: one uses only those
+  before it (`cargo xtask deps-check`). A new one gets its line there. Before listing a link that goes up,
+  pass the value as an argument, or move what is needed to the lower one.
 - `net` and the other modules are private: a new item a binary needs gets a targeted `pub use`
   at the root; `pub(super)` only for a parent and its tests.
 - Grid and fixed-point conversions live in `src/coords.rs` and `src/units.rs`: never inline.
