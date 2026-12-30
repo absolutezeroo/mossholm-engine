@@ -16,7 +16,7 @@ use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_content::{
-    blocks::{FormerIds, PackChoice},
+    blocks::{FormerIds, PackChoice, PackTexts},
     creatures::PackCreatures,
     loot::PackLoot,
     missing::ConsentToken,
@@ -320,73 +320,14 @@ pub fn load_content(
                 Ok(Vec::new())
             }
         };
-        // `block_tags/` (ADR 0040) and `items/` (ADR 0023) are listed and read like `blocks/`.
-        let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
-        // So are `bodies/` (ADR 0055).
-        let (item_files, body_files) = (optional("items")?, optional("bodies")?);
-        // And `screens/` (ADR 0071): what a screen exchanges, never how it looks.
-        let screen_files = optional("screens")?;
-        // And `skies/` (ADR 0080): the rules of the day, never its colours.
-        let sky_files = optional("skies")?;
-        // And `gauges/` (ADR 0086).
-        let gauge_files = optional("gauges")?;
-        // And `modes/` (ADR 0099).
-        let mode_files = optional("modes")?;
-        // And `hand.ron` (ADR 0101), one file.
-        let hand = dir.join("hand.ron");
-        let mut hand_files = Vec::new();
-        if hand.is_file() {
-            let text = std::fs::read_to_string(&hand)
-                .with_context(|| format!("reading {}", hand.display()))?;
-            hand_files.push(("hand.ron".to_owned(), text));
-        }
+        let file = |name: &str| {
+            let path = dir.join(name);
+            path.is_file().then(|| read(&path)).transpose()
+        };
         rule_files.push(PackRules::read(&id, &shown, optional)?);
-        files.push((
-            shown,
-            text,
-            block_files,
-            tag_files,
-            item_files,
-            body_files,
-            screen_files,
-            sky_files,
-            gauge_files,
-            mode_files,
-            hand_files,
-        ));
+        files.push(PackTexts::read(shown, text, optional, file)?);
     }
-    let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
-        .iter()
-        .map(
-            |(
-                dir,
-                manifest,
-                block_files,
-                tag_files,
-                item_files,
-                body_files,
-                screen_files,
-                sky_files,
-                gauge_files,
-                mode_files,
-                hand_files,
-            )| {
-                game_content::blocks::PackSource {
-                    dir,
-                    manifest,
-                    block_files,
-                    tag_files,
-                    item_files,
-                    body_files,
-                    screen_files,
-                    sky_files,
-                    gauge_files,
-                    mode_files,
-                    hand_files,
-                }
-            },
-        )
-        .collect();
+    let sources: Vec<_> = files.iter().map(PackTexts::source).collect();
     let mut loaded =
         game_content::blocks::load_packs(&sources).context("loading the content packs")?;
     // What only the simulation can tell of a body (ADR 0055), told here at its file and before a

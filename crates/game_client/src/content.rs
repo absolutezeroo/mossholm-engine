@@ -11,6 +11,7 @@ use bevy::log::warn;
 use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
+    blocks::PackTexts,
     catalogue::{Catalogue, CataloguePack},
     creature_looks::{CreatureLookPack, CreatureLooks},
     item_looks::{
@@ -475,63 +476,24 @@ pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A pack's files that say what its blocks and items are: its folder as messages show it, its
-/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/`, its
-/// `skies/`, its `gauges/`, its `modes/` and its `hand.ron`.
-struct PackFiles {
-    dir: String,
-    manifest: String,
-    blocks: Vec<(String, String)>,
-    tags: Vec<(String, String)>,
-    items: Vec<(String, String)>,
-    bodies: Vec<(String, String)>,
-    screens: Vec<(String, String)>,
-    skies: Vec<(String, String)>,
-    gauges: Vec<(String, String)>,
-    modes: Vec<(String, String)>,
-    hand: Vec<(String, String)>,
-}
-
-/// Those of every pack of `content_dir`.
-fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
+/// The files of every pack of `content_dir` that say what its blocks and items are.
+fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackTexts>> {
     pack_folders(content_dir)?
         .into_iter()
         .map(|id| {
             let dir = content_dir.join(&id);
-            Ok(PackFiles {
-                dir: dir.display().to_string(),
-                manifest: read_file(&dir.join("pack.ron"))?,
-                blocks: read_optional_folder(&dir.join("blocks"), read_block_files)?,
-                tags: read_optional_folder(&dir.join("block_tags"), read_block_files)?,
-                items: read_optional_folder(&dir.join("items"), read_block_files)?,
-                bodies: read_optional_folder(&dir.join("bodies"), read_block_files)?,
-                screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
-                skies: read_optional_folder(&dir.join("skies"), read_block_files)?,
-                gauges: read_optional_folder(&dir.join("gauges"), read_block_files)?,
-                modes: read_optional_folder(&dir.join("modes"), read_block_files)?,
-                hand: read_optional_file(&dir, "hand.ron")?,
-            })
+            PackTexts::read(
+                dir.display().to_string(),
+                read_file(&dir.join("pack.ron"))?,
+                |folder| read_optional_folder(&dir.join(folder), read_block_files),
+                |name| read_optional_file(&dir.join(name)),
+            )
         })
         .collect()
 }
 
-fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, String>> {
-    files
-        .iter()
-        .map(|pack| game_content::blocks::PackSource {
-            dir: &pack.dir,
-            manifest: &pack.manifest,
-            block_files: &pack.blocks,
-            tag_files: &pack.tags,
-            item_files: &pack.items,
-            body_files: &pack.bodies,
-            screen_files: &pack.screens,
-            sky_files: &pack.skies,
-            gauge_files: &pack.gauges,
-            mode_files: &pack.modes,
-            hand_files: &pack.hand,
-        })
-        .collect()
+fn sources(files: &[PackTexts]) -> Vec<game_content::blocks::PackSource<'_, String>> {
+    files.iter().map(PackTexts::source).collect()
 }
 
 /// The player characters of the content folder's game packs (ADR 0039 amendment: a game pack's
@@ -1254,14 +1216,9 @@ pub fn default_content_dir() -> PathBuf {
     default_content_dirs().choose(Path::is_dir)
 }
 
-/// The file `name` of `dir` as a folder of one, of none when it is not there.
-fn read_optional_file(dir: &Path, name: &str) -> anyhow::Result<Vec<(String, String)>> {
-    let path = dir.join(name);
-    if path.is_file() {
-        Ok(vec![(name.to_owned(), read_file(&path)?)])
-    } else {
-        Ok(Vec::new())
-    }
+/// The text of the file `path`, if it is there.
+fn read_optional_file(path: &Path) -> anyhow::Result<Option<String>> {
+    path.is_file().then(|| read_file(path)).transpose()
 }
 
 pub(crate) fn read_file(path: &Path) -> anyhow::Result<String> {

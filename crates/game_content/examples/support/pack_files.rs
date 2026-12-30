@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use game_content::{
     LoadError,
     appearance::{PackLooks, ResolvedAppearances},
-    blocks::{LoadedPacks, PackSource},
+    blocks::{LoadedPacks, PackSource, PackTexts},
     listing::folder_listing,
     texture_meta::is_texture_meta,
 };
@@ -42,30 +42,11 @@ pub fn entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
         .collect()
 }
 
-/// One pack folder of a content folder, read: its path, how messages name it, its id (the
-/// folder's name), its `pack.ron` and its `blocks/` files (none without the folder).
+/// One pack folder of a content folder, read: its path, its id (the folder's name) and its files.
 pub struct PackFolder {
     pub path: PathBuf,
-    pub dir: String,
     pub id: String,
-    pub manifest: String,
-    pub blocks: Vec<(String, String)>,
-    /// Its `block_tags/` files (ADR 0040; none without the folder).
-    pub tags: Vec<(String, String)>,
-    /// Its `items/` files (ADR 0023; none without the folder).
-    pub items: Vec<(String, String)>,
-    /// Its `bodies/` files (ADR 0055; none without the folder).
-    pub bodies: Vec<(String, String)>,
-    /// Its `screens/` files (ADR 0071; none without the folder).
-    pub screens: Vec<(String, String)>,
-    /// Its `skies/` files (ADR 0080; none without the folder).
-    pub skies: Vec<(String, String)>,
-    /// Its `gauges/` files (ADR 0086; none without the folder).
-    pub gauges: Vec<(String, String)>,
-    /// Its `modes/` files (ADR 0099; none without the folder).
-    pub modes: Vec<(String, String)>,
-    /// Its `hand.ron` (ADR 0101; none without the file).
-    pub hand: Vec<(String, String)>,
+    pub texts: PackTexts,
 }
 
 /// Every pack of `content` (`game_content::listing::pack_folders`), read as `game_server::startup`
@@ -86,47 +67,20 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
                     Ok(Vec::new())
                 }
             };
-            Ok(PackFolder {
-                dir: path.display().to_string(),
-                manifest: read(&path.join("pack.ron"))?,
-                blocks: optional("blocks")?,
-                tags: optional("block_tags")?,
-                items: optional("items")?,
-                bodies: optional("bodies")?,
-                screens: optional("screens")?,
-                skies: optional("skies")?,
-                gauges: optional("gauges")?,
-                modes: optional("modes")?,
-                hand: if path.join("hand.ron").is_file() {
-                    vec![("hand.ron".to_owned(), read(&path.join("hand.ron"))?)]
-                } else {
-                    Vec::new()
-                },
-                id,
-                path,
-            })
+            let file = |name: &str| {
+                let path = path.join(name);
+                path.is_file().then(|| read(&path)).transpose()
+            };
+            let manifest = read(&path.join("pack.ron"))?;
+            let texts = PackTexts::read(path.display().to_string(), manifest, optional, file)?;
+            Ok(PackFolder { path, id, texts })
         })
         .collect()
 }
 
 /// The packs as `game_content` takes them.
 pub fn sources(packs: &[PackFolder]) -> Vec<PackSource<'_, String>> {
-    packs
-        .iter()
-        .map(|pack| PackSource {
-            dir: &pack.dir,
-            manifest: &pack.manifest,
-            block_files: &pack.blocks,
-            tag_files: &pack.tags,
-            item_files: &pack.items,
-            body_files: &pack.bodies,
-            screen_files: &pack.screens,
-            sky_files: &pack.skies,
-            gauge_files: &pack.gauges,
-            mode_files: &pack.modes,
-            hand_files: &pack.hand,
-        })
-        .collect()
+    packs.iter().map(|pack| pack.texts.source()).collect()
 }
 
 /// The packs loaded together, as the server loads them (`game_content::blocks::load_packs`).
@@ -169,7 +123,7 @@ pub fn load_appearances(
         .iter()
         .zip(&files)
         .map(|(pack, (appearances, textures, meta))| PackLooks {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             id: &pack.id,
             appearance_files: appearances,
             texture_files: textures,

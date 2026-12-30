@@ -365,7 +365,7 @@ fn settle_as_a_server(
 ) -> Result<Result<Settled, NotSettled>, String> {
     let rules = (packs.iter())
         .map(|pack| {
-            PackRules::read(&pack.id, &pack.dir, |folder| {
+            PackRules::read(&pack.id, &pack.texts.dir, |folder| {
                 let dir = pack.path.join(folder);
                 if dir.is_dir() {
                     read_folder(&dir)
@@ -388,9 +388,13 @@ fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
         }
         for (name, text) in read_folder(&folder)? {
             let source = format!("families/{name}");
-            let told =
-                game_content::families::unwritten_members(&text, &pack.id, &source, &pack.blocks);
-            found.extend(told.map(|told| format!("{}/{told}", pack.dir)));
+            let told = game_content::families::unwritten_members(
+                &text,
+                &pack.id,
+                &source,
+                &pack.texts.blocks,
+            );
+            found.extend(told.map(|told| format!("{}/{told}", pack.texts.dir)));
         }
     }
     Ok(found)
@@ -402,7 +406,7 @@ fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
 fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<PackFolder>, String> {
     let folders = packs
         .iter()
-        .map(|pack| (pack.dir.as_str(), pack.manifest.as_str()));
+        .map(|pack| (pack.texts.dir.as_str(), pack.texts.manifest.as_str()));
     let manifests = game_content::blocks::parse_manifests(folders)
         .map_err(|e| format!("the packs do not load, no report: {e}"))?;
     let game = match game_content::blocks::choose_game(&manifests, asked.as_deref()) {
@@ -485,7 +489,7 @@ fn read_character(
         } else {
             Vec::new()
         };
-        files.push((&pack.dir, manifest, read));
+        files.push((&pack.texts.dir, manifest, read));
     }
     let wardrobes: Vec<_> = files
         .iter()
@@ -521,7 +525,7 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
                 .manifest(&pack.id)
                 .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
             Ok(game_content::harms::HarmSource {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest,
                 files,
             })
@@ -536,7 +540,7 @@ fn check_structures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         sources.push(game_content::structures::StructureSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
         });
@@ -571,7 +575,7 @@ fn read_item_tags(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<ItemTags
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         sources.push(game_content::items::ItemTagSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
         });
@@ -596,7 +600,7 @@ fn read_recipes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<RecipeTabl
     let mut sources = Vec::with_capacity(packs.len());
     for ((pack, recipes), kinds) in packs.iter().zip(&recipes).zip(&kinds) {
         sources.push(game_content::recipes::RecipeSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             recipes,
             kinds,
@@ -627,7 +631,7 @@ fn read_loot(
     let mut tables = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         tables.push(game_content::loot::LootSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
         });
@@ -658,7 +662,7 @@ fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<S
     let sources = (packs.iter().zip(&files))
         .map(|(pack, files)| {
             Ok(game_content::worn::WornSlotSource {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest: manifest_of(pack, loaded)?,
                 files,
             })
@@ -687,7 +691,7 @@ fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, 
             .manifest(&pack.id)
             .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
         sources.push(game_content::statuses::StatusSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest,
             files,
         });
@@ -716,7 +720,7 @@ fn read_emotes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackEmotes,
                 .manifest(&pack.id)
                 .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
             Ok(EmoteSource {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest,
                 files,
             })
@@ -755,7 +759,7 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
     let sources = (packs.iter().zip(files.iter().zip(&tags)).zip(&spawns))
         .map(|((pack, (files, tags)), spawns)| {
             Ok(CreatureSource {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest: of(pack)?,
                 files,
                 tags,
@@ -769,7 +773,7 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
     let sources = (packs.iter().zip(&looks))
         .map(|(pack, files)| {
             Ok(CreatureLookPack {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest: of(pack)?,
                 files,
             })
@@ -835,7 +839,7 @@ fn check_animations(
         .iter()
         .zip(&files)
         .map(|(pack, (manifest, files))| AnimationPack {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest,
             files,
         })
@@ -883,7 +887,7 @@ fn check_items_in_hand(
     let sources: Vec<_> = files
         .iter()
         .map(|(pack, manifest, files)| ItemLookPack {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest,
             files,
         })
@@ -912,7 +916,11 @@ fn check_items_in_hand(
     for pack in packs {
         let path = pack.path.join("assets/ui/worn_slots.ron");
         if path.is_file() {
-            files.push((pack.dir.as_str(), manifest_of(pack, loaded)?, read(&path)?));
+            files.push((
+                pack.texts.dir.as_str(),
+                manifest_of(pack, loaded)?,
+                read(&path)?,
+            ));
         }
     }
     let files = files
@@ -975,7 +983,7 @@ fn load_screens(
         .zip(&read_packs)
         .map(
             |(pack, (manifest, definitions, looks, textures))| ScreenPack {
-                dir: &pack.dir,
+                dir: &pack.texts.dir,
                 manifest,
                 definitions,
                 looks,
@@ -1005,7 +1013,7 @@ fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
     let sources: Vec<_> = read
         .iter()
         .map(|(pack, manifest, files)| SkyPack {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             manifest,
             files,
         })
@@ -1093,7 +1101,7 @@ fn read_languages(
         .iter()
         .zip(&files)
         .map(|(pack, files)| LanguageSource {
-            dir: &pack.dir,
+            dir: &pack.texts.dir,
             pack: &pack.id,
             files,
         })

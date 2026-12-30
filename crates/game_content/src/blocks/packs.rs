@@ -59,6 +59,71 @@ pub struct PackSource<'a, S> {
     pub hand_files: &'a [(S, S)],
 }
 
+/// The files of one pack that [`load_packs`] takes, read and owned: [`Self::source`] lends them. A field a
+/// folder, `(file name, contents)` as [`PackSource`] has them.
+#[derive(Clone, Debug)]
+pub struct PackTexts {
+    /// The pack's folder as messages show it.
+    pub dir: String,
+    /// The text of its `pack.ron`.
+    pub manifest: String,
+    pub blocks: Vec<(String, String)>,
+    pub block_tags: Vec<(String, String)>,
+    pub items: Vec<(String, String)>,
+    pub bodies: Vec<(String, String)>,
+    pub screens: Vec<(String, String)>,
+    pub skies: Vec<(String, String)>,
+    pub gauges: Vec<(String, String)>,
+    pub modes: Vec<(String, String)>,
+    /// `hand.ron` alone, or nothing.
+    pub hand: Vec<(String, String)>,
+}
+
+impl PackTexts {
+    /// Those of the pack whose folder is shown as `dir` and whose `pack.ron` is `manifest`. `folder` gives the files
+    /// of a folder of the pack, none when it is not there; `file`, a file of the pack's own folder.
+    pub fn read<E>(
+        dir: String,
+        manifest: String,
+        mut folder: impl FnMut(&'static str) -> Result<Vec<(String, String)>, E>,
+        file: impl FnOnce(&'static str) -> Result<Option<String>, E>,
+    ) -> Result<Self, E> {
+        const HAND: &str = "hand.ron";
+        Ok(Self {
+            dir,
+            manifest,
+            blocks: folder("blocks")?,
+            block_tags: folder("block_tags")?,
+            items: folder("items")?,
+            bodies: folder("bodies")?,
+            screens: folder("screens")?,
+            skies: folder("skies")?,
+            gauges: folder("gauges")?,
+            modes: folder("modes")?,
+            hand: (file(HAND)?.into_iter())
+                .map(|text| (HAND.to_owned(), text))
+                .collect(),
+        })
+    }
+
+    #[must_use]
+    pub fn source(&self) -> PackSource<'_, String> {
+        PackSource {
+            dir: &self.dir,
+            manifest: &self.manifest,
+            block_files: &self.blocks,
+            tag_files: &self.block_tags,
+            item_files: &self.items,
+            body_files: &self.bodies,
+            screen_files: &self.screens,
+            sky_files: &self.skies,
+            gauge_files: &self.gauges,
+            mode_files: &self.modes,
+            hand_files: &self.hand,
+        }
+    }
+}
+
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
 /// order (the engine pack first), and each block type's source file (pack id, then the path
 /// inside the pack), for off-game tools.

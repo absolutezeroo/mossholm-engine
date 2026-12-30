@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::Path;
 
-use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
+use game_content::{
+    blocks::{FluidRule, PackTexts},
+    worldgen::WorldgenSettings,
+};
 use game_voxel::BlockRegistry;
 
 /// What [`load_content`] reads.
@@ -48,56 +51,19 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                 Ok(Vec::new())
             }
         };
-        files.push((
+        let file = |name: &str| {
+            let path = dir.join(name);
+            path.is_file().then(|| read(&path)).transpose()
+        };
+        let manifest = read(&dir.join("pack.ron"))?;
+        files.push(PackTexts::read(
             dir.display().to_string(),
-            read(&dir.join("pack.ron"))?,
-            optional("blocks")?,
-            optional("block_tags")?,
-            optional("items")?,
-            optional("bodies")?,
-            optional("screens")?,
-            optional("skies")?,
-            optional("gauges")?,
-            optional("modes")?,
-            if dir.join("hand.ron").is_file() {
-                vec![("hand.ron".to_owned(), read(&dir.join("hand.ron"))?)]
-            } else {
-                Vec::new()
-            },
-        ));
+            manifest,
+            optional,
+            file,
+        )?);
     }
-    let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
-        .iter()
-        .map(
-            |(
-                dir,
-                manifest,
-                block_files,
-                tag_files,
-                item_files,
-                body_files,
-                screen_files,
-                sky_files,
-                gauge_files,
-                mode_files,
-                hand_files,
-            )| {
-                game_content::blocks::PackSource {
-                    dir,
-                    manifest,
-                    block_files,
-                    tag_files,
-                    item_files,
-                    body_files,
-                    screen_files,
-                    sky_files,
-                    gauge_files,
-                    mode_files,
-                    hand_files,
-                }
-            },
-        )
-        .collect();
+    let sources: Vec<_> = files.iter().map(PackTexts::source).collect();
     let loaded = game_content::blocks::load_packs(&sources)?;
     let game = loaded.game_pack()?;
     let settings = game_content::worldgen::load_worldgen(
