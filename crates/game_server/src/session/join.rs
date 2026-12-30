@@ -133,22 +133,22 @@ impl fmt::Display for JoinRefusal {
 #[derive(Resource, Debug, Default)]
 pub struct Sessions {
     /// Players online, with their player entity.
-    online: BTreeMap<PlayerId, Entity>,
+    pub(crate) online: BTreeMap<PlayerId, Entity>,
     /// Identities joining, with their link.
-    joining: BTreeMap<IdentityKey, Entity>,
+    pub(crate) joining: BTreeMap<IdentityKey, Entity>,
     /// Identities of the players online or whose saves are not all confirmed, with their player
     /// (without a world database, which holds the others, every identity of the run).
-    known: BTreeMap<IdentityKey, PlayerId>,
+    pub(crate) known: BTreeMap<IdentityKey, PlayerId>,
     /// The other way round: whose each of these players is.
-    identities: BTreeMap<PlayerId, IdentityKey>,
-    /// Players that left, known until their saves are confirmed ([`forget_players_that_left`]).
-    leaving: BTreeSet<PlayerId>,
+    pub(crate) identities: BTreeMap<PlayerId, IdentityKey>,
+    /// Players that left, known until their saves are confirmed (`forget_players_that_left`).
+    pub(crate) leaving: BTreeSet<PlayerId>,
     /// Players created in the current hour (`max_new_players_per_hour`).
-    created: CreatedPlayers,
+    pub(crate) created: CreatedPlayers,
     /// Ids of a run without a world database (tests): nothing is saved.
-    memory_ids: PlayerIds,
+    pub(crate) memory_ids: PlayerIds,
     /// Logins refused, by reason.
-    refused: BTreeMap<JoinRefusal, u64>,
+    pub(crate) refused: BTreeMap<JoinRefusal, u64>,
 }
 
 impl Sessions {
@@ -177,13 +177,13 @@ impl Sessions {
     }
 
     /// Records that `identity` is `player`.
-    fn know(&mut self, identity: IdentityKey, player: PlayerId) {
+    pub(crate) fn know(&mut self, identity: IdentityKey, player: PlayerId) {
         self.identities.insert(player, identity.clone());
         self.known.insert(identity, player);
     }
 
     /// Whether this run knows `player` under another identity than `identity`.
-    fn is_of_another(&self, player: PlayerId, identity: &IdentityKey) -> bool {
+    pub(crate) fn is_of_another(&self, player: PlayerId, identity: &IdentityKey) -> bool {
         self.identities
             .get(&player)
             .is_some_and(|known| known != identity)
@@ -237,7 +237,7 @@ impl Sessions {
     }
 
     /// Refuse-new: a second link of an identity joining or online gets no player.
-    fn admit(&self, identity: &IdentityKey) -> Result<(), JoinRefusal> {
+    pub(crate) fn admit(&self, identity: &IdentityKey) -> Result<(), JoinRefusal> {
         if self.joining.contains_key(identity) {
             return Err(JoinRefusal::AlreadyJoining);
         }
@@ -251,7 +251,7 @@ impl Sessions {
 /// Players created this hour, on the server's ticks: `max_new_players_per_hour` in all,
 /// `max_new_players_per_hour_per_address` for each address.
 #[derive(Debug, Default)]
-struct CreatedPlayers {
+pub(crate) struct CreatedPlayers {
     since: Tick,
     count: u32,
     /// Of those, how many from each address. Never a zero entry, so no more of them than players
@@ -261,8 +261,8 @@ struct CreatedPlayers {
 
 impl CreatedPlayers {
     /// Whether one more player may be created at `now`, which it counts: for `address` too,
-    /// unless there is none to count ([`Joining::address`]).
-    fn take(&mut self, now: Tick, address: Option<IpAddr>, limits: &JoinLimits) -> bool {
+    /// unless there is none to count (`Joining::address`).
+    pub(crate) fn take(&mut self, now: Tick, address: Option<IpAddr>, limits: &JoinLimits) -> bool {
         if now.0.wrapping_sub(self.since.0) >= ticks_of_ms(HOUR_MS) {
             *self = Self {
                 since: now,
