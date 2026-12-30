@@ -436,7 +436,7 @@ pub(crate) fn apply_world_messages(
             WorldToClient::DayTime(time) => news.hour(time),
             WorldToClient::Weather(now) => {
                 news.tell(move |weather: &mut SkyWeather| {
-                    crate::skies::weather::tell(weather, now)
+                    crate::skies::weather::tell(weather, now);
                 });
             }
             WorldToClient::Particles(started) => {
