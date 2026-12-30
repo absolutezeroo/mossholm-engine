@@ -1610,6 +1610,76 @@ mod tests {
         load_content(&content, &game(GAME)).unwrap();
     }
 
+    /// A pack with one mistake in each of its folders is refused for the first in the order the content is put
+    /// together in, each said with what was being loaded; without its mistakes it loads.
+    #[test]
+    fn what_a_pack_says_wrong_is_refused_in_the_order_it_is_read() {
+        const NOT_RON: &str = "(";
+        // The file at fault, what it holds, and what is said of it.
+        let wrong = [
+            (
+                "worn_slots/x.ron",
+                NOT_RON,
+                "loading the packs' slots to wear in",
+            ),
+            ("harms/x.ron", NOT_RON, "loading the packs' harms"),
+            ("statuses/x.ron", NOT_RON, "loading the packs' statuses"),
+            ("structures/x.ron", NOT_RON, "loading the packs' structures"),
+            ("emotes/x.ron", NOT_RON, "loading the packs' emotes"),
+            (
+                "item_tags/x.ron",
+                NOT_RON,
+                "loading the packs' tags of items",
+            ),
+            ("creatures/x.ron", NOT_RON, "loading the packs' creatures"),
+            (
+                "items/pouch.ron",
+                r#"(holds: (slots: 2, per_slot: 9, accepts: ["odd:gone"]))"#,
+                "loading what goes into the packs' items that hold stacks",
+            ),
+            (
+                "blocks/eye.ron",
+                r#"(color: (1, 1, 1), properties: { "on": bool }, components: [
+                    senses(counts: stacks, only: ["odd:gone"], box: (0, 1, 0, 0, 1, 0), shows: "on")])"#,
+                "loading what the packs' blocks count",
+            ),
+            (
+                "blocks/vat.ron",
+                r#"(color: (1, 1, 1), components: [reservoir(holds: 1, accepts: ["odd:gone"])])"#,
+                "loading the fluids that the packs' blocks keep",
+            ),
+            ("recipes/x.ron", NOT_RON, "loading the packs' recipes"),
+            (
+                "screens/oven.ron",
+                r#"(slots: [(name: "in", count: 1, from: Block, accepts: Items(["odd:gone"]))])"#,
+                "loading what the slots of the containers accept",
+            ),
+            ("loot/x.ron", NOT_RON, "loading what the packs' blocks give"),
+            ("scripts/X.luau", "", "loading the packs' scripts"),
+            (
+                "loot/y.ron",
+                r#"(entries: [(item: "odd:lamp", when: (biomes: ["odd:nowhere"]))])"#,
+                "loading the content packs",
+            ),
+        ];
+        let folder = crate::test_support::TempDir::new("content", "odd");
+        let content = crate::test_support::copied_content(&folder.0);
+        let on_game = format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*")"#);
+        write_pack(&content, "odd", &on_game, &[LAMP]);
+        for (file, text, _) in wrong {
+            let path = content.join("odd").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let load = || load_content(&content, &choice(GAME, &["odd"]));
+        for (file, _, said) in wrong {
+            let error = format!("{:#}", load().unwrap_err());
+            assert!(error.starts_with(&format!("{said}: ")), "{file}: {error}");
+            std::fs::remove_file(content.join("odd").join(file)).unwrap();
+        }
+        load().unwrap();
+    }
+
     /// ADR 0072, from the disk to the world's database and back: a world made with an add-on pack
     /// is opened again with it, whatever the settings leave unsaid; the pack's folder gone, the
     /// world still opens and its blocks are the missing content ADR 0037 asks about; the pack
