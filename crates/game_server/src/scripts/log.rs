@@ -2,6 +2,19 @@
 //! tick; what they could not do, counted and said once an interval (never a warning per refusal,
 //! as a player could then fill the log through a mod).
 
+use std::collections::BTreeMap;
+
+use bevy::log::warn;
+use game_script::Failure;
+
+use super::tell::Lines;
+
+/// Says that a script is stopped, once: it runs no more until a reload.
+pub(super) fn say_stopped(failure: &Failure, lines: &mut Lines) {
+    warn!(script = %failure.script, "script stopped: {}", failure.why);
+    lines.stopped(&failure.script);
+}
+
 /// Since it was last said.
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(super) struct Missed {
@@ -12,6 +25,8 @@ pub(super) struct Missed {
     pub dropped: u64,
     /// Lines of theirs past a tick's share.
     pub lines: u64,
+    /// Each script that lost events by failing on them and goes on: how many, and why the last one was.
+    pub failed: BTreeMap<String, (u64, String)>,
 }
 
 #[derive(Default)]
@@ -33,6 +48,13 @@ impl Trouble {
     /// The commands refused since last asked, each with its script's name first.
     pub fn take_refused(&mut self) -> Vec<(String, String)> {
         std::mem::take(&mut self.commands)
+    }
+
+    /// Counts an event that a script failed on, without being stopped by it.
+    pub fn fail(&mut self, script: String, why: String) {
+        let (count, last) = self.missed.failed.entry(script).or_default();
+        *count = count.saturating_add(1);
+        *last = why;
     }
 
     pub fn drop_events(&mut self, events: u64) {
@@ -75,5 +97,15 @@ mod tests {
         assert_eq!((said.refused, said.dropped), (1000, 3));
         assert_eq!(said.last, Some(("ns:a".to_owned(), "again".to_owned())));
         assert_eq!(trouble.due(500, 100), None, "said once");
+        for why in ["first", "last"] {
+            trouble.fail("ns:a".to_owned(), why.to_owned());
+        }
+        trouble.fail("ns:b".to_owned(), "other".to_owned());
+        let said = trouble.due(500, 100).expect("failures are said as well");
+        let expected = [
+            ("ns:a".to_owned(), (2, "last".to_owned())),
+            ("ns:b".to_owned(), (1, "other".to_owned())),
+        ];
+        assert_eq!(said.failed, BTreeMap::from(expected));
     }
 }

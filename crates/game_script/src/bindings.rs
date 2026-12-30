@@ -4,7 +4,7 @@
 wasmtime::component::bindgen!({
     path: "../../wit",
     world: "mod",
-    // A read past its cap stops the script.
+    // A read past its cap ends the instance.
     imports: { default: trappable },
 });
 

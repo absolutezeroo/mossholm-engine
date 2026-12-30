@@ -13,6 +13,7 @@ mod hear;
 mod items;
 mod judge;
 mod lists;
+mod loading;
 mod log;
 mod reload;
 mod run;
@@ -100,6 +101,8 @@ pub(crate) const STORAGE_KEYS_RANGE: RangeInclusive<u32> = 16..=65_536;
 /// Never less than one key with its largest value.
 pub(crate) const STORAGE_TICK_KIB_RANGE: RangeInclusive<u32> = 32..=4096;
 pub(crate) const TIMERS_RANGE: RangeInclusive<u32> = 16..=16_384;
+pub(crate) const FAILURES_RANGE: RangeInclusive<u32> = 1..=100;
+pub(crate) const FAILURE_SECONDS_RANGE: RangeInclusive<u32> = 1..=3600;
 pub(crate) const DEFAULT_AREAS: u32 = 256;
 pub(crate) const AREAS_RANGE: RangeInclusive<u32> = 1..=4096;
 pub(crate) const DEFAULT_COMMANDS_PER_TICK: u32 = 1024;
@@ -294,6 +297,18 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .run_if(crate::schedule::running),
         )
         .insert_resource(Scripts(host))
+        .init_resource::<loading::Loading>()
+        .add_systems(
+            Update,
+            loading::load_again
+                // As a reload, which it gives way to: between two ticks' worth of work.
+                .after(reload::finish)
+                .before(judge::look)
+                .before(apply_edit_requests)
+                .before(run::run_scripts)
+                .in_set(ServerSet::Intents)
+                .run_if(crate::schedule::running),
+        )
         .init_resource::<Heard>()
         .init_resource::<crate::creatures::Remains>()
         .add_observer(came)

@@ -253,7 +253,7 @@ the character is: nothing is taken from another game. **The first picture is sho
 | A blow refused by a script | That one is not harmed nor pushed; it was still in the way, and counts in what the blow reaches. A blow that struck nobody else wears nothing |
 | A blow on a creature in an area or a safe place that spares it | `on_harming` is not asked |
 | A harm by another creature, or by a script | Not asked: `refuse` is for what players do |
-| A script that decides and has failed | Every use and blow of a player on a creature is refused, until a reload |
+| A script that decides and is stopped | Every use and blow of a player on a creature is refused, until a reload |
 | `set_data` in `on_using` or `on_harming` | As for any decision: nothing that handler asked is made; keep it from `on_used` |
 | A mod that only protects | The first that refuses is the one heard; the others are not asked |
 | `request_deed` of a deed its kind's file has not, of one gone or dying | Refused (`server.on_refused`) |

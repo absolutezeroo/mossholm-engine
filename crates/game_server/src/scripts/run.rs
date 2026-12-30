@@ -32,7 +32,7 @@ use super::creatures::{Ground, ScriptCreatures};
 use super::items::{Hands, Written};
 use super::judge::Judged;
 use super::lists;
-use super::log::{Missed, Trouble};
+use super::log::{Missed, Trouble, say_stopped};
 use super::screens::{self, Shown};
 use super::sky::Sky;
 use super::tell::Lines;
@@ -945,7 +945,12 @@ pub(super) fn run_scripts(
         value: change.value,
     }));
 
-    report(&ran, settings.log_lines_per_tick, &mut trouble);
+    report(
+        ran,
+        settings.log_lines_per_tick,
+        &mut trouble,
+        &mut asked_of.2,
+    );
 }
 
 /// `asked` was not made: told to its script and counted for the log.
@@ -959,11 +964,14 @@ fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: 
     }
 }
 
-/// Puts what the tick's scripts said in the server's log, `lines` of them at most.
-fn report(ran: &Tick, lines: usize, trouble: &mut Trouble) {
-    for failure in &ran.failures {
-        // Once a script: it is stopped.
-        warn!(script = %failure.script, "script stopped: {}", failure.why);
+/// Puts what the tick's scripts said in the server's log, `lines` of them at most, and says which are stopped.
+fn report(ran: Tick, lines: usize, trouble: &mut Trouble, told: &mut Lines) {
+    for failure in ran.failures {
+        if failure.stopped {
+            say_stopped(&failure, told);
+        } else {
+            trouble.fail(failure.script, failure.why);
+        }
     }
     for (script, line) in ran.lines.iter().take(lines) {
         info!(script = %script, "{line}");
@@ -974,6 +982,12 @@ fn report(ran: &Tick, lines: usize, trouble: &mut Trouble) {
 }
 
 fn warn_of(missed: &Missed) {
+    for (script, (events, why)) in &missed.failed {
+        warn!(script = %script, events, "script failed, the events are lost: {why}");
+    }
+    if (missed.refused, missed.dropped, missed.lines) == (0, 0, 0) {
+        return;
+    }
     let (script, why) =
         (missed.last.as_ref()).map_or(("", ""), |(script, why)| (script.as_str(), why.as_str()));
     warn!(

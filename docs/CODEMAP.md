@@ -1346,23 +1346,26 @@ Runs mods' Luau scripts on the server (ADR 0050): the Luau VM built to Wasm (`gu
 
 - **`(crate root)`** `crates/game_script/src/lib.rs`
 - **`bindings`** `crates/game_script/src/bindings.rs`: The host's side of the contract, written by wasmtime from `wit/mossholm.wit`, which `cargo xtask script-api` writes from the API's one description.
-  - used by: `event`, `host`, `script`, `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::block_data::fluids`, `game_server::scripts::commands`, `game_server::scripts::containers`, `game_server::scripts::creatures`, `game_server::scripts::hear`, `game_server::scripts::items`, `game_server::scripts::judge` and 7 more
+  - used by: `event`, `faults`, `host`, `script`, `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::block_data::fluids`, `game_server::scripts::commands`, `game_server::scripts::containers`, `game_server::scripts::creatures`, `game_server::scripts::hear`, `game_server::scripts::items` and 8 more
 - **`event`** `crates/game_script/src/event.rs`: What happens in a server, as the scripts hear it.
   - uses: `bindings`
   - used by: `host`, `script`, `game_server::scripts`, `game_server::scripts::containers`, `game_server::scripts::creatures`, `game_server::scripts::hear`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::run::together`, `game_server::scripts::sky`
+- **`faults`** `crates/game_script/src/faults.rs`: What becomes of a script that fails (ADR 0104): it loses the event it failed on.
+  - uses: `bindings`, `limits`, `script`
+  - used by: `host`, `game_server::scripts::loading`
 - **`host`** `crates/game_script/src/host.rs`: Every script of a server: loading them, queueing what happens and running, each tick, what the tick's budget of steps holds.
-  - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `limits`, `mods`, `script`, `storage`, `timers`
-  - used by: `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::judge`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::run::together`, `game_server::scripts::typed`
+  - uses: `game_content::script_api`, `game_content::script_api::description`, `bindings`, `event`, `faults`, `limits`, `mods`, `script`, `storage`, `timers`
+  - used by: `game_server::scripts`, `game_server::scripts::block_data`, `game_server::scripts::judge`, `game_server::scripts::log`, `game_server::scripts::reload`, `game_server::scripts::run`, `game_server::scripts::run::together`, `game_server::scripts::typed`
 - **`kept`** `crates/game_script/src/kept.rs`: What the host says of a block, its `params` or its properties, and of the inputs of a screen, as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the host writes it, the script reads a table.
   - uses: `game_content::blocks::components`
   - used by: `script`, `game_server::scripts`, `game_server::scripts::lists`, `game_server::scripts::run`
 - **`limits`** `crates/game_script/src/limits.rs`: What a script may spend.
-  - used by: `host`, `script`, `storage`, `timers`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::scripts`, `game_server::scripts::reload`
+  - used by: `faults`, `host`, `script`, `storage`, `timers`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::scripts`, `game_server::scripts::reload`
 - **`mods`** `crates/game_script/src/mods.rs`: What one script knows of the others (ADR 0050): which run, and what their packs publish.
   - used by: `host`, `script`, `storage`
 - **`script`** `crates/game_script/src/script.rs`: One script: its instance, what it holds and what it asked while a call ran.
   - uses: `game_content::blocks::components`, `bindings`, `event`, `kept`, `limits`, `mods`, `storage`, `timers`
-  - used by: `host`, `game_server::scripts::run::together`, `game_server::scripts::world`
+  - used by: `faults`, `host`, `game_server::scripts::run::together`, `game_server::scripts::world`
 - **`storage`** `crates/game_script/src/storage.rs`: What the mods keep (ADR 0050): one store a pack, read and written by that pack's scripts alone, its bytes never read here.
   - uses: `limits`, `mods`
   - used by: `host`, `script`, `game_server::scripts::run`
@@ -3471,10 +3474,10 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `edit::limiter`, `inventory::requests`
 - **`rights`** `crates/game_server/src/rights.rs`: What a link may do (ADR 0031): the rights that its role and its grants give it on this server, and what they come to for its player.
   - uses: `game_content::modes`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `game_sim::physics::player`, `command::spec`, `roles::capability`, `roles::role`
-  - used by: `commands`, `config::settings`, `config::settings::checks`, `creatures::touched`, `edit::systems`, `item_use`, `scripts::typed`, `session::abilities`, `session::join`, `session::join::steps`, `session::pre_game`, `startup` and 1 more
+  - used by: `commands`, `config::settings`, `config::settings::checks`, `creatures::touched`, `edit::systems`, `item_use`, `scripts::tell`, `scripts::typed`, `session::abilities`, `session::join`, `session::join::steps`, `session::pre_game` and 2 more
 - **`roles`** `crates/game_server/src/roles.rs`: Capabilities and ranked roles (ADR 0031): the pure core, without Bevy or storage.
 - **`roles::capability`** `crates/game_server/src/roles/capability.rs`: Capabilities: registered once at start-up, each given a small id (in registration order, like block ids within a run; never stored: storage uses names), checked through a bitset.
-  - used by: `command::spec`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::mode`, `commands::noclip`, `commands::particle`, `commands::pvp`, `commands::repair` and 12 more
+  - used by: `command::spec`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::mode`, `commands::noclip`, `commands::particle`, `commands::pvp`, `commands::repair` and 13 more
 - **`roles::role`** `crates/game_server/src/roles/role.rs`: Roles: ranked bundles of capabilities, built once from their definitions with their parents' capabilities and the capabilities registered with them by default, and their quotas (the fly speed), inherited from the nearest role that sets one.
   - uses: `game_persistence::permission`, `game_sim::physics::player`, `roles::capability`
   - used by: `commands::permissions`, `config::settings`, `config::settings::limits`, `rights`, `roles::rules`, `startup`
@@ -3498,8 +3501,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::screens`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::ui::rows`, `screens`, `screens::lists`
   - used by: `config::settings`, `config::settings::limits`, `inventory`, `screens`
 - **`scripts`** `crates/game_server/src/scripts.rs`: The mods' scripts of a server (ADR 0050, `docs/specs/scripting.md`): loaded at start-up from the packs, told what happens between the players' edits and what follows from them, their commands judged and made (`run`).
-  - uses: `game_content::blocks::components`, `game_content::script_api`, `game_protocol::player`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::kept`, `game_script::limits`, `game_sim::modes`, `game_sim::world`, `consuming`, `creatures::judged`, `creatures::kinds`, `creatures::scripted`, `edit`, `edit::judge`, `edit::systems`, `emotes`, `gauges::harm`, `gauges::news`, `inventory::lying`, `inventory::requests`, `inventory::system`, `inventory::worn`, `item_use`, `mechanisms::networks`, `mechanisms::rules`, `mechanisms::updates`, `mode_switch`, `protected`, `schedule`, `screens`, `scripts::creatures`, `scripts::hear`, `scripts::judge`, `scripts::run`, `scripts::screens`, `scripts::tell`, `scripts::typed`, `scripts::world`, `session::join`
-  - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `scripts::creatures`, `scripts::hear`, `scripts::judge`, `scripts::reload`, `scripts::run`, `scripts::run::together`, `scripts::run::vitals`, `scripts::typed`, `startup`
+  - uses: `game_content::blocks::components`, `game_content::script_api`, `game_protocol::player`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::kept`, `game_script::limits`, `game_sim::modes`, `game_sim::world`, `consuming`, `creatures::judged`, `creatures::kinds`, `creatures::scripted`, `edit`, `edit::judge`, `edit::systems`, `emotes`, `gauges::harm`, `gauges::news`, `inventory::lying`, `inventory::requests`, `inventory::system`, `inventory::worn`, `item_use`, `mechanisms::networks`, `mechanisms::rules`, `mechanisms::updates`, `mode_switch`, `protected`, `schedule`, `screens`, `scripts::creatures`, `scripts::hear`, `scripts::judge`, `scripts::loading`, `scripts::reload`, `scripts::run`, `scripts::screens`, `scripts::tell`, `scripts::typed`, `scripts::world`, `session::join`
+  - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `scripts::creatures`, `scripts::hear`, `scripts::judge`, `scripts::loading`, `scripts::reload`, `scripts::run`, `scripts::run::together`, `scripts::run::vitals`, `scripts::typed` and 1 more
 - **`scripts::block_data`** `crates/game_server/src/scripts/block_data.rs`: What a handler writes on blocks (`docs/specs/mod-data.md`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_script::bindings`, `game_script::host`, `game_sim::world`, `edit`, `inventory::data`, `mechanisms::matches`, `mechanisms::reservoirs`, `mechanisms::rules`, `mechanisms::updates`, `scripts::block_data::fluids`, `scripts::commands`, `scripts::items`, `world::block_data`, `world::block_fluid`, `world::save`
   - used by: `scripts::block_data::fluids`, `scripts::run`, `scripts::run::together`, `scripts::world`
@@ -3527,11 +3530,15 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`scripts::lists`** `crates/game_server/src/scripts/lists.rs`: What scripts ask of the rows they give the lists of screens (`docs/specs/screen-lists.md`): a source by its name in their pack, and rows as Lua tables, by the names of the screen's file.
   - uses: `game_voxel::item`, `game_content::blocks::components`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::ui::rows`, `game_script::bindings`, `game_script::kept`, `screens::lists`, `scripts::screens`
   - used by: `scripts::run`
+- **`scripts::loading`** `crates/game_server/src/scripts/loading.rs`: A script whose instance is lost is loaded again (ADR 0104), on the I/O pool as a reload is: compiling one is never done in a tick (INV-09).
+  - uses: `game_script::faults`, `scripts`, `scripts::log`, `scripts::tell`, `scripts::world`
+  - used by: `scripts`
 - **`scripts::log`** `crates/game_server/src/scripts/log.rs`: What the scripts put in the server's log, bounded whatever they do: their lines, so many a tick; what they could not do, counted and said once an interval (never a warning per refusal, as a player could then fill the log through a mod).
-  - used by: `scripts::run`
+  - uses: `game_script::host`, `scripts::tell`
+  - used by: `scripts::loading`, `scripts::run`
 - **`scripts::reload`** `crates/game_server/src/scripts/reload.rs`: `/scripts`: the packs' scripts read again and loaded without a restart, and what each one has cost.
   - uses: `game_content::pack`, `game_content::scripts`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::limits`, `game_sim::world`, `creatures::kinds`, `creatures::tell`, `edit`, `edit::systems`, `pack_files`, `schedule`, `screens::lists`, `scripts`, `scripts::judge`, `scripts::run`, `scripts::world`
-  - used by: `scripts::typed`, `startup`
+  - used by: `scripts`, `scripts::typed`, `startup`
 - **`scripts::run`** `crates/game_server/src/scripts/run.rs`: A tick of the scripts: what happened is queued for them, they run within their budget, then each command they asked is judged as a player's action would be, and made or refused.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::gauges`, `game_content::modes`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::names`, `game_protocol::player`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::mod_data`, `game_script::bindings`, `game_script::event`, `game_script::host`, `game_script::kept`, `game_script::storage`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `creatures::harmed`, `edit`, `edit::frame::flow`, `edit::frame::scripted`, `effects`, `emotes`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `inventory::requests`, `inventory::system`, `inventory::worn`, `mechanisms::networks`, `mechanisms::rules`, `mode_switch`, `protected`, `screens`, `screens::inputs`, `screens::lists`, `scripts`, `scripts::block_data`, `scripts::commands`, `scripts::containers`, `scripts::creatures`, `scripts::hear`, `scripts::items`, `scripts::judge`, `scripts::lists`, `scripts::log`, `scripts::run::together`, `scripts::screens`, `scripts::sky`, `scripts::tell`, `scripts::world`, `session::join`, `session::placement`, `world::clock`, `world::limits`, `world::unload`
   - used by: `scripts`, `scripts::creatures`, `scripts::hear`, `scripts::items`, `scripts::judge`, `scripts::reload`, `scripts::run::together`, `scripts::run::vitals`, `scripts::world`
@@ -3548,14 +3555,14 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `skies::day`, `skies::weather`, `world::save`
   - used by: `scripts::judge`, `scripts::run`, `scripts::world`
 - **`scripts::tell`** `crates/game_server/src/scripts/tell.rs`: `players.tell` (ADR 0050): the lines the scripts have for players, sent to each one's link once the scripts have run.
-  - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `streaming::stream`
-  - used by: `scripts`, `scripts::run`
+  - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `rights`, `roles::capability`, `streaming::stream`
+  - used by: `scripts`, `scripts::loading`, `scripts::log`, `scripts::run`
 - **`scripts::typed`** `crates/game_server/src/scripts/typed.rs`: `/scripts reload|profile|storage|clear` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read again without a restart, what they cost since last asked, what their packs keep and forgetting it, each one's in the server's log.
   - uses: `game_protocol::command`, `game_script::bindings`, `game_script::host`, `command::parse`, `command::spec`, `commands`, `rights`, `roles::capability`, `schedule`, `scripts`, `scripts::reload`, `session::abilities`, `session::identity`, `session::join`
   - used by: `scripts`
 - **`scripts::world`** `crates/game_server/src/scripts/world.rs`: The world as a script reads it: lent to the runtime for the length of a tick's calls, as it asks to own what it is given.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_content::blocks::components`, `game_content::gauges`, `game_content::items::held`, `game_content::modes`, `game_content::recipes`, `game_protocol::creatures`, `game_protocol::player`, `game_script::bindings`, `game_script::script`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `creatures`, `creatures::kinds`, `creatures::scripted`, `gauges`, `inventory`, `inventory::containers`, `inventory::data`, `inventory::lying::scripted`, `inventory::moves`, `inventory::system`, `inventory::worn`, `mechanisms::around`, `mechanisms::matches`, `mechanisms::networks`, `mechanisms::reservoirs`, `mechanisms::rules`, `screens::lists`, `scripts::block_data`, `scripts::containers`, `scripts::creatures`, `scripts::run`, `scripts::screens`, `scripts::sky`, `world`, `world::block_data`, `world::block_fluid`
-  - used by: `scripts`, `scripts::hear`, `scripts::judge`, `scripts::reload`, `scripts::run`
+  - used by: `scripts`, `scripts::hear`, `scripts::judge`, `scripts::loading`, `scripts::reload`, `scripts::run`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the movement abilities its rights give, `abilities.rs`, kept in step with them) and its chunk stream; a disconnected client loses its player.
   - uses: `gauges::death`, `schedule`, `session::assets`, `session::join`, `session::modes`, `session::placement`, `session::pre_game`, `session::saves`, `world::clock`, `world::save`
   - used by: `(crate root)`

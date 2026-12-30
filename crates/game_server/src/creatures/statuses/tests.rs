@@ -2,7 +2,7 @@
 
 use game_content::harms::{HarmSource, load_harms};
 use game_content::statuses::{StatusSource, load_statuses};
-use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID};
+use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, GAME_STATUS_FILES};
 use game_sim::GaugeNames;
 
 use super::super::tests::{MORNING, Shipped, field, shipped_and};
@@ -49,10 +49,15 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
         files: &GAME_HARM_FILES,
     };
     let harms = load_harms(&[harms], &loaded).unwrap();
+    // Beside the pack's own, which its blocks and its gauges name.
+    let mut files: Vec<_> = (GAME_STATUS_FILES.iter().copied())
+        .chain(STATUSES)
+        .collect();
+    files.sort_unstable();
     let statuses = StatusSource {
         dir: GAME_DIR,
         manifest,
-        files: &STATUSES,
+        files: &files,
     };
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let names = GaugeNames(loaded.gauges.table());

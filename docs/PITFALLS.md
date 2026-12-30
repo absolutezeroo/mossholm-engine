@@ -257,7 +257,7 @@ through without its pause after a choice of the player, and only a change cleare
 refused left it set for a change that came minutes later (UI-08). Test the flag with each answer there may be.
 
 **A script's loop over players is tried with a full server.** One event asks 64 commands at most, and one
-more stops the script for everyone: six commands for each player at a stall failed at eleven players (UI-08).
+more loses the event, and stops the script if it goes on: six commands for each player at a stall failed at eleven players (UI-08).
 Spread them, one player an event, and keep a scenario with as many players as a server takes.
 
 ## 7. A feature that nobody but us can change

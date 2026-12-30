@@ -156,7 +156,7 @@
     // Steps (about one an instruction) a script may take as it loads.
     // Range: 1000000 to 10000000000.
     script_load_steps: 200000000,
-    // Steps a script may take for one event; past them it is stopped.
+    // Steps a script may take for one event; past them the event is lost, the script loaded again.
     // Range: 10000 to 1000000000.
     script_event_steps: 2000000,
     // Steps of all scripts in one tick; past them the rest waits, each script
@@ -187,6 +187,13 @@
     // Timers one script may have at once (`timers`).
     // Range: 16 to 16384.
     script_timers: 1024,
+    // Seconds in which a script may fail, among the last `script_failure_seconds`, before it is
+    // stopped until `/scripts reload`; 1 stops it at its first failure.
+    // Range: 1 to 100.
+    script_failures: 10,
+    // Seconds a failure of a script counts for (`script_failures`).
+    // Range: 1 to 3600.
+    script_failure_seconds: 60,
     // Areas one pack's scripts may protect at once (`areas`); every edit is looked up in them.
     // Range: 1 to 4096.
     script_areas: 256,

@@ -15,6 +15,8 @@ pub(crate) const MAX_SECONDS: f64 = 1.0e9;
 struct Timer {
     /// The world tick it is due at.
     due: u64,
+    /// The tick it may be heard from: later than `due` for one whose handler failed.
+    from: u64,
     value: Option<Vec<u8>>,
 }
 
@@ -39,20 +41,20 @@ pub(crate) struct Timers {
 impl Timers {
     /// Puts `timer` under `name`, to be queued when due: what was there before.
     fn put(&mut self, name: &str, timer: Option<Timer>) -> Option<Timer> {
-        let due = timer.as_ref().map(|timer| timer.due);
+        let from = timer.as_ref().map(|timer| timer.from);
         let before = match timer {
             Some(timer) => self.entries.insert(name.to_owned(), timer),
             None => self.entries.remove(name),
         };
         if let Some(before) = &before {
-            self.waiting.remove(&(before.due, name.to_owned()));
+            self.waiting.remove(&(before.from, name.to_owned()));
         }
         // Its queued event is of what it was: the next of that name is another's.
         if self.queued.remove(name) {
             *self.stale.entry(name.to_owned()).or_default() += 1;
         }
-        if let Some(due) = due {
-            self.waiting.insert((due, name.to_owned()));
+        if let Some(from) = from {
+            self.waiting.insert((from, name.to_owned()));
         }
         before
     }
@@ -62,7 +64,7 @@ impl Timers {
         self.queued.clear();
         self.stale.clear();
         self.waiting = (self.entries.iter())
-            .map(|(name, timer)| (timer.due, name.clone()))
+            .map(|(name, timer)| (timer.from, name.clone()))
             .collect();
     }
 
@@ -74,7 +76,8 @@ impl Timers {
         };
         let due = u64::from_le_bytes(*due);
         let value = (!value.is_empty()).then(|| value.to_vec());
-        self.put(name, Some(Timer { due, value }));
+        let from = due;
+        self.put(name, Some(Timer { due, from, value }));
     }
 
     /// Starts the timer `name`, or starts it again. `false`, with nothing changed, when the
@@ -96,7 +99,8 @@ impl Timers {
             return false;
         }
         self.written += cost;
-        let before = self.put(&name, Some(Timer { due, value }));
+        let from = due;
+        let before = self.put(&name, Some(Timer { due, from, value }));
         self.before.push((name, before));
         true
     }
@@ -135,6 +139,18 @@ impl Timers {
         let value = self.entries.get(&name)?.value.clone();
         self.queued.insert(name.clone());
         Some((name, value))
+    }
+
+    /// Has the timer `name`, whose handler failed, wait until the tick `from`: heard again at once, it would fail
+    /// at every tick. What is saved of it is the same.
+    pub(crate) fn put_off(&mut self, name: &str, from: u64) {
+        let Some(timer) = self.entries.get_mut(name) else {
+            return;
+        };
+        if self.waiting.remove(&(timer.from, name.to_owned())) {
+            timer.from = from;
+            self.waiting.insert((from, name.to_owned()));
+        }
     }
 
     /// Ends the queued timer `name` as its handler is about to run. `false` if it was stopped

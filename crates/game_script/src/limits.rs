@@ -30,6 +30,10 @@ pub struct Limits {
     pub storage_tick_bytes: usize,
     /// Timers one script has at once.
     pub timers: usize,
+    /// Seconds in which a script may fail, among the last `failure_seconds` of the world, before it is stopped: 1
+    /// for the first failure.
+    pub failures: u32,
+    pub failure_seconds: u32,
 }
 
 impl Limits {
@@ -47,6 +51,8 @@ impl Limits {
         storage_keys: 4096,
         storage_tick_bytes: 64 * 1024,
         timers: 1024,
+        failures: 10,
+        failure_seconds: 60,
     };
 }
 

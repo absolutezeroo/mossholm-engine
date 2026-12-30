@@ -9,6 +9,7 @@
 
 mod bindings;
 mod event;
+mod faults;
 mod host;
 mod kept;
 mod limits;
@@ -37,6 +38,7 @@ pub use bindings::{
     WeatherChangedEvent, WornStack,
 };
 pub use event::Event;
+pub use faults::{LoadAgain, LoadedAgain};
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Stored, Tick};
 pub use kept::{
     NotRows, RowFields, rows as read_rows, scalar as read_scalar, value as stored_value,

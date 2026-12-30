@@ -115,6 +115,8 @@ impl ServerConfig {
                 storage_keys: size(self.script_storage_keys.value),
                 storage_tick_bytes: size(self.script_storage_tick_kib.value).saturating_mul(1024),
                 timers: size(self.script_timers.value),
+                failures: self.script_failures.value,
+                failure_seconds: self.script_failure_seconds.value,
             },
             areas: size(self.script_areas.value),
             experimental: self.script_experimental.value,

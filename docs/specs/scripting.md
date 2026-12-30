@@ -232,19 +232,26 @@ What a script may spend (`game_script::Limits`):
 
 | Limit | Default | Past it |
 |---|---|---|
-| Memory of a script | 16 MiB | the script is stopped |
+| Memory of a script | 16 MiB | the event is lost, and the instance most often |
 | Steps to load | 200 million | it does not load |
-| Steps for one event | 2 million | the script is stopped |
+| Steps for one event | 2 million | the instance is lost |
 | Steps a tick starts events in | 10 million | the rest waits, in order |
-| Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the script is stopped |
-| Questions about the world, per event | 256 | the script is stopped |
-| Commands per event | 64 | the script is stopped |
-| Bytes of one answer | 64 KiB | the script is stopped |
+| Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the instance is lost |
+| Questions about the world, per event | 256 | an error of the script |
+| Commands per event | 64 | an error of the script |
+| Bytes of one answer | 64 KiB | the instance is lost |
+| Failures | in 10 different seconds of the last 60 | the script is stopped |
 | Events waiting, per script | 4096 | its newest are dropped and counted |
 | `print` | 16 lines an event, 1024 bytes each | ignored |
 
 The event's own limit does not shrink when the tick is busy: a script never fails because of
-another. A stopped script stays stopped until a reload; the others go on.
+another.
+
+**What a failure costs** (ADR 0104, [`script-faults.md`](script-faults.md)). An error of the script loses the event: what
+it asked and kept is taken back, and the next event is heard, with the script's local variables. A lost instance is loaded
+again a second later, off the tick, its local variables gone; what waited, its timers and what its pack keeps are still
+there. A script that decides is stopped at once instead: what it protects may rest on what is lost. A stopped script stays
+stopped until a reload, and refuses all it decides; who may run `/scripts` is told. The others go on.
 
 The cases, each a test of `src/tests.rs`: endless loop, loop catching its errors, one very long
 library call, memory bomb, deep recursion (Lua's and the C side's), endless questions, huge
@@ -725,9 +732,8 @@ Written 2026-12-26, not yet built or tested.
 there refuses it. Areas stay the way to protect places: they cost no script and cover nothing
 more. Cases, each settled:
 
-- **A script that fails** (error, too long, past its steps): refuses, and keeps refusing what it
-  was asked about until `/scripts reload`. A bug so locks what it watched: nothing is opened by
-  failing.
+- **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing, is
+  stopped and refuses all it is asked about until `/scripts reload`: nothing is opened by failing (ADR 0104).
 - **One that does not load**: decides nothing; the log says so.
 - **Cost**: only for an edit the server's checks and cooldown would take, at most
   `script_tick_steps` of decisions a tick, past which edits are refused.
