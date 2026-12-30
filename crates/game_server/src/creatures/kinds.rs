@@ -86,13 +86,13 @@ impl Kind {
 pub(crate) struct Kinds(Vec<Kind>);
 
 impl Kinds {
-    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks` and of `items`, those of `hurts`
-    /// harming who is on them ([`what_hurts`]): the content was checked, so all of them.
+    /// Those of `creatures` whose body is among `bodies`, in a world of `blocks` and of `items`, where a body
+    /// is to keep out of `perils` ([`what_hurts`]): the content was checked, so all of them.
     pub(crate) fn new(
         creatures: &PackCreatures,
         bodies: Option<&Bodies>,
         (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
-        hurts: &BTreeSet<BlockId>,
+        perils: &Perils,
     ) -> Self {
         let kept: Vec<(CreatureName, BodyId, &Creature)> = (creatures.iter())
             .filter_map(|(name, creature)| {
@@ -111,7 +111,7 @@ impl Kinds {
         let kinds = kept.iter().map(|(name, body, creature)| Kind {
             name: name.clone(),
             body: *body,
-            rules: Rules::new(creature, &ids, (blocks, items), hurts),
+            rules: Rules::new(creature, &ids, (blocks, items), perils),
             scripted: ScriptUses::default(),
         });
         Self(kinds.collect())
@@ -174,15 +174,28 @@ impl Kinds {
     }
 }
 
-/// The `blocks` and the fluids that harm a body, by the rules of a world.
+/// The blocks and the fluids of a world that are no place for a body.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Perils {
+    /// They harm who is on or in them.
+    pub hurts: BTreeSet<BlockId>,
+    /// The fluids that cannot be breathed.
+    pub airless: BTreeSet<BlockId>,
+}
+
+/// What of `blocks` harms a body or leaves it no breath, by the rules of a world.
 pub(crate) fn what_hurts(
     blocks: &BlockRegistry,
     (flow, touch): (&FlowRules, &TouchRules),
-) -> BTreeSet<BlockId> {
+) -> Perils {
     let burns = |id| (flow.contact(id)).is_some_and(|contact| contact.damage > 0);
-    (blocks.ids())
-        .filter(|&id| touch.hurt(id).is_some() || burns(id))
-        .collect()
+    let is_airless = |id| (flow.contact(id)).is_some_and(|contact| !contact.breathable);
+    Perils {
+        hurts: (blocks.ids())
+            .filter(|&id| touch.hurt(id).is_some() || burns(id))
+            .collect(),
+        airless: (blocks.ids()).filter(|&id| is_airless(id)).collect(),
+    }
 }
 
 #[cfg(test)]

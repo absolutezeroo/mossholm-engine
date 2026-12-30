@@ -96,6 +96,8 @@ pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How high one may fly above the ground, in blocks.
 pub const FLIES_RANGE: RangeInclusive<f32> = 1.0..=32.0;
+/// How deep under the surface of a fluid one swims, in blocks.
+pub const DEEP_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 /// How far from the middle one goes round in the air, and how high above the ground, in blocks.
 pub const CIRCLE_RADIUS_RANGE: RangeInclusive<f32> = 3.0..=32.0;
 pub const CIRCLE_HIGH_RANGE: RangeInclusive<f32> = 1.0..=48.0;
@@ -378,8 +380,8 @@ pub struct CreatureWays {
     /// The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most.
     #[serde(default)]
     pub likes: Vec<String>,
-    /// The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads
-    /// it there.
+    /// The fluids it goes into by itself. Unless it `lives` there, it swims only to get somewhere, or away: no walk without an
+    /// aim leads it there.
     #[serde(default)]
     pub fluids: FluidWays,
     /// How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps.
@@ -389,6 +391,10 @@ pub struct CreatureWays {
     /// ground and where it goes; 2 to 6 without it. Lower on a short way.
     #[serde(default)]
     pub flies: Option<Between>,
+    /// How deep it swims, in blocks: how far its feet are under the surface, a number, or the least and the most, 0 to 48; 1
+    /// to 4 without it. Less deep where the bottom is nearer. One that is to float has its feet as deep as it sinks in.
+    #[serde(default)]
+    pub deep: Option<Between>,
     /// `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is
     /// most of what one that goes far costs. For small ones that come in numbers.
     #[serde(default)]
@@ -406,6 +412,17 @@ pub enum FluidWays {
     Wades,
     /// Over any.
     Swims,
+    /// Into any, and it is at home there: it rests, eats and sleeps in it as on the ground, as deep as it is, and looks for no
+    /// way out. Its body is to neither sink nor float by itself (`swim.sink: 0`).
+    Lives,
+}
+
+impl FluidWays {
+    /// Whether it goes where it has no ground under its feet.
+    #[must_use]
+    pub const fn swims(self) -> bool {
+        matches!(self, Self::Swims | Self::Lives)
+    }
 }
 
 /// Those a creature keeps to. The oldest of them leads, and the next one once it is no more; past `most`, the
@@ -703,11 +720,12 @@ pub enum Worth {
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum Step {
     /// Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
-    /// drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none.
+    /// drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none; in a fluid,
+    /// to a place of it that nothing stands before, as deep as its `ways.deep` says.
     Wander {
         /// How far at most, in blocks: 1 to 64.
         within: f32,
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -745,7 +763,7 @@ pub enum Step {
         from: Who,
         /// How far from it is enough, in blocks: 1 to 64.
         to: f32,
-        /// How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`.
+        /// How it goes: `run`, unless it says another pace.
         #[serde(default = "run")]
         pace: Pace,
     },
@@ -755,7 +773,7 @@ pub enum Step {
         who: Who,
         /// How near is enough, in blocks: 1 to 48.
         stops: f32,
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -771,7 +789,7 @@ pub enum Step {
         most: f32,
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -780,7 +798,7 @@ pub enum Step {
     ToCover {
         /// How far it looks for some, in blocks: 1 to 32.
         within: f32,
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -790,7 +808,8 @@ pub enum Step {
     /// Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
     /// stands on one. It cannot when there is none, or no way to it.
     GoTo {
-        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too, with `beside`.
+        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too: into it, with `beside` to
+        /// its edge, and with the pace `swim` to its surface from under it.
         blocks: Vec<String>,
         /// How far it looks for one, in blocks: 1 to 32.
         within: f32,
@@ -798,7 +817,7 @@ pub enum Step {
         /// something that stands.
         #[serde(default)]
         beside: bool,
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -816,7 +835,7 @@ pub enum Step {
     },
     /// Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
     GoHome {
-        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
+        /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
     },
@@ -839,7 +858,7 @@ pub enum Step {
         /// After how many blows that struck it is over, dead or not: 1 to 32. As many as it takes without it.
         #[serde(default)]
         blows: Option<u8>,
-        /// How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`.
+        /// How it goes: `run`, unless it says another pace.
         #[serde(default = "run")]
         pace: Pace,
     },
@@ -853,7 +872,9 @@ pub enum Step {
 
 /// How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
 /// what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
-/// first, on dry ground.
+/// first, on dry ground. `swim` and `swim_fast` ask for a body that can swim (`can.swim`): it goes straight through the fluid
+/// it is in, up and down too, over or beside what stands in its way, and never out of it. It cannot when it is in none.
+/// They are not for `to_cover`, `circle`, nor `go_to` with `beside`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pace {
@@ -866,6 +887,10 @@ pub enum Pace {
     Fly,
     /// In the air, at the sprint of its body's `fly`.
     FlyFast,
+    /// In a fluid, at its body's share of the speed one swims at in it (`swim.speed`).
+    Swim,
+    /// In a fluid, at its body's share of the speed one sprints at in it (`swim.sprint`).
+    SwimFast,
 }
 
 impl Pace {
@@ -873,6 +898,12 @@ impl Pace {
     #[must_use]
     pub const fn flies(self) -> bool {
         matches!(self, Self::Fly | Self::FlyFast)
+    }
+
+    /// Whether it is in a fluid, up and down as well as across.
+    #[must_use]
+    pub const fn swims(self) -> bool {
+        matches!(self, Self::Swim | Self::SwimFast)
     }
 }
 

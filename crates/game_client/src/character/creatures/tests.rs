@@ -150,6 +150,7 @@ fn new_looks_make_them_again() {
             coats: Vec::new(),
             sizes: (1.0, 1.0),
             glides: None,
+            leans: 0.0,
             swarm: None,
         }),
     );
@@ -172,6 +173,32 @@ fn it_turns_the_short_way() {
 }
 
 /// Seen from its eyes and from the way it is turned: to its left, then up, never past half a turn.
+/// It leans up as it rises and down as it sinks, never on the ground nor more than its look says, and around its middle.
+#[test]
+fn it_leans_as_it_rises() {
+    let state = |across: i32, up: i32, on_ground: bool| {
+        let mut state = PlayerState::default();
+        (state.vel.x, state.vel.y) = (across, up);
+        state.movement.on_ground = on_ground;
+        state
+    };
+    let eighth = std::f32::consts::FRAC_PI_4;
+    assert!((leans(&state(300, 300, false), 60.0) - eighth).abs() < 1e-5);
+    assert!((leans(&state(300, -300, false), 60.0) + eighth).abs() < 1e-5);
+    assert!((leans(&state(300, 300, false), 30.0) - 30.0_f32.to_radians()).abs() < 1e-5);
+    assert_eq!(leans(&state(300, 300, false), 0.0), 0.0);
+    assert_eq!(leans(&state(300, 300, true), 60.0), 0.0);
+    // Straight up, slowly: hardly at all.
+    assert!(leans(&state(0, 10, false), 60.0) < 0.2);
+
+    let (feet, middle) = (Vec3::new(3.0, 4.0, 5.0), Vec3::Y * 0.5);
+    let place = leaning(feet, middle, (0.7, eighth));
+    assert!(place.transform_point(middle).distance(feet + middle) < 1e-5);
+    // What is before it is higher than its middle.
+    assert!(place.transform_point(middle + Vec3::NEG_Z).y > feet.y + 1.0);
+    assert_eq!(leaning(feet, middle, (0.0, 0.0)).translation, feet);
+}
+
 #[test]
 fn its_head_finds_who_it_looks_at() {
     let quarter = PI / 2.0;

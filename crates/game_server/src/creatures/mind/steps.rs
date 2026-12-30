@@ -11,6 +11,7 @@ use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 use super::attack::Attack;
 use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
+use super::strokes::has_swum;
 use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Goal, aside};
 use crate::creatures::rules::{Deed, Step};
@@ -30,7 +31,7 @@ const OFF_FLIGHT: u16 = 5461;
 /// How many ways are looked at for one that is open.
 const WAYS_TRIED: usize = 4;
 /// The ways one that flees tries, from straight away on, to either side.
-const FLIGHTS: [i16; 9] = [
+pub(super) const FLIGHTS: [i16; 9] = [
     0, 5461, -5461, 10_923, -10_923, 16_384, -16_384, 21_845, -21_845,
 ];
 /// How much longer a way may take in the air, in ticks.
@@ -96,17 +97,32 @@ pub(super) enum Act {
 }
 
 impl Act {
-    /// Whether its body flies for it.
-    pub fn flies(&self) -> bool {
+    /// How its body goes for it; `None` while it stays where it is.
+    fn pace(&self) -> Option<Pace> {
         match self {
-            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } => false,
+            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } => None,
             Self::Goes { pace, .. }
             | Self::Flees { pace, .. }
             | Self::Approaches { pace, .. }
-            | Self::Circles { pace, .. } => pace.flies(),
-            Self::Follows { pace, keeps, .. } => *keeps != Keeps::Stands && pace.flies(),
-            Self::Attacks(attack) => attack.pace.flies(),
+            | Self::Circles { pace, .. } => Some(*pace),
+            Self::Follows { pace, keeps, .. } => (*keeps != Keeps::Stands).then_some(*pace),
+            Self::Attacks(attack) => Some(attack.pace),
         }
+    }
+
+    /// Whether its body goes somewhere for it.
+    pub fn moves(&self) -> bool {
+        self.pace().is_some()
+    }
+
+    /// Whether its body flies for it.
+    pub fn flies(&self) -> bool {
+        self.pace().is_some_and(Pace::flies)
+    }
+
+    /// Whether its body swims for it, up and down too.
+    pub fn swims(&self) -> bool {
+        self.pace().is_some_and(Pace::swims)
     }
 }
 
@@ -253,8 +269,10 @@ impl Mind {
     fn go_on_at(&mut self, act: &mut Act, ask: &Ask<'_>, input: &mut MoveInput) -> Goes {
         let at = ask.state.pos;
         match act {
-            // Out of the fluid first.
-            Act::Stands | Act::Looks { .. } | Act::LooksAt { .. } if ask.wet == Wet::Swims => {
+            // Out of the fluid first, for one that does not live there.
+            Act::Stands | Act::Looks { .. } | Act::LooksAt { .. }
+                if ask.wet == Wet::Swims && !ask.around.lives_in(ask.wet) =>
+            {
                 Goes::Failed
             }
             Act::Stands => Goes::On,
@@ -279,6 +297,13 @@ impl Mind {
                         Goes::Done
                     } else {
                         self.fly(ask, input, to, pace)
+                    };
+                }
+                if pace.swims() {
+                    return if has_swum(ask, to) {
+                        Goes::Done
+                    } else {
+                        self.swim(ask, input, to, pace)
                     };
                 }
                 let there = aside(at, to) <= ARRIVED;
@@ -363,7 +388,7 @@ impl Mind {
             Keeps::Comes => self.head(ask, input, (beside(feet, middle), feet), pace),
             // Shut in with it, it stays.
             Keeps::Leaves if self.run(ask, input, (feet, least), pace) == Goes::On => Goes::On,
-            Keeps::Stands if ask.wet == Wet::Swims => Goes::Failed,
+            Keeps::Stands if ask.wet == Wet::Swims && !ask.around.lives_in(ask.wet) => Goes::Failed,
             Keeps::Stands | Keeps::Leaves => {
                 input.buttons = 0;
                 turn(input, towards(at, feet), OFF_LOOK);
@@ -419,6 +444,9 @@ impl Mind {
         if pace.flies() {
             return self.fly_from(ask, input, from, pace);
         }
+        if pace.swims() {
+            return self.swim_from(ask, input, from, pace);
+        }
         if is_in_the_air(ask) {
             return Goes::On;
         }
@@ -454,6 +482,9 @@ impl Mind {
             Goes::Failed => Begun::Failed,
         };
         let lasting = |draws: &mut Draws, s: &Between| now + draws.ticks((s.least, s.most));
+        if step.pace().is_some_and(Pace::swims) && ask.wet == Wet::Dry {
+            return Begun::Failed;
+        }
         match step {
             Step::Stand { s } | Step::Act { s, .. } => {
                 Begun::Acts(Act::Stands, lasting(&mut self.draws, s))
@@ -478,6 +509,10 @@ impl Mind {
                 let to = self.landing(ask, None, (*within, room_over(ask)), |feet| {
                     aside(at, feet) >= least
                 });
+                self.begin_to(to, ask, input, *pace)
+            }
+            Step::Wander { within, pace } if pace.swims() => {
+                let to = self.place_in(ask, (*within, false));
                 self.begin_to(to, ask, input, *pace)
             }
             Step::Wander { within, pace } => {
@@ -528,10 +563,17 @@ impl Mind {
                 beside: false,
                 pace,
             } => {
-                if ask.around.stands_on(at, blocks) {
+                let is_in = ask.around.stands_in(at, blocks);
+                if ask.around.stands_on(at, blocks) && !(is_in && pace.swims()) {
                     return Begun::Done;
                 }
-                let to = self.place_of(ask, Some(blocks), (*within, *pace), |_| true);
+                let to = if is_in {
+                    self.place_in(ask, (*within, true))
+                } else if pace.swims() {
+                    self.place_under(ask, blocks, *within)
+                } else {
+                    self.place_of(ask, Some(blocks), (*within, *pace), |_| true)
+                };
                 self.begin_to(to, ask, input, *pace)
             }
             Step::ToCover { within, pace } => {
@@ -650,7 +692,7 @@ impl Mind {
         let Some(to) = to else {
             return Begun::Failed;
         };
-        if pace.flies() && has_landed(ask, to) {
+        if (pace.flies() && has_landed(ask, to)) || (pace.swims() && has_swum(ask, to)) {
             return Begun::Done;
         }
         let far = i32::try_from(aside(ask.state.pos, to)).unwrap_or(i32::MAX);
@@ -806,7 +848,7 @@ fn is_open(ask: &Ask<'_>, yaw: u16, (pace, far): (Pace, i32)) -> bool {
 /// The most ticks a way of `far` units takes at `pace`: twice what it should, and three times in a fluid; more in the
 /// air, for the way up and down. Past it, it is stuck.
 fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
-    let speed = pace_of(ask.around.body, pace).max(1);
+    let speed = ask.around.speed_of(ask.state.pos, pace).max(1);
     let slow = if ask.wet == Wet::Swims { 3 } else { 2 };
     let up = if pace.flies() { UP_AND_DOWN } else { 0 };
     u64::from(far.unsigned_abs() / speed.unsigned_abs()) * slow + FAILED_REST + up
@@ -815,18 +857,19 @@ fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
 /// The keys held to go somewhere at `pace`.
 pub(super) fn held_for(pace: Pace) -> u8 {
     match pace {
-        Pace::Walk => MoveInput::FORWARD,
-        Pace::Run => MoveInput::FORWARD | MoveInput::SPRINT,
+        Pace::Walk | Pace::Swim => MoveInput::FORWARD,
+        Pace::Run | Pace::SwimFast => MoveInput::FORWARD | MoveInput::SPRINT,
         Pace::Fly => MoveInput::FLY | MoveInput::FORWARD,
         Pace::FlyFast => MoveInput::FLY | MoveInput::FORWARD | MoveInput::SPRINT,
     }
 }
 
-/// The speed `body` comes to at `pace`, on ordinary ground or in the air, in units per tick.
+/// The speed `body` comes to at `pace`, on ordinary ground or in the air, in units per tick. One that swims goes as fast as
+/// its fluid lets it ([`Around::speed_of`]): out of any, as on the ground.
 pub(in crate::creatures) fn pace_of(body: &BodyMotion, pace: Pace) -> i32 {
     let (accel, momentum) = match pace {
-        Pace::Walk => (body.walk.accel, body.walk.momentum),
-        Pace::Run => (body.walk.sprint_accel, body.walk.momentum),
+        Pace::Walk | Pace::Swim => (body.walk.accel, body.walk.momentum),
+        Pace::Run | Pace::SwimFast => (body.walk.sprint_accel, body.walk.momentum),
         Pace::Fly => (body.fly.accel, body.fly.momentum),
         Pace::FlyFast => (body.fly.sprint_accel, body.fly.momentum),
     };

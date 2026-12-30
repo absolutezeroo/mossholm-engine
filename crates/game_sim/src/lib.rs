@@ -65,7 +65,7 @@ pub use physics::statuses::{
     status_ticks,
 };
 pub use physics::surface::{climbs_at, surface_at};
-pub use physics::swim::{FluidContact, fluid_at, fluid_contact};
+pub use physics::swim::{FluidContact, SwimSpeeds, fluid_at, fluid_contact};
 pub use physics::touch::{Fall, landed_on, touched};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};

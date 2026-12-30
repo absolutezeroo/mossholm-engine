@@ -42,6 +42,36 @@ pub struct FluidContact {
     pub flow: (i32, i32),
 }
 
+/// What a body comes to in a fluid by its own strokes ([`swim`]), in units per tick: for who is to work out its way.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SwimSpeeds {
+    pub across: i32,
+    pub sprint: i32,
+    pub up: i32,
+    pub down: i32,
+    /// The share of its speed it keeps in a tick when it does nothing, Q16, below 1.0; while it sprints, sideways.
+    pub momentum: i32,
+    pub sprint_momentum: i32,
+}
+
+impl SwimSpeeds {
+    /// Those of `body` in a fluid of `motion`, with nothing else in it.
+    #[must_use]
+    pub fn of(body: &BodyMotion, motion: &FluidMotion) -> Self {
+        let own = &body.swim;
+        let up = per_tick(share_of(motion.rise, own.rise));
+        let sink = per_tick(motion.sink) * i32::from(own.sink) / 1000;
+        Self {
+            across: per_tick(share_of(motion.swim, own.speed)),
+            sprint: per_tick(share_of(motion.sprint, own.sprint)),
+            up,
+            down: (up + 2 * sink).max(0),
+            momentum: retention(motion.half_life_ms),
+            sprint_momentum: retention(motion.sprint_half_life_ms),
+        }
+    }
+}
+
 /// The fluid the body `aabb` is in, `Some(None)` when it is dry. `None` if one of its cells, or
 /// the one above a fluid it is in, is in an unloaded chunk: the caller freezes the body, never
 /// "dry", or it would fall through a fluid it has not received.

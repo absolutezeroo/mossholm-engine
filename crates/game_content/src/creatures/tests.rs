@@ -52,7 +52,11 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
             ("leaf.ron", r#"(tags: ["mymod:fodder"])"#),
             ("comb.ron", "()"),
         ],
-        body_files: &[("walker.ron", "()"), ("stayer.ron", "(can: (fly: false))")],
+        body_files: &[
+            ("walker.ron", "()"),
+            ("stayer.ron", "(can: (fly: false))"),
+            ("sinker.ron", "(can: (swim: false))"),
+        ],
         ..engine
     };
     let loaded = load_packs(&[engine, pack]).expect("the packs load");
@@ -263,6 +267,40 @@ fn one_flies_whose_body_can() {
     let high = with("ways: (flies: 40)");
     let errors = load(&[("a.ron", high.as_str())]).unwrap_err();
     assert!(errors.contains("`ways.flies`"), "{errors}");
+}
+
+#[test]
+fn one_swims_whose_body_can() {
+    let file = with(
+        r#"gauges: { "breath": (max: 9, changes: [(each_s: -1, when: breathless)]) },
+        ways: (fluids: lives, deep: (0.5, 6)), does: [
+            (name: "off", do: wander(within: 9, pace: swim)),
+            (name: "dive", do: go_to(blocks: ["hay"], within: 9, pace: swim_fast)),
+        ]"#,
+    );
+    let creatures = load(&[("a.ron", file.as_str())]).unwrap();
+    let swimmer = creatures.get("mymod:a").unwrap();
+    let paces: Vec<_> = (swimmer.does.iter()).map(|deed| deed.step.pace()).collect();
+    assert_eq!(paces, [Some(Pace::Swim), Some(Pace::SwimFast)]);
+    assert!(swimmer.ways.fluids.swims());
+    assert_eq!(swimmer.ways.deep, Some(Between::new(0.5, 6.0)));
+
+    for step in [
+        "to_cover(within: 9, pace: swim)",
+        r#"go_to(blocks: ["hay"], within: 9, beside: true, pace: swim)"#,
+        "circle(radius: 9, high: 9, s: 3, pace: swim)",
+    ] {
+        let file = with(&format!(r#"does: [(name: "a", do: {step})]"#));
+        let errors = load(&[("a.ron", file.as_str())]).unwrap_err();
+        assert!(errors.contains("a.do.pace"), "{step}: {errors}");
+    }
+
+    let ground = file.replace("walker", "sinker");
+    let errors = load(&[("a.ron", ground.as_str())]).unwrap_err();
+    assert!(errors.contains("`does.off`: it swims"), "{errors}");
+    let deep = with("ways: (deep: 60)");
+    let errors = load(&[("a.ron", deep.as_str())]).unwrap_err();
+    assert!(errors.contains("`ways.deep`"), "{errors}");
 }
 
 /// Its group is its own kind unless it says others; `group` of what it heeds comes out as those kinds.
@@ -499,8 +537,8 @@ fn each_rule_of_a_file_is_told() {
         ("a.ron", gauge("max: 9, shown_to: nobody"), "of players"),
         (
             "a.ron",
-            gauge("max: 9, changes: [(each_s: 1, when: breathless)]"),
-            "`breathless`",
+            gauge("max: 9, changes: [(each_s: 1, when: gliding)]"),
+            "`gliding`",
         ),
         (
             "a.ron",
@@ -1115,6 +1153,14 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
         (
             "with_land: (one_in: 5), where: (under_sky: false)",
             "on the surface",
+        ),
+        (
+            r#"with_land: (one_in: 5), where: (in: ["hay"])"#,
+            "`mymod:hay` is no fluid",
+        ),
+        (
+            r#"with_land: (one_in: 5), where: (in: ["hay"], on: ["clover"])"#,
+            "`on` with `in`",
         ),
         ("with_land: (one_in: 5), leaves: (beyond: 64)", "come once"),
         ("with_land: (one_in: 5), hours: (1, 2)", "`hours`"),

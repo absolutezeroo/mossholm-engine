@@ -5,7 +5,8 @@
 //! file and the piece: the same world has the same. That a piece was given them is saved with them, so that what
 //! was hunted there does not come back with the chunk. The files draw apart, so that a new one changes nothing of
 //! what the others give; where those of a biome ask for more in all than the server lets a piece have, some
-//! of what they drew does not come, as much of each.
+//! of what they drew does not come, as much of each. Those that come in a fluid (`in`) are beside these: they come as they were
+//! drawn, and none of the others makes room for them.
 //!
 //! **Over time**: every second, each player draws for each file whether some come, around them and out of the
 //! sight of all. The cost follows the players, never the world (INV-30).
@@ -17,9 +18,7 @@ use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWith
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{ColumnKey, LandGiven};
 use game_protocol::{CreatureId, PlayerId};
-use game_sim::{
-    Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ, VoxelWorld, overlaps_solid,
-};
+use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ, VoxelWorld};
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::splitmix64;
@@ -49,6 +48,8 @@ const GROUP_WITHIN: i32 = 4;
 /// How far under the top of a column a floor of the blocks asked for is looked for: what grows over it is
 /// passed.
 const UNDER_TOP: i32 = 32;
+/// The same of a fluid around a place under something.
+const FLUID_ASIDE: i32 = 8;
 /// How far above and below a player the places under something are drawn.
 const DEEP_WITHIN: u32 = 24;
 /// Farther than this from a player, none is seen, in blocks.
@@ -84,6 +85,8 @@ struct Spawn {
 struct Place {
     biomes: Option<Places>,
     on: Option<BTreeSet<BlockType>>,
+    /// The fluids it is in, on no floor.
+    fluids: Option<BTreeSet<BlockType>>,
     under_sky: Option<bool>,
     height: Option<(i32, i32)>,
     lit: Option<(u8, u8)>,
@@ -100,6 +103,10 @@ impl Spawns {
     ) -> Self {
         let ready = |(name, says): (&str, &SpawnFile)| {
             let place = &says.place;
+            let types = |names: &[String]| {
+                let named = names.iter().filter_map(|name| blocks.type_of(name));
+                (!names.is_empty()).then(|| named.collect())
+            };
             Some(Spawn {
                 name: name.to_owned(),
                 kind: kinds.named(&says.creature)?,
@@ -107,10 +114,8 @@ impl Spawns {
                 over_time: says.over_time,
                 place: Place {
                     biomes: (!place.biomes.is_empty()).then(|| Places::of(&place.biomes, land)),
-                    on: (!place.on.is_empty()).then(|| {
-                        let named = place.on.iter();
-                        named.filter_map(|name| blocks.type_of(name)).collect()
-                    }),
+                    on: types(&place.on),
+                    fluids: types(&place.fluids),
                     under_sky: place.under_sky,
                     height: place.height,
                     lit: place.lit,
@@ -128,7 +133,9 @@ impl Spawns {
         let rules: Vec<Spawn> = creatures.spawns().filter_map(ready).collect();
         let mut asked = BTreeMap::new();
         for rule in &rules {
-            if let (Some(says), Some(biomes)) = (rule.with_land, &rule.place.biomes) {
+            if rule.place.fluids.is_none()
+                && let (Some(says), Some(biomes)) = (rule.with_land, &rule.place.biomes)
+            {
                 for biome in biomes.of_the_land() {
                     *asked.entry(biome).or_insert(0.0) += 1.0 / says.one_in.max(1) as f32;
                 }
@@ -169,13 +176,18 @@ impl Site<'_> {
             .map_or_else(BlockBiomes::default, |generator| generator.biomes_at(at))
     }
 
-    /// The ground a creature of `kind` finds in the column `(x, z)`, from its top.
-    fn ground(&self, kind: &Kind, place: &Place, (x, z): (i32, i32)) -> Ground {
+    /// The ground a creature of `kind` finds in the column `(x, z)`, from its top; in a fluid, a depth of it that `draws` says.
+    fn ground(&self, kind: &Kind, place: &Place, (x, z): (i32, i32), draws: &mut Draws) -> Ground {
         let land = self.land;
         let Some(top) = self.sky.top_of(land.world, land.blocks, (x, z)) else {
             return Ground::Unknown;
         };
         let feet = BlockPos::new(x, top.saturating_add(1), z);
+        if let Some(fluids) = &place.fluids {
+            // Its bottom stops the sky, or what floats on it.
+            let found = self.in_fluid(kind, fluids, (feet, UNDER_TOP), draws);
+            return found.map_or(Ground::No, Ground::At);
+        }
         let found = match &place.on {
             // Under what grows over it, unless the sky must be open.
             Some(on) if place.under_sky != Some(true) => {
@@ -184,6 +196,37 @@ impl Site<'_> {
             _ => floor_near(land, kind, feet),
         };
         found.map_or(Ground::No, Ground::At)
+    }
+
+    /// A place for a creature of `kind` in the nearest of `fluids` to `near` in its column, `aside` blocks up and down at most.
+    fn in_fluid(
+        &self,
+        kind: &Kind,
+        fluids: &BTreeSet<BlockType>,
+        (near, aside): (BlockPos, i32),
+        draws: &mut Draws,
+    ) -> Option<SubBlockPos> {
+        let share = draws.share();
+        let y = self.around(kind, |around| {
+            around.as_deep(around.fluid_near(near, Some(fluids), aside)?, share)
+        })?;
+        let corner = SubBlockPos::from_block(near);
+        let half = SUB_BLOCK_UNITS / 2;
+        Some(SubBlockPos::new(corner.x + half, y, corner.z + half))
+    }
+
+    /// The place beside for another of a group of `kind`, at `near`.
+    fn beside(
+        &self,
+        kind: &Kind,
+        place: &Place,
+        near: BlockPos,
+        draws: &mut Draws,
+    ) -> Option<SubBlockPos> {
+        match &place.fluids {
+            Some(fluids) => self.in_fluid(kind, fluids, (near, FLUID_ASIDE), draws),
+            None => floor_near(self.land, kind, near),
+        }
     }
 
     fn around<T>(&self, kind: &Kind, ask: impl FnOnce(&Around<'_>) -> T) -> T {
@@ -204,13 +247,15 @@ impl Site<'_> {
             return false;
         }
         let stands = self.around(kind, |around| {
-            let is_free = !overlaps_solid(land.world, land.blocks, around.body.aabb(feet));
+            let is_free = around.has_room(feet) && !around.hurts(feet);
+            if let Some(fluids) = &place.fluids {
+                return is_free && around.stands_on(feet, fluids);
+            }
             // What is not loaded stops a body too: it is no floor.
             let under = BlockPos::new(at.x, at.y.saturating_sub(1), at.z);
             is_free
                 && land.world.cell(under).is_some()
                 && around.wet(feet) == Some(Wet::Dry)
-                && !around.hurts(feet)
                 && !around.stands_on(feet, &around.ground.never)
                 && (place.on.as_ref()).is_none_or(|on| around.stands_on(feet, on))
         });
@@ -241,7 +286,7 @@ impl Site<'_> {
             }
             let mut aside = || draws.within(-GROUP_WITHIN, GROUP_WITHIN);
             let (x, z) = (at.x.saturating_add(aside()), at.z.saturating_add(aside()));
-            let feet = floor_near(self.land, kind, BlockPos::new(x, at.y, z));
+            let feet = self.beside(kind, place, BlockPos::new(x, at.y, z), draws);
             group.extend(feet.filter(|&feet| {
                 // Not one in another.
                 group.iter().all(|other| apart(*other, feet) >= 1.0) && self.fits(kind, place, feet)
@@ -352,7 +397,7 @@ impl Creatures {
                         .and_then(|_| site.biomes(first.block()).surface);
                     let share = spawns.share_of(biome, limits.land_groups);
                     // Drawn apart: those that come are the same ones, whatever the share.
-                    if Draws::new(!own).share() >= share {
+                    if rule.place.fluids.is_none() && Draws::new(!own).share() >= share {
                         self.gives(given);
                         continue;
                     }
@@ -508,14 +553,14 @@ impl Creatures {
             // One that may come under something as well as not comes to one or the other.
             let on_top = (rule.place.under_sky).unwrap_or_else(|| draws.below(2) == 0);
             let feet = if on_top {
-                match site.ground(kind, &rule.place, (at.x, at.z)) {
+                match site.ground(kind, &rule.place, (at.x, at.z), draws) {
                     Ground::At(feet) => Some(feet),
                     Ground::No | Ground::Unknown => None,
                 }
             } else {
                 let deep = i32::try_from(DEEP_WITHIN).unwrap_or(0);
                 let y = at.y.saturating_add(draws.within(-deep, deep));
-                floor_near(site.land, kind, BlockPos::new(at.x, y, at.z))
+                site.beside(kind, &rule.place, BlockPos::new(at.x, y, at.z), draws)
             };
             let Some(first) =
                 feet.filter(|&feet| is_out_of_sight(feet) && site.fits(kind, &rule.place, feet))
@@ -568,7 +613,7 @@ fn first_place(
             chunk + draws.within(GROUP_WITHIN, side - 1 - GROUP_WITHIN)
         };
         let at = (along(x), along(z));
-        match site.ground(kind, place, at) {
+        match site.ground(kind, place, at, draws) {
             Ground::At(feet) if site.fits(kind, place, feet) => return Ground::At(feet),
             Ground::At(_) | Ground::No => {}
             Ground::Unknown => return Ground::Unknown,

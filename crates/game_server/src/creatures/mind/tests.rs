@@ -15,6 +15,7 @@ use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 
 mod flight;
+mod strokes;
 
 const U: i32 = SUB_BLOCK_UNITS;
 

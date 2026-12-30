@@ -99,7 +99,7 @@ pub struct SpawnOverTime {
     pub group: (u8, u8),
 }
 
-/// Where a creature may come: a floor its body has room on, dry and harmless to it, and all of this.
+/// Where a creature may come: a floor its body has room on, dry and harmless to it, or a fluid, and all of this.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpawnPlace {
@@ -109,6 +109,10 @@ pub struct SpawnPlace {
     /// The blocks it stands on: `name`, `pack:name`, or `"#tag"`. Any without it.
     #[serde(default)]
     pub on: Vec<String>,
+    /// The fluids it comes in: `name`, `pack:name`, or `"#tag"`. It then has no floor, and no `on`: it comes as deep as the
+    /// `ways.deep` of its file says. Those of the land that come in a fluid come beside the others, whatever a biome is asked for.
+    #[serde(default, rename = "in")]
+    pub fluids: Vec<String>,
     /// `true`: under the open sky alone. `false`: under something alone.
     #[serde(default)]
     pub under_sky: Option<bool>,

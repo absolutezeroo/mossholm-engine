@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use game_content::creatures::{Between, FluidWays, Pace};
 use game_sim::{
     BodyMotion, Collide, Modes, PlayerState, VoxelWorld, cos_q16, fluid_contact, move_aabb,
-    sin_q16, touched,
+    overlaps_solid, sin_q16, touched,
 };
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
@@ -17,6 +17,10 @@ use super::mind::{LOOKS_EVERY, pace_of};
 const UNDER_FEET: i32 = SUB_BLOCK_UNITS / 8;
 /// How many jumps deep a drop may be that it goes down, unless its file says how deep.
 const JUMPS_DOWN: i32 = 2;
+/// How far up and down a fluid is followed to its surface and its bottom, in blocks.
+const FLUID_DEEP: i32 = 64;
+/// How far under its surface the feet are of one that goes into a fluid, in units.
+const INTO: i32 = SUB_BLOCK_UNITS / 2;
 /// How far down the floor under it is looked for at a time, in units.
 const DOWN_BY: i32 = 2 * SUB_BLOCK_UNITS;
 /// How far apart the depths are at which it is looked whether it floats, in units.
@@ -74,6 +78,8 @@ pub(super) enum Liking {
 pub(crate) struct Ground {
     /// The blocks and the fluids that hurt who is on or in them: it goes over none.
     pub hurts: BTreeSet<BlockId>,
+    /// The fluids it has no breath in, once its eyes are under them.
+    pub airless: BTreeSet<BlockId>,
     pub never: BTreeSet<BlockType>,
     pub avoids: BTreeSet<BlockType>,
     pub likes: BTreeSet<BlockType>,
@@ -82,6 +88,8 @@ pub(crate) struct Ground {
     pub drops: Option<i32>,
     /// How high it flies, in blocks.
     pub flies: Option<Between>,
+    /// How deep it swims, in blocks.
+    pub deep: Option<Between>,
     /// It looks for no way round.
     pub straight: bool,
 }
@@ -134,23 +142,96 @@ impl Around<'_> {
                         at.y.checked_add(down)?,
                         at.z.checked_add(z)?,
                     );
-                    let fluid = self.world.fluid(cell).filter(|&id| id != BlockId::AIR);
-                    let fluid = fluid.and_then(|id| self.blocks.block_type(id));
-                    let is_there = fluid.is_some_and(|kind| kinds.contains(&kind))
-                        || self.is_of(cell, kinds).is_some();
+                    let is_there = self.is_of(cell, kinds).is_some();
                     let (corner, half) = (SubBlockPos::from_block(cell), SUB_BLOCK_UNITS / 2);
                     is_there.then(|| yaw_to(corner.x + half - feet.x, corner.z + half - feet.z))
                 })
         })
     }
 
-    /// The block of `kinds` at `at`, if it is one.
+    /// The block, or the fluid, of `kinds` at `at`, if it is one.
     fn is_of(&self, at: BlockPos, kinds: &BTreeSet<BlockType>) -> Option<BlockId> {
         let cell = self.world.cell(at)?;
-        [cell.first, cell.second].into_iter().find(|&id| {
+        let there = [cell.first, cell.second].into_iter();
+        there.chain(self.fluid_in(at)).find(|&id| {
             id != BlockId::AIR
                 && (self.blocks.block_type(id)).is_some_and(|kind| kinds.contains(&kind))
         })
+    }
+
+    /// The fluid at `at`, if there is one.
+    fn fluid_in(&self, at: BlockPos) -> Option<BlockId> {
+        (self.world.fluid(at)).filter(|&id| self.blocks.fluid(id).is_some())
+    }
+
+    /// How high the fluid stands whose highest cell is `at`, in units.
+    fn surface_in(&self, at: BlockPos) -> Option<i32> {
+        let fluid = self.blocks.fluid(self.fluid_in(at)?)?;
+        let deep = i32::from(fluid.surface()) * SUB_BLOCK_UNITS / 16;
+        Some(SubBlockPos::from_block(at).y.saturating_add(deep))
+    }
+
+    /// The cell farthest from `at` that a fluid goes on to, `way` being 1 up and -1 down; `None` when it goes on too far.
+    fn fluid_ends(&self, at: BlockPos, way: i32) -> Option<BlockPos> {
+        let cell = |by: i32| BlockPos::new(at.x, at.y.saturating_add(by * way), at.z);
+        (0..FLUID_DEEP)
+            .find(|&by| self.fluid_in(cell(by + 1)).is_none())
+            .map(cell)
+    }
+
+    /// How high the surface is of the fluid that a body is in whose feet are at `feet`, in units; `None` out of any, or too
+    /// deep under it.
+    pub fn surface_over(&self, feet: SubBlockPos) -> Option<i32> {
+        let at = feet.block();
+        let over = BlockPos::new(at.x, at.y.saturating_add(1), at.z);
+        let from = [at, over]
+            .into_iter()
+            .find(|&at| self.fluid_in(at).is_some())?;
+        self.surface_in(self.fluid_ends(from, 1)?)
+    }
+
+    /// The bottom and the surface of the fluid the nearest to `near` in its column, `aside` blocks up and down at most, both in
+    /// units: of one of `kinds`, or any without them.
+    pub fn fluid_near(
+        &self,
+        near: BlockPos,
+        kinds: Option<&BTreeSet<BlockType>>,
+        aside: i32,
+    ) -> Option<(i32, i32)> {
+        let is_wanted = |id: BlockId| {
+            kinds.is_none_or(|kinds| {
+                (self.blocks.block_type(id)).is_some_and(|kind| kinds.contains(&kind))
+            })
+        };
+        let at = (0..=2 * aside).find_map(|step| {
+            let by = if step % 2 == 0 {
+                -step / 2
+            } else {
+                step / 2 + 1
+            };
+            let at = BlockPos::new(near.x, near.y.checked_add(by)?, near.z);
+            (at.is_in_world() && self.fluid_in(at).is_some_and(is_wanted)).then_some(at)
+        })?;
+        let bottom = self.fluid_ends(at, -1).unwrap_or(at);
+        let surface = self.surface_in(self.fluid_ends(at, 1)?)?;
+        Some((SubBlockPos::from_block(bottom).y, surface))
+    }
+
+    /// Whether its body is free where its feet are at `feet`.
+    pub fn has_room(&self, feet: SubBlockPos) -> bool {
+        !overlaps_solid(self.world, self.blocks, self.body.aabb(feet))
+    }
+
+    /// Whether a body whose feet are at `feet` is in a fluid of one of `kinds`.
+    pub fn stands_in(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> bool {
+        (self.fluid_in(feet.block()))
+            .and_then(|id| self.blocks.block_type(id))
+            .is_some_and(|kind| kinds.contains(&kind))
+    }
+
+    /// Whether it is at home where it is so: in a fluid, for one that lives there.
+    pub fn lives_in(&self, wet: Wet) -> bool {
+        wet != Wet::Dry && self.ground.fluids == FluidWays::Lives
     }
 
     /// The solid block at `at`, if one is.
@@ -162,7 +243,8 @@ impl Around<'_> {
     }
 
     /// Where a body's feet would be on, or in, a block of `kinds`, or on any solid one without them, in the column
-    /// of `near`, `aside` blocks up and down at most, the nearest first: the middle of its cell.
+    /// of `near`, `aside` blocks up and down at most, the nearest first: the middle of its cell. In a fluid, a little under its
+    /// surface.
     pub fn floor_of(
         &self,
         near: BlockPos,
@@ -191,7 +273,12 @@ impl Around<'_> {
             }
             let corner = SubBlockPos::from_block(feet);
             let half = SUB_BLOCK_UNITS / 2;
-            Some(SubBlockPos::new(corner.x + half, corner.y, corner.z + half))
+            let y = if self.fluid_in(at) == Some(block) {
+                self.surface_in(self.fluid_ends(at, 1)?)? - INTO
+            } else {
+                corner.y
+            };
+            Some(SubBlockPos::new(corner.x + half, y, corner.z + half))
         })
     }
 
@@ -309,7 +396,7 @@ impl Around<'_> {
         match wet {
             Wet::Dry => true,
             Wet::Wades => self.ground.fluids != FluidWays::Never,
-            Wet::Swims => self.ground.fluids == FluidWays::Swims,
+            Wet::Swims => self.ground.fluids.swims(),
         }
     }
 

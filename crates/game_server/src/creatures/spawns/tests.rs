@@ -364,6 +364,64 @@ fn those_of_the_deep_come_under_something() {
     assert!(places(&creatures).iter().all(|at| at.y < 0));
 }
 
+/// The still fluid of the game that is not hurtful, whole.
+const WATER: &str = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
+
+/// The field under `deep` blocks of water to the east.
+fn flooded(game: &mut Game, deep: i32) {
+    let water = game.shipped.blocks.id_of(WATER).unwrap();
+    for (x, z) in (0..64).flat_map(|x| (-64..64).map(move |z| (x, z))) {
+        for y in 0..deep {
+            game.world.set_fluid(BlockPos::new(x, y, z), water);
+        }
+    }
+}
+
+/// Those of a fluid come in it, as deep as they swim, and nowhere else, with the land or over time.
+#[test]
+fn those_of_a_fluid_come_in_it() {
+    for says in [
+        "with_land: (one_in: 1, group: (2, 3))",
+        "over_time: (every_s: 1, most_near: 5, away: (8, 40), group: (1, 2))",
+    ] {
+        let mut game = Game::new(&format!(r#"{says}, where: (in: ["water"])"#));
+        let mut creatures = Creatures::default();
+        game.arrives(&mut creatures, 1000);
+        game.time(&mut creatures, (0, NOON), 60);
+        assert_eq!(places(&creatures), [], "{says}: on dry land");
+
+        flooded(&mut game, 8);
+        let mut creatures = Creatures::default();
+        game.arrives(&mut creatures, 1000);
+        // Towards the west: those of the pool are behind.
+        game.time(&mut creatures, (16_384, NOON), 120);
+        let there = places(&creatures);
+        assert!(there.len() >= 2, "{says}: {there:?}");
+        // One to four blocks under the surface, which is an eighth under the top of its cell.
+        let is_in = |at: &BlockPos| at.x >= 0 && (3..=6).contains(&at.y);
+        assert!(there.iter().all(is_in), "{says}: {there:?}");
+    }
+    // Too shallow for one that swims a block deep.
+    let mut game = Game::new(r#"with_land: (one_in: 1), where: (in: ["water"])"#);
+    flooded(&mut game, 1);
+    let mut creatures = Creatures::default();
+    game.arrives(&mut creatures, 1000);
+    assert_eq!(places(&creatures), []);
+}
+
+/// Those of a fluid leave the others all the land of their biome, and come whatever they ask for.
+#[test]
+fn those_of_a_fluid_take_no_land() {
+    let of = |place: &str| {
+        let says = format!(
+            r#"(creature: "statue", with_land: (one_in: 1), where: ({place} biomes: ["core:plains"]))"#
+        );
+        spawns(&shipped_with(&[STATUE], &[("a.ron", &says)]), 7).asked
+    };
+    assert_eq!(of("").len(), 1);
+    assert!(of(r#"in: ["water"],"#).is_empty());
+}
+
 /// Each file of the game finds its creature and all that it names.
 #[test]
 fn the_files_of_the_game_are_ready() {
@@ -372,8 +430,9 @@ fn the_files_of_the_game_are_ready() {
     assert_eq!(spawns.rules.len(), shipped.creatures.spawns().len());
     for rule in &spawns.rules {
         let place = &rule.place;
+        let there = place.on.as_ref().or(place.fluids.as_ref());
         assert!(
-            (place.on.as_ref()).is_some_and(|on| !on.is_empty()),
+            there.is_some_and(|there| !there.is_empty()),
             "{}",
             rule.name
         );

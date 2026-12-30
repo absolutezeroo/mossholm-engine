@@ -43,8 +43,8 @@ struct Written<'a> {
 struct Known<'a> {
     loaded: &'a LoadedPacks,
     items: &'a ItemTags,
-    /// Every body, and whether it can fly.
-    bodies: BTreeMap<&'a str, bool>,
+    /// Every body, and whether it can fly, and swim.
+    bodies: BTreeMap<&'a str, (bool, bool)>,
     /// Every creature with a file, one that is not read too: what names it is not at fault.
     kinds: BTreeSet<String>,
     /// The creatures of each group, both by their whole names.
@@ -69,9 +69,12 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut known = Known {
         loaded,
         items,
-        // The engine's own body can.
+        // The engine's own body can both.
         bodies: (loaded.bodies.iter())
-            .map(|(name, body)| (name, body.can.fly.unwrap_or(true)))
+            .map(|(name, body)| {
+                let can = |way: Option<bool>| way.unwrap_or(true);
+                (name, (can(body.can.fly), can(body.can.swim)))
+            })
             .collect(),
         kinds: BTreeSet::new(),
         tags: BTreeMap::new(),
@@ -383,7 +386,7 @@ impl Checks<'_> {
             return None;
         };
         let body = self.name("body", body)?;
-        let Some(&can_fly) = known.bodies.get(body.as_str()) else {
+        let Some(&(can_fly, can_swim)) = known.bodies.get(body.as_str()) else {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
             return None;
         };
@@ -391,6 +394,13 @@ impl Checks<'_> {
         if !can_fly && let Some(deed) = does.iter().find(flies) {
             self.refuse(format!(
                 "`does.{}`: it flies, and its body `{body}` cannot (`can.fly`)",
+                deed.name
+            ));
+        }
+        let swims = |deed: &&Deed| (deed.steps()).any(|step| step.pace().is_some_and(Pace::swims));
+        if !can_swim && let Some(deed) = does.iter().find(swims) {
+            self.refuse(format!(
+                "`does.{}`: it swims, and its body `{body}` cannot (`can.swim`)",
                 deed.name
             ));
         }
@@ -597,6 +607,7 @@ impl Checks<'_> {
             fluids: _,
             drops,
             flies,
+            deep,
             straight: _,
         } = ways;
         let lists = [
@@ -617,6 +628,9 @@ impl Checks<'_> {
         }
         if let Some(flies) = flies {
             self.span("ways.flies", *flies, FLIES_RANGE);
+        }
+        if let Some(deep) = deep {
+            self.span("ways.deep", *deep, DEEP_RANGE);
         }
     }
 
@@ -678,9 +692,6 @@ impl Checks<'_> {
                 }
             }
             GaugeTest::Not(test) => self.gauge_test(test, names),
-            GaugeTest::Breathless => {
-                self.refuse("`breathless`: for the gauges of players alone".to_owned());
-            }
             GaugeTest::Gliding => {
                 self.refuse("`gliding`: for the gauges of players alone".to_owned());
             }
@@ -690,7 +701,8 @@ impl Checks<'_> {
             | GaugeTest::Swimming
             | GaugeTest::Flying
             | GaugeTest::Still
-            | GaugeTest::InFluid => {}
+            | GaugeTest::InFluid
+            | GaugeTest::Breathless => {}
         }
     }
 
@@ -958,6 +970,15 @@ impl Checks<'_> {
         *names = blocks.into_iter().collect();
     }
 
+    /// The step at `at` leads out of a fluid.
+    fn not_in_a_fluid(&mut self, at: &str, pace: Pace) {
+        if pace.swims() {
+            self.refuse(format!(
+                "`{at}.pace`: it is on the ground, and `swim` never leads out of a fluid"
+            ));
+        }
+    }
+
     fn creature_test(
         &mut self,
         at: &str,
@@ -1183,18 +1204,22 @@ impl Checks<'_> {
                     ));
                 }
             }
-            Step::ToCover { within, pace: _ } => {
+            Step::ToCover { within, pace } => {
                 self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+                self.not_in_a_fluid(at, *pace);
             }
             Step::Call(call) => self.own_call(at, call, own),
             Step::GoTo {
                 blocks,
                 within,
-                beside: _,
-                pace: _,
+                beside,
+                pace,
             } => {
                 self.blocks_of(&format!("{at}.blocks"), blocks, known);
                 self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+                if *beside {
+                    self.not_in_a_fluid(at, *pace);
+                }
             }
             Step::Circle {
                 radius,

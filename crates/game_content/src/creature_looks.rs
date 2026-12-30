@@ -67,6 +67,7 @@ pub struct CreatureLookPack<'a, S> {
 ///     coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
 ///     sizes: (0.9, 1.1),
 ///     glides: (for_s: (2, 5), beats_s: (0.8, 1.6)),
+///     leans: 40,
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
@@ -120,6 +121,10 @@ pub struct CreatureLookFile {
     /// How it holds its wings out between two flights of beats; without it, they beat as long as it flies.
     #[serde(default)]
     pub glides: Option<Glides>,
+    /// How far its body leans up and down as it rises and sinks where it swims or flies, in degrees, 0 to 80; it stays level
+    /// without it.
+    #[serde(default)]
+    pub leans: Option<f32>,
     /// Those drawn around it, each as it is: one creature that is many, as far as the eye goes. What strikes the one
     /// strikes them all.
     #[serde(default)]
@@ -143,9 +148,10 @@ pub struct Glides {
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Swarm {
-    /// How many beside it, the least and the most, 1 to 24: as many for one creature as long as it lives.
+    /// How many beside it, the least and the most, 1 to 24: as many for one creature as long as it lives. In a fluid they go
+    /// the way it goes, as a shoal does; in the air each goes its own.
     pub count: (u8, u8),
-    /// How far from it they fly, in blocks: 0.2 to 4.
+    /// How far from it they go, in blocks: 0.2 to 4.
     pub within: f32,
 }
 
@@ -295,6 +301,8 @@ pub struct CreatureLook {
     pub coats: Vec<Coat>,
     pub sizes: (f32, f32),
     pub glides: Option<Glides>,
+    /// In degrees; 0: not at all.
+    pub leans: f32,
     pub swarm: Option<Swarm>,
 }
 
@@ -392,6 +400,7 @@ pub fn load_creature_looks<S: AsRef<str>>(
                 coats: written.coats,
                 sizes: written.sizes.unwrap_or(AS_IT_IS),
                 glides: written.glides,
+                leans: written.leans.unwrap_or(0.0),
                 swarm: written.swarm,
             };
             match replaces {
@@ -461,6 +470,7 @@ fn lay_under(whole: &mut CreatureLookFile, under: CreatureLookFile) {
         coats,
         sizes,
         glides,
+        leans,
         swarm,
     } = under;
     fn each<K: Ord, V>(whole: &mut BTreeMap<K, V>, under: BTreeMap<K, V>) {
@@ -482,6 +492,7 @@ fn lay_under(whole: &mut CreatureLookFile, under: CreatureLookFile) {
     whole.steps = whole.steps.or(steps);
     whole.sizes = whole.sizes.or(sizes);
     whole.glides = whole.glides.or(glides);
+    whole.leans = whole.leans.or(leans);
     whole.swarm = whole.swarm.or(swarm);
 }
 
@@ -597,6 +608,9 @@ impl Checks<'_> {
             self.span("glides.for_s", for_s, 0.2..=60.0);
             self.span("glides.beats_s", beats_s, 0.2..=60.0);
         }
+        if let Some(leans) = file.leans {
+            self.within("leans", leans, 0.0..=80.0);
+        }
         if let Some(Swarm { count, within }) = file.swarm {
             let (least, most) = count;
             if !(1 <= least && least <= most && most <= MAX_SWARM) {
@@ -681,11 +695,14 @@ mod tests {
     #[test]
     fn a_look_says_how_it_glides_and_how_many_it_is() {
         let of = |more: &str| format!(r#"(model: "m.glb", {more})"#);
-        let text = of("glides: (for_s: (2, 5), beats_s: 1), swarm: (count: (3, 6), within: 1.5)");
+        let text = of(
+            "glides: (for_s: (2, 5), beats_s: 1), swarm: (count: (3, 6), within: 1.5), leans: 30",
+        );
         let looks = load(&[("many.ron", &text)], &[]).unwrap();
         let look = &looks["a:many"];
         let glides = look.glides.unwrap();
         assert_eq!((glides.for_s.least, glides.beats_s.most), (2.0, 1.0));
+        assert_eq!(look.leans, 30.0);
         let counts: BTreeSet<u8> = (0..=255)
             .map(|own| look.swarm.unwrap().count_of(own))
             .collect();
@@ -696,6 +713,7 @@ mod tests {
             ("swarm: (count: (4, 3), within: 1)", "swarm.count"),
             ("swarm: (count: (1, 25), within: 1)", "swarm.count"),
             ("swarm: (count: (1, 3), within: 9)", "swarm.within"),
+            ("leans: 90", "leans"),
         ] {
             let error = load(&[("many.ron", &of(more))], &[]).unwrap_err();
             assert!(error.contains(at), "{more}: {error}");

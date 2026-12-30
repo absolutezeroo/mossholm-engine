@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use game_content::creatures::{Between, Pace};
 use game_protocol::MoveInput;
-use game_sim::{TICK_HZ, overlaps_solid};
+use game_sim::TICK_HZ;
 use game_voxel::registry::BlockType;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -82,10 +82,10 @@ pub(super) fn room_over(ask: &Ask<'_>) -> i32 {
     units((ask.around.ground.flies).map_or(HIGH.1, |high| high.most))
 }
 
-/// Whether it came down at `to`.
+/// Whether it came down at `to`, on the ground or into the fluid it lives in.
 pub(super) fn has_landed(ask: &Ask<'_>, to: SubBlockPos) -> bool {
     let at = ask.state.pos;
-    ask.state.movement.on_ground
+    (ask.state.movement.on_ground || ask.around.lives_in(ask.wet))
         && aside(at, to) <= NEAR
         && to.y.abs_diff(at.y) <= SUB_BLOCK_UNITS.unsigned_abs()
 }
@@ -121,7 +121,10 @@ impl Mind {
             at.y
         } else {
             let under = ask.around.falls(at, HIGHEST);
-            under.map_or(at.y, |(feet, _)| feet.y)
+            // Over a fluid, from its surface up.
+            under.map_or(at.y, |(feet, _)| {
+                ask.around.surface_over(feet).unwrap_or(feet.y)
+            })
         };
         let (least, most) = (ask.around.ground.flies).map_or(HIGH, |high| (high.least, high.most));
         let high = units(least + (most - least) * self.draws.share());
@@ -305,7 +308,8 @@ impl Mind {
     }
 
     /// Where it may come down that `fits`, on a block of `kinds`, or any without them, `within` blocks around it: the
-    /// first it finds, not the nearest. It is dry there, with nothing for `room` units over it.
+    /// first it finds, not the nearest. It is dry there, or the fluid it lives in where it
+    /// asks for that one, with nothing for `room` units over it.
     pub(super) fn landing(
         &mut self,
         ask: &Ask<'_>,
@@ -318,10 +322,11 @@ impl Mind {
         // One that is high up looks about the ground under it.
         let under = is_aloft(ask).then(|| around.falls(at, HIGHEST)).flatten();
         let from = under.map_or(at, |(feet, _)| feet);
+        let is_fit = |wet: Wet| wet == Wet::Dry || (kinds.is_some() && around.lives_in(wet));
         let is_open = |feet: SubBlockPos| {
-            !overlaps_solid(around.world, around.blocks, around.body.aabb(feet))
+            around.has_room(feet)
                 && (around.moved(feet, SubBlockPos::new(0, room, 0))).is_some()
-                && around.wet(feet) == Some(Wet::Dry)
+                && around.wet(feet).is_some_and(is_fit)
                 && !around.hurts(feet)
                 && !around.avoids(at, feet)
         };

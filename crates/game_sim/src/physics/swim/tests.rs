@@ -113,6 +113,38 @@ fn a_swimmer_reaches_the_authored_speeds() {
     assert_eq!((thick.z, thick.y), (-per_tick(800), -per_tick(800)));
 }
 
+/// What is told of the speeds of a body is what it comes to, whatever its shares of them.
+#[test]
+fn the_speeds_told_of_a_body_are_those_it_swims_at() {
+    let world = pool("water", -30);
+    let mut slow = BodyMotion::DEFAULT;
+    (slow.swim.speed, slow.swim.sprint) = (400, 300);
+    (slow.swim.rise, slow.swim.sink) = (500, 0);
+    for body in [BodyMotion::DEFAULT, slow] {
+        let start = at(U / 2, -15 * U, U / 2);
+        let contact = fluid_contact(&world, &REGISTRY, body.aabb(start.pos));
+        let told = SwimSpeeds::of(&body, &contact.unwrap().unwrap().motion);
+        let vel = |buttons: u8, ticks: usize| {
+            let input = MoveInput {
+                buttons,
+                ..MoveInput::default()
+            };
+            let mut state = start;
+            for _ in 0..ticks {
+                step_player(&mut state, &body, input, &world, &REGISTRY);
+            }
+            state.vel
+        };
+        let (forward, sprint) = (MoveInput::FORWARD, MoveInput::SPRINT);
+        assert_eq!(vel(forward, 60).z, -told.across);
+        assert_eq!(vel(forward | sprint, 60).z, -told.sprint);
+        assert_eq!(vel(MoveInput::JUMP, 40).y, told.up);
+        assert_eq!(vel(MoveInput::SNEAK, 60).y, -told.down);
+        assert!((0..Q16_ONE).contains(&told.momentum));
+        assert!((0..Q16_ONE).contains(&told.sprint_momentum));
+    }
+}
+
 #[test]
 fn half_lives_give_the_share_kept_each_tick() {
     // Minecraft's 0.8 and 0.9 per tick at 20 Hz, 0.5: `d^(2/3)` in Q16, within the

@@ -25,7 +25,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use game_protocol::{CreatureId, CreatureName};
-use game_sim::{Bodies, BodyState, SimPos};
+use game_sim::{Bodies, BodyState, PlayerState, SimPos};
 
 use self::coats::{Coated, Paint, Wears, read_skin};
 use self::gives::Gives;
@@ -50,6 +50,8 @@ const IN_A_FRAME: usize = 8;
 /// The frames none is drawn after the files changed: until the asset server let go of what was drawn, it
 /// would give it again rather than read its file.
 const EMPTIED_FRAMES: u8 = 2;
+/// The speed across under which a body leans less than it rises, in units per tick: half a block a second.
+const LEVEL_UNDER: f32 = 68.0;
 /// The colour of the box that stands for one without a model.
 const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 
@@ -70,6 +72,8 @@ struct Shown {
     kind: CreatureName,
     /// Where it is turned to, in radians.
     yaw: f32,
+    /// How far its body leans up, in radians.
+    lean: f32,
 }
 
 /// The creatures drawn, and the kits of their kinds.
@@ -328,10 +332,14 @@ fn draw(
         if let Some(mut before) = all.remove(&id) {
             if before.kind == creature.kind {
                 before.yaw = turn(before.yaw, heads, turned);
+                let most =
+                    (workshop.looks.0.get(creature.kind.as_str())).map_or(0.0, |look| look.leans);
+                before.lean += (leans(&creature.state, most) - before.lean) * turned;
                 // Not there yet in the frame after it is made.
                 if let Ok((mut place, mut moved)) = places.get_mut(before.root) {
-                    place.translation = feet;
-                    place.rotation = Quat::from_rotation_y(before.yaw);
+                    let body = workshop.bodies.of(Some(&creature.held()));
+                    let middle = Vec3::Y * (to_blocks_f32(body.height) / 2.0);
+                    *place = leaning(feet, middle, (before.yaw, before.lean));
                     *moved = moves(before.yaw);
                 }
                 still.insert(id, before);
@@ -388,12 +396,32 @@ fn draw(
             root,
             kind: creature.kind.clone(),
             yaw: heads,
+            lean: 0.0,
         };
         still.insert(id, now);
     }
     for (_, gone) in std::mem::replace(all, still) {
         commands.entity(gone.root).try_despawn();
     }
+}
+
+/// How far a body leans up that moves as `state` says, `most` degrees at most, in radians: off the ground, as much as it rises.
+fn leans(state: &PlayerState, most: f32) -> f32 {
+    let vel = state.vel;
+    if most <= 0.0 || state.movement.on_ground {
+        return 0.0;
+    }
+    let across = (vel.x as f32).hypot(vel.z as f32);
+    // One that goes straight up or down leans little: it is not on its way anywhere.
+    let along = across.max(LEVEL_UNDER);
+    let most = most.to_radians();
+    (vel.y as f32).atan2(along).clamp(-most, most)
+}
+
+/// A body whose feet are at `feet`, turned to `yaw` and leaning up by `lean` around its `middle`.
+fn leaning(feet: Vec3, middle: Vec3, (yaw, lean): (f32, f32)) -> Transform {
+    let rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lean);
+    Transform::from_translation(feet + middle - rotation * middle).with_rotation(rotation)
 }
 
 /// Where a head looks to see what is `way` from its eyes, on a body turned to `yaw`; `None` right above it.

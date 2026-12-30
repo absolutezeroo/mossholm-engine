@@ -31,7 +31,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
-use crate::creatures::{Kinds, Spawns, what_hurts};
+use crate::creatures::{Kinds, Perils, Spawns, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
@@ -718,12 +718,12 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     let bodies = app.world().get_resource::<game_sim::Bodies>();
     let blocks = app.world().get_resource::<game_sim::Blocks>();
     let rules = app.world().get_resource::<crate::gauges::BodyRules>();
-    let hurts = (blocks.zip(rules)).map_or_else(BTreeSet::new, |(blocks, rules)| {
+    let perils = (blocks.zip(rules)).map_or_else(Perils::default, |(blocks, rules)| {
         what_hurts(&blocks.0, (&rules.flow, &rules.touch))
     });
     let items = app.world().get_resource::<game_sim::Items>();
     let types = (blocks.map(|blocks| &blocks.0), items.map(|items| &items.0));
-    let kinds = Kinds::new(creatures, bodies, types, &hurts);
+    let kinds = Kinds::new(creatures, bodies, types, &perils);
     app.insert_resource(kinds);
 }
 

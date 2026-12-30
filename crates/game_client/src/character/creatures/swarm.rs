@@ -1,17 +1,21 @@
 //! Those drawn beside a creature that is many (`swarm` of its look): the server has one, and each client places the
-//! others around it, each on a way of its own that comes back on itself. Nothing is told of them, and no two clients see
-//! them in the same places.
+//! others around it, each on a way of its own that comes back on itself; those of one that swims turn with it, as a shoal.
+//! Nothing is told of them, and no two clients see them in the same places.
 
 use bevy::prelude::*;
+use game_content::animations::BodySlot;
 use game_protocol::MoveInput;
 
-use crate::character::animation::{CreatureMoves, facing_yaw};
+use crate::character::animation::{CreatureAnimator, CreatureMoves, facing_yaw};
 use crate::character::light::CreatureInWorld;
 
 /// Farther than this from the camera only the creature itself is drawn, in blocks.
 const SEEN_WITHIN: f32 = 48.0;
 /// The part of the way out they are while it sleeps.
 const HUDDLED: f32 = 0.35;
+/// How much slower each goes its own way in a shoal than in the air, and how much of where it goes is seen of its heading.
+const IN_SHOAL: f32 = 0.35;
+const OWN_WAY: f32 = 0.5;
 /// How far ahead on its way one looks to where it goes, in seconds.
 const AHEAD: f32 = 0.05;
 
@@ -51,7 +55,7 @@ pub(super) fn fly_about(
     creatures: Query<
         '_,
         '_,
-        (&Transform, &CreatureMoves),
+        (&Transform, &CreatureMoves, Option<&CreatureAnimator>),
         (With<CreatureInWorld>, Without<Member>),
     >,
     mut members: Query<
@@ -72,7 +76,7 @@ pub(super) fn fly_about(
     // An hour at a time: the sine of a large number moves by jumps.
     let t = time.elapsed_secs_wrapped();
     for (member, of, mut place, mut moves, mut seen) in &mut members {
-        let Ok((creature, does)) = creatures.get(of.parent()) else {
+        let Ok((creature, does, animator)) = creatures.get(of.parent()) else {
             continue;
         };
         let act = does.act.as_ref().map(|act| act.as_str());
@@ -87,21 +91,40 @@ pub(super) fn fly_about(
             continue;
         }
         let out = if act == Some("sleep") { HUDDLED } else { 1.0 };
-        let (at, next) = (member.place(t) * out, member.place(t + AHEAD) * out);
-        let way = next - at;
+        let swims = animator
+            .is_some_and(|animator| matches!(animator.does(), BodySlot::Swim | BodySlot::Tread));
+        let slow = if swims { IN_SHOAL } else { 1.0 };
+        let (at, next) = (
+            member.place(t * slow) * out,
+            member.place((t + AHEAD) * slow) * out,
+        );
+        let own = (next - at) / AHEAD;
+        let way = heads(creature.rotation, own, swims);
         // The creature turns, they do not turn with it.
         let level = creature.rotation.inverse();
         place.translation = level * at;
         place.rotation = level * Quat::from_rotation_y(facing_yaw(way.x, way.z));
         let mut state = does.state;
         state.movement.on_ground = false;
-        state.movement.prev_buttons |= MoveInput::FLY;
+        if !swims {
+            state.movement.prev_buttons |= MoveInput::FLY;
+        }
         *moves = CreatureMoves {
             state,
             body: does.body,
             act: None,
             faces: None,
         };
+    }
+}
+
+/// Where one goes that moves by `own` in a second beside a creature turned by `turned`: its own way, or in a shoal the
+/// way of the creature, even while that one stays where it is, and a little of its own.
+fn heads(turned: Quat, own: Vec3, in_shoal: bool) -> Vec3 {
+    if in_shoal {
+        turned * Vec3::NEG_Z + own * OWN_WAY
+    } else {
+        own
     }
 }
 
@@ -127,5 +150,24 @@ mod tests {
             let apart = (0..100).map(|t| one.place(t as f32).distance(other.place(t as f32)));
             assert!(apart.sum::<f32>() / 100.0 > 0.2, "{one:?} {other:?}");
         }
+    }
+
+    /// Those of a shoal all go about the way of the creature; in the air some go against it.
+    #[test]
+    fn a_shoal_goes_one_way() {
+        let turned = Quat::from_rotation_y(1.0);
+        let ahead = turned * Vec3::NEG_Z;
+        let least = |slow: f32, in_shoal: bool| {
+            let mut least = 1.0_f32;
+            for (seed, t) in (0..8).flat_map(|seed| (0..500).map(move |t| (seed, t as f32 / 5.0))) {
+                let member = Member { seed, within: 2.2 };
+                let own = (member.place((t + AHEAD) * slow) - member.place(t * slow)) / AHEAD;
+                least = least.min(heads(turned, own, in_shoal).normalize_or_zero().dot(ahead));
+            }
+            least
+        };
+        let (shoal, air) = (least(IN_SHOAL, true), least(1.0, false));
+        assert!(shoal > 0.5, "{shoal}");
+        assert!(air < -0.5, "{air}");
     }
 }

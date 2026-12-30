@@ -335,7 +335,8 @@ impl CreatureAnimator {
         self.fades.advance(seconds, motion.speed * seconds, slots);
         self.pose.rest(skeleton);
         self.fades.lay(slots, &mut self.pose);
-        let rests = self.does == BodySlot::Idle;
+        // Where it stands, or floats.
+        let rests = matches!(self.does, BodySlot::Idle | BodySlot::Tread);
         self.acting.advance(seconds, act, rests, acts);
         self.acting.lay(&mut self.pose);
         if let Some(neck) = head {
