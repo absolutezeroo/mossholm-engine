@@ -28,6 +28,7 @@ use game_sim::{MoveState, TICK_HZ, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::gauges::Dead;
+use crate::session::SessionPlayer;
 use crate::streaming::ChunkStream;
 use crate::ticks::is_ahead;
 
@@ -253,6 +254,7 @@ fn ticks(ms: u32) -> u32 {
 }
 
 pub(crate) fn plugin(app: &mut App) {
+    app.register_required_components::<SessionPlayer, AskedEmote>();
     // Every tick, those simulated together in a late frame included, after its movement.
     app.init_resource::<EmoteLimits>()
         .init_resource::<EmoteRules>()

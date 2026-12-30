@@ -62,7 +62,6 @@ up edit session # an edit is the one of the player of a link, and waits for its 
 up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
 up session commands # rights are given at a join, and movement follows them
 up session consuming # a change of mode ends what is consumed
-up session emotes # a player spawns with what its client asks of its emote
 up session inventory # a player enters with its stacks, and a change of mode exchanges them
 up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another
