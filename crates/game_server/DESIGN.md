@@ -347,7 +347,7 @@ The state and the rules are `src/mechanisms/`, which names neither `world` nor `
 
 What to touch, in order:
 
-1. `game_content`: the component's file under `blocks/components/`, its entry in the component list (`components.rs`), and its field in `ServerRules` (`blocks/packs.rs`), filled by `load_packs`.
+1. `game_content`: the component's file under `blocks/components/`, its entry in the component list (`components.rs`), and its field in `ServerRules` (`blocks/packs/rules.rs`), filled by `ServerRules::of`.
 2. `src/mechanisms/<name>.rs` and its folder: the rules on the world's ids, pure, with the scan of a chunk that comes; its state, a `Mechanism`, with `integrated` when a chunk owes it something and its counters; its bounds, a `Bounded`; its tests, on `edit/test_game.rs`.
 3. Its field in `ContentRules` (`mechanisms/rules.rs`), `BlockUpdates` (`mechanisms/updates.rs`) and `MechanismLimits` (`mechanisms/limits.rs`). The compiler then names the rest: `updates/chunks.rs` (`follow`, `ChunkOwes` when it owes something as it comes, arrival, unload), `updates/counters.rs` (`BlockCounters`, which the metrics and their file read whole), `world/acquire/saved_blocks.rs`, `ServerConfig::mechanism_limits`.
 4. `src/edit/frame/<name>.rs`: the changes it makes in a frame, noted for who watches (`edit/frame/noted.rs`).

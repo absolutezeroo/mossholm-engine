@@ -10,25 +10,26 @@
 //! plays with is [`choice`]'s.
 
 mod choice;
+mod rules;
 mod shown;
 
 pub use choice::{
     ChosenPacks, FormerIds, PackChoice, add_ons_of, choose_game, choose_packs, game_pack_of,
     packs_left_out, packs_made_for,
 };
+pub use rules::ServerRules;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
-use super::{
-    BlockDrops, BlockEntry, CollapseRule, Component, FallRule, Flooding, FluidRule, RevertRule,
-    build_registry, parse_block_files, validate,
-};
+use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
-use crate::items::{ItemJoins, ItemPack, ItemRegistry, StrikesRules, load_hand, load_items};
+use crate::items::{
+    ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
+};
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{ScreenDefs, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
@@ -158,89 +159,6 @@ pub struct LoadedPacks {
     /// The tags the item files join, resolved once `item_tags/` is read
     /// ([`crate::items::load_item_tags`]).
     pub item_joins: Vec<ItemJoins>,
-}
-
-/// What the blocks of a set of packs do on their own, by type name: server-side data, never in the
-/// registry, its snapshot or its hash (clients see the cells change). One value from here to the
-/// server's systems: a block mechanism more is a field more, which whoever takes it apart must name.
-#[derive(Clone, Debug, Default)]
-pub struct ServerRules {
-    /// Each block type's `collapse` component (ADR 0045).
-    pub collapse: BTreeMap<String, CollapseRule>,
-    /// Each fluid type's spread and contact (ADR 0047); its motion is in the registry, shared.
-    pub fluids: BTreeMap<String, FluidRule>,
-    /// Each `floodable` type and the fluids that wash it away (ADR 0047).
-    pub floodable: BTreeMap<String, Flooding>,
-    /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`).
-    pub reverts: BTreeMap<String, RevertRule>,
-    /// Each type's `falls` component (ADR 0045).
-    pub falls: BTreeMap<String, FallRule>,
-    /// The blocks that push, and how blocks take it (ADR 0057).
-    pub pushes: super::components::Pushes,
-    /// What blocks answer to what happens to them (ADR 0058).
-    pub responds: super::components::Responds,
-    /// The blocks that change as time passes (ADR 0053).
-    pub timed: super::components::Timed,
-    /// The blocks that take the cells around them (ADR 0060).
-    pub spreads: super::components::Spreads,
-    /// The blocks that give, carry and read a signal (ADR 0075).
-    pub signals: super::components::Signals,
-    /// The blocks that count what is around them, their items named once the server has read the packs'
-    /// tags of them ([`super::load_sensed`]).
-    pub senses: super::components::Senses,
-    /// The cores of the structures players build, and the structures, once the server has read them
-    /// ([`crate::structures::load_structures`], ADR 0094).
-    pub matches: super::components::Matches,
-    pub structures: crate::structures::PackStructures,
-    /// The kinds of network each type offers, and on which faces in each state.
-    pub networks: super::components::Networks,
-    /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
-    pub touch: BTreeMap<String, Vec<super::components::StateTouch>>,
-    /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
-    pub harms: crate::harms::PackHarms,
-    /// The statuses, once the server has read them ([`crate::statuses::load_statuses`]).
-    pub statuses: crate::statuses::PackStatuses,
-    /// What the items that are consumed do to who consumes them (ADR 0086).
-    pub consumed: crate::items::ConsumedItems,
-    /// What the items do for whoever has them in hand (ADR 0086).
-    pub held: crate::items::HeldItems,
-    /// What goes into the items that hold stacks, their items named once the server has read the packs' tags
-    /// of them ([`crate::items::load_holders`]).
-    pub holders: crate::items::HolderItems,
-    /// What the items do to who is struck with them (ADR 0101).
-    pub striking: crate::items::StrikingItems,
-    /// What becomes of the items that lie in the world (ADR 0091).
-    pub lying: crate::items::LyingItems,
-    /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
-    pub scripted: BTreeMap<String, super::components::ScriptedBlock>,
-    /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
-    /// holds (ADR 0088).
-    pub containers: BTreeMap<String, String>,
-    /// Each type's `opens` component: the screen, `pack:name`, that its use opens.
-    pub opens: BTreeMap<String, String>,
-    /// The types that declare `keeps_data`, by name.
-    pub keeps_data: BTreeSet<String>,
-    /// The types that work by themselves (ADR 0092), by name.
-    pub works: BTreeMap<String, super::components::WorkingBlock>,
-    /// The rules of the types that what a player holds changes, by name, as their files write them: the
-    /// recipes' table has them resolved ([`crate::recipes::RecipeTable::worked`]).
-    pub worked: BTreeMap<String, Vec<super::components::WorkedRule>>,
-    /// What moves without a player: the sides of containers, and the blocks that gather and throw (ADR 0095),
-    /// their items named once the server has read the packs' tags of them ([`super::load_moved`]).
-    pub movers: super::components::Movers,
-    /// The blocks that keep a fluid, and those that move it (ADR 0098), the fluids they accept named once
-    /// every pack is read ([`super::load_reservoirs`]).
-    pub reservoirs: super::components::Reservoirs,
-    /// The items that burn in them.
-    pub fuels: crate::items::FuelItems,
-    /// The items that hold a fluid, as their files write them: the recipes' table has them resolved
-    /// ([`crate::recipes::WorkedTable::pours`]).
-    pub pouring: crate::items::PouringItems,
-    /// The slots of the blocks' containers that say what they take, by screen: `slot_rules` looks
-    /// for the items.
-    pub accepts: BTreeMap<String, Vec<(std::ops::Range<u16>, crate::screens::Accepts)>>,
-    /// What those slots take, once the server has read the recipes and the tags of items.
-    pub slots: crate::screens::SlotRules,
 }
 
 impl LoadedPacks {
@@ -478,9 +396,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
-    let (items, consumed, lying, fuels, pouring, held, holders, mut striking, item_joins) =
-        load_items(&item_packs, &mut errors);
-    striking.hand = hand;
+    let LoadedItems {
+        items,
+        rules: mut item_rules,
+        joins: item_joins,
+    } = load_items(&item_packs, &mut errors);
+    item_rules.striking.hand = hand;
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
@@ -491,14 +412,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             });
         }
     }
-    let keeps_data: BTreeSet<String> = (loaded.iter())
-        .flat_map(|(_, blocks)| blocks)
-        .filter(|block| super::components::type_keeps_data(block))
-        .map(|block| block.name.clone())
-        .collect();
     let shown = shown::shown(
         loaded.iter().flat_map(|(_, blocks)| blocks),
-        (&items, &holders),
+        (&items, &item_rules.holders),
         &screens,
         &mut errors,
     );
@@ -549,7 +465,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let registry = build_registry(errors, &loaded, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
-    let hand = striking.hand.as_ref().map(StrikesRules::told);
+    let hand = item_rules.striking.hand.as_ref().map(StrikesRules::told);
     let items = ItemRegistry::new(items, &registry).and_then(|items| items.with_hand(hand));
     let items = items.map_err(|error| {
         LoadError::Invalid(vec![ContentError::Item {
@@ -557,95 +473,17 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             error,
         }])
     })?;
-    let collapse = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_collapse(block)?)))
-        .collect();
-    let fluids = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| {
-            Some((
-                block.name.clone(),
-                super::components::type_fluid_rule(block)?,
-            ))
-        })
-        .collect();
-    let floodable = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_flooding(block)?)))
-        .collect();
-    let reverts = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_revert(block)?)))
-        .collect();
-    let falls = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_falls(block)?)))
-        .collect();
-    let pushes = super::components::Pushes::of(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
-        &registry,
-        &tags,
+    let blocks: Vec<&BlockEntry> = loaded.iter().flat_map(|(_, blocks)| blocks).collect();
+    let rules = ServerRules::of(
+        &blocks,
+        (&registry, &tags, &covers),
+        (&screens, shown, accepts),
+        item_rules,
     );
-    let responds = super::components::Responds::of(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
-        &registry,
-        &tags,
-    );
-    let timed = super::components::Timed::of(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
-        &registry,
-        &tags,
-    );
-    let spreads = super::components::Spreads::of(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
-        &registry,
-        &tags,
-        &covers,
-    );
-    let signals =
-        super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
-    let senses =
-        super::components::senses_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
-    let movers = super::components::moving(
-        loaded
-            .iter()
-            .flat_map(|(_, blocks)| blocks)
-            .filter_map(|block| {
-                let screen = super::components::type_container(block)?;
-                Some((block, screens.get(screen)?))
-            }),
-        &registry,
-    );
-    let worked = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_worked(block)?)))
-        .collect();
-    let reservoirs =
-        super::components::reservoirs_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
-    let matches = super::components::matches_of(loaded.iter().flat_map(|(_, blocks)| blocks));
-    let networks =
-        super::components::networks_of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
-    let touch = super::components::touches(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
-    let scripted = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .filter_map(|block| Some((block.name.clone(), super::components::type_script(block)?)))
-        .collect();
-    let drops = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
+    let drops = (blocks.iter())
         .filter_map(|block| Some((block.name.clone(), block.drops.clone()?)))
         .collect();
-    let components = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
+    let components = (blocks.iter())
         .map(|block| (block.name.clone(), super::components::written(block)))
         .collect();
     Ok(LoadedPacks {
@@ -657,42 +495,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         gauges,
         modes,
         components,
-        rules: ServerRules {
-            collapse,
-            fluids,
-            floodable,
-            reverts,
-            falls,
-            pushes,
-            responds,
-            timed,
-            spreads,
-            signals,
-            senses,
-            matches,
-            networks,
-            structures: crate::structures::PackStructures::default(),
-            touch,
-            harms: crate::harms::PackHarms::default(),
-            statuses: crate::statuses::PackStatuses::default(),
-            consumed,
-            held,
-            holders,
-            striking,
-            lying,
-            scripted,
-            containers: shown.containers,
-            opens: shown.opens,
-            keeps_data,
-            works: shown.works,
-            worked,
-            movers,
-            reservoirs,
-            fuels,
-            pouring,
-            accepts,
-            slots: crate::screens::SlotRules::default(),
-        },
+        rules,
         drops,
         item_joins,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),

@@ -130,24 +130,34 @@ struct Most {
     max: u16,
 }
 
-/// Every item of `packs` in name order: each placeable block's, then what the item files say,
-/// a file changing the block item of its name; what consuming them does; what becomes of those
-/// that lie in the world; how long they burn; the fluids they hold; what they do in a hand; what goes
-/// into those that hold stacks; how they strike; and the tags their files join. An item that breaks a rule is left out and reported in `errors`.
+/// What the packs say of their items.
+pub(crate) struct LoadedItems {
+    /// Every item, in name order.
+    pub items: Vec<ItemType>,
+    /// What the server alone reads of them.
+    pub rules: ItemRules,
+    /// The tags their files join.
+    pub joins: Vec<ItemJoins>,
+}
+
+/// What items do, by name: each goes in the field of the same name of [`crate::blocks::ServerRules`].
+pub(crate) struct ItemRules {
+    pub consumed: ConsumedItems,
+    pub lying: LyingItems,
+    pub fuels: FuelItems,
+    pub pouring: PouringItems,
+    pub held: HeldItems,
+    pub holders: HolderItems,
+    /// Without the bare hand, which is no item ([`load_hand`]).
+    pub striking: StrikingItems,
+}
+
+/// The items of `packs`: each placeable block's, then what the item files say, a file changing the block item of its
+/// name. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
-) -> (
-    Vec<ItemType>,
-    ConsumedItems,
-    LyingItems,
-    FuelItems,
-    PouringItems,
-    HeldItems,
-    HolderItems,
-    StrikingItems,
-    Vec<ItemJoins>,
-) {
+) -> LoadedItems {
     let blocks: BTreeSet<&str> = packs
         .iter()
         .flat_map(|pack| pack.blocks)
@@ -383,20 +393,22 @@ pub(crate) fn load_items<S: AsRef<str>>(
             });
         }
     }
-    (
-        items.into_values().collect(),
-        ConsumedItems(consumed),
-        LyingItems(lying),
-        FuelItems(fuels),
-        PouringItems(pouring),
-        held,
-        holders,
-        StrikingItems {
-            items: striking,
-            hand: None,
+    LoadedItems {
+        items: items.into_values().collect(),
+        rules: ItemRules {
+            consumed: ConsumedItems(consumed),
+            lying: LyingItems(lying),
+            fuels: FuelItems(fuels),
+            pouring: PouringItems(pouring),
+            held,
+            holders,
+            striking: StrikingItems {
+                items: striking,
+                hand: None,
+            },
         },
         joins,
-    )
+    }
 }
 
 /// How a bare hand strikes, by the `hand.ron` of the pack in `dir`: `files` holds it alone, or nothing. A game's

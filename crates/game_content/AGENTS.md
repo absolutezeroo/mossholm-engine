@@ -126,6 +126,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Folder listing, pack sets, load order, test support | `src/listing.rs`, `src/blocks/packs.rs`, `src/test_support.rs` | Packs and loading |
+| What the server follows of the blocks and items (`ServerRules`), a field for each component it alone reads | `src/blocks/packs/rules.rs` | Components and shapes |
 | What is judged with all the packs read: the order, for the server and the content report | `src/pack_rules.rs` | Packs and loading, "What packs say together" |
 | Properties, aliases, world ids, missing content | `src/blocks/properties.rs`, `src/blocks/ids.rs`, `src/missing.rs` | Block properties, ids and missing content |
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
