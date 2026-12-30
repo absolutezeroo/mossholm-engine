@@ -328,6 +328,7 @@ pub fn plugin(app: &mut App) {
             .before(crate::sounds::looks::ask_again)
             .before(crate::statuses::looks::ask_again)
             .before(crate::creatures::looks::ask_again)
+            .before(crate::critters::files::ask_again)
             .before(crate::screens::catalogue::files::ask_again),
     );
     app.add_plugins((

@@ -82,12 +82,12 @@ def packed(doc, buf):
     return bytes(out)
 
 
-def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
+def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=()):
     """bones: [(name, parent, pivot in BB units)]; meshes: [(name, bone, [(4 corners relative to the
     bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; limbs: [(name, [bones that hold it], quads)] with the corners
     from the model's origin and, third in each quad, the bone that holds each corner; skin: PIL RGBA
     image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}}, or "quat" with (t, xyzw);
-    smooth: names of the clips resampled with Catmull-Rom."""
+    smooth: names of the clips resampled with Catmull-Rom; bright: names of the meshes that are as bright in the dark."""
     buf = Buffer()
     pivot = {b: p for b, _, p in bones}
     w, h = skin.size
@@ -104,7 +104,7 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
             nodes[node_of[parent]].setdefault("children", []).append(node_of[name])
     gl_meshes, skins = [], []
 
-    def primitive(quads):
+    def primitive(quads, material=0):
         pos, nrm, uv, idx = [], [], [], []
         for corners, uvs, *_ in quads:
             a, b, c = corners[0], corners[1], corners[2]
@@ -122,10 +122,10 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
         return {"attributes": {"POSITION": buf.add("f", pos, 5126, "VEC3", 34962, True),
                                "NORMAL": buf.add("f", nrm, 5126, "VEC3", 34962),
                                "TEXCOORD_0": buf.add("f", uv, 5126, "VEC2", 34962)},
-                "indices": buf.add("H", idx, 5123, "SCALAR", 34963), "material": 0}
+                "indices": buf.add("H", idx, 5123, "SCALAR", 34963), "material": material}
 
     for name, bone, quads in meshes:
-        gl_meshes.append({"name": name, "primitives": [primitive(quads)]})
+        gl_meshes.append({"name": name, "primitives": [primitive(quads, int(name in bright))]})
         nodes.append({"name": name, "mesh": len(gl_meshes) - 1})
         nodes[node_of[bone]].setdefault("children", []).append(len(nodes) - 1)
     held_by = {}  # the skin of each set of bones
@@ -197,6 +197,9 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
         "accessors": buf.accessors, "bufferViews": buf.views,
         "buffers": [{"byteLength": 0}],
     }
+    if bright:
+        doc["materials"].append({**doc["materials"][0], "name": "bright", "extensions": {"KHR_materials_unlit": {}}})
+        doc["extensionsUsed"] = ["KHR_materials_unlit"]
     return packed(doc, buf)
 
 

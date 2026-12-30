@@ -8,12 +8,20 @@ use game_sim::BodyMotion;
 use super::super::clips::BonePose;
 use super::super::clips::tests::{apart, loaded};
 use super::*;
-use crate::content::{default_content_dir, load_creature_looks};
+use crate::content::{default_content_dir, load_creature_looks, load_critters};
 
 const FRAME: f32 = 1.0 / 60.0;
 
+/// Those of creatures: critters have the clips they need, and no more.
 fn looks() -> CreatureLooks {
-    load_creature_looks(&default_content_dir(), None).unwrap()
+    let mut looks = load_creature_looks(&default_content_dir(), None).unwrap();
+    for critter in load_critters(&default_content_dir(), None)
+        .unwrap()
+        .values()
+    {
+        looks.remove(&critter.look);
+    }
+    looks
 }
 
 fn animator(looks: &CreatureLooks, name: &str) -> CreatureAnimator {
@@ -155,6 +163,36 @@ fn the_shipped_creatures_that_fly_beat_their_wings() {
         }
     }
     assert!(seen >= 10, "{seen}");
+}
+
+/// Every shipped critter beats its wings in the air, moves its legs as it crawls, and none jumps from one to the other.
+#[test]
+fn the_shipped_critters_move() {
+    let looks = load_creature_looks(&default_content_dir(), None).unwrap();
+    let critters = load_critters(&default_content_dir(), None).unwrap();
+    assert!(critters.len() >= 4);
+    let still = motion(0.0, true);
+    for (name, critter) in &critters {
+        let mut animator = animator(&looks, &critter.look);
+        let rests = played(&mut animator, still, 30);
+        let farthest = |animator: &mut CreatureAnimator, motion: Motion, act| {
+            let frames = (0..60).map(|_| does(animator, motion, (act, None), 1));
+            frames.fold(0.0, |far: f32, now| far.max(widest(&rests, &now)))
+        };
+        if critter.flies.is_some() {
+            let flies = Motion {
+                flying: true,
+                ..motion(1.5, false)
+            };
+            assert!(farthest(&mut animator, flies, None) > 20.0, "{name}");
+            assert_eq!(animator.does(), BodySlot::Fly, "{name}");
+        }
+        if critter.crawls.is_some() {
+            played(&mut animator, still, 60);
+            let crawl = Some(game_content::critters::CRAWL);
+            assert!(farthest(&mut animator, still, crawl) > 5.0, "{name}");
+        }
+    }
 }
 
 /// One without a clip for a fall goes on standing, and walks again where it lands; one with wings beats them.

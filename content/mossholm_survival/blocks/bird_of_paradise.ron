@@ -2,6 +2,7 @@
 // is in assets/blocks/bird_of_paradise.ron, where it grows in worldgen.ron.
 (
     color: (230, 130, 40),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

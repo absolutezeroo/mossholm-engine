@@ -1,0 +1,17 @@
+// By day, from one flower to the next, unless it rains.
+// What each field is: `docs/pack-reference/critters.md`. What it looks like: `assets/creatures/butterfly.ron`.
+(
+    look: "butterfly",
+    appears: [(
+        per_s: 200,
+        within: 24,
+        hours: (6.5, 19),
+        weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+        light: (9, 15),
+        over: ["#flowers"],
+    )],
+    most: 8,
+    flies: (speed: (1.1, 2), up: (0.6, 2.4), far: 7, sways: 0.35),
+    rests: (on: ["#flowers"], for_s: (4, 14)),
+    shy: 2.2,
+)

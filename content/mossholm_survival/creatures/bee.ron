@@ -19,6 +19,11 @@
             act(name: "graze", s: (3, 9)),
             adds(gauge: "hunger", amount: 7),
         ]),
+        // What it would rather have, wherever it blooms.
+        (name: "gather", weight: 14, by: [low("hunger")], do: go_to(blocks: ["#flowers"], within: 16, pace: fly), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
         // The night or the rain comes: among the leaves, if there are some near, and still.
         (name: "go_in", rank: 6, when: all([
             any([hours(from: 20, to: 6), weather(["mossholm_survival:rain", "mossholm_survival:storm"])]),

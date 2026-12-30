@@ -1,0 +1,19 @@
+// What the ladybird looks like. Its model, its clips and the pictures of its coats are written by
+// `tools/creature_models/insects.py`; where it is found and what it does is in `assets/critters/ladybird.ron`.
+(
+    model: "models/creatures/ladybird.glb",
+    plays: {
+        idle: (clip: "rest"),
+        fly: (clip: "fly"),
+    },
+    // Slower than any walk: it is played while the body rests.
+    acts: { "crawl": (clip: "walk", fade_ms: 150) },
+    coats: [
+        (weight: 6),
+        (weight: 2, skin: "models/creatures/ladybird_orange.png"),
+        (weight: 2, skin: "models/creatures/ladybird_yellow.png"),
+        (weight: 1, skin: "models/creatures/ladybird_black.png"),
+    ],
+    sizes: (0.85, 1.1),
+    steps: (loud: 0),
+)

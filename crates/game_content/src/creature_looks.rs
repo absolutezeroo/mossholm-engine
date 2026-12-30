@@ -629,7 +629,7 @@ mod tests {
     use super::*;
     use crate::pack::parse_manifest;
     use crate::test_support::{
-        GAME_CREATURE_FILES, GAME_CREATURE_LOOK_FILES, GAME_DIR, GAME_MANIFEST,
+        GAME_CREATURE_FILES, GAME_CREATURE_LOOK_FILES, GAME_CRITTER_FILES, GAME_DIR, GAME_MANIFEST,
     };
 
     type Files<'a> = &'a [(&'a str, &'a str)];
@@ -877,7 +877,7 @@ mod tests {
         }
     }
 
-    /// Each shipped creature has its look, and each look its creature and its model.
+    /// Each shipped creature has its look, and each look its model, and its creature or its critter.
     #[test]
     fn the_shipped_looks_are_those_of_the_shipped_creatures() {
         let manifest = parse_manifest(GAME_MANIFEST).unwrap();
@@ -890,10 +890,12 @@ mod tests {
         let names = |files: &[(&'static str, &'static str)]| -> Vec<&'static str> {
             files.iter().map(|(name, _)| *name).collect()
         };
-        assert_eq!(
-            names(&GAME_CREATURE_FILES[..]),
-            names(&GAME_CREATURE_LOOK_FILES[..])
-        );
+        let mut worn = names(&GAME_CREATURE_FILES[..]);
+        let critters = names(&GAME_CRITTER_FILES[..]);
+        assert!(critters.iter().all(|name| !worn.contains(name)));
+        worn.extend(critters);
+        worn.sort_unstable();
+        assert_eq!(worn, names(&GAME_CREATURE_LOOK_FILES[..]));
         let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
         for (name, look) in &looks {
             let model = content.join(&look.pack).join(&look.model);

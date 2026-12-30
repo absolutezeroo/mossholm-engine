@@ -13,6 +13,7 @@ pub mod content;
 mod cooldowns;
 mod coords;
 mod creatures;
+mod critters;
 mod debug;
 mod emotes;
 mod happened;
@@ -266,6 +267,7 @@ pub fn build_app(
     sounds::looks::install(&mut app, content_dir);
     statuses::looks::install(&mut app, content_dir);
     creatures::looks::install(&mut app, content_dir);
+    critters::files::install(&mut app, content_dir);
     screens::catalogue::files::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
@@ -350,6 +352,7 @@ fn assemble(
         texts::plugin,
         world_picture::plugin,
     ))
+    .add_plugins(critters::plugin)
     .insert_resource(ClearColor(SKY))
     .add_systems(Startup, spawn_camera);
     stop::plugin(&mut app, stop_requests);

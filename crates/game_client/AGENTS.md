@@ -223,6 +223,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |
 | Creatures near the player: followed, drawn (ADR 0096) | `src/creatures.rs`, `src/creatures/`, `src/character/creatures.rs`, `src/character/animation/creature.rs` | Characters, "Creatures" |
+| Critters, the small life each client has for itself (ADR 0103) | `src/critters.rs`, `src/critters/`, `src/character/creatures/critters.rs` | Characters, "Creatures" |
 | How statuses and harms are seen: list, colours, lean (ADR 0086) | `src/statuses.rs`, `src/statuses/`, `src/character/statuses.rs`, `src/shading/tints.rs` | Characters, "Statuses and harms" |
 | Death: its screen, the dead hidden (ADR 0086) | `src/menu/death.rs`, `src/net/death.rs`, `src/character/own_view.rs` | Menus and console, "The death screen" |
 | The words shown, the language | `src/texts.rs` | Texts |

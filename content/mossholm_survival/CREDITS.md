@@ -298,7 +298,7 @@ game alone: generated with ChatGPT (OpenAI) at the project owner's request, then
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `models/creatures/`, written by
-`tools/creature_models/creatures.py`.
+`tools/creature_models/creatures.py` and `insects.py`.
 
 ## PrimitiveTools (purchased)
 

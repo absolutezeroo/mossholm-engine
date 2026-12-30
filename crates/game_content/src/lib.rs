@@ -19,7 +19,8 @@
 //! its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`,
 //! [`status_looks::load_status_looks`], ADR 0086), and its creatures (`creatures/<name>.ron`,
 //! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
-//! [`creature_looks::load_creature_looks`]), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
+//! [`creature_looks::load_creature_looks`]), and the small life that only makes a place alive
+//! (`assets/critters/<name>.ron`, [`critters::load_critters`], ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
 //! [`catalogue::load_catalogue`], ADR 0099), and the slots where its players wear things
 //! (`worn_slots/<name>.ron`, [`worn::load_worn_slots`]) with what they show while empty
 //! (`assets/ui/worn_slots.ron`, [`worn_looks::load_worn_looks`]).
@@ -52,6 +53,7 @@ pub mod config;
 mod content_hash;
 pub mod creature_looks;
 pub mod creatures;
+pub mod critters;
 pub mod describe;
 pub mod emotes;
 pub mod families;
@@ -454,6 +456,9 @@ pub enum ContentError {
     /// The look of a creature that cannot be (ADR 0096); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     CreatureLook { at: String, message: String },
+    /// A critter that cannot be (ADR 0103); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Critter { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

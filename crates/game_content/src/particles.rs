@@ -19,6 +19,7 @@ pub use blocks::{
 };
 pub use bodies::{ClipParticles, PartParticles};
 pub(crate) use bodies::{clip_problems, part_problems};
+pub(crate) use file::AppearsFile;
 pub use file::{
     Apart, AtBlocks, AtFluids, Blending, ColoredBy, EffectPlace, Facing, FramesPlayed, Matters,
     ParticleLook, SkyOver, Sway,

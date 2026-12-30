@@ -2,6 +2,7 @@
 // is in assets/blocks/tulip.ron, where it grows in worldgen.ron.
 (
     color: (220, 70, 60),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,

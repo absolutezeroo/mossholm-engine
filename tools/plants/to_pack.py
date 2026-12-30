@@ -86,6 +86,16 @@ PLANTS = {
 }
 
 
+# Those that bloom: what gathers goes from one to the next (the tag `flowers`).
+FLOWERS = {
+    "daisy", "poppy", "cornflower", "dandelion", "buttercup", "yarrow", "red_clover", "white_clover", "thistle", "bluebell",
+    "wood_anemone", "violet", "wild_strawberry", "wood_sorrel", "foxglove", "lily_of_the_valley", "bellflower", "fireweed",
+    "heather", "tulip", "gentian", "edelweiss", "arctic_poppy", "mountain_avens", "purple_saxifrage", "lavender",
+    "desert_marigold", "bird_of_paradise", "heliconia", "bromeliad", "orchid", "sea_thrift", "sea_holly",
+}
+assert FLOWERS <= PLANTS.keys(), FLOWERS - PLANTS.keys()
+
+
 def number(value):
     """As a file writes it: three decimals at most, none that says nothing."""
     text = f"{value:.3f}".rstrip("0").rstrip(".")
@@ -295,7 +305,8 @@ def written(name, quads, boxes, places):
         "(\n"
         + ('    drops: table("mossholm_survival:wild_grass"),\n' if thin else "")
         + f"    color: {triple(color)},\n"
-        "    solid: false,\n"
+        + ('    tags: ["mossholm_survival:flowers"],\n' if name in FLOWERS else "")
+        + "    solid: false,\n"
         "    opaque: false,\n"
         "    render: cutout,\n"
         "    components: [\n"

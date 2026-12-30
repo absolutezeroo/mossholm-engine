@@ -2,6 +2,7 @@
 // is in assets/blocks/cornflower.ron, where it grows in worldgen.ron.
 (
     color: (70, 100, 210),
+    tags: ["mossholm_survival:flowers"],
     solid: false,
     opaque: false,
     render: cutout,
