@@ -713,7 +713,7 @@ fn a_choice_and_what_it_commits_to_follow_the_state() {
         click_on(&mut app, "go");
         assert!(asked(&mut app).is_empty(), "the choice is on its way");
         let mut state = app.world_mut().get_mut::<ScreenState>(root).expect("open");
-        assert_eq!(state.asked.take_unsent(), [(0, 1)]);
+        assert_eq!(state.asked.take_unsent(), [(0, InputValue::Choice(1))]);
         let taken = ScreenOp::Input {
             input: 0,
             now: InputValue::Choice(1),

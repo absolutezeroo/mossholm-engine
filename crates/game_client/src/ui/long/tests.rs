@@ -44,7 +44,8 @@ fn build(
 ) {
     for (list, long) in &lists {
         let mut built = Vec::new();
-        for row in long.asked() {
+        for place in long.asked() {
+            let row: usize = long.id(place).unwrap().parse().unwrap();
             let mut holder = commands.spawn(Node::default());
             let high = heights.0[row];
             let nodes: &[f32] = match row % 11 {
@@ -72,7 +73,7 @@ fn build(
                     }
                 });
             }
-            built.push((row, holder.id()));
+            built.push((place, holder.id()));
         }
         if !built.is_empty() {
             commands.queue(move |world: &mut World| take(world, list, built));
@@ -436,4 +437,159 @@ fn another_width_keeps_what_is_in_sight() {
         assert_eq!(places(&mut app)[&row], now, "settled");
     }
     assert!((places(&mut app)[&row] - at).abs() <= 2.0, "as it was");
+}
+
+fn list(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    let mut lists = world.query_filtered::<Entity, With<LongList>>();
+    lists.single(world).unwrap()
+}
+
+/// The list has the items `ids` from now on, in this order.
+fn give(app: &mut App, ids: impl IntoIterator<Item = usize>) {
+    let key = |id: usize| RowKey {
+        id: Arc::from(id.to_string()),
+        stamp: 0,
+    };
+    let (list, keys) = (list(app), ids.into_iter().map(key).collect());
+    keep(app.world_mut(), list, keys);
+    for _ in 0..4 {
+        next(app);
+    }
+}
+
+/// The nodes of the rows that hold a button, by the ids of their items.
+fn nodes(app: &mut App) -> HashMap<String, Entity> {
+    let world = app.world_mut();
+    let mut rows = world.query_filtered::<(Entity, &RowOf), With<Children>>();
+    rows.iter(world)
+        .map(|(entity, of)| (of.0.clone(), entity))
+        .collect()
+}
+
+/// Items come after the others, one by one or by the thousand, as a list is loaded: what is in sight stays, not built
+/// again.
+#[test]
+fn items_that_come_after_change_nothing_in_sight() {
+    let mut app = list_app(uneven(3_000));
+    for count in [0, 1, 40, 300, 3_000] {
+        give(&mut app, 0..count);
+        let rows = places(&mut app);
+        assert_eq!(rows.contains_key(&0), count > 0, "{count}");
+        if count == 40 {
+            scroll(&mut app, |_| 1_000.0);
+            next(&mut app);
+        }
+    }
+    let (before, built) = (places(&mut app), nodes(&mut app));
+    give(&mut app, 0..2_000);
+    let (after, still) = (places(&mut app), nodes(&mut app));
+    for (row, at) in before {
+        if (0.0..SIGHT).contains(&at) {
+            assert!((after[&row] - at).abs() <= 1.5, "{row}");
+            assert_eq!(built[&row.to_string()], still[&row.to_string()], "{row}");
+        }
+    }
+}
+
+/// Rows go above what is in sight, and in it: the others stay where they are, or take the place of those that went.
+#[test]
+fn what_is_in_sight_stays_as_other_items_go() {
+    let mut app = list_app(uneven(1_000));
+    scroll(&mut app, |_| 30_000.0);
+    for _ in 0..5 {
+        next(&mut app);
+    }
+    let seen: Vec<usize> = {
+        let mut seen: Vec<(usize, f32)> = (places(&mut app).into_iter())
+            .filter(|(_, at)| (0.0..SIGHT).contains(at))
+            .collect();
+        seen.sort_by(|a, b| a.1.total_cmp(&b.1));
+        seen.into_iter().map(|(row, _)| row).collect()
+    };
+    let (first, second) = (seen[0], seen[1]);
+    let (before, built) = (places(&mut app), nodes(&mut app));
+    // All those above but one in three.
+    let left = |row: &usize| *row + 20 >= first || row.is_multiple_of(3);
+    give(&mut app, (0..1_000).filter(left));
+    let after = places(&mut app);
+    for row in &seen {
+        assert!((after[row] - before[row]).abs() <= 2.0, "{row}");
+        assert_eq!(nodes(&mut app)[&row.to_string()], built[&row.to_string()]);
+    }
+    give(
+        &mut app,
+        (0..1_000).filter(left).filter(|row| *row != first),
+    );
+    let after = places(&mut app);
+    assert!(!after.contains_key(&first));
+    assert!((-160.0..SIGHT).contains(&after[&second]), "{after:?}");
+    // Nothing of what was there is left.
+    give(&mut app, []);
+    assert!(places(&mut app).is_empty());
+}
+
+/// In another order, each row is still of its item, and the top of the list stays its top.
+#[test]
+fn another_order_moves_the_rows_with_their_items() {
+    let mut app = list_app(uneven(200));
+    give(&mut app, (0..200).rev());
+    let places = places(&mut app);
+    assert!(places[&199] < places[&198] && places[&199] >= 0.0);
+    assert!(places[&199] < SIGHT, "{}", places[&199]);
+}
+
+#[test]
+fn the_row_after_one_that_goes_takes_the_focus() {
+    let mut app = list_app(uneven(300));
+    focus_first(&mut app);
+    for _ in 0..5 {
+        tap(&mut app, KeyCode::ArrowDown);
+        next(&mut app);
+    }
+    let row = on(&app);
+    give(&mut app, (0..300).filter(|other| *other != row));
+    let next = after(row + 1);
+    assert_eq!(on(&app), next);
+    assert!(is_seen(&mut app));
+    // Others go: it stays.
+    let focus = focused(&app);
+    give(&mut app, next..300);
+    assert_eq!(focused(&app), focus);
+    // The last of the list: the one before.
+    give(&mut app, [0, next]);
+    give(&mut app, [0]);
+    assert_eq!(on(&app), 0);
+    // The mouse alone put it there: it is nowhere, rather than on a row nobody pointed at.
+    app.world_mut().resource_mut::<InputFocusVisible>().0 = false;
+    give(&mut app, [1]);
+    assert_eq!(focused(&app), None);
+}
+
+/// One that is no plain column has all its rows, some in each frame.
+#[test]
+fn a_list_of_another_shape_has_all_its_rows() {
+    let mut app = list_app(uneven(100));
+    let list = list(&mut app);
+    let world = app.world_mut();
+    world.entity_mut(list).despawn_related::<Children>();
+    world.get_mut::<Node>(list).unwrap().flex_direction = FlexDirection::Row;
+    world.get_mut::<Node>(list).unwrap().flex_wrap = FlexWrap::Wrap;
+    let all = LongList::all("grid", keys(100));
+    world.entity_mut(list).insert(all);
+    for _ in 0..4 {
+        app.update();
+    }
+    let buttons = |app: &mut App| {
+        let world = app.world_mut();
+        world.query::<&UiButton>().iter(world).count()
+    };
+    // All but those of no node.
+    let shown = |count: usize| (0..count).filter(|row| row % 11 != 3).count();
+    assert_eq!(buttons(&mut app), shown(100));
+    let world = app.world_mut();
+    assert_eq!(world.query::<&Gap>().iter(world).count(), 0);
+    keep(app.world_mut(), list, keys(20));
+    app.update();
+    assert_eq!(buttons(&mut app), shown(20));
 }

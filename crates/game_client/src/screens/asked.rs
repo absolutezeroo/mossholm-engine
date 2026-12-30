@@ -9,9 +9,11 @@
 
 use std::collections::BTreeMap;
 
-use game_content::screens::ScreenDef;
-use game_protocol::{InputAnswer, InputValue};
+use game_content::screens::{InputDef, InputKind, ScreenDef};
+use game_protocol::{InputAnswer, InputValue, RowNumber};
 
+/// The key of what is said of a choice refused without a reason that is known.
+pub(super) const NOT_ALLOWED: &str = "mossholm.screen.not_allowed";
 /// How long a changed offer waits before it may be pressed, in seconds.
 const HOLD: f64 = 0.5;
 
@@ -25,23 +27,87 @@ enum Why {
     Dead,
 }
 
+/// What is chosen in an input, of the kind of the input.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Made {
+    Option(u8),
+    Row(Option<RowNumber>),
+}
+
+impl From<&InputValue> for Made {
+    fn from(value: &InputValue) -> Self {
+        match *value {
+            InputValue::Choice(option) => Self::Option(option),
+            InputValue::Row(row) => Self::Row(row),
+        }
+    }
+}
+
+impl From<Made> for InputValue {
+    fn from(made: Made) -> Self {
+        match made {
+            Made::Option(option) => Self::Choice(option),
+            Made::Row(row) => Self::Row(row),
+        }
+    }
+}
+
 /// One input of the screen.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct Input {
     name: String,
     options: Vec<String>,
+    /// The list it is a row of, by its place.
+    list: Option<u8>,
+    /// Why a choice is refused, and the name their words are under: its own, or that of its list.
     reasons: Vec<String>,
-    /// The option shown as made: the player's last, or the server's.
-    shown: u8,
-    /// The option the server last said it holds.
-    held: u8,
-    /// The option the server is to answer for.
-    waiting: Option<u8>,
+    words: String,
+    /// What is shown as made: the player's last choice, or the server's.
+    shown: Made,
+    /// What the server last said it holds.
+    held: Made,
+    /// The choice the server is to answer for.
+    waiting: Option<Made>,
     /// It is still to be sent.
     unsent: bool,
-    /// The options refused, and the place of the reason.
+    /// The options refused, and the place of the reason. Those of a list say it themselves ([`super::rows`]).
     refused: BTreeMap<u8, u8>,
     why: Option<Why>,
+}
+
+impl Input {
+    fn new(definition: &ScreenDef, input: &InputDef) -> Self {
+        let list = match &input.kind {
+            InputKind::Choice { .. } => None,
+            InputKind::Row { of } => definition.list(of),
+        };
+        let start = match &input.kind {
+            InputKind::Choice { .. } => Made::Option(input.start()),
+            InputKind::Row { .. } => Made::Row(None),
+        };
+        let (reasons, words) = match list {
+            Some((_, list)) => (&list.reasons, &list.name),
+            None => (&input.reasons, &input.name),
+        };
+        Self {
+            name: input.name.clone(),
+            options: input.options().to_vec(),
+            list: list.map(|(place, _)| place),
+            reasons: reasons.clone(),
+            words: words.clone(),
+            shown: start,
+            held: start,
+            waiting: None,
+            unsent: false,
+            refused: BTreeMap::new(),
+            why: None,
+        }
+    }
+
+    /// Whether `value` is of its kind.
+    fn takes(&self, value: Made) -> bool {
+        matches!(value, Made::Row(_)) == matches!(self.shown, Made::Row(_))
+    }
 }
 
 /// One action that commits the player.
@@ -64,10 +130,10 @@ struct Commit {
     hold: f64,
 }
 
-/// A word of an input, which the language files have.
+/// A word of an input or of a list, which the language files have.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Said<'a> {
-    /// That of this key of this input.
+    /// That of this key of the input or the list of this name.
     Of(&'a str, String),
     /// The engine's own.
     Engine(&'static str),
@@ -84,14 +150,7 @@ pub(super) struct Asked {
 impl Asked {
     /// What `definition` asks as the screen opens.
     pub(super) fn new(definition: &ScreenDef) -> Self {
-        let inputs = definition.inputs.iter().map(|input| Input {
-            name: input.name.clone(),
-            options: input.options().to_vec(),
-            reasons: input.reasons.clone(),
-            shown: input.start(),
-            held: input.start(),
-            ..Input::default()
-        });
+        let inputs = (definition.inputs.iter()).map(|input| Input::new(definition, input));
         let commits = definition.confirms.iter().filter_map(|confirm| {
             let of = (definition.inputs.iter().enumerate())
                 .filter(|(_, input)| confirm.of.contains(&input.name));
@@ -118,13 +177,33 @@ impl Asked {
             return;
         };
         let known = usize::from(option) < asked.options.len();
-        if !known || asked.shown == option || asked.refused.contains_key(&option) {
+        if known && !asked.refused.contains_key(&option) {
+            self.make(input, Made::Option(option));
+        }
+    }
+
+    /// The player chooses the row `row` of a list, one that may be chosen.
+    pub(super) fn choose_row(&mut self, list: u8, row: RowNumber) {
+        let input = self
+            .inputs
+            .iter()
+            .position(|input| input.list == Some(list));
+        if let Some(input) = input.and_then(|input| u8::try_from(input).ok()) {
+            self.make(input, Made::Row(Some(row)));
+        }
+    }
+
+    fn make(&mut self, input: u8, made: Made) {
+        let Some(asked) = self.input(input) else {
+            return;
+        };
+        if asked.shown == made || !asked.takes(made) {
             return;
         }
-        asked.shown = option;
+        asked.shown = made;
         asked.why = None;
         if asked.waiting.is_none() || asked.unsent {
-            asked.waiting = Some(option);
+            asked.waiting = Some(made);
             asked.unsent = true;
         }
         for commit in &mut self.commits {
@@ -146,15 +225,15 @@ impl Asked {
         }
     }
 
-    /// The choices to be sent, each an input and its option: once.
-    pub(super) fn take_unsent(&mut self) -> Vec<(u8, u8)> {
+    /// The choices to be sent, each with its input: once.
+    pub(super) fn take_unsent(&mut self) -> Vec<(u8, InputValue)> {
         let mut sent = Vec::new();
         for (place, input) in (0..).zip(&mut self.inputs) {
             if input.unsent
-                && let Some(option) = input.waiting
+                && let Some(made) = input.waiting
             {
                 input.unsent = false;
-                sent.push((place, option));
+                sent.push((place, made.into()));
             }
         }
         sent
@@ -164,19 +243,18 @@ impl Asked {
         self.inputs.iter().any(|input| input.unsent)
     }
 
-    /// The server says what an input holds; `false` for one the screen has not.
+    /// The server says what an input holds; `false` for one the screen has not, or of another kind. `refused` says why a
+    /// row of the list of that place is.
     pub(super) fn told(
         &mut self,
         input: u8,
         now: &InputValue,
         answer: Option<InputAnswer>,
+        refused: impl Fn(u8, RowNumber) -> Option<u8>,
     ) -> bool {
-        let Some(asked) = self.input(input) else {
+        let now = Made::from(now);
+        let Some(asked) = self.input(input).filter(|asked| asked.takes(now)) else {
             return false;
-        };
-        let InputValue::Choice(now) = *now else {
-            // Nothing draws a list yet, nor what is chosen in it.
-            return asked.options.is_empty();
         };
         let same = std::mem::replace(&mut asked.held, now) == now;
         let Some(answer) = answer else {
@@ -202,8 +280,11 @@ impl Asked {
             _ if left => None,
             InputAnswer::Accepted => None,
             InputAnswer::NotAllowed => {
-                let reason = sent.and_then(|sent| asked.refused.get(&sent));
-                Some(reason.map_or(Why::NotAllowed, |reason| Why::Reason(*reason)))
+                let reason = sent.and_then(|sent| match sent {
+                    Made::Option(option) => asked.refused.get(&option).copied(),
+                    Made::Row(row) => refused(asked.list?, row?),
+                });
+                Some(reason.map_or(Why::NotAllowed, Why::Reason))
             }
             InputAnswer::TooFast => Some(Why::TooFast),
             InputAnswer::Dead => Some(Why::Dead),
@@ -312,14 +393,17 @@ impl Asked {
         let of_input = |words: &'_ [String], place: u8| -> Option<String> {
             words.get(usize::from(place)).cloned()
         };
+        let choice = match input.shown {
+            Made::Option(option) => of_input(&input.options, option),
+            Made::Row(_) => None,
+        };
         Some(match (said, input.why) {
-            ("choice", _) => of_input(&input.options, input.shown)
-                .map_or(Said::Nothing, |word| Said::Of(&input.name, word)),
+            ("choice", _) => choice.map_or(Said::Nothing, |word| Said::Of(&input.name, word)),
             ("why", Some(Why::Reason(reason))) => of_input(&input.reasons, reason)
-                .map_or(Said::Engine("mossholm.screen.not_allowed"), |word| {
-                    Said::Of(&input.name, word)
+                .map_or(Said::Engine(NOT_ALLOWED), |word| {
+                    Said::Of(&input.words, word)
                 }),
-            ("why", Some(Why::NotAllowed)) => Said::Engine("mossholm.screen.not_allowed"),
+            ("why", Some(Why::NotAllowed)) => Said::Engine(NOT_ALLOWED),
             ("why", Some(Why::TooFast)) => Said::Engine("mossholm.screen.too_fast"),
             ("why", Some(Why::Dead)) => Said::Engine("mossholm.screen.dead"),
             _ => Said::Nothing,
@@ -329,11 +413,23 @@ impl Asked {
     /// The option an input shows as made, and those refused with the key of the reason.
     pub(super) fn shown(&self, input: u8) -> Option<(u8, Vec<(u8, &str)>)> {
         let input = self.inputs.get(usize::from(input))?;
+        let Made::Option(made) = input.shown else {
+            return None;
+        };
         let refused = (input.refused.iter()).map(|(option, reason)| {
             let reason = input.reasons.get(usize::from(*reason));
             (*option, reason.map_or("", String::as_str))
         });
-        Some((input.shown, refused.collect()))
+        Some((made, refused.collect()))
+    }
+
+    /// The row shown as chosen in the list of that place, if one is.
+    pub(super) fn row_of(&self, list: u8) -> Option<RowNumber> {
+        let mut inputs = self.inputs.iter();
+        match inputs.find(|input| input.list == Some(list))?.shown {
+            Made::Row(row) => row,
+            Made::Option(_) => None,
+        }
     }
 
     /// Whether time changes something of it.
@@ -349,12 +445,8 @@ impl Asked {
 
     /// Answers itself, for a screen no server has opened: every choice is taken, every action has an offer.
     pub(super) fn play_alone(&mut self) {
-        for (input, option) in self.take_unsent() {
-            self.told(
-                input,
-                &InputValue::Choice(option),
-                Some(InputAnswer::Accepted),
-            );
+        for (input, made) in self.take_unsent() {
+            self.told(input, &made, Some(InputAnswer::Accepted), |_, _| None);
         }
         let wanting: Vec<(u8, u32)> = (self.commits.iter())
             .filter(|commit| commit.sent || commit.offer.is_none())

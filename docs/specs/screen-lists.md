@@ -48,7 +48,7 @@ The definition:
 The look: elements that menus have, allowed from now on in a screen.
 
     (kind: Scroll, layout: (height: Px(120)), children: [
-        (kind: List(of: "offers"), children: [
+        (kind: List(of: "offers"), layout: (gap: 2), children: [
             (kind: Button(on_click: [Do("choose")]), children: [
                 (kind: Icon(of: "ware"), layout: (width: Px(16), height: Px(16))),
                 (kind: Text(value: "price")),
@@ -61,6 +61,10 @@ The look: elements that menus have, allowed from now on in a screen.
 - In a row: the columns as values, its flags as conditions, and `chosen`, `other`, `allowed`, `refused`, `why` as in a choice of UI-08.
 - Beside it: `offers.loading`, `offers.empty`, and, with a search, `offers.no_match`. Exactly one of these or none holds.
 - `Icon(of: ..)` is new: the column it shows. An item's name is a text the client makes, in the player's language: `Text(value: "ware.name")`.
+- **As written in step 4.** A `List` goes in a `Scroll`, which has a `height` or `grow: true`; its rows are one under the other without a `direction`, and with
+  `direction: Row` side by side on as many lines as it takes, all of them built: for some tens of rows. A row has `Panel`, `Text`, `Image`, `Icon` and
+  `Button`, whose `fill` and conditions may name a column; no `name`, for there are as many as rows. Its button does `choose`, and shows or hides what is beside
+  the list; an action is asked for beside it. Nothing holds while no script has shown anything in the list. How many of an item a column has is not shown.
 - A search and an order, both optional: `TextField(of: "offers.search")` and `Cycler(of: "offers.order")`, over the columns the definition lists in `search` and
   `orders`. Both stay on the client: nothing is sent.
 
@@ -173,7 +177,7 @@ cut in silence. A source of more than 1,000 rows is thus filled in several ticks
 - **Identity**: a row removed and made again with the same `id`, before a late choice and before a late press; a row removed and one added in its place, in the same tick as a press; the row of the focus gone; the order changed under a mouse button held down: nothing is chosen but what was pointed at.
 - **Scripts**: a source filled in ten commands; a row of a wrong kind (nothing of that command is made); reload with 16 players looking; a source dropped while it is shown.
 - **Traffic**: 0, 1, 32, 33, 1,000 and 5,000 rows; one price changed sends one row; every row changed at each tick keeps a bounded memory and lets the loadings end; 500 loadings at once stay within the server's budget and all end.
-- **Client**: rows in sight only, the same number of nodes for 1,000 and 5,000; keyboard from the first to the last; a price that changes builds one row again, and moves neither the scroll nor the focus.
+- **Client**: rows in sight only, the same number of nodes for 1,000 and 5,000; keyboard from the first to the last; a price that changes is written in its row, which is not built again, and moves neither the scroll nor the focus.
 
 ## 8. Performance, and when it is done
 
@@ -205,8 +209,9 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
 ## 9. Steps
 
 Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
-goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. A look for a screen with lists is refused until step 4 draws them. Step 3 is written on 2026-12-30, not compiled nor tested
-yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. No script can fill a list before step 5, so only tests do, and the client keeps nothing of what it is told until step 4.
+goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. Step 3 is written on 2026-12-30, not compiled nor tested
+yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. No script can fill a list before step 5, so only tests do. Step 4 is written on 2026-12-30, not compiled nor tested yet: `ui/long/kept.rs`, `screens/rows.rs` and
+`screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.

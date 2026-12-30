@@ -1,4 +1,4 @@
-use game_content::screens::{ConfirmDef, InputDef, InputKind, ValueDef, ValueKind};
+use game_content::screens::{ConfirmDef, InputDef, InputKind, ListDef, ValueDef, ValueKind};
 
 use super::*;
 
@@ -37,7 +37,7 @@ fn asked() -> Asked {
 }
 
 fn told(asked: &mut Asked, now: u8, answer: Option<InputAnswer>) {
-    assert!(asked.told(WAY, &InputValue::Choice(now), answer));
+    assert!(asked.told(WAY, &InputValue::Choice(now), answer, |_, _| None));
 }
 
 fn made(asked: &Asked) -> u8 {
@@ -52,7 +52,7 @@ fn a_choice_shows_at_once_and_is_sent_once() {
     asked.choose(WAY, 2);
     assert_eq!(made(&asked), 2);
     assert!(asked.holds("way.waiting"));
-    assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+    assert_eq!(asked.take_unsent(), [(WAY, InputValue::Choice(2))]);
     assert_eq!(asked.take_unsent(), []);
     told(&mut asked, 2, Some(InputAnswer::Accepted));
     assert_eq!(made(&asked), 2);
@@ -65,7 +65,7 @@ fn the_last_of_quick_choices_is_sent_after_the_first() {
     for answer in [InputAnswer::Accepted, InputAnswer::TooFast] {
         let mut asked = asked();
         asked.choose(WAY, 1);
-        assert_eq!(asked.take_unsent(), [(WAY, 1)]);
+        assert_eq!(asked.take_unsent(), [(WAY, InputValue::Choice(1))]);
         asked.choose(WAY, 0);
         asked.choose(WAY, 2);
         assert!(!asked.has_unsent());
@@ -73,7 +73,7 @@ fn the_last_of_quick_choices_is_sent_after_the_first() {
         told(&mut asked, held, Some(answer));
         assert_eq!(made(&asked), 2, "never back to what is behind");
         assert!(!asked.holds("way.refused"));
-        assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+        assert_eq!(asked.take_unsent(), [(WAY, InputValue::Choice(2))]);
         told(&mut asked, 2, Some(InputAnswer::Accepted));
         assert!(!asked.has_unsent());
     }
@@ -81,7 +81,7 @@ fn the_last_of_quick_choices_is_sent_after_the_first() {
     let mut asked = asked();
     asked.choose(WAY, 1);
     asked.choose(WAY, 2);
-    assert_eq!(asked.take_unsent(), [(WAY, 2)]);
+    assert_eq!(asked.take_unsent(), [(WAY, InputValue::Choice(2))]);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn what_the_server_sets_is_no_choice_of_the_player() {
     told(&mut asked, 0, None);
     assert_eq!(made(&asked), 0, "set after it was taken");
     assert!(
-        !asked.told(1, &InputValue::Choice(0), None),
+        !asked.told(1, &InputValue::Choice(0), None, |_, _| None),
         "no such input"
     );
 }
@@ -273,14 +273,18 @@ fn a_screen_without_a_server_answers_itself() {
     assert_ne!(asked.press("go").expect("another"), first);
 }
 
-/// A list is not drawn yet: that no row of it is chosen changes nothing. A value of another kind than the input's is of
-/// none.
-#[test]
-fn an_input_is_told_what_is_of_its_kind() {
-    let mut choice = asked();
-    assert!(!choice.told(WAY, &InputValue::Row(None), None));
-    assert_eq!(made(&choice), 0);
-    let mut row = Asked::new(&ScreenDef {
+/// The place of the list `offers`, after another.
+const OFFERS: u8 = 1;
+
+/// It asks for a row of a list, and commits to it.
+fn asked_for_a_row() -> Asked {
+    let list = |name: &str| ListDef {
+        name: name.to_owned(),
+        columns: Vec::new(),
+        reasons: vec!["sold_out".to_owned()],
+    };
+    Asked::new(&ScreenDef {
+        actions: vec!["leave".to_owned(), "go".to_owned()],
         inputs: vec![InputDef {
             name: "offer".to_owned(),
             kind: InputKind::Row {
@@ -288,8 +292,56 @@ fn an_input_is_told_what_is_of_its_kind() {
             },
             reasons: Vec::new(),
         }],
+        confirms: vec![ConfirmDef {
+            action: "go".to_owned(),
+            of: vec!["offer".to_owned()],
+        }],
+        lists: vec![list("others"), list("offers")],
         ..ScreenDef::default()
-    });
-    assert!(row.told(0, &InputValue::Row(None), None));
+    })
+}
+
+/// A value of another kind than the input's is of none.
+#[test]
+fn an_input_is_told_what_is_of_its_kind() {
+    let mut choice = asked();
+    assert!(!choice.told(WAY, &InputValue::Row(None), None, |_, _| None));
+    assert_eq!(made(&choice), 0);
+    let mut row = asked_for_a_row();
+    assert!(!row.told(0, &InputValue::Choice(0), None, |_, _| None));
+    assert!(row.told(0, &InputValue::Row(None), None, |_, _| None));
+    assert_eq!(row.row_of(OFFERS), None);
+    row.choose(0, 0);
     assert!(!row.holds("offer.waiting") && !row.has_unsent());
+}
+
+/// A row is chosen as an option is: shown at once, sent once, given back when it is refused, with the reason of its list.
+#[test]
+fn a_row_is_chosen_as_an_option_is() {
+    let (bread, cheese) = (RowNumber(7), RowNumber(9));
+    let mut asked = asked_for_a_row();
+    asked.choose_row(0, bread);
+    assert!(!asked.has_unsent(), "nothing is asked of that list");
+    asked.choose_row(OFFERS, bread);
+    assert_eq!(asked.row_of(OFFERS), Some(bread));
+    assert_eq!(asked.row_of(0), None);
+    assert!(asked.holds("offer.waiting"));
+    assert_eq!(asked.take_unsent(), [(0, InputValue::Row(Some(bread)))]);
+    let taken = InputValue::Row(Some(bread));
+    assert!(asked.told(0, &taken, Some(InputAnswer::Accepted), |_, _| None));
+    assert!(asked.offered(1, Some(1)));
+    assert!(asked.is_ready("go"));
+
+    asked.choose_row(OFFERS, cheese);
+    assert!(!asked.is_ready("go"), "that offer is of the other row");
+    asked.take_unsent();
+    let refused = |list: u8, row: RowNumber| (list == OFFERS && row == cheese).then_some(0);
+    assert!(asked.told(0, &taken, Some(InputAnswer::NotAllowed), refused));
+    assert_eq!(asked.row_of(OFFERS), Some(bread), "as before");
+    let why = Said::Of("offers", "sold_out".to_owned());
+    assert_eq!(asked.said("offer.why"), Some(why));
+    // The row went, or its list: none is chosen, and nothing is said of it.
+    assert!(asked.told(0, &InputValue::Row(None), None, |_, _| None));
+    assert_eq!(asked.row_of(OFFERS), None);
+    assert!(!asked.holds("offer.refused"));
 }

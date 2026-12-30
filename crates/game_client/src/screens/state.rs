@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::screens::{Element, Screen, ValueKind};
-use game_protocol::{InputAnswer, InputValue};
+use game_protocol::{InputAnswer, InputValue, ListRow, RowNumber};
 use game_sim::TICK_HZ;
 
 use super::asked::Asked;
+use super::rows::{RowAt, Rows};
 
 /// One value of a screen, as told to it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -17,8 +18,8 @@ pub enum ScreenValue {
     Text(String),
 }
 
-/// A change of an open screen, by the names of its two files; what the server says of its inputs and its actions, by
-/// their places.
+/// A change of an open screen, by the names of its two files; what the server says of its inputs, its actions and its
+/// lists, by their places.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ScreenOp {
     /// A value of the definition takes this.
@@ -50,6 +51,16 @@ pub enum ScreenOp {
     },
     /// What an action commits the player to.
     Offer { action: u8, offer: Option<u32> },
+    /// A list shows something from now on: it is empty, and its rows come.
+    ListShown { list: u8 },
+    /// Rows of a list, new or changed; with `loaded`, all there were have come.
+    ListRows {
+        list: u8,
+        loaded: bool,
+        rows: Vec<ListRow>,
+    },
+    /// Rows of a list are there no more.
+    ListGone { list: u8, rows: Vec<RowNumber> },
 }
 
 /// Why a [`ScreenOp`] changed nothing.
@@ -63,6 +74,8 @@ pub enum OpError {
     UnknownElement(String),
     #[error("the screen asks for nothing of that place")]
     NotAsked,
+    #[error("the screen has no list of that place, or no such rows in it")]
+    NotListed,
 }
 
 /// The values of one open screen and which of its named elements are shown. It lives on the
@@ -75,6 +88,8 @@ pub struct ScreenState {
     running: BTreeMap<String, Running>,
     /// What it asks of the player.
     pub(super) asked: Asked,
+    /// What its lists hold.
+    pub(super) lists: Rows,
 }
 
 /// A number on its way.
@@ -122,6 +137,7 @@ impl ScreenState {
             shown,
             running: BTreeMap::new(),
             asked: Asked::new(&screen.definition),
+            lists: Rows::new(&screen.definition),
         }
     }
 
@@ -142,13 +158,22 @@ impl ScreenState {
             ScreenOp::Show(name) => self.element(name).map(|shown| *shown = true),
             ScreenOp::Hide(name) => self.element(name).map(|shown| *shown = false),
             ScreenOp::Toggle(name) => self.element(name).map(|shown| *shown = !*shown),
-            ScreenOp::Input { input, now, answer } => asked(self.asked.told(input, &now, answer)),
+            ScreenOp::Input { input, now, answer } => {
+                let lists = &self.lists;
+                let refused = |list, number| lists.refused(RowAt { list, number });
+                asked(self.asked.told(input, &now, answer, refused))
+            }
             ScreenOp::Option {
                 input,
                 option,
                 refused,
             } => asked(self.asked.refuse(input, option, refused)),
             ScreenOp::Offer { action, offer } => asked(self.asked.offered(action, offer)),
+            ScreenOp::ListShown { list } => listed(self.lists.shown(list)),
+            ScreenOp::ListRows { list, loaded, rows } => {
+                listed(self.lists.told(list, loaded, rows))
+            }
+            ScreenOp::ListGone { list, rows } => listed(self.lists.gone(list, &rows)),
         }
     }
 
@@ -215,9 +240,24 @@ impl ScreenState {
         self.values.get(name).map(|(_, value)| value)
     }
 
-    /// Whether the flag `name` is true, or the state of that name of an input or of an action holds.
+    /// Whether the flag `name` is true, or the state of that name of an input, of an action or of a list holds.
     pub fn flag(&self, name: &str) -> bool {
-        matches!(self.value(name), Some(ScreenValue::Flag(true))) || self.asked.holds(name)
+        matches!(self.value(name), Some(ScreenValue::Flag(true)))
+            || self.asked.holds(name)
+            || self.lists.holds(name)
+    }
+
+    /// [`Self::flag`] for what is in `row`: what holds of the row first.
+    pub(super) fn flag_in(&self, row: Option<RowAt>, name: &str) -> bool {
+        let of_row = |at: RowAt| self.lists.holds_of(at, name, self.asked.row_of(at.list));
+        row.and_then(of_row).unwrap_or_else(|| self.flag(name))
+    }
+
+    /// The player chooses a row, if it is there and may be chosen.
+    pub(super) fn choose_row(&mut self, at: RowAt) {
+        if self.lists.allows(at) {
+            self.asked.choose_row(at.list, at.number);
+        }
     }
 
     /// A text value, or a number's digits.
@@ -246,6 +286,10 @@ impl ScreenState {
     pub fn shown(&self, name: &str) -> Option<bool> {
         self.shown.get(name).copied()
     }
+}
+
+fn listed(fits: bool) -> Result<(), OpError> {
+    fits.then_some(()).ok_or(OpError::NotListed)
 }
 
 fn asked(found: bool) -> Result<(), OpError> {

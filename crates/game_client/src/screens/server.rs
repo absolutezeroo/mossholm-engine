@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
 use game_content::screens::{Screen, ScreenDef};
-use game_protocol::{InputValue, ScreenValue as WireValue};
+use game_protocol::ScreenValue as WireValue;
 
 use super::made::Answer;
 use super::state::{ScreenOp, ScreenState, ScreenValue};
@@ -95,11 +95,11 @@ pub(super) fn tell_inputs(
         if !state.asked.has_unsent() || !open.drew(root) {
             continue;
         }
-        for (input, option) in state.asked.take_unsent() {
+        for (input, value) in state.asked.take_unsent() {
             requests.write(ScreenRequest::Input {
                 session: open.session,
                 input,
-                value: InputValue::Choice(option),
+                value,
             });
         }
     }
@@ -246,6 +246,39 @@ pub(super) fn follow_server(
                     Some(ScreenOp::Offer {
                         action: *action,
                         offer: *offer,
+                    })
+                };
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::ListShown { session, list } => {
+                let op = |_: &ScreenDef| Some(ScreenOp::ListShown { list: *list });
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::ListRows {
+                session,
+                list,
+                loaded,
+                rows,
+            } => {
+                let op = |_: &ScreenDef| {
+                    let rows = rows.read().inspect_err(|error| warn!(list, "{error}"));
+                    Some(ScreenOp::ListRows {
+                        list: *list,
+                        loaded: *loaded,
+                        rows: rows.ok()?,
+                    })
+                };
+                change(&mut opened, *session, op, &mut roots);
+            }
+            ScreenTold::ListGone {
+                session,
+                list,
+                rows,
+            } => {
+                let op = |_: &ScreenDef| {
+                    Some(ScreenOp::ListGone {
+                        list: *list,
+                        rows: rows.as_slice().to_vec(),
                     })
                 };
                 change(&mut opened, *session, op, &mut roots);

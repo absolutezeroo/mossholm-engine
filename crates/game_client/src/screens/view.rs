@@ -10,9 +10,10 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::screens::{
-    Click, Direction, Element, ElementKind, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE,
-    Screen, SlotLook, input_text_key,
+    Click, Direction, Element, ElementKind, Flow, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
+    SCREEN_TEXT_SIZE, Screen, SlotLook, input_text_key,
 };
+use game_sim::Items;
 
 use super::asked::Said;
 use super::book::{BookBar, RecipeNode, RecipesNode, SearchField, SearchHint, TabNode};
@@ -21,9 +22,12 @@ use super::catalogue::{
 };
 use super::figure::Figure;
 use super::inputs::{ScreenChoice, ScreenInput, choice_of};
+use super::lists::{self, RowIcon};
 use super::made::MadeNode;
+use super::rows::{InRow, RowAt};
 use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
+use super::tip::item_name;
 use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
@@ -34,6 +38,7 @@ use crate::ui::look::{
     word_shadow,
 };
 use crate::ui::origin;
+use crate::ui::scroll;
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -41,12 +46,30 @@ use crate::{ClientPhase, player::camera::release_cursor};
 #[derive(Component, Debug)]
 pub(super) struct ViewElement {
     root: Entity,
+    /// The row of a list it is in.
+    row: Option<RowAt>,
     pub(super) name: Option<String>,
     initially: bool,
     visible_if: Option<String>,
     enabled_if: Option<String>,
     /// The action it asks for that commits the player: usable while there is an offer.
     commits: Option<String>,
+    /// It chooses its row: usable while that may be chosen.
+    chooses: bool,
+}
+
+impl ViewElement {
+    fn is_shown(&self, state: &ScreenState) -> bool {
+        let named = self.name.as_deref().and_then(|name| state.shown(name));
+        named.unwrap_or(self.initially)
+            && (self.visible_if.as_deref()).is_none_or(|flag| state.flag_in(self.row, flag))
+    }
+
+    fn is_usable(&self, state: &ScreenState) -> bool {
+        (self.enabled_if.as_deref()).is_none_or(|flag| state.flag_in(self.row, flag))
+            && (self.commits.as_deref()).is_none_or(|action| state.asked.is_ready(action))
+            && (self.row.filter(|_| self.chooses)).is_none_or(|row| state.lists.allows(row))
+    }
 }
 
 /// On the root of a screen that asks something: the keyboard goes through its buttons.
@@ -57,6 +80,7 @@ pub(super) struct ByKeys;
 #[derive(Component, Debug)]
 pub(super) struct ViewText {
     root: Entity,
+    row: Option<RowAt>,
     value: String,
 }
 
@@ -64,6 +88,7 @@ pub(super) struct ViewText {
 #[derive(Component, Debug)]
 pub(super) struct FillWindow {
     root: Entity,
+    row: Option<RowAt>,
     value: String,
     toward: Direction,
 }
@@ -72,6 +97,7 @@ pub(super) struct FillWindow {
 #[derive(Component, Debug)]
 pub(super) struct ScreenButton {
     root: Entity,
+    row: Option<RowAt>,
     on_click: Vec<Click>,
 }
 
@@ -145,7 +171,8 @@ fn scale_now(window: &Window, interface: Option<Res<'_, UiScale>>) -> f32 {
 }
 
 /// What a look needs to become nodes.
-struct Skin<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct Skin<'a> {
     theme: &'a UiTheme,
     texts: &'a Texts,
     /// Absent in headless apps: the textures are then empty handles.
@@ -160,6 +187,40 @@ struct Skin<'a> {
     /// What its inputs show.
     state: &'a ScreenState,
     open: &'a ScreenRoot,
+    /// The row of a list whose elements are built.
+    row: Option<RowAt>,
+}
+
+impl<'a> Skin<'a> {
+    /// That of the screen `open`, whose root and state are given.
+    pub(super) fn new(
+        (root, open, state): (Entity, &'a ScreenRoot, &'a ScreenState),
+        theme: &'a UiTheme,
+        texts: &'a Texts,
+        server: Option<&'a AssetServer>,
+    ) -> Self {
+        Self {
+            theme,
+            texts,
+            server,
+            screen: &open.screen,
+            pack: open.id.split_once(':').map_or("", |(pack, _)| pack),
+            source: &open.source,
+            scale: open.scale,
+            root,
+            state,
+            open,
+            row: None,
+        }
+    }
+
+    /// The same, for what is in `row`.
+    pub(super) fn of_row(self, row: RowAt) -> Self {
+        Self {
+            row: Some(row),
+            ..self
+        }
+    }
 }
 
 impl Skin<'_> {
@@ -225,11 +286,17 @@ impl Skin<'_> {
         own.map_or_else(|| screen.clone(), |own| own.over(&screen))
     }
 
-    /// `element` and those inside it, under `parent`.
-    fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
+    /// `element` and those inside it, under `parent`: its node.
+    pub(super) fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) -> Entity {
         let mut node = node(&element.layout, self.scale);
-        if matches!(element.kind, ElementKind::Text { .. }) {
-            of_words(&mut node);
+        match &element.kind {
+            ElementKind::Text { .. } => of_words(&mut node),
+            ElementKind::Scroll => node = self.scrolling(node, element),
+            ElementKind::List { .. } if element.layout.direction == Some(Flow::Row) => {
+                node.flex_wrap = FlexWrap::Wrap;
+            }
+            ElementKind::List { .. } => node.flex_direction = FlexDirection::Column,
+            _ => {}
         }
         if let ElementKind::SlotGrid { columns, slot, .. }
         | ElementKind::Recipes { columns, slot, .. }
@@ -247,12 +314,19 @@ impl Skin<'_> {
             .map(|frame| framed(frame, self.theme, &mut node, self.scale));
         let view = ViewElement {
             root: self.root,
+            row: self.row,
             name: element.name.clone(),
             initially: element.visible,
             visible_if: element.visible_if.clone(),
             enabled_if: element.enabled_if.clone(),
             commits: self.commits(element),
+            chooses: self.row.is_some() && chooses(element),
         };
+        // A row is built while the screen is used: what it shows and what takes the keyboard in it is right at once.
+        let usable = view.is_shown(self.state) && view.is_usable(self.state);
+        if self.row.is_some() && !view.is_shown(self.state) {
+            node.display = Display::None;
+        }
         let mut entity = match &element.kind {
             ElementKind::Slot { group, index, slot } => {
                 let style = self.slot_look(slot.as_ref());
@@ -319,6 +393,7 @@ impl Skin<'_> {
                 if let Some(value) = value {
                     entity.insert(ViewText {
                         root: self.root,
+                        row: self.row,
                         value: value.clone(),
                     });
                 }
@@ -332,14 +407,17 @@ impl Skin<'_> {
                         Click::Show(_) | Click::Hide(_) | Click::Toggle(_) | Click::Do(_) => None,
                     })
                 });
+                let name = match self.row {
+                    Some(row) => lists::button_name(self.screen, row),
+                    None => format!("screen:{}", name.unwrap_or_default()),
+                };
                 entity.insert((
                     Button,
                     Hovered::default(),
-                    UiButton {
-                        name: format!("screen:{}", name.unwrap_or_default()),
-                    },
+                    UiButton { name },
                     ScreenButton {
                         root: self.root,
+                        row: self.row,
                         on_click: on_click.clone(),
                     },
                 ));
@@ -352,13 +430,35 @@ impl Skin<'_> {
                     // Coloured by the kit's buttons (`ui::button`).
                     entity.insert(BackgroundColor(self.theme.button));
                 }
+                let waits = self.row.is_some() && !usable;
+                if waits {
+                    entity.insert(InteractionDisabled);
+                }
                 if asks(self.screen) {
-                    entity.insert(TabIndex(0));
+                    entity.insert(TabIndex(if waits { -1 } else { 0 }));
                 }
             }
             ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
                 self.input(&mut entity, element, of);
-                return;
+                return entity.id();
+            }
+            ElementKind::Scroll => {
+                self.scroll(&mut entity, element);
+                return entity.id();
+            }
+            ElementKind::List { of } => {
+                lists::show(&mut entity, (self.root, self.open, self.state), of, element);
+                return entity.id();
+            }
+            ElementKind::Icon { of, .. } => {
+                if let (Some(row), Some(column)) = (self.row, of) {
+                    entity.insert(RowIcon {
+                        root: self.root,
+                        row,
+                        column: column.clone(),
+                        slice: element.slice,
+                    });
+                }
             }
             ElementKind::Recipes { veil, .. } => {
                 entity.insert((
@@ -385,14 +485,12 @@ impl Skin<'_> {
             | ElementKind::Discard { .. }
             | ElementKind::Figure { .. }
             // A menu's (refused in a screen's look).
-            | ElementKind::Icon { .. }
             | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Progress { .. }
-            | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
@@ -401,7 +499,6 @@ impl Skin<'_> {
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
-            | ElementKind::List { .. }
             // A menu's, and no element of its own once the packs are read.
             | ElementKind::Component { .. }
             | ElementKind::Part { .. } => {}
@@ -411,6 +508,47 @@ impl Skin<'_> {
             for child in &element.children {
                 self.spawn(inner, child);
             }
+        });
+        entity.id()
+    }
+
+    /// The node of a `Scroll`, which its column and its bar share.
+    fn scrolling(&self, node: Node, element: &Element) -> Node {
+        let node = Node {
+            justify_content: JustifyContent::Default,
+            align_items: AlignItems::Default,
+            flex_direction: FlexDirection::Row,
+            // Never as high as all that is in it.
+            flex_basis: if element.layout.grow {
+                px(0)
+            } else {
+                Val::Auto
+            },
+            ..node
+        };
+        scroll::framing(node, self.theme)
+    }
+
+    /// The column that scrolls in `entity`, with the children of `element`, and its bar.
+    fn scroll(&self, entity: &mut EntityCommands<'_>, element: &Element) {
+        let rows = Node {
+            row_gap: Val::Px(f32::from(element.layout.gap) * self.scale),
+            min_width: px(0),
+            // As wide as it is, unless the look centres them.
+            align_items: if element.layout.center {
+                AlignItems::Center
+            } else {
+                AlignItems::Default
+            },
+            ..default()
+        };
+        entity.with_children(|frame| {
+            let column = scroll::spawn_inside(frame, rows, (), self.theme);
+            frame.commands().entity(column).with_children(|inner| {
+                for child in &element.children {
+                    self.spawn(inner, child);
+                }
+            });
         });
     }
 
@@ -478,6 +616,7 @@ impl Skin<'_> {
                     window,
                     FillWindow {
                         root: self.root,
+                        row: self.row,
                         value: fill.value.clone(),
                         toward: fill.toward,
                     },
@@ -575,15 +714,17 @@ impl Skin<'_> {
             | ElementKind::Slot { .. }
             | ElementKind::Made { .. }
             | ElementKind::Discard { .. }
-            // A menu's (refused in a screen's look).
             | ElementKind::Icon { .. }
+            // Built with their nodes.
+            | ElementKind::Scroll
+            | ElementKind::List { .. }
+            // A menu's (refused in a screen's look).
             | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Progress { .. }
-            | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
@@ -594,12 +735,17 @@ impl Skin<'_> {
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
             | ElementKind::Template { .. }
-            | ElementKind::List { .. }
             // A menu's, and no element of its own once the packs are read.
             | ElementKind::Component { .. }
             | ElementKind::Part { .. } => {}
         }
     }
+}
+
+/// Whether a click on `element` chooses the row it is in.
+fn chooses(element: &Element) -> bool {
+    matches!(&element.kind, ElementKind::Button { on_click, .. }
+        if on_click.iter().any(|click| matches!(click, Click::Do(_))))
 }
 
 /// Whether `screen` asks something of the player.
@@ -713,25 +859,14 @@ fn build(
     let Some(look) = &open.screen.look else {
         return;
     };
-    let skin = Skin {
-        theme,
-        texts,
-        server,
-        screen: &open.screen,
-        pack: open.id.split_once(':').map_or("", |(pack, _)| pack),
-        source: &open.source,
-        scale: open.scale,
-        root,
-        state,
-        open,
-    };
-    commands
-        .entity(root)
-        .with_children(|parent| skin.spawn(parent, &look.root));
+    let skin = Skin::new((root, open, state), theme, texts, server);
+    commands.entity(root).with_children(|parent| {
+        skin.spawn(parent, &look.root);
+    });
 }
 
 /// Builds the nodes again when the window's size, or the interface's, changes the scale, or the language changes; the
-/// state stays.
+/// state stays, and what is in sight of its lists.
 pub(super) fn rescale(
     mut commands: Commands<'_, '_>,
     mut roots: Query<'_, '_, (Entity, &mut ScreenRoot, &ScreenState)>,
@@ -750,6 +885,7 @@ pub(super) fn rescale(
             continue;
         }
         open.scale = scale;
+        commands.queue(move |world: &mut World| lists::leave(world, root));
         commands.entity(root).despawn_related::<Children>();
         build(
             &mut commands,
@@ -759,46 +895,48 @@ pub(super) fn rescale(
             &texts,
             server.as_deref(),
         );
+        commands.queue(move |world: &mut World| lists::come_back(world, root));
     }
 }
 
 /// Writes each open screen's state into its nodes: what is shown and usable, the texts and the
-/// fills. Every frame, writing only what differs: a screen has a few hundred nodes at most.
+/// fills. Every frame, writing only what differs: a screen has a few hundred nodes at most, and the rows of its lists, which
+/// are more, are looked at when they are new or the state changed.
 pub(super) fn sync(
-    screens: Query<'_, '_, (&ScreenRoot, &ScreenState)>,
+    screens: Query<'_, '_, (&ScreenRoot, Ref<'_, ScreenState>)>,
     words: Res<'_, Texts>,
+    items: Option<Res<'_, Items>>,
     mut elements: Query<
         '_,
         '_,
-        (Entity, &ViewElement, &mut Node, Has<InteractionDisabled>),
+        (
+            Entity,
+            Ref<'_, ViewElement>,
+            &mut Node,
+            Has<InteractionDisabled>,
+        ),
         Without<FillWindow>,
     >,
-    mut texts: Query<'_, '_, (&ViewText, &mut Text)>,
-    mut fills: Query<'_, '_, (&FillWindow, &mut Node), Without<ViewElement>>,
+    mut texts: Query<'_, '_, (Ref<'_, ViewText>, &mut Text)>,
+    mut fills: Query<'_, '_, (Ref<'_, FillWindow>, &mut Node), Without<ViewElement>>,
     mut commands: Commands<'_, '_>,
 ) {
+    let rests = |row: Option<RowAt>, state: &Ref<'_, ScreenState>, is_new: bool| {
+        row.is_some() && !is_new && !state.is_changed()
+    };
     for (entity, element, mut node, disabled) in &mut elements {
         let Ok((_, state)) = screens.get(element.root) else {
             continue;
         };
-        let shown = element
-            .name
-            .as_deref()
-            .and_then(|name| state.shown(name))
-            .unwrap_or(element.initially)
-            && element
-                .visible_if
-                .as_deref()
-                .is_none_or(|flag| state.flag(flag));
+        if rests(element.row, &state, element.is_added()) {
+            continue;
+        }
+        let shown = element.is_shown(&state);
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
         }
-        let usable = element
-            .enabled_if
-            .as_deref()
-            .is_none_or(|flag| state.flag(flag))
-            && (element.commits.as_deref()).is_none_or(|action| state.asked.is_ready(action));
+        let usable = element.is_usable(&state);
         if usable && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
         } else if !usable && !disabled {
@@ -806,20 +944,39 @@ pub(super) fn sync(
         }
     }
     for (follows, mut text) in &mut texts {
-        if let Ok((root, state)) = screens.get(follows.root) {
-            text.set_if_neq(Text::new(match state.asked.said(&follows.value) {
-                Some(Said::Of(input, word)) => words.get(&input_text_key(&root.id, input, &word)),
-                Some(Said::Engine(key)) => words.get(key),
-                Some(Said::Nothing) => String::new(),
-                None => state.text(&follows.value),
-            }));
+        let Ok((root, state)) = screens.get(follows.root) else {
+            continue;
+        };
+        if rests(follows.row, &state, follows.is_added()) {
+            continue;
         }
+        let said = |said: Said<'_>| match said {
+            Said::Of(input, word) => words.get(&input_text_key(&root.id, input, &word)),
+            Said::Engine(key) => words.get(key),
+            Said::Nothing => String::new(),
+        };
+        let of_row = (follows.row).and_then(|row| state.lists.says(row, &follows.value));
+        text.set_if_neq(Text::new(match of_row {
+            Some(InRow::Words(words)) => words,
+            Some(InRow::Why(why)) => said(why),
+            Some(InRow::Item(item)) => (items.as_ref())
+                .and_then(|items| items.get(item))
+                .map_or_else(String::new, |item| item_name(&words, &item.name)),
+            None => {
+                (state.asked.said(&follows.value)).map_or_else(|| state.text(&follows.value), said)
+            }
+        }));
     }
     for (window, mut node) in &mut fills {
         let Ok((_, state)) = screens.get(window.root) else {
             continue;
         };
-        let (width, height) = opened(window.toward, state.fraction(&window.value));
+        if rests(window.row, &state, window.is_added()) {
+            continue;
+        }
+        let of_row = (window.row).and_then(|row| state.lists.fraction(row, &window.value));
+        let part = of_row.unwrap_or_else(|| state.fraction(&window.value));
+        let (width, height) = opened(window.toward, part);
         if node.width != width || node.height != height {
             node.width = width;
             node.height = height;
@@ -860,8 +1017,13 @@ pub(super) fn click(
             Click::Show(name) => ScreenOp::Show(name.clone()),
             Click::Hide(name) => ScreenOp::Hide(name.clone()),
             Click::Toggle(name) => ScreenOp::Toggle(name.clone()),
-            // A menu's (refused in a screen's look).
-            Click::Do(_) => continue,
+            // Of a row alone, which it chooses: a look says nothing else that the engine does.
+            Click::Do(_) => {
+                if let Some(row) = button.row {
+                    state.choose_row(row);
+                }
+                continue;
+            }
         };
         if let Err(error) = state.apply(op) {
             warn!("{error}");

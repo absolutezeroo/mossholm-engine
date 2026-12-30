@@ -494,8 +494,12 @@ pub(super) fn is_text_color(color: &str) -> bool {
 const INPUT_STATES: [&str; 2] = ["waiting", "refused"];
 /// What a look may ask of an action of `confirms`, likewise: one of them holds at any time.
 const ACTION_STATES: [&str; 4] = ["due", "ready", "changed", "sent"];
-/// The words of an input that a `Text` shows, likewise.
+/// The words of an input that a `Text` shows, likewise. A row of a list has no word of its own.
 const INPUT_WORDS: [&str; 2] = ["choice", "why"];
+/// What a look may ask of a list, likewise: one of them or none holds.
+const LIST_STATES: [&str; 2] = ["loading", "empty"];
+/// What a look may ask of a row inside it, by its name alone.
+const ROW_STATES: [&str; 4] = ["chosen", "other", "allowed", "refused"];
 
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
@@ -531,6 +535,10 @@ pub(super) struct LookCheck<'a> {
     discards: usize,
     /// How often each input of the definition is drawn, in its order.
     drawn: Vec<usize>,
+    /// How often each of its lists is.
+    listed: Vec<usize>,
+    /// The list of the screen whose row the elements checked are in.
+    row: Option<&'a ListDef>,
     errors: &'a mut Errors,
 }
 
@@ -576,6 +584,8 @@ impl<'a> LookCheck<'a> {
             catalogue: Shelf::default(),
             discards: 0,
             drawn: vec![0; definition.inputs.len()],
+            listed: vec![0; definition.lists.len()],
+            row: None,
             errors,
         };
         check.color(look.backdrop.as_deref());
@@ -622,8 +632,13 @@ impl<'a> LookCheck<'a> {
                 ));
             }
         }
-        for list in &definition.lists {
-            check.error(format!("no look draws a list yet: `{}`", list.name));
+        for (list, times) in (definition.lists.iter()).zip(std::mem::take(&mut check.listed)) {
+            if times != 1 {
+                check.error(format!(
+                    "the list `{}` is drawn {times} times, expected once",
+                    list.name
+                ));
+            }
         }
         if menu.is_none() && !definition.inputs.is_empty() {
             choice::check(&look.root, false, file, check.errors);
@@ -688,15 +703,19 @@ impl<'a> LookCheck<'a> {
                 .into_iter()
                 .flatten()
             {
-                if self.is_state(flag) {
+                let of_row = self.row.is_some() && ROW_STATES.contains(&flag.as_str());
+                if of_row || self.is_state(flag) {
                     continue;
                 }
-                if self.value(flag).is_some_and(|kind| kind != ValueKind::Flag) {
+                if self.held(flag).is_some_and(|kind| kind != ValueKind::Flag) {
                     self.error(format!("value `{flag}` is not a flag"));
                 }
             }
         }
         self.kind(&element.kind);
+        if self.menu.is_none() {
+            self.listing(element);
+        }
         self.tip(element);
         self.breathes(element);
         self.drawing(element);
@@ -709,7 +728,7 @@ impl<'a> LookCheck<'a> {
             return;
         }
         let (outer, menu, opens) = (self.item, self.menu, self.opens);
-        let scrolled = self.scrolled;
+        let (scrolled, row) = (self.scrolled, self.row);
         self.scrolled |= element.kind == ElementKind::Scroll;
         match element.kind {
             ElementKind::Actions => self.opens = true,
@@ -722,6 +741,10 @@ impl<'a> LookCheck<'a> {
         ) {
             // Of a menu or of a screen, what is in a choice is the same.
             (self.item, self.menu) = (Some(&choice::CHOICE), Some(&choice::INSIDE));
+        } else if let ElementKind::List { of } = &element.kind
+            && self.menu.is_none()
+        {
+            self.row = self.definition.list(of).map(|(_, list)| list);
         } else if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
             let found = self
                 .menu
@@ -732,7 +755,65 @@ impl<'a> LookCheck<'a> {
             self.element(child, depth + 1);
         }
         (self.item, self.menu, self.opens) = (outer, menu, opens);
-        self.scrolled = scrolled;
+        (self.scrolled, self.row) = (scrolled, row);
+    }
+
+    /// What a `Scroll`, a `List` and what is in a row are held to in a mod's screen.
+    fn listing(&mut self, element: &'a Element) {
+        if self.row.is_some() && (element.name.is_some() || !element.visible) {
+            self.error(
+                "an element of a row takes neither `name` nor `visible: false`: there are as many as rows"
+                    .to_owned(),
+            );
+        }
+        match &element.kind {
+            ElementKind::Scroll => {
+                if self.scrolled {
+                    self.error("a Scroll in a Scroll".to_owned());
+                }
+                if element.layout.height.is_none() && !element.layout.grow {
+                    self.error("a Scroll needs a `height`, or `grow: true`".to_owned());
+                }
+            }
+            // One in a row is refused already.
+            ElementKind::List { of } if self.row.is_none() => {
+                let Some((at, _)) = self.definition.list(of) else {
+                    self.error(format!("unknown list `{of}`"));
+                    return;
+                };
+                if let Some(times) = self.listed.get_mut(usize::from(at)) {
+                    *times += 1;
+                }
+                if !self.scrolled {
+                    self.error(format!("the list `{of}` goes in a Scroll"));
+                }
+                let asked = self.definition.row_input(of).is_some();
+                if asked && !choice::chooses(&element.children) {
+                    self.error(format!(
+                        "a row of `{of}` has a Button that does `choose`, `chosen` or `other`"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The kind of the column `name` of the row the elements are in, or else of the value of the screen.
+    fn held(&mut self, name: &str) -> Option<ValueKind> {
+        self.column(name).or_else(|| self.value(name))
+    }
+
+    fn column(&self, name: &str) -> Option<ValueKind> {
+        let mut columns = self.row?.columns.iter();
+        columns
+            .find(|column| column.name == name)
+            .map(|column| column.kind)
+    }
+
+    /// Whether `value` is a word that a row has beside its columns: why it is refused, or the name of an item in it.
+    fn is_of_row(&self, value: &str) -> bool {
+        let named = |column: &str| self.column(column) == Some(ValueKind::Item);
+        self.row.is_some() && (value == "why" || value.strip_suffix(".name").is_some_and(named))
     }
 
     fn breathes(&mut self, element: &Element) {
@@ -821,6 +902,7 @@ impl<'a> LookCheck<'a> {
         let context = match self.menu {
             Some(_) if self.is_hud() => Context::Display,
             Some(_) => Context::Menu,
+            None if self.row.is_some() => Context::Row,
             None => Context::Screen,
         };
         if let Some(problem) = context.refuses(kind) {
@@ -856,6 +938,8 @@ impl<'a> LookCheck<'a> {
             }
             ElementKind::Tabs { of } => self.widget("tabs", of),
             ElementKind::Setting { of } => self.widget("setting", of),
+            // A screen's is judged with its element.
+            ElementKind::List { .. } if self.menu.is_none() => {}
             ElementKind::List { of } => self.list(of, false),
             ElementKind::Template { of } => self.list(of, true),
             ElementKind::Progress { value, color, back } => {
@@ -908,12 +992,12 @@ impl<'a> LookCheck<'a> {
                             self.error(format!("unknown menu value `{value}`"));
                         }
                     }
-                    (None, Some(value)) if self.is_said(value) => {}
+                    (None, Some(value)) if self.is_said(value) || self.is_of_row(value) => {}
                     (None, Some(value)) => {
                         let shown = |kind| {
                             matches!(kind, ValueKind::Text { .. } | ValueKind::Number { .. })
                         };
-                        if self.value(value).is_some_and(|kind| !shown(kind)) {
+                        if self.held(value).is_some_and(|kind| !shown(kind)) {
                             self.error(format!("value `{value}` is not a text or a number"));
                         }
                     }
@@ -936,12 +1020,26 @@ impl<'a> LookCheck<'a> {
                     self.gauge(&fill.value);
                 } else if let Some(fill) = fill {
                     let number = |kind| matches!(kind, ValueKind::Number { .. });
-                    if self.value(&fill.value).is_some_and(|kind| !number(kind)) {
+                    if self.held(&fill.value).is_some_and(|kind| !number(kind)) {
                         self.error(format!("value `{}` is not a number", fill.value));
                     }
                 }
             }
-            ElementKind::Icon { .. } => {
+            ElementKind::Icon { of, blinks_s } if self.menu.is_none() => {
+                let column = of.as_deref().and_then(|of| self.column(of));
+                if column != Some(ValueKind::Item) {
+                    self.error(
+                        "an Icon of a row is `of` one of its columns that are items".to_owned(),
+                    );
+                }
+                if blinks_s.is_some() {
+                    self.error("`blinks_s` is of a menu".to_owned());
+                }
+            }
+            ElementKind::Icon { of, .. } => {
+                if of.is_some() {
+                    self.error("an Icon is `of` a column in a mod's list alone".to_owned());
+                }
                 if !self.item.is_some_and(|list| list.icon) {
                     self.error("an Icon goes in a List whose items have a picture".to_owned());
                 }
@@ -990,9 +1088,21 @@ impl<'a> LookCheck<'a> {
                 }
                 for click in on_click {
                     match click {
+                        Click::Action(_) if self.row.is_some() => {
+                            self.error(
+                                "a button of a row chooses it: what is done with it is beside the list"
+                                    .to_owned(),
+                            );
+                        }
                         Click::Action(action) => {
                             if !self.definition.actions.contains(action) {
                                 self.error(format!("unknown action `{action}`"));
+                            }
+                        }
+                        Click::Do(action) if self.row.is_some() && action == choice::CHOOSE => {
+                            let list = self.row.map(|list| list.name.as_str());
+                            if list.is_none_or(|list| self.definition.row_input(list).is_none()) {
+                                self.error("`choose`: no input is a `Row` of this list".to_owned());
                             }
                         }
                         Click::Do(action) => {
@@ -1147,12 +1257,15 @@ impl<'a> LookCheck<'a> {
         }
     }
 
-    /// Whether `condition` is a state of an input or of an action that commits the player. No name of a definition
-    /// has a dot: one that is no state is reported as an unknown value.
+    /// Whether `condition` is a state of an input, of a list or of an action that commits the player. No name of a
+    /// definition has a dot: one that is no state is reported as an unknown value.
     fn is_state(&self, condition: &str) -> bool {
         let Some((of, state)) = condition.split_once('.') else {
             return false;
         };
+        if LIST_STATES.contains(&state) {
+            return self.definition.list(of).is_some();
+        }
         if INPUT_STATES.contains(&state) {
             return self.definition.input(of).is_some();
         }
@@ -1163,7 +1276,12 @@ impl<'a> LookCheck<'a> {
     /// Whether `value` is one of the words an input has beside its options.
     fn is_said(&self, value: &str) -> bool {
         value.split_once('.').is_some_and(|(of, said)| {
-            INPUT_WORDS.contains(&said) && self.definition.input(of).is_some()
+            let input = self.definition.input(of).map(|(_, input)| &input.kind);
+            match input {
+                Some(InputKind::Choice { .. }) => INPUT_WORDS.contains(&said),
+                Some(InputKind::Row { .. }) => said == "why",
+                None => false,
+            }
         })
     }
 

@@ -726,9 +726,134 @@ fn a_screen_has_lists_and_asks_for_a_row_of_one() {
         .replace(r#"(name: "offer", kind: Row(of: "offers"))"#, "")
         .replace(r#"(action: "buy", of: ["offer"])"#, "");
     assert!(defined(&shown_only).is_ok(), "nothing to be chosen in it");
-    // Until a look draws lists, one of such a screen is refused rather than half drawn.
-    let error = asks(LISTS, "(root: (kind: Panel))").expect_err("not drawn");
-    assert!(error.contains("no look draws a list yet"), "{error}");
+}
+
+/// A look for [`LISTS`], with all that a row may show.
+const LISTED: &str = r#"(root: (kind: Panel, children: [
+    (kind: Scroll, layout: (height: Px(120)), children: [
+        (kind: List(of: "offers"), children: [
+            (kind: Button(on_click: [Do("choose"), Show("details")]), children: [
+                (kind: Icon(of: "ware"), layout: (width: Px(16), height: Px(16))),
+                (kind: Text(value: "ware.name")),
+                (kind: Text(value: "price")),
+                (kind: Text(value: "seller"), visible_if: "open"),
+                (kind: Text(value: "why"), visible_if: "refused"),
+                (kind: Panel, visible_if: "chosen"),
+            ]),
+        ]),
+    ]),
+    (kind: Text(text: "ns.loading"), visible_if: "offers.loading"),
+    (kind: Text(text: "ns.none"), visible_if: "offers.empty"),
+    (kind: Text(value: "offer.why"), visible_if: "offer.refused"),
+    (name: "details", kind: Panel, visible: false),
+    (kind: Button(on_click: [Action("buy")])),
+]))"#;
+
+#[test]
+fn a_look_draws_the_rows_of_a_list() {
+    asks(LISTS, LISTED).expect("rows");
+    let grid = LISTED.replace(
+        r#"(kind: List(of: "offers"),"#,
+        r#"(kind: List(of: "offers"), layout: (direction: Row),"#,
+    );
+    asks(LISTS, &grid).expect("side by side");
+}
+
+#[test]
+fn a_look_of_a_list_names_only_what_there_is() {
+    let scroll = r#"Scroll, layout: (height: Px(120))"#;
+    let picture = r#"Icon(of: "ware")"#;
+    let button = r#"[Do("choose"), Show("details")]"#;
+    for (from, to, expected) in [
+        (r#"List(of: "offers")"#, "Panel", "drawn 0 times"),
+        (r#"of: "offers""#, r#"of: "wares""#, "unknown list `wares`"),
+        (scroll, "Panel", "goes in a Scroll"),
+        (scroll, "Scroll", "needs a `height`"),
+        (
+            r#"(kind: List(of: "offers"),"#,
+            r#"(kind: Scroll, layout: (grow: true)), (kind: List(of: "offers"),"#,
+            "a Scroll in a Scroll",
+        ),
+        // What a row has no use for: there are as many as rows.
+        (
+            r#"(kind: Panel, visible_if: "chosen")"#,
+            r#"(kind: Panel, name: "mark")"#,
+            "neither `name`",
+        ),
+        (
+            r#"(kind: Panel, visible_if: "chosen")"#,
+            r#"(kind: Panel, visible: false)"#,
+            "neither `name`",
+        ),
+        (
+            r#"(kind: Panel, visible_if: "chosen")"#,
+            r#"(kind: Slot(group: "bag", index: 0))"#,
+            "no Slot in a row",
+        ),
+        (
+            r#"(kind: Panel, visible_if: "chosen")"#,
+            r#"(kind: List(of: "offers"))"#,
+            "no List in a row",
+        ),
+        // Columns, each shown as what it is.
+        (picture, r#"Icon(of: "price")"#, "columns that are items"),
+        (picture, "Icon()", "columns that are items"),
+        (picture, r#"Icon(of: "ware", blinks_s: 3)"#, "`blinks_s`"),
+        (
+            r#"value: "price""#,
+            r#"value: "ware""#,
+            "not a text or a number",
+        ),
+        (
+            r#"value: "ware.name""#,
+            r#"value: "price.name""#,
+            "`price.name`",
+        ),
+        (
+            r#"visible_if: "open""#,
+            r#"visible_if: "price""#,
+            "not a flag",
+        ),
+        // A row is chosen, and what is done with it is beside the list.
+        (button, r#"[Action("buy")]"#, "beside the list"),
+        (button, r#"[Do("drop")]"#, "unknown menu action `drop`"),
+        (button, r#"[Show("details")]"#, "does `choose`"),
+        // Outside it, nothing says which row.
+        (r#""offers.empty""#, r#""chosen""#, "`chosen`"),
+        (r#""offers.empty""#, r#""offers.none""#, "`offers.none`"),
+        (r#""offers.empty""#, r#""offer.empty""#, "`offer.empty`"),
+        (r#"value: "offer.why""#, r#"value: "price""#, "`price`"),
+        (
+            r#"value: "offer.why""#,
+            r#"value: "offer.choice""#,
+            "`offer.choice`",
+        ),
+    ] {
+        assert!(LISTED.contains(from), "{from}");
+        let error = asks(LISTS, &LISTED.replacen(from, to, 1)).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+    let twice = LISTED.replace(
+        "(name: \"details\"",
+        r#"(kind: Scroll, layout: (grow: true), children: [(kind: List(of: "offers"))]), (name: "details""#,
+    );
+    let error = asks(LISTS, &twice).expect_err("twice");
+    assert!(error.contains("drawn 2 times"), "{error}");
+}
+
+/// A list nobody chooses in: its rows are read, and have no button for it.
+#[test]
+fn rows_may_only_be_read() {
+    let read_only = LISTS
+        .replace(r#"(name: "offer", kind: Row(of: "offers"))"#, "")
+        .replace(r#"(action: "buy", of: ["offer"])"#, "");
+    let error = asks(&read_only, LISTED).expect_err("no input");
+    assert!(error.contains("no input is a `Row`"), "{error}");
+    let look = LISTED.replace(r#"Do("choose"), "#, "").replace(
+        r#"(kind: Text(value: "offer.why"), visible_if: "offer.refused"),"#,
+        "",
+    );
+    asks(&read_only, &look).expect("read only");
 }
 
 #[test]

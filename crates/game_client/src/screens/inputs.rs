@@ -16,6 +16,7 @@ use super::state::ScreenState;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::choice::{Chooses, Shown, UiChoice};
+use crate::ui::long;
 
 /// A choice to be drawn on its node, as `element` says or as the menus' are.
 #[derive(Component, Clone, Debug)]
@@ -106,7 +107,8 @@ pub(super) fn draw(
     }
 }
 
-/// Tab stops on the buttons in sight of a screen that asks something, once on radio buttons.
+/// Tab stops on the buttons in sight of a screen that asks something, once on radio buttons. The keyboard on a button of
+/// a row that another takes the place of, as the row is chosen, goes to that one.
 pub(super) fn reach(
     screens: Query<'_, '_, (), (With<ScreenRoot>, With<super::view::ByKeys>)>,
     mut buttons: Query<
@@ -123,6 +125,7 @@ pub(super) fn reach(
     choices: Query<'_, '_, &UiChoice>,
     parents: Query<'_, '_, &ChildOf>,
     nodes: Query<'_, '_, &Node, With<super::view::ViewElement>>,
+    mut commands: Commands<'_, '_>,
 ) {
     if screens.is_empty() {
         return;
@@ -146,6 +149,8 @@ pub(super) fn reach(
                     .is_ok_and(|node| node.display == Display::None)
             });
         let wanted = TabIndex(if own && !hidden { 0 } else { -1 });
-        stop.set_if_neq(wanted);
+        if stop.set_if_neq(wanted) && hidden {
+            commands.queue(move |world: &mut World| long::elsewhere(world, entity));
+        }
     }
 }

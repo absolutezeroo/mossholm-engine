@@ -18,6 +18,12 @@
 //!
 //! A list of [`WHOLE`] rows or fewer is built whole, by its menu, as any other; it is only known here, for the keys
 //! ([`on_key`]) and [`reach`].
+//!
+//! A list whose items come and go while it is shown, as those of a mod's screen, is given other keys where it is
+//! ([`keep`]), and is never built whole by who makes it, however few they are. One that is no plain column
+//! ([`LongList::all`]) has all its rows asked for in the same way, some in each frame, and no gap.
+
+mod kept;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -36,10 +42,14 @@ use super::recall;
 use super::scroll::{Anchor, RowOf, under};
 use super::window::{Pitches, rows};
 
+pub(crate) use kept::keep;
+
 /// The most rows of a list built whole.
 pub(crate) const WHOLE: usize = 32;
 /// The height a column counts for before it is laid out.
 const FIRST_SIGHT: f64 = 720.0;
+/// The most rows asked for in a frame, of a list that has them all.
+const MOST_AT_ONCE: usize = 64;
 /// The most heights remembered of one list.
 const MOST_KNOWN: usize = 20_000;
 
@@ -93,10 +103,12 @@ struct Going {
 #[derive(Component, Default, Debug)]
 pub(crate) struct LongList {
     /// Its name, under which its heights are remembered.
-    name: &'static str,
+    name: Arc<str>,
     keys: Arc<[RowKey]>,
-    /// Not all its rows are built.
+    /// Its rows are built as they are asked for.
     windowed: bool,
+    /// They are all asked for, wherever they are.
+    all: bool,
     pitches: Pitches,
     rows: BTreeMap<usize, Row>,
     gaps: Vec<Entity>,
@@ -131,15 +143,28 @@ pub(crate) struct LongList {
 
 impl LongList {
     /// The list `name` of the items `keys`. One not `windowed` has all its rows built by whoever makes it.
-    pub(crate) fn new(name: &'static str, keys: Arc<[RowKey]>, windowed: bool) -> Self {
+    pub(crate) fn new(name: impl Into<Arc<str>>, keys: Arc<[RowKey]>, windowed: bool) -> Self {
         Self {
-            name,
+            name: name.into(),
             pitches: Pitches::new(keys.len(), None),
             keys,
             windowed,
             sight: FIRST_SIGHT,
             ..Self::default()
         }
+    }
+
+    /// The list `name` of the items `keys`, whose rows are asked for all of them: one that is no plain column.
+    pub(crate) fn all(name: impl Into<Arc<str>>, keys: Arc<[RowKey]>) -> Self {
+        Self {
+            all: true,
+            ..Self::new(name, keys, true)
+        }
+    }
+
+    /// The id of the item of that place.
+    pub(crate) fn id(&self, row: usize) -> Option<&str> {
+        self.keys.get(row).map(|key| &*key.id)
     }
 
     /// The rows its menu builds now, by their place in the list: [`take`] is given them.
@@ -164,7 +189,7 @@ impl LongList {
 
 /// The heights of the lists' rows, kept while a list is filled again and from one opening to the next.
 #[derive(Resource, Default)]
-pub(crate) struct KnownHeights(HashMap<&'static str, Known>);
+pub(crate) struct KnownHeights(HashMap<Arc<str>, Known>);
 
 #[derive(Default)]
 struct Known {
@@ -184,7 +209,7 @@ impl KnownHeights {
 }
 
 /// The scrolled column `entity` is in.
-fn column_of(world: &World, entity: Entity) -> Option<Entity> {
+pub(crate) fn column_of(world: &World, entity: Entity) -> Option<Entity> {
     let mut at = entity;
     while let Some(parent) = world.get::<ChildOf>(at) {
         at = parent.parent();
@@ -250,6 +275,10 @@ fn plan_lists(lists: Query<'_, '_, (Entity, &LongList)>, mut commands: Commands<
 
 /// Decides which rows of `list` are to be there, and where the column is scrolled for what is in sight to stay.
 fn plan(world: &mut World, list: Entity) {
+    if world.get::<LongList>(list).is_some_and(|long| long.all) {
+        plan_all(world, list);
+        return;
+    }
     let Some(column) = column_of(world, list) else {
         return;
     };
@@ -356,6 +385,19 @@ fn plan(world: &mut World, list: Entity) {
     }
 }
 
+/// Asks for the rows of `list` that are not built, where all are to be: where they go is the layout's alone to say.
+fn plan_all(world: &mut World, list: Entity) {
+    let asks = |long: &LongList| {
+        !long.planned || long.measured || long.going.is_some() || long.rows.len() < long.keys.len()
+    };
+    let Some(mut long) = (world.get_mut::<LongList>(list)).filter(|long| asks(long)) else {
+        return;
+    };
+    let unbuilt = (0..long.keys.len()).filter(|row| !long.rows.contains_key(row));
+    long.asked = unbuilt.take(MOST_AT_ONCE).map(|row| (row, false)).collect();
+    (long.planned, long.measured, long.moved) = (true, false, true);
+}
+
 /// The first plan of a list: its heights are those remembered, and it is seen from where it is told to be.
 fn start(
     world: &mut World,
@@ -369,7 +411,7 @@ fn start(
     });
     long.sight = if sight > 0.0 { sight } else { FIRST_SIGHT };
     let known = world.get_resource::<KnownHeights>();
-    if let Some(known) = known.and_then(|known| known.0.get(long.name)) {
+    if let Some(known) = known.and_then(|known| known.0.get(&long.name)) {
         long.pitches = Pitches::new(long.keys.len(), known.guess);
         (long.top, long.width) = (known.top, known.width);
         for (row, key) in long.keys.iter().enumerate() {
@@ -509,7 +551,7 @@ fn order(world: &mut World, list: Entity, long: &mut LongList) {
             continue;
         }
         let height = long.pitches.between(next..row) - space;
-        if next < row && height > 0.0 {
+        if next < row && height > 0.0 && !long.all {
             #[expect(clippy::cast_possible_truncation, reason = "pixels of a column")]
             let height = px(height as f32);
             let gap = long.gaps.get(gaps).copied().unwrap_or_else(|| {
@@ -760,7 +802,7 @@ pub(crate) fn reach(world: &mut World, id: &str) -> bool {
     let Some(long) = world.get::<LongList>(list) else {
         return false;
     };
-    if !long.windowed {
+    if !long.windowed || long.all {
         if let Some(entity) = nodes_of(world, list, long, row).first().copied() {
             world.trigger(bevy::ui_widgets::ScrollIntoView { entity });
         }
@@ -782,7 +824,10 @@ pub(super) fn reveals(world: &mut World, widget: Entity) -> bool {
     let Some((list, node)) = list_of(world, widget) else {
         return false;
     };
-    let Some(long) = world.get::<LongList>(list).filter(|long| long.windowed) else {
+    let Some(long) = world
+        .get::<LongList>(list)
+        .filter(|long| long.windowed && !long.all)
+    else {
         return false;
     };
     let row = place_in(world, long, node);
@@ -790,6 +835,31 @@ pub(super) fn reveals(world: &mut World, widget: Entity) -> bool {
         long.reveal = row;
     }
     true
+}
+
+/// `widget` is not to be used any more. If it is in a row and has the focus, another of the row takes it, or of the nearest
+/// that has one, down first. Nothing moves, and the focus is seen no more than before.
+pub(crate) fn elsewhere(world: &mut World, widget: Entity) {
+    if recall::focused(world) != Some(widget) {
+        return;
+    }
+    let Some((list, node)) = list_of(world, widget) else {
+        return;
+    };
+    let Some(long) = world.get::<LongList>(list) else {
+        return;
+    };
+    let Some(row) = place_in(world, long, node) else {
+        return;
+    };
+    let name = world.get::<UiButton>(widget).map(|own| own.name.as_str());
+    let does = name.and_then(|name| name.split_once(':'));
+    let does = does.map_or("", |(does, _)| does);
+    let mut ways = [true, false].into_iter();
+    let found = ways.find_map(|down| usable(world, list, long, (row, down), does));
+    if let Some(found) = found {
+        recall::focus(world, found);
+    }
 }
 
 type Laid = (&'static ComputedNode, &'static UiGlobalTransform);
@@ -806,6 +876,9 @@ fn measure(
     mut known: ResMut<'_, KnownHeights>,
 ) {
     for (list, mut long, own) in &mut lists {
+        if long.all {
+            continue;
+        }
         let column = parents
             .iter_ancestors(list)
             .find(|parent| areas.contains(*parent));
@@ -820,7 +893,7 @@ fn measure(
             continue;
         }
         let long = &mut *long;
-        let known = known.0.entry(long.name).or_default();
+        let known = known.0.entry(long.name.clone()).or_default();
         let scale = place.0.inverse_scale_factor();
         let space = match own.row_gap {
             Val::Px(space) => space,

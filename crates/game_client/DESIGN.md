@@ -149,7 +149,9 @@ with what hangs from it (`character::own_view`), and gives off neither particles
 
 **A long list** (`src/ui/long.rs`, `src/ui/window.rs`, spec `docs/specs/ui-long-lists.md`): past 32 rows, a menu's list that is a plain column in its `Scroll` builds only the rows in sight, as far again on each side, the ends, and those around the focus; a `Gap` as high as they are stands for each run of the others. A menu takes part by giving its items one by one (`looks::LongItems`: the keys, then an item on request), a system of its own in `LongLists::Build` that builds what `LongList::asked` says (`looks::long_rows`), and its filling before `LongLists::Plan`; Solo is the example. All is decided in `Update`, from the scroll of the frame, so the layout never sees an empty place.
 
-Heights are measured after the layout and only taken into account by the next plan, which moves the gaps **and** the scroll together: never change one without the other. A row never measured that enters above what is in sight waits in the hidden `Apart` until its height is settled. `long::reach` brings an item in sight by its id. A row is never given to another item. In a long list the focus is brought in sight by the plan, not by `ScrollIntoView`, which would read where the row was before the scroll moved.
+Heights are measured after the layout and only taken into account by the next plan, which moves the gaps **and** the scroll together: never change one without the other. A row never measured that enters above what is in sight waits in the hidden `Apart` until its height is settled. `long::reach` brings an item in sight by its id. A row is never given to another item. `long::keep` (`src/ui/long/kept.rs`)
+gives a list other keys while it is shown: the rows of the items still there stay with their nodes, wherever those are now, what is in sight does not
+move, and the keyboard on a row that goes is on the next one, but only where it was seen there (`InputFocusVisible`). In a long list the focus is brought in sight by the plan, not by `ScrollIntoView`, which would read where the row was before the scroll moved.
 
 **The picture of a world** (`src/world_picture.rs`): `TakePicture`, triggered as the pause opens, has `pass.rs` draw the finished view into a new 480 x 270 image, between `Core3dSystems::PostProcess` and `ui_pass`, so without the interface; Bevy's `ReadbackOnce` brings it back, a task makes the PNG and leaves it in the session's `WorldPicture`. A `Ticket` allows one at a time for a world and is given back however it ends. Whoever plays the world takes it as the world closes; nobody waits for it. An image that was not drawn is empty, and its alpha says so.
 
@@ -580,6 +582,17 @@ the server last told, once; `ScreenState::flag` answers the states a look may na
 **Its widgets** (`src/screens/inputs.rs`) are the menus' choices: `screens` puts a `ScreenChoice` on the node, and `looks::choices` draws it, so that
 `screens` never names `looks`. What the look draws itself is in the screen's pixels and textures (`looks::Pixels`); what it leaves out is as
 `menus/choices.ron` says, in the interface's. The buttons of such a screen are Tab stops while they are in sight.
+
+**Lists of a screen** (`docs/specs/screen-lists.md`): `src/screens/rows.rs` is the copy of the rows the server told, in the order of their
+numbers; it goes with the screen, and `ScreenOp` alone changes it. `src/screens/lists.rs` draws them: a `List` of the look is a `LongList`
+whatever its length, `follow` gives it the keys there are now (`long::keep`), only when a row came or went, and `build` makes from the look
+the rows it asks for. **A row built is written in, never built again**: `view::sync` puts in it what its columns say now, so that a
+price that changes moves neither what is in sight nor the keyboard. A name of the look is of the row first, then of the screen
+(`ScreenState::flag_in`). A list that is no plain column (`direction: Row`, a height) has all its rows, 64 more in each frame.
+
+The rows' buttons are named `<list>:<number>`, and each is of one row for all its life. Choosing one goes through `Asked`, as an option
+does; whether it may be chosen is the row's to say (`Rows::allows`). A screen built again, for another size or language, is seen from where it was
+(`lists::leave`, `lists::come_back`). Tests `screens::rows::tests`, `screens::lists::tests`, by count for 1,000 and 5,000 rows.
 
 **A slot's look** is the screen's look file's to say (`game_content::screens::SlotLook`): `slot: (…)` for every slot of the screen, or on one `Slot` or `SlotGrid` over it — its side, texture, colours and border, the picked border, the colour over the slot under the pointer (`hover`, `src/screens/hover.rs`: a node of its own, there only meanwhile, drawn by an observer as Bevy writes `Hovered` anew), the picture's inset, the count's size, colour and place, the letters of a name, the wear bar's colour, height and side; `backdrop` colours what is behind the screen. A field left out keeps the client's own.
 

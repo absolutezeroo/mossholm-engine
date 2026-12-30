@@ -6,6 +6,8 @@
 //!   preview standing for the server, later a mod's script.
 //! - `asked`: the player's choices on their way to the server, and what its actions commit the player to.
 //! - `inputs`: the widgets of those choices, which `crate::looks` draws, and the keyboard among them.
+//! - `rows`: what the server told of the lists it fills row by row.
+//! - `lists`: those lists on the screen, of which only the rows near what is in sight are built.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
@@ -30,9 +32,11 @@ pub(crate) mod catalogue;
 mod figure;
 mod hover;
 mod inputs;
+mod lists;
 mod made;
 pub(crate) mod pick;
 mod preview;
+mod rows;
 mod server;
 mod shelf;
 mod slots;
@@ -56,6 +60,7 @@ use bevy::ui::UiSystems;
 use game_content::screens::Screen;
 
 use crate::schedule::ClientSet;
+use crate::ui::long::LongLists;
 
 /// The root of an open screen: a node over the whole window holding the screen and its
 /// [`state::ScreenState`]. At most one exists.
@@ -146,7 +151,15 @@ pub fn plugin(app: &mut App) {
             Update,
             (
                 view::rescale,
-                (view::sync, inputs::draw, inputs::reach)
+                lists::follow.before(LongLists::Plan),
+                lists::build.in_set(LongLists::Build),
+                // What is built in this frame says what it has to in it.
+                (
+                    view::sync.after(LongLists::Place),
+                    lists::draw_icons,
+                    inputs::draw,
+                    inputs::reach,
+                )
                     .chain()
                     .in_set(ScreenView),
                 // Nested: a tuple has at most twenty.

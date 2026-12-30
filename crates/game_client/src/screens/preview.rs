@@ -4,13 +4,18 @@
 //! a restart; a broken file keeps the last screens that loaded.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU16;
 use std::ops::Bound;
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::screens::{Screen, ValueKind};
+use game_content::screens::{ListDef, Screen, ValueKind};
+use game_protocol::{
+    BoundedList, BoundedText, ListRow, RowNumber, RowSays, ScreenValue as WireValue,
+};
+use game_voxel::ItemTypeId;
 
 use super::state::{ScreenOp, ScreenState, ScreenValue};
 use super::view::open;
@@ -135,22 +140,56 @@ fn show(mut preview: ResMut<'_, Preview>, mut commands: Commands<'_, '_>) {
     }
 }
 
-/// Values to see a screen with: numbers halfway, flags true, each text its value's name.
+/// How many rows a list is seen with: more than are in sight.
+const ROWS: u16 = 40;
+
+/// Values to see a screen with: numbers halfway, flags true, each text its value's name; rows in its lists.
 pub(super) fn made_up(screen: &Screen) -> Vec<ScreenOp> {
-    screen
-        .definition
-        .values
-        .iter()
-        .filter_map(|value| {
-            let held = match value.kind {
-                ValueKind::Number { min, max } => ScreenValue::Number(min.midpoint(max)),
-                ValueKind::Flag => ScreenValue::Flag(true),
-                ValueKind::Text { .. } => ScreenValue::Text(value.name.clone()),
-                ValueKind::Item => return None,
-            };
-            Some(ScreenOp::Set(value.name.clone(), held))
-        })
-        .collect()
+    let lists = (0..).zip(&screen.definition.lists);
+    let rows = lists.map(|(place, list)| ScreenOp::ListRows {
+        list: place,
+        loaded: true,
+        // No two of the screen have the same number.
+        rows: (0..ROWS)
+            .filter_map(|row| made_up_row(list, u16::from(place) * ROWS + row, row))
+            .collect(),
+    });
+    let values = (screen.definition.values.iter()).filter_map(|value| {
+        let held = match value.kind {
+            ValueKind::Number { min, max } => ScreenValue::Number(min.midpoint(max)),
+            ValueKind::Flag => ScreenValue::Flag(true),
+            ValueKind::Text { .. } => ScreenValue::Text(value.name.clone()),
+            ValueKind::Item => return None,
+        };
+        Some(ScreenOp::Set(value.name.clone(), held))
+    });
+    values.chain(rows).collect()
+}
+
+/// The row of that place in `list`, each unlike the one before; one in five is refused where a reason may be given.
+fn made_up_row(list: &ListDef, number: u16, place: u16) -> Option<ListRow> {
+    let value = |kind: ValueKind, name: &str| match kind {
+        ValueKind::Number { min, max } => {
+            WireValue::Number(min.saturating_add(i32::from(place)).min(max))
+        }
+        ValueKind::Flag => WireValue::Flag(place.is_multiple_of(2)),
+        ValueKind::Text { max_length } => {
+            let words = format!("{name} {place}");
+            let words: String = words.chars().take(usize::from(max_length)).collect();
+            WireValue::Text(BoundedText::new(&words).unwrap_or_default())
+        }
+        ValueKind::Item => WireValue::Item(Some((ItemTypeId(place), NonZeroU16::MIN))),
+    };
+    let columns = list.columns.iter();
+    let columns = columns.map(|column| value(column.kind, &column.name));
+    let is_refused = place % 5 == 4 && !list.reasons.is_empty();
+    Some(ListRow {
+        number: RowNumber(number.into()),
+        says: RowSays {
+            refused: is_refused.then_some(0),
+            columns: BoundedList::new(columns.collect())?,
+        },
+    })
 }
 
 /// What a server would answer: any action moves every number a tenth of its range on, back to

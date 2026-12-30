@@ -596,6 +596,11 @@ the registry snapshot, and a screen's number is its place among them. A pack may
 own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
 at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.
 
+**Lists of a mod's screen** (`docs/specs/screen-lists.md`): `Context::Row` of `contexts.rs` is what a row may have. `LookCheck::listing` has
+each list of the definition drawn once, in a `Scroll` with a height, and its rows chosen by a button where an input is one of them
+(`choice::chooses`); an element there has no `name`, for there are as many as rows. A name in a row is a column first (`LookCheck::held`), then
+a value of the screen.
+
 **The picture of an item** (`ElementKind::Icon`): in a list whose items have one (`ListSpec::icon`), as the
 look `statuses` has. `blinks_s` has it come and go over the last of its item's time.
 

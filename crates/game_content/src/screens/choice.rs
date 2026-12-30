@@ -10,6 +10,8 @@ use super::{Click, Element, ElementKind, Errors};
 
 /// What the button of a `Dropdown` and of `Actions` does.
 pub(super) const OPEN: &str = "open";
+/// What the button of a choice, or of a row of a list, does.
+pub(super) const CHOOSE: &str = "choose";
 /// The lists whose items may have `Actions`: their menu builds what they open.
 pub(super) const WITH_ACTIONS: [&str; 1] = ["worlds"];
 
@@ -47,14 +49,16 @@ pub(super) static CHOICE: ListSpec = ListSpec {
 /// The values and the conditions the engine changes where they are, wherever the choice is.
 pub(super) const FOLLOWED: [&str; 6] = ["choice", "why", "chosen", "other", "allowed", "refused"];
 
+/// Whether one of the elements `of` makes what they are of the one chosen, whichever is chosen now.
+pub(super) fn chooses(of: &[Element]) -> bool {
+    [["chosen", "allowed"], ["other", "allowed"]]
+        .iter()
+        .all(|case| of.iter().any(|child| offers(child, case, CHOOSE)))
+}
+
 /// Every choice under `element` can be made, whichever is made now. `drawn`: this look draws those that say nothing.
 pub(super) fn check(element: &Element, drawn: bool, file: &str, errors: &mut Errors) {
     let mut wrong = |message: &str| errors.push(error_at(file, message.to_owned()));
-    let chooses = |of: &[Element]| {
-        [["chosen", "allowed"], ["other", "allowed"]]
-            .iter()
-            .all(|case| of.iter().any(|child| offers(child, case, "choose")))
-    };
     match &element.kind {
         ElementKind::Dropdown { .. } | ElementKind::Radio { .. } if element.children.is_empty() => {
             if drawn {

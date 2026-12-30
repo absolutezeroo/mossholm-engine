@@ -63,7 +63,9 @@ pub struct Element {
     /// The box painted behind it. Not on a button nor a slot, which have their own.
     #[serde(default)]
     pub frame: Option<Frame>,
-    /// Shown only while this flag is true.
+    /// Shown only while this flag is true. In a row of a mod's list, a column that is a flag too, and what holds of the row:
+    /// `chosen` or `other`, `allowed` or `refused`. Anywhere in the screen, `offers.loading` while the rows of the list
+    /// `offers` still come, `offers.empty` once it has none.
     #[serde(default)]
     pub visible_if: Option<String>,
     /// Usable only while this flag is true.
@@ -129,8 +131,9 @@ pub enum Tip {
 pub enum ElementKind {
     /// Holds its children, nothing else.
     Panel,
-    /// A column that scrolls when its children do not fit, which the game fills again as what it
-    /// shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+    /// A column that scrolls when its children do not fit. One in a menu, which the game fills again as what it shows
+    /// changes; its `width` is the least width of the column. In a mod's screen, as many as it likes, none in another, each
+    /// with a `height` or `grow: true`.
     Scroll,
     /// A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
     /// the field's, its `padding` the room inside (the theme's without).
@@ -176,9 +179,12 @@ pub enum ElementKind {
     /// `open`, and a `Popup` that holds, once, any element that the item may have, its actions first of all. A right click on
     /// the item and the Menu key open it too.
     Actions,
-    /// Its children, once for each item the game lists under the name `of`. A menu's only.
+    /// Its children, once for each item the game lists under the name `of`. In a mod's screen, once for each row of one of its
+    /// `lists`, in a `Scroll`, one under the other without a `direction`: only the rows near what is in sight are then built,
+    /// however many there are. With `direction: Row` they are side by side, on as many lines as it takes, and all of them are
+    /// built, as they are in a list with a `height` or `grow`: that is for some tens of them.
     List {
-        /// The name of what is listed, among those the menu has.
+        /// The name of what is listed, among those the menu has, or of one of the `lists` of the screen.
         of: String,
     },
     /// Exactly one of a fixed text and a value (a text or a number).
@@ -187,8 +193,9 @@ pub enum ElementKind {
         #[serde(default)]
         text: Option<String>,
         /// The name of one of the screen's values, a number or a text, shown as it changes. In a
-        /// menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the
-        /// game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now.
+        /// menu, a text the game gives the menu, or the item of the `List` it is in. In a row of a mod's list, a column too,
+        /// `ware.name` for the name of the item in the column `ware`, and `why`, the reason it is refused. In a display over
+        /// the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now.
         #[serde(default)]
         value: Option<String>,
         /// Its height in look pixels.
@@ -221,10 +228,13 @@ pub enum ElementKind {
         #[serde(default)]
         tint: Option<String>,
     },
-    /// The picture of the item of the `List` it is in, where the game gives its items one. In a menu
-    /// only; it needs a width and a height.
+    /// The picture of the item of the `List` it is in, where the game gives its items one; in a row of a mod's list, that of
+    /// the item in one of its columns. It needs a width and a height.
     Icon {
-        /// Over the last of its item's time, this many seconds, it comes and goes; steady without.
+        /// In a row of a mod's list, and there only: the column whose item it shows, one of the kind `Item`.
+        #[serde(default)]
+        of: Option<String>,
+        /// Over the last of its item's time, this many seconds, it comes and goes; steady without. Not in a mod's screen.
         #[serde(default)]
         blinks_s: Option<u16>,
     },
@@ -661,7 +671,8 @@ pub enum Click {
     Show(String),
     Hide(String),
     Toggle(String),
-    /// Something the engine does, in a menu only (`super::MenuSpec::actions`).
+    /// Something the engine does: in a menu, one of its actions; in a row of a mod's list, `choose`, which gives the row
+    /// to the input that is one of that list.
     Do(String),
 }
 

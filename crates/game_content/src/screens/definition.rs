@@ -293,6 +293,20 @@ impl ScreenDef {
         Some((u8::try_from(at).ok()?, self.inputs.get(at)?))
     }
 
+    /// The list `name` and its place.
+    #[must_use]
+    pub fn list(&self, name: &str) -> Option<(u8, &ListDef)> {
+        let at = (self.lists.iter()).position(|list| list.name == name)?;
+        Some((u8::try_from(at).ok()?, self.lists.get(at)?))
+    }
+
+    /// The place of the input that is a row of the list `name`, if there is one.
+    #[must_use]
+    pub fn row_input(&self, name: &str) -> Option<u8> {
+        let is_of = |input: &InputDef| matches!(&input.kind, InputKind::Row { of } if of == name);
+        u8::try_from(self.inputs.iter().position(is_of)?).ok()
+    }
+
     /// The place of the action `name`.
     #[must_use]
     pub fn action(&self, name: &str) -> Option<u8> {

@@ -40,7 +40,7 @@ impl Builder<'_> {
             ElementKind::Progress { color, back, .. } => {
                 self.progress(entity, (color.as_deref(), back.as_deref()), gauge);
             }
-            ElementKind::Icon { blinks_s } => {
+            ElementKind::Icon { blinks_s, .. } => {
                 if let Some(icon) = item.and_then(|item| item.icon.as_deref()) {
                     entity.insert(picture(self.image(icon), element.slice, self.pixels.scale));
                 }

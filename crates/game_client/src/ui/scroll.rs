@@ -64,50 +64,65 @@ fn spawn_in(
 ) -> Entity {
     let mut area = Entity::PLACEHOLDER;
     parent
-        .spawn(Node {
-            // A flex item is otherwise at least as tall as its content: nothing would scroll.
-            min_height: px(0),
-            column_gap: px(theme.scroll_padding),
-            ..frame
-        })
-        .with_children(|frame| {
-            // Both as tall as the frame, which stretches them.
-            area = frame
-                .spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        flex_direction: FlexDirection::Column,
-                        // Room for the outline of a focused widget at the edge.
-                        padding: UiRect::all(px(theme.focus_width * 2.0)),
-                        overflow: Overflow::scroll_y(),
-                        ..rows
-                    },
-                    ScrollArea,
-                    marker,
-                ))
-                .id();
-            frame.spawn((
-                Node {
-                    width: px(theme.scrollbar_width),
-                    flex_shrink: 0.0,
-                    border_radius: BorderRadius::all(px(theme.scrollbar_width / 2.0)),
-                    ..default()
-                },
-                Scrollbar::new(
-                    area,
-                    ControlOrientation::Vertical,
-                    theme.scrollbar_min_thumb,
-                ),
-                BackgroundColor(theme.field),
-                children![(
-                    ScrollbarThumb {
-                        border_radius: BorderRadius::all(px(theme.scrollbar_width / 2.0)),
-                        ..default()
-                    },
-                    BackgroundColor(theme.button_hovered),
-                )],
-            ));
-        });
+        .spawn(framing(frame, theme))
+        .with_children(|frame| area = spawn_inside(frame, rows, marker, theme));
+    area
+}
+
+/// The node `frame`, made to hold a scrolled column and its bar side by side ([`spawn_inside`]).
+pub(crate) fn framing(frame: Node, theme: &UiTheme) -> Node {
+    Node {
+        // A flex item is otherwise at least as tall as its content: nothing would scroll.
+        min_height: px(0),
+        column_gap: px(theme.scroll_padding),
+        ..frame
+    }
+}
+
+/// Spawns in a node of [`framing`] the scrolled column carrying `marker`, returned, its rows laid out as `rows` says, and its
+/// bar.
+pub(crate) fn spawn_inside(
+    frame: &mut ChildSpawnerCommands<'_>,
+    rows: Node,
+    marker: impl Bundle,
+    theme: &UiTheme,
+) -> Entity {
+    // Both as tall as the frame, which stretches them.
+    let area = frame
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                // Room for the outline of a focused widget at the edge.
+                padding: UiRect::all(px(theme.focus_width * 2.0)),
+                overflow: Overflow::scroll_y(),
+                ..rows
+            },
+            ScrollArea,
+            marker,
+        ))
+        .id();
+    frame.spawn((
+        Node {
+            width: px(theme.scrollbar_width),
+            flex_shrink: 0.0,
+            border_radius: BorderRadius::all(px(theme.scrollbar_width / 2.0)),
+            ..default()
+        },
+        Scrollbar::new(
+            area,
+            ControlOrientation::Vertical,
+            theme.scrollbar_min_thumb,
+        ),
+        BackgroundColor(theme.field),
+        children![(
+            ScrollbarThumb {
+                border_radius: BorderRadius::all(px(theme.scrollbar_width / 2.0)),
+                ..default()
+            },
+            BackgroundColor(theme.button_hovered),
+        )],
+    ));
     area
 }
 

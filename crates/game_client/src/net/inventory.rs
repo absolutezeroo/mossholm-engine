@@ -8,8 +8,9 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{
-    ClientIntent, Container, FIRST_WORN_SLOT, InputAnswer, InputValue, Label, MAX_SLOT_CHANGES,
-    RecipeStop, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    BoundedList, ClientIntent, Container, FIRST_WORN_SLOT, InputAnswer, InputValue, Label,
+    ListExtent, MAX_GONE_ROWS, MAX_SLOT_CHANGES, RecipeStop, RowNumber, RowsBytes, ScreenValue,
+    Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_sim::Items;
 use game_voxel::ItemTypeId;
@@ -65,6 +66,24 @@ pub(crate) enum ScreenTold {
         session: u16,
         action: u8,
         offer: Option<u32>,
+    },
+    /// A list is empty, and its rows come.
+    ListShown {
+        session: u16,
+        list: u8,
+    },
+    /// Rows of a list, new or changed; with `loaded`, all there were have come.
+    ListRows {
+        session: u16,
+        list: u8,
+        loaded: bool,
+        rows: RowsBytes,
+    },
+    /// Rows of a list are there no more.
+    ListGone {
+        session: u16,
+        list: u8,
+        rows: BoundedList<RowNumber, MAX_GONE_ROWS>,
     },
     /// What became of the recipe asked for there.
     Made {
@@ -355,10 +374,31 @@ impl InventoryMirror {
                 action,
                 offer,
             }),
-            // No look draws a list yet: nothing is kept of them.
-            UiToClient::ListShown { .. }
-            | UiToClient::ListRows { .. }
-            | UiToClient::ListGone { .. } => None,
+            UiToClient::ListShown {
+                session,
+                list,
+                extent: ListExtent::Whole,
+            } => Some(ScreenTold::ListShown { session, list }),
+            UiToClient::ListRows {
+                session,
+                list,
+                loaded,
+                rows,
+            } => Some(ScreenTold::ListRows {
+                session,
+                list,
+                loaded,
+                rows,
+            }),
+            UiToClient::ListGone {
+                session,
+                list,
+                rows,
+            } => Some(ScreenTold::ListGone {
+                session,
+                list,
+                rows,
+            }),
             UiToClient::RecipeMade {
                 session,
                 recipe,

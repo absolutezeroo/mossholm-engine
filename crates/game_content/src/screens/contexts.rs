@@ -10,35 +10,40 @@ pub(super) enum Context {
     Menu,
     /// A screen that the server opens.
     Screen,
+    /// A row of a list of such a screen.
+    Row,
     /// A display over the game.
     Display,
 }
 
 impl Context {
-    const ALL: [Self; 3] = [Self::Menu, Self::Screen, Self::Display];
+    const ALL: [Self; 4] = [Self::Menu, Self::Screen, Self::Row, Self::Display];
 
     fn words(self) -> &'static str {
         match self {
             Self::Menu => "a menu",
             Self::Screen => "a mod's screen",
+            Self::Row => "a row of a mod's list",
             Self::Display => "a display",
         }
     }
 
     /// Whether a look shown here may have an element of that kind.
     pub(super) fn takes(self, kind: &ElementKind) -> bool {
-        let (menu, screen, display) = match kind {
+        let (menu, screen, row, display) = match kind {
             ElementKind::Panel | ElementKind::Text { .. } | ElementKind::Image { .. } => {
-                (true, true, true)
+                (true, true, true, true)
             }
-            ElementKind::Button { .. }
-            | ElementKind::Slot { .. }
+            ElementKind::Button { .. } => (true, true, true, false),
+            ElementKind::Slot { .. }
             | ElementKind::SlotGrid { .. }
             | ElementKind::Dropdown { .. }
-            | ElementKind::Radio { .. } => (true, true, false),
-            ElementKind::Progress { .. } => (true, false, true),
-            ElementKind::Scroll
-            | ElementKind::TextField { .. }
+            | ElementKind::Radio { .. }
+            | ElementKind::Scroll
+            | ElementKind::List { .. } => (true, true, false, false),
+            ElementKind::Icon { .. } => (true, false, true, false),
+            ElementKind::Progress { .. } => (true, false, false, true),
+            ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
             // Inside a Dropdown, which is judged as a menu's.
@@ -46,14 +51,12 @@ impl Context {
             | ElementKind::Actions
             | ElementKind::Tabs { .. }
             | ElementKind::Setting { .. }
-            | ElementKind::List { .. }
             | ElementKind::Template { .. }
-            | ElementKind::Icon { .. }
             | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
-            | ElementKind::Status { .. } => (true, false, false),
+            | ElementKind::Status { .. } => (true, false, false, false),
             ElementKind::Figure { .. }
             | ElementKind::Made { .. }
             | ElementKind::Recipes { .. }
@@ -62,13 +65,16 @@ impl Context {
             | ElementKind::Catalogue { .. }
             | ElementKind::CatalogueSearch { .. }
             | ElementKind::CatalogueTabs { .. }
-            | ElementKind::Discard { .. } => (false, true, false),
+            | ElementKind::Discard { .. } => (false, true, false, false),
             // Of the files: in a look being judged, others are in their place.
-            ElementKind::Component { .. } | ElementKind::Part { .. } => (false, false, false),
+            ElementKind::Component { .. } | ElementKind::Part { .. } => {
+                (false, false, false, false)
+            }
         };
         match self {
             Self::Menu => menu,
             Self::Screen => screen,
+            Self::Row => row,
             Self::Display => display,
         }
     }
