@@ -122,6 +122,7 @@ fn what_a_broken_block_gives_is_picked_up_and_kept() {
         let feet = feet.0.block();
         let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
         let block = shipped.registry.id_of(BLOCK).unwrap();
+        net.step_until(|net| server_block(net, beside).is_some());
         let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
         world.set_block(beside, block).unwrap();
         break_and_save(net, 1, beside);
@@ -139,6 +140,7 @@ fn what_a_broken_block_gives_is_picked_up_and_kept() {
     });
     run(&path, &mut |net| {
         net.step_until(|net| counts(net) == [(0, 1)]);
-        assert_eq!(server_block(net, broken.unwrap()), Some(BlockId::AIR));
+        // Its chunk may come after what the player holds.
+        net.step_until(|net| server_block(net, broken.unwrap()) == Some(BlockId::AIR));
     });
 }
