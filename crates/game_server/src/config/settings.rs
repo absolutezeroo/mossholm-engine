@@ -32,7 +32,6 @@ use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
 use serde::Deserialize;
 
-use super::Exposure;
 use super::key::NetcodeKey;
 use crate::appearance::{DEFAULT_APPEARANCE_COOLDOWN_TICKS, MAX_APPEARANCE_COOLDOWN_TICKS};
 use crate::commands::{
@@ -54,6 +53,7 @@ use crate::edit::{
     MINING_TOLERANCE_TICKS,
 };
 use crate::emotes::{DEFAULT_EMOTE_COOLDOWN_TICKS, EMOTE_COOLDOWN_TICKS_RANGE};
+use crate::exposure::Exposure;
 use crate::failures::{
     DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
     FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE, FAILED_SYSTEM_STOP_TICKS_RANGE,

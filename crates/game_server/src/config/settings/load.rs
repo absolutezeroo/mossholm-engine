@@ -14,8 +14,9 @@ use super::{
     ServerConfigLayer,
 };
 use crate::config::disk::default_content_dir;
+use crate::config::env;
 use crate::config::key::{ReadFile, load_key, read_key_file};
-use crate::config::{Exposure, env};
+use crate::exposure::Exposure;
 use crate::world::{DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR};
 
 /// Where [`ServerConfig::load`] reads from.

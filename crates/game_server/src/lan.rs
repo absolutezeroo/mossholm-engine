@@ -34,7 +34,7 @@ use lightyear::prelude::endpoint::UdpLinkOfIO;
 use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
-use crate::config::{Exposure, ExposureError, check_exposure};
+use crate::exposure::{Exposure, ExposureError, check_exposure};
 use crate::schedule::{ServerSet, Step};
 use crate::session::PreGameViolations;
 

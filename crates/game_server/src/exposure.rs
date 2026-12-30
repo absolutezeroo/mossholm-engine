@@ -2,7 +2,8 @@
 
 use std::net::IpAddr;
 
-use super::env;
+/// The variable that allows the local network, which the refusal names (`config::env` reads it).
+pub const ALLOW_LAN_VARIABLE: &str = "VOXEL_ALLOW_LAN";
 
 /// Refused bind addresses: lightyear 0.31.0 must not be reachable beyond the local machine or
 /// the local network until barrier X1 is lifted (INV-20, ADR 0003 amended on 2026-12-07).
@@ -10,8 +11,7 @@ use super::env;
 pub enum ExposureError {
     #[error(
         "{0} is not a loopback address: set `allow_lan: true` in the server configuration (or \
-         {ALLOW_LAN}=1) to serve the local network (development only, barrier X1 / INV-20)",
-        ALLOW_LAN = env::ALLOW_LAN
+         {ALLOW_LAN_VARIABLE}=1) to serve the local network (development only, barrier X1 / INV-20)"
     )]
     NeedsLanFlag(IpAddr),
     #[error(

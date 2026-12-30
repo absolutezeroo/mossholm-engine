@@ -49,7 +49,7 @@ use game_protocol::{
 use lightyear::netcode::{ConnectToken, Key};
 
 use super::LanError;
-use crate::config::check_exposure;
+use crate::exposure::check_exposure;
 
 /// The netcode client id of the integrated server's own player (the `game` binary's
 /// `LOCAL_CLIENT_ID`): never handed to a guest (the host's gate always lets it in).

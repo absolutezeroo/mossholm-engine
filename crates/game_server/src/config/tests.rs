@@ -15,6 +15,7 @@ use game_net::DEV_PRIVATE_KEY;
 
 use super::settings::{CONFIG_VERSION, DEFAULT_SEED, ServerConfigLayer};
 use super::*;
+use crate::exposure::Exposure;
 use crate::streaming::Interest;
 use crate::world::{
     DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, WorldLimits,

@@ -11,12 +11,10 @@
 //!   `VOXEL_NETCODE_KEY_FILE`, held in a redacting [`NetcodeKey`].
 
 mod disk;
-mod exposure;
 mod key;
 mod settings;
 
 pub use disk::{DEFAULT_CONFIG_PATH, load_dedicated, load_integrated, process_env};
-pub use exposure::{Exposure, ExposureError, check_exposure};
 pub use key::NetcodeKey;
 pub(crate) use settings::Sources;
 pub use settings::{
@@ -34,7 +32,7 @@ pub mod env {
     /// client's `VOXEL_SERVER_ADDR` means "connect to").
     pub const SERVER_ADDR: &str = "VOXEL_SERVER_ADDR";
     /// `allow_lan`: `1` allows an explicit private LAN bind address (INV-20), `0` refuses it.
-    pub const ALLOW_LAN: &str = "VOXEL_ALLOW_LAN";
+    pub const ALLOW_LAN: &str = crate::exposure::ALLOW_LAN_VARIABLE;
     /// `world_name`: the world to open or create (`worlds_dir/world_name/`).
     pub const WORLD: &str = "VOXEL_WORLD";
     /// `worlds_dir`: the folder holding the worlds.

@@ -31,6 +31,7 @@ mod edit;
 mod effects;
 mod emotes;
 mod explain;
+mod exposure;
 mod failures;
 mod far;
 mod gauges;
@@ -75,9 +76,9 @@ pub use commands::{
     start_operator_console,
 };
 pub use config::{
-    DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_MAX_PLAYERS, Exposure, ExposureError,
-    LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, check_exposure,
-    env, load_dedicated, load_integrated, process_env,
+    DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_MAX_PLAYERS, LOAD_TEST_MAX_PLAYERS,
+    LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, env, load_dedicated, load_integrated,
+    process_env,
 };
 pub use creatures::Creatures;
 /// The server's decisions on edits, for the `game` binary's block inspector.
@@ -89,6 +90,7 @@ pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use emotes::{EmoteLimits, EmoteRules};
 /// Why the block its host aims at did what it did, for the same inspector.
 pub use explain::{BlockReport, publish_block_reports};
+pub use exposure::{Exposure, ExposureError, check_exposure};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{

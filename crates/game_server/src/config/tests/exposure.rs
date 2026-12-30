@@ -8,6 +8,7 @@ use game_content::config::ConfigOrigin;
 
 use super::{PATH, config, errors, load, lookup};
 use crate::config::*;
+use crate::exposure::Exposure;
 
 #[test]
 fn exposure_is_checked_on_the_merged_values() {

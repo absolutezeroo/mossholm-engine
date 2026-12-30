@@ -18,7 +18,7 @@ use game_protocol::{DISCOVERY_GROUP, DISCOVERY_PORT, LanAnnouncement, encode_ann
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 use super::LanError;
-use crate::config::check_exposure;
+use crate::exposure::check_exposure;
 
 /// How often the announcer looks at its stop flag between two announcements.
 const POLL: Duration = Duration::from_millis(50);

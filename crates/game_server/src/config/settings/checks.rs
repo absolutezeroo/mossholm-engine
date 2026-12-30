@@ -10,7 +10,8 @@ use game_content::config::{
 
 use super::{MAX_PLAYERS, ServerConfig};
 use crate::commands::MAX_INITIAL_ADMINS;
-use crate::config::{Exposure, check_exposure, env};
+use crate::config::env;
+use crate::exposure::{Exposure, check_exposure};
 use crate::shutdown::MIN_SHUTDOWN_DRAIN_MS;
 use crate::world::{MAX_SPAWN_PREGEN_RADIUS, validate_world_name};
 
