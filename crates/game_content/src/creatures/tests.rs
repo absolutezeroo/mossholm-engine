@@ -250,10 +250,7 @@ fn one_flies_whose_body_can() {
     for (step, at) in [
         ("circle(radius: 2, high: 9, s: 3)", "a.do.radius"),
         ("circle(radius: 9, high: 60, s: 3)", "a.do.high"),
-        (
-            "circle(radius: 9, high: 9, s: 3, pace: run)",
-            "a.do.pace",
-        ),
+        ("circle(radius: 9, high: 9, s: 3, pace: run)", "a.do.pace"),
     ] {
         let file = with(&format!(r#"does: [(name: "a", do: {step})]"#));
         let errors = load(&[("a.ron", file.as_str())]).unwrap_err();

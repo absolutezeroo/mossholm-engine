@@ -131,6 +131,8 @@ pub(super) struct Looked {
     pub ground: GroundView,
     /// The creatures, lent for the length of the calls; none while an edit is decided.
     pub creatures: Creatures,
+    /// What the dead whose death is yet to be heard kept for their mods.
+    pub remains: BTreeMap<CreatureId, StackData>,
     pub creature_kinds: Arc<Kinds>,
     pub recipes: Arc<RecipeIndex>,
     /// The modes there are, which [`Seen::mode`] is numbered by.
@@ -491,6 +493,16 @@ impl ScriptWorld for Looked {
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>> {
         let inventory = self.players.get(&player)?.inventory.as_ref()?;
         data_of(inventory, u16::MAX, pack, slot)
+    }
+
+    fn creature_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
+        let id = CreatureId(id);
+        // One that died keeps what it had for the handlers that hear of it.
+        let kept = self
+            .creatures
+            .data_of(id)
+            .or_else(|| self.remains.get(&id))?;
+        kept.compartment(pack).map(<[u8]>::to_vec)
     }
 
     fn block_data(&self, pack: &str, (x, y, z): (i32, i32, i32)) -> Option<Vec<u8>> {

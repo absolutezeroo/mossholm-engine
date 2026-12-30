@@ -1,0 +1,18 @@
+// Block `mossholm_survival:fern`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/fern.ron, where it grows in worldgen.ron.
+(
+    drops: table("mossholm_survival:wild_grass"),
+    color: (96, 146, 62),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 13, 15)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // What is placed there takes its place.
+        replaceable,
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

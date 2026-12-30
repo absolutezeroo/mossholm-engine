@@ -16,6 +16,7 @@ use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use super::senses::{Met, Other};
 use super::{CreatureDied, Creatures, Kinds, NEAR_A_BLOCK, corners};
 use crate::inventory::OwedGives;
+use crate::inventory::StackData;
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::mechanisms::HarmKind;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
@@ -207,6 +208,7 @@ impl Creatures {
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
                 of,
+                data: creature.data.clone(),
             });
             self.remove(id);
             self.died.insert(id);
@@ -241,6 +243,8 @@ pub(super) struct Buried {
     /// A table of the packs' loot.
     gives: Option<Box<str>>,
     of: DiesOf,
+    /// What mods kept on it.
+    data: Option<StackData>,
 }
 
 /// Those that die in the tick leave, and what they give is owed where they were (`inventory::OwedGives`): the frame's batch
@@ -272,6 +276,7 @@ pub(super) fn die(
             feet,
             gives,
             of,
+            data,
         } = buried;
         let (by, with) = match of {
             DiesOf::Blow(with, by) => (by, with),
@@ -283,6 +288,7 @@ pub(super) fn die(
             cell: feet.block(),
             by,
             with,
+            data,
         });
         let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) else {
             continue;

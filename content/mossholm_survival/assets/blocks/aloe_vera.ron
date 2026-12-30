@@ -1,0 +1,21 @@
+// Appearance of `mossholm_survival:aloe_vera`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_23"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (8.893, -0.518, 8.425), to: (11.933, 5.882, 8.425), turn: (-38, -100, 0), about: (10.413, 2.682, 8.425), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (7.652, -0.518, 10.152), to: (10.692, 5.882, 10.152), turn: (-38, -151.429, 0), about: (9.172, 2.682, 10.152), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (5.528, -0.518, 10.258), to: (8.568, 5.882, 10.258), turn: (-38, 157.143, 0), about: (7.048, 2.682, 10.258), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (4.121, -0.518, 8.664), to: (7.161, 5.882, 8.664), turn: (-38, 105.714, 0), about: (5.641, 2.682, 8.664), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (4.491, -0.518, 6.57), to: (7.531, 5.882, 6.57), turn: (-38, 54.286, 0), about: (6.011, 2.682, 6.57), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (6.358, -0.518, 5.553), to: (9.398, 5.882, 5.553), turn: (-38, 2.857, 0), about: (7.878, 2.682, 5.553), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (8.317, -0.518, 6.379), to: (11.357, 5.882, 6.379), turn: (-38, -48.571, 0), about: (9.837, 2.682, 6.379), both_sides: true, shaded: false, faces: { back: (uv: (12, 0, 15, 10)) }),
+        (from: (6.407, 3.2, 7.718), to: (9.407, 14.7, 7.718), turn: (0, -34.377, 0), about: (7.907, 8.95, 7.718), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (12.5, 0, 15.5, 11.5)) }),
+        (from: (7.102, 3.2, 7.587), to: (10.102, 14.7, 7.587), turn: (0, -124.377, 0), about: (8.602, 8.95, 7.587), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (12.5, 0, 15.5, 11.5)) }),
+    ]),
+    sounds: (set: "plant"),
+)

@@ -1077,11 +1077,13 @@ fn a_script_makes_a_creature_and_harms_it_to_death() {
                 assert(creatures.get(event.id).kind == hen)
                 assert(creatures.around(event.at, 4, hen)[1].id == event.id)
                 assert(creatures.gauge(event.id, "mossholm_survival:life") == 4)
+                creatures.set_data(event.id, { name = "one" })
                 creatures.harm(event.id, "mossholm_survival:fall", 100)
             end)
             creatures.on_died(function(event)
                 assert(event.kind == hen and event.by == nil)
                 assert(creatures.get(event.id) == nil)
+                assert(creatures.data(event.id).name == "one")
                 blocks.set(cell, "mossholm:air")
             end)"#;
         let script = PackScript {

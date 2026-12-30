@@ -20,6 +20,9 @@ pub const MAX_CHUNK_CREATURES: usize = 4096;
 /// The most gauges one creature is saved with.
 pub const MAX_CREATURE_SAVED_GAUGES: usize = 64;
 
+/// The most bytes of what mods keep on one creature, all of them together: its row is written again and again.
+pub const MAX_CREATURE_DATA_LEN: usize = 4096;
+
 /// The most players one creature is saved with its trust of.
 pub const MAX_CREATURE_TRUSTS: usize = 8;
 /// The most a creature trusts a player, in thousandths.
@@ -90,6 +93,8 @@ pub struct CreatureRecord {
     pub gauges: Vec<StoredGauge>,
     /// The players it trusts, each once: all of them, one that is not there is forgotten.
     pub trusts: Vec<StoredTrust>,
+    /// What mods keep on it, as the server writes it: whole, `None` for nothing.
+    pub data: Option<Vec<u8>>,
 }
 
 /// One change of a tick: the creature `key` is so at the end of it, in `chunk`; `None`: it is no more.
@@ -143,6 +148,12 @@ impl CreatureWrite {
             Some("too many players trusted")
         } else if !record.trusts.iter().all(StoredTrust::valid) {
             Some("a trust that is none")
+        } else if record
+            .data
+            .as_ref()
+            .is_some_and(|data| data.len() > MAX_CREATURE_DATA_LEN)
+        {
+            Some("too much data")
         } else {
             None
         }
@@ -166,7 +177,7 @@ impl LandGiven {
 /// Three columns that are all there, or none.
 type PlaceRow = (Option<i64>, Option<i64>, Option<i64>);
 
-/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother`, `became`, and its home.
+/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother`, `became`, its home, and its data.
 pub(crate) type CreatureRow = (
     i64,
     Option<String>,
@@ -181,13 +192,18 @@ pub(crate) type CreatureRow = (
     Option<i64>,
     Option<i64>,
     Option<i64>,
+    Option<Vec<u8>>,
 );
 
 /// A stored creature without its gauges, untrusted: `None` past what the table's `CHECK`s allow.
 pub(crate) fn creature_from_db(
-    (key, kind, x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z): CreatureRow,
+    (key, kind, x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z, data): CreatureRow,
 ) -> Option<(CreatureKey, CreatureRecord)> {
     let axis = |value: i64| i32::try_from(value).ok();
+    // Its row stays as it is rather than lose what a mod keeps.
+    if (data.as_ref()).is_some_and(|data| data.len() > MAX_CREATURE_DATA_LEN) {
+        return None;
+    }
     let record = CreatureRecord {
         kind: kind.filter(|kind| valid_name(kind, MAX_CREATURE_NAME_LEN))?,
         at: SubBlockPos::new(axis(x)?, axis(y)?, axis(z)?),
@@ -201,6 +217,7 @@ pub(crate) fn creature_from_db(
         home: place_from_db((home_x, home_y, home_z)),
         gauges: Vec::new(),
         trusts: Vec::new(),
+        data,
     };
     Some((CreatureKey::new(key)?, record))
 }
@@ -231,6 +248,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
         };
         assert!(creature_from_db(row(1, "ns:walker", -5, 65_535, 0)).is_some());
@@ -241,7 +259,9 @@ mod tests {
             row(1, "ns:walker", 1 << 31, 0, 0),
             row(1, "ns:walker", 0, 65_536, 0),
             row(1, "ns:walker", 0, 0, -1),
-            (1, None, 0, 0, 0, 0, 0, 0, None, None, None, None, None),
+            (
+                1, None, 0, 0, 0, 0, 0, 0, None, None, None, None, None, None,
+            ),
         ]
         .into_iter()
         .enumerate()

@@ -1,0 +1,15 @@
+// Block `mossholm_survival:edelweiss`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/edelweiss.ron, where it grows in worldgen.ron.
+(
+    color: (228, 228, 214),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 7, 14)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

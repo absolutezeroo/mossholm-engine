@@ -1864,6 +1864,64 @@ fn a_script_reads_creatures_asks_about_them_and_hears_of_them() {
 }
 
 #[test]
+fn what_a_handler_keeps_on_a_creature_it_reads_back() {
+    let mut host = loaded(
+        r#"creatures.on_used(function(e)
+            print(creatures.data(e.id))
+            creatures.set_data(e.id, { name = "one" })
+            print(creatures.data(e.id).name, creatures.data(e.id + 1))
+            creatures.set_data(e.id, nil)
+            print(creatures.data(e.id))
+        end)"#,
+    );
+    host.push(Event::CreaturesUsed(CreaturesUsedEvent {
+        player: 7,
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at: Pos { x: 1, y: 2, z: 3 },
+        item: None,
+        taken: false,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["nil", "one\tnil", "nil"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::CreaturesSetData(of) if of.id == 5 && of.value.is_some()));
+    assert!(matches!(asked[1], Command::CreaturesSetData(of) if of.value.is_none()));
+}
+
+/// What a dead creature kept is kept while its death waits to be heard.
+#[test]
+fn the_deaths_no_script_has_heard_yet_are_named() {
+    let mut host = loaded("creatures.on_died(function() end)");
+    for id in [5, 9] {
+        host.push(Event::CreaturesDied(CreaturesDiedEvent {
+            id,
+            kind: "ns:beast".to_owned(),
+            at: Pos { x: 0, y: 0, z: 0 },
+            by: None,
+            item: None,
+        }));
+    }
+    assert_eq!(
+        host.unheard_deaths().into_iter().collect::<Vec<_>>(),
+        [5, 9]
+    );
+    run(&mut host);
+    assert!(host.unheard_deaths().is_empty());
+}
+
+/// A handler that decides an action reads no creature: what it would keep on one is dropped.
+#[test]
+fn a_decision_keeps_nothing_on_a_creature() {
+    let mut host = loaded(r#"blocks.on_breaking(function() creatures.set_data(5, { n = 1 }) end)"#);
+    let (_, refused) = host.decide(Flat, &breaking(7));
+    assert_eq!(refused, None);
+    let tick = run(&mut host);
+    assert!(tick.commands.is_empty(), "{:?}", tick.commands);
+}
+
+#[test]
 fn a_block_hears_of_a_stack_that_came_to_rest_on_it() {
     let mut host = loaded(
         r#"blocks.on_item_rested(function(e)

@@ -784,6 +784,11 @@ of their calls and given back before each command is made, as the containers are
 most. A spawn, a removal, a harm and a change of a gauge go through the same functions as the engine's own. A death and a use are events the
 observers of `scripts` queue. What scripts use on creatures (`creatures.add_use`) is added to what `Takes` tells a client (`Kinds::set_uses`).
 
+**Data kept on a creature** (`creatures.set_data`). One compartment for each pack, in the bytes of a stack's data (`inventory::StackData`), on
+the creature and in its row (`creature.data`, written with the rest of it, hence the small cap `MAX_CREATURE_DATA_LEN`). It goes to what it
+grows into. One that only passes keeps none. A death hands it to `Remains`, kept until no
+script has yet to hear of that death (`ScriptHost::unheard_deaths`).
+
 ### Stacks lying in the world
 
 ADR 0091. `Lying` (`src/lying.rs`) knows where every stack lies that is in a loaded chunk: by chunk and slot

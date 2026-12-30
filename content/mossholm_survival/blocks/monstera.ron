@@ -1,0 +1,15 @@
+// Block `mossholm_survival:monstera`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/monstera.ron, where it grows in worldgen.ron.
+(
+    color: (60, 130, 50),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 12, 15)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

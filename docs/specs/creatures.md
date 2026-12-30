@@ -209,9 +209,9 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30: it compiles, its tests were not run; API 0.16.0)
+### What is there (written 2026-12-30; API 0.17.0)
 
-`creatures.on_used`, `on_died`, `on_made`; `get`, `around`, `gauge`, `add_use`; `spawn`, `remove`, `harm`, `add`. An `id` is that of the run: it
+`creatures.on_used`, `on_died`, `on_made`; `get`, `around`, `gauge`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`. An `id` is that of the run: it
 is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
@@ -228,6 +228,13 @@ is another once the creature's land left the memory and came back. Cases, each s
 | `add` that empties a gauge that kills | A death |
 | `remove` | No `died`, nothing given |
 | `get` in `on_died` | Nothing: it is gone |
+| `data` in `on_died` | What the mod kept on it, however many ticks later the death is heard |
+| `set_data` while an action is decided | Nothing that handler asked is made, its refusal apart |
+| `set_data` of one that is dying or gone, or that only passes | Refused |
+| `set_data` past 4096 bytes on the creature, all mods' together, or past what a mod writes in a tick | Refused; what it had stays |
+| One that grows into another kind | Its data goes to what it grows into, whose id is another |
+| `set_data` in a transaction | Made after it, and only if it is made; a creature gone by then refuses it alone |
+| A mod that is no longer there | What it kept stays in the row |
 | While the world does not save | Every command is refused |
 | While an edit is being decided | Reads give nothing |
 | A use refused (reach, hidden, area, not holding it) | No `used` |
@@ -240,8 +247,7 @@ is another once the creature's land left the memory and came back. Cases, each s
 | A use taken away by a reload | A client keeps it until it joins again: a press does nothing |
 | `add_use` for every kind | An item used on any creature is for it, so it is no use elsewhere near one |
 
-Left for later: a creature's deeds asked for (`request_deed`), what a script keeps on one (`set_data`, which a saved row must carry), statuses,
-trust, `on_harmed`, `on_born`, being asked before a use or a harm.
+Left for later: a creature's deeds asked for (`request_deed`), statuses, trust, `on_harmed`, `on_born`, being asked before a use or a harm.
 
 ### The whole of it
 

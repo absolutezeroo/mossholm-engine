@@ -1,0 +1,25 @@
+// Appearance of `mossholm_survival:elephant_ear`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_03"),
+    tint: (faces: [up, down, north, south, east, west], color: "#7aae4c"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (9.631, -0.373, 7.433), to: (10.606, 12.904, 7.433), turn: (-19.29, -75.012, 0), about: (10.118, 6.266, 7.433), both_sides: true, shaded: false, faces: { back: (uv: (15, 0, 16, 13.5), tinted: true) }),
+        (from: (9.631, -0.373, 7.433), to: (10.606, 12.904, 7.433), turn: (0, 14.988, -19.29), about: (10.118, 6.266, 7.433), both_sides: true, shaded: false, faces: { back: (uv: (15, 0, 16, 13.5), tinted: true) }),
+        (from: (13.087, 4.494, 5.464), to: (21.856, 16.185, 5.464), turn: (-67.975, 104.988, 180), about: (17.471, 10.339, 5.464), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (0, 0, 9, 12), tinted: true) }),
+        (from: (7.387, -0.369, 10.168), to: (8.362, 12.779, 10.168), turn: (-19.29, 176.688, 0), about: (7.875, 6.205, 10.168), both_sides: true, shaded: false, faces: { back: (uv: (15, 0, 16, 13.5), tinted: true) }),
+        (from: (7.387, -0.369, 10.168), to: (8.362, 12.779, 10.168), turn: (0, -93.312, -19.29), about: (7.875, 6.205, 10.168), both_sides: true, shaded: false, faces: { back: (uv: (15, 0, 16, 13.5), tinted: true) }),
+        (from: (3.062, 3.964, 17.563), to: (11.831, 15.655, 17.563), turn: (-63.588, -3.312, 180), about: (7.447, 9.81, 17.563), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (0, 0, 9, 12), tinted: true) }),
+        (from: (5.598, -0.34, 8.582), to: (6.573, 11.774, 8.582), turn: (-19.29, 106.901, 0), about: (6.086, 5.717, 8.582), both_sides: true, shaded: false, faces: { back: (texture: "plants_06", uv: (14.5, 0, 15.5, 12.5), tinted: true) }),
+        (from: (5.598, -0.34, 8.582), to: (6.573, 11.774, 8.582), turn: (0, -163.099, -19.29), about: (6.086, 5.717, 8.582), both_sides: true, shaded: false, faces: { back: (texture: "plants_06", uv: (14.5, 0, 15.5, 12.5), tinted: true) }),
+        (from: (-4.83, 2.288, 10.566), to: (3.939, 13.979, 10.566), turn: (-55.626, -73.099, 180), about: (-0.445, 8.133, 10.566), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (0, 0, 9, 12), tinted: true) }),
+        (from: (7.569, -0.299, 6.239), to: (8.543, 10.365, 6.239), turn: (-19.29, -1.83, 0), about: (8.056, 5.033, 6.239), both_sides: true, shaded: false, faces: { back: (texture: "plants_14", uv: (15, 0, 16, 11), tinted: true) }),
+        (from: (7.569, -0.299, 6.239), to: (8.543, 10.365, 6.239), turn: (0, 88.17, -19.29), about: (8.056, 5.033, 6.239), both_sides: true, shaded: false, faces: { back: (texture: "plants_14", uv: (15, 0, 16, 11), tinted: true) }),
+        (from: (3.881, 0.871, -0.31), to: (12.65, 12.562, -0.31), turn: (-55.043, 178.17, 180), about: (8.265, 6.717, -0.31), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (0, 0, 9, 12), tinted: true) }),
+    ]),
+    sounds: (set: "plant"),
+)

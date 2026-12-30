@@ -2083,6 +2083,14 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Amount),
             },
             Read {
+                name: "data",
+                doc: "What this mod keeps on a creature, nothing for none. In `died` it still reads \
+                      what the one that died kept. A table is a copy. After `set_data` in the same \
+                      handler, what was set.",
+                takes: &[CREATURE],
+                gives: Type::Optional(Kind::Value),
+            },
+            Read {
                 name: "add_use",
                 doc: "Has presses with an item, or an empty hand, be for the creatures of a kind, \
                       beside what its file takes: `used` tells of them. Called as the script \
@@ -2140,6 +2148,15 @@ pub const API: &[Module] = &[
                         doc: "The player it is the blow of, whom the creature blames.",
                     },
                 ],
+            },
+            Command {
+                name: "set_data",
+                doc: "Keeps a value of this mod on a creature: saved with it, and kept by what it \
+                      grows into, whose id is another. 4096 bytes on a creature, all mods' together. \
+                      Refused for one that only passes, which is saved nowhere. A handler that decides \
+                      an action writes no data, and reads none here: if it asks to, nothing it asked \
+                      is made.",
+                takes: &[CREATURE, DATA_SET],
             },
             Command {
                 name: "add",

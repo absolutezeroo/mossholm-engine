@@ -1,15 +1,17 @@
 //! What mods' scripts read of the creatures, do to them and hear of them (ADR 0050). A script asks: each
 //! request is judged here, as a blow or a command would be.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::Event;
+use bevy::prelude::{Event, Resource};
+use game_persistence::MAX_CREATURE_DATA_LEN;
 use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::harmed::DiesOf;
 use super::senses::apart;
 use super::{Creatures, Kinds, Land, NotMade, corners};
+use crate::inventory::StackData;
 
 /// The most one look around gives, and the farthest it looks, in blocks.
 pub(crate) const MOST_SEEN: usize = 64;
@@ -36,7 +38,14 @@ pub(crate) struct CreatureDied {
     pub by: Option<PlayerId>,
     /// With what.
     pub with: Option<ItemTypeId>,
+    /// What mods kept on it.
+    pub data: Option<StackData>,
 }
+
+/// What the creatures that died kept for their mods, until the scripts have heard of the death: read by
+/// the handlers that hear of it. Only a world with scripts has it, so that nothing piles up without them.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Remains(pub(crate) BTreeMap<CreatureId, StackData>);
 
 /// A player used an item, or an empty hand, on one, and nothing kept it from doing so.
 #[derive(Event, Debug)]
@@ -114,6 +123,37 @@ impl Creatures {
         let rules = &kinds.get(creature.kind)?.rules;
         let number = (rules.measures.iter()).position(|(name, _)| &**name == gauge)?;
         Some(creature.mind.gauge(rules, number, self.now))
+    }
+
+    /// What mods keep on `id`.
+    pub(crate) fn data_of(&self, id: CreatureId) -> Option<&StackData> {
+        self.all.get(&id)?.data.as_ref()
+    }
+
+    /// Keeps `value` on `id` for the pack `pack`, in place of what it kept; `None` takes it away. It goes with
+    /// the creature into its row, and into what it grows into.
+    pub(crate) fn set_data(
+        &mut self,
+        id: CreatureId,
+        (pack, value): (&str, Option<&[u8]>),
+    ) -> Result<(), &'static str> {
+        if self.dying.contains_key(&id) {
+            return Err("the creature is dying");
+        }
+        let creature = self.all.get_mut(&id).ok_or(GONE)?;
+        if creature.row.is_none() {
+            return Err("it only passes: nothing is kept of it");
+        }
+        let data = StackData::with(creature.data.as_ref(), pack, value);
+        let long = |data: &StackData| data.bytes().len() > MAX_CREATURE_DATA_LEN;
+        if data.as_ref().is_some_and(long) {
+            return Err("a creature keeps no more data than that");
+        }
+        if data != creature.data {
+            creature.data = data;
+            self.write_by(id, self.now);
+        }
+        Ok(())
     }
 
     /// One more of the kind `kind`, standing in the cell `at`, `most` in all.

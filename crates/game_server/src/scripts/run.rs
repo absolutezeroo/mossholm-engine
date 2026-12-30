@@ -441,6 +441,8 @@ pub(super) fn run_scripts(
         .4
         .p0()
         .scripts_decide(host.hears(Hook::EmotesAsked));
+    // Every death of this run is queued by now.
+    creatures.forget_remains(|| host.unheard_deaths());
     if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
         return;
     }
@@ -481,6 +483,7 @@ pub(super) fn run_scripts(
             ground: inventories.lend_ground(),
             creature_kinds: creatures.kinds(),
             creatures: creatures.lend(),
+            remains: creatures.remains(),
             recipes: recipe_index.clone().unwrap_or_default(),
             modes: Arc::clone(mode_table.get_or_insert_with(|| {
                 Arc::new(asked_of.4.p1().modes().cloned().unwrap_or_default())
@@ -869,7 +872,8 @@ pub(super) fn run_scripts(
                     command @ (Command::CreaturesSpawn(_)
                     | Command::CreaturesRemove(_)
                     | Command::CreaturesAdd(_)
-                    | Command::CreaturesHarm(_)) => {
+                    | Command::CreaturesHarm(_)
+                    | Command::CreaturesSetData(_)) => {
                         let by = match command {
                             Command::CreaturesHarm(harm) => {
                                 harm.by.map(|player| present.attacker(player)).transpose()
@@ -883,9 +887,17 @@ pub(super) fn run_scripts(
                             areas: &asked_of.1,
                             saving: inventories.saves().accepts_edits(),
                         };
-                        let done = by
-                            .map_err(str::to_owned)
-                            .and_then(|by| creatures.ask(command, &ground, by));
+                        let pack = pack_of(&asked.script);
+                        let kept = match command {
+                            Command::CreaturesSetData(set) => {
+                                set.value.as_ref().map_or(0, Vec::len)
+                            }
+                            _ => 0,
+                        };
+                        let done = by.map_err(str::to_owned).and_then(|by| {
+                            written.0.add(pack, kept, written.1)?;
+                            creatures.ask(command, &ground, (pack, by))
+                        });
                         match done {
                             Ok(event) => {
                                 let told = |event| Happened::Told(asked.script.clone(), event);
@@ -1346,6 +1358,7 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             "creatures.spawn"
         }
         Command::CreaturesRemove(_) => "creatures.remove",
+        Command::CreaturesSetData(_) => "creatures.set_data",
         Command::CreaturesAdd(add) => {
             told.name = Some(add.gauge.clone());
             "creatures.add"

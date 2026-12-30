@@ -311,6 +311,8 @@ fn one_that_passes_is_not_kept() {
     let land = shipped.land(&world);
     let id = creatures.make_as(kind, comes, land, 9).unwrap();
     assert_eq!(written(&mut creatures, &shipped), []);
+    // Nothing is kept of it: a mod is told rather than losing what it gave.
+    assert!(creatures.set_data(id, ("ns", Some(b"one"))).is_err());
     let wait = |creatures: &mut Creatures, player| {
         creatures.let_go(&[player]);
         for _ in 0..61 {
@@ -323,6 +325,40 @@ fn one_that_passes_is_not_kept() {
     assert!(!wait(&mut creatures, feet(60, 0, 0)));
     assert_eq!(creatures.gone, [id]);
     assert!(creatures.passing.is_empty() && creatures.chunks.is_empty());
+}
+
+/// What a mod keeps on one is written with it at once, comes back with it, and is bounded.
+#[test]
+fn what_mods_keep_on_one_goes_with_its_row() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let id = shipped.put(&mut creatures, &world, "hen", 0, 0);
+    written(&mut creatures, &shipped);
+    let gone = CreatureId(u32::MAX);
+    assert!(creatures.set_data(gone, ("ns", Some(b"one"))).is_err());
+    creatures.set_data(id, ("ns", Some(b"one"))).unwrap();
+    let rows = written(&mut creatures, &shipped);
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].2.data.is_some());
+
+    // The same again changes nothing, and nothing is written.
+    creatures.set_data(id, ("ns", Some(b"one"))).unwrap();
+    let long = vec![0; game_persistence::MAX_CREATURE_DATA_LEN];
+    assert!(creatures.set_data(id, ("other", Some(&long))).is_err());
+    assert_eq!(written(&mut creatures, &shipped), []);
+
+    let mut again = opened(&rows, 0);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        &shipped.kinds,
+        shipped.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    let kept = again.data_of(back).unwrap();
+    assert_eq!(kept.compartment("ns"), Some(&b"one"[..]));
+    again.set_data(back, ("ns", None)).unwrap();
+    assert_eq!(written(&mut again, &shipped)[0].2.data, None);
 }
 
 /// Whom each follows, by the numbers of their rows, after three seconds near a player.

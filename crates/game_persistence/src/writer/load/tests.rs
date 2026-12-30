@@ -641,6 +641,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
             })
             .collect(),
         trusts: Vec::new(),
+        data: (x > 1).then(|| vec![0, 7, 255]),
     };
     let puts = |at, chunk, record| CreatureWrite {
         key: key(at),
@@ -733,6 +734,7 @@ fn whom_a_creature_trusts_is_read_with_it() {
                 home: None,
                 gauges: Vec::new(),
                 trusts,
+                data: None,
             },
         )),
     };
