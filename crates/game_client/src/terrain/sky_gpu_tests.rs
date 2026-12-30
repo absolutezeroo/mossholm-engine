@@ -16,8 +16,8 @@ use game_voxel::Face;
 
 use super::chunks::{ChunkMaterial, TranslucentMaterial};
 use super::fluid_gpu_tests::{app, looks, picture, picture_with};
-use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
+use crate::block_textures::TEXTURE_SIZE;
 use crate::shading::sky::objects::{
     AllFalling, HungDisc, Place, SkyImages, SkyObjects, Square, array_of,
 };

@@ -12,7 +12,7 @@ use game_content::texture_meta::{Tiling, Timeline};
 
 use super::mips::value_mip_chain;
 use super::{Alpha, BlockTextures, MIP_LEVELS, TEXTURE_SIZE};
-use crate::terrain::animation::{FrameTable, PlacedAnimation, with_glow};
+use crate::block_textures::animation::{FrameTable, PlacedAnimation, with_glow};
 
 impl BlockTextures {
     /// The images after the layers' and before the glows', in the array's order: the

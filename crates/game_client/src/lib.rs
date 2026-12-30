@@ -6,6 +6,7 @@
 //! integrated server, ADR 0018) both assemble the app from here.
 
 mod app_state;
+mod block_textures;
 mod cells;
 mod character;
 mod console;
@@ -63,6 +64,8 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 
 /// The client's top-level state: title menu, session, leaving (ADR 0028).
 pub use app_state::AppState;
+pub use block_textures::BlockTextures;
+pub use block_textures::look_files::LookFiles;
 /// Why the block aimed at did what it did, for the same inspector: the `game` binary publishes it.
 pub use debug::block_reports;
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
@@ -104,10 +107,8 @@ pub use previews::{
 pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
-pub use terrain::look_files::LookFiles;
 /// The places of the process: the `game` binary gives them to its server too (ADR 0089).
 pub use terrain::places::WorkPlaces;
-pub use terrain::textures::BlockTextures;
 /// What is told to the player, worded in their language when it is shown (ADR 0073).
 pub use texts::Said;
 /// Why the renderer failed, for the binary that ran the app.

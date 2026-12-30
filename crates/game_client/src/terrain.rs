@@ -14,7 +14,6 @@ pub(crate) fn replace_textures(world: &mut World, mut textures: textures::BlockT
     world.insert_resource(textures);
 }
 
-pub mod animation;
 pub mod blended_jobs;
 pub mod chunks;
 pub mod covered;
@@ -25,7 +24,6 @@ pub mod far;
 #[cfg(test)]
 mod fluid_gpu_tests;
 pub mod light;
-pub mod look_files;
 pub mod material;
 pub mod meshing;
 pub mod models;
@@ -35,7 +33,6 @@ mod ready;
 mod respecialize;
 pub mod sight;
 pub mod slabs;
-pub mod textures;
 pub mod vertex;
 
 #[cfg(test)]

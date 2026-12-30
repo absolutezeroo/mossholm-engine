@@ -33,13 +33,13 @@ use self::looks::Looks;
 use self::options::ParticleSettings;
 use self::paint::Paint;
 use self::pool::{Around, Land, Pool, Start};
+use crate::block_textures::BlockPixels;
 use crate::happened::Watches;
 use crate::net::ParticlesTold;
 use crate::schedule::ClientSet;
 use crate::shading::particles::ShownParticles;
 use crate::terrain::chunks::Appearances;
 use crate::terrain::light::TerrainLight;
-use crate::terrain::textures::BlockPixels;
 
 /// The most effects that start in a frame.
 const MOST_STARTS: usize = 512;

@@ -10,12 +10,12 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::particles::Particles;
 
+use crate::block_textures::DecodedTexture;
 use crate::content::ContentDir;
 use crate::content::{ParticleLooks, load_particle_looks};
 use crate::shading::particles::ParticlePictures;
 use crate::shading::sky::objects::Square;
 use crate::skies::looks::{ReadAgain, WorldPacks};
-use crate::terrain::textures::DecodedTexture;
 
 /// The effects, what the blocks give, and where each picture is.
 #[derive(Resource, Default)]

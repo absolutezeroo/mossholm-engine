@@ -26,8 +26,8 @@ use bevy::winit::WinitPlugin;
 use game_voxel::Face;
 
 use super::chunks::ChunkMaterial;
-use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
+use crate::block_textures::TEXTURE_SIZE;
 use crate::video_options::VideoSettings;
 
 const SIDE: u32 = TEXTURE_SIZE;

@@ -28,8 +28,8 @@ use game_voxel::{
 };
 
 use super::chunks::{Appearances, ChunkMaterial, TranslucentMaterial, to_bevy_mesh};
-use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
+use crate::block_textures::TEXTURE_SIZE;
 
 const SIDE: u32 = TEXTURE_SIZE;
 

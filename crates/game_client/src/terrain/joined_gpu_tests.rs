@@ -13,7 +13,7 @@ use game_voxel::{
 
 use super::chunks::{ChunkMaterial, CutoutMaterial, to_bevy_mesh};
 use super::fluid_gpu_tests::{app, looks, picture};
-use super::textures::TEXTURE_SIZE;
+use crate::block_textures::TEXTURE_SIZE;
 
 const SIDE: u32 = TEXTURE_SIZE;
 

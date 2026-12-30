@@ -19,9 +19,9 @@ use game_voxel::{
     registry::Links,
 };
 
+use crate::block_textures::{BlockPixels, TEXTURE_SIZE};
 use crate::content::ItemPicture;
 use crate::shading::ShadingLook;
-use crate::terrain::textures::{BlockPixels, TEXTURE_SIZE};
 
 /// The alpha from which a pixel is there.
 const SOLID: u8 = 128;

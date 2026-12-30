@@ -9,12 +9,12 @@ use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 
 use super::{ItemLooks, shape};
+use crate::block_textures::BlockPixels;
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
 use crate::screens::{EmptySlots, ItemIcons, ItemWords, WantedIcons, WordsOf};
 use crate::shading::{ShadingLook, ShadingSettings};
 use crate::terrain::chunks::Appearances;
-use crate::terrain::textures::BlockPixels;
 
 /// How many are drawn in a frame: where blocks are free the bar holds every one of them.
 const IN_A_FRAME: usize = 2;

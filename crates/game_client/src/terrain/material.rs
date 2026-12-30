@@ -22,17 +22,17 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::animation::TextureFrames;
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use super::far::FarMaterial;
 use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
 use super::models::table::ModelCorners;
 use super::moving::MovingTables;
-use super::textures::BlockTextures;
 use super::vertex::looks::{LIGHT_VERTEX, LOOKS_FIRST, LookNumbers};
 use super::vertex::{
     BlockTints, TABLE_ENTRIES, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, tint_table,
 };
+use crate::block_textures::animation::TextureFrames;
+use crate::block_textures::{BlockTextures, CUTOUT_ALPHA_CUTOFF};
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use bevy::asset::AssetEventSystems;
@@ -65,9 +65,6 @@ pub const TRIANGLE_HEAT_SHADER_DEF: &str = "TRIANGLE_HEAT";
 /// The shader def of the lighter vertex (`terrain.wesl`'s `@if(LIGHT_VERTEX)`), on the vertex stage
 /// of the pipelines of the meshes that have it (`vertex::looks`).
 pub const LIGHT_VERTEX_SHADER_DEF: &str = "LIGHT_VERTEX";
-
-/// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
-pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
 /// Keeps `block_uv.wesl` and `vertex.wesl` loaded: they are only ever imported, never a
 /// pipeline's own shader (as `shading::lighting` keeps its module).
@@ -109,7 +106,7 @@ pub struct TerrainExtension {
     /// place by `far::mask`, never through the material.
     #[storage(113, read_only, visibility(fragment))]
     pub drawn_mask: Handle<ShaderBuffer>,
-    /// The images each layer number shows now (`terrain::animation`, at `FRAMES_BINDING`):
+    /// The images each layer number shows now (`block_textures::animation`, at `FRAMES_BINDING`):
     /// written in place by its clock, never through the material.
     #[storage(114, read_only, visibility(fragment))]
     pub frames: Handle<ShaderBuffer>,
@@ -238,7 +235,7 @@ pub fn plugin(app: &mut App) {
         .add_plugins((
             // After `MaterialPlugin`: it exchanges one of its systems.
             super::respecialize::plugin,
-            super::animation::plugin,
+            crate::block_textures::animation::plugin,
             super::moving::view_plugin,
             super::models::table::view_plugin,
             super::ready::plugin,

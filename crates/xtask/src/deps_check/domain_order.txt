@@ -68,6 +68,7 @@ domain coords
 domain debug_options
 domain fields
 domain video_options
+domain block_textures
 domain app_state
 domain turns
 domain units
@@ -109,7 +110,6 @@ domain menu
 domain debug
 
 up content settings # a pack's options, beside the settings
-up content terrain # the textures it reads are those the terrain draws
 up happened particles # how often a step is one is set with the particles
 up input console # what is typed in the console moves nobody
 up net character # the other players are drawn as they are placed, and a server's files change their looks

@@ -89,8 +89,9 @@ struct DrawnMask {
 @group(constants::MATERIAL_BIND_GROUP) @binding(113)
 var<storage, read> drawn_mask: DrawnMask;
 
-// What each layer number shows now (`game_client::terrain::animation`, at `FRAMES_BINDING`, its
-// layout there, checked by a test): a row per number, then the animations' time slots.
+// What each layer number shows now (`game_client::block_textures::animation`, at
+// `FRAMES_BINDING`, its layout there, checked by a test): a row per number, then the animations'
+// time slots.
 @group(constants::MATERIAL_BIND_GROUP) @binding(114)
 var<storage, read> texture_frames: array<vec4<u32>>;
 

@@ -9,7 +9,9 @@
 // ponytail: fixed sampler; expose nearest / linear + anisotropy as a setting of the client's
 // client.ron (`crate::settings`) with the texel-snap shader variant.
 
+pub mod animation;
 mod array;
+pub mod look_files;
 mod mips;
 mod strips;
 
@@ -23,13 +25,15 @@ use game_content::{
 use mips::{mask_mip_chain, value_mip_chain};
 use strips::{check_size, cut, strip, tiles_of};
 
-use super::look_files::LookFiles;
+use crate::block_textures::look_files::LookFiles;
 
 pub use mips::mip_chain;
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
 pub const TEXTURE_SIZE: u32 = 32;
+/// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
+pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 /// 32, 16, 8, 4, 2, 1.
 const MIP_LEVELS: u32 = TEXTURE_SIZE.ilog2() + 1;
 
@@ -93,7 +97,7 @@ pub enum TextureError {
 /// The block textures of the loaded packs: each file's appearance by block name (texture
 /// layer per face) and the pixels of each layer, layer 0 being the engine's missing-texture
 /// pattern. Inserted by [`build_app`](crate::build_app), turned into the GPU array at startup
-/// ([`super::material`]). No registry: the appearances are resolved against the server's
+/// (`terrain::material`). No registry: the appearances are resolved against the server's
 /// when the pre-game handshake installs it.
 #[derive(Resource)]
 pub struct BlockTextures {

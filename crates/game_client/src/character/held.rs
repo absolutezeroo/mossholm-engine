@@ -26,13 +26,13 @@ use game_voxel::light::Emission;
 use super::light::tag_again;
 use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::spawn::{CharacterModel, KeyBones};
+use crate::block_textures::BlockPixels;
 use crate::content::ItemsInHand;
 use crate::net::BreaksTold;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{LocalHand, LocalPlayer};
 use crate::terrain::chunks::Appearances;
-use crate::terrain::textures::BlockPixels;
 use shape::Shape;
 
 /// See [`Drawn::emptied`].

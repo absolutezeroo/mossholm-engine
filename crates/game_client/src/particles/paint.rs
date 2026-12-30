@@ -6,8 +6,8 @@ use game_voxel::appearance::{BlockAppearances, FaceFlags};
 use game_voxel::{BlockId, Face};
 
 use super::dice::Dice;
+use crate::block_textures::{BlockPixels, TEXTURE_SIZE};
 use crate::shading::particles::Piece;
-use crate::terrain::textures::{BlockPixels, TEXTURE_SIZE};
 
 /// How many places of a texture are tried before one with nothing in it is taken.
 const TRIES: usize = 8;

@@ -377,7 +377,7 @@ mod tests {
     /// The shader reads the table at its binding, in this layout.
     #[test]
     fn the_shader_reads_the_table() {
-        let source = include_str!("terrain.wesl").replace("\r\n", "\n");
+        let source = include_str!("../terrain/terrain.wesl").replace("\r\n", "\n");
         for part in [
             format!(
                 "@binding({FRAMES_BINDING})\nvar<storage, read> texture_frames: array<vec4<u32>>;"

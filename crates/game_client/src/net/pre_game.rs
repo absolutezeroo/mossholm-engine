@@ -42,10 +42,10 @@ use super::inventory::ServerScreens;
 use super::server_files::apply::{self, ServerFiles};
 use super::server_files::{Fetch, FetchError, SessionFolder, Store};
 use crate::app_state::AppState;
+use crate::block_textures::look_files::LookFiles;
 use crate::player::control::LocalPlayer;
 use crate::skies::looks::WorldPacks;
 use crate::terrain::chunks::{Appearances, PackLooks};
-use crate::terrain::look_files::LookFiles;
 use crate::texts::Said;
 
 /// Where the client stands with the server: a sub-state of [`AppState::Session`] (ADR 0028),

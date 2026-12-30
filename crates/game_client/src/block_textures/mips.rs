@@ -67,9 +67,7 @@ pub(super) fn coverage_of(rgba: &[u8]) -> f32 {
         .as_chunks::<4>()
         .0
         .iter()
-        .filter(|texel| {
-            f32::from(texel[3]) / 255.0 >= crate::terrain::material::CUTOUT_ALPHA_CUTOFF
-        })
+        .filter(|texel| f32::from(texel[3]) / 255.0 >= crate::block_textures::CUTOUT_ALPHA_CUTOFF)
         .count();
     kept as f32 / texels as f32
 }

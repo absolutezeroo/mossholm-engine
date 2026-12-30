@@ -5,8 +5,8 @@ use bevy::color::Srgba;
 use game_content::texture_meta::{TextureAnimation, Tiling};
 
 use super::tiled_pack;
-use crate::terrain::textures::mips::{coverage_of, downsample};
-use crate::terrain::textures::*;
+use crate::block_textures::mips::{coverage_of, downsample};
+use crate::block_textures::*;
 
 #[test]
 fn mips_average_in_linear_light() {

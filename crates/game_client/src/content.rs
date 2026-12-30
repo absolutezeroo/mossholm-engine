@@ -40,9 +40,9 @@ use game_content::{
 };
 use game_voxel::BlockRegistry;
 
+use crate::block_textures::look_files::{LookFiles, PackLookFiles};
+use crate::block_textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
 use crate::settings::PackOptions;
-use crate::terrain::look_files::{LookFiles, PackLookFiles};
-use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
 
 /// The content folder the client read, where what is read again is read from.
 #[derive(bevy::prelude::Resource, Clone, Debug)]
@@ -1322,7 +1322,7 @@ mod tests {
             };
             let png = folder.join(format!("{stem}.png"));
             let (_, height) = image::image_dimensions(&png).unwrap();
-            let images = height / crate::terrain::textures::TEXTURE_SIZE;
+            let images = height / crate::block_textures::TEXTURE_SIZE;
             let text = read_file(&folder.join(&file)).unwrap();
             if let Some(base) = stem.strip_suffix("_glow") {
                 drawn(base);

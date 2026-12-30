@@ -5,8 +5,8 @@ use game_content::texture_meta::{TextureAnimation, Tiling};
 use game_voxel::tiles::JoinedSides;
 
 use super::{strip_of, tiled_pack};
-use crate::terrain::animation::FrameTable;
-use crate::terrain::textures::*;
+use crate::block_textures::animation::FrameTable;
+use crate::block_textures::*;
 
 /// Each tile's number shows its image, after the layers'; where the array cannot hold them,
 /// every number shows the first.
@@ -231,7 +231,7 @@ fn a_strip_holds_as_many_images_as_tiles() {
 /// texture's own, a replay's and its tiles'; the other textures' do not.
 #[test]
 fn every_number_of_a_filled_texture_says_so() {
-    use crate::terrain::animation::HOLES;
+    use crate::block_textures::animation::HOLES;
     let mut pack = glowing_pack(100, None);
     pack.tiled = tiled_pack(Tiling::Horizontal).tiled;
     pack.tiled[0].layer = 2;

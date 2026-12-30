@@ -118,7 +118,8 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
 /// decision D11), and the client plays on.
 #[test]
 fn a_look_that_does_not_fit_the_servers_block_is_told() {
-    use crate::terrain::look_files::{LookFiles, tests::look_files};
+    use crate::block_textures::look_files::LookFiles;
+    use crate::block_textures::look_files::tests::look_files;
     use game_content::test_support::{GAME_DIR, GAME_PACK_ID};
 
     // The door's property is `open`.
