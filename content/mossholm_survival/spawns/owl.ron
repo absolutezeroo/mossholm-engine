@@ -1,0 +1,14 @@
+// One to a wood, or two. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "owl",
+    with_land: (one_in: 70, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+        ],
+        on: ["#pasture", "#soil"],
+    ),
+)

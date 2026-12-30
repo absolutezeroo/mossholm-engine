@@ -1,0 +1,19 @@
+// In flocks, over the fields and at the edge of the woods. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "crow",
+    with_land: (one_in: 50, group: (3, 6)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 1500, most_near: 3),
+    hours: (5, 20),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:savanna",
+        ],
+        on: ["#pasture", "#soil"],
+    ),
+)

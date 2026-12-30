@@ -1,0 +1,39 @@
+// What the gull looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/gull.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.37),
+        run: (clip: "run", stride: 0.5),
+        fly: (clip: "fly"),
+        glide: (clip: "glide"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "preen": (clip: "preen"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // One for each beat of its clip.
+    gives: {
+        fly: (sounds: [(sound: "mossholm_survival:flaps", every_s: 0.62)]),
+    },
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "cry": [(sound: "mossholm_survival:gull_cries", from: "head")],
+        "alarm": [(sound: "mossholm_survival:gull_cries", from: "head")],
+    },
+    steps: (loud: 0.15, pitch: 1.9, each: 0.3),
+    coats: [
+        (weight: 4),
+        (weight: 2, skin: "models/creatures/gull_young.png"),
+    ],
+    sizes: (0.92, 1.08),
+    // It holds its wings out on the wind.
+    glides: (for_s: (3, 8), beats_s: (0.6, 1.9)),
+)

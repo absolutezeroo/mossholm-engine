@@ -1,0 +1,10 @@
+// An eagle owl in the night, from far.
+(
+    files: ["hoot_1", "hoot_2", "hoot_3"],
+    volume: (0.34, 0.42),
+    pitch: (0.95, 1.04),
+    heard_from: 64,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.hoots",
+)

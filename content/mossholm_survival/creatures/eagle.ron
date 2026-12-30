@@ -1,0 +1,63 @@
+// Round and round over the heights, hardly a beat of its wings, then down on what is small. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:eagle",
+    tags: ["small_hunters"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.09)]),
+    },
+    ways: (drops: 32, flies: (6, 14)),
+    // From up there it sees a marmot sit up.
+    senses: (sees: (range: 44, angle: 320, dark: 0.2), hears: 1),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 9, each_s: 110, at_once: 20),
+        (of: stranger(50), gauge: "fear", within: 10, each_s: 70, at_once: 15),
+        // Crows that found it do not leave it in peace.
+        (of: one_of(["crow"]), gauge: "fear", within: 6, each_s: 24),
+    ],
+    calls: {
+        "scream": (reaches: 48),
+    },
+    voice: [
+        (call: "scream", when: hours(from: 5, to: 20), every_s: (30, 120)),
+    ],
+    does: [
+        // Who struck it and is still there has its talons, once; then it leaves.
+        (name: "claw_back", rank: 32, when: all([harmed_within(3), knows(who: striker, within: 2.5)]),
+            do: attack(who: striker, by: "claw", s: 2, blows: 1), again_s: (6, 10)),
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 40, pace: fly_fast)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 32, pace: fly)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (1, 3))),
+        // What others left. First of those that go to a block: what it lives on when it is tried in the lab.
+        (name: "scavenge", weight: 3, by: [low("hunger")], when: hours(from: 5, to: 20), do: go_to(blocks: ["#rock", "#soil"], within: 20, pace: fly), then: [
+            act(name: "graze", s: (3, 8)),
+            adds(gauge: "hunger", amount: 11),
+        ], again_s: (10, 40)),
+        (name: "sleep", rank: 5, when: hours(from: 20, to: 5), do: sleep(s: (60, 200))),
+        // Down on it from its height. It wins some of these, and eats where the kill lies.
+        (name: "stoop", rank: 2, when: all([gauge(name: "hunger", under: 60), hours(from: 5, to: 20), knows(who: one_of(["#small_prey"]))]),
+            do: attack(who: one_of(["#small_prey"]), by: "claw", s: (8, 14), pace: fly_fast), then: [
+            act(name: "graze", s: (5, 10)),
+            adds(gauge: "hunger", amount: 70),
+        ], again_s: (60, 200)),
+        // Most of its day: high up, its wings held.
+        (name: "soar", weight: 5, when: hours(from: 6, to: 19), do: circle(radius: 14, high: (16, 28), s: (40, 120)), again_s: (15, 60)),
+        (name: "travel", weight: 1.5, do: wander(within: 48, pace: fly), again_s: (30, 90)),
+        (name: "preen", weight: 1.5, do: act(name: "preen", s: (2.4, 7.2)), again_s: (15, 60)),
+        (name: "watch", weight: 3, do: look_around(s: (4, 15))),
+        (name: "step", weight: 0.7, do: wander(within: 4), again_s: (5, 20)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:feathers",
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "claw": (harm: "claw", amount: 3, reach: 0.9, push: 3, lands_s: 0.2, every_s: 1.1),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+    resists_push: 30,
+)

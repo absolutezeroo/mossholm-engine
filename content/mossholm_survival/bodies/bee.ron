@@ -1,0 +1,12 @@
+// The body of one bee, and of all those drawn around it (ADR 0055).
+(
+    width: 0.35,
+    height: 0.35,
+    eyes: 0.25,
+    reach: 1.0,
+    walk: (speed: 0.4, sprint: 1.5, sneak: 0.6, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 3.0, sprint: 1.7, vertical: 2.6, half_life_ms: 80),
+    can: (climb: false, noclip: false),
+)

@@ -1,0 +1,5 @@
+// What a bee does to who came too near (ADR 0097).
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.sting",
+)

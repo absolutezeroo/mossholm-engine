@@ -1,0 +1,12 @@
+// The bat's body (ADR 0055). It crawls badly and turns at once in the air.
+(
+    width: 0.35,
+    height: 0.45,
+    eyes: 0.35,
+    reach: 1.0,
+    walk: (speed: 0.5, sprint: 1.6, sneak: 0.6, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 4.4, sprint: 1.4, vertical: 4.0, half_life_ms: 70),
+    can: (climb: false, noclip: false),
+)

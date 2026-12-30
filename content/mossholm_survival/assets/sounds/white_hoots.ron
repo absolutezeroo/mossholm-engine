@@ -1,0 +1,10 @@
+// A snowy owl: hoarse, short notes.
+(
+    files: ["hoot_4", "hoot_5"],
+    volume: (0.32, 0.4),
+    pitch: (0.95, 1.05),
+    heard_from: 60,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.white_hoots",
+)

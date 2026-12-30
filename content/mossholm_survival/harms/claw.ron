@@ -1,0 +1,5 @@
+// What talons do to who they close on (ADR 0097).
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.claw",
+)

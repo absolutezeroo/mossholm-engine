@@ -88,3 +88,4 @@ Chosen: **1**.
 - Added on 2026-12-29 with F3 of `docs/specs/fauna.md`, awaiting the owner's approval with the rest of this decision: the steps `attack`, `go_home` and `hide`, and the source `creature` of a
   harm. Blows land once all have thought, by where both are then, without putting anybody back: neither side is late, both are the server's.
 - Added on 2026-12-30, awaiting the same approval: to fly is a pace (`fly`, `fly_fast`) of the steps there are, not steps of its own; what flies looks for no way, it goes over.
+- Added on 2026-12-30, awaiting the same approval: the step `circle`, and `beside` for `go_to`. A swarm is one creature: its look draws the others, the server knows nothing of them.

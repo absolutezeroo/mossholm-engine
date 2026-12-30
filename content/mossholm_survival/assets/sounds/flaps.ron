@@ -1,0 +1,10 @@
+// One beat of a wing.
+(
+    files: ["flap_1", "flap_2", "flap_3"],
+    volume: (0.09, 0.13),
+    pitch: (0.9, 1.12),
+    heard_from: 14,
+    at_once: 4,
+    category: creatures,
+    says: "mossholm_survival.heard.flaps",
+)

@@ -1,0 +1,12 @@
+// The heron's body (ADR 0055): long legs, and slow wings.
+(
+    width: 0.5,
+    height: 1.6,
+    eyes: 1.5,
+    reach: 2.0,
+    walk: (speed: 1.0, sprint: 2.4, sneak: 0.6, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 5.0, sprint: 1.35, vertical: 2.8, half_life_ms: 220),
+    can: (climb: false, noclip: false),
+)

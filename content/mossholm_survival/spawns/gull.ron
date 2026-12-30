@@ -1,0 +1,12 @@
+// On the sand beside the sea, whatever the land behind it. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "gull",
+    with_land: (one_in: 9, group: (3, 7)),
+    // Others come in from the sea.
+    over_time: (every_s: 900, most_near: 5, group: (1, 3)),
+    hours: (5, 20),
+    where: (
+        on: ["#sand"],
+        height: (0, 3),
+    ),
+)

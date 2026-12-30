@@ -1,0 +1,9 @@
+// What a bee does to who came too near (ADR 0097).
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#c0392b", strength: 0.35, for_s: 0.3),
+    veil: (color: "#a01818", strength: 0.1, for_s: 0.4),
+    shake: (degrees: 1, for_s: 0.2),
+    particles: [(effect: "struck_chips", from: "chest", in_own_view: false)],
+    sounds: [(sound: "struck", from: "chest")],
+)

@@ -1,0 +1,40 @@
+// What the eagle looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/eagle.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.51),
+        run: (clip: "run", stride: 0.7),
+        fly: (clip: "fly"),
+        glide: (clip: "glide"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        // Over its flight too: it strikes on the wing.
+        "claw": (clip: "claw", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:screams", from: "head")]),
+        "preen": (clip: "preen"),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // One for each beat of its clip.
+    gives: {
+        fly: (sounds: [(sound: "mossholm_survival:flaps", every_s: 0.9)]),
+    },
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "scream": [(sound: "mossholm_survival:screams", from: "head")],
+    },
+    steps: (loud: 0.25, pitch: 1.3, each: 0.4),
+    coats: [
+        (weight: 4),
+        (weight: 2, skin: "models/creatures/eagle_white_headed.png"),
+        (weight: 2, skin: "models/creatures/eagle_young.png"),
+    ],
+    sizes: (0.92, 1.1),
+    // Hardly a beat: it is the air that carries it.
+    glides: (for_s: (6, 14), beats_s: (0.9, 1.8)),
+)

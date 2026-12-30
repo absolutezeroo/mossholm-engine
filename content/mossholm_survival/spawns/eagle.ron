@@ -1,0 +1,11 @@
+// A pair to a mountain. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "eagle",
+    with_land: (one_in: 30, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:mountains",
+        ],
+        on: ["#pasture", "#rock"],
+    ),
+)

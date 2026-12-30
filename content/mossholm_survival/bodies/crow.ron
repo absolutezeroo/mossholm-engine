@@ -1,0 +1,12 @@
+// The crow's body (ADR 0055).
+(
+    width: 0.4,
+    height: 0.7,
+    eyes: 0.6,
+    reach: 1.5,
+    walk: (speed: 1.1, sprint: 2.4, sneak: 0.6, step_up: 0.5),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 5.0, sprint: 1.5, vertical: 3.5, half_life_ms: 130),
+    can: (climb: false, noclip: false),
+)

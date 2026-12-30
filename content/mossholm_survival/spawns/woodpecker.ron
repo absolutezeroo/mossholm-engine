@@ -1,0 +1,17 @@
+// Wherever there are trunks enough. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "woodpecker",
+    with_land: (one_in: 45, group: (1, 2)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 1200, most_near: 1),
+    hours: (5, 20),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+        ],
+        on: ["#pasture", "#soil"],
+    ),
+)

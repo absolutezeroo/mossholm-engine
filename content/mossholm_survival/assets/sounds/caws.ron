@@ -1,0 +1,10 @@
+// A crow, or several that answer.
+(
+    files: ["caw_1", "caw_2", "caw_3"],
+    volume: (0.26, 0.33),
+    pitch: (0.93, 1.06),
+    heard_from: 56,
+    at_once: 3,
+    category: creatures,
+    says: "mossholm_survival.heard.caws",
+)

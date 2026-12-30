@@ -1,0 +1,10 @@
+// The gulls of `gulls.ron`, from the one that cries rather than from the shore.
+(
+    files: ["mhx_gulls_1", "mhx_gulls_2", "mhx_gulls_3", "mhx_gulls_4"],
+    volume: (0.26, 0.32),
+    pitch: (0.95, 1.06),
+    heard_from: 60,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.gull_cries",
+)

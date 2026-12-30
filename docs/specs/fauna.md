@@ -127,7 +127,47 @@ back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
 | Struck in the air | Pushed like any other, it flees |
 | Dead in the air | It falls |
 
-**Left of F5:** to glide and to circle, shoals, and its nine animals.
+## What F5's nine animals are
+
+**Written 2026-12-30, neither compiled nor tested.** The owner saw their drawings before they went in.
+
+What the engine gained, for any pack:
+
+| Where | What |
+|---|---|
+| `creatures/`, a step | `circle(radius: 14, high: (16, 28), s: (40, 120))`: round and round in the air |
+| `creatures/`, `go_to` | `beside: true`: to the dry ground beside a block or a fluid, turned to it once there: a bank, the foot of a trunk |
+| `assets/creatures/` | `glides: (for_s: .., beats_s: ..)`: its wings held between two flights of beats, and as it comes down; the movement `glide` |
+| `assets/creatures/` | `swarm: (count: (3, 6), within: 1.4)`: one creature drawn as several. The server has one; each client places the others |
+
+| Animal | Where | What it does |
+|---|---|---|
+| Owl | Forests, taiga | Sleeps by day in a tree; by night it hoots, turns its head right round, and takes mice, rabbits and birds from the air |
+| Snowy owl | Snowy taiga | The same by day too, on the ground (`based_on: "owl"`) |
+| Woodpecker | Forests, taiga | From trunk to trunk, under the branches; drums at the foot of them |
+| Crow | Fields, woods, savanna | In flocks; calls; three of them chase an owl or an eagle; eats seeds from the hand |
+| Heron | Low land by the water | Still on one leg on the bank, then a blow of the beak; so does it strike back, once |
+| Gull | Sand by the sea | In numbers; glides in rounds; follows who holds bread or chicken, and tells the others |
+| Eagle | Mountains | In rounds high up for most of its day; comes down on marmots and rabbits; strikes back, once |
+| Bat | Caves; outside at night | Asleep by day, wakes with its neighbours; rounds and short flights after midges. Not kept with the world |
+| Bee | Over the grass, by day | One creature drawn as four to seven; stings who strikes it; in the leaves at night and in the rain. Not kept with the world |
+
+- Owls and the eagle are of `small_hunters`: what is small flees them. Woodpeckers and bats are of `small_prey`.
+- Three harms: `claw`, `stab`, `sting`. Voices computed by `tools/sounds/creatures.py`; the gull's are the recordings of the shore.
+- The most asked of a biome is now 49.8 groups for 100 pieces (forests), under the 50 that share it: the next kind of the forests or the plains needs a higher
+  `creature_groups_per_100_pieces`, or rarer neighbours.
+
+| Case | What happens |
+|---|---|
+| No room to go round, a cave for one | It goes beside what stands there, or gives up: the bat then flutters |
+| No water, no trunk near | The deed is not begun, another is |
+| It is at the edge of the water already | It turns to it and goes on with what follows |
+| The prey flies too, or hides | After 6 to 14 seconds it gives up |
+| Bees far from the eye | Beyond 48 blocks one alone is drawn |
+| One bee of a swarm is struck where another is drawn | Nothing: the one that the server has is struck, all go with it |
+
+**Left of F5:** what they cost, by `creature-lab`, the owner asked first; shoals, with F6. With F7: the bat under a roof (its clip `sleep` hangs head down already; it sleeps on the ground until then),
+the woodpecker on the trunk itself. With F4: bees on flowers.
 
 ## Cases
 

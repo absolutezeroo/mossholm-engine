@@ -1,0 +1,20 @@
+// By day, over anything green that flowers. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "bee",
+    // They come and go: none is kept with the world. One of them is drawn as several.
+    over_time: (every_s: 200, most_near: 3, away: (16, 44)),
+    hours: (6, 18),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:cherry_grove",
+            "core:savanna",
+            "core:jungle",
+        ],
+        on: ["#pasture"],
+        under_sky: true,
+    ),
+)

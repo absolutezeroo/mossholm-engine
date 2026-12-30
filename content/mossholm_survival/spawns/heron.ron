@@ -1,0 +1,9 @@
+// On low land, where the water is never far. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "heron",
+    with_land: (one_in: 14, group: (1, 2)),
+    where: (
+        on: ["#pasture", "#sand", "#soil"],
+        height: (0, 2),
+    ),
+)

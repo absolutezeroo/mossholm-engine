@@ -1,0 +1,11 @@
+// Alone, over the snow. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "snowy_owl",
+    with_land: (one_in: 40, group: (1, 2)),
+    where: (
+        biomes: [
+            "core:snowy_taiga",
+        ],
+        on: ["#pasture", "snow_block"],
+    ),
+)

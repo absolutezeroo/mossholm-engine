@@ -1,0 +1,10 @@
+// A heron that leaves.
+(
+    files: ["croak_1", "croak_2", "croak_3"],
+    volume: (0.3, 0.38),
+    pitch: (0.94, 1.05),
+    heard_from: 44,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.croaks",
+)

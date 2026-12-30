@@ -1,0 +1,22 @@
+// Out over the woods and the fields once it is dark. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "bat",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 240, most_near: 3, away: (20, 48), group: (1, 3)),
+    hours: (20, 4),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:cherry_grove",
+            "core:savanna",
+            "core:jungle",
+        ],
+        on: ["#pasture", "#soil"],
+        under_sky: true,
+    ),
+)

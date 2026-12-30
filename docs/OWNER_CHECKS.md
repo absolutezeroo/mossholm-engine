@@ -436,6 +436,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzm. **Songbirds fly** (`docs/specs/fauna.md`, F5), neither built nor tested yet. `/creature songbird 6` near trees, by day: they hop, peck, fly up into the leaves and down again. Walk up to
     them: they take off and land farther. Too fast, too high (`bodies/songbird.ron`, `ways` in `creatures/songbird.ron`)? Do the wings beat only in the air, do they land without sliding or trembling?
     At night they sleep in the trees. By a lake: none lands in it. In a closed room: it gives up and hops.
+11zzn. **Nine animals of the air** (`docs/specs/fauna.md`, F5), neither built nor tested yet. Seen: `/creature owl`, `snowy_owl`, `woodpecker 2`, `crow 5`, `heron`, `gull 6`, `eagle`, `bat 5`, `bee 2`.
+    In the air: does each glide as it should (the eagle hardly beats its wings, the crow rows, the woodpecker goes up and down), and its wings come from one to the other without a jump? The eagle goes round high
+    up; is it too far to be seen? The woodpecker by a trunk: turned to it, its head in time with the sound? The heron by the water, turned to it. The gulls round you with bread in hand. The owl by day in a
+    tree, by night on a mouse (`/creature mouse 3`). Five crows and an owl: they chase it. Strike a bee: they sting; do the bees stay together and not in the ground?
+    Heard, never listened to so far: hoots, caws, croak, scream, drumming, bats, bees, wings. Too loud, too often? (`volume` in `assets/sounds/`, `every_s` in `voice`.)
 
 ## The player (10 minutes)
 

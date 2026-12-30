@@ -1,0 +1,10 @@
+// An eagle, high up.
+(
+    files: ["scream_1", "scream_2", "scream_3"],
+    volume: (0.26, 0.33),
+    pitch: (0.96, 1.05),
+    heard_from: 72,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.screams",
+)

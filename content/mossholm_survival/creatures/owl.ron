@@ -1,0 +1,66 @@
+// It sleeps by day in a tree, and hunts by night without a sound: what is small never hears it come. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:owl",
+    tags: ["small_hunters"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.09)]),
+    },
+    ways: (drops: 32, flies: (3, 7)),
+    // It hears a mouse from its branch, and sees at night as by day.
+    senses: (sees: (range: 28, angle: 200, dark: 1), hears: 3),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 9, each_s: 120, at_once: 25),
+        (of: stranger(50), gauge: "fear", within: 6, each_s: 90, at_once: 15),
+        // Crows that found it do not leave it in peace.
+        (of: one_of(["crow"]), gauge: "fear", within: 6, each_s: 32),
+    ],
+    calls: {
+        "hoot": (reaches: 44),
+    },
+    voice: [
+        (call: "hoot", when: hours(from: 19, to: 6), every_s: (25, 110)),
+    ],
+    does: [
+        // Struck, it leaves who did it, whatever it was doing.
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 30, pace: fly_fast)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 22, pace: fly)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (0.8, 2))),
+        // Beetles and worms, when there is nothing better. First of those that go to a block: what it lives on when it is tried in the lab.
+        (name: "glean", weight: 4, by: [low("hunger")], when: hours(from: 18, to: 7), do: go_to(blocks: ["#soil"], within: 14, pace: fly), then: [
+            act(name: "graze", s: (2, 5)),
+            adds(gauge: "hunger", amount: 10),
+        ], again_s: (6, 20)),
+        // The day comes: up into a tree, if there is one, and to sleep.
+        (name: "roost", rank: 6, when: all([hours(from: 7, to: 18), not(on(["#leaves"]))]),
+            do: go_to(blocks: ["#leaves"], within: 24, pace: fly), again_s: (30, 90)),
+        (name: "sleep", rank: 5, when: hours(from: 7, to: 18), do: sleep(s: (60, 200))),
+        // From where it sits onto what stirs under it. It wins some of these, and eats where the kill lies.
+        (name: "swoop", rank: 2, when: all([gauge(name: "hunger", under: 55), knows(who: one_of(["#small_prey"]), within: 22)]),
+            do: attack(who: one_of(["#small_prey"]), by: "claw", s: (6, 11), pace: fly_fast), then: [
+            act(name: "graze", s: (4, 8)),
+            adds(gauge: "hunger", amount: 60),
+        ], again_s: (50, 160)),
+        // From branch to branch: it sits, and listens.
+        (name: "perch", weight: 3, do: go_to(blocks: ["#leaves"], within: 24, pace: fly), then: [
+            act(name: "swivel", s: 5),
+            look_around(s: (5, 20)),
+        ], again_s: (20, 60)),
+        (name: "drift", weight: 1, do: wander(within: 26, pace: fly), again_s: (15, 45)),
+        (name: "swivel", weight: 2, do: act(name: "swivel", s: 5), again_s: (8, 30)),
+        (name: "listen", weight: 3, do: look_around(s: (2, 6))),
+        (name: "step", weight: 1, do: wander(within: 3), again_s: (3, 10)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:feathers",
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "claw": (harm: "claw", amount: 2, reach: 0.7, push: 1, lands_s: 0.2, every_s: 1.0),
+    },
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+)

@@ -1,0 +1,41 @@
+// One that is several: they go from one tuft to the next, together, and sting together who strikes them. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:bee",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.4)]),
+    },
+    // They come in numbers: straight on, and low.
+    ways: (drops: 32, flies: (1, 2.5), straight: true),
+    senses: (sees: (range: 10, dark: 0.3), hears: 0.5, every_s: 1),
+    does: [
+        // All of them after who struck one, a few stings, then back to work.
+        (name: "defend", rank: 32, when: all([harmed_within(12), knows(who: striker, within: 14)]),
+            do: attack(who: striker, by: "sting", s: (6, 10), blows: 3, pace: fly_fast), again_s: (8, 15)),
+        (name: "scatter", rank: 30, when: harmed_within(5), while: harmed_within(5), do: flee(from: striker, to: 14, pace: fly_fast)),
+        // First of those that go to a block: what it lives on when it is tried in the lab.
+        (name: "forage", weight: 6, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 10, pace: fly), then: [
+            act(name: "graze", s: (3, 9)),
+            adds(gauge: "hunger", amount: 7),
+        ]),
+        // The night or the rain comes: among the leaves, if there are some near, and still.
+        (name: "go_in", rank: 6, when: all([
+            any([hours(from: 20, to: 6), weather(["mossholm_survival:rain", "mossholm_survival:storm"])]),
+            not(on(["#leaves"])),
+        ]), do: go_to(blocks: ["#leaves"], within: 24, pace: fly), again_s: (30, 90)),
+        (name: "sleep", rank: 5, when: any([hours(from: 20, to: 6), weather(["mossholm_survival:rain", "mossholm_survival:storm"])]), do: sleep(s: (40, 120))),
+        // The blossom of a tree is as good.
+        (name: "blossom", weight: 2, by: [low("hunger")], do: go_to(blocks: ["#leaves"], within: 14, pace: fly), then: [
+            act(name: "graze", s: (3, 9)),
+            adds(gauge: "hunger", amount: 7),
+        ], again_s: (15, 50)),
+        (name: "go_on", weight: 3, do: wander(within: 10, pace: fly), again_s: (2, 8)),
+        (name: "hang", weight: 1, do: circle(radius: 3, high: (1, 2), s: (4, 10)), again_s: (10, 30)),
+        (name: "clean", weight: 1, do: act(name: "preen", s: (2.4, 4.8)), again_s: (10, 40)),
+    ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "sting": (harm: "sting", amount: 1, reach: 0.6, push: 0, lands_s: 0.3, every_s: 1.6),
+    },
+)

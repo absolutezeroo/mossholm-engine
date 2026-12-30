@@ -1,0 +1,10 @@
+// A bat, lowered to where it is heard.
+(
+    files: ["twitter_1", "twitter_2", "twitter_3"],
+    volume: (0.12, 0.17),
+    pitch: (0.95, 1.08),
+    heard_from: 18,
+    at_once: 3,
+    category: creatures,
+    says: "mossholm_survival.heard.twitters",
+)

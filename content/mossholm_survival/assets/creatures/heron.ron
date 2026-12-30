@@ -1,0 +1,36 @@
+// What the heron looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/heron.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 1.07),
+        run: (clip: "run", stride: 1.42),
+        fly: (clip: "fly"),
+        glide: (clip: "glide"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "one_leg": (clip: "one_leg", fade_ms: 600),
+        // Its neck shot out: at a fish, and at who struck it.
+        "stab": (clip: "stab", fade_ms: 90, moving: true),
+        "preen": (clip: "preen"),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // One for each beat of its clip.
+    gives: {
+        fly: (sounds: [(sound: "mossholm_survival:flaps", every_s: 1)]),
+    },
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "croak": [(sound: "mossholm_survival:croaks", from: "head")],
+    },
+    steps: (loud: 0.25, pitch: 1.2, each: 0.6),
+    sizes: (0.93, 1.07),
+    // Slow beats, and few glides.
+    glides: (for_s: (1.5, 3), beats_s: (3, 8)),
+)

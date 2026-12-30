@@ -287,12 +287,110 @@ def chew(turn):
     return joined((0, one(0.12, 3800)), (0.2 + 0.02 * turn, 0.75 * one(0.15, 2600 + 300 * turn)))
 
 
+def hoot(turn):
+    """An eagle owl's, deep and round; the last ones are those of a white owl, hoarse and closer together."""
+    hoarse = turn >= 3
+    def one(seconds, hz, loud):
+        t = np.linspace(0, 1, int(seconds * RATE))
+        phase = 2 * np.pi * np.cumsum(hz * (1 + 0.07 * np.sin(np.pi * t) - 0.05 * t)) / RATE
+        air = passed(DICE.standard_normal(len(t))[:, None], low=900, high=200)[:, 0]
+        x = np.sin(phase) + 0.22 * np.sin(2 * phase) + 0.07 * np.sin(3 * phase) + (0.5 if hoarse else 0.14) * air / np.abs(air).max()
+        return loud * x * np.sin(np.pi * t) ** 0.7
+    if hoarse:
+        return joined(*[(0.42 * k, one(0.22, 265 + 10 * turn, 0.7 + 0.1 * k)) for k in range(turn - 1)])
+    low = 335 - 14 * turn
+    return joined((0, one(0.34, low, 1)), *([(0.62, one(0.16, low * 0.97, 0.6)), (0.86, one(0.42, low * 0.94, 0.95))] if turn else []))
+
+
+def caw(turn):
+    """A crow's: from the throat, torn, one to three in a row."""
+    mouth = [(1150, 260, 1.0), (1750, 330, 0.8), (3100, 700, 0.4)]
+    def one(seconds, up, loud):
+        x = voice(seconds, [(0, 430 * up), (0.2, 560 * up), (0.7, 520 * up), (1, 400 * up)], [(0, mouth), (1, mouth)], rough=1.5, breath=0.35, tilt=0.55, shakes=(62, 0.25))
+        return loud * shape(x, [(0, 0), (0.08, 1), (0.7, 0.85), (1, 0)])
+    return joined(*[(0.42 * k, one(0.27 + 0.03 * DICE.random(), 1 - 0.03 * k + 0.05 * (turn - 1), 1 - 0.1 * k)) for k in range(1 + turn)])
+
+
+def croak(turn):
+    """A heron's as it leaves: one harsh bark."""
+    mouth = [(720, 230, 1.0), (1500, 380, 0.7), (2700, 600, 0.3)]
+    x = voice(0.36 + 0.08 * turn, [(0, 230), (0.15, 300 - 15 * turn), (1, 190)], [(0, mouth), (1, mouth)], rough=1.7, breath=0.5, tilt=0.5, shakes=(48, 0.35))
+    return shape(x, [(0, 0), (0.06, 1), (0.55, 0.8), (1, 0)])
+
+
+def scream(turn):
+    """An eagle's: thin notes that fall, one after the other."""
+    def one(seconds, hz, loud):
+        t = np.linspace(0, 1, int(seconds * RATE))
+        line = hz * (1 + 0.16 * np.sin(np.pi * np.minimum(1, 2.6 * t)) - 0.24 * t) * (1 + 0.012 * slow(len(t), 40))
+        phase = 2 * np.pi * np.cumsum(line) / RATE
+        air = passed(DICE.standard_normal(len(t))[:, None], low=6500, high=1800)[:, 0]
+        x = np.sin(phase) + 0.45 * np.sin(2 * phase) + 0.16 * np.sin(3 * phase) + 0.18 * air / np.abs(air).max()
+        return loud * x * along([(0, 0), (0.08, 1), (0.6, 0.7), (1, 0)], len(t))
+    notes = [(0, 0.5, 1.0)] if turn == 0 else [(0.24 * k, 0.17, 0.7 + 0.1 * min(k, 3)) for k in range(3 + turn)]
+    return joined(*[(at, one(seconds, 2050 - 70 * k + 60 * turn, loud)) for k, (at, seconds, loud) in enumerate(notes)])
+
+
+def drum(turn):
+    """A beak on dry wood, too fast to count: it dies away as it goes."""
+    count = 14 + 3 * turn
+    parts, at = [], 0.0
+    for k in range(count):
+        parts.append((at, (0.55 + 0.45 * np.exp(-2.2 * k / count)) * tap(1500 + 90 * turn, 620 + 40 * turn, 0.055, 0.35)))
+        at += 0.052 - 0.012 * k / count
+    return joined(*parts)
+
+
+def pik(turn):
+    """A woodpecker that saw something: short, sharp."""
+    def one(loud):
+        t = np.linspace(0, 1, int(0.05 * RATE))
+        phase = 2 * np.pi * np.cumsum(2300 + 1500 * np.sin(np.pi * t ** 0.6)) / RATE
+        return loud * (np.sin(phase) + 0.3 * np.sin(2 * phase)) * np.sin(np.pi * t) ** 0.8
+    return joined(*[(0.34 * k + 0.05 * DICE.random(), one(1 - 0.12 * k)) for k in range(1 + turn)])
+
+
+def twitter(turn):
+    """A bat's, lowered to where it is heard: dry ticks that hurry."""
+    def one(loud):
+        t = np.linspace(0, 1, int(0.012 * RATE))
+        return loud * np.sin(2 * np.pi * np.cumsum(8800 - 4200 * t) / RATE) * np.sin(np.pi * t) ** 1.2
+    parts, at, gap = [], 0.0, 0.1
+    for k in range(6 + 3 * turn):
+        parts.append((at, one(0.6 + 0.4 * DICE.random())))
+        at, gap = at + gap, max(0.022, gap * (0.86 if turn else 0.97))
+    return joined(*parts)
+
+
+def buzz(turn):
+    """Several bees at once, each at her own note, coming and going."""
+    seconds = 1.5
+    count = int(seconds * RATE)
+    x = np.zeros(count)
+    for k in range(4):
+        line = (205 + 14 * k + 9 * turn) * (1 + 0.035 * slow(count, 2.5) + 0.01 * slow(count, 30))
+        phase = np.cumsum(line) / RATE
+        one = sum(np.sin(2 * np.pi * n * phase + n * n) / n ** 0.75 for n in range(1, 15))
+        x += one * (0.6 + 0.4 * slow(count, 1.6))
+    # In and out over a third of a second: one lies over the end of the last.
+    return x * along([(0, 0), (0.22, 1), (0.78, 1), (1, 0)], count)
+
+
+def flap(turn):
+    """Feathers on the air, one beat."""
+    count = int((0.16 + 0.02 * turn) * RATE)
+    x = passed(DICE.standard_normal(count)[:, None], low=1100 + 200 * turn, high=140)[:, 0]
+    return x / np.abs(x).max() * along([(0, 0), (0.3, 1), (0.55, 0.5), (1, 0)], count)
+
+
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
         "tick": (tick, 3), "chew": (chew, 3),
         "yap": (yap, 3), "yowl": (yowl, 2), "neigh": (neigh, 3), "snort": (snort, 3), "bray": (bray, 2), "whistle": (whistle, 3),
-        "squeak": (squeak, 3), "chitter": (chitter, 3)}
+        "squeak": (squeak, 3), "chitter": (chitter, 3),
+        "hoot": (hoot, 5), "caw": (caw, 3), "croak": (croak, 3), "scream": (scream, 3), "drum": (drum, 3), "pik": (pik, 3),
+        "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3)}
 
 
 def ready(name):

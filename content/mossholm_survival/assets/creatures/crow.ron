@@ -1,0 +1,39 @@
+// What the crow looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/crow.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.45),
+        run: (clip: "run", stride: 0.58),
+        fly: (clip: "fly"),
+        glide: (clip: "glide"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "preen": (clip: "preen"),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // One for each beat of its clip.
+    gives: {
+        fly: (sounds: [(sound: "mossholm_survival:flaps", every_s: 0.5)]),
+    },
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "caw": [(sound: "mossholm_survival:caws", from: "head")],
+        "alarm": [(sound: "mossholm_survival:caws", from: "head")],
+        "mob": [(sound: "mossholm_survival:caws", from: "head")],
+    },
+    steps: (loud: 0.18, pitch: 1.8, each: 0.35),
+    coats: [
+        (weight: 4),
+        (weight: 1, skin: "models/creatures/crow_hooded.png"),
+    ],
+    sizes: (0.92, 1.08),
+    // It rows through the air, and rests now and then.
+    glides: (for_s: (0.6, 1.6), beats_s: (1.5, 4)),
+)

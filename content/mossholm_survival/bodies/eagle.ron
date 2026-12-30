@@ -1,0 +1,12 @@
+// The eagle's body (ADR 0055): large, and the fastest there is in the air.
+(
+    width: 0.65,
+    height: 1.1,
+    eyes: 1.0,
+    reach: 2.0,
+    walk: (speed: 1.0, sprint: 2.0, sneak: 0.6, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 7.5, sprint: 1.55, vertical: 5.0, half_life_ms: 260),
+    can: (climb: false, noclip: false),
+)

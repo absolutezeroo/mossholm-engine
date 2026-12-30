@@ -1,0 +1,89 @@
+// Together over the fields, loud, and afraid of no owl when they are three. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:crow",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -12)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+    },
+    ways: (drops: 32, flies: (4, 10)),
+    senses: (sees: (range: 26, angle: 320, dark: 0.3), hears: 1.6),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 11, each_s: 140, at_once: 35),
+        // What is as small as itself, it fears when it is not with others.
+        (of: one_of(["#small_hunters"]), gauge: "fear", within: 12, each_s: 130, at_once: 35, when: not(group_of(3))),
+        (of: one_of(["#small_hunters"]), gauge: "fear", within: 3, each_s: 60, when: group_of(3)),
+        (of: stranger(40), gauge: "fear", within: 7, each_s: 110, at_once: 25),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["#grains"]), gauge: "fear", within: 7, each_s: -110),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 28, most: 9),
+    // What it says, heard as any noise is, by who hunts it too.
+    calls: {
+        "caw": (reaches: 36),
+        "alarm": (reaches: 32, about: cause("fear")),
+        "mob": (reaches: 32),
+    },
+    voice: [
+        (call: "caw", when: hours(from: 5, to: 20), every_s: (12, 60)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+    ],
+    // It fears what another of them saw, before it sees it.
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 45),
+    ],
+    does: [
+        // Struck, it flies from who did it, whatever it was doing.
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 30, pace: fly_fast)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 20, pace: fly_fast)),
+        // At three or more, onto the owl or the eagle and off again, until it goes elsewhere.
+        (name: "mob", rank: 12, when: all([group_of(3), knows(who: one_of(["owl", "snowy_owl", "eagle"]), within: 24)]),
+            do: approach(who: one_of(["owl", "snowy_owl", "eagle"]), stops: 4, pace: fly), then: [
+            call("mob"),
+            flee(from: one_of(["owl", "snowy_owl", "eagle"]), to: 10, pace: fly),
+        ], again_s: (3, 10)),
+        (name: "alert", rank: 10, when: gauge(name: "fear", at_least: 12), do: look_at(who: cause("fear"), s: (0.5, 1.5))),
+        // First of those that go to a block: what it lives on when it is tried in the lab.
+        (name: "peck", weight: 6, by: [low("hunger")], when: not(on(["#leaves"])), do: go_to(blocks: ["#soil"], within: 8), then: [
+            act(name: "graze", s: (1.5, 5)),
+            adds(gauge: "hunger", amount: 6),
+        ]),
+        // The night comes: up into a tree, if there is one, and to sleep.
+        (name: "roost", rank: 6, when: all([hours(from: 20, to: 5), not(on(["#leaves"]))]),
+            do: go_to(blocks: ["#leaves"], within: 24, pace: fly), again_s: (30, 90)),
+        (name: "sleep", rank: 5, when: hours(from: 20, to: 5), do: sleep(s: (60, 180))),
+        // Nobody is alone for long: back to the one that leads when it is far.
+        (name: "rejoin", weight: 6, when: all([knows(who: leader), not(knows(who: leader, within: 10))]),
+            do: approach(who: leader, stops: 3, pace: fly), again_s: (2, 6)),
+        (name: "perch", weight: 1.5, do: go_to(blocks: ["#leaves"], within: 24, pace: fly), then: [look_around(s: (5, 18))],
+            again_s: (20, 60)),
+        (name: "come_down", weight: 6, by: [low("hunger")], when: on(["#leaves"]), do: go_to(blocks: ["#soil"], within: 24, pace: fly)),
+        // Once round over the field, to see what there is.
+        (name: "round", weight: 0.6, when: hours(from: 5, to: 20), do: circle(radius: 8, high: (6, 12), s: (8, 20)), again_s: (40, 120)),
+        (name: "flit", weight: 1, do: wander(within: 24, pace: fly), again_s: (15, 40)),
+        (name: "preen", weight: 1, do: act(name: "preen", s: (2.4, 4.8)), again_s: (15, 60)),
+        (name: "look", weight: 3, do: look_around(s: (0.6, 2.5))),
+        (name: "strut", weight: 4, do: wander(within: 4), again_s: (0.5, 3)),
+        // After who holds its food, while it is hungry enough to want it.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#grains"]), within: 9), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#grains"]), least: 1.4, most: 2.4, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 5, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#grains"], does: "turn_away"),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:songbird",
+    // Who strikes it is a stranger again, and it does not forget.
+    struck: (trust: -60),
+)

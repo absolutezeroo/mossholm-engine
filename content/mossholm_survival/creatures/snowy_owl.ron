@@ -1,0 +1,24 @@
+// The owl of the cold: by day too, and on the ground, where there is no tree to sit in. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "owl",
+    without: ["does.roost"],
+    body: "mossholm_survival:snowy_owl",
+    calls: {
+        "hoot": (reaches: 40),
+    },
+    voice: [
+        (call: "hoot", when: hours(from: 5, to: 21), every_s: (40, 150)),
+    ],
+    does: [
+        (name: "glean", weight: 4, by: [low("hunger")], do: go_to(blocks: ["snow_block", "#soil"], within: 14, pace: fly), then: [
+            act(name: "graze", s: (2, 5)),
+            adds(gauge: "hunger", amount: 10),
+        ], again_s: (6, 20)),
+        (name: "sleep", rank: 5, when: any([hours(from: 22, to: 4), hours(from: 12, to: 14)]), do: sleep(s: (60, 200))),
+        // Low over the snow, from one mound to the next.
+        (name: "perch", weight: 3, do: wander(within: 28, pace: fly), then: [
+            act(name: "swivel", s: 5),
+            look_around(s: (8, 25)),
+        ], again_s: (20, 60)),
+    ],
+)

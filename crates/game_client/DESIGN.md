@@ -751,6 +751,10 @@ takes the nearest there is and follows that entity; none near it, it looks at no
 once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the
 kind, the coat and that material (`Coated`, forgotten with the kits). The size scales the model under the root, never the box.
 
+**Wings held, and many.** With `glides` in its look, one that flies plays `glide` in place of `fly` while it goes down and, once at its height, between two flights of
+beats (`Wings`, in `character/animation/creature.rs`): each client counts them for itself, nothing is told. With `swarm`, `character/creatures/swarm.rs` draws others
+around it, children of its root with a way of their own that comes back on itself: only it is aimed at and struck, and they take its light; beyond 48 blocks, or while it hides, they are not drawn.
+
 **Heard and raised.** `character/creatures/gives.rs`: along the movement its body is in, and the act while it rests, the look's sounds
 and particles, within 48 blocks; each call of the frame (`creatures::Called`), from its bone or from its eyes when it is not drawn. A small one
 is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),

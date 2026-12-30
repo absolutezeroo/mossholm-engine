@@ -1,0 +1,37 @@
+// What the owl looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/owl.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.23),
+        run: (clip: "run", stride: 0.37),
+        fly: (clip: "fly"),
+        glide: (clip: "glide"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        // Round to behind it, its body still.
+        "swivel": (clip: "swivel", fade_ms: 300),
+        // Over its flight too: it strikes on the wing.
+        "claw": (clip: "claw", fade_ms: 90, moving: true),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head", side: 110),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "hoot": [(sound: "mossholm_survival:hoots", from: "head")],
+    },
+    steps: (loud: 0.12, pitch: 1.7, each: 0.3),
+    coats: [
+        (weight: 5),
+        (weight: 3, skin: "models/creatures/owl_grey.png"),
+        (weight: 2, skin: "models/creatures/owl_dark.png"),
+    ],
+    sizes: (0.92, 1.08),
+    // Beats, then a long glide: nobody hears it.
+    glides: (for_s: (2, 5), beats_s: (0.7, 1.6)),
+)

@@ -1,0 +1,12 @@
+// The woodpecker's body (ADR 0055). It climbs steeply, from trunk to trunk.
+(
+    width: 0.35,
+    height: 0.5,
+    eyes: 0.4,
+    reach: 1.5,
+    walk: (speed: 0.7, sprint: 2.0, sneak: 0.6, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    fly: (speed: 4.6, sprint: 1.5, vertical: 4.0, half_life_ms: 110),
+    can: (climb: false, noclip: false),
+)

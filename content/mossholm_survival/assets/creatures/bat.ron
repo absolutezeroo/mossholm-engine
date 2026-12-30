@@ -1,0 +1,33 @@
+// What the bat looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/bat.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.12),
+        run: (clip: "run", stride: 0.17),
+        fly: (clip: "fly"),
+        // It beats its wings as it leaps and comes down.
+        fall: (clip: "fly"),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        // It washes, as a cat does.
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        // On the ground for now: its clip `sleep` hangs head down, for when it can hold on to a roof.
+        "sleep": (clip: "lie", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "twitter": [(sound: "mossholm_survival:twitters", from: "head")],
+    },
+    steps: (loud: 0),
+    coats: [
+        (weight: 4),
+        (weight: 2, skin: "models/creatures/bat_rust.png"),
+        (weight: 2, skin: "models/creatures/bat_grey.png"),
+    ],
+    sizes: (0.85, 1.12),
+)

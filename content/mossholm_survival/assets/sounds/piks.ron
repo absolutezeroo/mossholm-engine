@@ -1,0 +1,10 @@
+// A woodpecker that saw something.
+(
+    files: ["pik_1", "pik_2", "pik_3"],
+    volume: (0.22, 0.28),
+    pitch: (0.95, 1.06),
+    heard_from: 32,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.piks",
+)

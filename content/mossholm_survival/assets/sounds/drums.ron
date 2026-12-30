@@ -1,0 +1,10 @@
+// A beak on a trunk, too fast to count.
+(
+    files: ["drum_1", "drum_2", "drum_3"],
+    volume: (0.34, 0.42),
+    pitch: (0.93, 1.07),
+    heard_from: 48,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.drums",
+)

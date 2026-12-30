@@ -1,0 +1,10 @@
+// Bees at work. It fades in and out: one lies over the end of the last (`every_s` in `assets/creatures/bee.ron`).
+(
+    files: ["buzz_1", "buzz_2", "buzz_3"],
+    volume: (0.12, 0.15),
+    pitch: (0.97, 1.04),
+    heard_from: 12,
+    at_once: 3,
+    category: creatures,
+    says: "mossholm_survival.heard.buzzes",
+)

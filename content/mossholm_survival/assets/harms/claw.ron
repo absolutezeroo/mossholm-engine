@@ -1,0 +1,9 @@
+// What talons do to who they close on (ADR 0097).
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#c0392b", strength: 0.55, for_s: 0.3),
+    veil: (color: "#a01818", strength: 0.2, for_s: 0.4),
+    shake: (degrees: 3, for_s: 0.3),
+    particles: [(effect: "struck_chips", from: "chest", in_own_view: false)],
+    sounds: [(sound: "struck", from: "chest")],
+)
