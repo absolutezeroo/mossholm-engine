@@ -13,10 +13,10 @@
 //!   closed after it returns, writer first: the world stays locked until its database is
 //!   flushed and closed.
 
+mod origin;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -24,15 +24,8 @@ use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use game_content::{
     ContentHash,
-    blocks::{BlockTableError, FluidRule, HowResolved, Resolution},
-    bodies::PackBodies,
-    gauges::GaugeTable,
-    items::ItemRegistry,
-    modes::ModeTable,
+    blocks::{BlockTableError, HowResolved, Resolution},
     pack::OnDeath,
-    recipes::RecipeTable,
-    screens::ScreenDefs,
-    skies::PackSkies,
     worldgen::WorldgenSettings,
 };
 use game_persistence::{
@@ -41,6 +34,8 @@ use game_persistence::{
 use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
+
+use origin::{Kept, Today};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldContent, WorldLock, WorldMeta};
@@ -180,7 +175,7 @@ pub struct WorldRules {
     /// Its `world.ron`'s `on_death`.
     pub on_death: OnDeath,
     /// The mode its players start in (ADR 0099): the one its `world.ron` names, or for one that names none,
-    /// or one no pack has any more, what [`ModeTable::of_unnamed_world`] says.
+    /// or one no pack has any more, what [`game_content::modes::ModeTable::of_unnamed_world`] says.
     pub mode: Option<u8>,
     /// Its database records a cheat used.
     pub cheats_used: bool,
@@ -345,88 +340,33 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash = game_content::content_hash(
-        &blocks.registry,
-        &carried.items,
-        &carried.bodies,
-        &carried.screens.defs,
-        &carried.skies,
-        &carried.gauges.table(),
-        &carried.recipes,
-        &carried.modes,
-    );
+    let content_hash = origin::content_hash(&blocks.registry, &carried);
     let hash_text = content_hash.to_string();
-    let content_change = match client
-        .meta_blocking(MetaKey::ContentHash)
-        .map_err(request)?
-    {
-        None => ContentChange::First,
-        Some(previous) if previous == hash_text => ContentChange::Same,
-        Some(previous) => ContentChange::Changed { previous },
-    };
-    // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
-    // screens, the skies, the gauges, the recipes or the modes.
-    let blocks_hash = game_content::content_hash(
-        &blocks.registry,
-        &ItemRegistry::default(),
-        &PackBodies::default(),
-        &ScreenDefs::default(),
-        &PackSkies::default(),
-        &GaugeTable::default(),
-        &RecipeTable::default(),
-        &ModeTable::default(),
+    let rest_by =
+        |fluids: &_| origin::fluid_rest(&meta, &blocks.registry, fluids, &rules.floodable);
+    let mut keeps = |key| client.meta_blocking(key).map_err(request);
+    let judged = origin::judge(
+        Kept {
+            content: keeps(MetaKey::ContentHash)?,
+            blocks: keeps(MetaKey::CreationContentHash)?,
+            fluid_rest: keeps(MetaKey::FluidRestHash)?,
+        },
+        Today {
+            content: hash_text.clone(),
+            blocks: origin::blocks_hash(&blocks.registry).to_string(),
+            fluid_rest: rest_by(&rules.fluids),
+        },
+        || rest_by(&meta.fluids_as_made(rules.fluids.clone())),
     );
-    let blocks_hash = blocks_hash.to_string();
-    let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
-        let texts = meta.worldgen_fragments.iter().map(|part| &*part.text);
-        game_content::worldgen::fluid_rest_hash(
-            texts.chain([&*meta.worldgen]),
-            &blocks.registry,
-            fluids,
-            &rules.floodable,
-        )
-    };
-    let fluid_rest = rest_by(&rules.fluids);
-    // What a world learns is what its generator lays fluid by: spreading as when it was made, which
-    // may no longer be the packs' way.
-    let made_rest = || rest_by(&meta.fluids_as_made(rules.fluids.clone()));
-    let content_as_made = if content_change == ContentChange::First {
-        // Before the other hash: stopped in between, the world is still a new one.
-        client
-            .set_meta_blocking(MetaKey::CreationContentHash, blocks_hash)
-            .map_err(request)?;
-        client
-            .set_meta_blocking(MetaKey::FluidRestHash, made_rest())
-            .map_err(request)?;
-        true
-    } else {
-        let made_with = client
-            .meta_blocking(MetaKey::CreationContentHash)
-            .map_err(request)?;
-        made_with.as_deref() == Some(blocks_hash.as_str())
-    };
-    let rested = client
-        .meta_blocking(MetaKey::FluidRestHash)
-        .map_err(request)?;
-    let fluid_as_made = match rested {
-        Some(rested) => rested == fluid_rest,
-        // Made before the fingerprint was kept: known from now on if its blocks are still the first.
-        None if content_as_made => {
-            let made = made_rest();
-            let as_made = made == fluid_rest;
-            client
-                .set_meta_blocking(MetaKey::FluidRestHash, made)
-                .map_err(request)?;
-            as_made
-        }
-        None => false,
-    };
+    for (key, value) in judged.learns {
+        client.set_meta_blocking(key, value).map_err(request)?;
+    }
     let made_by = meta.worldgen_algorithm;
     let land_version = client
         .meta_blocking(MetaKey::LandVersion)
         .and_then(|text| super::new_land::land_version(text.as_deref(), made_by))
         .map_err(request)?;
-    if content_change != ContentChange::Same {
+    if judged.change != ContentChange::Same {
         client
             .set_meta_blocking(MetaKey::ContentHash, hash_text)
             .map_err(request)?;
@@ -511,9 +451,9 @@ pub fn open_world_database(
                 placeholders: blocks.placeholders,
                 resolutions: blocks.resolutions,
                 content_hash,
-                content: content_change,
-                content_as_made,
-                fluid_as_made,
+                content: judged.change,
+                content_as_made: judged.content_as_made,
+                fluid_as_made: judged.fluid_as_made,
                 made_by,
                 land_version,
                 day_unread,
