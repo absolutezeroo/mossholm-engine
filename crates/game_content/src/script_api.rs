@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.25.0";
+pub const VERSION: &str = "0.26.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -23,7 +23,9 @@ pub const RULES: [&str; 10] = [
      `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_wearing` and \
      `on_taking_off`, `creatures.on_using` and `on_harming`: they are asked before, \
      and the module's `refuse` there refuses. A script that fails as it decides refuses that one; \
-     one that is stopped refuses everything it would be asked about, until a reload.",
+     one that is stopped refuses everything it would be asked about, until a reload. \
+     `items.on_block_gives` is asked before too, to change what is given: a script that fails \
+     there changes nothing.",
     "A command is asked, not done: the server makes the commands once the tick's handlers have \
      run, in the order asked, so a handler's own reads do not see them. It judges each; one it \
      refuses is logged, the others run.",

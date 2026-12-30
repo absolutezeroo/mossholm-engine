@@ -529,6 +529,51 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "block_gives",
+                doc: "What a block that went gives is drawn and about to be made: asked before, \
+                      so that `items.give_more` and `items.give_less` change it. The scripts are \
+                      asked in the order they are loaded, each being given what those before it \
+                      left. A script that fails changes nothing, nor does any once a tick has \
+                      spent the steps it has for this: the block gives what its pack says. Not \
+                      asked for a block whose breaking gives nothing at all (the wrong tool, a \
+                      mode without `drops`), nor for what a container held or a creature leaves. \
+                      The block is gone already, and of the players only the one who broke it is \
+                      read.",
+                fields: &[
+                    Field {
+                        name: "player",
+                        of: Type::Optional(Kind::Player),
+                        doc: "Who broke it, nothing when nobody did or they left since.",
+                    },
+                    Field {
+                        name: "at",
+                        of: Type::One(Kind::Pos),
+                        doc: "The cell it was in, or came down in.",
+                    },
+                    Field {
+                        name: "block",
+                        of: Type::One(Kind::Block),
+                        doc: "The block, as it last stood.",
+                    },
+                    Field {
+                        name: "way",
+                        of: Type::One(Kind::Text),
+                        doc: "How it went, as `by` in the `drops` of a block: `broken`, \
+                              `unsupported`, `washed`, `landed`, `crushed` or `changed`.",
+                    },
+                    Field {
+                        name: "tool",
+                        of: Type::Optional(Kind::Item),
+                        doc: "The tool that did the work, nothing for a hand.",
+                    },
+                    Field {
+                        name: "gives",
+                        of: Type::List(Kind::Stack),
+                        doc: "What it gives so far, each item once, none when it gives nothing.",
+                    },
+                ],
+            },
+            Event {
                 name: "wearing",
                 doc: "A player is about to put an item on: asked before, so that `items.refuse` keeps it \
                       off. When it takes the place of another, `on_taking_off` is asked of that one first. \
@@ -702,6 +747,24 @@ pub const API: &[Module] = &[
                     Kind::Text,
                     "Said to the player, 256 bytes at most; nothing is said when empty.",
                 )],
+            },
+            Command {
+                name: "give_more",
+                doc: "Has the block give so many more of an item, new and without data: from \
+                      `on_block_gives` alone. Scripts bring an item to 4096 a block at most.",
+                takes: &[
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
+            },
+            Command {
+                name: "give_less",
+                doc: "Has the block give so many fewer of an item, none when it gives no more \
+                      than that: from `on_block_gives` alone.",
+                takes: &[
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
             },
         ],
     },

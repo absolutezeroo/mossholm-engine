@@ -719,6 +719,34 @@ Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `doc
 - **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
   later while the player stands there: slow, and within its budget as anything else.
 
+### What a block gives
+
+Written 2026-12-30, neither built nor tested yet; API 0.26.0 (hole MS-01 of `docs/MODDING_SURFACE.md`, promised by ADR
+0092). `items.on_block_gives`, asked once what a block gives is drawn and before it is made; there `items.give_more(item,
+count)` and `items.give_less(item, count)` change it (`content/examples/scripts/plenty.luau`). Cases, each settled:
+
+- **Several mods**: asked in load order, each is given what those before it left, so that what they add adds up. No
+  command says the whole list again: one mod would undo the others.
+- **A script that fails, is stopped, or loads again** changes nothing: the block gives what the packs say. It is the
+  other way round from a refusal: failing there must open nothing, failing here must cost no player their items.
+- **Many blocks at once**: these questions have an account of their own, of `script_tick_steps` a tick. Past it the
+  blocks that go in that tick give what the packs say, which the log says once an interval; the players' own actions
+  still have their judges. With no script that listens, nothing is asked nor copied.
+- **What is asked**: every way a block goes that gives, one that gives nothing by its list too. Not a block broken with
+  the wrong tool or in a mode without `drops`, not one turned into another that does not say it gives, not what a player
+  had no room for, a container's stacks nor what a creature leaves (hole MS-14).
+- **What is read then**: the world, where the block is gone already; and of the players the one who broke it alone, with
+  what they hold: `items.data(event.player, players.slot(event.player))` is what a mod kept on the tool.
+- **Bounded**: scripts bring one item to 4,096 a block at most. What the packs give past that stays.
+- **An item of no pack**: refused as any command (`server.on_refused`); what else was asked is made. So is either of the
+  two commands asked from another handler.
+- **Data**: what is added is new and carries none (hole MS-14). A handler that writes data or opens a transaction there
+  has nothing of what it asked made, the changes included: what was to go with the write would go without it.
+- **What a mod kept on the block** goes with an item of the block itself, if the scripts leave one.
+- **Free items**: a script that adds the block's own item makes as many as one likes, by placing it again. The example
+  leaves it out.
+- `cargo xtask loot` says what the packs give, without the scripts; `cargo xtask mod-test` plays them (`Gives`).
+
 ### What a player wears
 
 Written 2026-12-27, neither built nor tested yet; API 0.14.0 (ADR 0100). `items.on_wearing` and `items.on_taking_off`,

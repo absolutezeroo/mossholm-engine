@@ -106,7 +106,8 @@ nearly says.
 
 ## Open points and references
 
-- The hook `items.on_block_gives`, with the scripts.
+- Settled 2026-12-30: the hook `items.on_block_gives`. Scripts add to the list and take away from it, each in its turn,
+  and one that fails changes nothing (`docs/specs/scripting.md`, "What a block gives").
 - Settled since: a block's data follows its item without a word in the list (`with_data` is not needed). One item of
   the block itself, among what it gives, takes the data; when it gives none, the data goes with the block
   (`docs/specs/mod-data.md`, "Blocks: every case").

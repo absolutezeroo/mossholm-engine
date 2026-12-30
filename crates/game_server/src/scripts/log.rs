@@ -25,6 +25,8 @@ pub(super) struct Missed {
     pub dropped: u64,
     /// Lines of theirs past a tick's share.
     pub lines: u64,
+    /// Blocks that gave without a script being asked, the tick's steps being spent.
+    pub not_asked: u64,
     /// Each script that lost events by failing on them and goes on: how many, and why the last one was.
     pub failed: BTreeMap<String, (u64, String)>,
 }
@@ -61,6 +63,10 @@ impl Trouble {
         self.missed.dropped = self.missed.dropped.saturating_add(events);
     }
 
+    pub fn leave_blocks(&mut self, blocks: u64) {
+        self.missed.not_asked = self.missed.not_asked.saturating_add(blocks);
+    }
+
     pub fn leave_lines(&mut self, lines: u64) {
         self.missed.lines = self.missed.lines.saturating_add(lines);
     }
@@ -92,9 +98,11 @@ mod tests {
             trouble.refuse("ns:a".to_owned(), command(), "again".to_owned());
         }
         trouble.drop_events(3);
+        trouble.leave_blocks(4);
         assert_eq!(trouble.due(109, 100), None, "too soon");
         let said = trouble.due(110, 100).expect("the interval passed");
         assert_eq!((said.refused, said.dropped), (1000, 3));
+        assert_eq!(said.not_asked, 4);
         assert_eq!(said.last, Some(("ns:a".to_owned(), "again".to_owned())));
         assert_eq!(trouble.due(500, 100), None, "said once");
         for why in ["first", "last"] {

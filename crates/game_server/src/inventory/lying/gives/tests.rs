@@ -1,6 +1,8 @@
 //! What the blocks that went leave on the ground: how many stacks, with which tool, and that the stacks of a
 //! container come out of it whole.
 
+use std::sync::{Arc, Mutex};
+
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::Way;
 use game_persistence::{ChunkKey, OwedChunk, OwedGive, OwedWhat, StoredStack};
@@ -683,4 +685,84 @@ fn a_tree_gives_logs_where_it_is_thick() {
         let given = lying.iter().filter(|(_, item, _)| item == log);
         assert_eq!(given.count(), logs, "{radius}, {way:?}");
     }
+}
+
+/// What one was asked: the block, the way it went, who broke it with how many stacks in hand, and the tool.
+type Question = (BlockId, Way, Option<(u32, usize)>, Option<ItemTypeId>);
+
+/// Takes away the cobblestone, gives three of [`OTHER`], and notes what it was asked.
+struct Changes(Arc<Mutex<Vec<Question>>>);
+
+impl ChangesGives for Changes {
+    fn change_gives(&mut self, _: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn) {
+        let breaker = giving.breaker;
+        let breaker = breaker.map(|(player, holds)| (player.get(), holds.iter().count()));
+        let question = (giving.block, giving.way, breaker, giving.tool);
+        self.0.lock().unwrap().push(question);
+        drawn.remove(&ITEMS.id_of(COBBLE).unwrap());
+        drawn.insert(ITEMS.id_of(OTHER).unwrap(), 3);
+    }
+}
+
+/// [`giving`], with whoever changes what blocks give, and what it was asked.
+fn changing() -> (App, Arc<Mutex<Vec<Question>>>) {
+    let mut app = giving();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let judge = Changes(Arc::clone(&asked));
+    app.insert_resource(GivesJudge(Some(Box::new(judge))));
+    (app, asked)
+}
+
+/// What mods make of what a block gives is what lies there, whoever took it away, and what was kept on it goes with
+/// its own item: not at all without one.
+#[test]
+fn what_a_block_gives_may_be_changed_before_it_is_made() {
+    let (mut app, asked) = changing();
+    let player = join(&mut app, 1, 50 * U, &[(0, PICK, 1)]);
+    let pick = ITEMS.id_of(PICK);
+    let by = Breaker {
+        player,
+        tool: pick,
+        at_once: false,
+    };
+    goes(&mut app, AT, COBBLE, Way::Broken, Some(by));
+    let kind = BLOCKS.block_type(id(COBBLE)).unwrap();
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.lose_data(AT, kind, &[7]);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(OTHER, 3)]);
+    let held = app.world().resource::<LyingStacks>().0.values();
+    assert!(
+        held.flat_map(Inventory::iter)
+            .all(|(_, held)| held.data.is_none())
+    );
+
+    let far = BlockPos::new(20, 0, 5);
+    goes(&mut app, far, STONE, Way::Unsupported, None);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(OTHER, 3), here(OTHER, 3)]);
+    let expected = [
+        (id(COBBLE), Way::Broken, Some((1, 1)), pick),
+        (id(STONE), Way::Unsupported, None, None),
+    ];
+    assert_eq!(*asked.lock().unwrap(), expected);
+}
+
+/// The wrong tool, a block turned into another, and what a player had no room for: nobody changes those.
+#[test]
+fn what_gives_nothing_by_the_rules_is_not_asked() {
+    let (mut app, asked) = changing();
+    let player = join(&mut app, 1, 50 * U, &[]);
+    let by_hand = Breaker {
+        player,
+        tool: None,
+        at_once: false,
+    };
+    goes(&mut app, AT, STONE, Way::Broken, Some(by_hand));
+    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    frame.turned(AT, id(COBBLE), Gives::Nothing);
+    frame.turned(AT, id(COBBLE), Gives::One(ITEMS.id_of(COBBLE).unwrap()));
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    assert_eq!(*asked.lock().unwrap(), []);
 }

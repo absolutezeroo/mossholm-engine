@@ -189,6 +189,8 @@ const COMMANDS: &[(&str, &str)] = &[
     (r#"creatures.request_deed(9, "a", p)"#, "player=7 name=a"),
     ("creatures.set_trust(9, p, 2)", "player=7"),
     (r#"creatures.refuse("why")"#, ""),
+    (r#"items.give_more("ns:a", 2)"#, "name=ns:a count=2"),
+    (r#"items.give_less("ns:a", 2)"#, "name=ns:a count=2"),
     (r#"creatures.harm(9, "ns:a", 2, p)"#, "player=7 name=ns:a"),
     ("creatures.set_data(9, 1)", ""),
     (r#"creatures.add(9, "ns:a", 2)"#, "name=ns:a"),

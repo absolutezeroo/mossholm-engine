@@ -6,7 +6,7 @@
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Crafted`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
-//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
+//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
-use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
+use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock, Way};
 use game_content::modes::{ModeRule, ModeTable};
 use game_content::screens::{InputDef, InputKind, ScreenDefs};
 use game_content::script_api;
@@ -33,10 +33,10 @@ use game_script::{
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, InnerStack, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
-    ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    HarmsRespawnedEvent, InnerStack, ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
     TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
 use serde::Deserialize;
@@ -201,6 +201,21 @@ enum Step {
         #[serde(default = "one")]
         times: u32,
     },
+    /// A block goes `way` and gives `gives`, each an item and how many: what the scripts make of it is `wanted`, in
+    /// any order. `player` broke it, if one did.
+    Gives {
+        #[serde(default)]
+        player: Option<u32>,
+        at: (i32, i32, i32),
+        block: String,
+        #[serde(default = "broken")]
+        way: String,
+        #[serde(default)]
+        tool: Option<String>,
+        #[serde(default)]
+        gives: Vec<(String, u32)>,
+        wanted: Vec<(String, u32)>,
+    },
     /// A player threw items: `id` is the stack that lies there now.
     Threw {
         player: u32,
@@ -271,6 +286,10 @@ enum Step {
     /// another is heard late, and their timers come due in between.
     Lag(u32),
     Asks(Vec<String>),
+}
+
+fn broken() -> String {
+    Way::Broken.name().to_owned()
 }
 
 const fn one() -> u32 {
@@ -914,6 +933,8 @@ fn name(command: &Command) -> &'static str {
         Command::BlocksRefuse(_) => "blocks.refuse",
         Command::ContainersRefuse(_) => "containers.refuse",
         Command::ItemsRefuse(_) => "items.refuse",
+        Command::ItemsGiveMore(_) => "items.give_more",
+        Command::ItemsGiveLess(_) => "items.give_less",
         Command::CreaturesRefuse(_) => "creatures.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
@@ -1446,6 +1467,39 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     recipe,
                     times,
                 }));
+            }
+            Step::Gives {
+                player,
+                at: cell,
+                block,
+                way,
+                tool,
+                gives,
+                wanted,
+            } => {
+                world.players.extend(player);
+                let stacks = gives.into_iter().map(|(item, count)| Stack {
+                    item,
+                    count,
+                    wear: 0,
+                });
+                let event = ItemsBlockGivesEvent {
+                    player,
+                    at: at(cell),
+                    block,
+                    way,
+                    tool,
+                    gives: stacks.collect(),
+                };
+                let items = &pack.content.items;
+                let (back, given) = host.give(world, event, |item| items.id_of(item).is_some());
+                world = back.context("the runtime failed")?;
+                let given: BTreeMap<_, _> =
+                    given.into_iter().map(|of| (of.item, of.count)).collect();
+                let wanted: BTreeMap<_, _> = wanted.into_iter().collect();
+                if given != wanted {
+                    bail!("step {number}: gives {given:?}, wanted {wanted:?}");
+                }
             }
             Step::Threw {
                 player,

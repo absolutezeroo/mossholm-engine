@@ -78,6 +78,9 @@ impl Default for Limits {
     }
 }
 
+/// The most of one item that scripts have one block give: a broken one must not fill a chunk with stacks.
+pub(crate) const MOST_GIVEN: u32 = 4096;
+
 /// How often the engine's clock moves, in milliseconds: what `call_ms` is counted in.
 pub(crate) const CLOCK_MS: u64 = 5;
 

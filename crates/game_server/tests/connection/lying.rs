@@ -133,38 +133,79 @@ fn what_lies_there_is_there_after_a_restart() {
     });
 }
 
+/// A block that asks for no tool, and gives itself.
+const PLANKS: &str = "mossholm_survival:oak_planks";
+
+/// Has blocks give what the packs say, and puts [`PLANKS`] beside the player, at its feet: where.
+fn with_planks(net: &mut Net) -> BlockPos {
+    let shipped = game_content::test_support::shipped();
+    let land = crate::support::worldgen(&shipped.registry);
+    game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
+    (net.server.world_mut()).remove_resource::<game_server::AsksNoInventory>();
+    let (_, feet) = net.server_players()[0];
+    let feet = feet.0.block();
+    let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
+    let block = shipped.registry.id_of(PLANKS).unwrap();
+    net.step_until(|net| server_block(net, beside).is_some());
+    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    world.set_block(beside, block).unwrap();
+    beside
+}
+
+/// Has the player go to what came to rest, until it holds `count` of one thing: what is tossed goes any way, and may
+/// lie out of reach.
+fn walk_to(net: &mut Net, count: u16) {
+    net.step_until(|net| {
+        let rested = events(net).iter().find_map(|event| match event {
+            LyingEvent::Rests { at, .. } => Some(*at),
+            _ => None,
+        });
+        net.hold = rested.or(net.hold);
+        counts(net) == [(0, count)]
+    });
+}
+
+/// What a script makes of what a block gives is what its player picks up. It reads who broke it, and the cell as it
+/// is by then.
+#[test]
+fn a_script_changes_what_a_broken_block_gives() {
+    const FOUND: &str = "mossholm_survival:amber_lamp";
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: format!(
+            r#"items.on_block_gives(function(event)
+                assert(event.block == "{PLANKS}" and event.way == "broken" and not event.tool)
+                assert(players.position(event.player) and items.count(event.player, "{PLANKS}") == 0)
+                assert(blocks.get(event.at) == "mossholm:air")
+                assert(#event.gives == 1 and event.gives[1].item == "{PLANKS}")
+                items.give_less("{PLANKS}", 1)
+                items.give_more("{FOUND}", 3)
+            end)"#
+        ),
+        data_version: 0,
+    };
+    let temp = TempDir::new("block-gives-more");
+    let path = temp.path().join("world.sqlite");
+    run(&path, &mut |net| {
+        insert_scripts(&mut net.server, std::slice::from_ref(&script), &[]);
+        let beside = with_planks(net);
+        break_and_save(net, 1, beside);
+        walk_to(net, 3);
+        assert_eq!(told(net), held_by_server(net));
+    });
+}
+
 /// A block broken in a mode whose blocks give: what it gives lies where it was, comes to who
 /// broke it as it walks up, and is still theirs after a restart, the block being gone.
 #[test]
 fn what_a_broken_block_gives_is_picked_up_and_kept() {
-    // It asks for no tool, and gives itself.
-    const BLOCK: &str = "mossholm_survival:oak_planks";
     let temp = TempDir::new("block-gives");
     let path = temp.path().join("world.sqlite");
     let mut broken = None;
     run(&path, &mut |net| {
-        let shipped = game_content::test_support::shipped();
-        let land = crate::support::worldgen(&shipped.registry);
-        game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
-        (net.server.world_mut()).remove_resource::<game_server::AsksNoInventory>();
-        // Beside the player, at its feet.
-        let (_, feet) = net.server_players()[0];
-        let feet = feet.0.block();
-        let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
-        let block = shipped.registry.id_of(BLOCK).unwrap();
-        net.step_until(|net| server_block(net, beside).is_some());
-        let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
-        world.set_block(beside, block).unwrap();
+        let beside = with_planks(net);
         break_and_save(net, 1, beside);
-        // It is tossed any way, and may come to rest out of reach: the player goes there.
-        net.step_until(|net| {
-            let rested = events(net).iter().find_map(|event| match event {
-                LyingEvent::Rests { at, .. } => Some(*at),
-                _ => None,
-            });
-            net.hold = rested.or(net.hold);
-            counts(net) == [(0, 1)]
-        });
+        walk_to(net, 1);
         assert_eq!(told(net), held_by_server(net));
         broken = Some(beside);
     });

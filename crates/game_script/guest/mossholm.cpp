@@ -1297,6 +1297,24 @@ int items_refuse(lua_State* L) {
     return 0;
 }
 
+// `items.give_more(item, count)`: heard by the host from `on_block_gives` alone, as the one below.
+int items_give_more(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE_MORE);
+    out.val.items_give_more.count = static_cast<uint32_t>(whole(L, 2, 1, 65535, "a count"));
+    out.val.items_give_more.item = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+// `items.give_less(item, count)`.
+int items_give_less(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE_LESS);
+    out.val.items_give_less.count = static_cast<uint32_t>(whole(L, 2, 1, 65535, "a count"));
+    out.val.items_give_less.item = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 // `creatures.refuse(why?)`, as `blocks.refuse`.
 int creatures_refuse(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REFUSE);
@@ -2586,6 +2604,7 @@ const std::vector<Module>& modules() {
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
           {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED},
           {"on_crafted", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED},
+          {"on_block_gives", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_BLOCK_GIVES},
           {"on_wearing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING},
           {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
           {"on_worn", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN},
@@ -2604,7 +2623,9 @@ const std::vector<Module>& modules() {
           {"inside", items_inside},
           {"put_inside", items_put_inside},
           {"take_inside", items_take_inside},
-          {"refuse", items_refuse}}},
+          {"refuse", items_refuse},
+          {"give_more", items_give_more},
+          {"give_less", items_give_less}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
           {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
@@ -3308,6 +3329,34 @@ extern "C" bool exports_mod_items_crafted(mod_items_crafted_event_t* e, mod_list
     lua_setfield(script, -2, "times");
     mossholm_script_api_types_items_crafted_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED, ret, err);
+}
+
+extern "C" bool exports_mod_items_block_gives(mod_items_block_gives_event_t* e,
+        mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    cell(e->at, e->block);
+    word("way", e->way);
+    if (e->tool.is_some)
+        word("tool", e->tool.val);
+    lua_createtable(script, static_cast<int>(e->gives.len), 0);
+    for (size_t i = 0; i < e->gives.len; i++) {
+        lua_createtable(script, 0, 3);
+        word("item", e->gives.ptr[i].item);
+        lua_pushnumber(script, e->gives.ptr[i].count);
+        lua_setfield(script, -2, "count");
+        lua_pushnumber(script, e->gives.ptr[i].wear);
+        lua_setfield(script, -2, "wear");
+        lua_setreadonly(script, -1, true);
+        lua_rawseti(script, -2, static_cast<int>(i) + 1);
+    }
+    lua_setreadonly(script, -1, true);
+    lua_setfield(script, -2, "gives");
+    mossholm_script_api_types_items_block_gives_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_BLOCK_GIVES, ret, err);
 }
 
 extern "C" bool exports_mod_ground_picked_up(mod_ground_picked_up_event_t* e, mod_list_command_t* ret,
