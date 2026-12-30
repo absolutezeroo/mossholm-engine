@@ -542,6 +542,11 @@ impl Mind {
         took
     }
 
+    /// Its gauge `number` has `by` thousandths more, or fewer, from the tick `now` on.
+    pub fn add(&mut self, rules: &Rules, number: usize, by: i32, now: u64) {
+        rules.gauges.add(&mut self.inner.needs, number, by, now);
+    }
+
     /// Whether a gauge that kills is empty at the tick `now`.
     pub fn is_dead(&self, rules: &Rules, now: u64) -> bool {
         rules.gauges.emptied(&self.inner.needs, now)

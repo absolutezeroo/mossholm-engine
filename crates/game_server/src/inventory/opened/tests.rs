@@ -118,6 +118,7 @@ impl Game {
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
             .init_resource::<Containers>()
+            .init_resource::<crate::screens::Lists>()
             .add_systems(Update, (apply_ui_requests, give_grids_back).chain());
         let who = SessionPlayer {
             player: PlayerId::new(1).unwrap(),

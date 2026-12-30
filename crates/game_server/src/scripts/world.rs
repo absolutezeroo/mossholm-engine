@@ -10,11 +10,15 @@ use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
 use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
-use game_script::{Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack, WornStack};
+use game_protocol::CreatureId;
+use game_script::{
+    Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack, WornStack,
+};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
+use crate::creatures::{Creatures, Kinds, SeenCreature};
 use crate::gauges::PlayerGauges;
 use crate::inventory::{self, Containers, GroundView, Inventory, Lain, StackData};
 use crate::mechanisms::BlockScripts;
@@ -25,6 +29,7 @@ use crate::mechanisms::reservoirs::Reservoir;
 use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::containers::BlockSlots;
+use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
 
@@ -124,6 +129,9 @@ pub(super) struct Looked {
     pub networks: Networks,
     /// The stacks that lie, lent for the length of the calls; none while an edit is decided.
     pub ground: GroundView,
+    /// The creatures, lent for the length of the calls; none while an edit is decided.
+    pub creatures: Creatures,
+    pub creature_kinds: Arc<Kinds>,
     pub recipes: Arc<RecipeIndex>,
     /// The modes there are, which [`Seen::mode`] is numbered by.
     pub modes: Arc<ModeTable>,
@@ -282,7 +290,39 @@ fn properties(registry: &BlockRegistry, id: BlockId) -> Option<ScriptParam> {
     Some(ScriptParam::Map(values.collect()))
 }
 
+fn creature(seen: SeenCreature<'_>) -> Creature {
+    Creature {
+        id: seen.id.0,
+        kind: seen.kind.to_owned(),
+        at: script_pos(seen.cell),
+    }
+}
+
 impl ScriptWorld for Looked {
+    fn creature(&self, id: u32) -> Option<Creature> {
+        let seen = self.creatures.seen(CreatureId(id), &self.creature_kinds);
+        seen.map(creature)
+    }
+
+    fn creatures_around(
+        &self,
+        (x, y, z): (i32, i32, i32),
+        within: u32,
+        kind: Option<&str>,
+        after: Option<u32>,
+    ) -> Vec<Creature> {
+        let within = i32::try_from(within).unwrap_or(i32::MAX);
+        let asked = (kind, after.map(CreatureId));
+        let at = BlockPos::new(x, y, z);
+        let seen = (self.creatures).seen_around(at, within, asked, &self.creature_kinds);
+        seen.into_iter().map(creature).collect()
+    }
+
+    fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
+        let held = (self.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
+        held.map(units)
+    }
+
     fn network_at(&self, (x, y, z): (i32, i32, i32), kind: &str) -> Option<u32> {
         self.networks.at(BlockPos::new(x, y, z), kind)
     }

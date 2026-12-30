@@ -12,9 +12,11 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::scripts::{PackScript, ScriptSource};
 use game_script::{CommandsTypedEvent, Event, Guest, Hook, Limits, ScriptHost, ScriptStats};
+use game_sim::Items;
 
 use super::world::Looked;
 use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
+use crate::creatures::{Kinds, KnownCreatures};
 use crate::edit::FrameEdits;
 
 /// Where the scripts are read from: the content folder and the packs loaded, in load order.
@@ -221,6 +223,8 @@ fn finish(
     scripts: ResMut<'_, Scripts>,
     mut mods: ResMut<'_, ModCommands>,
     settings: Res<'_, ScriptSettings>,
+    (kinds, items): (Option<ResMut<'_, Kinds>>, Option<Res<'_, Items>>),
+    mut told: Query<'_, '_, &mut KnownCreatures>,
 ) {
     // Polled without marking the resource changed, and waited for by nobody.
     let Some(task) = &mut reload.bypass_change_detection().building else {
@@ -253,6 +257,13 @@ fn finish(
         warn!(script = %failure.script, "script stopped: {}", failure.why);
     }
     mods.0 = host.commands();
+    // Known again to who was told before: a use taken away is kept by a client until it joins again.
+    if let Some(mut kinds) = kinds {
+        kinds.set_uses(&host.creature_uses(), items.as_ref().map(|items| &items.0));
+        for mut told in &mut told {
+            told.retell();
+        }
+    }
     *old = host;
     info!("the scripts are loaded again");
 }

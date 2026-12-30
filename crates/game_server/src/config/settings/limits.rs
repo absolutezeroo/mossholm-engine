@@ -31,6 +31,7 @@ use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
 use crate::protected::SafeSpawn;
 use crate::roles::DefaultRoleFlight;
+use crate::screens::ListLimits;
 use crate::scripts::ScriptSettings;
 use crate::session::{JoinLimits, ticks_of_ms};
 use crate::shutdown::ShutdownSettings;
@@ -428,6 +429,14 @@ impl ServerConfig {
         SlotActionLimits {
             burst: self.slot_action_burst.value,
             refill_ticks: self.slot_action_refill_ticks.value,
+        }
+    }
+
+    /// What is sent of the lists of screens in a tick (validated by `load`).
+    pub fn list_limits(&self) -> ListLimits {
+        ListLimits {
+            bytes_per_player: self.screen_list_bytes_per_player.value as usize,
+            bytes_per_tick: self.screen_list_bytes_per_tick.value as usize,
         }
     }
 

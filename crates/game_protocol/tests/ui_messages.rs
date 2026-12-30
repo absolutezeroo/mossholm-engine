@@ -9,9 +9,11 @@ use std::num::NonZeroU16;
 
 use game_protocol::{
     BoundedList, BoundedText, ClientIntent, Container, InputAnswer, InputValue, ItemId,
-    LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES,
-    MAX_LABEL_LINES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop,
-    RowNumber, ScreenValue, Seen, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+    LABEL_BAR_FULL, Label, LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_LABEL_ARG_BYTES,
+    MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES, MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES,
+    MAX_ROWS_BYTES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop,
+    RowNumber, RowSays, RowsBytes, RowsUnreadable, ScreenValue, Seen, SlotAction, SlotChange,
+    SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -163,6 +165,54 @@ fn screen_value() -> impl Strategy<Value = ScreenValue> {
     ]
 }
 
+fn row_says() -> impl Strategy<Value = RowSays> {
+    let columns = prop::collection::vec(screen_value(), 0..=MAX_ROW_VALUES)
+        .prop_filter_map("within the bound", BoundedList::new);
+    (prop::option::of(any::<u8>()), columns)
+        .prop_map(|(refused, columns)| RowSays { refused, columns })
+}
+
+fn list_row() -> impl Strategy<Value = ListRow> {
+    (any::<u64>().prop_map(RowNumber), row_says())
+        .prop_map(|(number, says)| ListRow { number, says })
+}
+
+/// As many of `rows` as one message takes, and how many that is.
+fn packed(rows: &[ListRow]) -> (RowsBytes, usize) {
+    let mut bytes = RowsBytes::default();
+    let taken = (rows.iter())
+        .take_while(|row| bytes.push(row.number, &row.says.encode().unwrap_or_default()))
+        .count();
+    (bytes, taken)
+}
+
+/// What the server tells of the lists of a screen.
+fn list_message() -> impl Strategy<Value = UiToClient> {
+    let rows = prop::collection::vec(list_row(), 0..12).prop_map(|rows| packed(&rows).0);
+    let gone = prop::collection::vec(any::<u64>().prop_map(RowNumber), 0..=MAX_GONE_ROWS)
+        .prop_filter_map("within the bound", BoundedList::new);
+    prop_oneof![
+        (any::<u16>(), any::<u8>()).prop_map(|(session, list)| UiToClient::ListShown {
+            session,
+            list,
+            extent: ListExtent::Whole,
+        }),
+        (any::<u16>(), any::<u8>(), any::<bool>(), rows).prop_map(
+            |(session, list, loaded, rows)| UiToClient::ListRows {
+                session,
+                list,
+                loaded,
+                rows,
+            }
+        ),
+        (any::<u16>(), any::<u8>(), gone).prop_map(|(session, list, rows)| UiToClient::ListGone {
+            session,
+            list,
+            rows,
+        }),
+    ]
+}
+
 fn ui_message() -> impl Strategy<Value = UiToClient> {
     let changes = proptest::collection::vec(
         (any::<u16>(), proptest::option::of(wire_stack()))
@@ -171,6 +221,7 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
     )
     .prop_filter_map("within the bound", BoundedList::new);
     prop_oneof![
+        list_message(),
         (container(), any::<u32>(), any::<bool>(), changes).prop_map(
             |(container, revision, clear, changes)| UiToClient::Slots {
                 container,
@@ -296,11 +347,26 @@ proptest! {
         prop_assert_eq!(postcard::from_bytes::<UiToClient>(&bytes).unwrap(), message);
     }
 
+    /// The rows of a message are read as they were added, up to the first that has no room.
+    #[test]
+    fn rows_are_read_as_they_were_added(rows in prop::collection::vec(list_row(), 0..24)) {
+        let (bytes, taken) = packed(&rows);
+        prop_assert!(bytes.len() <= MAX_ROWS_BYTES);
+        prop_assert_eq!(bytes.read().unwrap(), &rows[..taken]);
+    }
+
     /// Any input decodes to a value or an error, never a panic.
     #[test]
     fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
         let _ = postcard::from_bytes::<ClientIntent>(&bytes);
         let _ = postcard::from_bytes::<UiToClient>(&bytes);
+        // The same as the rows of a list, which are read apart: variant 12, screen 0, list 0, not loaded.
+        let mut rows = vec![12, 0, 0, 0, u8::try_from(bytes.len()).unwrap()];
+        rows.extend(&bytes);
+        let Ok(UiToClient::ListRows { rows, .. }) = postcard::from_bytes(&rows) else {
+            panic!("any bytes are taken as the rows of a message");
+        };
+        let _ = rows.read();
     }
 }
 
@@ -364,6 +430,24 @@ fn largest_messages_hit_the_max_size() {
         },
     };
     assert!(encode(&label).len() <= MAX_UI_SIZE);
+    let mut rows = RowsBytes::default();
+    let last = RowNumber(u64::MAX);
+    let room = MAX_ROWS_BYTES - MAX_ROW_NUMBER_BYTES;
+    assert!(!rows.push(last, &vec![0; room + 1]) && rows.is_empty());
+    assert!(rows.push(last, &vec![0; room]), "to the last byte");
+    let rows = UiToClient::ListRows {
+        session: u16::MAX,
+        list: u8::MAX,
+        loaded: true,
+        rows,
+    };
+    assert!(encode(&rows).len() <= MAX_UI_SIZE);
+    let gone = UiToClient::ListGone {
+        session: u16::MAX,
+        list: u8::MAX,
+        rows: BoundedList::new(vec![last; MAX_GONE_ROWS]).unwrap(),
+    };
+    assert!(encode(&gone).len() <= MAX_UI_SIZE);
     // Under the 1200-byte fragmentation threshold: one packet each.
     const { assert!(MAX_SPLIT_SIZE < 1200 && MAX_UI_SIZE < 1200) };
 }
@@ -381,8 +465,10 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 14 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 14, 0, 0]).is_err());
-    // UiToClient variant 11, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[11, 0, 0, 0, 0, 0]).is_err());
+    // UiToClient variant 14, ListExtent variant 1, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[14, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[11, 1, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[11, 1, 0, 1]).is_err());
     // Neither do InputValue variant 2 nor InputAnswer variant 4.
     assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[18, 1, 0, 1, 0]).is_ok());
@@ -405,6 +491,23 @@ fn invalid_bytes_are_rejected() {
     label.extend([0, 0].repeat(MAX_LABEL_LINES + 1));
     label.push(0);
     assert!(postcard::from_bytes::<UiToClient>(&label).is_err());
+    // One row gone more than allowed, every one whole.
+    let mut gone = vec![13, 1, 0, 101];
+    gone.extend([1].repeat(MAX_GONE_ROWS + 1));
+    assert!(postcard::from_bytes::<UiToClient>(&gone).is_err());
+    // More bytes of rows than allowed: 1151.
+    let mut rows = vec![12, 1, 0, 0, 0xff, 0x08];
+    rows.extend([0].repeat(MAX_ROWS_BYTES + 1));
+    assert!(postcard::from_bytes::<UiToClient>(&rows).is_err());
+    // Rows cut in the middle, and one with a column more than allowed.
+    for wrong in [vec![1, 0], [vec![1, 0, 9], [1, 0].repeat(9)].concat()] {
+        let mut rows = vec![12, 1, 0, 0, u8::try_from(wrong.len()).unwrap()];
+        rows.extend(wrong);
+        let Ok(UiToClient::ListRows { rows, .. }) = postcard::from_bytes(&rows) else {
+            panic!("the message itself is whole");
+        };
+        assert_eq!(rows.read(), Err(RowsUnreadable));
+    }
     // A text over its bound, its bytes all there.
     let mut text = vec![2, 1, 0, 2, 0x81, 0x02];
     text.extend(std::iter::repeat_n(b'x', MAX_SCREEN_VALUE_BYTES + 1));
@@ -734,6 +837,44 @@ fn golden_wire_format() {
             },
         ),
     ];
+    let says = |refused, columns: &[ScreenValue]| {
+        let columns = BoundedList::new(columns.to_vec()).unwrap();
+        RowSays { refused, columns }.encode().unwrap()
+    };
+    let mut rows = RowsBytes::default();
+    let bread = [
+        ScreenValue::Item(Some((ItemTypeId(3), five))),
+        ScreenValue::Number(12),
+    ];
+    assert!(rows.push(RowNumber(300), &says(None, &bread)));
+    assert!(rows.push(RowNumber(301), &says(Some(1), &[ScreenValue::Flag(true)])));
+    let lists = [
+        (
+            "list 2 of screen 1 is shown, whole",
+            UiToClient::ListShown {
+                session: 1,
+                list: 2,
+                extent: ListExtent::Whole,
+            },
+        ),
+        (
+            "row 300 of list 2, 5 of type 3 then 12, and row 301, refused for reason 1, true: all have come",
+            UiToClient::ListRows {
+                session: 1,
+                list: 2,
+                loaded: true,
+                rows,
+            },
+        ),
+        (
+            "rows 1 and 300 of list 2 are gone",
+            UiToClient::ListGone {
+                session: 1,
+                list: 2,
+                rows: BoundedList::new(vec![RowNumber(1), RowNumber(300)]).unwrap(),
+            },
+        ),
+    ];
     let mut dump = String::new();
     for (name, action) in actions {
         dump += &format!(
@@ -744,7 +885,7 @@ fn golden_wire_format() {
     for (name, intent) in intents {
         dump += &format!("ClientIntent {name}: {}\n", hex(&intent));
     }
-    for (name, message) in ui {
+    for (name, message) in ui.into_iter().chain(lists) {
         dump += &format!("UiToClient {name}: {}\n", hex(&message));
     }
     insta::assert_snapshot!(dump);

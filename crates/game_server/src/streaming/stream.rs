@@ -56,6 +56,11 @@ const CONFIRM_TICKS: i64 = 15;
 /// largest message a stream may overdraw by, so that a server with a tiny budget never cuts an
 /// honest link.
 const CUT_OFF_SLACK: i64 = 1024 * 1024;
+/// What the rows of a screen may leave unconfirmed past [`ChunkStream::max_unconfirmed`], where the chunks stop: well
+/// under [`CUT_OFF_SLACK`], so that they never have a link cut off.
+const ROWS_SLACK: i64 = CUT_OFF_SLACK / 4;
+/// Bytes of rows a link may be sent in a tick however small its budget: some for each list of a screen.
+const LEAST_ROWS: i64 = 1_200;
 
 /// The layers below a cylinder change by steps of this many: fewer shapes (send orders),
 /// at most this many layers sent beyond the ground.
@@ -502,6 +507,19 @@ impl ChunkStream {
         }
         self.budget
             .min(self.max_unconfirmed().saturating_sub(self.unconfirmed))
+    }
+
+    /// Bytes of the rows of a screen that the link may be sent this tick, which are then spent as any other. They do not
+    /// wait for the chunks: those use the whole budget, or all that may be unconfirmed, for as long as some are left to
+    /// send. Half of what a tick adds at most, so that the chunks go on too.
+    pub(crate) fn rows_left(&self) -> i64 {
+        if self.cut_off {
+            return 0;
+        }
+        let unconfirmed = self.max_unconfirmed().saturating_add(ROWS_SLACK);
+        (self.refill() / 2)
+            .max(LEAST_ROWS)
+            .min(unconfirmed.saturating_sub(self.unconfirmed))
     }
 
     /// Takes `cost` bytes from the link's budget (a chunk, or a far view tile): one budget per

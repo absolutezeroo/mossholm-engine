@@ -1942,6 +1942,118 @@ int recipes_at(lua_State* L) {
     return recipes_list(L, mossholm_script_api_recipes_at);
 }
 
+// ---- Creatures ------------------------------------------------------------------------------
+
+uint32_t creature_id(lua_State* L, int index) {
+    return static_cast<uint32_t>(whole(L, index, 0, UINT32_MAX, "a creature's id"));
+}
+
+// `{ id, kind, at }`, its kind given back.
+void push_creature(lua_State* L, mossholm_script_api_types_creature_t* creature) {
+    lua_createtable(L, 0, 3);
+    lua_pushnumber(L, creature->id);
+    lua_setfield(L, -2, "id");
+    push_position(L, creature->at);
+    lua_setfield(L, -2, "at");
+    push_word_field(L, &creature->kind, "kind");
+    lua_setreadonly(L, -1, true);
+}
+
+int creatures_get(lua_State* L) {
+    reading(L);
+    mossholm_script_api_creatures_creature_t found{};
+    if (mossholm_script_api_creatures_get(creature_id(L, 1), &found))
+        push_creature(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int creatures_around(lua_State* L) {
+    reading(L);
+    mossholm_script_api_creatures_pos_t at = position(L, 1);
+    uint32_t within = static_cast<uint32_t>(whole(L, 2, 0, UINT32_MAX, "a distance"));
+    bool only = !lua_isnoneornil(L, 3);
+    mod_string_t kind = only ? borrowed(L, 3) : mod_string_t{};
+    bool pages = !lua_isnoneornil(L, 4);
+    uint32_t after = pages ? creature_id(L, 4) : 0;
+    mossholm_script_api_creatures_list_creature_t found{};
+    mossholm_script_api_creatures_around(&at, within, only ? &kind : nullptr,
+                                         pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_creature(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int creatures_gauge(lua_State* L) {
+    reading(L);
+    uint32_t id = creature_id(L, 1);
+    mod_string_t gauge = borrowed(L, 2);
+    double has = 0;
+    if (mossholm_script_api_creatures_gauge(id, &gauge, &has))
+        lua_pushnumber(L, has);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int creatures_add_use(lua_State* L) {
+    if (!loading)
+        luaL_error(L, "uses on creatures are added as the script loads");
+    bool only = !lua_isnoneornil(L, 1);
+    mod_string_t kind = only ? borrowed(L, 1) : mod_string_t{};
+    bool held = !lua_isnoneornil(L, 2);
+    mod_string_t item = held ? borrowed(L, 2) : mod_string_t{};
+    lua_pushboolean(
+        L, mossholm_script_api_creatures_add_use(only ? &kind : nullptr, held ? &item : nullptr));
+    return 1;
+}
+
+int creatures_spawn(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_SPAWN);
+    out.val.creatures_spawn.at = position(L, 2);
+    bool tagged = !lua_isnoneornil(L, 3);
+    out.val.creatures_spawn.kind = name(L, 1);
+    out.val.creatures_spawn.tag.is_some = tagged;
+    if (tagged)
+        out.val.creatures_spawn.tag.val = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int creatures_remove(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REMOVE);
+    out.val.creatures_remove.id = creature_id(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int creatures_harm(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_HARM);
+    out.val.creatures_harm.id = creature_id(L, 1);
+    out.val.creatures_harm.amount = amount(L, 3);
+    bool blamed = !lua_isnoneornil(L, 4);
+    out.val.creatures_harm.by.is_some = blamed;
+    if (blamed)
+        out.val.creatures_harm.by.val = player(L, 4);
+    out.val.creatures_harm.harm = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int creatures_add(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_ADD);
+    out.val.creatures_add.id = creature_id(L, 1);
+    out.val.creatures_add.amount = amount(L, 3);
+    out.val.creatures_add.gauge = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
 // ---- What lies on the ground ----------------------------------------------------------------
 
 uint32_t stack_id(lua_State* L, int index) {
@@ -2285,6 +2397,18 @@ const std::vector<Module>& modules() {
         {"modes",
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED}},
          {{"of", modes_of}, {"rule", modes_rule}, {"all", modes_all}, {"set", modes_set}}},
+        {"creatures",
+         {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USED},
+          {"on_died", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED},
+          {"on_made", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE}},
+         {{"get", creatures_get},
+          {"around", creatures_around},
+          {"gauge", creatures_gauge},
+          {"add_use", creatures_add_use},
+          {"spawn", creatures_spawn},
+          {"remove", creatures_remove},
+          {"harm", creatures_harm},
+          {"add", creatures_add}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -2875,6 +2999,51 @@ extern "C" bool exports_mod_containers_taken(mod_containers_taken_event_t* e,
     lua_setfield(script, -2, "count");
     mossholm_script_api_types_containers_taken_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKEN, ret, err);
+}
+
+// The id, the kind and the cell every event of a creature has, in a new table.
+void creature(uint32_t id, const mod_string_t& kind, const mossholm_script_api_types_pos_t& at) {
+    lua_createtable(script, 0, 6);
+    lua_pushnumber(script, static_cast<double>(id));
+    lua_setfield(script, -2, "id");
+    word("kind", kind);
+    push_position(script, at);
+    lua_setfield(script, -2, "at");
+}
+
+extern "C" bool exports_mod_creatures_used(mod_creatures_used_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    lua_pushnumber(script, static_cast<double>(e->player));
+    lua_setfield(script, -2, "player");
+    if (e->item.is_some)
+        word("item", e->item.val);
+    lua_pushboolean(script, e->taken);
+    lua_setfield(script, -2, "taken");
+    mossholm_script_api_types_creatures_used_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USED, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_died(mod_creatures_died_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    if (e->by.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by.val));
+        lua_setfield(script, -2, "by");
+    }
+    if (e->item.is_some)
+        word("item", e->item.val);
+    mossholm_script_api_types_creatures_died_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_made(mod_creatures_made_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    if (e->tag.is_some)
+        word("tag", e->tag.val);
+    mossholm_script_api_types_creatures_made_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE, ret, err);
 }
 
 extern "C" bool exports_mod_time_part(mod_time_part_event_t* e, mod_list_command_t* ret,

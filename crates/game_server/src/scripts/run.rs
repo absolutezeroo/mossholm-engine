@@ -9,7 +9,7 @@ use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
 use game_content::gauges::{GaugeTable, MAX_GAUGE_VALUE};
 use game_content::modes::ModeTable;
-use game_content::screens::{ScreenDef, ValueKind};
+use game_content::screens::ValueKind;
 use game_content::statuses::MAX_STATUS_MS;
 use game_persistence::{ModSpace, ModWrite};
 use game_protocol::{
@@ -21,13 +21,14 @@ use game_script::{
     Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PlayerMode, PrevSimPos, Recipes,
-    SimPos, SimVel, Statuses, VoxelWorld, status_ticks,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
+    Recipes, SimPos, SimVel, Statuses, VoxelWorld, status_ticks,
 };
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
+use super::creatures::{Ground, ScriptCreatures};
 use super::items::{self, Hands, Written, label_bytes};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
@@ -36,6 +37,7 @@ use super::sky::Sky;
 use super::tell::Lines;
 use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
 use super::{Happened, Heard, ScriptSettings, Scripts, hear, pack_of};
+use crate::creatures::harmed::Attacker;
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
@@ -44,7 +46,7 @@ use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems, label_name}
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::protected::{Area, AreaRules, Areas};
-use crate::screens::{PackScreens, ScreenSession};
+use crate::screens::{Lists, OnScreen, PackScreens, ScreenSession};
 use crate::session::{
     ModeSwitch, NotChanged, Placing, SessionPlayer, Sessions, Teleported, any_in_world,
 };
@@ -71,11 +73,13 @@ pub(super) struct Present<'w, 's> {
         ),
     >,
     screens: Res<'w, PackScreens>,
+    lists: Res<'w, Lists>,
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     gauge_rules: Option<Res<'w, GaugeRules>>,
     gauge_names: Option<Res<'w, GaugeNames>>,
     body_rules: Option<Res<'w, BodyRules>>,
+    modes: PlayModes<'w>,
 }
 
 impl Present<'_, '_> {
@@ -128,6 +132,20 @@ impl Present<'_, '_> {
         let (_, _, at, ..) = self.players.get(entity).ok()?;
         let SubBlockPos { x, y, z } = at.0;
         Some(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
+    }
+
+    /// The player `player` as one whose blow a creature takes.
+    fn attacker(&self, player: u32) -> Result<Attacker, &'static str> {
+        let entity = self.living(player)?;
+        let found = self.players.get(entity).map_err(|_| "the player left")?;
+        let (_, session, at, body, .., mode) = found;
+        Ok(Attacker {
+            player: session.player,
+            feet: at.0,
+            eyes: self.bodies.of(body).eyes,
+            sensed: self.modes.rules(mode).sensed,
+            with: None,
+        })
     }
 
     pub(super) fn entity(&self, player: u32) -> Option<Entity> {
@@ -229,11 +247,11 @@ impl Present<'_, '_> {
         &mut self,
         player: u32,
         name: &str,
-        ask: impl FnOnce(u16, &ScreenDef, &mut ScreenSession) -> Result<(), String>,
+        ask: impl FnOnce(u16, OnScreen<'_>, &mut ScreenSession) -> Result<(), String>,
     ) -> Result<(), String> {
         let number = self.screens.defs.number_of(name);
-        let Some((number, (_, definition))) =
-            number.and_then(|number| Some((number, self.screens.defs.get(number)?)))
+        let Some((number, shown)) =
+            number.and_then(|number| Some((number, self.screens.on(number, &self.lists)?)))
         else {
             return Err(format!("no screen {name:?}"));
         };
@@ -241,7 +259,7 @@ impl Present<'_, '_> {
         let Ok((.., Some(mut session), _, _, _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
-        ask(number, definition, &mut session)
+        ask(number, shown, &mut session)
     }
 
     /// As [`Self::with_screen`], if the player has that screen open.
@@ -249,13 +267,13 @@ impl Present<'_, '_> {
         &mut self,
         player: u32,
         name: &str,
-        ask: impl FnOnce(&ScreenDef, &mut ScreenSession) -> Result<(), String>,
+        ask: impl FnOnce(OnScreen<'_>, &mut ScreenSession) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.with_screen(player, name, |number, definition, session| {
+        self.with_screen(player, name, |number, shown, session| {
             if session.current() != Some(number) {
                 return Err("the player does not have that screen open".to_owned());
             }
-            ask(definition, session)
+            ask(shown, session)
         })
     }
 
@@ -309,7 +327,8 @@ impl Present<'_, '_> {
         name: &str,
         make: impl FnOnce(ValueKind) -> Option<ScreenValue>,
     ) -> Result<(), String> {
-        self.with_open(player, screen, |definition, session| {
+        self.with_open(player, screen, |shown, session| {
+            let definition = shown.definition;
             let found = (definition.values.iter())
                 .position(|value| value.name == name)
                 .and_then(|at| Some((u8::try_from(at).ok()?, definition.values.get(at)?.kind)));
@@ -356,7 +375,7 @@ pub(super) fn run_scripts(
     ),
     (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
     mut sky: Sky<'_, '_>,
-    mut containers: ScriptContainers<'_, '_>,
+    (mut containers, mut creatures): (ScriptContainers<'_, '_>, ScriptCreatures<'_, '_>),
     // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
     (
         mut registry,
@@ -460,6 +479,8 @@ pub(super) fn run_scripts(
             fluids: writes.lend(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
             ground: inventories.lend_ground(),
+            creature_kinds: creatures.kinds(),
+            creatures: creatures.lend(),
             recipes: recipe_index.clone().unwrap_or_default(),
             modes: Arc::clone(mode_table.get_or_insert_with(|| {
                 Arc::new(asked_of.4.p1().modes().cloned().unwrap_or_default())
@@ -470,6 +491,8 @@ pub(super) fn run_scripts(
             })),
         };
     let boxes = present.boxes();
+    // What scripts are told of the creatures they asked for, heard at the next run.
+    let mut creatures_made = Vec::new();
     let mut made = 0_usize;
     let mut written = (Written::default(), settings.limits.storage_tick_bytes);
     // What the handlers of one event ask is made before the next runs: none decides on an
@@ -481,6 +504,7 @@ pub(super) fn run_scripts(
         containers.give_back(std::mem::take(&mut looked.containers));
         writes.give_back(std::mem::take(&mut looked.fluids));
         inventories.give_back_ground(std::mem::take(&mut looked.ground));
+        creatures.give_back(std::mem::take(&mut looked.creatures));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -758,8 +782,8 @@ pub(super) fn run_scripts(
                     }
                     Command::ScreensSetInput(set) => {
                         let to = read_scalar(&set.value);
-                        let done = present.with_open(set.player, &set.screen, |definition, on| {
-                            screens::set((definition, on), &set.name, to.as_ref())
+                        let done = present.with_open(set.player, &set.screen, |shown, on| {
+                            screens::set((shown, on), &set.name, to.as_ref())
                         });
                         if done.is_ok()
                             && let Some(seen) = looked.players.get_mut(&set.player)
@@ -769,15 +793,15 @@ pub(super) fn run_scripts(
                         done.err()
                     }
                     Command::ScreensRefuseOption(set) => present
-                        .with_open(set.player, &set.screen, |definition, on| {
+                        .with_open(set.player, &set.screen, |shown, on| {
                             let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((definition, on), option, Some(&set.reason))
+                            screens::refuse((shown.definition, on), option, Some(&set.reason))
                         })
                         .err(),
                     Command::ScreensAllowOption(set) => present
-                        .with_open(set.player, &set.screen, |definition, on| {
+                        .with_open(set.player, &set.screen, |shown, on| {
                             let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((definition, on), option, None)
+                            screens::refuse((shown.definition, on), option, None)
                         })
                         .err(),
                     Command::ContainersLoad(load) => containers
@@ -841,6 +865,35 @@ pub(super) fn run_scripts(
                             writes.commit(planned, &mut frame, ctx.registry, saves);
                         }
                         done.err()
+                    }
+                    command @ (Command::CreaturesSpawn(_)
+                    | Command::CreaturesRemove(_)
+                    | Command::CreaturesAdd(_)
+                    | Command::CreaturesHarm(_)) => {
+                        let by = match command {
+                            Command::CreaturesHarm(harm) => {
+                                harm.by.map(|player| present.attacker(player)).transpose()
+                            }
+                            _ => Ok(None),
+                        };
+                        let ground = Ground {
+                            world: ctx.world,
+                            blocks: &blocks,
+                            bodies: &present.bodies,
+                            areas: &asked_of.1,
+                            saving: inventories.saves().accepts_edits(),
+                        };
+                        let done = by
+                            .map_err(str::to_owned)
+                            .and_then(|by| creatures.ask(command, &ground, by));
+                        match done {
+                            Ok(event) => {
+                                let told = |event| Happened::Told(asked.script.clone(), event);
+                                creatures_made.extend(event.map(told));
+                                None
+                            }
+                            Err(why) => Some(why),
+                        }
                     }
                     Command::TimeSet(set) => {
                         sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
@@ -1004,6 +1057,7 @@ pub(super) fn run_scripts(
         looked.containers = containers.lend();
         looked.fluids = writes.lend();
         looked.ground = inventories.lend_ground();
+        looked.creatures = creatures.lend();
         (looked, told)
     });
     host.count_refused(trouble.take_refused());
@@ -1017,6 +1071,8 @@ pub(super) fn run_scripts(
     containers.give_back(looked.containers);
     writes.give_back(looked.fluids);
     inventories.give_back_ground(looked.ground);
+    creatures.give_back(looked.creatures);
+    heard.0.extend(creatures_made);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -1285,6 +1341,19 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.count) = (Some(eject.player), Some(eject.count));
             "ground.eject_player"
         }
+        Command::CreaturesSpawn(spawn) => {
+            (told.at, told.name) = (Some(spawn.at), Some(spawn.kind.clone()));
+            "creatures.spawn"
+        }
+        Command::CreaturesRemove(_) => "creatures.remove",
+        Command::CreaturesAdd(add) => {
+            told.name = Some(add.gauge.clone());
+            "creatures.add"
+        }
+        Command::CreaturesHarm(harm) => {
+            (told.player, told.name) = (harm.by, Some(harm.harm.clone()));
+            "creatures.harm"
+        }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
             "particles.emit"
@@ -1365,7 +1434,7 @@ fn status_of(bodies: &BodyRules, name: &str) -> Result<u16, String> {
 
 /// `amount` of a gauge in thousandths, `None` for one that is no number or past
 /// [`MAX_GAUGE_VALUE`].
-fn thousandths(amount: f64) -> Option<i32> {
+pub(super) fn thousandths(amount: f64) -> Option<i32> {
     let parts = (amount * 1000.0).round();
     // Within an `i32` once checked, so the cast keeps it.
     (parts.abs() <= f64::from(MAX_GAUGE_VALUE)).then_some(parts as i32)
@@ -1420,7 +1489,7 @@ fn feet_of(cell: BlockPos) -> SubBlockPos {
     SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
 }
 
-fn block_pos(at: Pos) -> BlockPos {
+pub(super) fn block_pos(at: Pos) -> BlockPos {
     BlockPos::new(at.x, at.y, at.z)
 }
 

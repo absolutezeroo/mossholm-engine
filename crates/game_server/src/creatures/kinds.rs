@@ -6,7 +6,7 @@ use bevy::log::warn;
 use bevy::prelude::Resource;
 use game_content::creatures::{Creature, PackCreatures};
 use game_content::items::ItemRegistry;
-use game_protocol::{BoundedList, CreatureName, CreaturesToClient};
+use game_protocol::{BoundedList, CreatureName, CreaturesToClient, MAX_TAKEN_ITEMS};
 use game_sim::{Bodies, BodyId, BodyState, Posture};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
@@ -22,6 +22,15 @@ pub(crate) struct Kind {
     pub name: CreatureName,
     pub body: BodyId,
     pub(super) rules: Rules,
+    scripted: ScriptUses,
+}
+
+/// What scripts use on the creatures of one kind, besides what its file takes.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+struct ScriptUses {
+    items: BTreeSet<ItemTypeId>,
+    /// An empty hand.
+    bare: bool,
 }
 
 impl Kind {
@@ -36,17 +45,38 @@ impl Kind {
     /// What a client is told before the first of them: what may be used on one. `None`: nothing is.
     pub(super) fn takes(&self) -> Option<CreaturesToClient> {
         let rules = &self.rules.takes;
-        let items: BTreeSet<ItemTypeId> =
+        let mut items: BTreeSet<ItemTypeId> =
             (rules.iter().flat_map(|rule| &rule.of).flatten().copied()).collect();
-        let bare = rules.iter().any(|rule| rule.of.is_none());
+        items.extend(&self.scripted.items);
+        let bare = self.scripted.bare || rules.iter().any(|rule| rule.of.is_none());
         if items.is_empty() && !bare {
             return None;
         }
         Some(CreaturesToClient::Takes {
             kind: self.name.clone(),
-            // No more than the list takes: the content was checked.
-            items: BoundedList::new(items.into_iter().collect())?,
+            // The files were checked; what scripts add past the list's bound is left out.
+            items: BoundedList::new(items.into_iter().take(MAX_TAKEN_ITEMS).collect())?,
             bare,
+        })
+    }
+
+    /// Whether a press with `item`, or an empty hand, is one its file or a script asked for: what a client
+    /// sends besides is heard by no script.
+    pub(super) fn is_used_with(&self, item: Option<ItemTypeId>) -> bool {
+        let in_file = |of: Option<ItemTypeId>| {
+            (self.rules.takes.iter()).any(|rule| match (&rule.of, of) {
+                (None, None) => true,
+                (Some(items), Some(item)) => items.contains(&item),
+                _ => false,
+            })
+        };
+        self.is_used_by_scripts(item) || in_file(item)
+    }
+
+    /// Whether a script asked for presses with `item`, or an empty hand, on one.
+    pub(super) fn is_used_by_scripts(&self, item: Option<ItemTypeId>) -> bool {
+        item.map_or(self.scripted.bare, |item| {
+            self.scripted.items.contains(&item)
         })
     }
 }
@@ -82,6 +112,7 @@ impl Kinds {
             name: name.clone(),
             body: *body,
             rules: Rules::new(creature, &ids, (blocks, items), hurts),
+            scripted: ScriptUses::default(),
         });
         Self(kinds.collect())
     }
@@ -99,6 +130,47 @@ impl Kinds {
 
     pub(crate) fn get(&self, id: KindId) -> Option<&Kind> {
         self.0.get(id.0)
+    }
+
+    /// Takes what scripts use on creatures, in place of what they used before: each a kind, `None` for every
+    /// one, and an item, `None` for an empty hand.
+    pub(crate) fn set_uses(
+        &mut self,
+        uses: &[(Option<String>, Option<String>)],
+        items: Option<&ItemRegistry>,
+    ) {
+        for kind in &mut self.0 {
+            kind.scripted = ScriptUses::default();
+        }
+        for (kind, item) in uses {
+            let only = match kind.as_deref().map(|name| self.named(name)) {
+                None => None,
+                Some(Some(only)) => Some(only),
+                Some(None) => {
+                    warn!(kind, "a script uses something on a creature no pack has");
+                    continue;
+                }
+            };
+            let id = match item.as_deref().map(|name| items?.id_of(name)) {
+                None => None,
+                Some(Some(id)) => Some(id),
+                Some(None) => {
+                    warn!(item, "a script uses on creatures an item no pack has");
+                    continue;
+                }
+            };
+            for (number, kind) in self.0.iter_mut().enumerate() {
+                if only.is_some_and(|only| only != KindId(number)) {
+                    continue;
+                }
+                match id {
+                    Some(id) => {
+                        kind.scripted.items.insert(id);
+                    }
+                    None => kind.scripted.bare = true,
+                }
+            }
+        }
     }
 }
 
@@ -123,6 +195,7 @@ mod tests {
             name: CreatureName::new(name).unwrap(),
             body: BodyId(1),
             rules: Rules::default(),
+            scripted: ScriptUses::default(),
         };
         let kinds = Kinds(vec![kind("a:grazer"), kind("b:grazer"), kind("b:hopper")]);
         assert_eq!(kinds.named("hopper"), Some(KindId(2)));

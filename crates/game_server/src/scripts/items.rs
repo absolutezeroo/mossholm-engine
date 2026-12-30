@@ -97,7 +97,9 @@ pub(super) fn cost(command: &Command) -> usize {
         | Command::GroundStore(_)
         | Command::GroundGive(_)
         | Command::GroundEjectContainer(_)
-        | Command::GroundEjectPlayer(_) => 16,
+        | Command::GroundEjectPlayer(_)
+        // Its body is tried in the land, and its row written.
+        | Command::CreaturesSpawn(_) => 16,
         _ => 1,
     }
 }

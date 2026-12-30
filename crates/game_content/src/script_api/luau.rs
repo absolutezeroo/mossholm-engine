@@ -31,6 +31,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::LabelLine => "LabelLine",
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
+        Kind::Creature => "Creature",
         Kind::Amount => "number",
     }
 }
@@ -107,6 +108,8 @@ pub(super) fn write() -> String {
          --- A stack that lies in the world; its `id` is good while it lies there.\n\
          export type GroundStack = { id: number, at: Pos, item: ItemName, count: number, \
          wear: number }\n\
+         --- A creature of the world; its `id` is good while it is there.\n\
+         export type Creature = { id: number, kind: string, at: Pos }\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | { [any]: any }\n",
     );

@@ -743,6 +743,15 @@ impl<W: ScriptWorld> ScriptHost<W> {
             .collect()
     }
 
+    /// The uses on creatures the scripts added, in load order: a kind, or any, and an item, or an
+    /// empty hand.
+    #[must_use]
+    pub fn creature_uses(&self) -> Vec<(Option<String>, Option<String>)> {
+        (self.scripts.iter())
+            .flat_map(|hearing| hearing.script.uses.iter().cloned())
+            .collect()
+    }
+
     /// Whether the script `name` runs and hears `hook`.
     #[must_use]
     pub fn listens(&self, name: &str, hook: Hook) -> bool {

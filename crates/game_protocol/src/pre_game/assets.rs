@@ -33,6 +33,16 @@ impl<const MAX: usize> BoundedBytes<MAX> {
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
+
+    /// Adds `more` at the end; `false`, and nothing is added, past `MAX` bytes in all.
+    #[must_use]
+    pub fn extend(&mut self, more: &[u8]) -> bool {
+        let fits = self.0.len().saturating_add(more.len()) <= MAX;
+        if fits {
+            self.0.extend_from_slice(more);
+        }
+        fits
+    }
 }
 
 /// The length only: the bytes would flood a log.

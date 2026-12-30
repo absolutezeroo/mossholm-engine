@@ -46,3 +46,6 @@ UiToClient option 2 of input 3 is refused for reason 0: 09 01 03 02 01 00
 UiToClient option 2 of input 3 is allowed: 09 01 03 02 00
 UiToClient action 4 commits to offer 300: 0a 01 04 01 ac 02
 UiToClient action 4 commits to nothing yet: 0a 01 04 00
+UiToClient list 2 of screen 1 is shown, whole: 0b 01 02 00
+UiToClient row 300 of list 2, 5 of type 3 then 12, and row 301, refused for reason 1, true: all have come: 0c 01 02 01 11 ac 02 00 02 03 01 03 05 00 18 ad 02 01 01 01 01 01
+UiToClient rows 1 and 300 of list 2 are gone: 0d 01 02 02 01 ac 02

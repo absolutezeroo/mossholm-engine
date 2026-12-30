@@ -92,6 +92,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.inventory_limits())
         .insert_resource(config.block_data_limits())
         .insert_resource(config.slot_action_limits())
+        .insert_resource(config.list_limits())
         .insert_resource(config.lying_limits())
         .insert_resource(config.creature_limits())
         .insert_resource(config.strike_limits())

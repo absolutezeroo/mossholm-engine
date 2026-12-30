@@ -113,6 +113,33 @@ impl ScriptWorld for Flat {
             .collect()
     }
 
+    fn creature(&self, id: u32) -> Option<crate::Creature> {
+        (id == 5).then(|| crate::Creature {
+            id,
+            kind: "ns:beast".to_owned(),
+            at: Pos { x: 1, y: 2, z: 3 },
+        })
+    }
+
+    fn creatures_around(
+        &self,
+        _: (i32, i32, i32),
+        _: u32,
+        kind: Option<&str>,
+        after: Option<u32>,
+    ) -> Vec<crate::Creature> {
+        let found = after.is_none() && kind.is_none_or(|kind| kind == "ns:beast");
+        found
+            .then(|| self.creature(5))
+            .flatten()
+            .into_iter()
+            .collect()
+    }
+
+    fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
+        (id == 5 && gauge == "ns:life").then_some(4.0)
+    }
+
     fn ground_stacks(
         &self,
         from: (i32, i32, i32),
@@ -1764,6 +1791,76 @@ fn what_is_past_the_bounds_of_a_craft_or_of_the_ground_stops_the_script() {
     }
     let why = failure_of("containers.craft({ x = 0, y = 0, z = 0 }, string.rep('x', 257), 1)");
     assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_script_reads_creatures_asks_about_them_and_hears_of_them() {
+    let mut host = loaded(
+        r#"creatures.add_use("ns:beast", "ns:item")
+        creatures.add_use(nil, nil)
+        creatures.on_used(function(e) print(e.player, e.id, e.kind, e.at.x, e.item, e.taken) end)
+        creatures.on_made(function(e) print(e.id, e.tag) end)
+        creatures.on_died(function(e)
+            print(e.id, e.kind, e.by, e.item)
+            local at = { x = 0, y = 0, z = 0 }
+            local found = creatures.around(at, 8)[1]
+            print(found.id, found.kind, found.at.z, #creatures.around(at, 8, "ns:other"))
+            print(#creatures.around(at, 8, nil, found.id), creatures.get(6))
+            print(creatures.gauge(5, "ns:life"), creatures.gauge(5, "ns:none"))
+            creatures.spawn("ns:beast", at, "mine")
+            creatures.remove(5)
+            creatures.harm(5, "ns:harm", 2)
+            creatures.harm(5, "ns:harm", 2, 7)
+            creatures.add(5, "ns:life", -1)
+        end)"#,
+    );
+    let uses = vec![
+        (Some("ns:beast".to_owned()), Some("ns:item".to_owned())),
+        (None, None),
+    ];
+    assert_eq!(host.creature_uses(), uses);
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let kind = || "ns:beast".to_owned();
+    host.push(Event::CreaturesUsed(CreaturesUsedEvent {
+        player: 7,
+        id: 5,
+        kind: kind(),
+        at,
+        item: None,
+        taken: false,
+    }));
+    host.push(Event::CreaturesMade(CreaturesMadeEvent {
+        id: 5,
+        kind: kind(),
+        at,
+        tag: Some("mine".to_owned()),
+    }));
+    host.push(Event::CreaturesDied(CreaturesDiedEvent {
+        id: 5,
+        kind: kind(),
+        at,
+        by: Some(7),
+        item: None,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "7\t5\tns:beast\t1\tnil\tfalse",
+            "5\tmine",
+            "5\tns:beast\t7\tnil",
+            "5\tns:beast\t3\t0",
+            "0\tnil",
+            "4\tnil",
+        ]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::CreaturesSpawn(of) if of.tag.as_deref() == Some("mine")));
+    assert!(matches!(asked[1], Command::CreaturesRemove(of) if of.id == 5));
+    assert!(matches!(asked[2], Command::CreaturesHarm(of) if of.by.is_none()));
+    assert!(matches!(asked[3], Command::CreaturesHarm(of) if of.by == Some(7)));
+    assert!(matches!(asked[4], Command::CreaturesAdd(of) if of.amount == -1.0));
 }
 
 #[test]

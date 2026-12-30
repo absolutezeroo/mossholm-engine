@@ -8,7 +8,9 @@
 //! what it says. One for which no rule fits is no fault: the creature does not want it.
 //!
 //! What the item costs and what the creature is from then on are recorded in one frame, so in one tick's batch: both are
-//! kept, or neither. Such a use is no use of the item elsewhere: it starts no cooldown and no script is told of it.
+//! kept, or neither. Such a use is no use of the item elsewhere: it starts no cooldown and `items.on_used` does not tell
+//! of it. Mods' scripts hear it as a use of a creature, a rule taking it or not, and may ask for items no rule of the
+//! kind names ([`super::Kinds::set_uses`]).
 //! In a mode whose items are free (ADR 0099) it costs nothing.
 
 use std::num::NonZeroU16;
@@ -25,7 +27,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
-use super::{Above, Creatures, Kinds, Land, Over};
+use super::{Above, CreatureUsed, Creatures, Kinds, Land, Over};
 use crate::commands::{Rights, ServerRights};
 use crate::edit::{edit_rights, is_ahead};
 use crate::gauges::Dead;
@@ -122,6 +124,10 @@ impl Creatures {
         land: Land<'_>,
     ) -> Result<(), &'static str> {
         let creature = self.all.get(&id).ok_or("the creature is gone")?;
+        // It leaves at the next tick: nothing is spent on it meanwhile.
+        if self.dying.contains_key(&id) {
+            return Err("the creature is dying");
+        }
         let kind = kinds
             .get(creature.kind)
             .ok_or("the creature is of no kind")?;
@@ -194,6 +200,7 @@ pub(crate) fn answer_touches(
     mut players: Query<'_, '_, Toucher, Without<Placing>>,
     creatures: Option<ResMut<'_, Creatures>>,
     mut items: ItemSystem<'_, '_>,
+    mut commands: Commands<'_, '_>,
 ) {
     let (Some(world), Some(blocks), Some(kinds), Some(mut creatures)) =
         (world, blocks, kinds, creatures)
@@ -287,7 +294,7 @@ pub(crate) fn answer_touches(
         // What it costs first: refused, nothing is done to the creature.
         let done = done.and_then(|done| {
             let Some((rule, pays)) = done else {
-                return Ok(false);
+                return Ok((false, session.player));
             };
             if !items.saves().accepts_edits() {
                 return Err("what comes of it could not be saved");
@@ -302,12 +309,27 @@ pub(crate) fn answer_touches(
                 }
             }
             creatures.touched(id, rule, session.player, &kinds);
-            Ok(true)
+            Ok((true, session.player))
         });
         match done {
-            // The others see the hand move (ADR 0074).
-            Ok(true) => action.used = action.used.wrapping_add(1),
-            Ok(false) => {}
+            Ok((taken, by)) => {
+                let kind = (creatures.get(id)).and_then(|creature| kinds.get(creature.kind));
+                // The others see the hand move (ADR 0074).
+                if taken || kind.is_some_and(|kind| kind.is_used_by_scripts(item)) {
+                    action.used = action.used.wrapping_add(1);
+                }
+                let asked = taken || kind.is_some_and(|kind| kind.is_used_with(item));
+                if let Some(seen) = creatures.seen(id, &kinds).filter(|_| asked) {
+                    commands.trigger(CreatureUsed {
+                        player: by,
+                        id,
+                        kind: seen.kind.to_owned(),
+                        cell: seen.cell,
+                        item,
+                        taken,
+                    });
+                }
+            }
             Err(reason) => {
                 asks.refused = asks.refused.saturating_add(1);
                 debug!(?player, reason, "nothing done to a creature");

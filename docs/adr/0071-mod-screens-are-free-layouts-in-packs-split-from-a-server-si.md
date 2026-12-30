@@ -111,3 +111,10 @@ A look's lengths are in its own pixels. A client multiplies them by the largest 
 - A look draws an input with a `Radio` or a `Dropdown`, and may show each state of both. Which elements a menu, a mod's screen and a display take is one table (`game_content::screens`, `contexts`).
 - The kinds to come (yes or no, number, line of text) are variants appended to the definition's `InputKind` and to the wire's `InputValue`, with no other message nor event.
 - Protocol 66, `CONTENT_HASH_VERSION` 35. Definitions without the two lists load as they were. Details: `docs/specs/screen-inputs.md`.
+
+## Amendment of 2026-12-30 (the owner's choice of 2026-12-28): a screen has lists that the server fills
+
+- A definition also names `lists`: rows of values, set by scripts in *sources* that one player, some, or everyone may see. The server checks who may, as a source is shown and as a row is chosen.
+- A row is chosen as any input is, by a number never used again, and confirmed by the same offers: any change of the row ends them.
+- The whole list goes to the client, 5,000 rows at most, then only what changes; the bytes are bounded for a player, for a tick and by what the link may take. No page is asked for by the client.
+- Protocol 72 and 75, `CONTENT_HASH_VERSION` 39. Definitions without a list load as they were. Details: `docs/specs/screen-lists.md`.

@@ -391,7 +391,9 @@ The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeat
 
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns an `InputValue` into what a script has and back), and what a value that shows an item takes is judged by `scripts::screens::shown_item`; `on_pressed` carries what the inputs held as the action was pressed.
 
-**Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`; no message nor script uses them yet): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
+**Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`; no script fills them yet): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
+
+`screens::shown` keeps, in the `ScreenSession`, what each list of the open screen shows and what is still to be sent of it: it goes with the screen. `send_screens` tells what else changed, then the rows, then the offers, which stand for both; what the rows take is bounded for a player and for a tick (`screen_list_bytes_per_player`, `screen_list_bytes_per_tick`) and spent from the link's `ChunkStream`, where the rows do not wait for the chunks (`rows_left`). A row that the player chose is looked up again whenever the player gives or presses something and at the end of each tick (`ScreenSession::see_rows`): another number of its last change ends the offers it is in, and one that is gone is chosen no more.
 
 ### What mods keep on stacks
 
@@ -776,6 +778,11 @@ its number: a new `CreatureId` in its place, the same row (`Creatures::hand_row`
 for `Row::mother`, which `parent_of` finds by its number, if it is loaded and near.
 
 `Creatures::remove` is the end of one, its row with it.
+
+**Scripts** (ADR 0050, `creatures/scripted.rs`, `scripts/creatures.rs`). `Creatures` is moved into the world lent to the scripts for the length
+of their calls and given back before each command is made, as the containers are. A look around costs what is in the chunks around, 64 given at
+most. A spawn, a removal, a harm and a change of a gauge go through the same functions as the engine's own. A death and a use are events the
+observers of `scripts` queue. What scripts use on creatures (`creatures.add_use`) is added to what `Takes` tells a client (`Kinds::set_uses`).
 
 ### Stacks lying in the world
 
