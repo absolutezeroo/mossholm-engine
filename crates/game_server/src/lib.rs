@@ -56,6 +56,7 @@ mod round_robin;
 mod schedule;
 mod screens;
 mod scripts;
+mod sending;
 mod session;
 mod shutdown;
 pub mod signals;
@@ -243,7 +244,7 @@ impl Plugin for ServerPlugin {
                     lying::plugin,
                     creatures::plugin,
                 ),
-                streaming::plugin,
+                (streaming::plugin, sending::plugin),
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
                 world::plugin,

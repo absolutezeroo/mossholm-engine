@@ -182,7 +182,7 @@ the value as an argument, or move what is needed to the lower one.
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
 | World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `new_land.rs`, `check.rs` | Worlds on disk |
-| The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
+| The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/`, `src/sending.rs` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |

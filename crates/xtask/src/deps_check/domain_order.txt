@@ -28,6 +28,7 @@ domain screens
 domain effects
 domain lying
 domain world
+domain sending
 domain loot
 domain protected
 domain gauges
@@ -60,7 +61,6 @@ up edit creatures # a change of a block wakes the creatures beside it, and none 
 up edit session # an edit is the one of the player of a link, and waits for its cooldowns
 up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
 up session inventory # a player enters with its stacks, and a change of mode exchanges them
-up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another
 up world creatures # an opened world holds them; they come and go with its chunks
 up world inventory # an opened world holds the item ids and what blocks still owe

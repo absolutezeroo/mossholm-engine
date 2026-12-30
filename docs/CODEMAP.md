@@ -1606,7 +1606,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - used by: `protocol`
 - **`unconfirmed`** `crates/game_net/src/unconfirmed.rs`: What a peer has not confirmed: the bytes of the bulk channels the networking library still holds, and sends again, for its link, how far the numbers of its messages have run on, and the replication's messages.
   - uses: `protocol`, `replication`
-  - used by: `(crate root)`, `game_server::session::assets`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server::streaming::stream::systems`
+  - used by: `(crate root)`, `game_server::sending`, `game_server::session::assets`, `game_server::session::pre_game`, `game_server::streaming::stream`
 
 ## game_bots
 
@@ -2812,7 +2812,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 
 - **`(crate root)`** `crates/game_server/src/lib.rs`
-  - uses: `game_sim`, `game_net`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `edit`, `effects`, `emotes`, `explain`, `far`, `gauges`, `gaze`, `intents`, `inventory`, `item_use`, `lan`, `lying`, `metrics`, `player_interest`, `schedule`, `scripts`, `session`, `shutdown`, `skies`, `streaming::stream::systems`, `striking`, `world`
+  - uses: `game_sim`, `game_net`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `edit`, `effects`, `emotes`, `explain`, `far`, `gauges`, `gaze`, `intents`, `inventory`, `item_use`, `lan`, `lying`, `metrics`, `player_interest`, `schedule`, `scripts`, `sending`, `session`, `shutdown`, `skies`, `streaming::stream::systems`, `striking`, `world`
   - used by: `startup`, `game_server (bin)`, `game::folder`, `game::integrated::thread`, `game::solo`
 - **`appearance`** `crates/game_server/src/appearance.rs`: Players' looks (ADR 0043 and its amendment of 2026-12-21): a client declares its look by names (`ClientIntent::SetAppearance`), the server resolves it against its own player character (`game_content::skins::resolve_look`: never refused, unknown names fall back to the defaults) and replicates the result as `game_net::PlayerAppearance` on the player.
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim`, `game_sim::appearance`, `game_net::protocol`, `schedule`
@@ -3553,6 +3553,9 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`scripts::world`** `crates/game_server/src/scripts/world.rs`: The world as a script reads it: lent to the runtime for the length of a tick's calls, as it asks to own what it is given.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_content::blocks::components`, `game_content::gauges`, `game_content::items::held`, `game_content::modes`, `game_content::recipes`, `game_protocol::creatures`, `game_protocol::player`, `game_script::bindings`, `game_script::script`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `creatures`, `creatures::kinds`, `creatures::scripted`, `gauges`, `inventory`, `inventory::containers`, `inventory::data`, `inventory::lying::scripted`, `inventory::moves`, `inventory::system`, `inventory::worn`, `mechanisms::around`, `mechanisms::matches`, `mechanisms::networks`, `mechanisms::reservoirs`, `mechanisms::rules`, `screens::lists`, `scripts::block_data`, `scripts::containers`, `scripts::creatures`, `scripts::run`, `scripts::screens`, `scripts::sky`, `world`, `world::block_data`, `world::block_fluid`
   - used by: `scripts`, `scripts::hear`, `scripts::judge`, `scripts::reload`, `scripts::run`
+- **`sending`** `crates/game_server/src/sending.rs`: The chunks sent (ADR 0014): every link's stream (`streaming`) served once per tick, from what the world holds.
+  - uses: `game_protocol::world`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `game_net::unconfirmed`, `schedule`, `streaming::holders`, `streaming::stream`, `streaming::stream::systems`, `world`, `world::generation::progress`, `world::sky`, `world::stale`
+  - used by: `(crate root)`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the movement abilities its rights give, `abilities.rs`, kept in step with them) and its chunk stream; a disconnected client loses its player.
   - uses: `gauges::death`, `schedule`, `session::assets`, `session::join`, `session::modes`, `session::placement`, `session::pre_game`, `session::saves`, `world::clock`, `world::save`
   - used by: `(crate root)`
@@ -3627,7 +3630,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `config::settings::limits`, `streaming::stream`, `streaming::stream::limits`, `world::generation`
 - **`streaming::holders`** `crates/game_server/src/streaming/holders.rs`: How many clients hold each chunk (`ChunkHolders`), kept up to date by what the streams send and unload: whether somebody holds a chunk is one lookup, never a walk over the clients (INV-30).
   - uses: `game_voxel::spatial::coords`, `streaming::stream`
-  - used by: `edit::systems`, `inventory::lying`, `streaming::stream::systems`, `world::unload`
+  - used by: `edit::systems`, `inventory::lying`, `sending`, `streaming::stream::systems`, `world::unload`
 - **`streaming::interest`** `crates/game_server/src/streaming/interest.rs`: The interest cylinder: which chunks a player should have, and in which order to send them.
   - uses: `game_voxel::spatial::coords`, `streaming::order`
   - used by: `config::settings`, `config::settings::limits`, `creatures::tell`, `effects`, `lying::tell`, `streaming::client_state`, `streaming::order`, `streaming::stream`, `streaming::stream::limits`, `streaming::stream::systems`, `world`
@@ -3636,13 +3639,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `streaming::client_state`, `streaming::interest`, `streaming::stream`, `streaming::stream::systems`
 - **`streaming::stream`** `crates/game_server/src/streaming/stream.rs`: The Bevy side of chunk streaming: each connected client's `ChunkStream` follows its player's chunk, sends the queued chunks from the cache, unloads what leaves the retained cylinder, and frees window slots on `ChunkAck`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_net::unconfirmed`, `streaming::bytes`, `streaming::client_state`, `streaming::interest`, `streaming::order`
-  - used by: `between_players`, `commands::names`, `creatures`, `creatures::tell`, `edit::outcome`, `edit::systems`, `effects`, `emotes`, `far::systems`, `gauges`, `intents`, `inventory::containers` and 20 more
+  - used by: `between_players`, `commands::names`, `creatures`, `creatures::tell`, `edit::outcome`, `edit::systems`, `effects`, `emotes`, `far::systems`, `gauges`, `intents`, `inventory::containers` and 21 more
 - **`streaming::stream::limits`** `crates/game_server/src/streaming/stream/limits.rs`: The streaming settings, from the server configuration, with their defaults and their ceilings.
   - uses: `streaming::client_state`, `streaming::interest`
   - used by: `config::settings`, `config::settings::limits`, `far::systems`, `session::assets`, `session::join`, `streaming::stream::systems`
-- **`streaming::stream::systems`** `crates/game_server/src/streaming/stream/systems.rs`: The systems of chunk streaming: every link's stream served once per tick, and the send orders they share, built before the first one.
-  - uses: `game_protocol::edit`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `game_net::unconfirmed`, `schedule`, `streaming::holders`, `streaming::interest`, `streaming::order`, `streaming::stream`, `streaming::stream::limits`, `world`, `world::generation::progress`, `world::sky`, `world::stale`
-  - used by: `(crate root)`
+- **`streaming::stream::systems`** `crates/game_server/src/streaming/stream/systems.rs`: The send orders the streams share, built before the first tick (`sending` serves the streams).
+  - uses: `game_protocol::edit`, `streaming::holders`, `streaming::interest`, `streaming::order`, `streaming::stream`, `streaming::stream::limits`
+  - used by: `(crate root)`, `sending`
 - **`striking`** `crates/game_server/src/striking.rs`: Players strike with what they hold (ADR 0101): the client says when it presses, never whom (`ClientIntent::Strike`).
   - uses: `game_voxel::spatial::fixed`, `game_content::items`, `game_content::items::strikes`, `game_protocol::creatures`, `game_protocol::item`, `game_protocol::player`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::strike`, `game_sim::world`, `game_net::seen`, `consuming`, `creatures`, `creatures::harmed`, `creatures::judged`, `creatures::kinds`, `gauges`, `gauges::death`, `gauges::harm`, `inventory::requests`, `inventory::system`, `item_use`, `mechanisms::touch`, `protected`, `rights`, `schedule`, `session::join`, `session::placement`, `striking::players`, `ticks`, `trail`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `scripts::judge`, `startup`, `striking::players`
@@ -3657,7 +3660,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `creatures`, `session::abilities`, `striking`, `striking::players`
 - **`world`** `crates/game_server/src/world.rs`: The world the server simulates and sends.
   - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::biomes`, `game_protocol::world`, `game_sim`, `streaming::interest`, `streaming::stream`, `world::clock`, `world::database`, `world::generation`, `world::save`, `world::sky`, `world::unload`
-  - used by: `(crate root)`, `edit::frame::flow`, `edit::outcome`, `edit::requests`, `edit::settle`, `scripts::world`, `streaming::stream::systems`, `world::acquire::restore`, `world::acquire::saved_blocks`, `world::generation`, `world::generation::generator`, `world::generation::progress` and 10 more
+  - used by: `(crate root)`, `edit::frame::flow`, `edit::outcome`, `edit::requests`, `edit::settle`, `scripts::world`, `sending`, `world::acquire::restore`, `world::acquire::saved_blocks`, `world::generation`, `world::generation::generator`, `world::generation::progress` and 10 more
 - **`world::acquire`** `crates/game_server/src/world/acquire.rs`: Acquire a chunk: load it from the world database, else generate it (step S4b-5c of `reports/Chunk existence index.md`; ADR 0006 amendment of 2026-12-10 "chunk persistence design").
   - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_persistence::chunk::key`, `game_persistence::chunk::sky`, `game_persistence::chunk::timed`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim::world`, `game_worldgen::sea`, `mechanisms::record`, `mechanisms::updates::chunks`, `world::acquire::restore`, `world::block_data`, `world::block_fluid`, `world::block_work`, `world::generation::generator`, `world::sky`
   - used by: `world::acquire::restore`, `world::acquire::saved_blocks`, `world::generation`, `world::generation::generator`, `world::generation::progress`, `world::scene`, `world::spawn`
@@ -3704,7 +3707,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `config::settings::limits`, `metrics`, `world::generation::progress`, `world::limits`
 - **`world::generation::progress`** `crates/game_server/src/world/generation/progress.rs`: The chunks being acquired: the tasks and their pool, and the loads that failed.
   - uses: `game_profiler::clock`, `game_profiler::journey`, `game_profiler::pool`, `game_voxel::spatial::coords`, `game_work`, `world`, `world::acquire`, `world::generation`, `world::generation::generator`, `world::generation::limits`
-  - used by: `metrics::tick`, `session::abilities`, `session::placement`, `shutdown`, `streaming::stream::systems`, `world::generation`, `world::unload`
+  - used by: `metrics::tick`, `sending`, `session::abilities`, `session::placement`, `shutdown`, `world::generation`, `world::unload`
 - **`world::label`** `crates/game_server/src/world/label.rs`: The name a player gave a world after it was made: `NAME_FILE` in its folder.
   - uses: `game_persistence::failpoints`, `game_persistence::probe::backup`, `world::folder`, `world::store`
   - used by: `world::folder`, `world::store`, `world::store::copying`
@@ -3778,7 +3781,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state_key`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::items`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::item::lying`, `game_persistence::request`, `inventory::ids`, `world`, `world::acquire`, `world::database`, `world::save::batch`, `world::spawn`
 - **`world::sky`** `crates/game_server/src/world/sky.rs`: What the server knows of the open sky (ADR 0042, amendment of the open sky).
   - uses: `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `game_persistence::chunk::sky`, `game_sim::world`, `game_net::protocol`, `mechanisms::around`, `schedule`, `streaming::stream`, `world`
-  - used by: `creatures::light`, `creatures::over`, `creatures::spawns`, `edit::frame::responses`, `edit::frame::spreads`, `edit::frame::timed`, `edit::outcome`, `edit::systems`, `far::edits`, `far::surface`, `skies`, `streaming::stream::systems` and 8 more
+  - used by: `creatures::light`, `creatures::over`, `creatures::spawns`, `edit::frame::responses`, `edit::frame::spreads`, `edit::frame::timed`, `edit::outcome`, `edit::systems`, `far::edits`, `far::surface`, `sending`, `skies` and 8 more
 - **`world::spawn`** `crates/game_server/src/world/spawn.rs`: The world at startup: the spawn point on top of the generated column at the world origin, and the spawn area around it, each chunk loaded from the world database or, never saved, generated (`ServerWorld::open`), then pinned (never unloaded).
   - uses: `game_voxel::chunk::columns`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::worldgen::features`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `game_worldgen`, `creatures`, `lying`, `mechanisms::updates`, `mechanisms::updates::chunks`, `world`, `world::acquire`, `world::acquire::restore`, `world::acquire::saved_blocks`, `world::block_data`, `world::block_fluid`, `world::block_work`, `world::generation`, `world::generation::generator`, `world::limits`, `world::prefill`, `world::save`, `world::sky`, `world::unload`
   - used by: `config::settings::checks`, `config::settings::load`, `config::settings::text`, `gauges::death`, `protected`, `session::abilities`, `session::join`, `session::placement`, `startup`, `world::prefill`, `world::scatter`, `world::scene` and 1 more
@@ -3787,7 +3790,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `startup`
 - **`world::stale`** `crates/game_server/src/world/stale.rs`: The cached chunks whose bytes are behind their blocks (INV-09: compression stays out of the tick as far as it can).
   - uses: `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim::world`, `streaming::bytes`, `world`
-  - used by: `edit::outcome`, `edit::systems`, `streaming::stream::systems`, `world::save`, `world::unload`
+  - used by: `edit::outcome`, `edit::systems`, `sending`, `world::save`, `world::unload`
 - **`world::started`** `crates/game_server/src/world/started.rs`: Whether a world was started before (`STARTED_FILE`), so that a world whose database is gone is refused instead of opening empty.
   - uses: `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `world::database`, `world::folder`
   - used by: `world::check`, `world::database`, `world::missing_content`, `world::store`, `world::store::copying`

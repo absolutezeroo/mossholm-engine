@@ -9,9 +9,8 @@
 //!   offset table per cylinder shape and heading sector, shared), so neither a chunk crossing
 //!   nor a turn sorts or rebuilds anything. The order is nearest first, favouring the chunks
 //!   ahead of the player ([`StreamingLimits::view_bonus`], [`ChunkStream::follow_heading`]).
-//! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, the system
-//!   that recentres it on the player's chunk and sends from the `ChunkMessages` cache, and the
-//!   ack counters. Settings: [`StreamingLimits`], from the server configuration
+//! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, and the ack
+//!   counters. `sending` recentres it on the player's chunk and sends from the `ChunkMessages` cache. Settings: [`StreamingLimits`], from the server configuration
 //!   (`streaming_radius`, `streaming_half_height`, `streaming_window`), bounded by the code
 //!   ceilings here.
 //! - [`ChunkHolders`] (Bevy, `holders.rs`): how many clients hold each chunk, kept by the streams.
@@ -40,9 +39,9 @@ pub use interest::{
     HYSTERESIS, Interest, MAX_BELOW, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared,
 };
 pub use order::MAX_VIEW_BONUS;
-pub(crate) use stream::plugin;
 pub use stream::{
     ACK_ABUSE_THRESHOLD_RANGE, ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits, message_cost,
 };
+pub(crate) use stream::{SendOrders, plugin};
