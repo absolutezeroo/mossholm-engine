@@ -513,6 +513,22 @@ pub const API: &[Module] = &[
                 fields: &[PLAYER, field("item", Kind::Item, "The item.")],
             },
             Event {
+                name: "crafted",
+                doc: "A player made a recipe in the grid of a screen. What it gives by \
+                      chance is not said, `recipes.get` says what it may give. A block that \
+                      works by itself is not heard here: `containers.on_taken` tells who \
+                      takes what it made.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "recipe",
+                        Kind::Text,
+                        "The recipe, `pack:name`, as `recipes.get` takes it.",
+                    ),
+                    field("times", Kind::Count, "How many times it was made at once."),
+                ],
+            },
+            Event {
                 name: "wearing",
                 doc: "A player is about to put an item on: asked before, so that `items.refuse` keeps it \
                       off. When it takes the place of another, `on_taking_off` is asked of that one first. \
@@ -1004,7 +1020,40 @@ pub const API: &[Module] = &[
               never to be kept: once the server restarts it may name another. Nothing answers \
               while an edit is decided.",
         experimental: false,
-        events: &[],
+        events: &[
+            Event {
+                name: "picked_up",
+                doc: "A player picked up a stack that lay in the world, or a part of it when \
+                      all of it had no room.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "id",
+                        Kind::Count,
+                        "The stack that lay there. While a part of it does, `ground.stack` finds it.",
+                    ),
+                    field("at", Kind::Pos, "The cell it lay in."),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many were picked up."),
+                ],
+            },
+            Event {
+                name: "thrown",
+                doc: "A player threw items, out of what it carries or of a container. Not \
+                      heard for what a death or a grid that closes leaves.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "id",
+                        Kind::Count,
+                        "The stack that lies there now, which `ground.stack` finds until somebody picks it up.",
+                    ),
+                    field("at", Kind::Pos, "The cell it left from."),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many were thrown."),
+                ],
+            },
+        ],
         reads: &[
             Read {
                 name: "stack",

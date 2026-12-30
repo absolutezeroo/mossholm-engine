@@ -18,7 +18,7 @@ use super::actions::{self, Anywhere, Made, OpenScreen, Other, Planned, Rejected,
 use super::broken::ItemsBroken;
 use super::chances::{Chances, Drawn};
 use super::inside::{self, Of};
-use super::lying::{Ground, LyingChange};
+use super::lying::{Ground, Handled, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::opened;
 use super::worn::{WornChange, worn_changes};
@@ -63,10 +63,12 @@ pub(crate) enum NotMended {
 }
 
 /// What an action did.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Acted {
     /// Stacks are elsewhere.
     Moved,
+    /// This lies in the world now.
+    Threw(Handled),
     /// A recipe was made.
     Made(Made),
     /// The player holds that hotbar slot now.
@@ -348,7 +350,8 @@ impl ItemSystem<'_, '_> {
         }
         if let Some(((chunk, at, body), mut floor)) = floor {
             let from = (chunk, at.slot);
-            floor.thrown(from, body, session.player, items, &mut self.saves);
+            let thrown = floor.thrown(from, body, session.player, items, &mut self.saves);
+            return Ok(thrown.map_or(acted, Acted::Threw));
         }
         Ok(acted)
     }

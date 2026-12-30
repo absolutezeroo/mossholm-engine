@@ -901,6 +901,10 @@ often, and an inventory that does not change is not looked at (`WornToShow`). A 
 
 ### What is made in a grid
 
+What a player made is told to whoever listens (`ItemsCrafted`), as what it threw or picked up is (`GroundUsed`, by the
+slot action that throws and by `lying::lie`): the scripts hear both. What a script asks goes by other ways, and is told
+to nobody.
+
 ADR 0092. A grid is slots of the **player**, from `FIRST_GRID_SLOT` on: its stacks move, are split and saved as the
 others, and are in no container. Only the slots of the open screen's grid may be aimed at; nothing given, picked up,
 sorted or sent by a quick move goes there.

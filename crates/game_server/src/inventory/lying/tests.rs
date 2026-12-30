@@ -18,6 +18,7 @@ use game_voxel::BlockRegistry;
 use proptest::prelude::*;
 
 use super::super::actions::{OpenScreen, Rejected};
+use super::super::system::Acted;
 use super::super::{Holders, InventoryLimits, ItemIds};
 use super::*;
 use crate::mechanisms::TouchRules;
@@ -93,12 +94,16 @@ pub(super) fn join(app: &mut App, number: u32, x: i32, stacks: &[(u16, &str, u16
 }
 
 /// What a client that is up to date asks to throw `count` of its slot `slot`, where `body` is.
-fn throw(
+fn throw(app: &mut App, player: Entity, what: (u16, u16), body: LyingBody) -> Result<(), Rejected> {
+    act_throw(app, player, what, body).map(|_| ())
+}
+
+fn act_throw(
     app: &mut App,
     player: Entity,
     (slot, count): (u16, u16),
     body: LyingBody,
-) -> Result<(), Rejected> {
+) -> Result<Acted, Rejected> {
     let inventory = app.world().get::<Inventory>(player).unwrap();
     let held = inventory.get(slot).unwrap();
     let action = SlotAction::Drop {
@@ -118,7 +123,6 @@ fn throw(
             system.act(player, &action, &OpenScreen::default(), None, Some(body))
         })
         .unwrap()
-        .map(|_| ())
 }
 
 pub(super) fn ticks(app: &mut App, count: u64) {
@@ -186,6 +190,44 @@ fn what_is_thrown_lies_there_and_comes_back_after_a_while() {
         recorded(&app).last(),
         Some(ItemOp::Move { from, .. }) if from.item.get() == 10
     ));
+}
+
+#[derive(Resource, Default)]
+struct Told(Vec<(Entity, String, u32, bool)>);
+
+/// What scripts hear: each throw is told by its action, and a stack that fits in part as many as were taken. One that
+/// waits for room is not told again at every tick.
+#[test]
+fn what_a_player_picks_up_is_told_with_how_many() {
+    let mut app = game();
+    app.init_resource::<Told>().add_observer(
+        |used: On<'_, '_, GroundUsed>, mut told: ResMut<'_, Told>| {
+            let what = &used.what;
+            assert_eq!(what.cell, BlockPos::new(5, 0, 16));
+            told.0
+                .push((used.player, what.item.clone(), what.count, used.thrown));
+        },
+    );
+    let full = [(0, OTHER, 1), (1, BLOCK, 95), (2, OTHER, 1)];
+    let player = join(&mut app, 1, 5 * U, &full);
+    let thrower = join(&mut app, 2, 20 * U, &[(0, BLOCK, 9)]);
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    ticks(&mut app, 40);
+    let part = (player, BLOCK.to_owned(), 4, false);
+    assert_eq!(app.world().resource::<Told>().0, [part]);
+}
+
+/// What an action throws is said with the number of the stack that lies there.
+#[test]
+fn what_is_thrown_is_the_stack_that_lies_there() {
+    let mut app = game();
+    let player = join(&mut app, 1, 5 * U, &[(0, BLOCK, 10)]);
+    let Ok(Acted::Threw(what)) = act_throw(&mut app, player, (0, 4), still(5 * U)) else {
+        panic!("it is thrown");
+    };
+    assert_eq!((what.item.as_str(), what.count), (BLOCK, 4));
+    let lies = app.world().resource::<Lying>().get(what.id).copied();
+    assert_eq!(lies.map(|lies| lies.count.get()), Some(4));
 }
 
 #[test]

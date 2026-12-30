@@ -1,0 +1,14 @@
+// Ten coins gathered and two things made end the task, once. The same coins thrown and picked up count once.
+[
+    Joined(1),
+    Crafted(player: 1, recipe: "examples:any", times: 2),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
+    Threw(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:key"),
+    Asks([]),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 4),
+    Asks(["players.tell"]),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 4),
+    Asks([]),
+]

@@ -520,7 +520,7 @@ any other step; once it is done it says so here, and leaves that page.
 | Hole | What is missing | Status |
 |---|---|---|
 | MS-01 | `items.on_block_gives`: a script changes what a block gives before it is made. Promised by ADR 0092 and L2 of `docs/specs/items-in-the-world.md`, never written | Open |
-| MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Open |
+| MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Written 2026-12-30, neither built nor tested: `items.on_crafted`, `ground.on_picked_up`, `ground.on_thrown` (script API 0.25.0) |
 | MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Open |
 | MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
 | MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |

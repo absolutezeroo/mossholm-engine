@@ -2564,6 +2564,7 @@ const std::vector<Module>& modules() {
         {"items",
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
           {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED},
+          {"on_crafted", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED},
           {"on_wearing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING},
           {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
           {"on_worn", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN},
@@ -2623,7 +2624,8 @@ const std::vector<Module>& modules() {
           {"taking", recipes_taking},
           {"at", recipes_at}}},
         {"ground",
-         {},
+         {{"on_picked_up", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKED_UP},
+          {"on_thrown", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWN}},
          {{"stack", ground_stack},
           {"stacks", ground_stacks},
           {"data", ground_data},
@@ -3274,6 +3276,44 @@ extern "C" bool exports_mod_items_consumed(mod_items_consumed_event_t* e,
     word("item", e->item);
     mossholm_script_api_types_items_consumed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED, ret, err);
+}
+
+extern "C" bool exports_mod_items_crafted(mod_items_crafted_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("recipe", e->recipe);
+    lua_pushnumber(script, e->times);
+    lua_setfield(script, -2, "times");
+    mossholm_script_api_types_items_crafted_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED, ret, err);
+}
+
+extern "C" bool exports_mod_ground_picked_up(mod_ground_picked_up_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    lua_pushnumber(script, static_cast<double>(e->id));
+    lua_setfield(script, -2, "id");
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_ground_picked_up_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKED_UP, ret, err);
+}
+
+extern "C" bool exports_mod_ground_thrown(mod_ground_thrown_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    lua_pushnumber(script, static_cast<double>(e->id));
+    lua_setfield(script, -2, "id");
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_ground_thrown_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWN, ret, err);
 }
 
 extern "C" bool exports_mod_items_wearing(mod_items_wearing_event_t* e, mod_list_command_t* ret,

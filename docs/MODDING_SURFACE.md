@@ -57,12 +57,12 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Files**: `items`, `item-tags`, `item-looks`, `every-item`
 - **Data**: stack, wear, tools, what consuming does, cooldown, what it does held, fuel, blows.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
-- **Scripts**: `items`, `transactions`; heard with `items.on_used` and `items.on_consumed`, data with `items.set_data`.
+- **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
 - **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`
-- **Holes**: `MS-02`, `MS-07`, `MS-10`
+- **Holes**: `MS-07`, `MS-10`
 
 ### What is worn
 
@@ -83,25 +83,27 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Data**: the `container` component, `holds` and `lies` of an item. In the code: how far a player picks up, and how long after a
   throw.
 - **Other packs**: say again how stacks lie, item by item or for all.
-- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`; `blocks.on_item_rested` for a
-  block of their own.
+- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
+  `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. Nobody is asked before a stack is thrown or
+  picked up: a mode says who may.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-02`, `MS-08`
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+  `content/examples_creatures/scripts/porter.luau`
+- **Holes**: `MS-08`
 
 ### Drops and recipes
 
 - **Files**: `loot`, `recipes`, `recipe_kinds`
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
 - **Other packs**: add recipes, replace or remove one with `replaces`. Not so a table.
-- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`.
+- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`, heard with `items.on_crafted` when a player made it.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
-- **Example**: `content/examples_creatures/crafting`
-- **Holes**: `MS-01`, `MS-02`, `MS-06`
+- **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`
+- **Holes**: `MS-01`, `MS-06`
 
 ### The player's body and character
 

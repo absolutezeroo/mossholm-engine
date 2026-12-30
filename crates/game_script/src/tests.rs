@@ -2814,6 +2814,50 @@ fn a_script_hears_an_item_consumed_and_opens_a_harmless_area() {
 }
 
 #[test]
+fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
+    let mut host = loaded(
+        r#"items.on_crafted(function(e) print(e.player, e.recipe, e.times) end)
+        local function say(what)
+            return function(e) print(what, e.player, e.id, e.at.x, e.item, e.count) end
+        end
+        ground.on_thrown(say("thrown"))
+        ground.on_picked_up(say("picked up"))"#,
+    );
+    let (player, id, count) = (7, u32::MAX, 4);
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let item = "ns:item".to_owned();
+    host.push(Event::ItemsCrafted(ItemsCraftedEvent {
+        player,
+        recipe: "ns:recipe".to_owned(),
+        times: 3,
+    }));
+    host.push(Event::GroundThrown(GroundThrownEvent {
+        player,
+        id,
+        at,
+        item: item.clone(),
+        count,
+    }));
+    host.push(Event::GroundPickedUp(GroundPickedUpEvent {
+        player,
+        id,
+        at,
+        item,
+        count,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "7\tns:recipe\t3",
+            "thrown\t7\t4294967295\t1\tns:item\t4",
+            "picked up\t7\t4294967295\t1\tns:item\t4",
+        ]
+    );
+}
+
+#[test]
 fn a_script_hears_an_item_used_on_a_block_or_on_none() {
     let mut host = loaded(
         r#"items.on_used(function(e)

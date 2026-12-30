@@ -50,12 +50,12 @@ pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use inside::Holders;
 pub use lying::OwedGives;
-pub(crate) use lying::{DropsOnDeath, GroundView, Lain, RestedStacks};
+pub(crate) use lying::{DropsOnDeath, GroundUsed, GroundView, Lain, RestedStacks};
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
 pub(crate) use moves::{plain, room};
 pub use requests::DEFAULT_SLOT_ACTION_REFILL_TICKS;
-pub(crate) use requests::{ContainerUsed, GridsBack};
+pub(crate) use requests::{ContainerUsed, GridsBack, ItemsCrafted};
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest,
     UiRequests,

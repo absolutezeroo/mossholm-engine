@@ -695,6 +695,21 @@ Written 2026-12-27, neither built nor tested yet; API 0.13.0 (ADR 0099, [`modes.
 
 API 0.15.0 (ADR 0101). `harms.on_dealt` has `by`, the player whose blow it was, and `item`, what they held; `harms.on_died` has `by`. Its `source` is then `player`.
 
+### What a player makes, throws and picks up
+
+Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `docs/MODDING_SURFACE.md`). `items.on_crafted`,
+`ground.on_thrown` and `ground.on_picked_up`, heard after, for quests and progress. Cases, each settled:
+
+- **Made**: the recipe and how many times it was, which may be fewer than asked. Not what it gave by chance.
+- **A block that works by itself** made it for nobody: `containers.on_taken` says who takes it.
+- **A stack that fits in part**: as many as were taken, told once; the rest is not told again while it waits for room.
+- **Thrown and picked up again**: both are told, so that a script counting what is gathered takes the first off
+  (`content/examples/scripts/gatherer.luau`).
+- **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
+  block throws or gathers.
+- **Nobody is asked before**: a mode says who throws and picks up. A hook that refuses would run at each tick for a player
+  who stands on a stack.
+
 ### What a player wears
 
 Written 2026-12-27, neither built nor tested yet; API 0.14.0 (ADR 0100). `items.on_wearing` and `items.on_taking_off`,

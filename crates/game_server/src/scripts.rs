@@ -40,11 +40,12 @@ use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_protocol::PlayerId;
 use game_script::{
-    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, ItemsConsumedEvent, ItemsTakenOffEvent,
-    ItemsUsedEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ScriptHost, StatusesEndedEvent, StatusesStartedEvent, stored_value,
+    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
+    GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsUsedEvent,
+    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
+    StatusesStartedEvent, stored_value,
 };
 use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
 
@@ -55,7 +56,9 @@ use crate::edit::{
 };
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News, Source};
-use crate::inventory::{ContainerUsed, RestedStacks, WornChanged, WornHeard, WornJudge};
+use crate::inventory::{
+    ContainerUsed, GroundUsed, ItemsCrafted, RestedStacks, WornChanged, WornHeard, WornJudge,
+};
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
@@ -303,6 +306,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(changed_mode)
         .add_observer(became)
         .add_observer(used_container)
+        .add_observer(used_ground)
+        .add_observer(crafted)
         .add_observer(creatures::creature_died)
         .add_observer(creatures::creature_used)
         .add_observer(creatures::creature_came)
@@ -546,6 +551,64 @@ fn used_container(
             count,
         })
     };
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player threw a stack or picked one up, told after what it did before.
+fn used_ground(
+    used: On<'_, '_, GroundUsed>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(used.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let what = &used.what;
+    let (id, at) = (what.id.0, run::script_pos(what.cell));
+    let (item, count) = (what.item.clone(), what.count);
+    let event = if used.thrown {
+        Event::GroundThrown(GroundThrownEvent {
+            player,
+            id,
+            at,
+            item,
+            count,
+        })
+    } else {
+        Event::GroundPickedUp(GroundPickedUpEvent {
+            player,
+            id,
+            at,
+            item,
+            count,
+        })
+    };
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player made a recipe, told after what it did before.
+fn crafted(
+    made: On<'_, '_, ItemsCrafted>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(made.player) else {
+        return;
+    };
+    let event = Event::ItemsCrafted(ItemsCraftedEvent {
+        player: session.player.get(),
+        recipe: made.recipe.clone(),
+        times: made.times.into(),
+    });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);
     }
