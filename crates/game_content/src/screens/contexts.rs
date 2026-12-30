@@ -39,13 +39,13 @@ impl Context {
             | ElementKind::SlotGrid { .. }
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
+            | ElementKind::TextField { .. }
+            | ElementKind::Cycler { .. }
             | ElementKind::Scroll
             | ElementKind::List { .. } => (true, true, false, false),
             ElementKind::Icon { .. } => (true, false, true, false),
             ElementKind::Progress { .. } => (true, false, false, true),
-            ElementKind::TextField { .. }
-            | ElementKind::Switch { .. }
-            | ElementKind::Cycler { .. }
+            ElementKind::Switch { .. }
             // Inside a Dropdown, which is judged as a menu's.
             | ElementKind::Popup
             | ElementKind::Actions

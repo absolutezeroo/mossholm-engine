@@ -282,6 +282,8 @@ fn asked_for_a_row() -> Asked {
         name: name.to_owned(),
         columns: Vec::new(),
         reasons: vec!["sold_out".to_owned()],
+        search: Vec::new(),
+        orders: Vec::new(),
     };
     Asked::new(&ScreenDef {
         actions: vec!["leave".to_owned(), "go".to_owned()],

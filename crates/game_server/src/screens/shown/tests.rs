@@ -28,6 +28,8 @@ fn definition() -> ScreenDef {
             kind: ValueKind::Number { min: 0, max: 9_999 },
         }],
         reasons: vec!["sold_out".to_owned()],
+        search: Vec::new(),
+        orders: Vec::new(),
     };
     ScreenDef {
         actions: vec!["buy".to_owned()],

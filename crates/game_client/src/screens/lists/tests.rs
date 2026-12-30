@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::input::InputPlugin;
 use bevy::input_focus::{InputDispatchPlugin, InputFocusPlugin, InputFocusVisible};
+use bevy::text::EditableText;
 use bevy::ui::InteractionDisabled;
-use bevy::ui_widgets::{Activate, ScrollArea, ScrollAreaPlugin};
+use bevy::ui_widgets::{Activate, ScrollArea, ScrollAreaPlugin, ValueChange};
 use bevy::window::PrimaryWindow;
 use game_content::pack::parse_manifest;
 use game_content::screens::{ScreenPack, load_screens};
@@ -15,14 +16,16 @@ use game_protocol::{
 };
 
 use super::*;
+use crate::menu::search::SearchField;
 use crate::schedule::ClientSet;
-use crate::screens::inputs::reach;
+use crate::screens::inputs::{ScreenChoice, choose, look_for, reach};
 use crate::screens::state::ScreenOp;
 use crate::screens::view::{click, open, sync};
 use crate::screens::{ScreenAction, state};
 use crate::ui::button::UiButton;
 use crate::ui::long::LongLists;
 use crate::ui::test_support::{add_layout, bounds, focus_on, focused, named, tap};
+use crate::ui::text_field::replace;
 
 const DEFINITION: &str = r#"(
     values: [(name: "open", kind: Flag)],
@@ -34,6 +37,8 @@ const DEFINITION: &str = r#"(
             (name: "seller", kind: Text(max_length: 64)),
         ],
         reasons: ["sold_out"],
+        search: ["seller"],
+        orders: ["price", "seller"],
     )],
 )"#;
 
@@ -51,6 +56,19 @@ const LOOK: &str = r#"(root: (kind: Panel, layout: (direction: Column), children
     (name: "loading", kind: Panel, visible_if: "offers.loading"),
     (name: "empty", kind: Panel, visible_if: "offers.empty"),
 ]))"#;
+
+/// [`LOOK`], with a search and an order.
+fn arranged_look() -> String {
+    LOOK.replace(
+        r#"(name: "loading""#,
+        r#"(kind: TextField(of: "offers.search")),
+    (kind: Cycler(of: "offers.order")),
+    (kind: Button(on_click: [Do("offers.clear")])),
+    (kind: Button(on_click: [Do("offers.reverse")])),
+    (kind: Text(value: "offers.found"), visible_if: "offers.searching"),
+    (name: "loading""#,
+    )
+}
 
 fn screen(look: &str) -> Arc<Screen> {
     let manifest = parse_manifest(r#"(id: "ns", version: "0.1.0", api_version: 1, depends: [])"#)
@@ -76,6 +94,8 @@ fn market(look: &str) -> App {
         .add_plugins((
             crate::ui::focus::plugin,
             crate::ui::recall::plugin,
+            crate::ui::cycler::plugin,
+            crate::menu::search::plugin,
             long::plugin,
         ))
         .init_resource::<Texts>()
@@ -83,9 +103,12 @@ fn market(look: &str) -> App {
         .init_resource::<WantedIcons>()
         .add_message::<ScreenAction>()
         .add_observer(click)
+        .add_observer(choose)
+        .add_observer(look_for)
         .add_systems(
             Update,
             (
+                arrange.after(crate::menu::search::tell),
                 follow.before(LongLists::Plan),
                 build.in_set(LongLists::Build),
                 (sync.after(LongLists::Place), draw_icons, reach).chain(),
@@ -116,9 +139,13 @@ fn state(app: &mut App) -> Mut<'_, state::ScreenState> {
 }
 
 fn row(number: u64, price: i32, refused: Option<u8>) -> ListRow {
+    sold_by("Ada", (number, price, refused))
+}
+
+fn sold_by(seller: &str, (number, price, refused): (u64, i32, Option<u8>)) -> ListRow {
     let columns = vec![
         WireValue::Number(price),
-        WireValue::Text(BoundedText::new("Ada").unwrap()),
+        WireValue::Text(BoundedText::new(seller).unwrap()),
     ];
     ListRow {
         number: RowNumber(number),
@@ -348,6 +375,16 @@ fn a_screen_built_again_shows_the_same_rows() {
     };
     let row = seen(&mut app);
     assert!(row > 20, "{row}");
+    build_again(&mut app);
+    assert!(
+        seen(&mut app).abs_diff(row) <= 1,
+        "{} {row}",
+        seen(&mut app)
+    );
+}
+
+/// The nodes go, for others of the same screen.
+fn build_again(app: &mut App) {
     let world = app.world_mut();
     let mut roots = world.query_filtered::<Entity, With<ScreenRoot>>();
     let root = roots.single(world).expect("the screen");
@@ -367,10 +404,151 @@ fn a_screen_built_again_shows_the_same_rows() {
         };
     world.run_system_once(build).expect("built");
     come_back(world, root);
+    settle(app);
+}
+
+fn field(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    let mut fields = world.query_filtered::<Entity, With<SearchField>>();
+    fields.single(world).expect("one search")
+}
+
+fn type_in(app: &mut App, text: &str) {
+    let field = field(app);
+    let mut typed = app.world_mut().get_mut::<EditableText>(field);
+    replace(typed.as_mut().expect("a field"), text);
+    settle(app);
+}
+
+fn typed(app: &mut App) -> String {
+    let field = field(app);
+    let typed = app.world().get::<EditableText>(field).expect("a field");
+    typed.value().to_string()
+}
+
+/// The rows built, from the top.
+fn in_order(app: &mut App) -> Vec<u64> {
+    let rows = buttons(app).into_iter();
+    let mut rows: Vec<(f32, u64)> = rows
+        .map(|row| {
+            let button = named(app, &format!("offers:{row}"));
+            (bounds(app, button).min.y, row)
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|(_, row)| row).collect()
+}
+
+/// Four offers, whose prices go down.
+fn arranged() -> App {
+    let mut app = market(&arranged_look());
+    let sellers = ["Ada", "Bob", "Zoé", "Bob"];
+    let rows = sellers.iter().zip([(0, 40), (1, 30), (2, 20), (3, 10)]);
+    let rows = rows.map(|(seller, (number, price))| sold_by(seller, (number, price, None)));
+    tell(&mut app, rows.collect());
+    app
+}
+
+#[test]
+fn a_search_shows_the_rows_that_have_it_and_leaves_the_one_chosen() {
+    let mut app = arranged();
+    press(&mut app, 0);
+    let bob = named(&mut app, "offers:1");
+    type_in(&mut app, "bob");
+    assert_eq!(in_order(&mut app), [1, 3]);
+    assert_eq!(named(&mut app, "offers:1"), bob, "not built again");
+    assert_eq!(state(&mut app).asked.row_of(0), Some(RowNumber(0)));
+    let world = app.world_mut();
+    let mut texts = world.query::<&Text>();
+    assert!(texts.iter(world).any(|text| text.0 == "2 of 4"));
+    // One more that has it.
+    tell(&mut app, vec![sold_by("Bobby", (9, 5, None))]);
+    assert_eq!(in_order(&mut app), [1, 3, 9]);
+
+    let clears = named(&mut app, "screen:offers.clear");
+    assert!(app.world().get::<InteractionDisabled>(clears).is_none());
+    app.world_mut().trigger(Activate { entity: clears });
     settle(&mut app);
+    assert_eq!(typed(&mut app), "");
+    assert_eq!(in_order(&mut app), [0, 1, 2, 3, 9]);
+    assert!(app.world().get::<InteractionDisabled>(clears).is_some());
+}
+
+/// A row is under its own button wherever it goes: one held down as the order changes is let go on another.
+#[test]
+fn another_order_moves_the_rows_and_builds_none() {
+    let mut app = arranged();
+    let held = named(&mut app, "offers:0");
+    let next = named(&mut app, "screen:offers.order:next");
+    app.world_mut().trigger(Activate { entity: next });
+    settle(&mut app);
+    assert_eq!(in_order(&mut app), [3, 2, 1, 0], "by price");
+    assert_eq!(named(&mut app, "offers:0"), held);
+    // The dearest is the cheapest from now on.
+    tell(&mut app, vec![row(0, 1, None)]);
+    assert_eq!(in_order(&mut app), [0, 3, 2, 1]);
+    app.world_mut().trigger(Activate { entity: next });
+    settle(&mut app);
+    assert_eq!(in_order(&mut app), [0, 1, 3, 2], "by seller");
+    let turns = named(&mut app, "screen:offers.reverse");
+    app.world_mut().trigger(Activate { entity: turns });
+    settle(&mut app);
+    assert_eq!(in_order(&mut app), [2, 1, 3, 0]);
     assert!(
-        seen(&mut app).abs_diff(row) <= 1,
-        "{} {row}",
-        seen(&mut app)
+        !state(&mut app).asked.has_unsent(),
+        "the server is told nothing"
     );
+}
+
+/// From its search the keyboard goes to the first row found, and Down is a key of nothing else there.
+#[test]
+fn the_keyboard_goes_from_the_search_to_what_it_found() {
+    let mut app = arranged();
+    type_in(&mut app, "zoe");
+    let field = field(&mut app);
+    focus_on(&mut app, field);
+    tap(&mut app, KeyCode::ArrowDown);
+    settle(&mut app);
+    let found = named(&mut app, "offers:2");
+    assert_eq!(focused(&app), Some(found));
+    assert_eq!(state(&mut app).asked.row_of(0), None, "it is not chosen");
+}
+
+#[test]
+fn a_screen_built_again_is_seen_as_the_player_arranged_it() {
+    let mut app = arranged();
+    type_in(&mut app, "bob");
+    state(&mut app).lists.put_in_order(0, 1);
+    settle(&mut app);
+    build_again(&mut app);
+    assert_eq!(typed(&mut app), "bob");
+    assert_eq!(in_order(&mut app), [3, 1]);
+    let next = named(&mut app, "screen:offers.order:next");
+    app.world_mut().trigger(Activate { entity: next });
+    settle(&mut app);
+    assert_eq!(state(&mut app).lists.order(0), 2, "from the one it was in");
+}
+
+/// Drawn by the look, as the choices of the screen are.
+#[test]
+fn an_order_is_chosen_in_either_widget() {
+    for kind in ["Dropdown", "Radio"] {
+        let look = arranged_look().replace("Cycler(", &format!("{kind}("));
+        let mut app = market(&look);
+        let world = app.world_mut();
+        let mut widgets = world.query::<(Entity, &ScreenChoice)>();
+        let (widget, drawn) = widgets.single(world).expect("the order");
+        let word = |word: &str| format!("ns.screen.market.offers.order.{word}");
+        assert_eq!(drawn.choice.choices, ["given", "price", "seller"].map(word));
+        assert_eq!(
+            (drawn.choice.selected, drawn.choice.radio),
+            (0, kind == "Radio")
+        );
+        world.trigger(ValueChange {
+            source: widget,
+            value: 2_usize,
+            is_final: true,
+        });
+        assert_eq!(state(&mut app).lists.order(0), 2);
+    }
 }

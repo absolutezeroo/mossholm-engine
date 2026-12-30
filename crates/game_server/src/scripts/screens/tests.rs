@@ -80,6 +80,8 @@ fn a_row_is_set_and_read_by_its_id() {
                 kind: ValueKind::Flag,
             }],
             reasons: Vec::new(),
+            search: Vec::new(),
+            orders: Vec::new(),
         }],
         ..ScreenDef::default()
     };

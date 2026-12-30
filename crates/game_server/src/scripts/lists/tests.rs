@@ -28,6 +28,8 @@ fn screens() -> ScreenDefs {
             column("by", ValueKind::Text { max_length: 4 }),
         ],
         reasons: vec!["late".to_owned(), "sold_out".to_owned()],
+        search: Vec::new(),
+        orders: Vec::new(),
     };
     let screen = ScreenDef {
         lists: vec![list],

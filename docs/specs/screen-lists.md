@@ -67,6 +67,13 @@ The look: elements that menus have, allowed from now on in a screen.
   the list; an action is asked for beside it. Nothing holds while no script has shown anything in the list. How many of an item a column has is not shown.
 - A search and an order, both optional: `TextField(of: "offers.search")` and `Cycler(of: "offers.order")`, over the columns the definition lists in `search` and
   `orders`. Both stay on the client: nothing is sent.
+- **As written in step 6.** `search: ["ware", "seller"]` names columns that are texts or items, an item being searched by its name in the player's language;
+  `orders: ["price", "ware"]` names columns of any kind: numbers from the least, words as a reader has them, flags that are true first. The order the rows were given in
+  comes before those, and rows that are equal keep it. The words of the orders are the texts `<pack>.screen.<screen>.<list>.order.<column>`, and `...order.given`.
+  - The look may draw each once, or not at all: the search is a `TextField`, the order a `Cycler`, a `Dropdown` or a `Radio`. Buttons may do `offers.clear`, which can be pressed while something is typed, and
+    `offers.reverse`. `offers.searching`, `offers.no_match` and `offers.reversed` are conditions, `offers.found` a value ("3 of 100").
+  - The keys are those of Solo: Ctrl+F to the field, Enter or Down from it to the first row found, Escape empties it before it closes the screen.
+  - A row filtered out stays chosen, and its offer stands: the look shows beside the list what is about to be bought. What is typed and chosen goes with the screen.
 
 ## 2. A list is shared, and shown to who may see it
 
@@ -216,7 +223,9 @@ Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 
 goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. Step 3 is written on 2026-12-30, not compiled nor tested
 yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. Step 4 is written on 2026-12-30, not compiled nor tested yet: `ui/long/kept.rs`, `screens/rows.rs` and
 `screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists. Step 5 is written on 2026-12-30, not compiled nor tested yet: `scripts/lists.rs`, `game_script::read_rows`,
-script API 0.18.0. `cargo xtask mod-test` plays the rows too, without looking at their columns.
+script API 0.18.0. `cargo xtask mod-test` plays the rows too, without looking at their columns. Step 6 is written on 2026-12-30, not compiled nor tested yet:
+`rows/arranged.rs` of the client, protocol 76, content hash 40. **What it costs is still to be measured** (step 7): a list in an order whose 5,000 rows are still coming, or change at every
+tick, is put in order again in each frame.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.

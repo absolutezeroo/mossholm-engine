@@ -2,19 +2,24 @@
 //! the rows the server told ([`super::rows`]), and whose rows are built from the look as it asks for them.
 //!
 //! A row is built once, however often it changes: [`super::view::sync`] writes in it what it says now, so that neither what
-//! is in sight nor the keyboard moves. It goes with its item, and is never another's.
+//! is in sight nor the keyboard moves. It goes with its item, and is never another's. A search or another order gives the
+//! list other keys, as rows that come and go do.
 
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::screens::{Element, Flow, Screen};
 use game_protocol::RowNumber;
+use game_sim::Items;
+use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
 use super::rows::RowAt;
 use super::slots::{ItemIcons, WantedIcons};
 use super::state::ScreenState;
+use super::tip::item_name;
 use super::view::Skin;
+use crate::menu::search::Searched;
 use crate::texts::Texts;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, KnownHeights, LongList};
@@ -83,6 +88,7 @@ pub(super) fn show(
     };
     let (name, keys) = (heights_of(open, list), state.lists.keys(list));
     node.insert((
+        Searched(list),
         ListView {
             root,
             list,
@@ -95,6 +101,27 @@ pub(super) fn show(
             LongList::all(name, keys)
         },
     ));
+}
+
+/// Arranges again the lists whose rows changed, or what the player asks of them, and all of them once items have other names.
+pub(super) fn arrange(
+    mut screens: Query<'_, '_, &mut ScreenState>,
+    texts: Res<'_, Texts>,
+    items: Option<Res<'_, Items>>,
+) {
+    let renamed = texts.is_changed() || items.as_ref().is_some_and(DetectChanges::is_changed);
+    let name = |item: ItemTypeId| {
+        let item = items.as_ref().and_then(|items| items.get(item));
+        item.map_or_else(String::new, |item| item_name(&texts, &item.name))
+    };
+    for mut state in &mut screens {
+        if renamed {
+            state.lists.renamed();
+        }
+        if state.lists.is_stale() {
+            state.lists.arrange(&name);
+        }
+    }
 }
 
 /// Gives each list the rows there are now.

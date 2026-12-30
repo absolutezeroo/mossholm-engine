@@ -607,7 +607,9 @@ at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `
 **Lists of a mod's screen** (`docs/specs/screen-lists.md`): `Context::Row` of `contexts.rs` is what a row may have. `LookCheck::listing` has
 each list of the definition drawn once, in a `Scroll` with a height, and its rows chosen by a button where an input is one of them
 (`choice::chooses`); an element there has no `name`, for there are as many as rows. A name in a row is a column first (`LookCheck::held`), then
-a value of the screen.
+a value of the screen. `search` and `orders` name columns (`check_arranged`), which the look draws or not, once at most: `<list>.search` and
+`<list>.order` (`ScreenDef::searched`, `ordered`), with the states, the value and the actions `LookCheck::is_state`, `is_said` and `arranges` name. They are in the
+definition, and so hashed and sent, for the client reads its definitions from the snapshot alone.
 
 **The picture of an item** (`ElementKind::Icon`): in a list whose items have one (`ListSpec::icon`), as the
 look `statuses` has. `blinks_s` has it come and go over the last of its item's time.

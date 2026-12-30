@@ -234,7 +234,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 39);
+    assert_eq!(CONTENT_HASH_VERSION, 40);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -1013,6 +1013,8 @@ fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
                 },
             ],
             reasons: vec!["full".to_owned()],
+            search: vec!["says".to_owned()],
+            orders: vec!["says".to_owned(), "far".to_owned()],
         }],
         ..ScreenDef::default()
     };
@@ -1052,8 +1054,8 @@ fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let inputs = two.split_at(two.len() - 2).0;
     assert!(with(&[inputs, &[1, 2, b'g', b'o', 0, 0]].concat()).is_err());
 
-    // No input nor confirmation, one list: its name, its columns, no reason.
-    let list = |columns: &[u8]| [&[0_u8, 0, 1, 1, b'l'][..], columns, &[0]].concat();
+    // No input nor confirmation, one list: its name, its columns, no reason, nothing searched, one order.
+    let list = |columns: &[u8]| [&[0_u8, 0, 1, 1, b'l'][..], columns, &[0, 0, 0]].concat();
     assert!(
         with(&list(&[1, 1, b'c', 1])).is_ok(),
         "one column, yes or no"
@@ -1064,6 +1066,23 @@ fn a_screens_inputs_go_through_the_snapshot_and_hostile_ones_are_refused() {
         list(&[&[9][..], &[1, b'c', 1].repeat(9)].concat()),
         list(&[1, 3, b'w', b'h', b'y', 1]),
         list(&[1, 1, b'c', 2, 65]),
+        // A flag searched, a column there is not, the same order twice, more of them than there may be.
+        [
+            &[0_u8, 0, 1, 1, b'l', 1, 1, b'c', 1, 0][..],
+            &[1, 1, b'c', 0],
+        ]
+        .concat(),
+        [
+            &[0_u8, 0, 1, 1, b'l', 1, 1, b'c', 1, 0][..],
+            &[0, 1, 1, b'd'],
+        ]
+        .concat(),
+        [
+            &[0_u8, 0, 1, 1, b'l', 1, 1, b'c', 1, 0][..],
+            &[0, 2, 1, b'c', 1, b'c'],
+        ]
+        .concat(),
+        [&[0_u8, 0, 1, 1, b'l', 1, 1, b'c', 1, 0][..], &[0, 9]].concat(),
         // More lists than there may be.
         vec![0, 0, 5],
     ] {

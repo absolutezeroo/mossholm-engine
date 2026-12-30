@@ -1,8 +1,9 @@
-//! The search of a menu's list: a field of its look, typed in while the list below changes. For any menu:
-//! [`field`] marks the look's field and [`clears`] a button, and the menu is told each change of what is typed
-//! ([`ValueChange<String>`](ValueChange), from the field). What is found is its own affair (`crate::search`).
+//! The search of a list: a field of its look, typed in while the list below changes. For any menu, and for the screens of
+//! mods: [`searches`] marks the look's field (a menu's by [`field`]) and [`clears`] a button, and whoever shows the list is
+//! told each change of what is typed ([`ValueChange<String>`](ValueChange), from the field). What is found is its own affair
+//! (`crate::search`). Where there are several lists, each has a number, which its node says too ([`Searched`]).
 //!
-//! The keys: Ctrl+F goes to the field; Enter or Down, from it, to the first thing that can be used in the
+//! The keys: Ctrl+F goes to the first field; Enter or Down, from it, to the first thing that can be used in its
 //! list, which is not used; Escape empties the field before it leaves the menu, and after it answered a
 //! question ([`EscapePresses`]).
 
@@ -21,37 +22,52 @@ use crate::search::MAX_SEARCH_CHARS;
 use crate::ui::recall::Arranges;
 use crate::ui::text_field::replace;
 
+/// The number of the list of a menu, which has one.
+pub(super) const ONLY: u8 = 0;
+
 /// The field of a search.
 #[derive(Component)]
-pub(super) struct SearchField {
+pub(crate) struct SearchField {
+    /// The number of its list.
+    of: u8,
     /// What the menu was told last.
     known: String,
     /// It takes the focus back: Bevy's field lets go of it on Escape, a click on another button too.
     back: bool,
 }
 
-/// A button that empties the search; disabled while there is nothing to empty.
+/// A button that empties the search of the list of that number; disabled while there is nothing to empty.
 #[derive(Component)]
-pub(super) struct ClearsSearch;
+pub(crate) struct ClearsSearch(u8);
 
-/// Makes `entity`, a field of a look, a search where `typed` is typed already.
-pub(super) fn field(entity: &mut EntityCommands<'_>, typed: &str) -> Widget {
+/// On the node of the list of that number: where the keyboard goes from its search. Without one, to what scrolls.
+#[derive(Component)]
+pub(crate) struct Searched(pub(crate) u8);
+
+/// Makes `entity`, a text field, the search of the list `of`, where `typed` is typed already.
+pub(crate) fn searches(entity: &mut EntityCommands<'_>, of: u8, typed: &str) {
     entity.insert(SearchField {
+        of,
         known: typed.to_owned(),
         back: false,
     });
     if !typed.is_empty() {
         entity.insert(EscapePresses::Search);
     }
+}
+
+/// Makes `entity`, a field of a menu's look, its search, where `typed` is typed already.
+pub(super) fn field(entity: &mut EntityCommands<'_>, typed: &str) -> Widget {
+    searches(entity, ONLY, typed);
     Widget::TextField {
         initial: typed.to_owned(),
         max: MAX_SEARCH_CHARS,
     }
 }
 
-/// Makes `button` empty the search, where `typed` is typed already.
-pub(super) fn clears(button: &mut EntityCommands<'_>, typed: &str) {
-    button.insert((ClearsSearch, Arranges));
+/// Makes `button` empty the search of the list `of`, where `typed` is typed already.
+pub(crate) fn clears(button: &mut EntityCommands<'_>, of: u8, typed: &str) {
+    button.insert((ClearsSearch(of), Arranges));
     if typed.is_empty() {
         button.insert(InteractionDisabled);
     }
@@ -64,9 +80,9 @@ fn focus(world: &mut World, entity: Entity) {
 }
 
 /// Tells the menu what is typed, once the keys of the frame are in the text. Before whoever fills the list.
-pub(super) fn tell(
+pub(crate) fn tell(
     mut fields: Query<'_, '_, (Entity, &mut SearchField, &EditableText)>,
-    buttons: Query<'_, '_, Entity, With<ClearsSearch>>,
+    buttons: Query<'_, '_, (Entity, &ClearsSearch)>,
     mut commands: Commands<'_, '_>,
 ) {
     for (entity, mut field, text) in &mut fields {
@@ -86,7 +102,7 @@ pub(super) fn tell(
         } else {
             commands.entity(entity).insert(EscapePresses::Search);
         }
-        for button in &buttons {
+        for (button, _) in buttons.iter().filter(|(_, clears)| clears.0 == field.of) {
             let mut button = commands.entity(button);
             if now.is_empty() {
                 button.insert(InteractionDisabled);
@@ -106,13 +122,14 @@ pub(super) fn tell(
 /// Empties the search, by its button or by Escape, which presses the field itself.
 fn empty(
     activate: On<'_, '_, Activate>,
-    buttons: Query<'_, '_, (), With<ClearsSearch>>,
+    buttons: Query<'_, '_, &ClearsSearch>,
     mut fields: Query<'_, '_, (Entity, &mut SearchField, &mut EditableText)>,
     focus: Option<Res<'_, InputFocus>>,
 ) {
-    let by_button = buttons.contains(activate.entity);
+    let cleared = buttons.get(activate.entity).ok().map(|clears| clears.0);
     let focused = focus.and_then(|focus| focus.get());
     for (entity, mut field, mut text) in &mut fields {
+        let by_button = cleared == Some(field.of);
         if by_button || entity == activate.entity {
             // Escape leaves the focus on a row found: its world stays in sight.
             field.back = by_button || focused == Some(entity);
@@ -149,7 +166,8 @@ fn go_to_the_search(
 
 fn go_to_the_list(
     input: On<'_, '_, FocusedInput<KeyboardInput>>,
-    fields: Query<'_, '_, (), With<SearchField>>,
+    fields: Query<'_, '_, &SearchField>,
+    lists: Query<'_, '_, (Entity, &Searched)>,
     areas: Query<'_, '_, Entity, With<ScrollArea>>,
     parents: Query<'_, '_, &ChildOf>,
     children: Query<'_, '_, &Children>,
@@ -161,12 +179,23 @@ fn go_to_the_list(
         input.input.key_code,
         KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::ArrowDown
     );
-    if !goes || input.input.state != ButtonState::Pressed || !fields.contains(field) {
+    let Ok(search) = fields.get(field) else {
+        return;
+    };
+    if !goes || input.input.state != ButtonState::Pressed {
         return;
     }
     let root = |entity: Entity| parents.iter_ancestors(entity).last();
-    let first = (areas.iter())
-        .filter(|area| root(*area) == root(field))
+    let is_near = |entity: &Entity| root(*entity) == root(field);
+    let list = (lists.iter())
+        .filter(|(_, list)| list.0 == search.of)
+        .map(|(entity, _)| entity)
+        .find(is_near);
+    let places = match list {
+        Some(list) => vec![list],
+        None => areas.iter().filter(is_near).collect(),
+    };
+    let first = (places.into_iter())
         .flat_map(|area| children.iter_descendants_depth_first(area))
         .find(|widget| widgets.get(*widget).is_ok_and(|index| index.0 >= 0));
     if let Some(first) = first {
@@ -175,7 +204,7 @@ fn go_to_the_list(
     }
 }
 
-pub(super) fn plugin(app: &mut App) {
+pub(crate) fn plugin(app: &mut App) {
     app.add_observer(empty)
         .add_observer(go_to_the_list)
         .add_systems(

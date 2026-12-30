@@ -9,6 +9,7 @@ use game_voxel::registry::is_valid_name;
 use super::choice;
 use super::component::{Origins, written_name};
 use super::contexts::Context;
+use super::definition::AS_GIVEN;
 use super::effects::{BoxGradient, FrameShadow, MAX_BREATHING, WordShadow};
 use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
 use super::menu::{ListSpec, MenuSpec};
@@ -402,6 +403,37 @@ fn check_list(file: &str, list: &ListDef, errors: &mut Errors) {
     for word in &list.reasons {
         check_name(file, word, &mut words, errors);
     }
+    check_arranged(file, list, errors);
+}
+
+/// What the player looks through and puts in order are columns, each once.
+fn check_arranged(file: &str, list: &ListDef, errors: &mut Errors) {
+    let mut wrong = |message: String| {
+        errors.push(error_at(file, format!("`{}`: {message}", list.name)));
+    };
+    let kind = |name: &str| {
+        let mut columns = list.columns.iter();
+        columns.find(|column| column.name == name).map(|it| it.kind)
+    };
+    for (what, names) in [("search", &list.search), ("orders", &list.orders)] {
+        let mut seen = BTreeSet::new();
+        for name in names {
+            if !seen.insert(name.as_str()) {
+                wrong(format!("{what}: `{name}` is there twice"));
+            }
+            match kind(name) {
+                None => wrong(format!("{what}: unknown column `{name}`")),
+                Some(ValueKind::Number { .. } | ValueKind::Flag) if what == "search" => {
+                    wrong(format!("search: `{name}` is neither a text nor an item"));
+                }
+                // The word of its order would be that of the rows as they were given.
+                Some(_) if what == "orders" && name == AS_GIVEN => {
+                    wrong(format!("orders: a column called `{name}`"));
+                }
+                Some(_) => {}
+            }
+        }
+    }
 }
 
 /// The rules one input is held to, but for its name.
@@ -499,6 +531,8 @@ const ACTION_STATES: [&str; 4] = ["due", "ready", "changed", "sent"];
 const INPUT_WORDS: [&str; 2] = ["choice", "why"];
 /// What a look may ask of a list, likewise: one of them or none holds.
 const LIST_STATES: [&str; 2] = ["loading", "empty"];
+/// Of a list with a `search`: `no_match` is one of those above.
+const SEARCH_STATES: [&str; 2] = ["searching", "no_match"];
 /// What a look may ask of a row inside it, by its name alone.
 const ROW_STATES: [&str; 4] = ["chosen", "other", "allowed", "refused"];
 
@@ -536,8 +570,10 @@ pub(super) struct LookCheck<'a> {
     discards: usize,
     /// How often each input of the definition is drawn, in its order.
     drawn: Vec<usize>,
-    /// How often each of its lists is.
+    /// How often each of its lists is, and its search and its order.
     listed: Vec<usize>,
+    searched: Vec<usize>,
+    ordered: Vec<usize>,
     /// The list of the screen whose row the elements checked are in.
     row: Option<&'a ListDef>,
     errors: &'a mut Errors,
@@ -586,6 +622,8 @@ impl<'a> LookCheck<'a> {
             discards: 0,
             drawn: vec![0; definition.inputs.len()],
             listed: vec![0; definition.lists.len()],
+            searched: vec![0; definition.lists.len()],
+            ordered: vec![0; definition.lists.len()],
             row: None,
             errors,
         };
@@ -641,7 +679,20 @@ impl<'a> LookCheck<'a> {
                 ));
             }
         }
-        if menu.is_none() && !definition.inputs.is_empty() {
+        let searched = std::mem::take(&mut check.searched);
+        let ordered = std::mem::take(&mut check.ordered);
+        for (what, each) in [("search", searched), ("order", ordered)] {
+            for (list, times) in definition.lists.iter().zip(each) {
+                if times > 1 {
+                    check.error(format!(
+                        "the {what} of `{}` is drawn {times} times, at most once",
+                        list.name
+                    ));
+                }
+            }
+        }
+        let orders = definition.lists.iter().any(|list| !list.orders.is_empty());
+        if menu.is_none() && (orders || !definition.inputs.is_empty()) {
             choice::check(&look.root, false, file, check.errors);
         }
         for name in std::mem::take(&mut check.referred) {
@@ -716,6 +767,14 @@ impl<'a> LookCheck<'a> {
         self.kind(&element.kind);
         if self.menu.is_none() {
             self.listing(element);
+            if element.enabled_if.is_some()
+                && matches!(
+                    element.kind,
+                    ElementKind::TextField { .. } | ElementKind::Cycler { .. }
+                )
+            {
+                self.error("a search and an order can always be used: no `enabled_if`".to_owned());
+            }
         }
         self.tip(element);
         self.breathes(element);
@@ -918,7 +977,11 @@ impl<'a> LookCheck<'a> {
             | ElementKind::Component { .. }
             | ElementKind::Part { .. } => {}
             ElementKind::TextField { of, size, hint } => {
-                self.widget("field", of);
+                if self.menu.is_none() {
+                    self.search(of);
+                } else {
+                    self.widget("field", of);
+                }
                 self.text_size(*size);
                 if let Some(hint) = hint {
                     self.text_key(hint);
@@ -927,6 +990,13 @@ impl<'a> LookCheck<'a> {
             ElementKind::Switch { of } => self.widget("switch", of),
             ElementKind::Dropdown { of } | ElementKind::Radio { of } if self.menu.is_none() => {
                 self.input(of);
+            }
+            ElementKind::Cycler { of } if self.menu.is_none() => {
+                if !self.order(of) {
+                    self.error(format!(
+                        "unknown order `{of}`: a Cycler is `<list>.order`, of a list with `orders`"
+                    ));
+                }
             }
             ElementKind::Cycler { of }
             | ElementKind::Dropdown { of }
@@ -1106,6 +1176,10 @@ impl<'a> LookCheck<'a> {
                                 self.error("`choose`: no input is a `Row` of this list".to_owned());
                             }
                         }
+                        Click::Do(action)
+                            if self.menu.is_none()
+                                && self.row.is_none()
+                                && self.arranges(action) => {}
                         Click::Do(action) => {
                             let of_item = self
                                 .item
@@ -1247,8 +1321,45 @@ impl<'a> LookCheck<'a> {
         }
     }
 
-    /// A `Dropdown` or a `Radio` of a screen, which asks for its input `of`.
+    /// The search of a list of the screen.
+    fn search(&mut self, of: &str) {
+        let Some((at, _)) = self.definition.searched(of) else {
+            self.error(format!(
+                "unknown search `{of}`: a TextField is `<list>.search`, of a list with a `search`"
+            ));
+            return;
+        };
+        if let Some(times) = self.searched.get_mut(usize::from(at)) {
+            *times += 1;
+        }
+    }
+
+    /// The order of a list of the screen: `false` for a name that is none.
+    fn order(&mut self, of: &str) -> bool {
+        let Some((at, _)) = self.definition.ordered(of) else {
+            return false;
+        };
+        if let Some(times) = self.ordered.get_mut(usize::from(at)) {
+            *times += 1;
+        }
+        true
+    }
+
+    /// Whether `action` is what a button does to how a list of the screen is seen.
+    fn arranges(&self, action: &str) -> bool {
+        let list = |of: &str| self.definition.list(of).map(|(_, list)| list);
+        match action.split_once('.') {
+            Some((of, "clear")) => list(of).is_some_and(|list| !list.search.is_empty()),
+            Some((of, "reverse")) => list(of).is_some_and(|list| !list.orders.is_empty()),
+            _ => false,
+        }
+    }
+
+    /// A `Dropdown` or a `Radio` of a screen, which asks for its input `of`, or chooses the order of a list.
     fn input(&mut self, of: &str) {
+        if self.order(of) {
+            return;
+        }
         let Some((at, _)) = self.definition.input(of) else {
             self.error(format!("unknown input `{of}`"));
             return;
@@ -1264,8 +1375,15 @@ impl<'a> LookCheck<'a> {
         let Some((of, state)) = condition.split_once('.') else {
             return false;
         };
+        let list = self.definition.list(of).map(|(_, list)| list);
         if LIST_STATES.contains(&state) {
-            return self.definition.list(of).is_some();
+            return list.is_some();
+        }
+        if SEARCH_STATES.contains(&state) {
+            return list.is_some_and(|list| !list.search.is_empty());
+        }
+        if state == "reversed" {
+            return list.is_some_and(|list| !list.orders.is_empty());
         }
         if INPUT_STATES.contains(&state) {
             return self.definition.input(of).is_some();
@@ -1274,9 +1392,13 @@ impl<'a> LookCheck<'a> {
             && (self.definition.action(of)).is_some_and(|action| self.definition.confirms(action))
     }
 
-    /// Whether `value` is one of the words an input has beside its options.
+    /// Whether `value` is one of the words an input has beside its options, or how much a search found.
     fn is_said(&self, value: &str) -> bool {
         value.split_once('.').is_some_and(|(of, said)| {
+            if said == "found" {
+                let list = self.definition.list(of);
+                return list.is_some_and(|(_, list)| !list.search.is_empty());
+            }
             let input = self.definition.input(of).map(|(_, input)| &input.kind);
             match input {
                 Some(InputKind::Choice { .. }) => INPUT_WORDS.contains(&said),
