@@ -17,7 +17,7 @@
 //! world's block ids and content hash, its clock ([`WorldClock`], `clock.rs`), its writer thread
 //! closed with the lock after the app.
 
-mod acquire;
+pub(crate) mod acquire;
 mod block_data;
 mod block_fluid;
 mod block_work;
@@ -25,24 +25,24 @@ mod check;
 mod clock;
 mod cylinder;
 mod database;
-mod folder;
-mod generation;
+pub(crate) mod folder;
+pub(crate) mod generation;
 mod label;
 mod limits;
 mod missing_content;
 mod new_land;
 mod places;
 mod prefill;
-mod preview;
-mod save;
+pub(crate) mod preview;
+pub(crate) mod save;
 #[cfg(any(test, feature = "load_test"))]
 mod scatter;
 mod scene;
 mod sky;
-mod spawn;
+pub(crate) mod spawn;
 mod spawn_repair;
 mod stale;
-mod started;
+pub(crate) mod started;
 mod store;
 mod unload;
 

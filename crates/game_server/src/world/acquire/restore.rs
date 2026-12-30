@@ -44,7 +44,7 @@ pub enum UnreadableChunk {
 impl UnreadableChunk {
     /// Whether another version of the world's packs may read it: its rows are whole, and what
     /// they hold breaks a rule the packs give (which cells and fluids exist).
-    pub(in crate::world) fn may_be_the_content(&self) -> bool {
+    pub(crate) fn may_be_the_content(&self) -> bool {
         matches!(
             self,
             Self::Restore(
