@@ -361,6 +361,7 @@ impl Mind {
         let (rules, now) = (ask.rules, ask.now);
         self.rests.resize(rules.does.len(), 0);
         let mut input = input;
+        let held = input.yaw;
         self.move_gauges(ask);
         self.settles(ask);
         if let (Some(about), Some(senses)) = (about, &rules.senses) {
@@ -405,7 +406,7 @@ impl Mind {
             }
         }
         self.step_aside(ask, &mut input);
-        self.comes_down(ask, &mut input);
+        self.comes_down(ask, &mut input, held);
         self.speak_up(ask);
         if ask.wet == Wet::Swims && input.buttons & MoveInput::FLY == 0 {
             input.buttons |= MoveInput::JUMP;

@@ -7,6 +7,7 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v74 — 2026-12-29
 
+- Creatures fly when their body can and `MoveInput::FLY` is held (ADR 0097, added on 2026-12-30, before any build of this version was given out): no byte changes, but both sides must step them so.
 - What a status does to how fast blows follow one another (ADR 0101). `HandsChange`, the end of each status of a player (`Statuses`, replicated), ends with `recover`, a zigzag varint of 16 bits, in percent more.
 - Goldens, for the owner's review: `golden_component_bytes` (the line of two statuses: one byte more each); `PROTOCOL_VERSION` 74: the LAN token request's and announcement's version byte becomes `4a` (`tests/lan_golden.rs`).
 

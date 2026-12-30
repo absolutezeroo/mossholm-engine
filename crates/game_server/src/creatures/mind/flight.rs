@@ -58,11 +58,8 @@ impl Flight {
     fn is_stuck(&mut self, to: SubBlockPos, (far, at): (i64, i32), now: u64) -> bool {
         let nearer = far + i64::from(NEARER) <= self.nearest;
         if to != self.to || nearer || at >= self.top.saturating_add(NEARER) {
-            self.nearest = if to == self.to {
-                far.min(self.nearest)
-            } else {
-                far
-            };
+            // Also once it is higher: what it then comes down brings it nearer again.
+            self.nearest = far;
             (self.to, self.top, self.since) = (to, at, now);
         }
         now.saturating_sub(self.since) >= STUCK
@@ -73,6 +70,11 @@ impl Flight {
 pub(super) fn is_aloft(ask: &Ask<'_>) -> bool {
     let movement = &ask.state.movement;
     movement.flying() && !movement.on_ground
+}
+
+/// The room over a place that one comes down on from its height, in units.
+pub(super) fn room_over(ask: &Ask<'_>) -> i32 {
+    units((ask.around.ground.flies).map_or(HIGH.1, |high| high.most))
 }
 
 /// Whether it came down at `to`.
@@ -155,6 +157,17 @@ impl Mind {
         let across = pace_of(body, pace).max(1);
         let up = top_speed(body.fly.vertical_accel, momentum).max(1);
         let near = far <= NEAR;
+        if near
+            && state.movement.on_ground
+            && at.y > to.y.saturating_add(SUB_BLOCK_UNITS)
+            && input.buttons & MoveInput::SNEAK != 0
+        {
+            // It came down on what is over it.
+            return Goes::Failed;
+        }
+        let by = |up: i32| around.moved(at, SubBlockPos::new(0, up, 0));
+        // Right under what it goes onto: out from there first.
+        let under = at.y < to.y && far <= 2 * NEAR && by(SUB_BLOCK_UNITS).is_none();
         let cruise = flight.ground.max(to.y).saturating_add(flight.high);
         // Down from its height as steep as it can.
         let slope = far.saturating_mul(i64::from(up)) / i64::from(across);
@@ -176,18 +189,22 @@ impl Mind {
         };
         let (x, z) = (i64::from(state.vel.x), i64::from(state.vel.z));
         let drift = coasts((x * x + z * z).isqrt(), momentum);
-        let mut goes = far > drift + DRIFTS;
+        let mut goes = under || far > drift + DRIFTS;
         if goes {
-            let sees = sees(&around, across).min(i32::try_from(far).unwrap_or(i32::MAX));
+            let sees = sees(&around, across);
+            let sees = if under {
+                sees
+            } else {
+                sees.min(i32::try_from(far).unwrap_or(i32::MAX))
+            };
             let straight = towards(at, to).unwrap_or(input.yaw);
             let free = |feet: SubBlockPos, yaw: u16| is_free(&around, feet, yaw, sees);
-            let by = |up: i32| around.moved(at, SubBlockPos::new(0, up, 0));
             let beside = flight.side;
             let beside = beside.filter(|&(yaw, until)| now < until && free(at, yaw));
             flight.side = beside;
             if let Some((yaw, _)) = beside {
                 input.yaw = yaw;
-            } else if free(at, straight) {
+            } else if !under && free(at, straight) {
                 turn(input, Some(straight), OFF_COURSE);
                 // Not down behind what it just came over.
                 let clear = || {
@@ -243,19 +260,19 @@ impl Mind {
     }
 
     /// Where it may come down that `fits`, on a block of `kinds`, or any without them, `within` blocks around it: the
-    /// first it finds, not the nearest. It is dry there, and nothing is right over it.
+    /// first it finds, not the nearest. It is dry there, with nothing for `room` units over it.
     pub(super) fn landing(
         &mut self,
         ask: &Ask<'_>,
         kinds: Option<&BTreeSet<BlockType>>,
-        within: f32,
+        (within, room): (f32, i32),
         fits: impl Fn(SubBlockPos) -> bool,
     ) -> Option<SubBlockPos> {
         let around = &ask.around;
         let at = ask.state.pos;
         let is_open = |feet: SubBlockPos| {
             !overlaps_solid(around.world, around.blocks, around.body.aabb(feet))
-                && (around.moved(feet, SubBlockPos::new(0, SUB_BLOCK_UNITS, 0))).is_some()
+                && (around.moved(feet, SubBlockPos::new(0, room, 0))).is_some()
                 && around.wet(feet) == Some(Wet::Dry)
                 && !around.hurts(feet)
                 && !around.avoids(at, feet)
@@ -263,13 +280,18 @@ impl Mind {
         (0..PLACES_TRIED).find_map(|_| {
             let column = self.drawn_near(at, within);
             (around.floor_of(column, kinds, PLACES_ASIDE))
+                // On what is lower than its cell too.
+                .map(|feet| match around.falls(feet, SUB_BLOCK_UNITS / 2) {
+                    Some((floor, true)) => floor,
+                    _ => feet,
+                })
                 .filter(|&feet| is_open(feet) && fits(feet))
         })
     }
 
     /// One in the air that is not to fly comes down, whatever it does: on dry ground, or into a fluid that it swims in.
-    /// Over anything else it goes on, straight until something stands before it.
-    pub(super) fn comes_down(&mut self, ask: &Ask<'_>, input: &mut MoveInput) {
+    /// Over anything else it goes on, straight towards `held` until something stands before it, wherever it would look.
+    pub(super) fn comes_down(&mut self, ask: &Ask<'_>, input: &mut MoveInput, held: u16) {
         if self.doing.is_some_and(|doing| doing.act.flies()) {
             return;
         }
@@ -291,6 +313,7 @@ impl Mind {
             input.buttons = MoveInput::FLY | MoveInput::SNEAK;
             return;
         }
+        input.yaw = held;
         let sees = sees(&around, pace_of(around.body, Pace::Fly));
         if !is_free(&around, state.pos, input.yaw, sees) {
             // A quarter of a turn.

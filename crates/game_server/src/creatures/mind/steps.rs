@@ -9,7 +9,7 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::attack::Attack;
-use super::flight::has_landed;
+use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
 use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Goal, aside};
@@ -452,7 +452,9 @@ impl Mind {
             }
             Step::Wander { within, pace } if pace.flies() => {
                 let least = i64::from(units(within / 3.0));
-                let to = self.landing(ask, None, *within, |feet| aside(at, feet) >= least);
+                let to = self.landing(ask, None, (*within, room_over(ask)), |feet| {
+                    aside(at, feet) >= least
+                });
                 self.begin_to(to, ask, input, *pace)
             }
             Step::Wander { within, pace } => {
@@ -640,7 +642,9 @@ impl Mind {
         fits: impl Fn(SubBlockPos) -> bool,
     ) -> Option<SubBlockPos> {
         if pace.flies() {
-            return self.landing(ask, kinds, within, fits);
+            // Any at all is some cover, which is come to from beside it.
+            let room = kinds.map_or(SUB_BLOCK_UNITS, |_| room_over(ask));
+            return self.landing(ask, kinds, (within, room), fits);
         }
         let at = ask.state.pos;
         let mut found = Vec::new();

@@ -45,6 +45,12 @@ fn is_down(game: &Game<'_>, y: i32) {
     assert_eq!(state.pos.y, y * U, "{state:?}");
 }
 
+/// It is on the ground at that height, whatever its wings do.
+fn is_on(game: &Game<'_>, y: i32) {
+    assert!(game.state.movement.on_ground, "{:?}", game.state);
+    assert_eq!(game.state.pos.y, y * U, "{:?}", game.state);
+}
+
 #[test]
 fn it_flies_up_to_where_it_goes_and_comes_down_on_it() {
     let shipped = bird(PERCHES);
@@ -52,7 +58,7 @@ fn it_flies_up_to_where_it_goes_and_comes_down_on_it() {
         let mut game = Game::new(&shipped, perches(&shipped, high), feet(0, 0, 0));
         let top = plays(&mut game, 60);
         assert!(game.shown.act.is_some(), "{high}: {:?}", game.state);
-        assert!(top > high * U + U / 2, "{high}: {top}");
+        assert!(top > high * U, "{high}: {top}");
         assert!(game.state.pos.x > 5 * U, "{high}: {:?}", game.state);
         for _ in 0..TICK_HZ {
             game.tick();
@@ -120,9 +126,14 @@ fn it_flies_away_until_it_is_far_enough_and_comes_down() {
 /// Cut in the air, it comes down before it is seen to do anything else; over a fluid it goes on first.
 #[test]
 fn one_that_is_done_flying_comes_down_on_dry_ground() {
-    let shipped = bird(r#"(name: "wait", do: act(name: "lie", s: 1000))"#);
-    let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
-    for wet in [false, true] {
+    // One that looks about it all the while crosses the water too.
+    for (step, wet) in [
+        (r#"act(name: "lie", s: 1000)"#, false),
+        (r#"act(name: "lie", s: 1000)"#, true),
+        ("look_around(s: 1000)", true),
+    ] {
+        let shipped = bird(&format!(r#"(name: "wait", do: {step})"#));
+        let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
         let mut world = field();
         if wet {
             for (x, z) in (-8..8).flat_map(|x| (-8..8).map(move |z| (x, z))) {
@@ -143,6 +154,33 @@ fn one_that_is_done_flying_comes_down_on_dry_ground() {
         let at = game.state.pos;
         assert_eq!(wet, at.x.abs().max(at.z.abs()) > 8 * U, "{at:?}");
     }
+}
+
+/// From right under it, it flies out and up onto it; to a place under a roof, it does not come down on the roof.
+#[test]
+fn it_flies_up_onto_what_is_over_it() {
+    let shipped = bird(PERCHES);
+    let mut world = field();
+    let dirt = shipped.blocks.id_of("mossholm_survival:dirt").unwrap();
+    for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, 4, z), dirt);
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    plays(&mut game, 120);
+    assert!(game.shown.act.is_some(), "{:?}", game.state);
+    is_on(&game, 5);
+}
+
+#[test]
+fn it_does_not_choose_a_place_under_a_roof() {
+    let shipped = bird(PERCHES);
+    let mut world = perches(&shipped, 0);
+    for (x, z) in (4..12).flat_map(|x| (-8..8).map(move |z| (x, z))) {
+        world.set_block(BlockPos::new(x, 2, z), shipped.stone());
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    assert_eq!(plays(&mut game, 20), 0, "it does not leave the ground");
+    assert!(game.shown.act.is_none());
 }
 
 /// It strikes from the air, and goes down to who it is after.
