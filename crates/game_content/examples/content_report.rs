@@ -11,7 +11,8 @@
 //! ```
 //!
 //! Besides the report, it runs the checks the server runs at start-up on the same files: the
-//! appearances (the packs' strict check), the game pack's `worldgen.ron` against the registry (as
+//! rules that only the whole content can be judged for (`game_content::pack_rules::settle`, which the
+//! server calls too), the appearances (the packs' strict check), the game pack's `worldgen.ron` against the registry (as
 //! `game_server::startup::load_content`), its player character (as `load_player_looks`), and the
 //! snapshot encoder (`build_snapshot`, as `insert_world_registry`). A rule the server refuses a
 //! pack for lives in `game_content`, never in the server alone, or the report passes what the
@@ -49,6 +50,7 @@ use game_content::{
     items::ItemTags,
     lang::{LanguageSource, PackLanguage},
     pack::PackManifest,
+    pack_rules::{NotSettled, PackRules, Settled, settle},
     recipes::RecipeTable,
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
@@ -126,6 +128,9 @@ fn run() -> Result<bool, String> {
     let mut loaded =
         load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
 
+    // As a server puts it all together, apart from the checks below, which each say all they find.
+    let settled = settle_as_a_server(&packs, loaded.clone())?;
+
     // Before anything reads the screens: they show these.
     let worn_slots = settle_worn_slots(&packs, &mut loaded);
     let character = read_character(&content, &packs, &loaded);
@@ -147,7 +152,7 @@ fn run() -> Result<bool, String> {
     let mut languages = Vec::new();
     let emotes = read_emotes(&packs, &loaded);
     let recipes = read_recipes(&packs, &loaded);
-    let checks = [
+    let mut checks = vec![
         Check {
             name: "harms",
             result: check_harms(&packs, &loaded)
@@ -188,7 +193,7 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "worldgen.ron",
-            result: check_worldgen(&content, &loaded),
+            result: check_worldgen(&content, &loaded, settled.as_ref().ok()),
         },
         Check {
             name: "player character",
@@ -272,6 +277,22 @@ fn run() -> Result<bool, String> {
             .map_err(|e| format!("the registry snapshot does not build: {e}")),
         },
     ];
+    let start = match &settled {
+        Ok(_) => Ok("ok".to_owned()),
+        Err(refused) => {
+            let why = refused.error.to_string();
+            let said = |check: &Check| check.result.as_ref().err() == Some(&why);
+            Err(if checks.iter().any(said) {
+                format!("{refused}: as said above")
+            } else {
+                format!("{refused}: {why}")
+            })
+        }
+    };
+    checks.push(Check {
+        name: "a server's start",
+        result: start,
+    });
     // A failed appearance check leaves the layers out: `texture layers: not checked`.
     let mut report = ContentReport::of_packs(&loaded, appearances.as_ref().ok());
     if let Ok(recipes) = &recipes {
@@ -336,6 +357,27 @@ fn run() -> Result<bool, String> {
     Ok(failed.is_empty())
 }
 
+/// What a server makes of the packs once they are loaded, or why it refuses them
+/// ([`game_content::pack_rules::settle`]).
+fn settle_as_a_server(
+    packs: &[PackFolder],
+    mut loaded: LoadedPacks,
+) -> Result<Result<Settled, NotSettled>, String> {
+    let rules = (packs.iter())
+        .map(|pack| {
+            PackRules::read(&pack.id, &pack.dir, |folder| {
+                let dir = pack.path.join(folder);
+                if dir.is_dir() {
+                    read_folder(&dir)
+                } else {
+                    Ok(Vec::new())
+                }
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(settle(&mut loaded, &rules))
+}
+
 /// The packs' family files whose blocks are not written (`game_content::families::unwritten_members`).
 fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
@@ -387,13 +429,17 @@ fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<Pac
 /// The game pack's `worldgen.ron` checked against the registry, as the server does at start-up
 /// (no game pack, or a missing file, is an error there too), with every pack's `worldgen/`
 /// fragments merged as for a new world.
-fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String> {
+fn check_worldgen(
+    content: &Path,
+    loaded: &LoadedPacks,
+    settled: Option<&Settled>,
+) -> Result<String, String> {
     let game = loaded.game_pack().map_err(|e| e.to_string())?;
     let pack = content.join(&game.id);
     let pack_dir = pack.display().to_string();
     let text = read(&pack.join("worldgen.ron"))?;
     match game_content::worldgen::load_worldgen(&text, &loaded.registry) {
-        Ok(base) => check_fragments(content, loaded, &base),
+        Ok(base) => check_fragments(content, loaded, &base, settled),
         // Its `Display` is `worldgen.ron:line:col: ...`: the folder in front names the file.
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
         Err(e) => Err(format!("{pack_dir}/worldgen.ron: {e}")),
@@ -1067,6 +1113,7 @@ fn check_fragments(
     content: &Path,
     loaded: &LoadedPacks,
     base: &game_content::worldgen::WorldgenSettings,
+    settled: Option<&Settled>,
 ) -> Result<String, String> {
     let mut files = Vec::new();
     for manifest in &loaded.manifests {
@@ -1084,11 +1131,17 @@ fn check_fragments(
         .collect();
     let merged = game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
         .map_err(|e| e.to_string())?;
-    // The biomes the skies name are of this land.
-    let errors = game_content::skies::unknown_biomes(&loaded.skies, &[&merged, base]);
-    if !errors.is_empty() {
-        return Err(LoadError::Invalid(errors).to_string());
-    }
+    // The biomes that the skies, the loot and the creatures name are of this land; those of the skies alone when the
+    // rest is refused already.
+    let lands = [&merged, base];
+    let unknown = match settled {
+        Some(settled) => settled.unknown_biomes(&loaded.skies, &lands),
+        None => match game_content::skies::unknown_biomes(&loaded.skies, &lands) {
+            errors if errors.is_empty() => Ok(()),
+            errors => Err(LoadError::Invalid(errors)),
+        },
+    };
+    unknown.map_err(|e| e.to_string())?;
     Ok(match files.len() {
         0 => "ok".to_owned(),
         n => format!("ok, {n} fragment(s) merged"),
