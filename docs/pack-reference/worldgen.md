@@ -1,4 +1,4 @@
-# `worldgen.ron`
+# `world/worldgen.ron`
 
 The land of a game pack.
 

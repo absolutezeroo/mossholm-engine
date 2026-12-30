@@ -483,7 +483,10 @@ fn what_cannot_be_is_told_at_its_file() {
     for (text, told) in cases {
         let error = load(&[("one.ron", &text)]).unwrap_err();
         assert!(error.contains(told), "{text}\n{error}");
-        assert!(error.contains("content/m/recipes/one.ron"), "{error}");
+        assert!(
+            error.contains("content/m/crafting/recipes/one.ron"),
+            "{error}"
+        );
     }
     let error = load(&[("No.ron", "()")]).unwrap_err();
     assert!(error.contains("No.ron"), "{error}");

@@ -119,28 +119,36 @@ pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
 }
 
 /// Copies the definitions of the pack `from` into `to`, each file's text through `rewritten`: the
-/// `.ron` files of every folder it has but `assets/`. No folder is named here, because its files name
-/// each other: one left out, and the pack is refused.
+/// `.ron` files of every folder it has but `assets/`, however deep. No folder is named here, because
+/// its files name each other: one left out, and the pack is refused.
 pub(crate) fn copy_definitions(from: &Path, to: &Path, rewritten: impl Fn(String) -> String) {
     for folder in std::fs::read_dir(from).unwrap() {
         let folder = folder.unwrap();
-        if !folder.path().is_dir() || folder.file_name() == "assets" {
-            continue;
+        if folder.path().is_dir() && folder.file_name() != "assets" {
+            copy_ron(&folder.path(), &to.join(folder.file_name()), &rewritten);
         }
-        let copy = to.join(folder.file_name());
-        std::fs::create_dir_all(&copy).unwrap();
-        for file in std::fs::read_dir(folder.path()).unwrap() {
-            let file = file.unwrap().path();
-            if file.extension().is_some_and(|extension| extension == "ron") {
-                let text = std::fs::read_to_string(&file).unwrap();
-                std::fs::write(copy.join(file.file_name().unwrap()), rewritten(text)).unwrap();
-            }
+    }
+}
+
+/// The `.ron` files of `from` and of the folders in it, as [`copy_definitions`] copies them.
+fn copy_ron(from: &Path, to: &Path, rewritten: &impl Fn(String) -> String) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let (path, to) = {
+            let entry = entry.unwrap();
+            (entry.path(), to.join(entry.file_name()))
+        };
+        if path.is_dir() {
+            copy_ron(&path, &to, rewritten);
+        } else if path.extension().is_some_and(|extension| extension == "ron") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(to, rewritten(text)).unwrap();
         }
     }
 }
 
 /// The repository's content folder copied into `dir`, what a server reads of it (each pack's
-/// `pack.ron`, `worldgen.ron` and definitions), for a test that adds packs to it. Returns the copy.
+/// `pack.ron` and definitions), for a test that adds packs to it. Returns the copy.
 pub(crate) fn copied_content(dir: &Path) -> PathBuf {
     let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let content = dir.join("content");
@@ -150,11 +158,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
             (pack.path(), content.join(pack.file_name()))
         };
         std::fs::create_dir_all(&to).unwrap();
-        for file in ["pack.ron", "worldgen.ron"] {
-            if from.join(file).is_file() {
-                std::fs::copy(from.join(file), to.join(file)).unwrap();
-            }
-        }
+        std::fs::copy(from.join("pack.ron"), to.join("pack.ron")).unwrap();
         copy_definitions(&from, &to, |text| text);
     }
     content
@@ -165,7 +169,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
 pub(crate) fn shipped_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
     let worldgen = game_content::worldgen::load_worldgen(
-        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )
     .unwrap();
@@ -184,7 +188,7 @@ pub(crate) fn shipped_generator() -> WorldGenerator {
 pub(crate) fn entrance_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
     let mut worldgen = game_content::worldgen::load_worldgen(
-        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )
     .unwrap();
@@ -210,7 +214,7 @@ pub(crate) fn entrance_generator() -> WorldGenerator {
 /// 4-block cells, so the spawn column and its neighbours are covered.
 pub(crate) fn grove_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
-    let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
+    let src = include_str!("../../../content/mossholm_survival/world/worldgen.ron");
     let placement = |biome: &str, soil: &str| {
         let salt = biome.rsplit(':').next().unwrap_or(biome);
         format!(

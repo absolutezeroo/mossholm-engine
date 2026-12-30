@@ -31,7 +31,7 @@ export type ModeName = string
 --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.
 export type Stack = { item: ItemName, count: number, wear: number }
 export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }
---- What is worn: `place` is the slot of `worn_slots/`, `slot` the one of the inventory.
+--- What is worn: `place` is the slot of `player/worn_slots/`, `slot` the one of the inventory.
 export type WornStack = { place: string, slot: number, item: ItemName, wear: number }
 --- A tooltip's line: a text or a language key, or one with what stands in it.
 export type LabelLine = string | { string | number }
@@ -257,7 +257,7 @@ export type ItemsWearingEvent = {
 	player: Player,
 	--- What would be worn.
 	item: ItemName,
-	--- The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+	--- The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
 	place: string,
 	--- Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 	slot: number,
@@ -271,7 +271,7 @@ export type ItemsTakingOffEvent = {
 	player: Player,
 	--- What is worn.
 	item: ItemName,
-	--- The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+	--- The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
 	place: string,
 	--- Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 	slot: number,
@@ -283,7 +283,7 @@ export type ItemsWornEvent = {
 	player: Player,
 	--- The item.
 	item: ItemName,
-	--- The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+	--- The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
 	place: string,
 	--- Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 	slot: number,
@@ -295,7 +295,7 @@ export type ItemsTakenOffEvent = {
 	player: Player,
 	--- The item.
 	item: ItemName,
-	--- The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+	--- The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
 	place: string,
 	--- Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 	slot: number,
@@ -843,7 +843,7 @@ declare fluids: {
 	move: (at: Pos, to: Pos, amount: number) -> (),
 }
 
---- What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers while an action is decided.
+--- What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers while an action is decided.
 declare recipes: {
 	--- A recipe, nothing for a name that is none.
 	get: (recipe: string) -> Recipe?,
@@ -1001,7 +1001,7 @@ declare lists: {
 	drop: (source: string) -> (),
 }
 
---- What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
+--- What measures a player (`rules/gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 declare gauges: {
 	--- A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
 	on_reached: (handler: (event: GaugesReachedEvent) -> ()) -> (),
@@ -1015,7 +1015,7 @@ declare gauges: {
 	set: (player: Player, gauge: GaugeName, value: number) -> (),
 }
 
---- What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
+--- What lasts on a player (`rules/statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 declare statuses: {
 	--- A player has a status they did not have.
 	on_started: (handler: (event: StatusesStartedEvent) -> ()) -> (),
@@ -1031,7 +1031,7 @@ declare statuses: {
 	take: (player: Player, status: StatusName) -> (),
 }
 
---- What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a shield is a status, a safe place an area.
+--- What harms a player (`rules/harms/<name>.ron`). No handler is asked before a harm: a shield is a status, a safe place an area.
 declare harms: {
 	--- A harm struck a player and took from them. What takes from a gauge as time passes is not one. Heard at the next tick.
 	on_dealt: (handler: (event: HarmsDealtEvent) -> ()) -> (),
@@ -1089,7 +1089,7 @@ declare mods: {
 	send: (to: string, topic: string, value: Value?) -> (),
 }
 
---- The modes players are in (`modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
+--- The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
 declare modes: {
 	--- A player is in another mode, by `/mode` for instance, their stacks already those of its inventory. Not heard as they join, nor for what a script set.
 	on_changed: (handler: (event: ModesChangedEvent) -> ()) -> (),

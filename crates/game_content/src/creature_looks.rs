@@ -50,7 +50,7 @@ pub struct CreatureLookPack<'a, S> {
 /// ```ron
 /// // content/mymod/assets/creatures/walker.ron
 /// (
-///     model: "models/walker.glb",
+///     model: "assets/models/walker.glb",
 ///     plays: {
 ///         idle: (clip: "stand"),
 ///         walk: (clip: "walk", stride: 1.2),
@@ -658,16 +658,19 @@ mod tests {
         .map_err(|error| error.to_string())
     }
 
-    const PLAIN: &str = r#"(model: "models/walker.glb")"#;
+    const PLAIN: &str = r#"(model: "assets/models/walker.glb")"#;
 
     #[test]
     fn a_look_is_that_of_the_creature_of_its_name() {
-        let text = r#"(model: "models/walker.glb", plays: {
+        let text = r#"(model: "assets/models/walker.glb", plays: {
             idle: (clip: "stand"), walk: (clip: "walk", stride: 1.2, fade_ms: 100),
         }, acts: { "graze": (clip: "eats"), "nap": (clip: "nap", fade_ms: 900) }, head: (bone: "skull", side: 30))"#;
         let looks = load(&[("walker.ron", text)], &[]).unwrap();
         let look = &looks["a:walker"];
-        assert_eq!((&*look.pack, &*look.model), ("a", "models/walker.glb"));
+        assert_eq!(
+            (&*look.pack, &*look.model),
+            ("a", "assets/models/walker.glb")
+        );
         assert_eq!(look.plays[&BodySlot::Walk].stride, Some(1.2));
         assert_eq!(look.plays.len(), 2);
         let fades = ["graze", "nap"].map(|act| look.acts[act].fade_ms);
@@ -773,11 +776,14 @@ mod tests {
 
     #[test]
     fn a_pack_gives_the_creature_of_another_its_look() {
-        let other = r#"(replaces: "a:walker", model: "models/other.glb")"#;
+        let other = r#"(replaces: "a:walker", model: "assets/models/other.glb")"#;
         let looks = load(&[("walker.ron", PLAIN)], &[("mine.ron", other)]).unwrap();
         assert_eq!(looks.len(), 1);
         let look = &looks["a:walker"];
-        assert_eq!((&*look.pack, &*look.model), ("b", "models/other.glb"));
+        assert_eq!(
+            (&*look.pack, &*look.model),
+            ("b", "assets/models/other.glb")
+        );
         let twice = load(&[], &[("mine.ron", other), ("too.ron", other)]).unwrap_err();
         assert!(twice.contains("only one may"), "{twice}");
         let own = load(&[("x.ron", r#"(replaces: "a:y", model: "m.glb")"#)], &[]).unwrap_err();

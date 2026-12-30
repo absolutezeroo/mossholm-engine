@@ -1,4 +1,4 @@
-"""Builds the animals of the game pack: `content/mossholm_survival/models/creatures/<name>.glb`, each with its boxes
+"""Builds the animals of the game pack: `content/mossholm_survival/assets/models/creatures/<name>.glb`, each with its boxes
 painted on one texture, legs of one piece that bend, and its clips; and beside it `<name>_<coat>.png`, that texture in
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
@@ -28,7 +28,7 @@ from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
 from wilds import all_wilds  # noqa: E402
 
-OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "creatures")
+OUT = os.path.join(REPO, "content", "mossholm_survival", "assets", "models", "creatures")
 SHEETS = os.path.join(REPO, "target", "creature_models")
 
 

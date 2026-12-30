@@ -11,7 +11,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 ```ron
 // content/mymod/assets/creatures/walker.ron
 (
-    model: "models/walker.glb",
+    model: "assets/models/walker.glb",
     plays: {
         idle: (clip: "stand"),
         walk: (clip: "walk", stride: 1.2),

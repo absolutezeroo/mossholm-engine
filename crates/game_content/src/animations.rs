@@ -164,7 +164,7 @@ impl BodySlot {
 /// // content/mymod/assets/animations/player.ron
 /// (
 ///     character: "mygame:player",
-///     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
+///     body: { walk: (clip: "stroll", model: "assets/models/animations/walks.glb", stride: 2.0) },
 ///     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
 ///     use: [(clip: "put", contact: 0.1)],
 ///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
@@ -176,7 +176,7 @@ impl BodySlot {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnimationsFile {
-    /// `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on.
+    /// `pack:name` of `player/characters/<name>.ron`: this pack's, or one it depends on.
     pub character: String,
     /// The clip of each movement of the whole body, by its name.
     #[serde(default)]
@@ -200,10 +200,10 @@ pub struct AnimationsFile {
     /// on carrying it.
     #[serde(default)]
     pub consume: Vec<ConsumeClip>,
-    /// By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on.
+    /// By the emote's name, `pack:name` of `player/emotes/<name>.ron`: this pack's, or one it depends on.
     #[serde(default)]
     pub emote: BTreeMap<String, EmoteClip>,
-    /// How it bears each status it has, by the status's name, `pack:name` of `statuses/<name>.ron`: this
+    /// How it bears each status it has, by the status's name, `pack:name` of `rules/statuses/<name>.ron`: this
     /// pack's, or one it depends on. Those of several at once add up.
     #[serde(default)]
     pub status: BTreeMap<String, StatusClip>,

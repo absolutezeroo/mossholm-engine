@@ -1,5 +1,5 @@
 //! Structures built block by block around a core (ADR 0094): the content's `matches` components and its
-//! `structures/` on the world's ids ([`MatchRules`]), and which cores have to look again ([`updates`]).
+//! `world/structures/` on the world's ids ([`MatchRules`]), and which cores have to look again ([`updates`]).
 //! Making the change is the frame's (`edit::frame`).
 //!
 //! A core looks as it is placed, as its chunk or one its structure reaches into comes, and as one of the

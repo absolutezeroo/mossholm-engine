@@ -99,7 +99,7 @@ impl Strikes {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StrikesRules {
-    /// The kind of harm it does, `pack:name`, a file of `harms/`: which gauge it takes from, what resists it.
+    /// The kind of harm it does, `pack:name`, a file of `rules/harms/`: which gauge it takes from, what resists it.
     pub harm: String,
     /// How far from the eyes it strikes, in blocks, 0.5 to 8; 3 without this.
     #[serde(default, deserialize_with = "blocks")]

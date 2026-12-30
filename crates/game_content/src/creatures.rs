@@ -1,6 +1,6 @@
 //! The creatures of a set of packs: `creatures/<name>.ron` ([`CreatureFile`]) is the creature `pack:name`, the
 //! body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
-//! `creature_tags/<name>.ron` declares a group of them, which a creature of any pack joins from its own file.
+//! `tags/creatures/<name>.ron` declares a group of them, which a creature of any pack joins from its own file.
 //!
 //! Read by the server alone, whose creatures think: neither in the content hash nor sent. A client is told
 //! the name, the body and the act of each one near it; what it looks like is an entry of `assets/creatures/`
@@ -104,7 +104,7 @@ pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 /// How long ago a harm may be asked about, in seconds.
 pub const HARMED_S_RANGE: RangeInclusive<f32> = 0.1..=3600.0;
 
-/// One pack's `creatures/`, `creature_tags/` and `spawns/` folders as the caller read them.
+/// One pack's `creatures/`, `tags/creatures/` and `world/spawns/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct CreatureSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -112,13 +112,13 @@ pub struct CreatureSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
-    /// Those of `creature_tags/`.
+    /// Those of `tags/creatures/`.
     pub tags: &'a [(S, S)],
-    /// Those of `spawns/`.
+    /// Those of `world/spawns/`.
     pub spawns: &'a [(S, S)],
 }
 
-/// Contents of a `creature_tags/<name>.ron` file: the group `pack:name` of creatures, which each joins from
+/// Contents of a `tags/creatures/<name>.ron` file: the group `pack:name` of creatures, which each joins from
 /// its own file, `tags: ["pack:name"]`. A file that names creatures names the group `"#pack:name"`.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -188,11 +188,11 @@ pub struct CreatureFile {
     /// creature it is based on.
     #[serde(default)]
     pub body: Option<String>,
-    /// The groups it is of, files of `creature_tags/`: `name`, or `pack:name`.
+    /// The groups it is of, files of `tags/creatures/`: `name`, or `pack:name`.
     #[serde(default)]
     pub tags: Vec<String>,
     /// What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file
-    /// of `gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm
+    /// of `rules/gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm
     /// takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"`
     /// is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty.
     #[serde(default)]
@@ -243,7 +243,7 @@ pub struct CreatureFile {
     /// passes does not grow.
     #[serde(default)]
     pub grows: Option<Grows>,
-    /// What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table,
+    /// What it leaves where it dies: a table, `pack:name`, a file of `crafting/loot/`. Nothing without it. In that table,
     /// `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another
     /// creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
     #[serde(default)]
@@ -258,7 +258,7 @@ pub struct CreatureFile {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureStrike {
-    /// The kind of harm, a file of `harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its
+    /// The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its
     /// `takes_from` names, and nothing from one that has no such gauge.
     pub harm: String,
     /// How much each blow takes: above 0, to 1000.
@@ -1016,7 +1016,7 @@ impl PackCreatures {
         (self.creatures.iter()).map(|(name, creature)| (name.as_str(), creature))
     }
 
-    /// The `spawns/` files, by name (`pack:name`): what they name is there, by its whole name.
+    /// The `world/spawns/` files, by name (`pack:name`): what they name is there, by its whole name.
     pub fn spawns(&self) -> impl ExactSizeIterator<Item = (&str, &SpawnFile)> {
         (self.spawns.iter()).map(|(name, spawn)| (name.as_str(), spawn))
     }

@@ -311,7 +311,7 @@ fn collapse_of_generated_structures_measured() {
     let registry = loaded.registry;
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../content/mossholm_survival/worldgen.ron"
+        "/../../content/mossholm_survival/world/worldgen.ron"
     ))
     .unwrap();
     let settings = game_content::worldgen::load_worldgen(&text, &registry).unwrap();

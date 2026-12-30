@@ -6,8 +6,8 @@ use super::*;
 use crate::worldgen::fragments::merge_worldgen;
 use crate::{parse_ron, worldgen::course_heads};
 
-const MINE: &str = "mymod/worldgen/a.ron";
-const THEIRS: &str = "othermod/worldgen/b.ron";
+const MINE: &str = "mymod/world/worldgen/a.ron";
+const THEIRS: &str = "othermod/world/worldgen/b.ron";
 
 /// The shipped settings, their kinds of pools named `t:head0`, `t:head1`...
 fn named() -> WorldgenSettings {
@@ -368,7 +368,7 @@ fn every_conflict_names_both_files() {
     );
     has(
         &refused(&base, "(without: [sea, sea])"),
-        "the removal of `sea` is already written in mymod/worldgen/a.ron",
+        "the removal of `sea` is already written in mymod/world/worldgen/a.ron",
     );
 }
 

@@ -1,5 +1,5 @@
-//! Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`creature_tags/<name>.ron`) and
-//! where they come from (`spawns/<name>.ron`, ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
+//! Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`tags/creatures/<name>.ron`) and
+//! where they come from (`world/spawns/<name>.ron`, ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -80,7 +80,7 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut written: BTreeMap<String, Written<'_>> = BTreeMap::new();
     for pack in packs {
         let id = pack.manifest.id.as_str();
-        let folder = format!("{}/creature_tags", pack.dir);
+        let folder = format!("{}/tags/creatures", pack.dir);
         for (stem, file, text) in named_files(&folder, pack.tags, &mut errors) {
             // Declared even when its text is wrong: what joins it is not at fault.
             known.tags.entry(format!("{id}:{stem}")).or_default();
@@ -130,7 +130,7 @@ pub fn load_creatures<S: AsRef<str>>(
                     }
                 }
                 None => checks.refuse(format!(
-                    "`tags`: no pack has the group `{whole}` (a `creature_tags/` file)"
+                    "`tags`: no pack has the group `{whole}` (a `tags/creatures/` file)"
                 )),
             }
         }
@@ -161,7 +161,7 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut spawns = BTreeMap::new();
     for pack in packs {
         let id = pack.manifest.id.as_str();
-        let folder = format!("{}/spawns", pack.dir);
+        let folder = format!("{}/world/spawns", pack.dir);
         for (stem, file, text) in named_files(&folder, pack.spawns, &mut errors) {
             let says = match parsed::<SpawnFile>(&file, text) {
                 Ok(says) => says,
@@ -806,7 +806,7 @@ impl Checks<'_> {
                     match known.tags.get(&tag) {
                         Some(members) => kinds.extend(members.iter().cloned()),
                         None => self.refuse(format!(
-                            "`{at}`: no pack has the group `{tag}` (a `creature_tags/` file)"
+                            "`{at}`: no pack has the group `{tag}` (a `tags/creatures/` file)"
                         )),
                     }
                 }

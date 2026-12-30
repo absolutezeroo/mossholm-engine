@@ -1,4 +1,4 @@
-// Whoever has it in hand flies (the jump key twice), and falls once it is put away: `statuses/skyborne.ron`.
+// Whoever has it in hand flies (the jump key twice), and falls once it is put away: `rules/statuses/skyborne.ron`.
 (
     stack: (max: 1),
     held: (gives: ["examples_worn:skyborne"]),

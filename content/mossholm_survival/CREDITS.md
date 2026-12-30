@@ -9,7 +9,7 @@ Motions of the player by **Quaternius**: <https://quaternius.com/packs/universal
 <https://creativecommons.org/publicdomain/zero/1.0/>.
 
 Fitted to our body and changed (`tools/character_models/mocap.py`, `clips.py`), in
-`models/player/slim.glb`: `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `dance`
+`assets/models/player/slim.glb`: `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `dance`
 and `break`, from `Idle_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Jump_Start`, `Jump_Loop`, `Jump_Land`,
 `Swim_Fwd_Loop`, `Swim_Idle_Loop`, `Dance_Loop` and `TreeChopping_Loop`.
 
@@ -297,7 +297,7 @@ game alone: generated with ChatGPT (OpenAI) at the project owner's request, then
 
 ## Creatures
 
-Our own, no third-party shape, pixel or clip: `models/creatures/`, written by
+Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by
 `tools/creature_models/creatures.py` and `insects.py`.
 
 ## PrimitiveTools (purchased)

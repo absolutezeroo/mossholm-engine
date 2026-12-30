@@ -41,7 +41,7 @@ pub enum SlotHolder {
     /// The grid where the player looking lays what it makes something of (ADR 0092): its own, given back
     /// to its inventory when the screen closes.
     Grid,
-    /// Where the player looking wears things, the slots that packs declare (`worn_slots/`).
+    /// Where the player looking wears things, the slots that packs declare (`player/worn_slots/`).
     Worn,
     /// The item the player looking used, which holds stacks and names this screen in its `holds`.
     Held,
@@ -137,7 +137,7 @@ pub struct SlotGroup {
     /// at most. A `Grid` says it; a `Block` that does not is one row.
     #[serde(default)]
     pub columns: u8,
-    /// The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that
+    /// The kinds of place it is, `pack:name` (files of `crafting/recipe_kinds/`), 1 to 8: it makes the recipes that
     /// name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`.
     #[serde(default)]
     pub makes: Vec<String>,
@@ -145,7 +145,7 @@ pub struct SlotGroup {
     /// where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`.
     #[serde(default, skip_serializing)]
     pub accepts: Accepts,
-    /// Of a `Worn` only: the slots it shows, `pack:name` (files of `worn_slots/`), in this order. Left out, all
+    /// Of a `Worn` only: the slots it shows, `pack:name` (files of `player/worn_slots/`), in this order. Left out, all
     /// those that no other group of the screen names, in their own order: also those of packs it knows nothing
     /// of. One group at most leaves it out.
     #[serde(default, skip_serializing)]

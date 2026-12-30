@@ -8,23 +8,23 @@ A file is in RON. A field that is not listed is refused with its line and column
 |---|---|
 | [`pack.ron`](pack.md) | The pack itself: its name, its version, what it needs. |
 | [`blocks/<name>.ron`](blocks.md) | A block: what it is and what it does. |
-| [`block_tags/<name>.ron`](block-tags.md) | A named group of blocks. |
+| [`tags/blocks/<name>.ron`](block-tags.md) | A named group of blocks. |
 | [`families/<name>.ron`](families.md) | Block files written from one description (`cargo xtask families`). |
 | [`items/<name>.ron`](items.md) | An item. |
-| [`worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
-| [`item_tags/<name>.ron`](item-tags.md) | A named group of items. |
-| [`loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it. |
-| [`recipes/<name>.ron`](recipes.md) | What is made of what, laid in a grid. |
-| [`recipe_kinds/<name>.ron`](recipe_kinds.md) | A kind of place where recipes are made. |
+| [`player/worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
+| [`tags/items/<name>.ron`](item-tags.md) | A named group of items. |
+| [`crafting/loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it. |
+| [`crafting/recipes/<name>.ron`](recipes.md) | What is made of what, laid in a grid. |
+| [`crafting/recipe_kinds/<name>.ron`](recipe_kinds.md) | A kind of place where recipes are made. |
 | [`bodies/<name>.ron`](bodies.md) | A body: its size and how it moves. |
-| [`characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
-| [`wardrobes/<name>.ron`](wardrobes.md) | Skin layers, categories, colours, parts and body shapes a pack adds to the character of another. |
-| [`emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |
+| [`player/characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
+| [`player/wardrobes/<name>.ron`](wardrobes.md) | Skin layers, categories, colours, parts and body shapes a pack adds to the character of another. |
+| [`player/emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |
 | [`creatures/<name>.ron`](creatures.md) | A creature: the body it moves with, what it needs, what it senses and what it does by itself. |
-| [`creature_tags/<name>.ron`](creature-tags.md) | A group of creatures, which each joins from its own file. |
-| [`spawns/<name>.ron`](spawns.md) | Where a kind of creature comes from: with the land, or over time, and in which places. |
+| [`tags/creatures/<name>.ron`](creature-tags.md) | A group of creatures, which each joins from its own file. |
+| [`world/spawns/<name>.ron`](spawns.md) | Where a kind of creature comes from: with the land, or over time, and in which places. |
 | [`screens/<name>.ron`](screens.md) | A screen, on the server's side: what it binds. |
-| [`skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
+| [`world/skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
 | [`assets/skies/<name>.ron`](sky-looks.md) | What a sky looks like, hour by hour, by biome and by weather. |
 | [`assets/particles/<name>.ron`](particles.md) | An effect of particles, and where it appears by itself. |
 | [`assets/statuses/<name>.ron`](status-looks.md) | How a status is seen and heard: its icon and name, its colours, particles and sounds. |
@@ -34,18 +34,18 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/sounds/<name>.ron`](sounds.md) | A sound: its recordings, and how they are heard. |
 | [`assets/sound_sets/<name>.ron`](sound-sets.md) | What a kind of block sounds like. |
 | [`assets/ambiences/<name>.ron`](ambiences.md) | A sound of a place, and what the place must be like. |
-| [`worldgen.ron`](worldgen.md) | The land of a game pack. |
-| [`worldgen/<name>.ron`](worldgen-fragments.md) | What a pack adds to the land of another. |
+| [`world/worldgen.ron`](worldgen.md) | The land of a game pack. |
+| [`world/worldgen/<name>.ron`](worldgen-fragments.md) | What a pack adds to the land of another. |
 | [`client_settings.ron`](client-settings.md) | Settings a pack adds to the player's options. |
 | [`client_actions.ron`](client-actions.md) | Keys a pack adds to the player's options. |
 | [`assets/blocks/<name>.ron`](block-looks.md) | How a block looks. |
 | [`assets/textures/<path>.mossmeta`](textures.md) | How a texture is animated, glows or repeats. |
-| [`gauges/<name>.ron`](gauges.md) | What is measured of a player: its bounds and what makes it go up or down. |
-| [`hand.ron`](hand.md) | How a bare hand strikes, in a game pack: one file, written as the `strikes` of an item. |
-| [`modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
-| [`harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
-| [`statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
-| [`structures/<name>.ron`](structures.md) | What players build block by block around a block that says whether it is there. |
+| [`rules/gauges/<name>.ron`](gauges.md) | What is measured of a player: its bounds and what makes it go up or down. |
+| [`player/hand.ron`](hand.md) | How a bare hand strikes, in a game pack: one file, written as the `strikes` of an item. |
+| [`rules/modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
+| [`rules/harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
+| [`rules/statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
+| [`world/structures/<name>.ron`](structures.md) | What players build block by block around a block that says whether it is there. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/ui/lying.ron`](lying.md) | What the stacks that lie in the world look and sound like. |

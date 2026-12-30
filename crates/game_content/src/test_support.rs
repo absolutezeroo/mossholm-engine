@@ -45,8 +45,8 @@ pub static GAME_BLOCK_FILES: Files = LazyLock::new(|| read("mossholm_survival/bl
 /// `content/mossholm_survival/assets/blocks/` (block appearances, ADR 0022).
 pub static GAME_APPEARANCE_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/blocks"));
 
-/// `content/mossholm_survival/block_tags/` (block tags, ADR 0040).
-pub static GAME_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/block_tags"));
+/// `content/mossholm_survival/tags/blocks/` (block tags, ADR 0040).
+pub static GAME_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/tags/blocks"));
 
 /// `content/mossholm_survival/items/` (ADR 0023).
 pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/items"));
@@ -54,48 +54,54 @@ pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/ite
 /// `content/mossholm_survival/families/` (block families).
 pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/families"));
 
-/// `content/mossholm_survival/hand.ron` (ADR 0101).
-pub static GAME_HAND_FILES: Files =
-    LazyLock::new(|| vec![("hand.ron", contents("mossholm_survival", "hand.ron"))]);
+/// `content/mossholm_survival/player/hand.ron` (ADR 0101).
+pub static GAME_HAND_FILES: Files = LazyLock::new(|| {
+    vec![(
+        "player/hand.ron",
+        contents("mossholm_survival", "player/hand.ron"),
+    )]
+});
 
 /// `content/mossholm_survival/bodies/` (ADR 0055).
 pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bodies"));
 
-/// `content/mossholm_survival/creatures/`, `creature_tags/` and `assets/creatures/`, their looks (ADR 0096).
+/// `content/mossholm_survival/creatures/`, `tags/creatures/` and `assets/creatures/`, their looks (ADR 0096).
 pub static GAME_CREATURE_FILES: Files = LazyLock::new(|| read("mossholm_survival/creatures"));
 pub static GAME_CREATURE_TAG_FILES: Files =
-    LazyLock::new(|| read("mossholm_survival/creature_tags"));
+    LazyLock::new(|| read("mossholm_survival/tags/creatures"));
 pub static GAME_CREATURE_LOOK_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/assets/creatures"));
 
 /// `content/mossholm_survival/assets/critters/` (ADR 0103).
 pub static GAME_CRITTER_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/critters"));
 
-/// `content/mossholm_survival/spawns/` (ADR 0096).
-pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/spawns"));
+/// `content/mossholm_survival/world/spawns/` (ADR 0096).
+pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/world/spawns"));
 
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
 
-/// `content/mossholm_survival/skies/` (ADR 0080).
-pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/skies"));
+/// `content/mossholm_survival/world/skies/` (ADR 0080).
+pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/world/skies"));
 
-/// `content/mossholm_survival/gauges/` (ADR 0086).
-pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/gauges"));
-/// `content/mossholm_survival/modes/` (ADR 0099).
-pub static GAME_MODE_FILES: Files = LazyLock::new(|| read("mossholm_survival/modes"));
-/// `content/mossholm_survival/harms/` (ADR 0086).
-pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/harms"));
-/// `content/mossholm_survival/statuses/` (ADR 0086).
-pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/statuses"));
-/// `content/mossholm_survival/structures/` (ADR 0094).
-pub static GAME_STRUCTURE_FILES: Files = LazyLock::new(|| read("mossholm_survival/structures"));
-/// `content/mossholm_survival/loot/` and `item_tags/` (ADR 0092).
-pub static GAME_LOOT_FILES: Files = LazyLock::new(|| read("mossholm_survival/loot"));
-pub static GAME_ITEM_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/item_tags"));
-/// `content/mossholm_survival/recipes/` and `recipe_kinds/` (ADR 0092).
-pub static GAME_RECIPE_FILES: Files = LazyLock::new(|| read("mossholm_survival/recipes"));
-pub static GAME_RECIPE_KIND_FILES: Files = LazyLock::new(|| read("mossholm_survival/recipe_kinds"));
+/// `content/mossholm_survival/rules/gauges/` (ADR 0086).
+pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/gauges"));
+/// `content/mossholm_survival/rules/modes/` (ADR 0099).
+pub static GAME_MODE_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/modes"));
+/// `content/mossholm_survival/rules/harms/` (ADR 0086).
+pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/harms"));
+/// `content/mossholm_survival/rules/statuses/` (ADR 0086).
+pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/statuses"));
+/// `content/mossholm_survival/world/structures/` (ADR 0094).
+pub static GAME_STRUCTURE_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/world/structures"));
+/// `content/mossholm_survival/crafting/loot/` and `tags/items/` (ADR 0092).
+pub static GAME_LOOT_FILES: Files = LazyLock::new(|| read("mossholm_survival/crafting/loot"));
+pub static GAME_ITEM_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/tags/items"));
+/// `content/mossholm_survival/crafting/recipes/` and `crafting/recipe_kinds/` (ADR 0092).
+pub static GAME_RECIPE_FILES: Files = LazyLock::new(|| read("mossholm_survival/crafting/recipes"));
+pub static GAME_RECIPE_KIND_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/crafting/recipe_kinds"));
 /// `content/mossholm_survival/assets/statuses/` and `assets/harms/`: their looks (ADR 0086).
 pub static GAME_STATUS_LOOK_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/assets/statuses"));
@@ -408,10 +414,10 @@ mod tests {
             ("mossholm/blocks", &ENGINE_BLOCK_FILES),
             ("mossholm_survival/blocks", &GAME_BLOCK_FILES),
             ("mossholm_survival/assets/blocks", &GAME_APPEARANCE_FILES),
-            ("mossholm_survival/block_tags", &GAME_TAG_FILES),
+            ("mossholm_survival/tags/blocks", &GAME_TAG_FILES),
             ("mossholm_survival/items", &GAME_ITEM_FILES),
             ("mossholm_survival/bodies", &GAME_BODY_FILES),
-            ("mossholm_survival/skies", &GAME_SKY_FILES),
+            ("mossholm_survival/world/skies", &GAME_SKY_FILES),
             ("mossholm_survival/assets/skies", &GAME_SKY_LOOK_FILES),
             ("mossholm_survival/families", &GAME_FAMILY_FILES),
             (GAME_TEXTURES, &GAME_TEXTURE_META_FILES),

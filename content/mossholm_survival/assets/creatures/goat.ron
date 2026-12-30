@@ -1,7 +1,7 @@
 // What the goat looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/goat.glb",
+    model: "assets/models/creatures/goat.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.0),
@@ -24,8 +24,8 @@
     steps: (loud: 0.7, pitch: 1.2, each: 0.9),
     coats: [
         (weight: 4),
-        (weight: 3, skin: "models/creatures/goat_brown.png"),
-        (weight: 2, skin: "models/creatures/goat_black.png"),
+        (weight: 3, skin: "assets/models/creatures/goat_brown.png"),
+        (weight: 2, skin: "assets/models/creatures/goat_black.png"),
     ],
     sizes: (0.92, 1.08),
 )

@@ -78,7 +78,7 @@ struct ItemFile {
     /// which would tear down what is behind what it strikes.
     #[serde(default)]
     spares_blocks: bool,
-    /// The groups of items it is in (`pack:name`, a file of `item_tags/`, or of `block_tags/` for a tag
+    /// The groups of items it is in (`pack:name`, a file of `tags/items/`, or of `tags/blocks/` for a tag
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
     tags: Vec<String>,

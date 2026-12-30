@@ -366,8 +366,8 @@ fn a_play_failing_before_its_thread_shows_why_on_the_main_screen() {
 }
 
 /// Copies the definitions of the pack `from` into `to`, each file's text through `rewritten`: the
-/// `.ron` files of every folder it has but `assets/`. No folder is named here, because its files name
-/// each other: one left out, and the pack is refused.
+/// `.ron` files of every folder it has but `assets/`, however deep. No folder is named here, because
+/// its files name each other: one left out, and the pack is refused.
 fn copy_definitions(
     from: &std::path::Path,
     to: &std::path::Path,
@@ -375,17 +375,25 @@ fn copy_definitions(
 ) {
     for folder in std::fs::read_dir(from).unwrap() {
         let folder = folder.unwrap();
-        if !folder.path().is_dir() || folder.file_name() == "assets" {
-            continue;
+        if folder.path().is_dir() && folder.file_name() != "assets" {
+            copy_ron(&folder.path(), &to.join(folder.file_name()), &rewritten);
         }
-        let copy = to.join(folder.file_name());
-        std::fs::create_dir_all(&copy).unwrap();
-        for file in std::fs::read_dir(folder.path()).unwrap() {
-            let file = file.unwrap().path();
-            if file.extension().is_some_and(|extension| extension == "ron") {
-                let text = std::fs::read_to_string(&file).unwrap();
-                std::fs::write(copy.join(file.file_name().unwrap()), rewritten(text)).unwrap();
-            }
+    }
+}
+
+/// The `.ron` files of `from` and of the folders in it, as [`copy_definitions`] copies them.
+fn copy_ron(from: &std::path::Path, to: &std::path::Path, rewritten: &impl Fn(String) -> String) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let (path, to) = {
+            let entry = entry.unwrap();
+            (entry.path(), to.join(entry.file_name()))
+        };
+        if path.is_dir() {
+            copy_ron(&path, &to, rewritten);
+        } else if path.extension().is_some_and(|extension| extension == "ron") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(to, rewritten(text)).unwrap();
         }
     }
 }
@@ -395,18 +403,16 @@ fn copy_definitions(
 fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
     let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let content = dir.join("content");
-    let copy_pack = |id: &str, files: &[&str]| {
+    let copy_pack = |id: &str| {
         let (from, to) = (shipped.join(id), content.join(id));
-        for file in files {
-            std::fs::create_dir_all(&to).unwrap();
-            std::fs::copy(from.join(file), to.join(file)).unwrap();
-        }
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::copy(from.join("pack.ron"), to.join("pack.ron")).unwrap();
         copy_definitions(&from, &to, |text| text);
         to
     };
-    copy_pack(game_content::pack::ENGINE_PACK_ID, &["pack.ron"]);
+    copy_pack(game_content::pack::ENGINE_PACK_ID);
     // The game pack (`game_content`'s test support is not a dependency here).
-    let game = copy_pack("mossholm_survival", &["pack.ron", "worldgen.ron"]);
+    let game = copy_pack("mossholm_survival");
     std::fs::write(game.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();
     content
 }
@@ -597,10 +603,8 @@ fn add_game(content: &std::path::Path) {
     let (from, to) = (content.join("mossholm_survival"), content.join("creative"));
     let rename = |text: String| text.replace("mossholm_survival", "creative");
     copy_definitions(&from, &to, rename);
-    for file in ["pack.ron", "worldgen.ron"] {
-        let text = std::fs::read_to_string(from.join(file)).unwrap();
-        std::fs::write(to.join(file), rename(text)).unwrap();
-    }
+    let text = std::fs::read_to_string(from.join("pack.ron")).unwrap();
+    std::fs::write(to.join("pack.ron"), rename(text)).unwrap();
 }
 
 /// Audit 2, MODULARITE-01 and COMPOSANTS-01b, through the Solo adapter: with two games and a

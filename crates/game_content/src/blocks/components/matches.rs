@@ -1,6 +1,6 @@
 //! `matches`: the core of a structure built block by block, which shows in a property of its own whether the
 //! structure is there; what that does is for the rest of the block to say. The server's alone: it looks, and
-//! clients see the block change. The structure it names is looked for once the packs' `structures/` are read
+//! clients see the block change. The structure it names is looked for once the packs' `world/structures/` are read
 //! ([`crate::structures::load_structures`]).
 
 use std::collections::BTreeMap;

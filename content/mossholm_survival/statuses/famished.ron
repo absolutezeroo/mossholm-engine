@@ -1,3 +1,0 @@
-// Next to nothing left in the stomach (ADR 0086): `gauges/hunger.ron` gives it and takes it off. A
-// `cannot: [sprint]` here would keep who is from running.
-()

@@ -1,7 +1,7 @@
 //! Worldgen fragments (`docs/specs/forests.md`): how a pack other than the
 //! game pack adds biomes, feature programs, kinds and placements, and changes the land, its
 //! courses and its caves, without editing the game pack's `worldgen.ron`. A pack ships
-//! `worldgen/<name>.ron` files ([`WorldgenFragment`]); the server merges them into the game
+//! `world/worldgen/<name>.ron` files ([`WorldgenFragment`]); the server merges them into the game
 //! pack's settings in the packs' load order
 //! ([`merge_worldgen`]), and a world keeps the fragments it was created with, so a mod
 //! installed later never changes its generation.
@@ -43,7 +43,7 @@ pub use land::{CaveChanges, CourseChanges, LandPart};
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;
 
-/// One `worldgen/<name>.ron` file of a pack. Every list may be left out.
+/// One `world/worldgen/<name>.ron` file of a pack. Every list may be left out.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldgenFragment {
@@ -126,7 +126,7 @@ pub struct WorldgenFragment {
 pub struct FragmentSource<'a> {
     /// The pack it belongs to: its namespace.
     pub pack: &'a str,
-    /// The file, as messages name it (`mymod/worldgen/features.ron`).
+    /// The file, as messages name it (`mymod/world/worldgen/features.ron`).
     pub file: &'a str,
     pub text: &'a str,
 }
@@ -229,7 +229,7 @@ fn rule_key(rule: &SurfaceRule) -> &str {
     &rule.name
 }
 
-/// The name of the pack file `name` of its `worldgen/` folder (`<pack>/worldgen/<name>`), or why
+/// The name of the pack file `name` of its `world/worldgen/` folder (`<pack>/world/worldgen/<name>`), or why
 /// it is none: `[a-z0-9_]+.ron` directly in the folder, as for blocks (a `.orig` copy is never
 /// merged unseen).
 pub fn fragment_file(pack: &str, name: &str) -> Result<String, String> {
@@ -239,7 +239,7 @@ pub fn fragment_file(pack: &str, name: &str) -> Result<String, String> {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     });
-    let file = format!("{pack}/worldgen/{name}");
+    let file = format!("{pack}/world/worldgen/{name}");
     if valid {
         Ok(file)
     } else {

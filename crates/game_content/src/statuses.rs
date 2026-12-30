@@ -1,4 +1,4 @@
-//! Statuses (ADR 0086): what lasts on a body for a time, `statuses/<name>.ron` ([`StatusRules`]) being
+//! Statuses (ADR 0086): what lasts on a body for a time, `rules/statuses/<name>.ron` ([`StatusRules`]) being
 //! the status `pack:name`. It moves gauges, changes how the body moves and what the hands do, keeps the
 //! body from doing some things and resists harms.
 //!
@@ -35,10 +35,10 @@ pub const MAX_BODY_PERCENT: i16 = 400;
 /// The furthest a status may lengthen or shorten a reach, in thousandths of a block.
 pub const HANDS_REACH_RANGE: std::ops::RangeInclusive<i32> = -4_000..=8_000;
 
-/// Contents of a `statuses/<name>.ron` file.
+/// Contents of a `rules/statuses/<name>.ron` file.
 ///
 /// ```ron
-/// // content/mymod/statuses/poison.ron: ten seconds, a quarter of a heart each, and a slower walk
+/// // content/mymod/rules/statuses/poison.ron: ten seconds, a quarter of a heart each, and a slower walk
 /// (
 ///     lasts_s: 10,
 ///     gauges: [(gauge: "mymod:life", each_s: -0.5, harm: "mymod:poison")],
@@ -118,7 +118,7 @@ pub struct StatusGauge {
     /// player has is said by the gauge (`when_max_moves`).
     #[serde(default, deserialize_with = "thousandths")]
     pub max: i32,
-    /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `harms/` that takes from
+    /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `rules/harms/` that takes from
     /// this gauge: what may be resisted, and what is said of a death by it.
     #[serde(default)]
     pub harm: Option<String>,
@@ -152,9 +152,9 @@ pub struct StatusBody {
 /// How a status changes what the hands do. The statuses of a player add up.
 ///
 /// ```ron
-/// // content/mymod/statuses/deft.ron: a third faster at mining, and a block further
+/// // content/mymod/rules/statuses/deft.ron: a third faster at mining, and a block further
 /// (lasts_s: 60, hands: (mine: 30, reach: 1))
-/// // content/mymod/statuses/tired.ron: blows that take less, and come slower
+/// // content/mymod/rules/statuses/tired.ron: blows that take less, and come slower
 /// (lasts_s: 20, hands: (strike: -30, recover: -25))
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -205,7 +205,7 @@ pub enum Cannot {
 /// What a status lets a body do. In the air when it ends, the body falls, and is harmed as by any fall.
 ///
 /// ```ron
-/// // content/mymod/statuses/winged.ron, given by an item worn on the back (`gives` of its `worn`)
+/// // content/mymod/rules/statuses/winged.ron, given by an item worn on the back (`gives` of its `worn`)
 /// (allows: [glide], body: (glide: 25))
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]

@@ -1,4 +1,4 @@
-# `hand.ron`
+# `player/hand.ron`
 
 How a bare hand strikes, in a game pack: one file, written as the `strikes` of an item.
 

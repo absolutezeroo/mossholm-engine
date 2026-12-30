@@ -1,4 +1,4 @@
-# `characters/<name>.ron`
+# `player/characters/<name>.ron`
 
 A player character: its shapes, skins and colours.
 
@@ -16,7 +16,7 @@ full format):
     attach_points: ["head_slot"],
     anatomy: (core: ["root", "body", "head"], torso: "body", head: "head"),
     shapes: {"slim": (
-        model: "models/player/slim.glb",
+        model: "assets/models/player/slim.glb",
         layout: (64, 64),
         overlays: ["hair_overlay"],
         body: {"base": "base/default"},
@@ -29,10 +29,10 @@ full format):
     },
     categories: ["base", "hair"],
     layers: {
-        "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
-        "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
+        "base/default": (category: "base", shape: "slim", image: "assets/skins/slim/base/default.png"),
+        "hair/short": (category: "hair", shape: "slim", image: "assets/skins/slim/hair/short.png"),
     },
-    parts: {"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+    parts: {"hat/straw": (slot: "head", model: "assets/models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 )
 ```
@@ -43,13 +43,13 @@ full format):
 | `secondary_bones` | list of text | refused | Bones the client drives itself (springs), never the clips. |
 | `attach_points` | list of text | refused | Empty nodes where equipment attaches. |
 | `anatomy` | [Anatomy](#anatomy) | allowed | What its bones are for, whatever they are called. |
-| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. Other packs add theirs in `wardrobes/`. |
+| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. Other packs add theirs in `player/wardrobes/`. |
 | `channels` | list of text | refused | The channels a player colours, in texel-code order (`0..`). |
 | `fixed` | map from text to list of text | refused | Name -> a ramp no player chooses; its texel code follows the channels, in name order. |
 | `palettes` | map from text to list of list of text | refused | Channel -> the closed list of ramps a player picks from. |
 | `categories` | list of text | refused | Layer categories in draw order: the first is drawn at the bottom. |
-| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `wardrobes/`. |
-| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. Other packs add theirs in `wardrobes/`. |
+| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `player/wardrobes/`. |
+| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. Other packs add theirs in `player/wardrobes/`. |
 | `defaults` | [Look](#look) | refused | The look of a new character. |
 
 ## Anatomy

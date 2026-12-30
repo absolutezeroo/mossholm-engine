@@ -90,7 +90,7 @@ fn a_look_holds_at_most_eight_layers() {
             SkinLayer {
                 category: category.clone(),
                 shape: "slim".into(),
-                image: "skins/x.png".into(),
+                image: "assets/skins/x.png".into(),
                 codes: Vec::new(),
             },
         );
@@ -208,7 +208,7 @@ fn two_shapes() -> SkinsDef {
         SkinLayer {
             category: "base".into(),
             shape: "broad".into(),
-            image: "skins/broad/base/broad.png".into(),
+            image: "assets/skins/broad/base/broad.png".into(),
             codes: Vec::new(),
         },
     );
@@ -217,7 +217,7 @@ fn two_shapes() -> SkinsDef {
         SkinLayer {
             category: "hair".into(),
             shape: "broad".into(),
-            image: "skins/broad/hair/broad.png".into(),
+            image: "assets/skins/broad/hair/broad.png".into(),
             codes: Vec::new(),
         },
     );
@@ -312,7 +312,7 @@ fn layers_past_the_cap_are_dropped_in_draw_order() {
             SkinLayer {
                 category: category.clone(),
                 shape: "slim".into(),
-                image: "skins/x.png".into(),
+                image: "assets/skins/x.png".into(),
                 codes: Vec::new(),
             },
         );
@@ -341,7 +341,7 @@ fn the_body_is_worn_whatever_is_declared() {
         SkinLayer {
             category: "base".into(),
             shape: "slim".into(),
-            image: "skins/slim/base/other.png".into(),
+            image: "assets/skins/slim/base/other.png".into(),
             codes: Vec::new(),
         },
     );
@@ -395,7 +395,7 @@ fn a_body_late_in_the_draw_order_survives_the_cap() {
             SkinLayer {
                 category: category.clone(),
                 shape: "slim".into(),
-                image: "skins/x.png".into(),
+                image: "assets/skins/x.png".into(),
                 codes: Vec::new(),
             },
         );
@@ -426,7 +426,7 @@ fn a_look_without_its_body_or_with_another_is_refused() {
         SkinLayer {
             category: "base".into(),
             shape: "slim".into(),
-            image: "skins/slim/base/other.png".into(),
+            image: "assets/skins/slim/base/other.png".into(),
             codes: Vec::new(),
         },
     );

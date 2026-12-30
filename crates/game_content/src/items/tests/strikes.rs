@@ -157,7 +157,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
             dir: "content/mymod",
             manifest: &manifest,
             block_files: &[],
-            hand_files: &[("hand.ron", hand)],
+            hand_files: &[("player/hand.ron", hand)],
             ..engine
         };
         load_packs(&[engine, pack]).map_err(|error| error.to_string())
@@ -183,7 +183,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
     ] {
         let told = packs(hand, game).unwrap_err();
         assert!(
-            told.contains("mymod/hand.ron") && told.contains(said),
+            told.contains("mymod/player/hand.ron") && told.contains(said),
             "{told}"
         );
     }

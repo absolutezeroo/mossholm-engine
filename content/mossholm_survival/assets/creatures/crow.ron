@@ -1,7 +1,7 @@
 // What the crow looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/crow.glb",
+    model: "assets/models/creatures/crow.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.45),
@@ -31,7 +31,7 @@
     steps: (loud: 0.18, pitch: 1.8, each: 0.35),
     coats: [
         (weight: 4),
-        (weight: 1, skin: "models/creatures/crow_hooded.png"),
+        (weight: 1, skin: "assets/models/creatures/crow_hooded.png"),
     ],
     sizes: (0.92, 1.08),
     // It rows through the air, and rests now and then.

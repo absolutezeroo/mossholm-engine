@@ -68,9 +68,9 @@ fn every_wrong_file_is_told() {
     )])
     .unwrap_err();
     for told in [
-        "content/mymod/worn_slots/a.ron: a `count` of 0, expected 1 to 8",
-        "content/mymod/worn_slots/b.ron: a `count` of 9, expected 1 to 8",
-        "content/mymod/worn_slots/c.ron",
+        "content/mymod/player/worn_slots/a.ron: a `count` of 0, expected 1 to 8",
+        "content/mymod/player/worn_slots/b.ron: a `count` of 9, expected 1 to 8",
+        "content/mymod/player/worn_slots/c.ron",
         "Bad.ron",
     ] {
         assert!(wrong.contains(told), "{told} is not in:\n{wrong}");

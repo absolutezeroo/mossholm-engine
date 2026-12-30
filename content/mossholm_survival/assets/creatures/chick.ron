@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "hen",
-    model: "models/creatures/chick.glb",
+    model: "assets/models/creatures/chick.glb",
     plays: {
         walk: (clip: "walk", stride: 0.22),
         run: (clip: "run", stride: 0.29),
@@ -15,7 +15,7 @@
     coats: [
         // As many of each as its elder has: it keeps its colour as it grows.
         (weight: 8),
-        (weight: 2, skin: "models/creatures/chick_brown.png"),
+        (weight: 2, skin: "assets/models/creatures/chick_brown.png"),
     ],
     sizes: (0.9, 1.1),
 )

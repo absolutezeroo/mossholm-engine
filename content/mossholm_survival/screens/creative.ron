@@ -1,4 +1,4 @@
-// The inventory of a player in the mode `modes/creative.ron` (ADR 0099): the hotbar is its first nine slots, the
+// The inventory of a player in the mode `rules/modes/creative.ron` (ADR 0099): the hotbar is its first nine slots, the
 // storage the rest, and nothing is made here. The catalogue is not of the server's: it is in the look alone,
 // `assets/screens/creative.ron`.
 (

@@ -38,7 +38,7 @@ veins: [
 
 ## From another pack
 
-A `worldgen/*.ron` fragment has its own `veins`: new ones are added after those already there, one with the salt of a kind
+A `world/worldgen/*.ron` fragment has its own `veins`: new ones are added after those already there, one with the salt of a kind
 already there replaces it, and `disable: ["ns:metal_veins"]` removes it.
 
 ## What is refused at load

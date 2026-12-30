@@ -4,7 +4,7 @@ use crate::test_support::shipped_registry;
 use crate::worldgen::{WorldgenSettings, load_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../../content/mossholm_survival/world/worldgen.ron");
 
 /// The shipped file's caves, with entrances (the shipped packs' own or these).
 fn with_entrances() -> WorldgenSettings {

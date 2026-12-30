@@ -1,5 +1,5 @@
 // Block `mossholm_survival:shrine_core`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// The heart of a shrine that players build around it, block by block: structures/shrine.ron draws it. Once
+// The heart of a shrine that players build around it, block by block: world/structures/shrine.ron draws it. Once
 // the shrine is whole the core lights up, gives a signal, and heals who stands near; one block taken and
 // it goes out. An admin who types `/why` in front of it reads what is missing.
 // `color` is only the map colour; the in-game look is in assets/blocks/shrine_core.ron.

@@ -37,7 +37,7 @@ fn packs() -> (LoadedPacks, PackLoot) {
 
 /// The shipped land.
 pub(super) fn land(loaded: &LoadedPacks) -> WorldgenSettings {
-    let file = include_str!("../../../../content/mossholm_survival/worldgen.ron");
+    let file = include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
     game_content::worldgen::load_worldgen(file, &loaded.registry).unwrap()
 }
 

@@ -6,7 +6,7 @@
     attach_points: ["head_slot", "back_slot", "item_r", "item_l"],
     anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "body", head: "head", right_arm: ["arm_r", "forearm_r", "hand_r"], left_arm: ["arm_l", "forearm_l", "hand_l"], hand: "item_r"),
     shapes: {
-        "slim": (model: "models/player/slim.glb", layout: (128, 64), overlays: [
+        "slim": (model: "assets/models/player/slim.glb", layout: (128, 64), overlays: [
             "head_overlay",
             "torso_overlay",
             "arm_limb_overlay_r",
@@ -85,14 +85,14 @@
     },
     categories: ["base", "face", "legs", "feet", "torso", "hair"],
     layers: {
-        "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
-        "face/default": (category: "face", shape: "slim", image: "skins/slim/face/default.png"),
-        "feet/boots": (category: "feet", shape: "slim", image: "skins/slim/feet/boots.png"),
-        "hair/long": (category: "hair", shape: "slim", image: "skins/slim/hair/long.png"),
-        "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
-        "legs/trousers": (category: "legs", shape: "slim", image: "skins/slim/legs/trousers.png"),
-        "torso/shirt": (category: "torso", shape: "slim", image: "skins/slim/torso/shirt.png"),
-        "torso/tunic": (category: "torso", shape: "slim", image: "skins/slim/torso/tunic.png"),
+        "base/default": (category: "base", shape: "slim", image: "assets/skins/slim/base/default.png"),
+        "face/default": (category: "face", shape: "slim", image: "assets/skins/slim/face/default.png"),
+        "feet/boots": (category: "feet", shape: "slim", image: "assets/skins/slim/feet/boots.png"),
+        "hair/long": (category: "hair", shape: "slim", image: "assets/skins/slim/hair/long.png"),
+        "hair/short": (category: "hair", shape: "slim", image: "assets/skins/slim/hair/short.png"),
+        "legs/trousers": (category: "legs", shape: "slim", image: "assets/skins/slim/legs/trousers.png"),
+        "torso/shirt": (category: "torso", shape: "slim", image: "assets/skins/slim/torso/shirt.png"),
+        "torso/tunic": (category: "torso", shape: "slim", image: "assets/skins/slim/torso/tunic.png"),
     },
     parts: {},
     defaults: (

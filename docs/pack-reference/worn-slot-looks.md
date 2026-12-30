@@ -15,7 +15,7 @@ Contents of a pack's `assets/ui/worn_slots.ron`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `slots` | map from text to [WornSlotLook](#wornslotlook) | refused | By slot, `pack:name` (files of `worn_slots/`). What a pack says of one takes the place of what the packs read before it said. |
+| `slots` | map from text to [WornSlotLook](#wornslotlook) | refused | By slot, `pack:name` (files of `player/worn_slots/`). What a pack says of one takes the place of what the packs read before it said. |
 
 ## WornSlotLook
 

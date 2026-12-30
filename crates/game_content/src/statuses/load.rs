@@ -1,4 +1,4 @@
-//! Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those
+//! Reads the statuses of a set of packs (`rules/statuses/<name>.ron`, ADR 0086), every error collected, those
 //! of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has
 //! included.
 
@@ -14,7 +14,7 @@ use crate::gauges::may_name;
 use crate::harms::PackHarms;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// One pack's `statuses/` folder as the caller read it.
+/// One pack's `rules/statuses/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct StatusSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -47,7 +47,7 @@ pub fn load_statuses<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/statuses/{file_name}", pack.dir);
+            let file = format!("{}/rules/statuses/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

@@ -53,7 +53,7 @@ pub struct Mend {
     pub with: String,
     /// How many of its `max` uses one gives back, in a hundred: 1 to 100.
     pub percent: u16,
-    /// The kinds of place it is mended in, `pack:name` (files of `recipe_kinds/`), one at least.
+    /// The kinds of place it is mended in, `pack:name` (files of `crafting/recipe_kinds/`), one at least.
     pub at: Vec<String>,
 }
 

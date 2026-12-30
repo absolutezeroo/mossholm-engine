@@ -49,9 +49,79 @@ pub fn pack_folders(
     }
 }
 
+/// The entries of a pack's own folder that have another place in it since they are grouped by what
+/// they are for (ADR 0011, amendment of 2026-12-30): where each was, then where it is.
+const MOVED: [(&str, &str); 22] = [
+    ("block_tags", "tags/blocks"),
+    ("characters", "player/characters"),
+    ("creature_tags", "tags/creatures"),
+    ("emotes", "player/emotes"),
+    ("gauges", "rules/gauges"),
+    ("hand.ron", "player/hand.ron"),
+    ("harms", "rules/harms"),
+    ("item_tags", "tags/items"),
+    ("loot", "crafting/loot"),
+    ("models", "assets/models"),
+    ("modes", "rules/modes"),
+    ("recipe_kinds", "crafting/recipe_kinds"),
+    ("recipes", "crafting/recipes"),
+    ("skies", "world/skies"),
+    ("skins", "assets/skins"),
+    ("spawns", "world/spawns"),
+    ("statuses", "rules/statuses"),
+    ("structures", "world/structures"),
+    ("wardrobes", "player/wardrobes"),
+    ("worldgen", "world/worldgen"),
+    ("worldgen.ron", "world/worldgen.ron"),
+    ("worn_slots", "player/worn_slots"),
+];
+
+/// What lies in the folder of a pack, shown as `dir`, at a place where nothing is read any more: an
+/// error each, that says the new one, never a silent skip. `entries` are the names in it, in any order.
+pub fn moved_entries(dir: &str, entries: impl IntoIterator<Item = String>) -> Vec<ContentError> {
+    let mut entries: Vec<String> = entries.into_iter().collect();
+    entries.sort();
+    entries
+        .iter()
+        .filter_map(|name| {
+            let &(_, to) = MOVED.iter().find(|(old, _)| old == name)?;
+            let at = format!("{dir}/{name}");
+            Some(ContentError::Moved { at, to })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pack written before its folders were grouped is told where each goes; one that is grouped,
+    /// and what a pack may hold beside, is not at fault.
+    #[test]
+    fn what_a_pack_has_at_an_old_place_is_told_with_the_new_one() {
+        let of = |names: &[&str]| moved_entries("content/m", names.iter().map(|&n| n.to_owned()));
+        assert_eq!(
+            of(&["worldgen.ron", "blocks", "recipes"]),
+            [
+                ContentError::Moved {
+                    at: "content/m/recipes".to_owned(),
+                    to: "crafting/recipes",
+                },
+                ContentError::Moved {
+                    at: "content/m/worldgen.ron".to_owned(),
+                    to: "world/worldgen.ron",
+                },
+            ]
+        );
+        let new = [
+            "assets", "blocks", "crafting", "pack.ron", "player", "rules", "tags", "world",
+        ];
+        assert_eq!(of(&new), []);
+        for (old, to) in MOVED {
+            let top = to.split('/').next().unwrap();
+            assert!(new.contains(&top), "{old}: {to}");
+        }
+    }
 
     #[test]
     fn a_content_folder_holds_only_packs() {

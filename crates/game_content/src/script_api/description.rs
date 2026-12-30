@@ -112,7 +112,7 @@ const OPTION: Field = field(
 const PLACE: Field = field(
     "place",
     Kind::Text,
-    "The slot it is worn in, `pack:name`, a file of `worn_slots/`.",
+    "The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.",
 );
 const PLACE_SLOT: Field = field(
     "slot",
@@ -942,7 +942,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "recipes",
-        doc: "What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers \
+        doc: "What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers \
               while an action is decided.",
         experimental: false,
         events: &[],
@@ -1592,7 +1592,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "gauges",
-        doc: "What measures a player (`gauges/<name>.ron`): each pack says which there are. \
+        doc: "What measures a player (`rules/gauges/<name>.ron`): each pack says which there are. \
               Values are in the units the gauge's file writes, to a thousandth.",
         experimental: false,
         events: &[Event {
@@ -1650,7 +1650,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "statuses",
-        doc: "What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a \
+        doc: "What lasts on a player (`rules/statuses/<name>.ron`). A status is how a script changes a \
               player's speed: it never sets one itself. A status that a gauge gives (`gives`) is \
               undone at the next tick if a script gives or ends it.",
         experimental: false,
@@ -1713,7 +1713,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "harms",
-        doc: "What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a shield \
+        doc: "What harms a player (`rules/harms/<name>.ron`). No handler is asked before a harm: a shield \
               is a status, a safe place an area.",
         experimental: false,
         events: &[
@@ -2019,7 +2019,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "modes",
-        doc: "The modes players are in (`modes/<name>.ron`): what each lets them do. One is \
+        doc: "The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is \
                   chosen for each player, and is saved with them.",
         experimental: false,
         events: &[Event {

@@ -144,7 +144,7 @@ pub struct BlockEntry {
     /// `{ "facing": { "north_east": "north" } }`.
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
     /// The block tags it joins (ADR 0040): tags of its own pack or of a pack it hard-depends
-    /// on, each declared by a `block_tags/` file; checked by the pack set's loader.
+    /// on, each declared by a `tags/blocks/` file; checked by the pack set's loader.
     pub tags: Vec<String>,
     /// The block's components (ADR 0033), in file order.
     pub components: Vec<Placed>,
@@ -430,7 +430,7 @@ fn build_registry(
     let memberships: usize = tag_defs.iter().map(|tag| tag.members.len()).sum();
     if memberships > defs.len() {
         return Err(LoadError::Invalid(vec![ContentError::OutOfRange {
-            at: "block_tags".to_owned(),
+            at: "tags/blocks".to_owned(),
             expected: "the tags `on` lists name hold at most one member per block id in all",
         }]));
     }

@@ -1,4 +1,4 @@
-//! Reads the rules of the skies of a set of packs (`skies/<name>.ron`), every error collected.
+//! Reads the rules of the skies of a set of packs (`world/skies/<name>.ron`), every error collected.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ use super::{
 use crate::named::unique_names;
 use crate::{ContentError, LoadError, worldgen::WorldgenSettings};
 
-/// `skies/<name>.ron`: the rules of a sky, or what a pack adds to one. Every entry may be left out: a
+/// `world/skies/<name>.ron`: the rules of a sky, or what a pack adds to one. Every entry may be left out: a
 /// sky without `day` is at noon for ever, one without `weathers` has none.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -263,7 +263,7 @@ impl Pieces {
 /// (`world_sky`).
 pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, LoadError> {
     let mut errors = Vec::new();
-    let files = Files::<SkyRulesFile>::read(packs, "skies", &mut errors);
+    let files = Files::<SkyRulesFile>::read(packs, "world/skies", &mut errors);
     let mut pieces: BTreeMap<&str, Pieces> = BTreeMap::new();
     for (name, file) in &files.skies {
         let mut sky = Pieces::default();
@@ -301,7 +301,7 @@ pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, 
         if world.is_none() && !files.broken.contains(&name) {
             errors.push(problem(
                 &format!("{}/pack.ron", pack.dir),
-                format!("`world_sky: \"{stem}\"`: the pack has no sky `skies/{stem}.ron`"),
+                format!("`world_sky: \"{stem}\"`: the pack has no sky `world/skies/{stem}.ron`"),
             ));
         }
     }

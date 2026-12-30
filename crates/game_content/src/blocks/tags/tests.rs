@@ -121,7 +121,7 @@ fn independent_packs_join_a_tag_as_a_union_in_any_order() {
     let soil = first.tags.get("game:soil").unwrap();
     let members: Vec<&str> = soil.members.iter().map(String::as_str).collect();
     assert_eq!(members, ["bog:peat", "farm:loam", "game:dirt"]);
-    assert_eq!(soil.declared_in, "game/block_tags/soil.ron");
+    assert_eq!(soil.declared_in, "game/tags/blocks/soil.ron");
     assert_eq!(soil.description, "Blocks plants grow on.");
     let peat = pack(
         "bog",
@@ -191,13 +191,13 @@ fn tag_files_are_checked_and_an_unused_tag_stays_empty() {
     bad.tags.push(("wet.ron", r#"(descripton: "typo")"#));
     let found = errors(load(&[bad]));
     assert!(found.contains(&ContentError::InvalidFileName {
-        file: "content/bad/block_tags/Soil.ron".into(),
+        file: "content/bad/tags/blocks/Soil.ron".into(),
         extension: "ron",
     }));
     assert!(
         found
             .iter()
-            .any(|e| matches!(e, ContentError::Parse { file, .. } if file == "content/bad/block_tags/wet.ron")),
+            .any(|e| matches!(e, ContentError::Parse { file, .. } if file == "content/bad/tags/blocks/wet.ron")),
         "{found:?}"
     );
 }
@@ -343,7 +343,7 @@ fn more_tag_memberships_than_ids_are_refused() {
     assert!(
         found
             .iter()
-            .any(|e| matches!(e, ContentError::OutOfRange { at, .. } if at == "block_tags")),
+            .any(|e| matches!(e, ContentError::OutOfRange { at, .. } if at == "tags/blocks")),
         "{found:?}"
     );
 }

@@ -4,7 +4,7 @@ A pack describes its sky, the server owns the hour and the weather, the client d
 
 ## In short
 
-- **Rules** (`skies/<name>.ron`, hashed): the parts of the day, the biomes that vary, which weather may follow which.
+- **Rules** (`world/skies/<name>.ron`, hashed): the parts of the day, the biomes that vary, which weather may follow which.
 - **Looks** (`assets/skies/<name>.ron`, the client's alone, read again with F3+A): colours and light by hour, fog, discs, stars, clouds, what falls.
 - **On the server**: one saved anchor over the world clock, and a sequence of dated spells. Two short messages, sent when something changes.
 - **On the client**: one buffer written each frame, one multiplication in `shade_lit`, one triangle for the sky, one colour function for the sky and the fog. No mesh is built or lit again when night falls.
@@ -19,7 +19,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 1 | The frame light buffer; the sky's level and tint in `shade_lit`; `game/sky` sets them | A neutral light draws the same picture (GPU test). **Owner sees**: a night at six levels, with a cave mouth | Buffer resized; held light lost | Written 2026-12-26, neither built nor tested |
 | 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | Written 2026-12-26, neither built, tested nor measured |
 | 3 | Pure day arithmetic: parts, hour, anchor (`game_sim`) | Property tests: continuous across parts, midnight, rate, new length of day | Overflow; wrap at midnight; rate 0 | Written 2026-12-26, neither built nor tested |
-| 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | Written 2026-12-26, neither built nor tested |
+| 4 | `world/skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | Written 2026-12-26, neither built nor tested |
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | Written 2026-12-26, neither built nor tested |
 | 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | Written 2026-12-26, neither built nor tested; the day is seen to turn from step 7, whose files hold its colours |
 | 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | Written 2026-12-26, neither built nor tested. Each later step adds its own fields to the file: until then they are refused as unknown |
@@ -65,7 +65,7 @@ Decided by the owner on 2026-12-26: every recommendation below is taken. The fir
 | Flashes at the first launch | Reduced | 15 |
 | Rain or daylight in growth | Later, decided after step 15 | 18 |
 
-## Rules: `skies/<name>.ron`
+## Rules: `world/skies/<name>.ron`
 
 At most 64 KiB, 64 skies, 64 weathers, 255 biomes (their numbers travel as one byte, 0 for a biome not listed). Unknown fields are refused; every error is collected with its file and line. Without `extends` the file is a sky, named `pack:stem`; with it, each entry fills a slot of the sky it extends (ADR 0080, point 7). A slot is a weather, a biome, one disc, or one of `day`, `first_weather`, `sky`, `light`, `fog`, `stars`, `clouds`.
 

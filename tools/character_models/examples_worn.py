@@ -2,15 +2,15 @@
 layer over the skin, and wings, a part that moves.
 
 Outputs (under <repo>/content/examples_worn/):
-  models/straw_hat.glb                  boxes, their origin on `head_slot`
-  models/wings.glb                      the same on `back_slot`, with the clips `fold`, `spread` and `flap`
-  skins/gloves.png                      a layer of the shape `slim`, its code 0 the colour of the gloves
+  assets/models/straw_hat.glb                  boxes, their origin on `head_slot`
+  assets/models/wings.glb                      the same on `back_slot`, with the clips `fold`, `spread` and `flap`
+  assets/skins/gloves.png                      a layer of the shape `slim`, its code 0 the colour of the gloves
   assets/textures/items/*.png           their pictures, 16 x 16
   assets/textures/gui/slot_*.png        the same in one dark shade: what their slots show while empty
 and, for review only (git-ignored), target/character_models/examples_worn.png: hat and gloves worn, from three sides, and
 examples_wings.png: the wings in the first pose of each clip, from the back and from the side.
 
-Ours, drawn from the rules below; nothing is copied. Prints the ramp of the gloves, for `wardrobes/player.ron`.
+Ours, drawn from the rules below; nothing is copied. Prints the ramp of the gloves, for `player/wardrobes/player.ron`.
 Usage: python tools/character_models/examples_worn.py
 """
 import json, os
@@ -260,11 +260,11 @@ def main():
     place, size = B.layout(bxs)
     B.CODES["hide"] = 0  # what `codes` of the layer names first
     layer = B.encode(gloves, bxs, place, size)
-    save("skins/gloves.png", B.png_bytes(layer))
+    save("assets/skins/gloves.png", B.png_bytes(layer))
     meshes, sheet = hat()
-    save("models/straw_hat.glb", glb_bytes([("hat", None, (0, 0, 0))], meshes, [], sheet, [], set()))
+    save("assets/models/straw_hat.glb", glb_bytes([("hat", None, (0, 0, 0))], meshes, [], sheet, [], set()))
     feathers, feather_sheet = wings()
-    save("models/wings.glb", glb_bytes(WING_BONES, feathers, [], feather_sheet, WING_CLIPS,
+    save("assets/models/wings.glb", glb_bytes(WING_BONES, feathers, [], feather_sheet, WING_CLIPS,
                                        {name for name, *_ in WING_CLIPS}))
     for name, drawn in PICTURES.items():
         save(f"assets/textures/items/{name}.png", B.png_bytes(picture(*drawn)))
@@ -275,7 +275,7 @@ def main():
 
     # Both worn, over the default look: the hat's sheet beside the skin's.
     layers, colors = B.LOOKS["default"]
-    skin = B.composite([Image.open(os.path.join(B.PACK, "skins", "slim", layers[c] + ".png")) for c in B.CATEGORIES
+    skin = B.composite([Image.open(os.path.join(B.PACK, "assets", "skins", "slim", layers[c] + ".png")) for c in B.CATEGORIES
                         if c in layers], colors)
     for y in range(size[1]):
         for x in range(size[0]):
@@ -309,7 +309,7 @@ def main():
 
 def draw_wings():
     """The wings in the first pose of each clip, on the body, for review."""
-    skin = B.composite([Image.open(os.path.join(B.PACK, "skins", "slim", layer + ".png"))
+    skin = B.composite([Image.open(os.path.join(B.PACK, "assets", "skins", "slim", layer + ".png"))
                         for layer in B.LOOKS["default"][0].values()], B.LOOKS["default"][1])
     bxs = B.boxes()
     place, size = B.layout(bxs)

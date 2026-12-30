@@ -1,7 +1,7 @@
 // What the songbird looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/songbird.glb",
+    model: "assets/models/creatures/songbird.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.25),
@@ -25,8 +25,8 @@
     steps: (loud: 0.15, pitch: 2.2, each: 0.35),
     coats: [
         (weight: 3),
-        (weight: 2, skin: "models/creatures/songbird_red.png"),
-        (weight: 2, skin: "models/creatures/songbird_yellow.png"),
+        (weight: 2, skin: "assets/models/creatures/songbird_red.png"),
+        (weight: 2, skin: "assets/models/creatures/songbird_yellow.png"),
     ],
     sizes: (0.92, 1.08),
 )

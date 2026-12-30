@@ -78,7 +78,7 @@ fn a_status_given_while_held_is_no_other_things_to_give() {
     assert!(found.contains(said), "{found}");
     let first = r#"(lasts_s: 1, then: "mymod:calm")"#;
     let found = beside(&[CHARM], &[("calm.ron", "()"), ("first.ron", first)]);
-    assert!(found.contains("statuses/first.ron"), "{found}");
+    assert!(found.contains("rules/statuses/first.ron"), "{found}");
 }
 
 /// Failed before: the fluid ended it and the hand gave it back, at every tick.

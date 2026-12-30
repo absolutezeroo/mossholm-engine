@@ -44,9 +44,9 @@ const FOLDERS: [(&str, &[&str]); 13] = [
     ("ui", &["ron"]),
 ];
 
-/// The folders of `<pack>/` itself whose `ron` files travel: the definitions a client reads
-/// beside a pack's looks. Those of `blocks` travel reduced ([`served_form`]).
-pub const DEFINITION_FOLDERS: [&str; 3] = ["blocks", "block_tags", "screens"];
+/// The folders of `<pack>/`, `assets/` aside, whose `ron` files travel, each as its path in the
+/// pack: the definitions a client reads beside a pack's looks. Those of `blocks` travel reduced ([`served_form`]).
+pub const DEFINITION_FOLDERS: [&str; 3] = ["blocks", "tags/blocks", "screens"];
 
 /// Names Windows gives to devices, whatever their extension: no part of a path is one.
 const RESERVED: [&str; 24] = [
@@ -86,8 +86,17 @@ pub fn is_asset_path(path: &str) -> bool {
                 None => return false,
             }
         }
-        folder if DEFINITION_FOLDERS.contains(&folder) => &["ron"],
-        _ => return false,
+        _ => {
+            let within = DEFINITION_FOLDERS.iter().find_map(|folder| {
+                let in_pack = path.strip_prefix(pack)?.strip_prefix('/')?;
+                in_pack.strip_prefix(*folder)?.strip_prefix('/')
+            });
+            let Some(within) = within else {
+                return false;
+            };
+            inside = within.split('/').collect();
+            &["ron"]
+        }
     };
     let Some((stem, extension)) = inside.pop().and_then(|file| file.split_once('.')) else {
         return false;

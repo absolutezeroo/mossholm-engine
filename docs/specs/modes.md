@@ -4,7 +4,7 @@ Written 2026-12-27 (ADR 0099, research in `reports/Game modes creative and survi
 mode, the catalogue, the menus and the scripts' module are written, merged and tested; the owner has not said yet how
 they look in play.
 
-A mode is a file of a pack, `modes/<name>.ron`; every field and its range is in `docs/pack-reference/`. A file that is
+A mode is a file of a pack, `rules/modes/<name>.ron`; every field and its range is in `docs/pack-reference/`. A file that is
 empty is survival. The two shipped modes are `mossholm_survival`'s, and the engine knows neither.
 
 ## Cases, each settled

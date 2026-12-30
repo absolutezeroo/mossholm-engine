@@ -1,4 +1,4 @@
-//! What a `spawns/` file says, checked: the names it has come out whole.
+//! What a `world/spawns/` file says, checked: the names it has come out whole.
 
 use super::Known;
 use crate::checks::Checks;

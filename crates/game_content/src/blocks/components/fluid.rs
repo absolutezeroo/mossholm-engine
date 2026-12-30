@@ -114,7 +114,7 @@ pub struct FluidContact {
     pub breathable: bool,
     /// How much its `harm` takes per second from a body in it (0 to 100).
     pub damage: u8,
-    /// The status a body in it has, `pack:name`, a file of `statuses/`: it starts again while the body
+    /// The status a body in it has, `pack:name`, a file of `rules/statuses/`: it starts again while the body
     /// is there, and lasts its time once it is out. One of a second at least, or without an end.
     #[serde(default)]
     pub gives: Option<String>,
@@ -123,7 +123,7 @@ pub struct FluidContact {
     pub ends: Vec<String>,
     /// Falling into it cancels the fall's damage.
     pub resets_fall: bool,
-    /// The kind of harm its `damage` is, `pack:name`, a file of `harms/`; needed with a `damage`.
+    /// The kind of harm its `damage` is, `pack:name`, a file of `rules/harms/`; needed with a `damage`.
     #[serde(default)]
     pub harm: Option<String>,
 }

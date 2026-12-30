@@ -81,14 +81,14 @@ fn an_empty_slot_plays_its_neighbour() {
 fn a_pack_adds_an_entry_for_a_tool_of_its_own() {
     let digger = r#"(
         character: "base:player",
-        mine: [(clip: "dig", model: "models/dig.glb", contact: 0.3, with: class("mod:digger"))],
+        mine: [(clip: "dig", model: "assets/models/dig.glb", contact: 0.3, with: class("mod:digger"))],
     )"#;
     let animations = load(&[pack("mod", &["base"], digger), base()]).unwrap();
     assert_eq!(animations.body, load(&[base()]).unwrap().body);
     let with: Vec<_> = animations.mine.keys().cloned().collect();
     assert_eq!(with, [InHand::Anything, InHand::Class("mod:digger".into())]);
     let dig = &animations.mine[&InHand::Class("mod:digger".into())].clip;
-    assert_eq!(dig.model.as_deref(), Some("mod/models/dig.glb"));
+    assert_eq!(dig.model.as_deref(), Some("mod/assets/models/dig.glb"));
 }
 
 /// By what is in hand and by which blow; a number no chain has is refused with its entry.
@@ -99,7 +99,7 @@ fn a_blow_has_its_own_entries() {
         strike: [
             (clip: "cut", contact: 0.2, blow: 1, with: item("base:blade")),
             (clip: "back", contact: 0.2, blow: 2),
-            (clip: "hit", model: "models/hit.glb", contact: 0.1),
+            (clip: "hit", model: "assets/models/hit.glb", contact: 0.1),
         ],
     )"#;
     let mut one = base();
@@ -110,7 +110,7 @@ fn a_blow_has_its_own_entries() {
     assert_eq!(clip(InHand::Anything, Some(2)), "back");
     assert_eq!(clip(InHand::Anything, None), "hit");
     let models: Vec<_> = animations.models().into_keys().collect();
-    assert_eq!(models, ["base/models/hit.glb"]);
+    assert_eq!(models, ["base/assets/models/hit.glb"]);
     let told = animations.about_nothing(&crate::items::ItemRegistry::default());
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("strike with item"), "{told:?}");
@@ -135,7 +135,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
         character: "base:player",
         mine: [(clip: "dig", contact: 0.3, with: item("base:digger"))],
         use: [(clip: "put", contact: 0.1, with: item("base:digger"))],
-        hold: [(clip: "carry", model: "models/carry.glb", with: item("base:digger"))],
+        hold: [(clip: "carry", model: "assets/models/carry.glb", with: item("base:digger"))],
         consume: [(clip: "sip", with: item("base:digger")), (clip: "bite")],
     )"#;
     let mut one = base();
@@ -162,7 +162,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
         assert_eq!(animations.consumes(&item(name)).unwrap().clip, clip);
     }
     let models: Vec<_> = animations.models().into_keys().collect();
-    assert_eq!(models, ["base/models/carry.glb"]);
+    assert_eq!(models, ["base/assets/models/carry.glb"]);
     // No item is that: each is told, with its file.
     let told = animations.about_nothing(&crate::items::ItemRegistry::default());
     assert_eq!(told.len(), 4, "{told:?}");
@@ -184,7 +184,7 @@ fn an_emote_looks_as_its_pack_or_one_that_depends_on_it_says() {
     let mine = r#"(
         character: "base:player",
         emote: {
-            "base:bow": (clip: "low_bow", model: "models/bows.glb"),
+            "base:bow": (clip: "low_bow", model: "assets/models/bows.glb"),
             "mod:hop": (clip: "hop"),
         },
     )"#;
@@ -193,7 +193,11 @@ fn an_emote_looks_as_its_pack_or_one_that_depends_on_it_says() {
     assert_eq!((bow.clip.clip.as_str(), bow.clip.once), ("low_bow", false));
     assert_eq!(bow.replaced, ["content/base/assets/animations/emotes.ron"]);
     assert_eq!(animations.emote["base:sit"].clip.fade_ms, Some(300));
-    assert!(animations.models().contains_key("mod/models/bows.glb"));
+    assert!(
+        animations
+            .models()
+            .contains_key("mod/assets/models/bows.glb")
+    );
     let report = animations.report();
     assert!(
         report

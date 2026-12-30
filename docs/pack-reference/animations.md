@@ -12,7 +12,7 @@ Contents of an `assets/animations/<name>.ron` file.
 // content/mymod/assets/animations/player.ron
 (
     character: "mygame:player",
-    body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
+    body: { walk: (clip: "stroll", model: "assets/models/animations/walks.glb", stride: 2.0) },
     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
     use: [(clip: "put", contact: 0.1)],
     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
@@ -24,15 +24,15 @@ Contents of an `assets/animations/<name>.ron` file.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `character` | text | refused | `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on. |
+| `character` | text | refused | `pack:name` of `player/characters/<name>.ron`: this pack's, or one it depends on. |
 | `body` | map from [BodySlot](characters.md#bodyslot) to [BodyClip](#bodyclip) | allowed | The clip of each movement of the whole body, by its name. |
 | `mine` | list of [StrikeClip](#strikeclip) | allowed | What an arm plays as it mines, by what is in hand: an entry for the item goes before one for its class, and that before one for anything. |
 | `strike` | list of [BlowClip](#blowclip) | allowed | A blow at others with what is in hand (`strikes` in its file), by what that is, then by which blow of its chain: an entry for the item goes before one for its class, and that before one for anything, whichever blow they are for. Without one, the arm strikes as it mines. |
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. Without one, the arm goes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `consume` | list of [ConsumeClip](#consumeclip) | allowed | As long as the item in hand is being consumed (`consumed` in its file). Without one, the arm goes on carrying it. |
-| `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
-| `status` | map from text to [StatusClip](#statusclip) | allowed | How it bears each status it has, by the status's name, `pack:name` of `statuses/<name>.ron`: this pack's, or one it depends on. Those of several at once add up. |
+| `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `player/emotes/<name>.ron`: this pack's, or one it depends on. |
+| `status` | map from text to [StatusClip](#statusclip) | allowed | How it bears each status it has, by the status's name, `pack:name` of `rules/statuses/<name>.ron`: this pack's, or one it depends on. Those of several at once add up. |
 | `poise` | map from [Poise](#poise) to number | allowed | How the character holds itself whatever clip plays, a number each: how far it turns to its look, how it leans and lands, where its own player sees it from. |
 
 ## BodyClip

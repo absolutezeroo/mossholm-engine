@@ -1,7 +1,7 @@
 // What the cow looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/cow.glb",
+    model: "assets/models/creatures/cow.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.11),
@@ -24,9 +24,9 @@
     steps: (loud: 1.3, pitch: 0.8, each: 1.0),
     coats: [
         (weight: 4),
-        (weight: 4, skin: "models/creatures/cow_black.png"),
-        (weight: 2, skin: "models/creatures/cow_red.png"),
-        (weight: 2, skin: "models/creatures/cow_dun.png"),
+        (weight: 4, skin: "assets/models/creatures/cow_black.png"),
+        (weight: 2, skin: "assets/models/creatures/cow_red.png"),
+        (weight: 2, skin: "assets/models/creatures/cow_dun.png"),
     ],
     sizes: (0.94, 1.06),
 )

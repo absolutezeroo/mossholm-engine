@@ -11,11 +11,11 @@ Measured on the shipped packs: 382 files, 0.56 MB under `assets/`, the biggest 5
 
 - The data files of every pack the world is played with, `mossholm` included: a client only
   asks for what differs from its own.
-- `pack.ron`, `block_tags/`, `screens/` (`ron`), each `blocks/` file as its tags alone, and
+- `pack.ron`, `tags/blocks/`, `screens/` (`ron`), each `blocks/` file as its tags alone, and
   under `assets/`: `animations`, `blocks`, `items`, `lang`, `particles`, `screens`, `skies`, `ui`
   (`ron`) and `textures` (`png`, `mossmeta`). Never a shader, a program nor a font. Models (`glb`) wait for
   their own decoder bounds.
-- What a definition says beyond that (mining, loot, components; `items/`, `bodies/`, `skies/`)
+- What a definition says beyond that (mining, loot, components; `items/`, `bodies/`, `world/skies/`)
   stays on the server: the client has what it needs of it from the registry snapshot.
 - Caps (`game_content::assets`): 4096 files, 1 MiB a file, 64 MiB in all, 160 bytes a path.
 

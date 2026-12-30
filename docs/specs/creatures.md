@@ -26,10 +26,10 @@ What the plan must give a player, each with the part that gives it:
 | File | Says | Who reads it |
 |---|---|---|
 | `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server alone: a client is told the kind's name and its body, which the content snapshot has |
-| `creature_tags/<name>.ron` | groups of kinds, which each joins from its own file | the server |
-| `spawns/<name>.ron` | where, when and how many come | the server |
+| `tags/creatures/<name>.ron` | groups of kinds, which each joins from its own file | the server |
+| `world/spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
-| `bodies/`, `gauges/`, `harms/`, `statuses/`, `loot/` | what exists for players, used as it is | |
+| `bodies/`, `rules/gauges/`, `rules/harms/`, `rules/statuses/`, `crafting/loot/` | what exists for players, used as it is | |
 
 Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry by the rules of a gauge of ADR 0086, is
 poisoned by the same status, and gives with the tables of ADR 0092. Its gauges are written in its own file: what a deer
@@ -144,7 +144,7 @@ versions of Bevy.
 ## Where they come from
 
 ```ron
-// spawns/grazers.ron
+// world/spawns/grazers.ron
 (
     creature: "ns:grazer",
     with_land: (one_in: 6, group: (3, 7)),        // a group for so many squares of 64 blocks
@@ -365,7 +365,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - It comes back with its chunk, its gauges as time left them, a day of absence at most: hungry, never starved. What it was
   doing, whom it knew and what it asked for are forgotten. Its place taken, it stands within two blocks, else it stays
   asleep in the database, as does one whose pack is gone.
-- `spawns/<name>.ron` says where a kind comes from: `with_land` (a piece of 64 blocks by 64 in so many has a group, once
+- `world/spawns/<name>.ron` says where a kind comes from: `with_land` (a piece of 64 blocks by 64 in so many has a group, once
   and for all, drawn from the seed: worlds made before get theirs as their land is next seen) and `over_time` (around who plays, out
   of the sight of all, fewer than `most_near`). `where` asks biomes, blocks, the open sky or not, a height, a light; `hours`
   holds for `over_time`. `leaves` makes one that is not kept and goes when nobody is near: for the things of the dark.
@@ -473,7 +473,7 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
 
 | Field | Says |
 |---|---|
-| `takes` | what a press on it does, 16 rules at most, the first that fits: `of` (items, `#tags`, a class of tool, `hand`), `takes` (how many go), `leaves` (what the player gets for it: a bucket, filled), `gives` (a table of `loot/`), `adds` to its gauges, `trusts` (the least it must trust that player), `trust` (what it gains, or loses), `every_s` for each player, `when`, `act`, `becomes` (another kind: tamed, cured), `ages_s` (a young one fed grows sooner) |
+| `takes` | what a press on it does, 16 rules at most, the first that fits: `of` (items, `#tags`, a class of tool, `hand`), `takes` (how many go), `leaves` (what the player gets for it: a bucket, filled), `gives` (a table of `crafting/loot/`), `adds` to its gauges, `trusts` (the least it must trust that player), `trust` (what it gains, or loses), `every_s` for each player, `when`, `act`, `becomes` (another kind: tamed, cured), `ages_s` (a young one fed grows sooner) |
 | `who` gains | `trusted(least)`, `stranger(under)`, `holding(items)`, `mate`, `parent`, `young` |
 | `traits` | 8 at most: the least and the most, and what it multiplies: `feels(gauge)`, `needs(gauge)` (what time does to it) or `gives` |
 | `breeds` | with which kinds, when, what it costs both, which young and how many, and past how many of them around none is born |

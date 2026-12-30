@@ -21,7 +21,7 @@ pub(super) struct Content {
     pub(super) fragments: Vec<Fragment>,
 }
 
-/// One `worldgen/` file of a pack.
+/// One `world/worldgen/` file of a pack.
 pub(super) struct Fragment {
     pack: String,
     file: String,
@@ -30,7 +30,7 @@ pub(super) struct Fragment {
 
 /// Every pack of `content` (ADR 0039: the engine pack and the packs on it, each in the folder
 /// named after it), loaded together as in a world that chose them all, and the game pack's
-/// `worldgen.ron` checked against their registry; then the packs' `worldgen/` fragments, in load
+/// `worldgen.ron` checked against their registry; then the packs' `world/worldgen/` fragments, in load
 /// order.
 pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
     let read = |path: &Path| {
@@ -67,12 +67,12 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
     let loaded = game_content::blocks::load_packs(&sources)?;
     let game = loaded.game_pack()?;
     let settings = game_content::worldgen::load_worldgen(
-        &read(&content.join(&game.id).join("worldgen.ron"))?,
+        &read(&content.join(&game.id).join("world/worldgen.ron"))?,
         &loaded.registry,
     )?;
     let mut fragments = Vec::new();
     for manifest in &loaded.manifests {
-        let folder = content.join(&manifest.id).join("worldgen");
+        let folder = content.join(&manifest.id).join("world/worldgen");
         if folder.is_dir() {
             for (name, text) in read_block_files(&folder)? {
                 fragments.push(Fragment {

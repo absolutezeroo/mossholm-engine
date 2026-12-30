@@ -1,0 +1,5 @@
+// An empty stomach (ADR 0086): what `rules/gauges/life.ron` loses once `rules/gauges/hunger.ron` is empty.
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.starving",
+)

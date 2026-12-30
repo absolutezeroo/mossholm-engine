@@ -83,7 +83,7 @@ pub struct WorldMeta {
     /// settings this world generates with, whatever the pack says later. Text rather than the
     /// parsed settings, so that no float goes through a write and a read.
     pub worldgen: String,
-    /// The packs' `worldgen/` fragments at creation, verbatim, in load order: merged into
+    /// The packs' `world/worldgen/` fragments at creation, verbatim, in load order: merged into
     /// `worldgen` to generate; a mod installed later is not among them, so
     /// it never changes this world's generation. Left out by worlds made before them: none.
     #[serde(default)]
@@ -415,7 +415,7 @@ impl WorldMeta {
         )
         .field(
             "mode",
-            "The mode players start in, a file of a pack's modes/; None for the packs' own first.\n\
+            "The mode players start in, a file of a pack's rules/modes/; None for the packs' own first.\n\
              Chosen when the world was created: a player's own changes with /mode.",
             &self.mode,
         )

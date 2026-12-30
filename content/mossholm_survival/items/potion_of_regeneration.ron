@@ -1,4 +1,4 @@
-// The item `mossholm_survival:potion_of_regeneration`: drunk, it gives `statuses/regeneration.ron` and leaves its bottle (ADR 0086).
+// The item `mossholm_survival:potion_of_regeneration`: drunk, it gives `rules/statuses/regeneration.ron` and leaves its bottle (ADR 0086).
 (
     stack: (max: 1),
     consumed: (

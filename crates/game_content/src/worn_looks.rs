@@ -23,7 +23,7 @@ pub const MAX_WORN_LOOKS_FILE_BYTES: usize = 16 * 1024;
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WornSlotLooks {
-    /// By slot, `pack:name` (files of `worn_slots/`). What a pack says of one takes the place of what the packs read
+    /// By slot, `pack:name` (files of `player/worn_slots/`). What a pack says of one takes the place of what the packs read
     /// before it said.
     pub slots: BTreeMap<String, WornSlotLook>,
 }

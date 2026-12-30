@@ -1,7 +1,7 @@
 //! Skies (ADR 0080, ADR 0081): how long a day is and how its hours pass, which biomes vary, which
 //! weather may follow which.
 //!
-//! A sky is two files of the same name. `skies/<name>.ron` holds its **rules** ([`SkyRules`]): in
+//! A sky is two files of the same name. `world/skies/<name>.ron` holds its **rules** ([`SkyRules`]): in
 //! the content hash and the registry snapshot, since the server and its clients compute the hour
 //! from them. `assets/skies/<name>.ron` holds its **looks**, which only a client reads
 //! ([`looks`]).

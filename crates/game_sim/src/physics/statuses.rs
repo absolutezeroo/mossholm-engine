@@ -3,7 +3,7 @@
 //! ([`HandsChange`]). The server sets them; they are replicated and predicted, so that a client moves and
 //! mines as the server does up to the very tick one ends.
 //!
-//! What a status changes comes with it, so a client needs none of the packs' `statuses/` files. What it
+//! What a status changes comes with it, so a client needs none of the packs' `rules/statuses/` files. What it
 //! does to gauges is the server's.
 
 use bevy::prelude::*;

@@ -54,7 +54,7 @@ pub(crate) const PREGEN_RADIUS: i32 = 2;
 /// spawn is.
 pub(crate) fn worldgen(registry: &BlockRegistry) -> game_content::worldgen::WorldgenSettings {
     let mut land = game_content::worldgen::load_worldgen(
-        include_str!("../../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../../content/mossholm_survival/world/worldgen.ron"),
         registry,
     )
     .unwrap();

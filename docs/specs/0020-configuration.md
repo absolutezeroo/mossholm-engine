@@ -31,7 +31,7 @@ Done with step S4a-1 of `reports/Persistence.md` (ADR 0020 amendment of 2026-12-
 
 - A world directory (`worlds/<name>/`, name from `server.ron`, `VOXEL_WORLD` override). At creation: `world.ron` written once (version, seed, radius, worldgen settings snapshot and hash, algorithm version, pack list and content hash, spawn point, opened-by history). At load: the stored snapshot is used for generation; a different seed, radius or worldgen hash requested by file, env or CLI is an error that names both values.
 - Atomic write (temp file + rename), `.bak` before a migration rewrite.
-- Tests: create then reopen gives identical chunks; reopening with another seed fails; tuning `content/mossholm/worldgen.ron` does not change an existing world.
+- Tests: create then reopen gives identical chunks; reopening with another seed fails; tuning `content/mossholm/world/worldgen.ron` does not change an existing world.
 
 ## C3. Worldgen values still in code (`game_content` + `game_worldgen`) (done)
 
