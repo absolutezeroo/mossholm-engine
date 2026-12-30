@@ -210,4 +210,4 @@ targeted `pub use` in `lib.rs`.
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |
 | Far view: rings, tile streams, surface, builds, edited tops | `src/far.rs`, `src/far/` | Far view |
-| Start-up, tick loop, final save, signals, schedule, metrics, log writer | `src/startup.rs`, `src/schedule.rs`, `src/shutdown.rs`, `src/signals.rs`, `src/metrics/`, `src/log_writer.rs` | Tick, shutdown and metrics |
+| Start-up, tick loop, final save, signals, schedule, metrics, log writer | `src/startup.rs`, `src/pack_files.rs` (the packs' folders read), `src/schedule.rs`, `src/shutdown.rs`, `src/signals.rs`, `src/metrics/`, `src/log_writer.rs` | Tick, shutdown and metrics |

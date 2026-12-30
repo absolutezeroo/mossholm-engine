@@ -1230,7 +1230,7 @@ pub(crate) fn read_file(path: &Path) -> anyhow::Result<String> {
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
 // The listing rule is `game_content::listing::folder_listing` (no I/O there); only the reading is
-// here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
+// here, as in `game_client::content`/`game_server::pack_files` and the `worldmap` example.
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     folder_listing(folder_entries(dir)?)
         .into_iter()
