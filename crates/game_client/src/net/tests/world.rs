@@ -591,3 +591,102 @@ fn a_world_that_no_longer_saves_is_known_until_the_session_ends() {
     net.step_until(|net| app_state(&net.client) == AppState::Title);
     assert!(!told(&net));
 }
+
+/// What the server says beside the blocks reaches the resource of whoever shows it, in the order said; what this
+/// client has nobody to show is passed over, and the blocks that follow are applied.
+#[test]
+fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
+    use crate::net::emotes::OfferedEmotes;
+    use crate::net::{BreaksTold, LyingTold, ParticlesTold, SoundsTold};
+    use crate::player::control::PlayersHarmPlayers;
+    use crate::session::{Died, ModNotices, ToldGauges};
+    use game_protocol::{
+        BoundedList, BoundedText, EffectName, EmoteName, GaugeNow, GaugesNow, ItemBroke,
+        ParticlesStarted, SoundName, SoundStarted, StartsAt,
+    };
+
+    let mut net = Net::new();
+    let at = StartsAt::Block(BlockPos::new(1, 2, 3));
+    let particles = |name: &str| ParticlesStarted {
+        effect: EffectName::new(name).unwrap(),
+        at,
+    };
+    let sound = SoundStarted {
+        sound: SoundName::new("ns:sound").unwrap(),
+        at,
+    };
+    let broke = ItemBroke {
+        item: game_voxel::ItemTypeId(3),
+        at: game_voxel::SubBlockPos::new(4, 5, 6),
+    };
+    let gauges = |value| GaugesNow {
+        tick: 7,
+        gauges: BoundedList::new(vec![GaugeNow {
+            gauge: 0,
+            value,
+            rate: 0,
+            max: 9_000,
+        }])
+        .unwrap(),
+    };
+    let emote = EmoteName::new("ns:emote").unwrap();
+    let said = || {
+        vec![
+            WorldToClient::Particles(particles("ns:one")),
+            WorldToClient::Particles(particles("ns:two")),
+            WorldToClient::Sound(sound.clone()),
+            WorldToClient::ItemBroke(broke),
+            WorldToClient::PlayersHarmPlayers(true),
+            WorldToClient::Notice {
+                text: BoundedText::new("a line").unwrap(),
+                seconds: 60,
+            },
+            WorldToClient::EmotesOffered {
+                emotes: BoundedList::new(vec![emote.clone()]).unwrap(),
+            },
+            WorldToClient::Gauges(gauges(1_000)),
+            WorldToClient::Gauges(gauges(2_000)),
+            WorldToClient::Died {
+                words: BoundedText::new("ns.death"),
+            },
+        ]
+    };
+    // Nobody to show any of it yet.
+    net.client.world_mut().remove_resource::<ParticlesTold>();
+    let first = ChunkPos::new(10, 0, 0);
+    let mut messages = said();
+    messages.push(uniform(first, BlockId::AIR));
+    net.send(messages);
+    net.step_until(|net| net.client_world().chunk(first).is_some());
+    assert!(!net.client.world().contains_resource::<ParticlesTold>());
+
+    net.client
+        .insert_resource(ParticlesTold::default())
+        .insert_resource(SoundsTold::default())
+        .insert_resource(BreaksTold::default())
+        .insert_resource(LyingTold::default())
+        .insert_resource(PlayersHarmPlayers::default())
+        .insert_resource(ModNotices::default())
+        .insert_resource(OfferedEmotes::default())
+        .insert_resource(ToldGauges::default())
+        .insert_resource(Died::default());
+    let second = ChunkPos::new(11, 0, 0);
+    let mut messages = said();
+    messages.push(uniform(second, BlockId::AIR));
+    net.send(messages);
+    net.step_until(|net| net.client_world().chunk(second).is_some());
+    let now = net.client.world().resource::<Time>().elapsed();
+    let world = net.client.world_mut();
+    assert_eq!(
+        world.resource_mut::<ParticlesTold>().take(),
+        [particles("ns:one"), particles("ns:two")]
+    );
+    assert_eq!(world.resource_mut::<SoundsTold>().take(), [sound]);
+    assert_eq!(world.resource_mut::<BreaksTold>().take(), [broke]);
+    assert!(world.resource::<PlayersHarmPlayers>().0);
+    let notices = world.resource::<ModNotices>();
+    assert_eq!(notices.shown(now).collect::<Vec<_>>(), ["a line"]);
+    assert_eq!(world.resource::<OfferedEmotes>().0, Some(vec![emote]));
+    assert_eq!(world.resource::<ToldGauges>().0, Some(gauges(2_000)));
+    assert_eq!(world.resource::<Died>().0.as_deref(), Some("ns.death"));
+}
