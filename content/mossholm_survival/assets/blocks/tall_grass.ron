@@ -1,0 +1,16 @@
+// Appearance of `mossholm_survival:tall_grass`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_01"),
+    tint: (faces: [up, down, north, south, east, west], color: "#8cb950"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (1.966, 0, 8.259), to: (15.966, 15.5, 8.259), turn: (0, -15, 0), about: (8.966, 7.75, 8.259), both_sides: true, shaded: false, faces: { back: (texture: "plants_06", uv: (0, 0, 14, 15.5), tinted: true) }),
+        (from: (0.685, 0, 7.759), to: (15.185, 15.5, 7.759), turn: (0, -75, 0), about: (7.935, 7.75, 7.759), both_sides: true, shaded: false, faces: { back: (texture: "plants_05", uv: (0, 0, 14.5, 15.5), tinted: true) }),
+        (from: (0, 0, 8), to: (16, 15.5, 8), turn: (0, -135, 0), about: (8, 7.75, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 16, 15.5), tinted: true) }),
+    ]),
+    sounds: (set: "plant"),
+)

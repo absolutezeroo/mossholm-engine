@@ -1,0 +1,15 @@
+// Block `mossholm_survival:wild_strawberry`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/wild_strawberry.ron, where it grows in worldgen.ron.
+(
+    color: (200, 60, 60),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 6, 15)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

@@ -1,0 +1,21 @@
+// Appearance of `mossholm_survival:fireweed`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_14"),
+    tint: (faces: [up, down, north, south, east, west], color: "#7aae4c"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (9.067, -0.355, 8.442), to: (11.947, 8.445, 8.442), turn: (-28, -100, 0), about: (10.507, 4.045, 8.442), both_sides: true, shaded: false, faces: { back: (uv: (10, 0, 13, 14), tinted: true) }),
+        (from: (6.118, -0.355, 10.507), to: (8.998, 8.445, 10.507), turn: (-28, 170, 0), about: (7.558, 4.045, 10.507), both_sides: true, shaded: false, faces: { back: (uv: (10, 0, 13, 14), tinted: true) }),
+        (from: (4.053, -0.355, 7.558), to: (6.933, 8.445, 7.558), turn: (-28, 80, 0), about: (5.493, 4.045, 7.558), both_sides: true, shaded: false, faces: { back: (uv: (10, 0, 13, 14), tinted: true) }),
+        (from: (7.002, -0.355, 5.493), to: (9.882, 8.445, 5.493), turn: (-28, -10, 0), about: (8.442, 4.045, 5.493), both_sides: true, shaded: false, faces: { back: (uv: (10, 0, 13, 14), tinted: true) }),
+        (from: (6.511, 0, 7.926), to: (9.011, 16, 7.926), turn: (0, -17.189, 0), about: (7.761, 8, 7.926), both_sides: true, shaded: false, faces: { back: (texture: "plants_03", uv: (3.5, 0, 6, 16), tinted: false) }),
+        (from: (6.511, 16, 7.926), to: (9.011, 23, 7.926), turn: (0, -17.189, 0), about: (7.761, 19.5, 7.926), both_sides: true, shaded: false, faces: { back: (texture: "plants_27", uv: (10.5, 0, 13, 7), tinted: false) }),
+        (from: (6.824, 0, 7.761), to: (9.324, 16, 7.761), turn: (0, -107.189, 0), about: (8.074, 8, 7.761), both_sides: true, shaded: false, faces: { back: (texture: "plants_03", uv: (3.5, 0, 6, 16), tinted: false) }),
+        (from: (6.824, 16, 7.761), to: (9.324, 23, 7.761), turn: (0, -107.189, 0), about: (8.074, 19.5, 7.761), both_sides: true, shaded: false, faces: { back: (texture: "plants_27", uv: (10.5, 0, 13, 7), tinted: false) }),
+    ]),
+    sounds: (set: "plant"),
+)

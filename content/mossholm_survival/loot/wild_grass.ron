@@ -1,0 +1,9 @@
+// Loot table `mossholm_survival:wild_grass` (ADR 0092): what the wild grasses and ferns give.
+(
+    entries: [
+        // Whole for who cuts them with a hoe. `last`: the entries after it are then not read.
+        (itself: true, when: (tool: (class: "mossholm_survival:hoe")), last: true),
+        // Else seeds now and then: one time in eight.
+        (item: "mossholm_survival:seeds", chance: 125),
+    ],
+)

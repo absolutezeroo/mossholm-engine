@@ -1,0 +1,29 @@
+// Appearance of `mossholm_survival:tulip`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_30"),
+    tint: (faces: [up, down, north, south, east, west], color: "#7aae4c"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (9.069, 0.15, 8.421), to: (10.069, 8.6, 8.421), turn: (-12.464, -105, 0), about: (9.569, 4.375, 8.421), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (14, 0, 15, 8.5), tinted: true) }),
+        (from: (9.069, 0.15, 8.421), to: (10.069, 8.6, 8.421), turn: (0, -15, -12.464), about: (9.569, 4.375, 8.421), both_sides: true, shaded: false, faces: { back: (texture: "plants_20", uv: (14, 0, 15, 8.5), tinted: true) }),
+        (from: (8.512, 0.198, 6.988), to: (9.512, 9.552, 6.988), turn: (-8.556, -45, 0), about: (9.012, 4.875, 6.988), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (15, 0, 16, 9.5), tinted: true) }),
+        (from: (8.512, 0.198, 6.988), to: (9.512, 9.552, 6.988), turn: (0, 45, -8.556), about: (9.012, 4.875, 6.988), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (15, 0, 16, 9.5), tinted: true) }),
+        (from: (7.512, -0.355, 8.871), to: (13.272, 8.445, 8.871), turn: (-28, -110, 0), about: (10.392, 4.045, 8.871), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (8.5, 0, 14.5, 13), tinted: true) }),
+        (from: (2.728, -0.355, 7.129), to: (8.488, 8.445, 7.129), turn: (-28, 70, 0), about: (5.608, 4.045, 7.129), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (8.5, 0, 14.5, 13), tinted: true) }),
+        (from: (9.898, 7.982, 9.321), to: (12.398, 11.482, 9.321), turn: (-12, -133.59, 0), about: (11.148, 9.732, 9.321), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (8.276, 7.982, 8.929), to: (10.776, 11.482, 8.929), turn: (-12, 106.41, 0), about: (9.526, 9.732, 8.929), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (9.427, 7.982, 7.72), to: (11.927, 11.482, 7.72), turn: (-12, -13.59, 0), about: (10.677, 9.732, 7.72), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (9.366, 8.172, 9.003), to: (11.366, 11.172, 9.003), turn: (-6, 166.41, 0), about: (10.366, 9.672, 9.003), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (6.5, 13, 8.5, 16), tinted: false) }),
+        (from: (9.534, 8.172, 8.31), to: (11.534, 11.172, 8.31), turn: (-6, -13.59, 0), about: (10.534, 9.672, 8.31), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (6.5, 13, 8.5, 16), tinted: false) }),
+        (from: (8.79, 8.982, 7.297), to: (11.29, 12.482, 7.297), turn: (-12, -146.2, 0), about: (10.04, 10.732, 7.297), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (7.293, 8.982, 6.56), to: (9.793, 12.482, 6.56), turn: (-12, 93.8, 0), about: (8.543, 10.732, 6.56), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (8.68, 8.982, 5.631), to: (11.18, 12.482, 5.631), turn: (-12, -26.2, 0), about: (9.93, 10.732, 5.631), both_sides: true, shaded: false, faces: { back: (uv: (13, 4, 15.5, 7.5), tinted: false) }),
+        (from: (8.347, 9.172, 6.816), to: (10.347, 12.172, 6.816), turn: (-6, 153.8, 0), about: (9.347, 10.672, 6.816), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (6.5, 13, 8.5, 16), tinted: false) }),
+        (from: (8.662, 9.172, 6.176), to: (10.662, 12.172, 6.176), turn: (-6, -26.2, 0), about: (9.662, 10.672, 6.176), both_sides: true, shaded: false, faces: { back: (texture: "plants_22", uv: (6.5, 13, 8.5, 16), tinted: false) }),
+    ]),
+    sounds: (set: "plant"),
+)

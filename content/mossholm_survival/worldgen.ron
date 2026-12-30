@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 21,
+    version: 22,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -1617,6 +1617,200 @@
                 depth: Some((min: 3, max: 60)),
                 stacks: [
                     (block: "mossholm_survival:seagrass", weight: 1),
+                ],
+            ),
+            // The land. Its plants are written by `tools/plants/to_pack.py`.
+            (
+                // Meadow flowers, in beds. The first of the list that leaves something has the column: flowers, then grass.
+                salt: "mossholm_survival:meadow_flowers",
+                biomes: ["core:plains"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.35,
+                groves: Some((noise: (salt: "mossholm_survival:flower_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
+                stacks: [
+                    (block: "mossholm_survival:daisy", weight: 5),
+                    (block: "mossholm_survival:poppy", weight: 4),
+                    (block: "mossholm_survival:cornflower", weight: 4),
+                    (block: "mossholm_survival:dandelion", weight: 4),
+                    (block: "mossholm_survival:buttercup", weight: 4),
+                    (block: "mossholm_survival:yarrow", weight: 2),
+                    (block: "mossholm_survival:red_clover", weight: 3),
+                    (block: "mossholm_survival:white_clover", weight: 3),
+                    (block: "mossholm_survival:plantain", weight: 1),
+                    (block: "mossholm_survival:thistle", weight: 1),
+                ],
+            ),
+            (
+                // And one here and there.
+                salt: "mossholm_survival:stray_flowers",
+                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:cherry_grove"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.012,
+                stacks: [
+                    (block: "mossholm_survival:daisy", weight: 3),
+                    (block: "mossholm_survival:dandelion", weight: 3),
+                    (block: "mossholm_survival:white_clover", weight: 2),
+                    (block: "mossholm_survival:plantain", weight: 2),
+                    (block: "mossholm_survival:yarrow", weight: 1),
+                ],
+            ),
+            (
+                // Under the trees, where bluebells make carpets.
+                salt: "mossholm_survival:wood_flowers",
+                biomes: ["core:forest", "core:birch_forest", "core:dark_forest"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.3,
+                groves: Some((noise: (salt: "mossholm_survival:wood_beds", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.15, high: 0.6)),
+                stacks: [
+                    (block: "mossholm_survival:bluebell", weight: 6),
+                    (block: "mossholm_survival:wood_anemone", weight: 4),
+                    (block: "mossholm_survival:violet", weight: 3),
+                    (block: "mossholm_survival:wood_sorrel", weight: 3),
+                    (block: "mossholm_survival:wild_strawberry", weight: 2),
+                    (block: "mossholm_survival:lily_of_the_valley", weight: 2),
+                    (block: "mossholm_survival:foxglove", weight: 1),
+                    (block: "mossholm_survival:bellflower", weight: 1),
+                ],
+            ),
+            (
+                // The high meadows of the cherries.
+                salt: "mossholm_survival:high_flowers",
+                biomes: ["core:cherry_grove"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.35,
+                groves: Some((noise: (salt: "mossholm_survival:high_beds", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:tulip", weight: 4),
+                    (block: "mossholm_survival:gentian", weight: 3),
+                    (block: "mossholm_survival:edelweiss", weight: 2),
+                    (block: "mossholm_survival:bellflower", weight: 2),
+                ],
+            ),
+            (
+                // The floor of the cold woods.
+                salt: "mossholm_survival:cold_wood_flowers",
+                biomes: ["core:taiga"],
+                ground: ["mossholm_survival:podzol"],
+                chance: 0.25,
+                groves: Some((noise: (salt: "mossholm_survival:heaths", period: 56.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.05, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:heather", weight: 5),
+                    (block: "mossholm_survival:fireweed", weight: 2),
+                ],
+            ),
+            (
+                // What dares to grow in the snow.
+                salt: "mossholm_survival:snow_flowers",
+                biomes: ["core:snowy_taiga"],
+                ground: ["mossholm_survival:snow_block"],
+                chance: 0.05,
+                groves: Some((noise: (salt: "mossholm_survival:snow_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:arctic_poppy", weight: 2),
+                    (block: "mossholm_survival:mountain_avens", weight: 3),
+                    (block: "mossholm_survival:purple_saxifrage", weight: 3),
+                ],
+            ),
+            (
+                // The dry grassland.
+                salt: "mossholm_survival:savanna_plants",
+                biomes: ["core:savanna"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.06,
+                groves: Some((noise: (salt: "mossholm_survival:savanna_beds", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:lavender", weight: 4),
+                    (block: "mossholm_survival:aloe_vera", weight: 2),
+                    (block: "mossholm_survival:agave", weight: 1),
+                ],
+            ),
+            (
+                // The desert, far apart.
+                salt: "mossholm_survival:desert_plants",
+                biomes: ["core:desert"],
+                ground: ["mossholm_survival:sand"],
+                chance: 0.012,
+                stacks: [
+                    (block: "mossholm_survival:prickly_pear", weight: 3),
+                    (block: "mossholm_survival:barrel_cactus", weight: 3),
+                    (block: "mossholm_survival:yucca", weight: 2),
+                    (block: "mossholm_survival:agave", weight: 2),
+                    (block: "mossholm_survival:aloe_vera", weight: 1),
+                    (block: "mossholm_survival:desert_marigold", weight: 3),
+                    (block: "mossholm_survival:tumbleweed", weight: 2),
+                ],
+            ),
+            (
+                // The undergrowth of the jungle, dense.
+                salt: "mossholm_survival:jungle_plants",
+                biomes: ["core:jungle"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.2,
+                groves: Some((noise: (salt: "mossholm_survival:jungle_beds", period: 32.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.4, high: 0.4)),
+                stacks: [
+                    (block: "mossholm_survival:monstera", weight: 4),
+                    (block: "mossholm_survival:elephant_ear", weight: 3),
+                    (block: "mossholm_survival:bird_of_paradise", weight: 2),
+                    (block: "mossholm_survival:heliconia", weight: 2),
+                    (block: "mossholm_survival:bromeliad", weight: 2),
+                    (block: "mossholm_survival:orchid", weight: 1),
+                ],
+            ),
+            (
+                // The sand of the coasts.
+                salt: "mossholm_survival:shore_plants",
+                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:dark_forest", "core:savanna", "core:taiga", "core:cherry_grove"],
+                ground: ["mossholm_survival:sand"],
+                chance: 0.18,
+                groves: Some((noise: (salt: "mossholm_survival:dunes", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:marram_grass", weight: 6),
+                    (block: "mossholm_survival:sea_thrift", weight: 2),
+                    (block: "mossholm_survival:sea_holly", weight: 1),
+                ],
+            ),
+            (
+                // Ferns in the shade.
+                salt: "mossholm_survival:ferns",
+                biomes: ["core:forest", "core:birch_forest", "core:dark_forest", "core:jungle", "core:taiga"],
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
+                chance: 0.14,
+                groves: Some((noise: (salt: "mossholm_survival:fern_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.2, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:fern", weight: 1),
+                ],
+            ),
+            (
+                // Tall grass in patches.
+                salt: "mossholm_survival:tall_grass",
+                biomes: ["core:plains", "core:savanna", "core:jungle", "core:cherry_grove"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.3,
+                groves: Some((noise: (salt: "mossholm_survival:tall_patches", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
+                stacks: [
+                    (block: "mossholm_survival:tall_grass", weight: 1),
+                ],
+            ),
+            (
+                // Short grass nearly everywhere there is grass, thicker in places.
+                salt: "mossholm_survival:short_grass",
+                biomes: ["core:plains", "core:savanna", "core:cherry_grove"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.3,
+                groves: Some((noise: (salt: "mossholm_survival:grass_patches", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.8, high: 0.4)),
+                stacks: [
+                    (block: "mossholm_survival:short_grass", weight: 1),
+                ],
+            ),
+            (
+                // And less of it under the trees.
+                salt: "mossholm_survival:wood_grass",
+                biomes: ["core:forest", "core:birch_forest", "core:dark_forest", "core:jungle"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.12,
+                groves: Some((noise: (salt: "mossholm_survival:wood_grass_patches", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.6, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:short_grass", weight: 1),
                 ],
             ),
         ],
