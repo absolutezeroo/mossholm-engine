@@ -1,0 +1,80 @@
+// On ponds, by twos and more. Tail up when it feeds, asleep on the water, off with a clatter when it is frightened. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:duck",
+    tags: ["mossholm_survival:small_prey"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -12)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.12)]),
+    },
+    // At home on the water, a hand deep in it.
+    ways: (drops: 32, flies: (4, 9), fluids: lives, deep: 0.21, never: ["#fences"]),
+    senses: (sees: (range: 22, angle: 320, dark: 0.3), hears: 1.2),
+    feels: [
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 12, each_s: 140, at_once: 30),
+        (of: stranger(30), gauge: "fear", within: 6, each_s: 80, at_once: 15),
+        // One who holds what it eats frightens it no more than it is drawn.
+        (of: holding(["bread", "seeds"]), gauge: "fear", within: 6, each_s: -80),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 26, most: 8),
+    calls: {
+        "quack": (reaches: 26),
+        "alarm": (reaches: 26, about: cause("fear")),
+    },
+    voice: [
+        (call: "quack", when: hours(from: 5, to: 22), every_s: (20, 90)),
+        (call: "quack", when: knows(who: holding(["bread", "seeds"]), within: 12), every_s: (2, 7)),
+        (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (2, 5)),
+    ],
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 35),
+    ],
+    does: [
+        // Struck, it flies from who did it, whatever it was doing.
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 30, pace: fly_fast)),
+        // From the bank to the water first; from the water into the air.
+        (name: "plunge", rank: 21, when: all([not(in_fluid), gauge(name: "fear", at_least: 45)]), do: go_to(blocks: ["water"], within: 12, pace: run), again_s: (3, 6)),
+        (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 60), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 22, pace: fly)),
+        // Down on water again, if there is some.
+        (name: "alight", rank: 8, when: all([not(in_fluid), gauge(name: "fear", at_least: 15)]), do: go_to(blocks: ["water"], within: 30, pace: fly), again_s: (4, 10)),
+        // Head down, tail up: what grows and crawls at the bottom.
+        (name: "dabble", weight: 7, by: [low("hunger")], when: in_fluid, do: wander(within: 6, pace: swim), then: [
+            act(name: "dabble", s: (4.8, 12)),
+            adds(gauge: "hunger", amount: 14),
+        ]),
+        (name: "peck", weight: 5, by: [low("hunger")], when: not(in_fluid), do: go_to(blocks: ["#pasture", "#soil", "#sand"], within: 7), then: [
+            act(name: "graze", s: (2.8, 7)),
+            adds(gauge: "hunger", amount: 9),
+        ]),
+        (name: "sleep", rank: 5, when: hours(from: 22, to: 5), do: sleep(s: (60, 200))),
+        (name: "launch", weight: 4, when: not(in_fluid), do: go_to(blocks: ["water"], within: 20), again_s: (10, 40)),
+        (name: "ashore", weight: 0.8, when: in_fluid, do: go_to(blocks: ["#pasture", "#sand", "#soil"], within: 16), again_s: (60, 200)),
+        (name: "paddle", weight: 6, when: in_fluid, do: wander(within: 12, pace: swim), again_s: (0.5, 5)),
+        (name: "waddle", weight: 3, when: not(in_fluid), do: wander(within: 7), again_s: (1, 6)),
+        (name: "rejoin", weight: 5, when: all([in_fluid, knows(who: leader), not(knows(who: leader, within: 9))]),
+            do: approach(who: leader, stops: 3, pace: swim), again_s: (3, 10)),
+        // To another water.
+        (name: "move_on", weight: 0.4, when: hours(from: 5, to: 21), do: go_to(blocks: ["water"], within: 32, pace: fly), again_s: (90, 300)),
+        (name: "preen", weight: 1.5, do: act(name: "preen", s: (2.4, 7.2)), again_s: (15, 60)),
+        (name: "float", weight: 2, do: stand(s: (2, 8)), again_s: (4, 15)),
+        // Round who holds its food.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["bread", "seeds"]), within: 12), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["bread", "seeds"]), least: 1.2, most: 2.2, s: (3, 8)), again_s: (0, 2)),
+        // Fed: it turns to the hand, and eats.
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.3), then: [act(name: "graze", s: (1.4, 2.8))]),
+        // Offered what it does not want now.
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["bread", "seeds"], takes: 1, when: gauge(name: "hunger", under: 85),
+            gauges: [(gauge: "hunger", by: 30)], trust: 6, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["bread", "seeds"], does: "turn_away"),
+    ],
+    gives: "mossholm_survival:hen",
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+)

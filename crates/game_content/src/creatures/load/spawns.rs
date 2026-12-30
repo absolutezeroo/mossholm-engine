@@ -57,6 +57,21 @@ impl Checks<'_> {
         if !place.on.is_empty() {
             self.blocks_of("where.on", &mut place.on, known);
         }
+        if !place.fluids.is_empty() {
+            self.blocks_of("where.in", &mut place.fluids, known);
+            for fluid in &place.fluids {
+                let registry = &known.loaded.registry;
+                let is_one = (registry.type_of(fluid))
+                    .and_then(|kind| registry.default_state(kind))
+                    .is_some_and(|id| registry.fluid(id).is_some());
+                if !is_one {
+                    self.refuse(format!("`where.in`: `{fluid}` is no fluid"));
+                }
+            }
+            if !place.on.is_empty() {
+                self.refuse("`where`: `on` with `in`: one in a fluid stands on nothing".to_owned());
+            }
+        }
         if let Some((lowest, highest)) = place.height
             && lowest > highest
         {

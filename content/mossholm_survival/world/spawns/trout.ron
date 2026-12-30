@@ -1,0 +1,20 @@
+// In the fresh waters of the land. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "trout",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 35, most_near: 5, near: 48, away: (18, 52), group: (1, 2)),
+    leaves: (beyond: 72, after_s: 20),
+    where: (
+        in: ["water"],
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:cherry_grove",
+            "core:taiga",
+            "core:mountains",
+        ],
+        under_sky: true,
+    ),
+)

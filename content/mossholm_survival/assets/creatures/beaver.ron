@@ -1,0 +1,30 @@
+// What the beaver looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "assets/models/creatures/beaver.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.38),
+        run: (clip: "run", stride: 0.51),
+        swim: (clip: "swim"),
+        tread: (clip: "tread"),
+    },
+    // What its deeds play while it rests, on the ground or afloat, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", every_s: 1.5)]),
+        "gnaw": (clip: "gnaw", sounds: [(sound: "mossholm_survival:chews", from: "head", every_s: 0.6)]),
+        // Its tail comes down a third of a second after it begins.
+        "slap": (clip: "slap", fade_ms: 100, sounds: [(sound: "mossholm_survival:tail_slaps", from: "tail", at_s: 0.34, every_s: 1)]),
+        "rear": (clip: "rear", fade_ms: 600),
+        "bite": (clip: "bite", fade_ms: 90, moving: true),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    steps: (loud: 0.4, pitch: 1.1, each: 0.5),
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "assets/models/creatures/beaver_dark.png"),
+    ],
+    sizes: (0.88, 1.12),
+    leans: 30,
+)

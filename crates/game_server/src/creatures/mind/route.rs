@@ -9,9 +9,10 @@ use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::flight::Flight;
 use super::steps::{Goes, OFF_COURSE, held_for, is_in_the_air, pace_of, towards, turn};
+use super::strokes::Swims;
 use super::{Ask, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Found, Goal, aside};
-use crate::creatures::way::Way;
+use crate::creatures::way::{Way, Wet};
 
 /// How near a place of its way counts as gone through, in units, at least.
 const THROUGH: i64 = SUB_BLOCK_UNITS as i64 / 5;
@@ -54,6 +55,8 @@ pub(super) struct Route {
     pub long: Option<i64>,
     /// It flies there.
     pub flight: Option<Flight>,
+    /// It swims there.
+    pub swims: Option<Swims>,
 }
 
 impl Route {
@@ -63,6 +66,8 @@ impl Route {
             Some("waits for a way".to_owned())
         } else if self.flight.is_some() {
             Some("in the air".to_owned())
+        } else if self.swims.is_some() {
+            Some("straight through the fluid".to_owned())
         } else if self.way.is_empty() {
             None
         } else {
@@ -143,7 +148,7 @@ impl Mind {
     }
 
     /// Goes to `goal` at `pace`: by its way if it has one, else straight to `straight`; and has a way looked for
-    /// when it cannot. One that flies needs none.
+    /// when it cannot. One that flies, or swims, needs none.
     pub(super) fn head(
         &mut self,
         ask: &Ask<'_>,
@@ -153,6 +158,9 @@ impl Mind {
     ) -> Goes {
         if pace.flies() {
             return self.fly(ask, input, straight, pace);
+        }
+        if pace.swims() {
+            return self.swim(ask, input, straight, pace);
         }
         if is_in_the_air(ask) {
             return Goes::On;
@@ -265,7 +273,9 @@ pub(super) fn hold(
     let way = ask.around.way(ask.state, input.yaw, (pace, far), ask.wet);
     let open = match way {
         Way::Open(to) | Way::Jump(to) => known || !ask.around.avoids(ask.state.pos, to),
-        Way::Into(_) | Way::Wall => known,
+        // One that lives in it goes in without being told of a way.
+        Way::Into(_) => known || ask.around.lives_in(Wet::Swims),
+        Way::Wall => known,
         Way::Shut => false,
     };
     if !open {

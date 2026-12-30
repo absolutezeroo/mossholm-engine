@@ -3,7 +3,7 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py`, `wilds.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py`, `wilds.py`, `waters.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
@@ -26,6 +26,7 @@ from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
+from waters import all_waters, legged_swims, own_ways  # noqa: E402
 from wilds import all_wilds  # noqa: E402
 
 OUT = os.path.join(REPO, "content", "mossholm_survival", "assets", "models", "creatures")
@@ -46,12 +47,12 @@ class Texel:
 
 
 def unfolded(b):
-    w, d = FINE * b.w, FINE * b.d
+    w, d = round(FINE * b.w), round(FINE * b.d)
     return {"up": (d, 0), "down": (d + w, 0), "east": (0, d), "north": (d, d), "west": (d + w, d), "south": (2 * d + w, d)}
 
 
 def face_size(b, f):
-    w, h, d = FINE * b.w, FINE * b.h, FINE * b.d
+    w, h, d = (round(FINE * side) for side in (b.w, b.h, b.d))
     return {"up": (w, d), "down": (w, d), "east": (d, h), "west": (d, h)}.get(f, (w, h))
 
 
@@ -171,6 +172,8 @@ def paint(beast, boxes, place, size, joint):
                 for col in range(tw):
                     texel, p = texels[row][col], at(col, row)
                     ramp, shade = said[row][col]
+                    if ramp == "gone":  # nothing there: the texel stays clear
+                        continue
                     if ramp not in PLAIN:
                         up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
                         shade += 0.10 * (up - 0.5) + {"up": 0.10, "down": -0.16}.get(f, 0.0)
@@ -190,6 +193,8 @@ def clips(beast):
     """[(name, seconds, loops, tracks)], and the blocks a cycle of each gait goes."""
     g, names = beast.gait, {b for b, *_ in beast.bones}
     out, strides = [], {}
+    if ways := own_ways(beast, wave):
+        return [(name, length, True, tracks) for name, length, tracks in ways[0]], {"walk": 0.5, "run": 0.8}
 
     def leg_tracks(length, swing, run):
         tracks = {}
@@ -262,6 +267,8 @@ def clips(beast):
             flap[f"wing_{side}"] = {"rotation": wave(0.3, lambda a, s=sign: (0, 0, s * (55 + 45 * math.sin(a))))}
         flap["body"] = {"position": wave(0.3, lambda a: (0, -0.4 * math.sin(a), 0))}
         out.append(("fly", 0.3, True, flap))
+    if g.get("swims") or g.get("floats") or g.get("frog"):
+        out += legged_swims(beast, wave)
     return out, strides
 
 
@@ -298,6 +305,8 @@ def reach_down(beast, joint, face, lowered=0.0, slides=0.0):
 def acts(beast, joint):
     """What it does where it stands: `graze`, its mouth at the ground; `lie`, its legs under it; `sleep`."""
     names = {b for b, *_ in beast.bones}
+    if ways := own_ways(beast, wave):
+        return ways[1]
     still = lambda turn, length=4.0: [(0, turn), (length, turn)]
     if beast.gait.get("crab"):
         eats, low = {}, {"body": {"position": wave(4.0, lambda a: (0, -1.6 + 0.08 * math.sin(a), 0))}}
@@ -435,7 +444,7 @@ def build(beast):
     width = FINE * (64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in boxes) < 3000 else 128)
     place, x, y, row = {}, 0, 0, 0
     for b in order:
-        w, h = FINE * 2 * (b.w + b.d), FINE * (b.d + b.h)
+        w, h = round(FINE * 2 * (b.w + b.d)), round(FINE * (b.d + b.h))
         assert w <= width, b.name
         if x + w > width:
             x, y, row = 0, y + row, 0
@@ -450,7 +459,8 @@ def build(beast):
     names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
     made, strides = clips(beast)
-    made += acts(beast, joint)
+    # What an animal has of its own comes before what every one does.
+    made += [act for act in acts(beast, joint) if act[0] not in {name for name, *_ in made}]
     skins = {"": paint(beast, boxes, place, size, joint)}
     own = beast.ramps
     for coat, ramps in COATS.get(beast.name, {}).items():
@@ -472,7 +482,7 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
@@ -505,7 +515,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers()]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))

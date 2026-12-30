@@ -1,0 +1,22 @@
+// It goes up, it goes down, and the current does the rest. What touches its threads is stung. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:jellyfish",
+    gauges: {
+        // What the harms of players take from, by its name. Out of the water it dies in a while.
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.1, when: in_fluid), (each_s: -0.25, when: not(in_fluid))]),
+    },
+    ways: (fluids: lives, deep: (1.2, 12), straight: true),
+    // It feels only who is upon it.
+    senses: (hears: 0.6, smells: 2.5, every_s: 0.5),
+    does: [
+        (name: "stranded", rank: 28, when: not(in_fluid), do: act(name: "lie", s: (4, 10))),
+        // Its threads, on who is among them.
+        (name: "sting", rank: 10, when: knows(who: player, within: 1.6), do: attack(who: player, by: "sting", s: 1.6, blows: 1, pace: swim), again_s: (2, 4)),
+        (name: "drift", weight: 6, do: wander(within: 9, pace: swim)),
+        (name: "hang", weight: 2, do: act(name: "sleep", s: (5, 20)), again_s: (5, 25)),
+    ],
+    // How it strikes: the act of that name is played meanwhile, if its look has one.
+    strikes: {
+        "sting": (harm: "sting", amount: 1.5, reach: 0.35, lands_s: 0.1, every_s: 1.5),
+    },
+)

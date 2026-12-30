@@ -13,10 +13,10 @@ use game_content::gauges::GaugeBounds;
 use game_content::items::ItemRegistry;
 use game_protocol::ActName;
 use game_sim::{HOUR, TICK_HZ};
-use game_voxel::{BlockId, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType};
+use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType};
 
-use super::KindId;
 use super::way::Ground;
+use super::{KindId, Perils};
 
 /// What one that sleeps plays, and one that hides.
 const SLEEPS: &str = "sleep";
@@ -310,20 +310,30 @@ impl Step {
         }
     }
 
+    /// How it takes its body somewhere; `None` when it does not.
+    pub fn pace(&self) -> Option<Pace> {
+        match self {
+            Self::Wander { pace, .. }
+            | Self::Flee { pace, .. }
+            | Self::Approach { pace, .. }
+            | Self::GoTo { pace, .. }
+            | Self::Follow { pace, .. }
+            | Self::ToCover { pace, .. }
+            | Self::Circle { pace, .. }
+            | Self::GoHome { pace }
+            | Self::Attack { pace, .. } => Some(*pace),
+            Self::Stand { .. }
+            | Self::LookAround { .. }
+            | Self::Act { .. }
+            | Self::LookAt { .. }
+            | Self::Adds { .. }
+            | Self::Call(_) => None,
+        }
+    }
+
     /// Whether it takes its body somewhere.
     pub fn goes(&self) -> bool {
-        matches!(
-            self,
-            Self::Wander { .. }
-                | Self::Flee { .. }
-                | Self::Approach { .. }
-                | Self::GoTo { .. }
-                | Self::Follow { .. }
-                | Self::ToCover { .. }
-                | Self::Circle { .. }
-                | Self::GoHome { .. }
-                | Self::Attack { .. }
-        )
+        self.pace().is_some()
     }
 }
 
@@ -401,13 +411,13 @@ pub(super) struct Grows {
 }
 
 impl Rules {
-    /// Those of `creature`, among the `kinds` of the world, its `items` and its `blocks`, of which `hurts` says those that harm
-    /// who touches them.
+    /// Those of `creature`, among the `kinds` of the world, its `items` and its `blocks`, of which `perils` says those that
+    /// are no place for it.
     pub fn new(
         creature: &Creature,
         kinds: &BTreeMap<&str, KindId>,
         (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
-        hurts: &BTreeSet<BlockId>,
+        perils: &Perils,
     ) -> Self {
         let measures: Vec<(Box<str>, GaugeBounds)> = (creature.gauges.iter())
             .map(|(name, rules)| (name.into(), rules.bounds()))
@@ -467,7 +477,7 @@ impl Rules {
         let mut rules = Self {
             gauges: game_sim::Gauges::new(&creature.gauges),
             senses: creature.senses,
-            ground: Arc::new(maker.ground(&creature.ways, hurts)),
+            ground: Arc::new(maker.ground(&creature.ways, perils)),
             group: creature.group.as_ref().map(|group| Group {
                 within: group.within,
                 most: group.most.max(2).into(),
@@ -649,9 +659,10 @@ impl Maker<'_> {
         names.iter().filter_map(named).collect()
     }
 
-    fn ground(&self, ways: &CreatureWays, hurts: &BTreeSet<BlockId>) -> Ground {
+    fn ground(&self, ways: &CreatureWays, perils: &Perils) -> Ground {
         Ground {
-            hurts: hurts.clone(),
+            hurts: perils.hurts.clone(),
+            airless: perils.airless.clone(),
             never: self.blocks(&ways.never),
             avoids: self.blocks(&ways.avoids),
             likes: self.blocks(&ways.likes),
@@ -659,6 +670,7 @@ impl Maker<'_> {
             // `as` saturates.
             drops: (ways.drops).map(|blocks| (blocks * SUB_BLOCK_UNITS as f32) as i32),
             flies: ways.flies,
+            deep: ways.deep,
             straight: ways.straight,
         }
     }

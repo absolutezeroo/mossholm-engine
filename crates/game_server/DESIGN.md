@@ -697,6 +697,14 @@ A step `circle` flies to a place of the circle an eighth of it ahead, again and 
 it is gone round as on any flight. `go_to` with `beside` looks for a floor that has one of the blocks, or of the fluids, in the four cells beside it or just under them
 (`Around::beside`), and turns to it once there, on foot or in the air.
 
+**Swimming** (`creatures/mind/strokes.rs`). A step whose pace is `swim` or `swim_fast` goes by `Mind::swim`, straight through the fluid by the keys of
+`step_player` (`game_sim::SwimSpeeds` says what they bring its body to): over or under what stands before it, else beside, and it gives up when it comes
+no nearer for three seconds. No way is searched for; the places it draws are those it sees a free way to. A kind with `ways.fluids: lives`
+(`Around::lives_in`) rests in its fluid as on the ground: `Mind::keeps_deep` holds it between the depths of `ways.deep`, near the surface while it goes
+by the ordinary paces, towards a bank for one. What a body may not breathe is in the kind's `Ground` with what hurts it (`kinds::Perils`), for gauges that ask
+for `breathless`. Tests: `mind/tests/strokes.rs`. `Spawns` puts those of `where.in` at a depth of the fluid, outside what a biome's files share. In the
+lab, those that live in a fluid have half of the field under one.
+
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for

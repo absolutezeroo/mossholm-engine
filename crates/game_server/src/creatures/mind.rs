@@ -13,6 +13,7 @@ mod flight;
 mod route;
 mod says;
 mod steps;
+mod strokes;
 mod touched;
 
 use std::collections::BTreeSet;
@@ -455,8 +456,11 @@ impl Mind {
         }
         self.step_aside(ask, &mut input);
         self.comes_down(ask, &mut input, held);
+        let deep = self.keeps_deep(ask, &mut input);
         self.speak_up(ask);
-        if ask.wet == Wet::Swims && input.buttons & MoveInput::FLY == 0 {
+        // At the surface, unless it goes under it, or is at home there.
+        let dives = ask.around.lives_in(ask.wet) || self.doing.is_some_and(|it| it.act.swims());
+        if ask.wet == Wet::Swims && !dives && input.buttons & MoveInput::FLY == 0 {
             input.buttons |= MoveInput::JUMP;
         }
         let aloft = is_aloft(ask);
@@ -466,6 +470,7 @@ impl Mind {
         } else {
             next
         };
+        let next = deep.map_or(next, |soon| next.min(now + soon));
         Thought {
             input,
             shown: self.shown(rules, aloft),
@@ -639,7 +644,7 @@ impl Mind {
             world,
             blocks,
             body,
-            ..
+            ground,
         } = ask.around;
         let found = doing(
             world,
@@ -647,7 +652,7 @@ impl Mind {
             body,
             (before, at),
             &ask.state.movement,
-            |_| true,
+            |fluid| !ground.airless.contains(&fluid),
         );
         let moves = found.map_or_else(|| self.inner.needs.doing(), |(moves, _)| moves);
         ask.rules.gauges.step(&mut self.inner.needs, moves, ask.now);
@@ -688,7 +693,8 @@ impl Mind {
         let state = ask.state;
         let suits =
             || (home.on.as_ref()).is_none_or(|blocks| ask.around.stands_on(state.pos, blocks));
-        let settled = state.movement.on_ground && ask.wet == Wet::Dry;
+        let settled =
+            ask.around.lives_in(ask.wet) || (state.movement.on_ground && ask.wet == Wet::Dry);
         if self.inner.home.is_none() && settled && suits() {
             self.inner.home = Some(state.pos);
         }
@@ -761,7 +767,8 @@ impl Mind {
     fn pick(&mut self, ask: &Ask<'_>, above: Option<i8>) -> Option<usize> {
         let does = &ask.rules.does;
         let goes = |deed: &Deed| deed.steps.iter().any(Step::goes);
-        let swims = ask.wet == Wet::Swims && does.iter().any(goes);
+        let is_out = ask.wet == Wet::Swims && !ask.around.lives_in(ask.wet);
+        let swims = is_out && does.iter().any(goes);
         let mut may: Vec<(usize, &Deed, f32)> = Vec::new();
         for ((index, deed), rested) in does.iter().enumerate().zip(&self.rests) {
             // Beside those found, one of their rank; above the one to cut, a higher one.

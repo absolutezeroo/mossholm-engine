@@ -1,0 +1,13 @@
+// The frog's body (ADR 0055): a leap for a walk.
+(
+    width: 0.4,
+    height: 0.35,
+    eyes: 0.3,
+    reach: 1.5,
+    walk: (speed: 1.1, sprint: 2.4, sneak: 0.6, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 0.7, sprint: 0.7, rise: 0.35, current: 0.4, sink: 0, wade_depth: 0.12, ledge_reach: 1.0),
+    can: (climb: false, fly: false, noclip: false),
+)

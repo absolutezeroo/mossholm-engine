@@ -193,9 +193,57 @@ What the engine gained, for any pack:
 | Its look is missing, or its model does not load | It is not drawn, and the log says so |
 | Two players side by side | Each sees their own |
 
+## What F6's water animals are
+
+**Written 2026-12-30, neither compiled nor tested.** The owner saw their drawings before they went in.
+
+What the engine gained, for any pack; the simulation and the network did not change:
+
+| Where | What |
+|---|---|
+| `creatures/`, a step | Two paces more, `swim` and `swim_fast`: straight through the fluid, up and down too, over or beside what stands in the way, never out of it |
+| `creatures/`, `ways` | `fluids: lives`: at home in a fluid, where it rests, eats and sleeps; `deep: (0.6, 5)`: how far its feet are under the surface |
+| `creatures/`, `go_to` | A block under the fluid with the pace `swim`: down to it. The fluid itself with that pace: up to its surface. Without it, from the ground: into it |
+| `creatures/`, gauges | `breathless`, as for players: a creature may have a breath |
+| `world/spawns/`, `where` | `in: ["water"]`: it comes in that fluid. Those with the land come beside the others of the biome, and take none of their share |
+| `assets/creatures/` | `leans: 45`: its body follows the way it goes up and down. A `swarm` in a fluid is a shoal: all turn with the one that the server has |
+
+| Animal | Where | What it does |
+|---|---|---|
+| Salmon | Cold and mild seas, taiga | By twos to fives behind the oldest; dashes. Now and then a red one |
+| Trout | Fresh water | Alone, still over the bottom, then gone |
+| Sardine | Seas that do not freeze | One creature drawn as thirteen to twenty-one |
+| Jellyfish | Warm and mild seas | Goes up and down, and stings who is among its threads |
+| Cave fish | Water under the ground, in the dark | Blind: it hears and feels who comes |
+| Duck | Ponds | Floats, dabbles, walks, flies off and comes down on water; follows and eats bread and seeds |
+| Frog | Ponds | Sits, snaps, sings in the evening and in the rain; into the water when one comes |
+| Beaver | Water with trees around | Gnaws at the foot of trunks; slaps its tail before it dives, and the others flee |
+| Otter | Woods, cold coasts | Hunts fish, plays, floats on its back; eats raw fish from the hand |
+| Sea turtle | Warm seas | Grazes seagrass; up on the sand at night; draws its head in when it is struck there |
+| Seal | The coldest seas | Basks on ice and sand, barks; hunts fish in the water |
+
+- Two groups: `fish`, that are eaten, and `fishers`, that fish flee. The otter and the seal are of the second, any mod's creature may be of both.
+- Fish and jellyfish come and go and are not kept with the world; the others come with the land and are.
+- Fish out of the water throw themselves about, back into it if it is within 6 blocks, and die within 4 to 16 seconds.
+- Beaver, otter, turtle and seal come up to breathe. None drowns: nothing harms one without a breath, its file may say so.
+- Three fish to eat, raw and cooked, their pictures ours. Voices computed by `tools/sounds/creatures.py`; the frogs' are the recordings there were.
+
+| Case | What happens |
+|---|---|
+| The water is too shallow for it | It does not come there; one that is there stays as low as it can |
+| It is shut in a hole of one block | It gives up, and does something else |
+| Something stands in its way | Over or under it up to 3 blocks, else along it for half a second; after 3 seconds without coming nearer, it gives up |
+| Its water is taken away | It is on the ground: fish as above, the others walk to the next water |
+| Ice over it | It has no way up to breathe there; it tries another place at each time |
+| The land is not loaded before it | It stops there, as before a wall |
+| It is chased up to the bank | Along it: a fish never leaps out |
+| The otter's fish is lost | After 6 to 12 seconds it gives up |
+
+**Left of F6:** young ones, for none is drawn; what they cost, by `creature-lab`, the owner asked first.
+
 **Left of F4:** they rest at the height of the box one aims at, in the middle of the cell, not on the very petals: a plant is drawn a little aside.
 
-**Left of F5:** what they cost, by `creature-lab`, the owner asked first; shoals, with F6. With F7: the bat under a roof (its clip `sleep` hangs head down already; it sleeps on the ground until then),
+**Left of F5:** what they cost, by `creature-lab`, the owner asked first. With F7: the bat under a roof (its clip `sleep` hangs head down already; it sleeps on the ground until then),
 the woodpecker on the trunk itself.
 
 ## Cases

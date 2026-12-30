@@ -1,0 +1,49 @@
+// At the edge of ponds: it sits, it snaps, and it is in the water before one has seen it. In the evening they all sing. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:frog",
+    tags: ["mossholm_survival:small_prey"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 2, at_min: die, changes: [(each_s: 0.05)]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -10)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.14)]),
+    },
+    ways: (fluids: lives, deep: (0.25, 1.6), straight: true),
+    senses: (sees: (range: 9, angle: 330, dark: 0.9), hears: 0.8),
+    feels: [
+        (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 7, each_s: 130, at_once: 35),
+        (of: player, gauge: "fear", within: 3.5, each_s: 90, at_once: 25),
+    ],
+    calls: {
+        "croak": (reaches: 24),
+    },
+    voice: [
+        // One begins, and the whole pond answers.
+        (call: "croak", when: all([hours(from: 18, to: 2), gauge(name: "fear", under: 10)]), every_s: (6, 25)),
+        (call: "croak", when: all([weather(["mossholm_survival:rain", "mossholm_survival:storm"]), gauge(name: "fear", under: 10)]), every_s: (8, 30)),
+        (call: "croak", when: gauge(name: "fear", under: 10), every_s: (90, 400)),
+    ],
+    does: [
+        (name: "bolt", rank: 30, when: harmed_within(4), while: harmed_within(4), do: flee(from: striker, to: 9)),
+        // Into the water, and down; else away.
+        (name: "plunge", rank: 21, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), do: go_to(blocks: ["water"], within: 10, pace: run), again_s: (3, 6)),
+        (name: "dive", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 40)]), do: flee(from: cause("fear"), to: 8, pace: swim_fast), again_s: (2, 4)),
+        (name: "flee", rank: 20, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 8)),
+        // Flies and worms.
+        (name: "snap", weight: 6, by: [low("hunger")], when: not(in_fluid), do: go_to(blocks: ["#pasture", "#soil", "#sand"], within: 6), then: [
+            act(name: "graze", s: (1.5, 4.5)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "nibble", weight: 3, by: [low("hunger")], when: in_fluid, do: wander(within: 5, pace: swim), then: [adds(gauge: "hunger", amount: 6)]),
+        (name: "sing", weight: 3, when: hours(from: 18, to: 2), do: call("croak"), then: [act(name: "croak", s: (3.2, 9.6))], again_s: (6, 25)),
+        (name: "ashore", weight: 3, when: in_fluid, do: go_to(blocks: ["#pasture", "#soil", "#sand", "gravel"], within: 12), again_s: (10, 40)),
+        (name: "bathe", weight: 2.5, when: not(in_fluid), do: go_to(blocks: ["water"], within: 12), again_s: (25, 90)),
+        (name: "swim", weight: 3, when: in_fluid, do: wander(within: 7, pace: swim), again_s: (1, 6)),
+        // Through the heat of the day.
+        (name: "sleep", weight: 5, when: all([hours(from: 9, to: 16), not(in_fluid)]), do: sleep(s: (30, 100)), again_s: (10, 40)),
+        (name: "sit", weight: 5, do: act(name: "lie", s: (5, 25)), again_s: (3, 12)),
+        (name: "look", weight: 1, do: look_around(s: (1, 4))),
+        (name: "hop", weight: 3, when: not(in_fluid), do: wander(within: 5), again_s: (2, 10)),
+    ],
+)

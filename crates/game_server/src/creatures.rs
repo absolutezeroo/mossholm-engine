@@ -73,7 +73,7 @@ use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
 pub(crate) use judged::{CreatureJudge, LetsTouch, Touching};
 use kept::{Kept, Row};
-pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
+pub(crate) use kinds::{Kind, KindId, Kinds, Perils, what_hurts};
 use mind::DeedNews;
 pub(crate) use mind::Phase;
 use mind::{About, Ask, Asked, Mind, Shown, Thought};

@@ -1,0 +1,37 @@
+// A shoal: the server has one, and each player sees it with the others around it. It never stops. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:sardine",
+    tags: ["mossholm_survival:fish"],
+    gauges: {
+        // What the harms of players take from, by its name. Out of the water it dies in a while.
+        "life": (max: 1, at_min: die, changes: [(each_s: 0.05, when: in_fluid), (each_s: -0.25, when: not(in_fluid))]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -18)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.14)]),
+    },
+    // It lives in the water; it goes round nothing on the ground.
+    ways: (fluids: lives, deep: (2, 12), straight: true),
+    senses: (sees: (range: 14), hears: 0.8),
+    feels: [
+        (of: one_of(["#fishers"]), gauge: "fear", within: 11, each_s: 180, at_once: 30),
+        (of: player, gauge: "fear", within: 4, each_s: 110, at_once: 25),
+    ],
+    does: [
+        // Out of the water, it throws itself about, back into it if it is near.
+        (name: "flop", rank: 28, when: not(in_fluid), do: go_to(blocks: ["water"], within: 6, pace: run), again_s: (0.5, 1)),
+        (name: "gasp", rank: 27, when: not(in_fluid), do: act(name: "lie", s: (0.8, 2)), again_s: (1, 2)),
+        // Struck, it darts from who did it.
+        (name: "bolt", rank: 30, when: all([in_fluid, harmed_within(4)]), while: harmed_within(4), do: flee(from: striker, to: 14, pace: swim_fast)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: all([in_fluid, gauge(name: "fear", at_least: 45)]), while: gauge(name: "fear", at_least: 10),
+            do: flee(from: cause("fear"), to: 12, pace: swim_fast)),
+        (name: "snap", weight: 4, by: [low("hunger")], do: wander(within: 10, pace: swim), then: [
+            adds(gauge: "hunger", amount: 9),
+        ]),
+        (name: "drowse", rank: 5, when: hours(from: 23, to: 3), do: stand(s: (10, 40)), again_s: (4, 10)),
+        (name: "hover", weight: 1.5, do: stand(s: (1, 4)), again_s: (2, 8)),
+        (name: "roam", weight: 7, do: wander(within: 24, pace: swim)),
+        (name: "turn", weight: 1.5, do: wander(within: 10, pace: swim_fast), again_s: (6, 25)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:sardine",
+)

@@ -1,0 +1,12 @@
+// In the water under the ground, in the dark. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "cave_fish",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 40, most_near: 6, near: 48, away: (12, 40), group: (1, 3)),
+    leaves: (beyond: 72, after_s: 20),
+    where: (
+        in: ["water"],
+        under_sky: false,
+        lit: (0, 6),
+    ),
+)

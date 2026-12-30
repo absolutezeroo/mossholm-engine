@@ -1,0 +1,10 @@
+// The tail of a beaver on the water: the others dive.
+(
+    files: ["slap_1", "slap_2", "slap_3"],
+    volume: (0.45, 0.55),
+    pitch: (0.94, 1.05),
+    heard_from: 56,
+    at_once: 1,
+    category: creatures,
+    says: "mossholm_survival.heard.tail_slaps",
+)

@@ -1,0 +1,7 @@
+// Loot table `mossholm_survival:salmon` (ADR 0092): what a salmon leaves where it dies (`gives` of its file in `creatures/`).
+(
+    entries: [
+        // What catches it in the water eats it.
+        (item: "mossholm_survival:salmon", when: (by: [broken, changed])),
+    ],
+)

@@ -1,0 +1,15 @@
+// In waters of the woods, and along cold coasts. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "otter",
+    with_land: (one_in: 10, group: (2, 3)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "core:forest",
+            "core:dark_forest",
+            "core:taiga",
+            "mossholm_survival:cold_sea",
+        ],
+        under_sky: true,
+    ),
+)

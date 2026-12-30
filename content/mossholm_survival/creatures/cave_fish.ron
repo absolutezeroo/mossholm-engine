@@ -1,0 +1,40 @@
+// Blind and pale, in the water under the ground: it feels whoever comes near. Light tells it nothing. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:cave_fish",
+    tags: ["mossholm_survival:fish"],
+    gauges: {
+        // What the harms of players take from, by its name. Out of the water it dies in a while.
+        "life": (max: 2, at_min: die, changes: [(each_s: 0.05, when: in_fluid), (each_s: -0.25, when: not(in_fluid))]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -18)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.12)]),
+    },
+    // It lives in the water; it goes round nothing on the ground.
+    ways: (fluids: lives, deep: (0.4, 3), straight: true),
+    senses: (hears: 1.6, smells: 6),
+    feels: [
+        // It does not see who comes: it hears the steps, and the water move.
+        (of: player, gauge: "fear", within: 4, each_s: 90, at_once: 20),
+    ],
+    does: [
+        // Out of the water, it throws itself about, back into it if it is near.
+        (name: "flop", rank: 28, when: not(in_fluid), do: go_to(blocks: ["water"], within: 6, pace: run), again_s: (0.5, 1)),
+        (name: "gasp", rank: 27, when: not(in_fluid), do: act(name: "lie", s: (0.8, 2)), again_s: (1, 2)),
+        // Struck, it darts from who did it.
+        (name: "bolt", rank: 30, when: all([in_fluid, harmed_within(4)]), while: harmed_within(4), do: flee(from: striker, to: 14, pace: swim_fast)),
+        // Away from who it fears, until it is calm.
+        (name: "flee", rank: 20, when: all([in_fluid, gauge(name: "fear", at_least: 45)]), while: gauge(name: "fear", at_least: 10),
+            do: flee(from: cause("fear"), to: 12, pace: swim_fast)),
+        // What drifts by, then what lies on the bottom.
+        (name: "snap", weight: 5, by: [low("hunger")], do: wander(within: 7, pace: swim), then: [
+            act(name: "graze", s: (1.2, 3.6)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "sift", weight: 3, by: [low("hunger")], do: go_to(blocks: ["#rock", "gravel", "#soil", "#sand"], within: 8, pace: swim), then: [
+            act(name: "graze", s: (2.4, 6)),
+            adds(gauge: "hunger", amount: 14),
+        ], again_s: (4, 12)),
+        (name: "rest", weight: 1, do: sleep(s: (20, 60)), again_s: (40, 160)),
+        (name: "hover", weight: 1.5, do: stand(s: (1, 4)), again_s: (2, 8)),
+        (name: "roam", weight: 4, do: wander(within: 8, pace: swim), again_s: (0, 4)),
+    ],
+)

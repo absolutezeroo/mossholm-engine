@@ -1,17 +1,21 @@
 //! Creatures lived in without the game (ADR 0097): so many of a kind on a flat field, for so many of the
 //! world's days, and what they did of them. One that starves beside its food, or a deed that is never begun,
 //! is found here and not in play. Behind `cargo xtask creature-lab`, and played by a test with the packs of
-//! this repository. What many of them cost is measured by [`load`].
+//! this repository. Those that live in a fluid have half of the field under one. What many of them cost is measured by [`load`].
 
 pub(crate) mod load;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use game_content::creatures::FluidWays;
 use game_protocol::CreatureId;
 use game_sim::{Bodies, DayAnchor, TICK_HZ, VoxelWorld};
 use game_voxel::registry::BlockType;
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
+use game_voxel::{
+    BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos,
+    SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use super::harmed::DiesOf;
 use super::rules::{Rules, Step, Test};
@@ -25,6 +29,8 @@ use crate::world::PackWorldgen;
 
 /// The field's half side, in chunks.
 const HALF_FIELD: i32 = 4;
+/// How deep the fluid is of those that live in one, in blocks.
+const POOL_DEEP: i32 = 8;
 /// The most creatures of a lab.
 const MOST: u32 = 1000;
 /// The most days: about a minute of work for one creature.
@@ -108,6 +114,8 @@ pub struct GaugeReport {
 pub struct CreatureLabReport {
     pub days: f32,
     pub floor: String,
+    /// What half of it was under, for those that live in it.
+    pub fluid: Option<String>,
     pub kinds: Vec<KindReport>,
 }
 
@@ -131,12 +139,12 @@ fn read(
     let rules = &content.rules;
     let touch = TouchRules::new(&rules.touch, &rules.harms, blocks);
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
-    let hurts = what_hurts(blocks, (&flow, &touch));
+    let perils = what_hurts(blocks, (&flow, &touch));
     let kinds = Kinds::new(
         &content.content.creatures,
         Some(&bodies),
         (Some(blocks), Some(&content.content.items)),
-        &hurts,
+        &perils,
     );
     let day = WorldDay::first(content.content.skies.world().map(|(_, rules)| rules), 0);
     Ok((kinds, bodies, day, touch))
@@ -211,7 +219,11 @@ fn live(
         return Err(CreatureLabError::Days(lab.days));
     }
     let (asked, floor) = asked_for(kinds, blocks, (&lab.kinds[..], lab.floor.as_deref()), MOST)?;
-    let world = field(floor);
+    let fluid = (asked.iter()).find_map(|(_, kind, _)| lives_in(&kind.rules, blocks));
+    let mut world = field(floor);
+    if let Some(fluid) = fluid {
+        dig_pool(&mut world, floor, fluid);
+    }
     let land = Land {
         world: &world,
         blocks,
@@ -223,8 +235,15 @@ fn live(
     for (place, (id, kind)) in (0..).zip(everyone(&asked)) {
         let no_room = || CreatureLabError::NoRoom(kind.name.as_str().to_owned());
         // Three blocks apart, row after row from the middle: a thousand fit in the field.
-        let at = BlockPos::new(3 * (place % 32) - 48, 0, 3 * (place / 32) - 48);
-        let feet = floor_near(land, kind, at).ok_or_else(no_room)?;
+        let (x, z) = (3 * (place % 32), 3 * (place / 32) - 48);
+        let feet = if lives_in(&kind.rules, blocks).is_some() {
+            // In the middle of its fluid, not far from the bank.
+            let half = SUB_BLOCK_UNITS / 2;
+            let at = SubBlockPos::from_block(BlockPos::new(x + 4, -POOL_DEEP / 2, z));
+            SubBlockPos::new(at.x + half, at.y, at.z + half)
+        } else {
+            floor_near(land, kind, BlockPos::new(x - 48, 0, z)).ok_or_else(no_room)?
+        };
         let number = creatures
             .make((id, kind), feet, land, MOST as usize)
             .map_err(|_| no_room())?;
@@ -294,6 +313,7 @@ fn live(
     Ok(CreatureLabReport {
         days: lab.days,
         floor: blocks.name(floor).unwrap_or_default().to_owned(),
+        fluid: fluid.map(|fluid| blocks.name(fluid).unwrap_or_default().to_owned()),
         kinds: kinds.collect(),
     })
 }
@@ -377,7 +397,7 @@ fn report(
         deeds: deeds.collect(),
         idle: these.iter().map(|lived| lived.idle).sum::<u64>() as f32 / whole,
         gauges: gauges.collect(),
-        travelled: (travelled / f64::from(game_voxel::SUB_BLOCK_UNITS)) as f32 / whole_days,
+        travelled: (travelled / f64::from(SUB_BLOCK_UNITS)) as f32 / whole_days,
         calls: these.iter().map(|lived| lived.calls as f32).sum::<f32>() / whole_days,
         killed: these.iter().map(|lived| u32::from(lived.killed)).sum(),
     }
@@ -387,8 +407,12 @@ impl CreatureLabReport {
     /// What each kind did, in words.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut text = format!("{} days on `{}`\n", self.days, self.floor);
+        let mut text = format!("{} days on `{}`", self.days, self.floor);
         // Writing to a `String` never fails.
+        if let Some(fluid) = &self.fluid {
+            let _ = write!(text, ", half of it under `{fluid}`");
+        }
+        text.push('\n');
         for kind in &self.kinds {
             let _ = writeln!(text, "\n{} ({})", kind.name, kind.count);
             let _ = writeln!(
@@ -462,6 +486,16 @@ fn does_something_on(rules: &Rules, blocks: &BlockRegistry) -> Option<BlockId> {
     })
 }
 
+/// The still fluid of a kind that lives in one: the first that does not hurt it.
+fn lives_in(rules: &Rules, blocks: &BlockRegistry) -> Option<BlockId> {
+    let ground = &rules.ground;
+    let is_still =
+        |id: BlockId| (blocks.fluid(id)).is_some_and(|fluid| fluid.is_source() && !fluid.falling);
+    (ground.fluids == FluidWays::Lives)
+        .then(|| (blocks.ids()).find(|id| is_still(*id) && !ground.hurts.contains(id)))
+        .flatten()
+}
+
 /// Whether a field of `id` has its top at height 0: a thinner block leaves nothing to stand on there.
 fn is_whole(blocks: &BlockRegistry, id: BlockId) -> bool {
     blocks.is(id, BlockFlags::SOLID) && blocks.collision(id).is_full()
@@ -477,6 +511,20 @@ fn field(floor: BlockId) -> VoxelWorld {
         world.insert_chunk(ChunkPos::new(x, 0, z), ChunkStorage::default());
     }
     world
+}
+
+/// The half of a field of `floor` to the east goes under `fluid`, its surface at the height of the ground.
+fn dig_pool(world: &mut VoxelWorld, floor: BlockId, fluid: BlockId) {
+    let is_dug = |at: LocalPos| i32::from(at.y()) >= CHUNK_SIZE - POOL_DEEP;
+    let columns = (0..HALF_FIELD).flat_map(|x| (-HALF_FIELD..HALF_FIELD).map(move |z| (x, z)));
+    for (x, z) in columns {
+        let at = ChunkPos::new(x, -1, z);
+        let either = |dug: BlockId, whole: BlockId| {
+            ChunkStorage::from_fn(|at| if is_dug(at) { dug } else { whole })
+        };
+        world.insert_chunk(at, either(BlockId::AIR, floor));
+        world.insert_fluid_layer(at, either(fluid, BlockId::AIR));
+    }
 }
 
 #[cfg(test)]

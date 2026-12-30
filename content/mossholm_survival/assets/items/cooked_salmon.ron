@@ -1,0 +1,6 @@
+// What the item `mossholm_survival:cooked_salmon` looks like in the hand (ADR 0023): its tail in the palm, its head
+// up when the arm is raised (`tools/character_models/clips.py` brings it to the mouth).
+(
+    picture: "assets/textures/items/cooked_salmon.png",
+    hand: (turn: (-50.8, -8.2, -54.6), offset: (-0.093, -0.072, -0.034), size: 0.42),
+)

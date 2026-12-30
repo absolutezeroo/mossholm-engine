@@ -1,0 +1,13 @@
+// The sea turtle's body (ADR 0055): it drags itself over the sand.
+(
+    width: 0.85,
+    height: 0.45,
+    eyes: 0.4,
+    reach: 1.5,
+    walk: (speed: 0.4, sprint: 1.3, sneak: 0.5, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 0.3),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 0.6, sprint: 0.75, rise: 0.3, current: 0.4, sink: 0, wade_depth: 0.12, ledge_reach: 1.0),
+    can: (climb: false, fly: false, noclip: false),
+)

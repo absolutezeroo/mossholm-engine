@@ -28,6 +28,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
     coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
     sizes: (0.9, 1.1),
     glides: (for_s: (2, 5), beats_s: (0.8, 1.6)),
+    leans: 40,
 )
 ```
 
@@ -45,6 +46,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `coats` | list of [Coat](#coat) | allowed | The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long as it lives. As its model is painted without any. |
 | `sizes` | `(…)` of number, number | allowed | How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for each creature. Its body stays that of its file in `bodies/`. As its model is without it. |
 | `glides` | [Glides](#glides) | allowed | How it holds its wings out between two flights of beats; without it, they beat as long as it flies. |
+| `leans` | number | allowed | How far its body leans up and down as it rises and sinks where it swims or flies, in degrees, 0 to 80; it stays level without it. |
 | `swarm` | [Swarm](#swarm) | allowed | Those drawn around it, each as it is: one creature that is many, as far as the eye goes. What strikes the one strikes them all. |
 
 ## ActClip
@@ -138,5 +140,5 @@ Those drawn with a creature that is many.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | refused | How many beside it, the least and the most, 1 to 24: as many for one creature as long as it lives. |
-| `within` | number | refused | How far from it they fly, in blocks: 0.2 to 4. |
+| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | refused | How many beside it, the least and the most, 1 to 24: as many for one creature as long as it lives. In a fluid they go the way it goes, as a shoal does; in the air each goes its own. |
+| `within` | number | refused | How far from it they go, in blocks: 0.2 to 4. |

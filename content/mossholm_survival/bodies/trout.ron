@@ -1,0 +1,13 @@
+// The trout's body (ADR 0055).
+(
+    width: 0.3,
+    height: 0.35,
+    eyes: 0.25,
+    reach: 1.5,
+    walk: (speed: 0.5, sprint: 1.4, sneak: 0.5, step_up: 0.3),
+    air: (half_life_ms: 80),
+    jump: (height: 0.6),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 0.85, sprint: 1.25, rise: 0.4, current: 0.25, sink: 0, wade_depth: 0.1, ledge_reach: 0),
+    can: (climb: false, fly: false, noclip: false),
+)

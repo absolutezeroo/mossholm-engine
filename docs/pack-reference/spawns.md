@@ -51,12 +51,13 @@ Others that come with a group.
 
 ## SpawnPlace
 
-Where a creature may come: a floor its body has room on, dry and harmless to it, and all of this.
+Where a creature may come: a floor its body has room on, dry and harmless to it, or a fluid, and all of this.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `biomes` | list of text | allowed | The biomes of the land or of the caves, by the names the land gives them. Any without it. |
 | `on` | list of text | allowed | The blocks it stands on: `name`, `pack:name`, or `"#tag"`. Any without it. |
+| `in` | list of text | allowed | The fluids it comes in: `name`, `pack:name`, or `"#tag"`. It then has no floor, and no `on`: it comes as deep as the `ways.deep` of its file says. Those of the land that come in a fluid come beside the others, whatever a biome is asked for. |
 | `under_sky` | `true` or `false` | allowed | `true`: under the open sky alone. `false`: under something alone. |
 | `height` | `(…)` of whole number, whole number | allowed | How high its feet are, `(lowest, highest)`, 0 being the height of the seas. |
 | `lit` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How much light there is, `(least, most)`, from 0 to 15: what blocks give, and the day where it falls. |

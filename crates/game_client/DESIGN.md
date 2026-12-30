@@ -775,6 +775,9 @@ kind, the coat and that material (`Coated`, forgotten with the kits). The size s
 beats (`Wings`, in `character/animation/creature.rs`): each client counts them for itself, nothing is told. With `swarm`, `character/creatures/swarm.rs` draws others
 around it, children of its root with a way of their own that comes back on itself: only it is aimed at and struck, and they take its light; beyond 48 blocks, or while it hides, they are not drawn.
 
+**In a fluid.** With `leans` in its look a body off the ground tilts around its middle as it rises and sinks (`leans`, `leaning`). A swarm whose creature
+swims is a shoal: its members turn with it and drift slowly aside (`heads`, in `swarm.rs`). What it does at rest plays over `tread` as over `idle`.
+
 **Heard and raised.** `character/creatures/gives.rs`: along the movement its body is in, and the act while it rests, the look's sounds
 and particles, within 48 blocks; each call of the frame (`creatures::Called`), from its bone or from its eyes when it is not drawn. A small one
 is heard higher. `happened/creatures.rs` tells the steps, landings and splashes of those within 32 blocks as a player's (`Followed::watch`),

@@ -1,0 +1,84 @@
+// By rivers and by the sea, two or three together. It hunts fish, plays, and sleeps on its back on the water. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:otter",
+    tags: ["mossholm_survival:fishers"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 6, at_min: die, changes: [(each_s: 0.05)]),
+        // Its breath: 62 seconds under water, and one or two at the surface to have it back.
+        "breath": (max: 100, changes: [(each_s: -1.6, when: breathless), (each_s: 60, when: not(breathless))]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.12)]),
+    },
+    ways: (fluids: lives, deep: (0.32, 6), never: ["#fences"]),
+    senses: (sees: (range: 18, angle: 300, dark: 0.6), hears: 1.2, smells: 6),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 13, each_s: 120, at_once: 25),
+        (of: stranger(30), gauge: "fear", within: 5, each_s: 60, at_once: 10),
+        (of: holding(["#raw_fish"]), gauge: "fear", within: 6, each_s: -70),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 24, most: 4),
+    calls: {
+        "chirp": (reaches: 28),
+    },
+    voice: [
+        (call: "chirp", when: not(knows(who: group, within: 8)), every_s: (12, 40)),
+        (call: "chirp", when: knows(who: holding(["#raw_fish"]), within: 10), every_s: (3, 8)),
+        (call: "chirp", every_s: (30, 120)),
+    ],
+    does: [
+        (name: "bite_back", rank: 32, when: all([harmed_within(3), knows(who: striker, within: 1.8)]),
+            do: attack(who: striker, by: "bite", s: 1.5, blows: 1, pace: walk), again_s: (5, 9)),
+        (name: "dive_away", rank: 31, when: all([in_fluid, harmed_within(6)]), while: harmed_within(6), do: flee(from: striker, to: 22, pace: swim_fast)),
+        (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 22)),
+        (name: "plunge", rank: 22, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), do: go_to(blocks: ["water"], within: 20, pace: run), again_s: (4, 8)),
+        (name: "slip_away", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 40)]), do: flee(from: cause("fear"), to: 16, pace: swim_fast), again_s: (2, 5)),
+        (name: "flee", rank: 20, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 16)),
+        // To the surface before its breath is gone.
+        (name: "breathe", rank: 15, when: all([in_fluid, gauge(name: "breath", under: 25)]), do: go_to(blocks: ["water"], within: 6, pace: swim_fast), then: [
+            stand(s: (2, 4)),
+        ]),
+        // After a fish, if one is near.
+        (name: "hunt", rank: 8, when: all([in_fluid, gauge(name: "hunger", under: 45), knows(who: one_of(["#fish"]), within: 14)]),
+            do: attack(who: one_of(["#fish"]), by: "bite", s: (6, 12), pace: swim_fast), then: [adds(gauge: "hunger", amount: 45)], again_s: (15, 60)),
+        // Crabs and shells, at the bottom.
+        (name: "forage", weight: 7, by: [low("hunger")], when: in_fluid, do: go_to(blocks: ["gravel", "#sand", "#soil", "#rock"], within: 10, pace: swim), then: [
+            act(name: "graze", s: (3, 6)),
+            adds(gauge: "hunger", amount: 16),
+        ]),
+        // On its back, its paws on its belly.
+        (name: "float", weight: 3, when: in_fluid, do: go_to(blocks: ["water"], within: 6, pace: swim), then: [act(name: "float", s: (8, 30))], again_s: (15, 60)),
+        (name: "sleep_afloat", rank: 5, when: all([in_fluid, hours(from: 22, to: 5)]), do: go_to(blocks: ["water"], within: 5, pace: swim), then: [act(name: "float", s: (60, 180))]),
+        (name: "sleep", rank: 5, when: all([not(in_fluid), hours(from: 22, to: 5)]), do: sleep(s: (60, 180))),
+        (name: "launch", weight: 5, when: not(in_fluid), do: go_to(blocks: ["water"], within: 24), again_s: (15, 50)),
+        (name: "ashore", weight: 1, when: in_fluid, do: go_to(blocks: ["#pasture", "#sand", "#soil", "gravel"], within: 16), again_s: (50, 160)),
+        (name: "swim", weight: 6, when: in_fluid, do: wander(within: 14, pace: swim), again_s: (0, 3)),
+        // Round and after one another, for nothing.
+        (name: "play", weight: 3, when: all([in_fluid, knows(who: group, within: 12)]), do: approach(who: group, stops: 1, pace: swim_fast), then: [
+            wander(within: 10, pace: swim_fast),
+        ], again_s: (8, 30)),
+        (name: "stand_up", weight: 1.5, when: not(in_fluid), do: act(name: "rear", s: (4, 8)), again_s: (12, 45)),
+        (name: "look", weight: 1, do: look_around(s: (0.8, 3))),
+        (name: "lope", weight: 3, when: not(in_fluid), do: wander(within: 9, pace: run), again_s: (2, 10)),
+        // Round who holds a fish.
+        (name: "tempted", rank: 4, when: all([knows(who: holding(["#raw_fish"]), within: 12), gauge(name: "hunger", under: 85)]),
+            do: follow(who: holding(["#raw_fish"]), least: 1.4, most: 2.4, s: (3, 8)), again_s: (0, 2)),
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.3), then: [act(name: "graze", s: (1.5, 3))]),
+        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+    ],
+    // What is done to it with what is in hand: the first that fits.
+    takes: [
+        (name: "fed", of: ["#raw_fish"], takes: 1, when: gauge(name: "hunger", under: 85),
+            gauges: [(gauge: "hunger", by: 40)], trust: 8, does: "eat_from_hand"),
+        (name: "not_hungry", of: ["#raw_fish"], does: "turn_away"),
+    ],
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "bite": (harm: "bite", amount: 2.5, reach: 0.7, push: 1, lands_s: 0.3, every_s: 1),
+    },
+    gives: "mossholm_survival:fur",
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+)

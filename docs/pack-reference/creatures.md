@@ -494,12 +494,13 @@ What a deed does with the creature's body.
 ### `wander`
 
 Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
-drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none.
+drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none; in a fluid,
+to a place of it that nothing stands before, as deep as its `ways.deep` says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `within` | number | refused | How far at most, in blocks: 1 to 64. |
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `stand`
 
@@ -552,7 +553,7 @@ goes where the next step says.
 |---|---|---|---|
 | `from` | [Who](#who) | refused |  |
 | `to` | number | refused | How far from it is enough, in blocks: 1 to 64. |
-| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says another pace. |
 
 ### `approach`
 
@@ -563,7 +564,7 @@ or when there is no way.
 |---|---|---|---|
 | `who` | [Who](#who) | refused |  |
 | `stops` | number | refused | How near is enough, in blocks: 1 to 48. |
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `follow`
 
@@ -577,7 +578,7 @@ it.
 | `least` | number | allowed | How near is too near, in blocks: 0 to 48. |
 | `most` | number | refused | How far is too far, in blocks: 1 to 48, and above `least`. |
 | `s` | [Between](#between) | refused | How long, in seconds: a number, or the least and the most, 0 to 3600. |
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `to_cover`
 
@@ -587,7 +588,7 @@ when there is none, or no way to it.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `within` | number | refused | How far it looks for some, in blocks: 1 to 32. |
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `call`
 
@@ -603,10 +604,10 @@ stands on one. It cannot when there is none, or no way to it.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too, with `beside`. |
+| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too: into it, with `beside` to its edge, and with the pace `swim` to its surface from under it. |
 | `within` | number | refused | How far it looks for one, in blocks: 1 to 32. |
 | `beside` | `true` or `false` | allowed | `true`: to the dry ground beside one, in place of onto it, and turned to it once there: a bank, the foot of something that stands. |
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `circle`
 
@@ -625,7 +626,7 @@ Goes back to its `home`; done at once if it is there. It cannot when it has none
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `hide`
 
@@ -649,7 +650,7 @@ server that wants none.
 | `by` | text | refused | How it strikes, one of its `strikes`. |
 | `s` | [Between](#between) | refused | How long at most, in seconds: a number, or the least and the most, 0 to 3600. |
 | `blows` | whole number, 0 to 255 | allowed | After how many blows that struck it is over, dead or not: 1 to 32. As many as it takes without it. |
-| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`. |
+| `pace` | [Pace](#pace) | `Pace::Run` | How it goes: `run`, unless it says another pace. |
 
 ### `adds`
 
@@ -664,7 +665,9 @@ Adds to one of its gauges, or takes from it under 0, at once.
 
 How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
 what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
-first, on dry ground.
+first, on dry ground. `swim` and `swim_fast` ask for a body that can swim (`can.swim`): it goes straight through the fluid
+it is in, up and down too, over or beside what stands in its way, and never out of it. It cannot when it is in none.
+They are not for `to_cover`, `circle`, nor `go_to` with `beside`.
 
 | Written | What it is |
 |---|---|
@@ -672,6 +675,8 @@ first, on dry ground.
 | `run` | At its body's sprint. |
 | `fly` | In the air, at its body's `fly.speed`. |
 | `fly_fast` | In the air, at the sprint of its body's `fly`. |
+| `swim` | In a fluid, at its body's share of the speed one swims at in it (`swim.speed`). |
+| `swim_fast` | In a fluid, at its body's share of the speed one sprints at in it (`swim.sprint`). |
 
 ## Worth
 
@@ -742,9 +747,10 @@ opens anything.
 | `never` | list of text | allowed | The blocks it neither goes over nor jumps, however low: what keeps it in a pen. Names, `pack:name`, or tags, `"#pack:name"`, 64 at most. |
 | `avoids` | list of text | allowed | The blocks it goes over only when there is no other way but a much longer one: names, `pack:name`, or tags, `"#pack:name"`, 64 at most. |
 | `likes` | list of text | allowed | The blocks it goes out of its way for, up to twice as far: names or tags, 64 at most. |
-| `fluids` | [FluidWays](#fluidways) | allowed | The fluids it goes into by itself. It swims only to get somewhere, or away: no walk without an aim leads it there. |
+| `fluids` | [FluidWays](#fluidways) | allowed | The fluids it goes into by itself. Unless it `lives` there, it swims only to get somewhere, or away: no walk without an aim leads it there. |
 | `drops` | number | allowed | How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps. |
 | `flies` | [Between](#between) | allowed | How high it flies, in blocks: a number, or the least and the most, 1 to 32, above the higher of where it left the ground and where it goes; 2 to 6 without it. Lower on a short way. |
+| `deep` | [Between](#between) | allowed | How deep it swims, in blocks: how far its feet are under the surface, a number, or the least and the most, 0 to 48; 1 to 4 without it. Less deep where the bottom is nearer. One that is to float has its feet as deep as it sinks in. |
 | `straight` | `true` or `false` | allowed | `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is most of what one that goes far costs. For small ones that come in numbers. |
 
 ## FluidWays
@@ -756,6 +762,7 @@ How far into a fluid a creature goes by itself. One that is in a fluid already g
 | `never` | The default. Into none. |
 | `wades` | As long as it stands on the bottom. |
 | `swims` | Over any. |
+| `lives` | Into any, and it is at home there: it rests, eats and sleeps in it as on the ground, as deep as it is, and looks for no way out. Its body is to neither sink nor float by itself (`swim.sink: 0`). |
 
 ## CreatureStrike
 

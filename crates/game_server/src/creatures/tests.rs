@@ -58,13 +58,13 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
     let (rules, blocks) = (&loaded.rules, &loaded.registry);
     let touch = TouchRules::new(&rules.touch, &harms, blocks);
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
-    let hurts = what_hurts(blocks, (&flow, &touch));
+    let perils = what_hurts(blocks, (&flow, &touch));
     Shipped {
         kinds: Kinds::new(
             &creatures,
             Some(&bodies),
             (Some(blocks), Some(&loaded.items)),
-            &hurts,
+            &perils,
         ),
         blocks: loaded.registry,
         items: loaded.items,
