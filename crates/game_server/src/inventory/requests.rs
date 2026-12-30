@@ -7,7 +7,6 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_content::screens::{MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, SlotHolder};
-use game_persistence::ItemOwner;
 use game_protocol::{
     Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, Seen, SlotAction, SlotRef,
 };
@@ -16,19 +15,20 @@ use game_sim::{
 };
 use game_voxel::{BlockPos, SubBlockPos};
 
-use super::actions::{Made, OpenGrid, OpenScreen, Rejected};
-use super::containers::{ContainerTold, Containers};
-use super::moves;
+use super::actions::{OpenGrid, OpenScreen, Rejected};
+use super::containers::ContainerTold;
 use super::sync::Told;
-use super::system::{Acted, ItemSystem, OpenContainer, Shown};
-use super::worn::{LetsWear, WornJudge};
+use super::system::{Acted, ItemSystem};
 use super::{Inventory, Takes};
-use crate::edit::{EditJudge, Judge, Moving};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
 use crate::screens::{Lists, PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
 use crate::session::Placing;
+
+mod slot;
+
+use slot::SlotActions;
 
 /// Default of `slot_action_burst` in `server.ron`.
 pub const DEFAULT_SLOT_ACTION_BURST: u32 = 20;
@@ -194,23 +194,6 @@ fn open_screen(
     }
 }
 
-/// What the client is told of `action` when it asks for a recipe: which one, and what became of it. Nothing of
-/// a grid that was filled, which it sees.
-fn told_of_recipe(action: &SlotAction, done: &Result<Acted, Rejected>) -> Option<(u16, Made)> {
-    let (SlotAction::Craft { recipe, .. } | SlotAction::FillGrid { recipe, .. }) = action else {
-        return None;
-    };
-    let made = match done {
-        Ok(Acted::Made(made)) => *made,
-        Ok(_) => return None,
-        Err(why) => Made {
-            times: 0,
-            stop: Some(why.of_recipe()),
-        },
-    };
-    Some((*recipe, made))
-}
-
 /// Where a player is and looks, for what it throws.
 type Stands = (
     Option<&'static SimPos>,
@@ -220,19 +203,22 @@ type Stands = (
     Option<&'static PlayerMode>,
 );
 
+/// What a query gives of [`Stands`].
+type Standing<'a> = (
+    Option<&'a SimPos>,
+    Option<&'a BodyState>,
+    Option<&'a PlayerInput>,
+    bool,
+    Option<&'a PlayerMode>,
+);
+
 /// How what a player throws leaves it, by the server's own position and view of it (ADR 0091). `None` where
 /// nothing can lie: it is not placed yet, or its chunk is not loaded; and in a mode that throws nothing.
 fn thrown(
     bodies: &Bodies,
     world: &VoxelWorld,
     modes: &PlayModes<'_>,
-    (at, body, input, placing, mode): (
-        Option<&SimPos>,
-        Option<&BodyState>,
-        Option<&PlayerInput>,
-        bool,
-        Option<&PlayerMode>,
-    ),
+    (at, body, input, placing, mode): Standing<'_>,
 ) -> Option<LyingBody> {
     if !modes.rules(mode).throws {
         return None;
@@ -242,47 +228,6 @@ fn thrown(
     let thrown = LyingBody::thrown(SubBlockPos::new(feet.x, eyes, feet.z), look.yaw, look.pitch);
     let loaded = world.chunk(thrown.cell().chunk()).is_some();
     (loaded && !placing).then_some(thrown)
-}
-
-/// Whether a judge refuses `action`, one that would change the `container` open or what `player` wears.
-fn is_refused(
-    items: &ItemSystem<'_, '_>,
-    (player, action, screen): (Entity, &SlotAction, &OpenScreen),
-    container: Option<Shown<'_>>,
-    (edits, wears): (Option<&mut Box<dyn Judge>>, Option<&mut Box<dyn LetsWear>>),
-    world: &mut VoxelWorld,
-) -> bool {
-    let unasked = edits.is_none() && wears.is_none();
-    if unasked || matches!(action, SlotAction::SelectHotbar { .. }) {
-        return false;
-    }
-    let Some(would) = items.would_move(player, action, screen, container) else {
-        return false;
-    };
-    let at = container.and_then(|shown| match shown.owner {
-        ItemOwner::Block(cell) => Some(cell),
-        _ => None,
-    });
-    if let (Some(judge), Some(cell)) = (edits, at) {
-        for change in &would.slots {
-            let moving = Moving {
-                player: would.player,
-                at: cell,
-                item: &change.item,
-                count: change.count,
-                slot: change.slot,
-                put: change.put,
-            };
-            if !judge.lets_move(world, &moving) {
-                return true;
-            }
-        }
-    }
-    wears.is_some_and(|judge| {
-        !items.lets_wear(player, &would.worn, |wearing| {
-            judge.lets_wear(world, wearing)
-        })
-    })
 }
 
 /// Tells whoever listens that a player pressed the action of that place, with what its inputs held then: one given
@@ -321,17 +266,9 @@ pub(super) fn apply_ui_requests(
         ),
     >,
     mut commands: Commands<'_, '_>,
-    mut items: ItemSystem<'_, '_>,
-    mut containers: ResMut<'_, Containers>,
-    // Who else is asked before a container changes or something is worn, and the world they read.
-    mut judges: (Option<ResMut<'_, EditJudge>>, Option<ResMut<'_, WornJudge>>),
-    mut world: Option<ResMut<'_, VoxelWorld>>,
-    (screens, lists, works): (
-        Res<'_, PackScreens>,
-        Res<'_, Lists>,
-        Option<Res<'_, BlockWorks>>,
-    ),
-    (limits, bodies): (Res<'_, SlotActionLimits>, Option<Res<'_, Bodies>>),
+    mut slots: SlotActions<'_, '_>,
+    (screens, lists): (Res<'_, PackScreens>, Res<'_, Lists>),
+    limits: Res<'_, SlotActionLimits>,
     (tick, modes): (Res<'_, Tick>, PlayModes<'_>),
 ) {
     for (player, mut requests, mut selected, mut session, told, container_told, dead, stands) in
@@ -370,89 +307,8 @@ pub(super) fn apply_ui_requests(
                     false
                 }
                 UiRequest::Slot(ref action) => {
-                    let recipes = items.recipes.as_deref().map(|recipes| &recipes.0);
-                    let screen = OpenScreen {
-                        catalogue: rules.catalogue,
-                        ..open_screen(&session, &screens, recipes, works.as_deref())
-                    };
-                    let open = session.container().zip(
-                        session
-                            .current()
-                            .and_then(|screen| screens.defs.get(screen))
-                            .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
-                    );
-                    // What is inside the stack it opened, taken apart from it.
-                    let mut holder = session.holder().and_then(|(number, slot, item)| {
-                        let (_, shown) = screens.defs.get(session.current()?)?;
-                        let slots = shown.slots_of(SlotHolder::Held);
-                        Some((number, items.opened(player, (slot, item), slots)?))
-                    });
-                    // Asked of the mods before anything changes: one refusal keeps it all.
-                    let kept = world.as_mut().is_some_and(|world| {
-                        let container = open.and_then(|((number, cell), slots)| {
-                            Some(Shown {
-                                session: number,
-                                owner: ItemOwner::Block(cell),
-                                slots,
-                                inventory: containers.get(cell)?,
-                                takes: None,
-                                per_slot: None,
-                            })
-                        });
-                        let held = (holder.as_ref()).map(|(number, holder)| holder.shown(*number));
-                        let judges = (
-                            judges.0.as_mut().and_then(|judge| judge.0.as_mut()),
-                            judges.1.as_mut().and_then(|judge| judge.0.as_mut()),
-                        );
-                        is_refused(
-                            &items,
-                            (player, action, &screen),
-                            container.or(held),
-                            judges,
-                            world.bypass_change_detection(),
-                        )
-                    });
-                    let before = open.and_then(|((_, cell), slots)| {
-                        Some(moves::totals(containers.get(cell)?, slots))
-                    });
-                    let container = match open {
-                        Some(((number, cell), slots)) => {
-                            containers.get_mut(cell).map(|inventory| OpenContainer {
-                                session: number,
-                                owner: ItemOwner::Block(cell),
-                                slots,
-                                inventory,
-                                takes: None,
-                                per_slot: None,
-                            })
-                        }
-                        None => (holder.as_mut()).map(|(number, holder)| holder.open(*number)),
-                    };
-                    let done = if kept {
-                        Err(Rejected::Refused)
-                    } else {
-                        let thrown = (bodies.as_ref().zip(world.as_ref()))
-                            .and_then(|(bodies, world)| thrown(bodies, world, &modes, stands));
-                        items.act(player, action, &screen, container, thrown)
-                    };
-                    if let Some(((_, cell), slots)) = open
-                        && let Some((before, now)) = before.zip(containers.get(cell))
-                    {
-                        let after = moves::totals(now, slots);
-                        for (item, count, put) in moves::changes(&before, &after) {
-                            commands.trigger(ContainerUsed {
-                                player,
-                                cell,
-                                item,
-                                count,
-                                put,
-                            });
-                        }
-                    }
-                    if let Some((recipe, made)) = told_of_recipe(action, &done) {
-                        session.tell_made(recipe, made.times, made.stop);
-                    }
-                    match done {
+                    let who = (player, stands);
+                    match slots.act(who, action, &mut session, (&screens, &modes), &mut commands) {
                         Ok(Acted::Selected(slot)) => {
                             selected.0 = slot;
                             true
@@ -706,7 +562,7 @@ mod tests {
     use game_protocol::{Container, ItemId, PlayerId, RecipeStop, Seen, SlotRef};
     use game_sim::Items;
 
-    use super::super::{Inventory, InventoryLimits, ItemIds};
+    use super::super::{Containers, Inventory, InventoryLimits, ItemIds};
     use super::*;
     use crate::screens::OnScreen;
     use crate::session::SessionPlayer;
