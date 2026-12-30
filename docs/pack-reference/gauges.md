@@ -1,4 +1,4 @@
-# `gauges/<name>.ron`
+# `rules/gauges/<name>.ron`
 
 What is measured of a player: its bounds and what makes it go up or down.
 

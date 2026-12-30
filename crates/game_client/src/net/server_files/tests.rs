@@ -37,8 +37,8 @@ impl Drop for Folder {
 
 const SERVER: [(&str, &str); 4] = [
     ("ns/assets/lang/en.ron", "words"),
-    ("ns/block_tags/a.ron", "same"),
-    ("ns/block_tags/b.ron", "same"),
+    ("ns/tags/blocks/a.ron", "same"),
+    ("ns/tags/blocks/b.ron", "same"),
     ("ns/pack.ron", "pack"),
 ];
 
@@ -70,7 +70,7 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
         ("ns/pack.ron", "pack"),
         ("ns/assets/lang/en.ron", "other words"),
         ("ns/assets/blocks/mine.ron", "not the server's"),
-        ("ns/models/a.glb", "a model"),
+        ("ns/assets/models/a.glb", "a model"),
     ]);
     let cache = Folder::new();
     let store = Store::new(cache.0.clone());
@@ -98,7 +98,7 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
         );
     }
     assert_eq!(
-        fs::read_to_string(folder_path.join("ns/models/a.glb")).unwrap(),
+        fs::read_to_string(folder_path.join("ns/assets/models/a.glb")).unwrap(),
         "a model"
     );
     assert!(!folder_path.join("ns/assets/blocks/mine.ron").exists());

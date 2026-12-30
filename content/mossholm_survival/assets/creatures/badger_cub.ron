@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "badger",
-    model: "models/creatures/badger_cub.glb",
+    model: "assets/models/creatures/badger_cub.glb",
     plays: {
         walk: (clip: "walk", stride: 0.29),
         run: (clip: "run", stride: 0.41),

@@ -1,5 +1,5 @@
-//! Recipes (ADR 0092): what is made of what, and in which kind of place. `recipes/<name>.ron`
-//! ([`RecipeFile`]) is the recipe `pack:name`; `recipe_kinds/<name>.ron` ([`RecipeKindFile`]) declares a
+//! Recipes (ADR 0092): what is made of what, and in which kind of place. `crafting/recipes/<name>.ron`
+//! ([`RecipeFile`]) is the recipe `pack:name`; `crafting/recipe_kinds/<name>.ron` ([`RecipeKindFile`]) declares a
 //! kind of place, that recipes name in `at` and that screens say they are.
 //!
 //! [`RecipeTable`] is what both sides hold, every name resolved: the items of a tag are listed, so that a
@@ -40,7 +40,7 @@ pub const MAX_INGREDIENTS: usize = MAX_GRID_SIDE as usize * MAX_GRID_SIDE as usi
 /// The most stacks one recipe gives.
 pub const MAX_GIVEN: usize = 9;
 
-/// Contents of a `recipes/<name>.ron` file. With a shape:
+/// Contents of a `crafting/recipes/<name>.ron` file. With a shape:
 ///
 /// ```ron
 /// (
@@ -59,7 +59,7 @@ pub const MAX_GIVEN: usize = 9;
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeFile {
-    /// The kinds of place it is made in, `pack:name` (files of `recipe_kinds/`), one at least.
+    /// The kinds of place it is made in, `pack:name` (files of `crafting/recipe_kinds/`), one at least.
     #[serde(default)]
     pub at: Vec<String>,
     /// Its shape, row by row from the top: one letter for each place, a space for an empty one. It fits
@@ -146,7 +146,7 @@ fn one() -> u16 {
     1
 }
 
-/// Contents of a `recipe_kinds/<name>.ron` file: the kind of place `pack:name`.
+/// Contents of a `crafting/recipe_kinds/<name>.ron` file: the kind of place `pack:name`.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeKindFile {

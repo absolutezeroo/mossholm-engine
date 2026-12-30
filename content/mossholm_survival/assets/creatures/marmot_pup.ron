@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "marmot",
-    model: "models/creatures/marmot_pup.glb",
+    model: "assets/models/creatures/marmot_pup.glb",
     plays: {
         walk: (clip: "walk", stride: 0.27),
         run: (clip: "run", stride: 0.4),

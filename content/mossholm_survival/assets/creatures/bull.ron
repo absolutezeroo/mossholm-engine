@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "cow",
-    model: "models/creatures/bull.glb",
+    model: "assets/models/creatures/bull.glb",
     plays: {
         walk: (clip: "walk", stride: 1.06),
         run: (clip: "run", stride: 1.72),
@@ -13,8 +13,8 @@
     steps: (loud: 1.6, pitch: 0.7, each: 1.0),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/bull_brown.png"),
-        (weight: 2, skin: "models/creatures/bull_dun.png"),
+        (weight: 3, skin: "assets/models/creatures/bull_brown.png"),
+        (weight: 2, skin: "assets/models/creatures/bull_dun.png"),
     ],
     sizes: (0.95, 1.06),
 )

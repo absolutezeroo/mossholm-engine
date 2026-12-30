@@ -334,7 +334,8 @@ impl Load<'_> {
         self.clip_name(at, Some(clip));
         if let Some(path) = model {
             if !is_pack_path(path, "glb") {
-                let message = format!("model `{path}`: expected a path as `models/name.glb`");
+                let message =
+                    format!("model `{path}`: expected a path as `assets/models/name.glb`");
                 self.error(at, message);
             }
             *path = format!("{pack}/{path}");

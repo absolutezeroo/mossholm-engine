@@ -111,7 +111,7 @@ fn the_nearest_land_is_found_ring_by_ring() {
 fn spawn_is_never_in_the_sea() {
     let registry = game_content::test_support::shipped_registry();
     let mut settings = game_content::worldgen::load_worldgen(
-        include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )
     .unwrap();

@@ -1,7 +1,7 @@
 // What the firefly looks like. Its model, its clips and the pictures of its coats are written by
 // `tools/creature_models/insects.py`; where it is found and what it does is in `assets/critters/firefly.ron`.
 (
-    model: "models/creatures/firefly.glb",
+    model: "assets/models/creatures/firefly.glb",
     plays: {
         idle: (clip: "rest"),
         fly: (clip: "fly"),

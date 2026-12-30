@@ -1,4 +1,4 @@
-//! Harms (ADR 0086): the kinds of harm a player may take. `harms/<name>.ron` ([`HarmRules`]) is the
+//! Harms (ADR 0086): the kinds of harm a player may take. `rules/harms/<name>.ron` ([`HarmRules`]) is the
 //! harm `pack:name`: the gauge it takes from, whether a fall does it, and the words of a death by it.
 //!
 //! The server's alone: neither in the content hash nor sent. Read after the packs are loaded, so that
@@ -24,10 +24,10 @@ pub const MAX_HARM_FILE_BYTES: usize = 16 * 1024;
 /// The most blocks a fall may go before it harms.
 pub const MAX_FREE_BLOCKS: u16 = 512;
 
-/// Contents of a `harms/<name>.ron` file.
+/// Contents of a `rules/harms/<name>.ron` file.
 ///
 /// ```ron
-/// // content/mymod/harms/fall.ron: a fall of 5 blocks takes 2
+/// // content/mymod/rules/harms/fall.ron: a fall of 5 blocks takes 2
 /// (
 ///     takes_from: "mymod:life",
 ///     fall: (free_blocks: 3, each_block: 1),
@@ -47,7 +47,7 @@ pub struct HarmRules {
     /// this one too.
     #[serde(default)]
     pub kind_of: Option<String>,
-    /// The status it gives to who it takes from, `pack:name`, a file of `statuses/`.
+    /// The status it gives to who it takes from, `pack:name`, a file of `rules/statuses/`.
     #[serde(default)]
     pub gives: Option<String>,
     /// What a player reads once it dies of it: the key of a text of the pack's `assets/lang/`.
@@ -84,7 +84,7 @@ impl PackHarms {
     }
 }
 
-/// One pack's `harms/` folder as the caller read it.
+/// One pack's `rules/harms/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct HarmSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -107,7 +107,7 @@ pub fn load_harms<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/harms/{file_name}", pack.dir);
+            let file = format!("{}/rules/harms/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

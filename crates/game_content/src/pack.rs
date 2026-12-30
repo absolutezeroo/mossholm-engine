@@ -55,8 +55,8 @@ pub struct PackManifest {
     /// `worldgen.ron` generates it. Never the engine's own name for a game: data says it.
     #[serde(default)]
     pub game: bool,
-    /// A game pack's player character: the stem of a file in its `characters/` folder
-    /// (`player` is `characters/player.ron`), never named by engine code.
+    /// A game pack's player character: the stem of a file in its `player/characters/` folder
+    /// (`player` is `player/characters/player.ron`), never named by engine code.
     #[serde(default)]
     pub player_character: Option<String>,
     /// A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is
@@ -67,13 +67,13 @@ pub struct PackManifest {
     /// `screens/` folder (`inventory` is `screens/inventory.ron`); none without.
     #[serde(default)]
     pub inventory_screen: Option<String>,
-    /// A game pack's sky for its worlds (ADR 0080): the stem of a file in its `skies/` folder (`day`
-    /// is `skies/day.ron`), which gives the day its length and names the weathers; without, it is
+    /// A game pack's sky for its worlds (ADR 0080): the stem of a file in its `world/skies/` folder (`day`
+    /// is `world/skies/day.ron`), which gives the day its length and names the weathers; without, it is
     /// noon for ever under a plain sky.
     #[serde(default)]
     pub world_sky: Option<String>,
-    /// The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `modes/` folder
-    /// (`survival` is `modes/survival.ron`); without, players pay for everything and nothing spares them.
+    /// The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `rules/modes/` folder
+    /// (`survival` is `rules/modes/survival.ron`); without, players pay for everything and nothing spares them.
     #[serde(default)]
     pub first_mode: Option<String>,
     /// The pack's name as players read it (its page in the options); its id in words without.
@@ -137,7 +137,7 @@ impl PackManifest {
             .unwrap_or_default()
     }
 
-    /// The file of its player character in its `characters/` folder (`player.ron`), `None` when it
+    /// The file of its player character in its `player/characters/` folder (`player.ron`), `None` when it
     /// names none. A name that is no file stem is an error, so never a path.
     pub fn character_file(&self) -> Result<Option<String>, ContentError> {
         match &self.player_character {

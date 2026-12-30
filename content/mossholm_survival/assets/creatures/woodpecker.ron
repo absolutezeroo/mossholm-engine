@@ -1,7 +1,7 @@
 // What the woodpecker looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/woodpecker.glb",
+    model: "assets/models/creatures/woodpecker.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.28),
@@ -32,8 +32,8 @@
     steps: (loud: 0.12, pitch: 2.1, each: 0.3),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/woodpecker_green.png"),
-        (weight: 2, skin: "models/creatures/woodpecker_black.png"),
+        (weight: 3, skin: "assets/models/creatures/woodpecker_green.png"),
+        (weight: 2, skin: "assets/models/creatures/woodpecker_black.png"),
     ],
     sizes: (0.92, 1.08),
     // A few beats, its wings shut, a few beats: up and down as it goes.

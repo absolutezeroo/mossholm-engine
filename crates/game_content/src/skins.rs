@@ -1,4 +1,4 @@
-//! `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the
+//! `player/characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the
 //! bones and one skin layout each), skin layers drawn in category order, tint channels
 //! coloured from palettes of ramps, geometry parts hung from bones, and the default look. Plain data,
 //! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
@@ -73,7 +73,7 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///     attach_points: ["head_slot"],
 ///     anatomy: (core: ["root", "body", "head"], torso: "body", head: "head"),
 ///     shapes: {"slim": (
-///         model: "models/player/slim.glb",
+///         model: "assets/models/player/slim.glb",
 ///         layout: (64, 64),
 ///         overlays: ["hair_overlay"],
 ///         body: {"base": "base/default"},
@@ -86,10 +86,10 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///     },
 ///     categories: ["base", "hair"],
 ///     layers: {
-///         "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
-///         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
+///         "base/default": (category: "base", shape: "slim", image: "assets/skins/slim/base/default.png"),
+///         "hair/short": (category: "hair", shape: "slim", image: "assets/skins/slim/hair/short.png"),
 ///     },
-///     parts: {"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+///     parts: {"hat/straw": (slot: "head", model: "assets/models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
 ///     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 /// )
 /// ```
@@ -106,7 +106,7 @@ pub struct SkinsDef {
     /// What its bones are for, whatever they are called.
     #[serde(default)]
     pub anatomy: Anatomy,
-    /// Shape id -> body shape. Other packs add theirs in `wardrobes/`.
+    /// Shape id -> body shape. Other packs add theirs in `player/wardrobes/`.
     pub shapes: BTreeMap<String, BodyShape>,
     /// The channels a player colours, in texel-code order (`0..`).
     pub channels: Vec<String>,
@@ -116,9 +116,9 @@ pub struct SkinsDef {
     pub palettes: BTreeMap<String, Vec<Vec<String>>>,
     /// Layer categories in draw order: the first is drawn at the bottom.
     pub categories: Vec<String>,
-    /// Layer id -> skin layer. Other packs add theirs in `wardrobes/`.
+    /// Layer id -> skin layer. Other packs add theirs in `player/wardrobes/`.
     pub layers: BTreeMap<String, SkinLayer>,
-    /// Part id -> geometry part. Other packs add theirs in `wardrobes/`.
+    /// Part id -> geometry part. Other packs add theirs in `player/wardrobes/`.
     pub parts: BTreeMap<String, GeometryPart>,
     /// The look of a new character.
     pub defaults: Look,

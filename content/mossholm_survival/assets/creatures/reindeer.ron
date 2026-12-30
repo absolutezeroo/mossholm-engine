@@ -1,7 +1,7 @@
 // What the reindeer looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/reindeer.glb",
+    model: "assets/models/creatures/reindeer.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.38),
@@ -22,7 +22,7 @@
     steps: (loud: 0.8, pitch: 0.95, each: 1.2),
     coats: [
         (weight: 4),
-        (weight: 3, skin: "models/creatures/reindeer_pale.png"),
+        (weight: 3, skin: "assets/models/creatures/reindeer_pale.png"),
     ],
     sizes: (0.92, 1.06),
 )

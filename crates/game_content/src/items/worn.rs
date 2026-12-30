@@ -19,7 +19,7 @@ use crate::pack::PackManifest;
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WornRules {
-    /// The slot it goes in, `pack:name` (a file of `worn_slots/`), one of it at a time. It goes in no other.
+    /// The slot it goes in, `pack:name` (a file of `player/worn_slots/`), one of it at a time. It goes in no other.
     pub slot: String,
     /// The statuses, `pack:name`, whoever wears it has for as long: 8 at most, each without `lasts_s` and
     /// moving no gauge at `once`. One worn out gives none. They are not saved. What is worn and held alone

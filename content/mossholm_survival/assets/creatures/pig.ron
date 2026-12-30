@@ -1,7 +1,7 @@
 // What the pig looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/pig.glb",
+    model: "assets/models/creatures/pig.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.56),
@@ -22,8 +22,8 @@
     steps: (loud: 0.8, pitch: 0.95, each: 0.6),
     coats: [
         (weight: 6),
-        (weight: 2, skin: "models/creatures/pig_rust.png"),
-        (weight: 2, skin: "models/creatures/pig_black.png"),
+        (weight: 2, skin: "assets/models/creatures/pig_rust.png"),
+        (weight: 2, skin: "assets/models/creatures/pig_black.png"),
     ],
     sizes: (0.92, 1.08),
 )

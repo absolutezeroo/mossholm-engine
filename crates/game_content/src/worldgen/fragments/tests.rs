@@ -8,7 +8,7 @@ use crate::{
 };
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 pub(super) fn registry() -> BlockRegistry {
     crate::test_support::shipped_registry()
@@ -75,7 +75,7 @@ fn a_fragment_adds_its_biome_library_kind_and_placement() {
     let base = base();
     let merged = merge_worldgen(
         &base,
-        &[source("mymod", "mymod/worldgen/glade.ron", GLADE)],
+        &[source("mymod", "mymod/world/worldgen/glade.ron", GLADE)],
         &registry(),
     )
     .unwrap();
@@ -93,7 +93,11 @@ fn a_fragment_adds_its_biome_library_kind_and_placement() {
 
 #[test]
 fn a_fragment_names_only_its_own_namespace() {
-    let found = refused(&[source("othermod", "othermod/worldgen/glade.ron", GLADE)]);
+    let found = refused(&[source(
+        "othermod",
+        "othermod/world/worldgen/glade.ron",
+        GLADE,
+    )]);
     for what in [
         "the biome `mymod:glade`",
         "the program library `mymod:stub`",
@@ -102,7 +106,7 @@ fn a_fragment_names_only_its_own_namespace() {
     ] {
         has(&found, what);
     }
-    has(&found, "othermod/worldgen/glade.ron");
+    has(&found, "othermod/world/worldgen/glade.ron");
 }
 
 /// A placement with an existing salt replaces it (keeping that salt, another pack's), and
@@ -123,7 +127,7 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
     );
     let merged = merge_worldgen(
         &base,
-        &[source("mymod", "mymod/worldgen/plains.ron", &replace)],
+        &[source("mymod", "mymod/world/worldgen/plains.ron", &replace)],
         &registry(),
     )
     .unwrap();
@@ -145,26 +149,26 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
     let disable = format!(r#"(disable: ["{plains}"])"#);
     let merged = merge_worldgen(
         &base,
-        &[source("mymod", "mymod/worldgen/quiet.ron", &disable)],
+        &[source("mymod", "mymod/world/worldgen/quiet.ron", &disable)],
         &registry(),
     )
     .unwrap();
     assert!(merged.features.placements.iter().all(|p| p.salt != plains));
 
     let found = refused(&[
-        source("mymod", "mymod/worldgen/plains.ron", &replace),
-        source("othermod", "othermod/worldgen/quiet.ron", &disable),
+        source("mymod", "mymod/world/worldgen/plains.ron", &replace),
+        source("othermod", "othermod/world/worldgen/quiet.ron", &disable),
     ]);
     has(
         &found,
         &format!(
-            "`{plains}` is changed by both mymod/worldgen/plains.ron and othermod/worldgen/quiet.ron"
+            "`{plains}` is changed by both mymod/world/worldgen/plains.ron and othermod/world/worldgen/quiet.ron"
         ),
     );
     has(
         &refused(&[source(
             "mymod",
-            "mymod/worldgen/quiet.ron",
+            "mymod/world/worldgen/quiet.ron",
             r#"(disable: ["mymod:nothing"])"#,
         )]),
         "`disable` names `mymod:nothing`, which no placement, scatter, vein, biome, kind or surface rule has",
@@ -192,8 +196,8 @@ const BIRCH: &str = r#"(kinds: [(
 #[test]
 fn a_biome_and_a_kind_are_replaced_by_name() {
     let base = base();
-    let desert = source("mymod", "mymod/worldgen/desert.ron", DESERT);
-    let birch = source("othermod", "othermod/worldgen/birch.ron", BIRCH);
+    let desert = source("mymod", "mymod/world/worldgen/desert.ron", DESERT);
+    let birch = source("othermod", "othermod/world/worldgen/birch.ron", BIRCH);
     let merged = merge_worldgen(&base, &[desert, birch], &registry()).unwrap();
 
     let names = |settings: &WorldgenSettings| -> (Vec<String>, Vec<String>) {
@@ -244,7 +248,11 @@ fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
     let whole = off(&named.join(", "));
     let merged = merge_worldgen(
         &base,
-        &[source("mymod", "mymod/worldgen/no_cherry.ron", &whole)],
+        &[source(
+            "mymod",
+            "mymod/world/worldgen/no_cherry.ron",
+            &whole,
+        )],
         &registry(),
     )
     .unwrap();
@@ -263,7 +271,7 @@ fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
     // The trees of the grove still stand in it.
     for gone in ["core:cherry_grove", "mossholm_survival:cherry"] {
         let text = off(&format!("{gone:?}"));
-        let found = refused(&[source("mymod", "mymod/worldgen/off.ron", &text)]);
+        let found = refused(&[source("mymod", "mymod/world/worldgen/off.ron", &text)]);
         has(&found, gone);
         has(&found, "features.placements");
     }
@@ -279,9 +287,9 @@ fn a_biome_and_a_kind_are_changed_by_one_pack() {
         ("kind", "mossholm_survival:birch", BIRCH),
     ] {
         let off = off(name);
-        let mine = source("mymod", "mymod/worldgen/mine.ron", replace);
+        let mine = source("mymod", "mymod/world/worldgen/mine.ron", replace);
         for theirs in [replace, off.as_str()] {
-            let theirs = source("othermod", "othermod/worldgen/theirs.ron", theirs);
+            let theirs = source("othermod", "othermod/world/worldgen/theirs.ron", theirs);
             for (first, second) in [(mine, theirs), (theirs, mine)] {
                 has(
                     &refused(&[first, second]),
@@ -293,21 +301,21 @@ fn a_biome_and_a_kind_are_changed_by_one_pack() {
             }
         }
         // Twice by one pack is a mistake too.
-        let again = source("mymod", "mymod/worldgen/again.ron", replace);
+        let again = source("mymod", "mymod/world/worldgen/again.ron", replace);
         has(
             &refused(&[mine, again]),
-            &format!("{what} `{name}` is already written in mymod/worldgen/mine.ron"),
+            &format!("{what} `{name}` is already written in mymod/world/worldgen/mine.ron"),
         );
     }
 
     // What a pack adds is its own.
-    let glade = source("mymod", "mymod/worldgen/glade.ron", GLADE);
+    let glade = source("mymod", "mymod/world/worldgen/glade.ron", GLADE);
     for name in ["mymod:glade", "mymod:stub"] {
         let off = off(name);
-        let theirs = source("othermod", "othermod/worldgen/off.ron", &off);
+        let theirs = source("othermod", "othermod/world/worldgen/off.ron", &off);
         has(
             &refused(&[glade, theirs]),
-            "is written by both mymod/worldgen/glade.ron and othermod/worldgen/off.ron",
+            "is written by both mymod/world/worldgen/glade.ron and othermod/world/worldgen/off.ron",
         );
         has(
             &refused(&[theirs, glade]),
@@ -321,16 +329,16 @@ fn a_biome_and_a_kind_are_changed_by_one_pack() {
 #[test]
 fn the_merge_is_validated_whole() {
     let found = refused(&[
-        source("mymod", "mymod/worldgen/glade.ron", GLADE),
+        source("mymod", "mymod/world/worldgen/glade.ron", GLADE),
         source(
             "mymod",
-            "mymod/worldgen/again.ron",
+            "mymod/world/worldgen/again.ron",
             r#"(kinds: [(name: "mymod:stub", programs: "mymod:stub", stem: "mossholm_survival:oak_branch", taper: 1, limb_radius: 7)])"#,
         ),
-        source("mymod", "mymod/worldgen/broken.ron", "(kinds: [)"),
+        source("mymod", "mymod/world/worldgen/broken.ron", "(kinds: [)"),
     ]);
     has(&found, "mymod:stub");
-    has(&found, "mymod/worldgen/broken.ron");
+    has(&found, "mymod/world/worldgen/broken.ron");
 }
 
 /// Scatters follow the rules of placements: added in the pack's namespace, replaced by salt where
@@ -349,15 +357,15 @@ fn scatters_are_added_replaced_and_disabled_by_salt() {
     let mut base = base();
     base.features.scatters.clear();
     let (first, second) = (strewn("mymod:a", 0.5), strewn("mymod:b", 0.25));
-    let first = source("mymod", "mymod/worldgen/a.ron", &first);
-    let second = source("mymod", "mymod/worldgen/b.ron", &second);
+    let first = source("mymod", "mymod/world/worldgen/a.ron", &first);
+    let second = source("mymod", "mymod/world/worldgen/b.ron", &second);
     let merged = merge_worldgen(&base, &[first, second], &registry()).unwrap();
     let added = [("mymod:a".to_owned(), 0.5), ("mymod:b".to_owned(), 0.25)];
     assert_eq!(salts(&merged), added);
 
     // Another pack, over a world that has them already.
     let theirs = strewn("mymod:a", 1.0);
-    let theirs = source("othermod", "othermod/worldgen/a.ron", &theirs);
+    let theirs = source("othermod", "othermod/world/worldgen/a.ron", &theirs);
     let replaced = merge_worldgen(&merged, &[theirs], &registry()).unwrap();
     assert_eq!(
         salts(&replaced),
@@ -365,7 +373,7 @@ fn scatters_are_added_replaced_and_disabled_by_salt() {
     );
     let off = source(
         "othermod",
-        "othermod/worldgen/off.ron",
+        "othermod/world/worldgen/off.ron",
         r#"(disable: ["mymod:b"])"#,
     );
     let disabled = merge_worldgen(&merged, &[off], &registry()).unwrap();
@@ -373,7 +381,7 @@ fn scatters_are_added_replaced_and_disabled_by_salt() {
 
     has(
         &refused_on(&base, &[first, theirs]),
-        "`mymod:a` is changed by both mymod/worldgen/a.ron and othermod/worldgen/a.ron",
+        "`mymod:a` is changed by both mymod/world/worldgen/a.ron and othermod/world/worldgen/a.ron",
     );
     has(&refused_on(&base, &[theirs]), "scatter salt `mymod:a`");
 }
@@ -395,29 +403,29 @@ fn veins_are_added_replaced_and_disabled_by_salt() {
     base.veins.clear();
     let first = vein("mymod:a", 0.5, "mymod:a_region");
     let second = vein("mymod:b", 0.25, "mymod:b_region");
-    let first = source("mymod", "mymod/worldgen/a.ron", &first);
-    let second = source("mymod", "mymod/worldgen/b.ron", &second);
+    let first = source("mymod", "mymod/world/worldgen/a.ron", &first);
+    let second = source("mymod", "mymod/world/worldgen/b.ron", &second);
     let merged = merge_worldgen(&base, &[first, second], &registry()).unwrap();
     let added = [("mymod:a".to_owned(), 0.5), ("mymod:b".to_owned(), 0.25)];
     assert_eq!(salts(&merged), added);
 
     // Another pack keeps the regions of the one it replaces, and may not take a third's name.
     let theirs = vein("mymod:a", 1.0, "mymod:a_region");
-    let theirs = source("othermod", "othermod/worldgen/a.ron", &theirs);
+    let theirs = source("othermod", "othermod/world/worldgen/a.ron", &theirs);
     let replaced = merge_worldgen(&merged, &[theirs], &registry()).unwrap();
     assert_eq!(
         salts(&replaced),
         [("mymod:a".to_owned(), 1.0), added[1].clone()]
     );
     let stray = vein("mymod:a", 1.0, "mymod:elsewhere");
-    let stray = source("othermod", "othermod/worldgen/a.ron", &stray);
+    let stray = source("othermod", "othermod/world/worldgen/a.ron", &stray);
     has(
         &refused_on(&merged, &[stray]),
         "vein region salt `mymod:elsewhere`",
     );
     let off = source(
         "othermod",
-        "othermod/worldgen/off.ron",
+        "othermod/world/worldgen/off.ron",
         r#"(disable: ["mymod:b"])"#,
     );
     let disabled = merge_worldgen(&merged, &[off], &registry()).unwrap();
@@ -425,7 +433,7 @@ fn veins_are_added_replaced_and_disabled_by_salt() {
 
     has(
         &refused_on(&base, &[first, theirs]),
-        "`mymod:a` is changed by both mymod/worldgen/a.ron and othermod/worldgen/a.ron",
+        "`mymod:a` is changed by both mymod/world/worldgen/a.ron and othermod/world/worldgen/a.ron",
     );
     has(&refused_on(&base, &[theirs]), "vein salt `mymod:a`");
 }
@@ -435,30 +443,30 @@ fn veins_are_added_replaced_and_disabled_by_salt() {
 /// given twice in one file and a list past its cap are refused.
 #[test]
 fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
-    let glade = source("mymod", "mymod/worldgen/glade.ron", GLADE);
+    let glade = source("mymod", "mymod/world/worldgen/glade.ron", GLADE);
     let replace = r#"(placements: [(biome: "mymod:glade", salt: "mymod:glade_stubs", cell: 16, spread: 4, chance: 0.1, groves: None, max_slope: 2, ground: ["mossholm_survival:grass_block"], kinds: [(kind: "mymod:stub", weight: 1)])])"#;
-    let other = source("othermod", "othermod/worldgen/take.ron", replace);
+    let other = source("othermod", "othermod/world/worldgen/take.ron", replace);
     has(
         &refused(&[glade, other]),
-        "`mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/take.ron",
+        "`mymod:glade_stubs` is changed by both mymod/world/worldgen/glade.ron and othermod/world/worldgen/take.ron",
     );
     let disable = source(
         "othermod",
-        "othermod/worldgen/off.ron",
+        "othermod/world/worldgen/off.ron",
         r#"(disable: ["mymod:glade_stubs"])"#,
     );
     has(
         &refused(&[glade, disable]),
-        "`mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/off.ron",
+        "`mymod:glade_stubs` is changed by both mymod/world/worldgen/glade.ron and othermod/world/worldgen/off.ron",
     );
     // Its own pack may change it in a later file.
-    let own = source("mymod", "mymod/worldgen/tweak.ron", replace);
+    let own = source("mymod", "mymod/world/worldgen/tweak.ron", replace);
     assert!(merge_worldgen(&base(), &[glade, own], &registry()).is_ok());
 
     has(
         &refused(&[source(
             "mossholm_survival",
-            "mossholm_survival/worldgen/again.ron",
+            "mossholm_survival/world/worldgen/again.ron",
             r#"(programs: { "mossholm_survival:oak": [["u"]] })"#,
         )]),
         "program library `mossholm_survival:oak` is already defined",
@@ -468,14 +476,14 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
         "    placements: [\n        (biome: \"mymod:glade\", salt: \"mymod:glade_stubs\", cell: 8, spread: 3, chance: 0.5, groves: None, max_slope: 2, ground: [\"mossholm_survival:grass_block\"], kinds: [(kind: \"mymod:stub\", weight: 1)]),\n",
     );
     has(
-        &refused(&[source("mymod", "mymod/worldgen/glade.ron", &twice)]),
+        &refused(&[source("mymod", "mymod/world/worldgen/glade.ron", &twice)]),
         "placement `mymod:glade_stubs` is given twice in the file",
     );
     let many: String = (0..193).map(|i| format!("\"mymod:x{i}\", ")).collect();
     has(
         &refused(&[source(
             "mymod",
-            "mymod/worldgen/many.ron",
+            "mymod/world/worldgen/many.ron",
             &format!("(disable: [{many}])"),
         )]),
         "`disable` holds 193 entries, past 192",
@@ -508,8 +516,8 @@ const PLAIN: &str = r#"(
 #[test]
 fn packs_shape_the_land_together_whatever_their_order() {
     let base = base();
-    let massif = source("mymod", "mymod/worldgen/massif.ron", MASSIF);
-    let plain = source("othermod", "othermod/worldgen/plain.ron", PLAIN);
+    let massif = source("mymod", "mymod/world/worldgen/massif.ron", MASSIF);
+    let plain = source("othermod", "othermod/world/worldgen/plain.ron", PLAIN);
     let one = merge_worldgen(&base, &[massif, plain], &registry()).unwrap();
     let other = merge_worldgen(&base, &[plain, massif], &registry()).unwrap();
     assert_eq!(one.shape, other.shape);
@@ -552,8 +560,8 @@ fn a_fragment_replaces_a_field_and_shapes_its_biome() {
     let merged = merge_worldgen(
         &base,
         &[
-            source("mymod", "mymod/worldgen/glade.ron", GLADE),
-            source("mymod", "mymod/worldgen/land.ron", replace),
+            source("mymod", "mymod/world/worldgen/glade.ron", GLADE),
+            source("mymod", "mymod/world/worldgen/land.ron", replace),
         ],
         &registry(),
     )
@@ -575,21 +583,21 @@ fn field_mistakes_and_conflicts_name_their_file() {
     let (mine, theirs) = (detail("mymod"), detail("othermod"));
     has(
         &refused(&[
-            source("mymod", "mymod/worldgen/a.ron", &mine),
-            source("othermod", "othermod/worldgen/b.ron", &theirs),
+            source("mymod", "mymod/world/worldgen/a.ron", &mine),
+            source("othermod", "othermod/world/worldgen/b.ron", &theirs),
         ]),
-        "field `mossholm_survival:detail` is written by both mymod/worldgen/a.ron and othermod/worldgen/b.ron",
+        "field `mossholm_survival:detail` is written by both mymod/world/worldgen/a.ron and othermod/world/worldgen/b.ron",
     );
     has(
         &refused(&[
-            source("mymod", "mymod/worldgen/a.ron", &mine),
-            source("mymod", "mymod/worldgen/b.ron", &mine),
+            source("mymod", "mymod/world/worldgen/a.ron", &mine),
+            source("mymod", "mymod/world/worldgen/b.ron", &mine),
         ]),
-        "field `mossholm_survival:detail` is already written in mymod/worldgen/a.ron",
+        "field `mossholm_survival:detail` is already written in mymod/world/worldgen/a.ron",
     );
     let found = refused(&[source(
         "mymod",
-        "mymod/worldgen/c.ron",
+        "mymod/world/worldgen/c.ron",
         r#"(
             fields: {
                 "othermod:x": const(1),
@@ -611,7 +619,7 @@ fn field_mistakes_and_conflicts_name_their_file() {
         "a number from 0.01 to 4",
         "`shape` names the field `mymod:missing`, which no pack has",
         "the shape is changed twice by `mymod:n`",
-        "mymod/worldgen/c.ron",
+        "mymod/world/worldgen/c.ron",
     ] {
         has(&found, expected);
     }
@@ -624,7 +632,7 @@ fn the_climate_reads_no_biome() {
         "mossholm_survival:temperature": biome(name: "core:desert", fade: 0.3),
     })"#;
     has(
-        &refused(&[source("mymod", "mymod/worldgen/loop.ron", circular)]),
+        &refused(&[source("mymod", "mymod/world/worldgen/loop.ron", circular)]),
         "no biome behind the climate",
     );
 }
@@ -639,8 +647,8 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
         )
     };
     let (mine, theirs) = (cap("mymod", "snow_block"), cap("othermod", "dirt"));
-    let mine = source("mymod", "mymod/worldgen/cap.ron", &mine);
-    let theirs = source("othermod", "othermod/worldgen/cap.ron", &theirs);
+    let mine = source("mymod", "mymod/world/worldgen/cap.ron", &mine);
+    let theirs = source("othermod", "othermod/world/worldgen/cap.ron", &theirs);
     // Without the shipped pack's own.
     let mut bare = base();
     bare.surface.clear();
@@ -655,10 +663,10 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
     assert_eq!(order(&[theirs, mine]), ["mymod:cap", "othermod:cap"]);
 
     let taken = cap("mymod", "dirt");
-    let taken = source("othermod", "othermod/worldgen/take.ron", &taken);
+    let taken = source("othermod", "othermod/world/worldgen/take.ron", &taken);
     has(
         &refused(&[mine, taken]),
-        "surface rule `mymod:cap` is written by both mymod/worldgen/cap.ron and othermod/worldgen/take.ron",
+        "surface rule `mymod:cap` is written by both mymod/world/worldgen/cap.ron and othermod/world/worldgen/take.ron",
     );
     has(
         &refused(&[taken]),

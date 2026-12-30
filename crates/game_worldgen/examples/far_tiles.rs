@@ -178,7 +178,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let registry: BlockRegistry = game_content::test_support::shipped_registry();
     let settings: WorldgenSettings = game_content::worldgen::load_worldgen(
-        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )?;
     let fluids = game_content::test_support::shipped_fluids();

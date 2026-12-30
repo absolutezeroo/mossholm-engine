@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "cow",
-    model: "models/creatures/calf.glb",
+    model: "assets/models/creatures/calf.glb",
     plays: {
         walk: (clip: "walk", stride: 1.1),
         run: (clip: "run", stride: 1.74),
@@ -16,9 +16,9 @@
     coats: [
         // As many of each as its elder has: it keeps its colour as it grows.
         (weight: 4),
-        (weight: 4, skin: "models/creatures/calf_black.png"),
-        (weight: 2, skin: "models/creatures/calf_red.png"),
-        (weight: 2, skin: "models/creatures/calf_dun.png"),
+        (weight: 4, skin: "assets/models/creatures/calf_black.png"),
+        (weight: 2, skin: "assets/models/creatures/calf_red.png"),
+        (weight: 2, skin: "assets/models/creatures/calf_dun.png"),
     ],
     sizes: (0.9, 1.1),
 )

@@ -527,7 +527,7 @@ fn sources(files: &[PackTexts]) -> Vec<game_content::blocks::PackSource<'_, Stri
 }
 
 /// The player characters of the content folder's game packs (ADR 0039 amendment: a game pack's
-/// `pack.ron` names it, `player_character: "player"` for `<pack>/characters/player.ron`, in
+/// `pack.ron` names it, `player_character: "player"` for `<pack>/player/characters/player.ron`, in
 /// the blocky format of ADR 0043 ([`load_player_skins`]); engine code never does). Their models
 /// are loaded later through Bevy's asset server, rooted at the same `content_dir`
 /// ([`build_app`](crate::build_app)). Which game a world is of shows at the handshake
@@ -606,7 +606,7 @@ fn character_of(
     let id = format!("{game}:{name}");
     let mut animations = load_animations(content_dir, &manifests, &ids)?;
     let mut def = read_skins(content_dir, game, name)?;
-    let files = folder_of_each(content_dir, &manifests, "wardrobes")?;
+    let files = folder_of_each(content_dir, &manifests, "player/wardrobes")?;
     let packs: Vec<_> = manifests
         .iter()
         .zip(&files)
@@ -651,11 +651,13 @@ fn manifest_of(content_dir: &Path, id: &str) -> anyhow::Result<PackManifest> {
     let path = dir.join("pack.ron");
     let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
         .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-    let mut errors = Vec::new();
+    let shown = dir.display().to_string();
+    let entries = folder_entries(&dir)?.into_iter().map(|(name, _)| name);
+    let mut errors = game_content::listing::moved_entries(&shown, entries);
     manifest.check(&mut errors);
     if manifest.id != id {
         errors.push(game_content::ContentError::PackFolder {
-            dir: dir.display().to_string(),
+            dir: shown,
             id: manifest.id.clone(),
         });
     }
@@ -1006,7 +1008,7 @@ impl PlayerCharacters {
     }
 }
 
-/// Loads `<pack>/characters/<name>.ron` of the blocky format as its own file says, without what other
+/// Loads `<pack>/player/characters/<name>.ron` of the blocky format as its own file says, without what other
 /// packs add to it, and decodes its layers.
 pub fn load_player_skins(
     content_dir: &Path,
@@ -1019,7 +1021,7 @@ pub fn load_player_skins(
 fn read_skins(content_dir: &Path, pack: &str, name: &str) -> anyhow::Result<SkinsDef> {
     let path = content_dir
         .join(pack)
-        .join("characters")
+        .join("player/characters")
         .join(format!("{name}.ron"));
     game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
         .with_context(|| format!("loading {}", path.display()))

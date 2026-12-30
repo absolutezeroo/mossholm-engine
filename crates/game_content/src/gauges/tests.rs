@@ -128,7 +128,7 @@ fn each_rule_of_a_file_is_told() {
             "a.ron",
             r#"(max: 5, gives: [(status: "mymod:weak", when: still),
                 (status: "mymod:weak", when: sneaking)])"#,
-            "which content/mymod/gauges/a.ron gives",
+            "which content/mymod/rules/gauges/a.ron gives",
         ),
         ("a.ron", "(max: 5, start: 0, at_min: die)", "lowest value"),
         (
@@ -145,7 +145,7 @@ fn each_rule_of_a_file_is_told() {
     ] {
         let error = load(&[(name, text)]).unwrap_err();
         assert!(error.contains(said), "{text}: {error}");
-        assert!(error.contains("content/mymod/gauges/"), "{error}");
+        assert!(error.contains("content/mymod/rules/gauges/"), "{error}");
     }
 }
 

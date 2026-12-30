@@ -134,7 +134,7 @@ def frame(job):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("clips", nargs="+", help="clip, or clip@file.glb")
-    parser.add_argument("--glb", default=os.path.join(HERE, "../../content/mossholm_survival/models/player/slim.glb"))
+    parser.add_argument("--glb", default=os.path.join(HERE, "../../content/mossholm_survival/assets/models/player/slim.glb"))
     parser.add_argument("--out", default=os.path.join(HERE, "../../target/character_models/clips.gif"))
     parser.add_argument("--yaw", type=float, default=50)
     parser.add_argument("--pitch", type=float, default=8)

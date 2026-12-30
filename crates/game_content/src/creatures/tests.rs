@@ -13,7 +13,8 @@ use crate::test_support::{
 };
 use crate::worldgen::load_worldgen;
 
-const SHIPPED_WORLDGEN: &str = include_str!("../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
 
 const MANIFEST: &str = r#"(id: "mymod", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
@@ -1058,7 +1059,7 @@ fn a_file_says_only_what_differs_from_the_one_it_is_based_on() {
     }
 }
 
-/// What a `spawns/` file names comes out whole; what it does not say is not asked.
+/// What a `world/spawns/` file names comes out whole; what it does not say is not asked.
 #[test]
 fn a_file_says_where_a_creature_comes_from() {
     let statue = ("statue.ron", r#"(body: "walker")"#);
@@ -1162,7 +1163,10 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
         let text = format!(r#"(creature: "statue", {says})"#);
         let error = load_with(&[statue], &[("a.ron", &text)]).unwrap_err();
         assert!(error.contains(said), "{says}: {error}");
-        assert!(error.contains("content/mymod/spawns/a.ron"), "{error}");
+        assert!(
+            error.contains("content/mymod/world/spawns/a.ron"),
+            "{error}"
+        );
     }
     let error = load_with(
         &[statue],

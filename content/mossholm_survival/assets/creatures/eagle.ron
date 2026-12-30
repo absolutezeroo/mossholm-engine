@@ -1,7 +1,7 @@
 // What the eagle looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/eagle.glb",
+    model: "assets/models/creatures/eagle.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.51),
@@ -31,8 +31,8 @@
     steps: (loud: 0.25, pitch: 1.3, each: 0.4),
     coats: [
         (weight: 4),
-        (weight: 2, skin: "models/creatures/eagle_white_headed.png"),
-        (weight: 2, skin: "models/creatures/eagle_young.png"),
+        (weight: 2, skin: "assets/models/creatures/eagle_white_headed.png"),
+        (weight: 2, skin: "assets/models/creatures/eagle_young.png"),
     ],
     sizes: (0.92, 1.1),
     // Hardly a beat: it is the air that carries it.

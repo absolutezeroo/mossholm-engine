@@ -340,7 +340,7 @@ interface types {
         player: player,
         /// What would be worn.
         item: item-name,
-        /// The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+        /// The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
         place: string,
         /// Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
         slot: u32,
@@ -353,7 +353,7 @@ interface types {
         player: player,
         /// What is worn.
         item: item-name,
-        /// The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+        /// The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
         place: string,
         /// Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
         slot: u32,
@@ -364,7 +364,7 @@ interface types {
         player: player,
         /// The item.
         item: item-name,
-        /// The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+        /// The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
         place: string,
         /// Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
         slot: u32,
@@ -375,7 +375,7 @@ interface types {
         player: player,
         /// The item.
         item: item-name,
-        /// The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+        /// The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
         place: string,
         /// Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
         slot: u32,
@@ -1513,7 +1513,7 @@ interface fluids {
     space: func(at: pos, fluid: block-name) -> option<u32>;
 }
 
-/// What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers while an action is decided.
+/// What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers while an action is decided.
 interface recipes {
     use types.{recipe, item-name};
     /// A recipe, nothing for a name that is none.
@@ -1587,7 +1587,7 @@ interface screens {
     input: func(player: player, screen: string, name: string) -> option<stored-value>;
 }
 
-/// What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
+/// What measures a player (`rules/gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 interface gauges {
     use types.{player, gauge-name};
     /// What a player has of a gauge now, nothing for one who left or a gauge of no pack.
@@ -1596,7 +1596,7 @@ interface gauges {
     max: func(player: player, gauge: gauge-name) -> option<f64>;
 }
 
-/// What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
+/// What lasts on a player (`rules/statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 interface statuses {
     use types.{player, status-name};
     /// Whether a player has a status; `false` for one who left.
@@ -1631,7 +1631,7 @@ interface mods {
     read: func(pack: string, key: storage-key) -> option<stored-value>;
 }
 
-/// The modes players are in (`modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
+/// The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
 interface modes {
     use types.{player, mode-name};
     /// The mode a player is in: nothing for one who left, or where the packs have no mode.

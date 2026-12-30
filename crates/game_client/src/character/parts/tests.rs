@@ -28,7 +28,7 @@ impl Scene {
         let mut part = |id: &str, slot: &str, attach: &str, hides: &[&str]| {
             let part = GeometryPart {
                 slot: slot.to_owned(),
-                model: "models/part.glb".to_owned(),
+                model: "assets/models/part.glb".to_owned(),
                 attach: attach.to_owned(),
                 hides: hides.iter().map(|&hidden| hidden.to_owned()).collect(),
                 plays: BTreeMap::new(),

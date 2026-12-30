@@ -1,7 +1,7 @@
 // What the rabbit looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/rabbit.glb",
+    model: "assets/models/creatures/rabbit.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.37),
@@ -23,9 +23,9 @@
     steps: (loud: 0.35, pitch: 1.5, each: 0.6),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/rabbit_grey.png"),
-        (weight: 2, skin: "models/creatures/rabbit_sand.png"),
-        (weight: 1, skin: "models/creatures/rabbit_dark.png"),
+        (weight: 3, skin: "assets/models/creatures/rabbit_grey.png"),
+        (weight: 2, skin: "assets/models/creatures/rabbit_sand.png"),
+        (weight: 1, skin: "assets/models/creatures/rabbit_dark.png"),
     ],
     sizes: (0.9, 1.08),
 )

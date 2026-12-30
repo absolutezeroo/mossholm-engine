@@ -4,7 +4,7 @@ use game_sim::look_of as to_look;
 
 /// The shipped player character (the game pack's), as the server loads it.
 fn shipped() -> SkinsDef {
-    let src = include_str!("../../../../content/mossholm_survival/characters/player.ron");
+    let src = include_str!("../../../../content/mossholm_survival/player/characters/player.ron");
     game_content::skins::load_skins("player.ron", src).expect("the shipped player character loads")
 }
 

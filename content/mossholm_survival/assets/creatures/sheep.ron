@@ -1,7 +1,7 @@
 // What the sheep looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/sheep.glb",
+    model: "assets/models/creatures/sheep.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.92),
@@ -22,8 +22,8 @@
     steps: (loud: 0.7, pitch: 1.1, each: 0.7),
     coats: [
         (weight: 12),
-        (weight: 2, skin: "models/creatures/sheep_grey.png"),
-        (weight: 1, skin: "models/creatures/sheep_black.png"),
+        (weight: 2, skin: "assets/models/creatures/sheep_grey.png"),
+        (weight: 1, skin: "assets/models/creatures/sheep_black.png"),
     ],
     sizes: (0.92, 1.06),
 )

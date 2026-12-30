@@ -25,7 +25,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         packs: WorldPacks::default(),
         on_death: OnDeath::Drop,
-        path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
+        path: PathBuf::from("content/mossholm_survival/world/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
         text,
@@ -861,7 +861,7 @@ const FRAGMENT: &str = r#"(
 fn with_fragment(pack: &PackWorldgen, registry: &BlockRegistry, text: &str) -> PackWorldgen {
     let fragments = vec![crate::world::WorldgenFragmentText {
         pack: "mymod".to_owned(),
-        file: "mymod/worldgen/stubs.ron".to_owned(),
+        file: "mymod/world/worldgen/stubs.ron".to_owned(),
         text: text.to_owned(),
     }];
     let sources: Vec<game_content::worldgen::FragmentSource<'_>> = fragments

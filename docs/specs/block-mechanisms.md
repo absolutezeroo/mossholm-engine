@@ -268,7 +268,7 @@ letter and of the one that is missing is still to come. A structure built block 
 whole.
 
 ```ron
-// structures/tall_furnace.ron
+// world/structures/tall_furnace.ron
 (
     keys: {
         "B": block(of: ["#mymod:bricks"]),

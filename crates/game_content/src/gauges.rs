@@ -1,4 +1,4 @@
-//! Gauges (ADR 0086): what measures a body, and what makes it go up or down. `gauges/<name>.ron`
+//! Gauges (ADR 0086): what measures a body, and what makes it go up or down. `rules/gauges/<name>.ron`
 //! ([`GaugeRules`]) is the gauge `pack:name`.
 //!
 //! The rules are the server's alone. What a client needs to show a gauge, its name and its bounds
@@ -37,10 +37,10 @@ pub const MAX_GAUGE_STATUSES: usize = 32;
 /// How many tests may stand inside one another.
 pub const MAX_TEST_DEPTH: usize = 8;
 
-/// Contents of a `gauges/<name>.ron` file.
+/// Contents of a `rules/gauges/<name>.ron` file.
 ///
 /// ```ron
-/// // content/mymod/gauges/breath.ron: 15 seconds under, back in 4
+/// // content/mymod/rules/gauges/breath.ron: 15 seconds under, back in 4
 /// (
 ///     max: 15,
 ///     changes: [
@@ -97,7 +97,7 @@ pub struct GaugeChange {
     /// When it does; always without it.
     #[serde(default)]
     pub when: Option<GaugeTest>,
-    /// The kind of harm it is when it goes down, `pack:name`, a file of `harms/` that takes from this
+    /// The kind of harm it is when it goes down, `pack:name`, a file of `rules/harms/` that takes from this
     /// gauge: what is said of a death by it.
     #[serde(default)]
     pub harm: Option<String>,
@@ -109,7 +109,7 @@ pub struct GaugeChange {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeStatus {
-    /// `pack:name`, a file of `statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge
+    /// `pack:name`, a file of `rules/statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge
     /// alone gives it.
     pub status: String,
     /// When its player has it.

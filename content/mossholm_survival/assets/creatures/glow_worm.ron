@@ -1,7 +1,7 @@
 // What the glow-worm looks like. Its model, its clips and the pictures of its coats are written by
 // `tools/creature_models/insects.py`; where it is found and what it does is in `assets/critters/glow_worm.ron`.
 (
-    model: "models/creatures/glow_worm.glb",
+    model: "assets/models/creatures/glow_worm.glb",
     plays: { idle: (clip: "rest") },
     // One halo comes as the last goes.
     gives: {
@@ -9,7 +9,7 @@
     },
     coats: [
         (weight: 5),
-        (weight: 1, skin: "models/creatures/glow_worm_green.png"),
+        (weight: 1, skin: "assets/models/creatures/glow_worm_green.png"),
     ],
     sizes: (0.8, 1.2),
     steps: (loud: 0),

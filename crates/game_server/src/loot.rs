@@ -1,4 +1,4 @@
-//! What comes out of a block that goes (ADR 0092): the packs' `drops` and `loot/` on the world's blocks and
+//! What comes out of a block that goes (ADR 0092): the packs' `drops` and `crafting/loot/` on the world's blocks and
 //! items ([`LootRules`]), and the drawing of one block's. Nothing is made here: `inventory` says which blocks
 //! went, with which tool in the hand, and makes the stacks. It gives the numbers drawn too, so that no client
 //! can tell or try them again.

@@ -20,7 +20,7 @@ fn started(calls: &[&str]) -> Vec<(String, f32)> {
     };
     let look = CreatureLook {
         pack: "t".to_owned(),
-        model: "models/walker.glb".to_owned(),
+        model: "assets/models/walker.glb".to_owned(),
         plays: Default::default(),
         acts: Default::default(),
         head: None,

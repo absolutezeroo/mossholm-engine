@@ -3,7 +3,7 @@
 // `mossholm_survival:coral_mound` of the pack's worldgen.ron from it.
 (
     library: "mossholm_survival:coral_mound",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 16,
     per_class: 8,
     classes: [

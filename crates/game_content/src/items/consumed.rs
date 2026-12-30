@@ -121,7 +121,7 @@ pub struct ConsumedGauge {
     /// How much the gauge goes up, or down under 0.
     #[serde(deserialize_with = "thousandths")]
     pub by: i32,
-    /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `harms/` that takes from
+    /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `rules/harms/` that takes from
     /// this gauge: what may be resisted, and what is said of a death by it.
     #[serde(default)]
     pub harm: Option<String>,

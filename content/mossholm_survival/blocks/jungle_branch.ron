@@ -13,7 +13,7 @@
 // its kinds (jungle tree, bush and giant: the giant's, the widest), so a felling takes exactly its own leaves and never a neighbour's.
 (
     // Its wood, by how thick it is: a log for each thick piece cut by hand; of what falls, about as many logs
-    // as there is wood. The thin ones leave a stick now and then (loot/twigs.ron).
+    // as there is wood. The thin ones leave a stick now and then (crafting/loot/twigs.ron).
     drops: [
         (item: "mossholm_survival:jungle_log", when: (state: { "radius": ["4", "5", "6", "7", "8"] }, by: [broken]), last: true),
         (item: "mossholm_survival:jungle_log", when: (state: { "radius": ["7", "8"] })),

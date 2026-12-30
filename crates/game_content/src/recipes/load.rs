@@ -17,15 +17,15 @@ use crate::gauges::may_name;
 use crate::items::{ItemTags, Mend};
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// One pack's `recipes/` and `recipe_kinds/` folders as the caller read them.
+/// One pack's `crafting/recipes/` and `crafting/recipe_kinds/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct RecipeSource<'a, S> {
     /// The pack's folder as messages show it.
     pub dir: &'a str,
     pub manifest: &'a PackManifest,
-    /// `recipes/`: `(file name, contents)`.
+    /// `crafting/recipes/`: `(file name, contents)`.
     pub recipes: &'a [(S, S)],
-    /// `recipe_kinds/`, listed the same way.
+    /// `crafting/recipe_kinds/`, listed the same way.
     pub kinds: &'a [(S, S)],
 }
 
@@ -50,10 +50,14 @@ pub fn load_recipes<S: AsRef<str>>(
     tags: &ItemTags,
 ) -> Result<RecipeTable, LoadError> {
     let mut errors = Vec::new();
-    let kinds: Folder<'_, RecipeKindFile> =
-        read_folder(packs, "recipe_kinds", |pack| pack.kinds, &mut errors);
+    let kinds: Folder<'_, RecipeKindFile> = read_folder(
+        packs,
+        "crafting/recipe_kinds",
+        |pack| pack.kinds,
+        &mut errors,
+    );
     let mut files: Folder<'_, RecipeFile> =
-        read_folder(packs, "recipes", |pack| pack.recipes, &mut errors);
+        read_folder(packs, "crafting/recipes", |pack| pack.recipes, &mut errors);
     add_mending(packs, loaded, &mut files, &mut errors);
     let names = Names { loaded, tags };
 
@@ -242,7 +246,7 @@ fn places_of_screens(
         for kind in definition.slots.iter().flat_map(|group| &group.makes) {
             if !kinds.written.contains_key(kind) && !kinds.broken.contains(kind) {
                 let message = format!(
-                    "`makes`: no loaded pack has the kind of place `{kind}` (a `recipe_kinds/` file)"
+                    "`makes`: no loaded pack has the kind of place `{kind}` (a `crafting/recipe_kinds/` file)"
                 );
                 errors.push(wrong(&at, message));
             }
@@ -300,7 +304,7 @@ fn places(
             }
         } else if !kinds.broken.contains(name) {
             told.push(format!(
-                "no loaded pack has the kind of place `{name}` (a `recipe_kinds/` file)"
+                "no loaded pack has the kind of place `{name}` (a `crafting/recipe_kinds/` file)"
             ));
         } else {
             // Told already, at its own file.

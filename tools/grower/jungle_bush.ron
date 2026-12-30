@@ -3,7 +3,7 @@
 // `mossholm_survival:jungle_bush` of the pack's worldgen.ron from it.
 (
     library: "mossholm_survival:jungle_bush",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 9,
     per_class: 8,
     classes: [

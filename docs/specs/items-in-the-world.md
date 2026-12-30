@@ -125,7 +125,7 @@ In the block's file. Left out, **a block gives itself**, so the 178 blocks need 
 ```ron
 drops: itself                                       // the default
 drops: nothing
-drops: table("mossholm_survival:leaves")            // loot/leaves.ron, shared
+drops: table("mossholm_survival:leaves")            // crafting/loot/leaves.ron, shared
 drops: [
     (item: "mossholm_survival:coal", count: (1, 3)),
     (item: "mossholm_survival:apple", chance: 5),   // in a thousand
@@ -171,7 +171,7 @@ first:
   many blocks how often each item comes. It says each chance in thousandths and in percent: a status that an item gives
   counts its own in percent.
 
-**Item tags**: `item_tags/<name>.ron`, joined with `tags: [...]` in the item's file, as for blocks. The item
+**Item tags**: `tags/items/<name>.ron`, joined with `tags: [...]` in the item's file, as for blocks. The item
 that places a block is also in the tags of that block, so `"#mossholm_survival:planks"` works in a recipe
 with nothing more to write.
 
@@ -208,7 +208,7 @@ with nothing more to write.
 **A grid, as in Minecraft** (the owner's choice, 2026-12-27): 2 by 2 in the inventory, 3 by 3 at a workbench.
 The sizes are the screens' own, up to 9 by 9, so a mod may have a larger one.
 
-`recipes/<name>.ron`, with a shape:
+`crafting/recipes/<name>.ron`, with a shape:
 
 ```ron
 (
@@ -228,7 +228,7 @@ or without one, in any order: `takes: [(item: "ns:a"), (item: "#ns:b", count: 2)
 
 - A shape fits anywhere in a grid at least as large, and mirrored unless `mirrored: false`. So a 2 by 2 recipe
   is made in the inventory, a 3 by 3 one asks for the workbench, with nothing to write.
-- `at` names a **kind** (`recipe_kinds/<name>.ron`: its name and icon), never a block. A screen says which
+- `at` names a **kind** (`crafting/recipe_kinds/<name>.ron`: its name and icon), never a block. A screen says which
   kinds its grid makes; several blocks may, of any mod.
 - An ingredient with `wears: 1` is used, not taken. One with `leaves: "ns:bottle"` leaves that in its place.
   `keeps_data: true` hands what mods keep on its stack, and its wear, to the first thing given.

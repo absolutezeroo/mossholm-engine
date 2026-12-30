@@ -287,7 +287,7 @@ fn reading_no_chunk_gives_the_same_tile() {
     let shipped = {
         let registry = game_content::test_support::shipped_registry();
         let settings = game_content::worldgen::load_worldgen(
-            include_str!("../../../../content/mossholm_survival/worldgen.ron"),
+            include_str!("../../../../content/mossholm_survival/world/worldgen.ron"),
             &registry,
         )
         .unwrap();

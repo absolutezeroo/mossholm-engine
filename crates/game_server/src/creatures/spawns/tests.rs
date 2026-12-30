@@ -93,7 +93,7 @@ impl Game {
 }
 
 fn spawns(shipped: &Shipped, seed: u64) -> Spawns {
-    let land = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    let land = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
     let land = load_worldgen(land, &shipped.blocks).unwrap();
     Spawns::new(
         &shipped.creatures,

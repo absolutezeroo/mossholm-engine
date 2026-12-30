@@ -10,16 +10,16 @@
         "gloves": (
             category: "examples_worn:gloves",
             shape: "slim",
-            image: "skins/gloves.png",
+            image: "assets/skins/gloves.png",
             codes: ["examples_worn:hide"],
         ),
     },
     parts: {
-        "straw_hat": (slot: "head", model: "models/straw_hat.glb", attach: "head_slot"),
+        "straw_hat": (slot: "head", model: "assets/models/straw_hat.glb", attach: "head_slot"),
         // Folded on the back, spread while its wearer glides, beating while it flies.
         "wings": (
             slot: "back",
-            model: "models/wings.glb",
+            model: "assets/models/wings.glb",
             attach: "back_slot",
             plays: {
                 idle: (clip: "fold"),

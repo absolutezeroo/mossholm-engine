@@ -301,14 +301,14 @@ pub enum ResponseAction {
     /// `assets/sounds/`. Nothing else comes of it.
     Sounds { sound: String },
     /// What the block gives when it goes comes out of it (its `drops`, with `by: [changed]`), or what
-    /// `table` gives, `pack:name`, a file of `loot/`. The block goes only if the rule says so too: one
+    /// `table` gives, `pack:name`, a file of `crafting/loot/`. The block goes only if the rule says so too: one
     /// that is picked gives and changes its state.
     Drops {
         #[serde(default)]
         table: Option<String>,
     },
     /// Harms the players who are on the block or in its outline (ADR 0086), or, with `within`, up to so
-    /// many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `harms/`;
+    /// many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `rules/harms/`;
     /// `amount`: how much it takes, each time the rule runs.
     Harm {
         harm: String,
@@ -317,7 +317,7 @@ pub enum ResponseAction {
         #[serde(default)]
         within: u8,
     },
-    /// Gives those players a status (ADR 0086), `pack:name`, a file of `statuses/`: for `lasts_s`
+    /// Gives those players a status (ADR 0086), `pack:name`, a file of `rules/statuses/`: for `lasts_s`
     /// seconds, or for as long as its own file says. `within` as for `harm`.
     Give {
         status: String,

@@ -1,7 +1,7 @@
 // What the stag looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/stag.glb",
+    model: "assets/models/creatures/stag.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.53),

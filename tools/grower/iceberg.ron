@@ -4,7 +4,7 @@
 // worldgen.ron from it.
 (
     library: "mossholm_survival:iceberg",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 17,
     per_class: 8,
     classes: [

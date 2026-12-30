@@ -175,7 +175,7 @@ pub struct SkyReport {
 #[serde(deny_unknown_fields)]
 pub struct TagReport {
     pub id: String,
-    /// The pack that declares it, then the file inside it (`mymod/block_tags/ground.ron`).
+    /// The pack that declares it, then the file inside it (`mymod/tags/blocks/ground.ron`).
     pub declared_in: String,
     pub description: String,
     /// Its member block types, sorted; empty: a reader sees an empty set.

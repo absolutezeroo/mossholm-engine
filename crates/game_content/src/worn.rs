@@ -1,4 +1,4 @@
-//! The slots where a player wears things: `worn_slots/<name>.ron` ([`WornSlotFile`]) is the slot `pack:name`.
+//! The slots where a player wears things: `player/worn_slots/<name>.ron` ([`WornSlotFile`]) is the slot `pack:name`.
 //! The engine has none: a pack declares its own, and an item says in its file which one it goes in
 //! (`crate::items::WornRules`).
 //!
@@ -22,10 +22,10 @@ use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_wi
 /// The most bytes one file may have, checked before it is parsed.
 pub const MAX_WORN_SLOT_FILE_BYTES: usize = 4 * 1024;
 
-/// Contents of a `worn_slots/<name>.ron` file.
+/// Contents of a `player/worn_slots/<name>.ron` file.
 ///
 /// ```ron
-/// // content/mymod/worn_slots/finger.ron: two slots `mymod:finger`, after those of a lower order
+/// // content/mymod/player/worn_slots/finger.ron: two slots `mymod:finger`, after those of a lower order
 /// (order: 40, count: 2)
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
@@ -89,7 +89,7 @@ impl WornSlots {
     }
 }
 
-/// One pack's `worn_slots/` folder as the caller read it.
+/// One pack's `player/worn_slots/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct WornSlotSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -108,7 +108,7 @@ pub fn load_worn_slots<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let file_name = file_name.as_ref();
-            let file = format!("{}/worn_slots/{file_name}", pack.dir);
+            let file = format!("{}/player/worn_slots/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,
@@ -160,7 +160,7 @@ pub fn settle(loaded: &mut LoadedPacks, slots: &WornSlots) -> Result<(), LoadErr
                     error: ItemError::BadWorn {
                         name: item.to_owned(),
                         problem: format!(
-                            "no loaded pack has the slot `{}` (a `worn_slots/` file)",
+                            "no loaded pack has the slot `{}` (a `player/worn_slots/` file)",
                             rules.slot
                         ),
                     },
@@ -217,7 +217,7 @@ fn settle_screen(
             match (may, slots.get(name)) {
                 (Some(Err(message)), _) => wrong.push(format!("`{}`: {message}", group.name)),
                 (_, None) => wrong.push(format!(
-                    "`{}`: no loaded pack has the slot `{name}` (a `worn_slots/` file)",
+                    "`{}`: no loaded pack has the slot `{name}` (a `player/worn_slots/` file)",
                     group.name
                 )),
                 (_, Some(numbers)) => {

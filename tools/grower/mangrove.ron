@@ -5,7 +5,7 @@
 // origin 3 above the sea; 10 below it reaches the ground 4 under the sea, with a slope's margin.
 (
     library: "mossholm_survival:mangrove",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 14,
     per_class: 8,
     classes: [

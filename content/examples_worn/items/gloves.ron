@@ -1,4 +1,4 @@
-// Worn on the hands, whoever wears them strikes harder and faster, and is pushed less: `statuses/wrapped.ron`. What is seen of
+// Worn on the hands, whoever wears them strikes harder and faster, and is pushed less: `rules/statuses/wrapped.ron`. What is seen of
 // them is said in `assets/items/gloves.ron`.
 (
     stack: (max: 1),

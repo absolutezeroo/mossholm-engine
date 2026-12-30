@@ -4,7 +4,7 @@
 // it.
 (
     library: "mossholm_survival:coral",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 15,
     per_class: 8,
     classes: [

@@ -55,8 +55,8 @@ Contents of a `creatures/<name>.ron` file.
 | `based_on` | text | allowed | Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise. `gauges`, `calls`, `does` and `takes` go entry by entry, by their names: one of the same name takes the place of the other's, a new one comes after them. Any other field that is written here is the whole of it. 8 files one on the other at most. |
 | `without` | list of text | allowed | What it does not take from the one it is based on: a field (`"group"`), or an entry of one (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`). |
 | `body` | text | allowed | The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the creature it is based on. |
-| `tags` | list of text | allowed | The groups it is of, files of `creature_tags/`: `name`, or `pack:name`. |
-| `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"` is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty. |
+| `tags` | list of text | allowed | The groups it is of, files of `tags/creatures/`: `name`, or `pack:name`. |
+| `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `rules/gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"` is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty. |
 | `senses` | [CreatureSenses](#creaturesenses) | allowed | How it knows of others; without it, of nobody. |
 | `feels` | list of [Feeling](#feeling) | allowed | What those it senses do to its gauges, 16 at most. |
 | `group` | [CreatureGroup](#creaturegroup) | allowed | Those it keeps to; without it, it lives alone. |
@@ -70,15 +70,15 @@ Contents of a `creatures/<name>.ron` file.
 | `struck` | [WhenStruck](#whenstruck) | allowed | What a blow that takes something from it does to what it feels. |
 | `home` | [CreatureHome](#creaturehome) | allowed | The place it comes back to; without it, it has none. |
 | `grows` | [Grows](#grows) | allowed | What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only passes does not grow. |
-| `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
+| `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `crafting/loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
 | `resists_push` | whole number, 0 to 255 | allowed | How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item says, 100 not at all. |
 
 ## GaugeRules
 
-Contents of a `gauges/<name>.ron` file.
+Contents of a `rules/gauges/<name>.ron` file.
 
 ```ron
-// content/mymod/gauges/breath.ron: 15 seconds under, back in 4
+// content/mymod/rules/gauges/breath.ron: 15 seconds under, back in 4
 (
     max: 15,
     changes: [
@@ -109,7 +109,7 @@ A change of a gauge as time passes.
 |---|---|---|---|
 | `each_s` | number | refused | How much it goes up in a second, or down under 0. |
 | `when` | [GaugeTest](#gaugetest) | allowed | When it does; always without it. |
-| `harm` | text | allowed | The kind of harm it is when it goes down, `pack:name`, a file of `harms/` that takes from this gauge: what is said of a death by it. |
+| `harm` | text | allowed | The kind of harm it is when it goes down, `pack:name`, a file of `rules/harms/` that takes from this gauge: what is said of a death by it. |
 
 ## GaugeTest
 
@@ -187,7 +187,7 @@ goes `in_every_mode`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `status` | text | refused | `pack:name`, a file of `statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge alone gives it. |
+| `status` | text | refused | `pack:name`, a file of `rules/statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge alone gives it. |
 | `when` | [GaugeTest](#gaugetest) | refused | When its player has it. |
 
 ## AtMin
@@ -762,7 +762,7 @@ A way a creature strikes others.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `harm` | text | refused | The kind of harm, a file of `harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its `takes_from` names, and nothing from one that has no such gauge. |
+| `harm` | text | refused | The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its `takes_from` names, and nothing from one that has no such gauge. |
 | `amount` | number | refused | How much each blow takes: above 0, to 1000. |
 | `reach` | number | `0.8` | How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block. |
 | `push` | number | allowed | How fast who is struck is pushed away, in blocks a second, 0 to 20; what a creature resists is taken off. |

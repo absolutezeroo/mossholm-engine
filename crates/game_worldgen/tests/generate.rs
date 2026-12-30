@@ -67,7 +67,7 @@ fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::worldg
 }
 
 /// Frozen copy of the settings the goldens were computed with: tuning the shipped
-/// `content/mossholm_survival/worldgen.ron` does not move them. Update both together only for an
+/// `content/mossholm_survival/world/worldgen.ron` does not move them. Update both together only for an
 /// intentional change of generation, with human review.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn settings() -> WorldgenSettings {
@@ -422,7 +422,7 @@ fn missing_block_is_a_typed_error() {
 fn shipped_packs_provide_every_block_and_valid_settings() {
     let registry = game_content::test_support::shipped_registry();
     let settings = game_content::worldgen::load_worldgen(
-        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )
     .unwrap();

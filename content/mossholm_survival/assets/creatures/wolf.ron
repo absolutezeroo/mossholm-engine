@@ -1,7 +1,7 @@
 // What the wolf looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/wolf.glb",
+    model: "assets/models/creatures/wolf.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.1),
@@ -25,8 +25,8 @@
     steps: (loud: 0.5, pitch: 1.0, each: 1.0),
     coats: [
         (weight: 6),
-        (weight: 3, skin: "models/creatures/wolf_dark.png"),
-        (weight: 1, skin: "models/creatures/wolf_white.png"),
+        (weight: 3, skin: "assets/models/creatures/wolf_dark.png"),
+        (weight: 1, skin: "assets/models/creatures/wolf_white.png"),
     ],
     sizes: (0.93, 1.07),
 )

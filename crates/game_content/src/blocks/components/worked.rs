@@ -50,7 +50,7 @@ pub struct WorkedRule {
     /// The item its player gets for what is taken, `pack:name`, one in all. Only with `takes`.
     #[serde(default)]
     pub leaves: Option<String>,
-    /// What comes out of the block, as if it went: a table, `pack:name`, a file of `loot/`.
+    /// What comes out of the block, as if it went: a table, `pack:name`, a file of `crafting/loot/`.
     #[serde(default)]
     pub gives: Option<String>,
 }

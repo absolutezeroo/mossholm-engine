@@ -1,7 +1,7 @@
 // What the donkey looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/donkey.glb",
+    model: "assets/models/creatures/donkey.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 1.3),
@@ -23,7 +23,7 @@
     steps: (loud: 1.0, pitch: 1.0, each: 1.1),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/donkey_brown.png"),
+        (weight: 3, skin: "assets/models/creatures/donkey_brown.png"),
     ],
     sizes: (0.94, 1.06),
 )

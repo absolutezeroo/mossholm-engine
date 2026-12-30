@@ -27,9 +27,9 @@ A run of slots the screen shows from one container.
 | `count` | whole number, 0 to 65535 | allowed | How many slots, at least 1. A group `from: Worn` does not say it: it has as many as it shows. |
 | `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, `Block`, the container the screen was opened on, `Grid`, where the player lays what it makes something of, `Worn`, where it wears things, or `Held`, what is in the item it used, whose `holds` names this screen. One group at most is a `Grid`, and no screen has both a `Block` and a `Held`. |
 | `columns` | whole number, 0 to 255 | allowed | Of what `makes` something: how many columns it has, 1 to 9. Its `count` fills whole rows, 9 of them at most. A `Grid` says it; a `Block` that does not is one row. |
-| `makes` | list of text | allowed | The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`. |
+| `makes` | list of text | allowed | The kinds of place it is, `pack:name` (files of `crafting/recipe_kinds/`), 1 to 8: it makes the recipes that name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`. |
 | `accepts` | [Accepts](#accepts) | allowed | Of a `Block` only: what its slots take. `Anything`, the default, or those that its recipes take where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`. |
-| `slots` | list of text | allowed | Of a `Worn` only: the slots it shows, `pack:name` (files of `worn_slots/`), in this order. Left out, all those that no other group of the screen names, in their own order: also those of packs it knows nothing of. One group at most leaves it out. |
+| `slots` | list of text | allowed | Of a `Worn` only: the slots it shows, `pack:name` (files of `player/worn_slots/`), in this order. Left out, all those that no other group of the screen names, in their own order: also those of packs it knows nothing of. One group at most leaves it out. |
 
 ## SlotHolder
 
@@ -40,7 +40,7 @@ Whose slots a group shows.
 | `Player` | The default. The inventory of the player looking. |
 | `Block` | The container block the screen was opened on (ADR 0088). |
 | `Grid` | The grid where the player looking lays what it makes something of (ADR 0092): its own, given back to its inventory when the screen closes. |
-| `Worn` | Where the player looking wears things, the slots that packs declare (`worn_slots/`). |
+| `Worn` | Where the player looking wears things, the slots that packs declare (`player/worn_slots/`). |
 | `Held` | The item the player looking used, which holds stacks and names this screen in its `holds`. |
 
 ## Accepts

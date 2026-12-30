@@ -1,4 +1,4 @@
-// Worn on the back, whoever wears them glides: `statuses/winged.ron`. What is seen of them is said in
+// Worn on the back, whoever wears them glides: `rules/statuses/winged.ron`. What is seen of them is said in
 // `assets/items/wings.ron`.
 (
     stack: (max: 1),

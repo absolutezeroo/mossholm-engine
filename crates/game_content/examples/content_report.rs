@@ -432,7 +432,7 @@ fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<Pac
 }
 
 /// The game pack's `worldgen.ron` checked against the registry, as the server does at start-up
-/// (no game pack, or a missing file, is an error there too), with every pack's `worldgen/`
+/// (no game pack, or a missing file, is an error there too), with every pack's `world/worldgen/`
 /// fragments merged as for a new world.
 fn check_worldgen(
     content: &Path,
@@ -442,12 +442,12 @@ fn check_worldgen(
     let game = loaded.game_pack().map_err(|e| e.to_string())?;
     let pack = content.join(&game.id);
     let pack_dir = pack.display().to_string();
-    let text = read(&pack.join("worldgen.ron"))?;
+    let text = read(&pack.join("world/worldgen.ron"))?;
     match game_content::worldgen::load_worldgen(&text, &loaded.registry) {
         Ok(base) => check_fragments(content, loaded, &base, settled),
         // Its `Display` is `worldgen.ron:line:col: ...`: the folder in front names the file.
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
-        Err(e) => Err(format!("{pack_dir}/worldgen.ron: {e}")),
+        Err(e) => Err(format!("{pack_dir}/world/worldgen.ron: {e}")),
     }
 }
 
@@ -462,7 +462,7 @@ fn read_character(
     let Some(file) = game.character_file().map_err(|e| e.to_string())? else {
         return Ok(None);
     };
-    let path = content.join(&game.id).join("characters").join(file);
+    let path = content.join(&game.id).join("player/characters").join(file);
     let shown = path.display().to_string();
     let mut def =
         game_content::skins::load_skins(&shown, &read(&path)?).map_err(|error| match error {
@@ -484,7 +484,7 @@ fn read_character(
             }
             characters.insert(name);
         }
-        let dir = pack.path.join("wardrobes");
+        let dir = pack.path.join("player/wardrobes");
         let read = if dir.is_dir() {
             read_folder(&dir)?
         } else {
@@ -511,7 +511,7 @@ fn read_character(
 fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, String> {
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
-        let dir = pack.path.join("harms");
+        let dir = pack.path.join("rules/harms");
         files.push(if dir.is_dir() {
             read_folder(&dir)?
         } else {
@@ -537,7 +537,7 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
 
 /// The structures players build, as a server reads them (ADR 0094).
 fn check_structures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
-    let files = read_folders(packs, "structures")?;
+    let files = read_folders(packs, "world/structures")?;
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         sources.push(game_content::structures::StructureSource {
@@ -572,7 +572,7 @@ fn manifest_of<'a>(pack: &PackFolder, loaded: &'a LoadedPacks) -> Result<&'a Pac
 
 /// The packs' tags of items, as a server reads them (ADR 0092).
 fn read_item_tags(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<ItemTags, String> {
-    let files = read_folders(packs, "item_tags")?;
+    let files = read_folders(packs, "tags/items")?;
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         sources.push(game_content::items::ItemTagSource {
@@ -596,8 +596,8 @@ fn check_holders(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, S
 fn read_recipes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<RecipeTable, String> {
     let tags = read_item_tags(packs, loaded)
         .map_err(|_| "not read: a tag of items is wrong".to_owned())?;
-    let recipes = read_folders(packs, "recipes")?;
-    let kinds = read_folders(packs, "recipe_kinds")?;
+    let recipes = read_folders(packs, "crafting/recipes")?;
+    let kinds = read_folders(packs, "crafting/recipe_kinds")?;
     let mut sources = Vec::with_capacity(packs.len());
     for ((pack, recipes), kinds) in packs.iter().zip(&recipes).zip(&kinds) {
         sources.push(game_content::recipes::RecipeSource {
@@ -628,7 +628,7 @@ fn read_loot(
     loaded: &LoadedPacks,
 ) -> Result<game_content::loot::PackLoot, String> {
     let tags = read_item_tags(packs, loaded)?;
-    let files = read_folders(packs, "loot")?;
+    let files = read_folders(packs, "crafting/loot")?;
     let mut tables = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
         tables.push(game_content::loot::LootSource {
@@ -653,7 +653,7 @@ fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, Stri
 fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<String, String> {
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
-        let dir = pack.path.join("worn_slots");
+        let dir = pack.path.join("player/worn_slots");
         files.push(if dir.is_dir() {
             read_folder(&dir)?
         } else {
@@ -679,7 +679,7 @@ fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, 
     let harms = check_harms(packs, loaded).map_err(|_| "not read: a harm is wrong".to_owned())?;
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
-        let dir = pack.path.join("statuses");
+        let dir = pack.path.join("rules/statuses");
         files.push(if dir.is_dir() {
             read_folder(&dir)?
         } else {
@@ -706,7 +706,7 @@ fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, 
 fn read_emotes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackEmotes, String> {
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
-        let dir = pack.path.join("emotes");
+        let dir = pack.path.join("player/emotes");
         files.push(if dir.is_dir() {
             read_folder(&dir)?
         } else {
@@ -751,8 +751,8 @@ fn optional_files(
 /// look, whose model is there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
-    let tags = optional_files(packs, "creature_tags")?;
-    let spawns = optional_files(packs, "spawns")?;
+    let tags = optional_files(packs, "tags/creatures")?;
+    let spawns = optional_files(packs, "world/spawns")?;
     let looks = optional_files(packs, "assets/creatures")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
@@ -1141,7 +1141,7 @@ fn read_languages(
     }
 }
 
-/// The packs' `worldgen/` fragments merged into `base`.
+/// The packs' `world/worldgen/` fragments merged into `base`.
 fn check_fragments(
     content: &Path,
     loaded: &LoadedPacks,
@@ -1150,7 +1150,7 @@ fn check_fragments(
 ) -> Result<String, String> {
     let mut files = Vec::new();
     for manifest in &loaded.manifests {
-        let folder = content.join(&manifest.id).join("worldgen");
+        let folder = content.join(&manifest.id).join("world/worldgen");
         if folder.is_dir() {
             for (name, text) in pack_files::read_folder(&folder)? {
                 let file = game_content::worldgen::fragment_file(&manifest.id, &name)?;

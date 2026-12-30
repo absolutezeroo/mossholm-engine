@@ -157,23 +157,23 @@ The players' things.
 - `items.on_wearing(handler)`: A player is about to put an item on: asked before, so that `items.refuse` keeps it off. When it takes the place of another, `on_taking_off` is asked of that one first. What a script, a command or a mode does is not asked. The handler gets a `ItemsWearingEvent`:
   - `player: Player`: The player.
   - `item: ItemName`: What would be worn.
-  - `place: string`: The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+  - `place: string`: The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
   - `slot: number`: Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
   - `from_slot: number?`: The slot of the player's inventory it comes from, as `items.data` takes it; nothing when it comes from a container.
 - `items.on_taking_off(handler)`: A player is about to take off an item it wears, to drop it or to make it go, asked as `on_wearing`. What a death takes is not asked. The handler gets a `ItemsTakingOffEvent`:
   - `player: Player`: The player.
   - `item: ItemName`: What is worn.
-  - `place: string`: The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+  - `place: string`: The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
   - `slot: number`: Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 - `items.on_worn(handler)`: A player wears an item it did not wear, whatever put it there. Not heard as they join, `items.worn` says with what, nor when it goes from one slot to another where it is worn too. The handler gets a `ItemsWornEvent`:
   - `player: Player`: The player.
   - `item: ItemName`: The item.
-  - `place: string`: The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+  - `place: string`: The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
   - `slot: number`: Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 - `items.on_taken_off(handler)`: A player no longer wears an item, whatever took it: themselves, a death, its last use, a mode with an inventory of its own, a script. Heard before `on_worn` of what took its place. The handler gets a `ItemsTakenOffEvent`:
   - `player: Player`: The player.
   - `item: ItemName`: The item.
-  - `place: string`: The slot it is worn in, `pack:name`, a file of `worn_slots/`.
+  - `place: string`: The slot it is worn in, `pack:name`, a file of `player/worn_slots/`.
   - `slot: number`: Which slot of the player's inventory that is, from 1, as `items.slot` takes it. The number may be another once the server starts again.
 
 ### Answered at once
@@ -271,7 +271,7 @@ The fluids that blocks with a `reservoir` component keep, in thousandths of a so
 
 ## `recipes`
 
-What is made of what, as the packs say (`recipes/<name>.ron`). Nothing answers while an action is decided.
+What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers while an action is decided.
 
 ### Answered at once
 
@@ -448,7 +448,7 @@ What the lists of the screens show: a *source* is rows under a name, filled once
 
 ## `gauges`
 
-What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
+What measures a player (`rules/gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 
 ### Events
 
@@ -469,7 +469,7 @@ What measures a player (`gauges/<name>.ron`): each pack says which there are. Va
 
 ## `statuses`
 
-What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
+What lasts on a player (`rules/statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 
 ### Events
 
@@ -493,7 +493,7 @@ What lasts on a player (`statuses/<name>.ron`). A status is how a script changes
 
 ## `harms`
 
-What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a shield is a status, a safe place an area.
+What harms a player (`rules/harms/<name>.ron`). No handler is asked before a harm: a shield is a status, a safe place an area.
 
 ### Events
 
@@ -600,7 +600,7 @@ Reaching other mods: a message heard by one of their scripts, and what a pack pu
 
 ## `modes`
 
-The modes players are in (`modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
+The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
 
 ### Events
 

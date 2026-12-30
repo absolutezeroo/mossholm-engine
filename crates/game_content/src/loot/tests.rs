@@ -289,7 +289,7 @@ fn tables_name_tables_a_few_deep() {
     let mut deeper = vec![("a.ron", &*a)];
     deeper.extend(deep);
     let error = of(&deeper).unwrap_err();
-    assert!(error.contains("content/m/loot/a.ron"), "{error}");
+    assert!(error.contains("content/m/crafting/loot/a.ron"), "{error}");
     assert!(error.contains("more than 4 deep"), "{error}");
     assert_eq!(error.lines().count(), 1, "{error}");
     let circle = to("a");
@@ -328,7 +328,7 @@ fn each_rule_of_a_table_is_told() {
         })
         .unwrap_err();
         assert!(error.contains(said), "{text}: {error}");
-        assert!(error.contains("content/m/loot/"), "{error}");
+        assert!(error.contains("content/m/crafting/loot/"), "{error}");
     }
 }
 

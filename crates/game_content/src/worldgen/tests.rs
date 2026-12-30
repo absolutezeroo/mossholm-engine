@@ -3,7 +3,8 @@
 use super::*;
 use game_voxel::WORLD_MIN_Y;
 
-const SHIPPED_WORLDGEN: &str = include_str!("../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
 
 fn registry() -> BlockRegistry {
     crate::test_support::shipped_registry()

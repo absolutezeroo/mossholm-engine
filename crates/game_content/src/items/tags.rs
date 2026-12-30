@@ -1,6 +1,6 @@
 //! Item tags (ADR 0092): declared sets of items that what a block gives, and later a recipe, may name.
-//! A tag is declared by a file `item_tags/<name>.ron` of its pack (`pack:name`); an item joins it from its
-//! own file (`tags: [...]`). A tag of blocks (`block_tags/`) is one of items too: it holds the items that
+//! A tag is declared by a file `tags/items/<name>.ron` of its pack (`pack:name`); an item joins it from its
+//! own file (`tags: [...]`). A tag of blocks (`tags/blocks/`) is one of items too: it holds the items that
 //! place its blocks, with nothing to write, and an item may join it as well. The server's alone, read once
 //! the packs are loaded: neither hashed nor sent.
 
@@ -13,7 +13,7 @@ use crate::blocks::LoadedPacks;
 use crate::gauges::may_name;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron};
 
-/// The contents of an `item_tags/<name>.ron` file: the tag `pack:name`.
+/// The contents of a `tags/items/<name>.ron` file: the tag `pack:name`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ItemTagFile {
@@ -33,7 +33,7 @@ pub struct ItemJoins {
     pub tags: Vec<String>,
 }
 
-/// One pack's `item_tags/` folder as the caller read it.
+/// One pack's `tags/items/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct ItemTagSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -112,7 +112,7 @@ pub fn load_item_tags<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/item_tags/{file_name}", pack.dir);
+            let file = format!("{}/tags/items/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,
@@ -148,7 +148,7 @@ pub fn load_item_tags<S: AsRef<str>>(
                 items.insert(joins.item.clone());
             } else {
                 problem(format!(
-                    "tag `{tag}` is not declared by any loaded pack (an `item_tags/` file)"
+                    "tag `{tag}` is not declared by any loaded pack (a `tags/items/` file)"
                 ));
             }
         }

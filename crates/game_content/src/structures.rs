@@ -1,4 +1,4 @@
-//! Structures: what players build block by block around a core. `structures/<name>.ron`
+//! Structures: what players build block by block around a core. `world/structures/<name>.ron`
 //! ([`StructureFile`]) draws one, layer by layer; a block whose `matches` names it is its core, and shows
 //! whether it is there (ADR 0094).
 //!
@@ -29,11 +29,11 @@ pub const MAX_STRUCTURE_KEYS: usize = 64;
 /// The most blocks and tags one letter names.
 pub const MAX_STRUCTURE_NAMES: usize = 64;
 
-/// Contents of a `structures/<name>.ron` file: a drawing of the structure, and what each of its letters
+/// Contents of a `world/structures/<name>.ron` file: a drawing of the structure, and what each of its letters
 /// stands for.
 ///
 /// ```ron
-/// // content/mymod/structures/tower.ron: three layers of bricks around a hollow
+/// // content/mymod/world/structures/tower.ron: three layers of bricks around a hollow
 /// (
 ///     keys: {
 ///         "B": block(of: ["#mymod:bricks"]),
@@ -157,7 +157,7 @@ impl PackStructures {
     }
 }
 
-/// One pack's `structures/` folder as the caller read it.
+/// One pack's `world/structures/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct StructureSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -187,7 +187,7 @@ pub fn load_structures<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/structures/{file_name}", pack.dir);
+            let file = format!("{}/world/structures/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

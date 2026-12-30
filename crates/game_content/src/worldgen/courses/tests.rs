@@ -10,7 +10,7 @@ use crate::{
 };
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 const HEAD: CourseHead = CourseHead {
     name: String::new(),

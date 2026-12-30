@@ -26,11 +26,11 @@ Contents of `pack.ron`.
 | `depends` | list of [Dependency](#dependency) | allowed | The packs it needs, each in a range of versions. |
 | `former_ids` | list of text | allowed | Ids this pack had before (ADR 0033): every block `id:path` of the pack also claims `former:path` as a block alias, so a world's rows written under a former id resolve to it. Never the pack's own id. |
 | `game` | `true` or `false` | allowed | Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose `worldgen.ron` generates it. Never the engine's own name for a game: data says it. |
-| `player_character` | text | allowed | A game pack's player character: the stem of a file in its `characters/` folder (`player` is `characters/player.ron`), never named by engine code. |
+| `player_character` | text | allowed | A game pack's player character: the stem of a file in its `player/characters/` folder (`player` is `player/characters/player.ron`), never named by engine code. |
 | `player_body` | text | allowed | A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is `bodies/player.ron`, ADR 0055); the engine's own without. |
 | `inventory_screen` | text | allowed | A game pack's screen of a player's inventory (ADR 0071): the stem of a file in its `screens/` folder (`inventory` is `screens/inventory.ron`); none without. |
-| `world_sky` | text | allowed | A game pack's sky for its worlds (ADR 0080): the stem of a file in its `skies/` folder (`day` is `skies/day.ron`), which gives the day its length and names the weathers; without, it is noon for ever under a plain sky. |
-| `first_mode` | text | allowed | The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `modes/` folder (`survival` is `modes/survival.ron`); without, players pay for everything and nothing spares them. |
+| `world_sky` | text | allowed | A game pack's sky for its worlds (ADR 0080): the stem of a file in its `world/skies/` folder (`day` is `world/skies/day.ron`), which gives the day its length and names the weathers; without, it is noon for ever under a plain sky. |
+| `first_mode` | text | allowed | The mode a game pack proposes for its new worlds (ADR 0099): the stem of a file in its `rules/modes/` folder (`survival` is `rules/modes/survival.ron`); without, players pay for everything and nothing spares them. |
 | `title` | text | allowed | The pack's name as players read it (its page in the options); its id in words without. |
 | `on_death` | [OnDeath](#ondeath) | allowed | What a game pack proposes for the stacks a player holds when they die, in the worlds made with it (ADR 0091): `Keep` (without) or `Drop`. Whoever makes a world may choose the other one. |
 

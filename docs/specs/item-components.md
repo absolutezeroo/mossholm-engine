@@ -345,7 +345,7 @@ worked(rules: [
 
 A rule: `by` (an item, a `#tag`, or a class with its least tier), then `into` (another block, the properties both have
 kept) or `set` (a property and its value), and if wanted `faces`, `when` (states), `above: clear`,
-`gives` (a table, a file of `loot/`), `takes` (how many of the item in hand go) and with it `leaves` (the item given for
+`gives` (a table, a file of `crafting/loot/`), `takes` (how many of the item in hand go) and with it `leaves` (the item given for
 them). The first that fits is the one. At most 16. `set` is written `{"stage": 2}`, as `when`. **Built 2026-12-27**, but
 for what is marked so below.
 
@@ -414,7 +414,7 @@ refused at load, both files named. No amount on a stack: a tank is `keeps_data` 
 (stack: (max: 1), worn: (slot: "mossholm_survival:finger", gives: ["mossholm_survival:swift_hands"]))
 // items/torch_of_calm.ron
 (held: (gives: ["mymod:calm"]))
-// statuses/swift_hands.ron
+// rules/statuses/swift_hands.ron
 (hands: (mine: 30, reach: 1))
 ```
 
@@ -444,7 +444,7 @@ as the item is worn. A step of C4 of its own, with an amendment of ADR 0086, sin
 ### Worn
 
 ```ron
-// worn_slots/head.ron: the slot `mossholm_survival:head`
+// player/worn_slots/head.ron: the slot `mossholm_survival:head`
 (order: 10)
 // items/iron_helmet.ron
 (
@@ -504,7 +504,7 @@ room waits in its slot, giving nothing, where the plan threw it at the feet; `by
 
 As written, C4c says this, which the plan left open:
 
-- An item's `worn` names layers and parts of the character, `pack:name` for those a pack brings in `wardrobes/`; each
+- An item's `worn` names layers and parts of the character, `pack:name` for those a pack brings in `player/wardrobes/`; each
   takes the place of the look's own in its category or slot. A thing to wear over the clothes has a category of its own
   (`categories: {"gloves": (over: "torso")}`).
 - Two worn things that take one place: the first in the order of the slots is seen. What one `hides`, it hides of the
@@ -645,7 +645,7 @@ their module is step V8 of `creatures.md`.
 
 As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures/harmed.rs`. A creature dies of a gauge of its file with
 `at_min: die`, by the name the harm `takes_from`; it `gives` from a table; `striker` and `harmed_within(s)` say who and when. The game's animals leave meat, leather and feathers
-(`loot/` of the game pack), but the crab, nothing.
+(`crafting/loot/` of the game pack), but the crab, nothing.
 
 
 ```ron

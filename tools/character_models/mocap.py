@@ -26,7 +26,7 @@ from gltf import clip_glb, read_glb  # noqa: E402
 from play import Model  # noqa: E402
 
 MOTIONS = os.path.join(HERE, "motions")
-OURS = os.path.join(HERE, "../../content/mossholm_survival/models/player/slim.glb")
+OURS = os.path.join(HERE, "../../content/mossholm_survival/assets/models/player/slim.glb")
 FPS = 30
 GAIT_FPS = 120  # between two keys the game goes straight: a foot on the ground slides less
 BB = 16.0

@@ -252,13 +252,15 @@ fn every_rule_refuses_what_breaks_it() {
             "{expected}: {errors:?}"
         );
         assert!(
-            errors.iter().all(|error| error.contains("a/skies/day.ron")),
+            errors
+                .iter()
+                .all(|error| error.contains("a/world/skies/day.ron")),
             "{errors:?}"
         );
     }
     let missing = load(&[("a", &[], Some("day"), &[])]).unwrap_err();
     assert!(
-        missing[0].contains("the pack has no sky `skies/day.ron`"),
+        missing[0].contains("the pack has no sky `world/skies/day.ron`"),
         "{missing:?}"
     );
     let badly_named = load(&[("a", &[], None, &[("Day.ron", "()")])]).unwrap_err();
@@ -308,7 +310,7 @@ fn two_packs_that_do_not_know_each_other_cannot_say_the_same_thing() {
     ])
     .unwrap_err();
     assert_eq!(errors.len(), 1);
-    assert!(errors[0].contains("d/skies/more.ron"), "{errors:?}");
+    assert!(errors[0].contains("d/world/skies/more.ron"), "{errors:?}");
     assert!(
         errors[0].contains("only a pack that depends on `c`"),
         "{errors:?}"
@@ -324,7 +326,10 @@ fn two_packs_that_do_not_know_each_other_cannot_say_the_same_thing() {
     // Two files of one pack: neither wins.
     let twice: Files<'_> = &[more[0], ("again.ron", more[0].1)];
     let errors = load(&[("a", &[], Some("day"), game), ("c", &["a"], None, twice)]).unwrap_err();
-    assert!(errors[0].contains("already said by c/skies/"), "{errors:?}");
+    assert!(
+        errors[0].contains("already said by c/world/skies/"),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -354,7 +359,7 @@ fn an_addition_names_a_sky_its_pack_depends_on() {
 fn a_sky_names_biomes_of_the_land() {
     let land = |names: &[&str]| {
         let shipped = crate::worldgen::load_worldgen(
-            include_str!("../../../../content/mossholm_survival/worldgen.ron"),
+            include_str!("../../../../content/mossholm_survival/world/worldgen.ron"),
             &crate::test_support::shipped_registry(),
         );
         let mut land = shipped.unwrap();

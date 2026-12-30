@@ -59,6 +59,12 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
     ids.into_iter()
         .map(|id| {
             let path = content.join(&id);
+            let shown = path.display().to_string();
+            let names = entries(&path)?.into_iter().map(|(name, _)| name);
+            let moved = game_content::listing::moved_entries(&shown, names);
+            if !moved.is_empty() {
+                return Err(LoadError::Invalid(moved).to_string());
+            }
             let optional = |folder: &str| {
                 let dir = path.join(folder);
                 if dir.is_dir() {
@@ -72,7 +78,7 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
                 path.is_file().then(|| read(&path)).transpose()
             };
             let manifest = read(&path.join("pack.ron"))?;
-            let texts = PackTexts::read(path.display().to_string(), manifest, optional, file)?;
+            let texts = PackTexts::read(shown, manifest, optional, file)?;
             Ok(PackFolder { path, id, texts })
         })
         .collect()

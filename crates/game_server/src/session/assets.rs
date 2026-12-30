@@ -9,7 +9,7 @@
 //! the memory a link costs and its rate depend on nothing it says. Each file asked adds to the
 //! time the link has to be ready, at [`SLOWEST_BYTES_PER_TICK`].
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -56,10 +56,16 @@ impl ServedAssets {
     /// The files of `packs`, folders of `content_dir`, that may travel. What may not is left
     /// out; a file or a total past the caps is an error.
     pub fn read(content_dir: &Path, packs: &[String]) -> Result<Self, ServedAssetsError> {
+        // From the pack's own folder down, once each: a link on the way to one that is deeper is
+        // then seen too.
+        let folders: BTreeSet<&str> = (DEFINITION_FOLDERS.iter())
+            .filter_map(|folder| folder.split('/').next())
+            .chain(["assets"])
+            .collect();
         let mut found = Vec::new();
         for pack in packs {
             collect(content_dir, &format!("{pack}/{PACK_FILE}"), &mut found)?;
-            for folder in DEFINITION_FOLDERS.iter().copied().chain(["assets"]) {
+            for folder in &folders {
                 walk(content_dir, &format!("{pack}/{folder}"), &mut found)?;
             }
         }

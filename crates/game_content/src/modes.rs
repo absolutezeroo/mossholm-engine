@@ -1,4 +1,4 @@
-//! Modes (ADR 0099): what a player may do and what the world does to them. `modes/<name>.ron`
+//! Modes (ADR 0099): what a player may do and what the world does to them. `rules/modes/<name>.ron`
 //! ([`ModeRules`]) is the mode `pack:name`.
 //!
 //! A mode is a set of values for a closed list of rules, each of one effect alone: a pack adds modes, the
@@ -31,11 +31,11 @@ pub const MAX_MORE_REACH: i32 = 8 * game_voxel::SUB_BLOCK_UNITS;
 /// The levels a flight's speed may have (`game_sim::FLY_SPEED_MIN` to `FLY_SPEED_MAX`).
 pub const FLY_SPEEDS: std::ops::RangeInclusive<i8> = -4..=6;
 
-/// Contents of a `modes/<name>.ron` file. Its name for players is the text `pack.mode.name` of the
+/// Contents of a `rules/modes/<name>.ron` file. Its name for players is the text `pack.mode.name` of the
 /// language files.
 ///
 /// ```ron
-/// // content/mymod/modes/builder.ron: blocks are free, and harm still harms
+/// // content/mymod/rules/modes/builder.ron: blocks are free, and harm still harms
 /// (
 ///     free_blocks: true,
 ///     fly: may,

@@ -7,15 +7,15 @@
     depends: [(id: "mossholm", version: "^0.1")],
     // The pack a new world is made with: its `worldgen.ron` generates it.
     game: true,
-    // The player's character: `characters/player.ron` (ADR 0043).
+    // The player's character: `player/characters/player.ron` (ADR 0043).
     player_character: "player",
     // What the player's body can do: `bodies/player.ron` (ADR 0055).
     player_body: "player",
     // The screen a player's inventory opens: `screens/inventory.ron` (ADR 0071).
     inventory_screen: "inventory",
-    // How long a day is, and the weather: `skies/day.ron` (ADR 0080).
+    // How long a day is, and the weather: `world/skies/day.ron` (ADR 0080).
     world_sky: "day",
-    // The mode proposed for each new world: `modes/survival.ron` (ADR 0099).
+    // The mode proposed for each new world: `rules/modes/survival.ron` (ADR 0099).
     first_mode: "survival",
     // Proposed for each new world: who dies leaves what they held on the ground (ADR 0091).
     on_death: Drop,

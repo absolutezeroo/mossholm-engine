@@ -3,7 +3,7 @@
 //
 // Actions of its buttons: come-back and quit-to-title (both required). `visible_if`: "local" where
 // this game runs the world, "remote" against a server. Its value: "words", what the player died of,
-// from the harm's file (`harms/<name>.ron`).
+// from the harm's file (`rules/harms/<name>.ron`).
 (
     backdrop: "4d0a0acc",
     root: (

@@ -1,5 +1,5 @@
 // How much harm the player can still take (ADR 0086), and what it dies of when none is left. What
-// harms it is in `harms/`, in the `hurts` of blocks and in the `contact` of fluids; what it loses by
+// harms it is in `rules/harms/`, in the `hurts` of blocks and in the `contact` of fluids; what it loses by
 // itself is here.
 (
     max: 20,
