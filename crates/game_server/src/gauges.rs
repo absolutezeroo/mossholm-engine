@@ -24,7 +24,7 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::mechanisms::BodiesStruck;
 use crate::protected::SafePlaces;
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
@@ -282,7 +282,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             tell.in_set(ServerSet::Send)
             // One after the other with the senders of this channel.
-            .after(crate::between_players::tell)
+            .after(Step::TellPlayersHarm)
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
             .run_if(crate::shutdown::running),
         );

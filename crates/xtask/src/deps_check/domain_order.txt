@@ -59,7 +59,6 @@ up edit creatures # a change of a block wakes the creatures beside it, and none 
 up edit session # an edit is the one of the player of a link, and waits for its cooldowns
 up failures metrics # counts at the end of a tick, a schedule of the metrics
 up far session # milliseconds in ticks
-up gauges between_players # told after whether players harm one another, which it names
 up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
 up lan config # which addresses may be bound
 up metrics config # what the metrics file says of the settings

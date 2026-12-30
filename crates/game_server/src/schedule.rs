@@ -63,6 +63,8 @@ pub(crate) enum Step {
     RunCommands,
     /// The clients are told the weather (stage [`ServerSet::Send`]).
     TellWeather,
+    /// They are told whether players harm one another (stage [`ServerSet::Send`]).
+    TellPlayersHarm,
 }
 
 pub(crate) fn plugin(app: &mut App) {

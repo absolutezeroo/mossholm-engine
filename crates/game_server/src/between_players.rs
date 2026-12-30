@@ -54,6 +54,7 @@ pub(crate) fn plugin(app: &mut App) {
         Update,
         // One after the other with the senders of this channel.
         tell.in_set(ServerSet::Send)
+            .in_set(Step::TellPlayersHarm)
             .after(Step::TellWeather)
             .run_if(crate::shutdown::running),
     );
