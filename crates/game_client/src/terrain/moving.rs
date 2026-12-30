@@ -26,7 +26,7 @@ use game_voxel::{BlockRegistry, ChunkPos};
 use self::passages::{CellWritten, LiveParts, Passages};
 use self::table::{BOX_ENTRIES, Entry, POSE_ENTRIES, PoseRows, box_table, write_live};
 use super::chunks::Appearances;
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// What moves in the session's blocks: how long it has, and the parts on their way.
 #[derive(Resource, Default, Debug)]

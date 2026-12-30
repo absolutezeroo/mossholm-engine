@@ -24,7 +24,7 @@ use crate::character::skin_material::{SkinLooks, SkinMaterial};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::material::TerrainMaterial;
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// `lighting.wesl`, embedded in the binary like the material shaders. Its import path is
 /// `game_client::shading::lighting` (bevy_shader 0.20.1 `Shader::from_wesl`: the embedded

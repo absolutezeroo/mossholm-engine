@@ -48,6 +48,7 @@ mod turns;
 mod ui;
 mod units;
 mod video;
+mod video_options;
 mod world_picture;
 
 use std::path::Path;

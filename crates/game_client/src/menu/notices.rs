@@ -21,7 +21,7 @@ use crate::net::view_wanted::ViewDistance;
 use crate::session::{LocalWorld, ModNotices, SavesStopped};
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// The notices' root, with the texts shown.
 #[derive(Component, Debug)]

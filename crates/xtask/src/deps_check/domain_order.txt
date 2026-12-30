@@ -67,6 +67,7 @@ crate game_client
 domain coords
 domain debug_options
 domain fields
+domain video_options
 domain app_state
 domain turns
 domain units
@@ -94,7 +95,6 @@ domain hud
 domain console
 domain lan
 domain messages
-domain video
 domain cells
 domain statuses
 domain happened
@@ -104,6 +104,7 @@ domain sounds
 domain character
 domain emotes
 domain settings
+domain video
 domain menu
 domain debug
 
@@ -122,11 +123,8 @@ up session world_picture # a session's end takes the picture of its world
 up shading character # the materials of the characters are lit with the others
 up shading net # the fog ends where the view does
 up shading player # the light an item gives in the hand
-up shading video # what of the picture the machine can take
 up sounds menu # what is heard stops as the game is paused
 up terrain character # the poses follow the ground that falls
 up terrain net # the far view follows what the server grants
 up terrain player # what is near the player is meshed first
 up terrain shading # its materials hold the light of the frame
-up terrain video # the textures' filter is one of the options of the picture
-up video settings # its section, and the window's place is written there

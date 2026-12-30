@@ -39,10 +39,10 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 use crate::texts::{InterfaceSettings, LanguageCode, WorldOrder};
-use crate::video::placement::{WindowPlace, WindowSettings};
-use crate::video::renderer::Renderer;
-use crate::video::screens::ScreenSize;
-use crate::video::{AntiAliasing, DisplayMode, FrameCap, VideoSettings};
+use crate::video_options::Renderer;
+use crate::video_options::ScreenSize;
+use crate::video_options::{AntiAliasing, DisplayMode, FrameCap, VideoSettings};
+use crate::video_options::{WindowPlace, WindowSettings};
 use game_protocol::FAR_VIEW_MAX;
 
 section! {

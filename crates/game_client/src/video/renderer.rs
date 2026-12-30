@@ -17,18 +17,9 @@ use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::settings::{Backends, InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings};
 use bevy::tasks::block_on;
 
-use super::VideoSettings;
 use crate::fields::choices;
-
-choices! {
-    /// The graphics API.
-    pub enum Renderer {
-        #[default]
-        Auto = "auto";
-        Vulkan = "vulkan";
-        Dx12 = "dx12";
-    }
-}
+use crate::video_options::Renderer;
+use crate::video_options::VideoSettings;
 
 impl Renderer {
     /// `None`: whichever suits the machine best.

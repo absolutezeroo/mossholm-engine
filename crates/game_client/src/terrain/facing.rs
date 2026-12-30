@@ -32,7 +32,7 @@ use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use self::order::{Runs, Seen};
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// The meshes of the chunks are put in runs. Absent without a window, and when the player turned
 /// it off before the game started.

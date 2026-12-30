@@ -36,7 +36,7 @@ fn app() -> App {
     .add_sub_state::<ClientPhase>()
     .init_resource::<crate::net::view_wanted::ViewDistance>()
     .init_resource::<crate::shading::fog::FogSettings>()
-    .init_resource::<crate::video::VideoSettings>()
+    .init_resource::<crate::video_options::VideoSettings>()
     .init_resource::<crate::terrain::far::FarViewSettings>()
     .init_resource::<crate::input::KeyBindings>()
     .insert_resource(SoloAvailable)

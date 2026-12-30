@@ -31,103 +31,19 @@ use bevy::render::RenderApp;
 use bevy::window::{Monitor, MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
 use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 
-use self::placement::WindowSettings;
-use self::renderer::Renderer;
-use self::screens::{ScreenSize, Screens};
+use self::screens::Screens;
 use crate::fields::choices;
 use crate::schedule::ClientSet;
-
-choices! {
-    /// How the window covers the screen.
-    pub enum DisplayMode {
-        #[default]
-        Windowed = "windowed";
-        Fullscreen = "fullscreen";
-        Exclusive = "exclusive";
-    }
-}
-
-choices! {
-    /// What limits the frame rate, besides VSync.
-    pub enum FrameCap {
-        #[default]
-        Off = "off";
-        Display = "display";
-        Custom = "custom";
-    }
-}
-
-choices! {
-    /// How the edges of what is drawn are smoothed. Only what every graphics card must be able
-    /// to do is offered: one sample a pixel, or four (two and eight are up to the card).
-    pub enum AntiAliasing {
-        Off = "off";
-        #[default]
-        Samples4 = "4x";
-    }
-}
+use crate::video_options::Renderer;
+use crate::video_options::ScreenSize;
+use crate::video_options::WindowSettings;
+use crate::video_options::{AntiAliasing, DisplayMode, FrameCap, VideoSettings, WindowSettings};
 
 impl AntiAliasing {
     fn msaa(self) -> Msaa {
         match self {
             Self::Off => Msaa::Off,
             Self::Samples4 => Msaa::Sample4,
-        }
-    }
-}
-
-/// The `video` section (INV-22): `Default` is the code default.
-#[derive(Resource, Clone, Debug, PartialEq)]
-pub struct VideoSettings {
-    /// Vertical field of view, in degrees.
-    pub fov_degrees: f32,
-    /// How much what is dark is lifted, 0 (as the world is made) to 1 (`shading::lighting`).
-    pub brightness: f32,
-    pub display_mode: DisplayMode,
-    /// With [`DisplayMode::Exclusive`].
-    pub exclusive_size: ScreenSize,
-    pub vsync: bool,
-    pub frame_cap: FrameCap,
-    /// Frames per second at most, with [`FrameCap::Custom`].
-    pub max_fps: u32,
-    pub anti_aliasing: AntiAliasing,
-    /// The blocks' animated textures play; off, each stays on one image.
-    pub animated_textures: bool,
-    /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
-    pub animated_blocks: bool,
-    /// What hides behind the land is not drawn (`terrain::covered`).
-    pub skip_covered: bool,
-    /// The faces of the land that look away are not sent to the card (`terrain::facing`).
-    pub skip_turned: bool,
-    pub renderer: Renderer,
-    /// Memory, in MiB, the game may take from the graphics card before the view distance is
-    /// lowered (`video::memory`).
-    pub memory_limit_mib: u32,
-    /// Seconds the player is told so.
-    pub memory_notice_s: u32,
-}
-
-impl Default for VideoSettings {
-    /// 3 GiB of the graphics card's memory: what is left of a 4 GiB one, the owner's target,
-    /// beside the desktop; the farthest view takes 2.5 GiB (`reports/Performance baseline.md`,
-    /// 2026-12-24).
-    fn default() -> Self {
-        Self {
-            fov_degrees: 70.0,
-            brightness: 0.0,
-            display_mode: DisplayMode::default(),
-            exclusive_size: ScreenSize::default(),
-            vsync: true,
-            frame_cap: FrameCap::default(),
-            max_fps: 120,
-            anti_aliasing: AntiAliasing::default(),
-            animated_textures: true,
-            animated_blocks: true,
-            skip_covered: true,
-            skip_turned: true,
-            renderer: Renderer::default(),
-            memory_limit_mib: 3_072,
-            memory_notice_s: 20,
         }
     }
 }

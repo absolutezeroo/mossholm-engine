@@ -44,8 +44,8 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::texts::InterfaceSettings;
-use crate::video::VideoSettings;
-use crate::video::placement::WindowSettings;
+use crate::video_options::VideoSettings;
+use crate::video_options::WindowSettings;
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
 /// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one

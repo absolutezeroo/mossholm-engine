@@ -4,7 +4,7 @@ use bevy::time::TimeUpdateStrategy;
 
 use super::*;
 use crate::settings::store_for_tests;
-use crate::video::{DisplayMode, VideoSettings};
+use crate::video_options::{DisplayMode, VideoSettings};
 
 fn screen(at: IVec2) -> Monitor {
     Monitor {

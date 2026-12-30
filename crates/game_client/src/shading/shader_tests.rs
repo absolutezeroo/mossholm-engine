@@ -37,7 +37,7 @@ use crate::terrain::material::{
 };
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
 use crate::test_app::{noop_renderer, whole_client};
-use crate::video::{AntiAliasing, VideoSettings};
+use crate::video_options::{AntiAliasing, VideoSettings};
 
 /// The top face of a block, in the terrain's packed layout.
 fn terrain_face() -> Mesh {

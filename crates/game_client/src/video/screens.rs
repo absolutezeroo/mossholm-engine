@@ -12,53 +12,7 @@ use bevy::window::{
 use serde::{Deserialize, Serialize};
 
 use crate::fields::{FieldKind, FieldType, FieldValue};
-
-/// The size of exclusive fullscreen in pixels, or the screen's own.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct ScreenSize(pub Option<UVec2>);
-
-const AUTO: &str = "auto";
-
-impl From<ScreenSize> for String {
-    fn from(size: ScreenSize) -> Self {
-        size.0
-            .map_or_else(|| AUTO.to_owned(), |size| format!("{}x{}", size.x, size.y))
-    }
-}
-
-impl TryFrom<String> for ScreenSize {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        let text = text.trim();
-        if text == AUTO {
-            return Ok(Self(None));
-        }
-        text.split_once('x')
-            .and_then(|(x, y)| Some(UVec2::new(x.trim().parse().ok()?, y.trim().parse().ok()?)))
-            .filter(|size| size.min_element() > 0)
-            .map(|size| Self(Some(size)))
-            .ok_or_else(|| format!("`{text}` is neither \"{AUTO}\" nor a size (\"1920x1080\")"))
-    }
-}
-
-impl FieldType for ScreenSize {
-    fn to_value(&self) -> FieldValue {
-        FieldValue::Text((*self).into())
-    }
-
-    fn from_value(value: FieldValue) -> Result<Self, String> {
-        match value {
-            FieldValue::Text(text) => text.try_into(),
-            _ => Err("expected a text".to_owned()),
-        }
-    }
-
-    fn kind(_: Option<(Self, Self)>) -> FieldKind {
-        FieldKind::ScreenSize
-    }
-}
+use crate::video_options::ScreenSize;
 
 /// The screen the game is on, and the own mode of every screen seen.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]

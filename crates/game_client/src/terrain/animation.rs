@@ -25,7 +25,7 @@ use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use game_content::{appearance::MAX_LAYER_NUMBERS, texture_meta::Timeline};
 
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// The binding of the table: `TerrainExtension::frames`'s, mirrored by `terrain.wesl` (checked
 /// by a test).

@@ -28,7 +28,8 @@ use crate::ui::cycler::show_choice;
 use crate::ui::slider::{Travel, UiSlider, show_slider};
 use crate::ui::switch::show_switch;
 use crate::ui::text_field::show_text;
-use crate::video::screens::{ScreenSize, Screens};
+use crate::video::screens::Screens;
+use crate::video_options::ScreenSize;
 
 /// What edits a row's setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

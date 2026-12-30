@@ -28,7 +28,7 @@ use game_voxel::Face;
 use super::chunks::ChunkMaterial;
 use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 const SIDE: u32 = TEXTURE_SIZE;
 /// The textures drawn side by side, one block each.

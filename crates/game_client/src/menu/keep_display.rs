@@ -19,8 +19,8 @@ use crate::settings::{Save, SettingsStore, change_setting};
 use crate::texts::Texts;
 use crate::ui::recall::{self, SafeAnswer};
 use crate::ui::theme::UiTheme;
-use crate::video::screens::ScreenSize;
-use crate::video::{DisplayMode, VideoSettings};
+use crate::video_options::ScreenSize;
+use crate::video_options::{DisplayMode, VideoSettings};
 
 const DISPLAY_MODE: SettingKey = SettingKey::new("video", "display_mode");
 const EXCLUSIVE_SIZE: SettingKey = SettingKey::new("video", "exclusive_size");

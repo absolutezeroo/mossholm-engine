@@ -20,7 +20,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// Along the wall, from its middle to past its end, then back.
 const WALK: [f32; 8] = [0.0, 6.0, 12.0, 18.0, 24.0, 40.0, 14.0, 0.0];

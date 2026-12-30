@@ -47,7 +47,7 @@ pub(super) fn app_with(
     .add_sub_state::<ClientPhase>()
     .init_resource::<ViewDistance>()
     .init_resource::<FogSettings>()
-    .init_resource::<crate::video::VideoSettings>()
+    .init_resource::<crate::video_options::VideoSettings>()
     .init_resource::<crate::terrain::far::FarViewSettings>()
     // The settings insert them before the plugins; a change is copied into them.
     .init_resource::<crate::input::KeyBindings>()
@@ -303,7 +303,7 @@ fn escape_answers_the_display_question_and_leaves_the_options_open() {
     let (mut app, _) = app(Vec::new());
     let before = app
         .world()
-        .resource::<crate::video::VideoSettings>()
+        .resource::<crate::video_options::VideoSettings>()
         .display_mode;
     press(&mut app, "options");
     let exclusive = FieldValue::Text("exclusive".to_owned());
@@ -319,7 +319,9 @@ fn escape_answers_the_display_question_and_leaves_the_options_open() {
     tap(&mut app, KeyCode::Escape);
     app.update();
     assert!(is_open(&app));
-    let video = app.world().resource::<crate::video::VideoSettings>();
+    let video = app
+        .world()
+        .resource::<crate::video_options::VideoSettings>();
     assert_eq!(video.display_mode, before);
     tap(&mut app, KeyCode::Escape);
     app.update();
@@ -363,7 +365,7 @@ fn a_dragged_slider_applies_live_and_is_saved_once() {
 
 #[test]
 fn a_choice_is_applied_shown_and_reset() {
-    use crate::video::{DisplayMode, VideoSettings};
+    use crate::video_options::{DisplayMode, VideoSettings};
     let (mut app, _) = app(Vec::new());
     press(&mut app, "options");
     let mode = |app: &App| app.world().resource::<VideoSettings>().display_mode;

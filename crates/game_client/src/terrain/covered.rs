@@ -62,7 +62,7 @@ use bevy::render::view::{ExtractedView, NoIndirectDrawing, ViewDepthStencilTextu
 use bevy::render::{Render, RenderApp, RenderSystems};
 
 use super::culling::GpuCulling;
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// Half the side of the box of what is drawn anywhere, in blocks: past the world's edges
 /// (ADR 0005) from any place in it, and far from the largest number a card counts to.

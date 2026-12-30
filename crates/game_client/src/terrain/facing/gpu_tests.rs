@@ -26,7 +26,7 @@ use game_voxel::{CHUNK_SIZE, ChunkPos, Face};
 use super::order::{Runs, arrange};
 use super::{Sides, SkipsTurned};
 use crate::terrain::vertex::POSITION_BITS;
-use crate::video::VideoSettings;
+use crate::video_options::VideoSettings;
 
 /// From outside the chunks into them and out on the other side, each in another chunk than the
 /// last, looking at their middle or, in it, ahead.

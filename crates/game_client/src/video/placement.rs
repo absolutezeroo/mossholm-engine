@@ -16,77 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::fields::SettingKey;
 use crate::fields::{FieldKind, FieldType, FieldValue};
 use crate::settings::{Save, SettingsStore, change_setting};
-
-/// The window's top-left corner in the desktop's pixels, or the system's choice.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct WindowPlace(pub Option<IVec2>);
-
-const AUTO: &str = "auto";
-
-impl From<WindowPlace> for String {
-    fn from(place: WindowPlace) -> Self {
-        place
-            .0
-            .map_or_else(|| AUTO.to_owned(), |at| format!("{},{}", at.x, at.y))
-    }
-}
-
-impl TryFrom<String> for WindowPlace {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        let text = text.trim();
-        if text == AUTO {
-            return Ok(Self(None));
-        }
-        text.split_once(',')
-            .and_then(|(x, y)| Some(IVec2::new(x.trim().parse().ok()?, y.trim().parse().ok()?)))
-            .map(|at| Self(Some(at)))
-            .ok_or_else(|| format!("`{text}` is neither \"{AUTO}\" nor a place (\"x,y\")"))
-    }
-}
-
-impl FieldType for WindowPlace {
-    fn to_value(&self) -> FieldValue {
-        FieldValue::Text((*self).into())
-    }
-
-    fn from_value(value: FieldValue) -> Result<Self, String> {
-        match value {
-            FieldValue::Text(text) => text.try_into(),
-            _ => Err("expected a text".to_owned()),
-        }
-    }
-
-    fn kind(_: Option<(Self, Self)>) -> FieldKind {
-        FieldKind::Text
-    }
-}
-
-/// The `window` section (INV-22): `Default` is the code default.
-#[derive(Resource, Clone, Debug, PartialEq, Eq)]
-pub struct WindowSettings {
-    /// Whether the game writes the others as the player moves the window.
-    pub remember: bool,
-    /// Size inside the borders, in logical pixels.
-    pub width: u32,
-    pub height: u32,
-    pub position: WindowPlace,
-    pub maximized: bool,
-}
-
-impl Default for WindowSettings {
-    fn default() -> Self {
-        Self {
-            remember: true,
-            width: 1280,
-            height: 720,
-            position: WindowPlace(None),
-            maximized: false,
-        }
-    }
-}
+use crate::video_options::WindowSettings;
 
 impl WindowSettings {
     /// Gives `window` its remembered size and place.
