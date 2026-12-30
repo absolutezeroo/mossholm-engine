@@ -7,7 +7,7 @@
 //!   later start generates from the snapshot, not from the pack, and refuses to start when the
 //!   configuration asks for something else ([`Mismatch`]): never a silent new world.
 //! - `world.lock`: an exclusive OS lock ([`File::try_lock`], stable since Rust 1.89) held for
-//!   as long as the world is open ([`WorldLock`], kept by the [`super::WorldCloser`] until the
+//!   as long as the world is open ([`WorldLock`], kept by the `opening::WorldCloser` until the
 //!   world's database is closed, after the app), so two processes (a dedicated server and a
 //!   single player game) never open the same world. The OS releases it when the process dies:
 //!   no stale lock after a crash. The file stays empty.
@@ -158,7 +158,7 @@ pub struct PackWorldgen {
     /// `text`, parsed and validated against the registry.
     pub settings: WorldgenSettings,
     /// What the loaded packs' blocks do on their own, by block type name, on its way to the world's
-    /// ids ([`super::LoadedWorld::content_rules`]).
+    /// ids (`opening::LoadedWorld::content_rules`).
     pub rules: ServerRules,
     /// The rest of what the loaded packs hold.
     pub content: WorldContent,
@@ -184,7 +184,7 @@ pub struct WorldgenFragmentText {
 }
 
 /// The exclusive lock on a world's `world.lock`, released when dropped (or when the process
-/// dies). Held by the [`super::WorldCloser`], so it outlives the server app and its database.
+/// dies). Held by the `opening::WorldCloser`, so it outlives the server app and its database.
 #[derive(Debug)]
 pub struct WorldLock {
     file: File,
@@ -219,7 +219,7 @@ pub struct OpenedWorld {
     pub worldgen: WorldgenSettings,
     /// `world.ron` was written by this start.
     pub created: bool,
-    /// Moved into the [`super::WorldCloser`] by [`super::open_world_database`], which holds
+    /// Moved into the `opening::WorldCloser` by `opening::open_world_database`, which holds
     /// the world until its database is closed.
     pub lock: WorldLock,
     /// What the content's blocks do on their own ([`PackWorldgen::rules`]).

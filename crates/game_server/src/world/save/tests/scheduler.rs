@@ -407,7 +407,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(plugin)
-        .add_plugins(crate::world::database::plugin)
+        .add_plugins(crate::opening::plugin)
         .insert_resource(WorldDatabase(client))
         .insert_resource(WorldLimits {
             checkpoint_age_ticks: 1,

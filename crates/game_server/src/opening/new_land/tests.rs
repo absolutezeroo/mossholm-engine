@@ -8,10 +8,11 @@ use game_persistence::{MetaChange, Request, Rewrite, TickBatch};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision};
 
 use super::*;
+use crate::opening::missing_content::MissingContentError;
+use crate::opening::missing_content::tests::{backups, commit, content, store, world_with_extras};
+use crate::opening::{BACKUPS_DIR, OpenedStore};
 use crate::test_support::{TempDir, uniform_checkpoint, worlds_config};
-use crate::world::missing_content::MissingContentError;
-use crate::world::missing_content::tests::{backups, commit, content, store, world_with_extras};
-use crate::world::{BACKUPS_DIR, OpenedStore, SavedBlocks, WORLD_FILE, WorldBlocks};
+use crate::world::{SavedBlocks, WORLD_FILE, WorldBlocks};
 use crate::{ServerWorld, StartConsents};
 
 const OLDER: u32 = GENERATOR_VERSION - 1;
@@ -139,7 +140,7 @@ fn a_world_of_an_older_generator_goes_on_with_its_token_after_a_backup() {
 #[test]
 fn a_world_never_started_goes_on_without_asking() {
     let worlds = TempDir::new("new-land", "never-started");
-    drop(crate::world::missing_content::tests::opened(&worlds));
+    drop(crate::opening::missing_content::tests::opened(&worlds));
     made_by(&worlds, OLDER);
     assert_eq!(new_land(&folder(&worlds)).unwrap(), None);
     start(&worlds, None).unwrap();

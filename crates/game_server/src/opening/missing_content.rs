@@ -32,10 +32,11 @@ use game_persistence::{
 };
 use game_voxel::BlockRegistry;
 
-use super::database::{OpenedStore, WorldDatabaseError, WorldStoreSettings, open_world_database};
-use super::folder::{OpenedWorld, WORLD_FILE};
-use super::started::refuse_lost_database;
-use super::{DATABASE_FILE, utc_now};
+use crate::opening::database::{OpenedStore, WorldDatabaseError, open_world_database};
+use crate::world::WorldStoreSettings;
+use crate::world::folder::{OpenedWorld, WORLD_FILE};
+use crate::world::started::refuse_lost_database;
+use crate::world::{DATABASE_FILE, utc_now};
 
 pub use backup::BACKUPS_DIR;
 use backup::{BACKUP_KIND, removed_row};

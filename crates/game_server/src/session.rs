@@ -9,7 +9,7 @@ mod ids;
 mod limits;
 pub(crate) mod placement;
 mod presence;
-pub(crate) mod sessions;
+mod sessions;
 
 use bevy::prelude::*;
 

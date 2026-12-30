@@ -8,11 +8,11 @@ use game_persistence::{TickBatch, WorldProbe};
 use game_voxel::{BlockId, ChunkRevision};
 
 use super::*;
+use crate::opening::OpenedStore;
+use crate::opening::missing_content::BACKUP_MANIFEST;
+use crate::opening::missing_content::tests::{backups, commit, content, store};
 use crate::test_support::{TempDir, uniform_checkpoint, worlds_config};
-use crate::world::OpenedStore;
 use crate::world::folder::WORLD_FILE;
-use crate::world::missing_content::BACKUP_MANIFEST;
-use crate::world::missing_content::tests::{backups, commit, content, store};
 use crate::{ServerWorld, StartConsents};
 
 /// Opens the world, does `act` with it and closes it.

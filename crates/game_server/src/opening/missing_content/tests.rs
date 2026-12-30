@@ -17,9 +17,9 @@ use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, chunk
 use super::marker::{REMOVED_FORMAT, removed_text};
 use super::*;
 use crate::open_world;
+use crate::opening::database::LoadedWorld;
 use crate::test_support::{TempDir, shipped_content, worlds_config};
 use crate::world::acquire::{Replayed, replay};
-use crate::world::database::LoadedWorld;
 use crate::world::save::checkpoint_from;
 use crate::world::{ChunkCells, chunk_data_at};
 
@@ -249,7 +249,7 @@ fn a_lost_packs_fluids_are_counted_then_removed() {
     closer.close().unwrap();
 
     let core = content(&[]);
-    let check = crate::world::check_world(&worlds.0.join("default"), &core).unwrap();
+    let check = crate::opening::check_world(&worlds.0.join("default"), &core).unwrap();
     assert_eq!(check.cells.get(&aaa), Some(&(2, 2)), "a block and a fluid");
     let token = check.token.unwrap();
     let OpenedStore { world, closer } = store(&worlds, &core, Some(&token)).unwrap();

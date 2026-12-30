@@ -44,6 +44,7 @@ domain cheats
 domain inventory
 domain joining
 domain creatures
+domain opening
 domain metrics
 domain consuming
 domain mode_switch
@@ -59,8 +60,4 @@ domain config
 domain startup
 
 up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
-up world between_players # an opened world holds whether players harm one another
-up world creatures # an opened world holds them; they come and go with its chunks
-up world inventory # an opened world holds the item ids and what blocks still owe
-up world session # an opened world holds the player ids
-up world skies # an opened world holds its hour and its weather
+up world creatures # they come and go with its chunks, what is to be written of them in the same tick

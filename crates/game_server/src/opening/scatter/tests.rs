@@ -4,8 +4,8 @@ use game_persistence::PlayerLookup;
 
 use super::*;
 use crate::open_world;
+use crate::opening::{OpenedStore, open_world_database};
 use crate::test_support::{TempDir, shipped_content, worlds_config};
-use crate::world::{OpenedStore, open_world_database};
 
 fn open(worlds: &TempDir) -> OpenedStore {
     let config = worlds_config(&worlds.0);

@@ -19,14 +19,14 @@ pub(super) const REMOVED_FORMAT: u32 = 1;
 /// A removal under way, as `world_meta`'s `content_removal` holds it (JSON).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::world) struct Marker {
+pub(in crate::opening) struct Marker {
     pub(super) format: u32,
     /// The frozen set: each missing id with its stored key.
-    pub(in crate::world) blocks: Vec<(u16, String)>,
+    pub(in crate::opening) blocks: Vec<(u16, String)>,
     /// The backup's folder name in [`BACKUPS_DIR`](super::BACKUPS_DIR).
-    pub(in crate::world) backup: String,
+    pub(in crate::opening) backup: String,
     /// The last chunk key of the last committed batch; `None` before the first.
-    pub(in crate::world) cursor: Option<i64>,
+    pub(in crate::opening) cursor: Option<i64>,
     /// Chunks skipped so far (unreadable).
     pub(super) skipped: u64,
 }
@@ -36,14 +36,14 @@ pub(in crate::world) struct Marker {
 /// that are still placeholders.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::world) struct Removed {
+pub(in crate::opening) struct Removed {
     pub(super) format: u32,
-    pub(in crate::world) removals: u64,
+    pub(in crate::opening) removals: u64,
     pub(super) ids: BTreeSet<u16>,
 }
 
 impl Removed {
-    pub(in crate::world) fn ids(&self) -> BTreeSet<BlockId> {
+    pub(in crate::opening) fn ids(&self) -> BTreeSet<BlockId> {
         self.ids.iter().copied().map(BlockId).collect()
     }
 }
@@ -67,7 +67,7 @@ pub(super) fn read_removed(
 
 /// Why a `world_meta` record of this module cannot be read.
 #[derive(Debug)]
-pub(in crate::world) enum RecordError {
+pub(in crate::opening) enum RecordError {
     /// A format this build does not know, but a newer one may: never called damaged.
     Newer,
     Damaged(String),
@@ -104,7 +104,7 @@ fn format_of(text: &str) -> Result<u32, RecordError> {
         .map_err(|e| RecordError::Damaged(e.to_string()))
 }
 
-pub(in crate::world) fn parse_marker(text: &str) -> Result<Marker, RecordError> {
+pub(in crate::opening) fn parse_marker(text: &str) -> Result<Marker, RecordError> {
     let format = format_of(text)?;
     if format > MARKER_FORMAT {
         return Err(RecordError::Newer);
@@ -125,7 +125,7 @@ pub(super) fn marker_text(marker: &Marker) -> String {
     serde_json::to_string(marker).unwrap_or_default()
 }
 
-pub(in crate::world) fn parse_removed(text: &str) -> Result<Removed, RecordError> {
+pub(in crate::opening) fn parse_removed(text: &str) -> Result<Removed, RecordError> {
     let format = format_of(text)?;
     if format > REMOVED_FORMAT {
         return Err(RecordError::Newer);

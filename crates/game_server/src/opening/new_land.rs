@@ -18,9 +18,10 @@ use game_content::missing::ConsentToken;
 use game_persistence::{BackupError, DbError, MetaKey, WorldProbe};
 use game_worldgen::{GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS};
 
-use super::database::{DATABASE_FILE, LoadedWorld};
-use super::folder::{Mismatch, read_meta};
-use super::missing_content::{BACKUPS_DIR, back_up_open_world, folder_id};
+use crate::opening::database::LoadedWorld;
+use crate::opening::missing_content::{BACKUPS_DIR, back_up_open_world, folder_id};
+use crate::world::DATABASE_FILE;
+use crate::world::folder::{Mismatch, read_meta};
 
 #[cfg(test)]
 mod tests;

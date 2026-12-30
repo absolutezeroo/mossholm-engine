@@ -10,7 +10,7 @@ use game_content::{
 use game_persistence::{BackupError, DbError};
 
 use super::BACKUPS_DIR;
-use crate::world::database::WorldDatabaseError;
+use crate::opening::database::WorldDatabaseError;
 
 /// How many missing blocks a message names before "and N more".
 const NAMED_BLOCKS: usize = 8;

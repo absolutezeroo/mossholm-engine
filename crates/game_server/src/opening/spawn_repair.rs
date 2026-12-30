@@ -1,5 +1,5 @@
 //! A world whose saved chunks around the spawn point cannot be read (ADR 0037, amendment of
-//! 2026-12-23). The spawn area is made whole before anyone plays ([`super::spawn`]), so one
+//! 2026-12-23). The spawn area is made whole before anyone plays ([`crate::world::spawn`]), so one
 //! damaged chunk of it keeps the world closed; elsewhere it would be quarantined, but here every
 //! player who appears next to it would stay frozen at the edge of a hole. The way out is a
 //! person's: restore a backup, or have those chunks generated again.
@@ -24,10 +24,11 @@ use game_persistence::{
 use game_voxel::ChunkPos;
 use serde::{Deserialize, Serialize};
 
-use super::acquire::UnreadableChunk;
-use super::database::{DATABASE_FILE, LoadedWorld};
-use super::missing_content::{BACKUPS_DIR, back_up_open_world, folder_id};
-use super::spawn::unreadable_text;
+use crate::opening::database::LoadedWorld;
+use crate::opening::missing_content::{BACKUPS_DIR, back_up_open_world, folder_id};
+use crate::world::DATABASE_FILE;
+use crate::world::acquire::UnreadableChunk;
+use crate::world::spawn::unreadable_text;
 
 #[cfg(test)]
 mod tests;

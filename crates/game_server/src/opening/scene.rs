@@ -21,9 +21,10 @@ use game_voxel::{
 };
 use serde::Deserialize;
 
-use super::save::checkpoint_from;
-use super::{ChunkCells, LoadedWorld, chunk_data_at, spawn_feet};
 use crate::ItemIds;
+use crate::opening::LoadedWorld;
+use crate::world::save::checkpoint_from;
+use crate::world::{ChunkCells, chunk_data_at, spawn_feet};
 
 /// The largest `size` and `height` of a scene, in chunks: 16 × 16 × 4 chunks replaced at most.
 const MAX_SIZE: i32 = 8;

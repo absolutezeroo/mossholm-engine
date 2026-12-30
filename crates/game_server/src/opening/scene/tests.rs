@@ -7,9 +7,10 @@ use super::*;
 use crate::edit::test_game::Game;
 use crate::mechanisms::FlowBudget;
 use crate::open_world;
+use crate::opening::open_world_database;
 use crate::test_support::{TempDir, shipped_content, worlds_config};
+use crate::world::ChunkGenerator;
 use crate::world::acquire::{Acquired, SavedBlocks, acquire_blocking};
-use crate::world::{ChunkGenerator, open_world_database};
 
 /// A scene of the repository.
 fn shipped(name: &str) -> Scene {

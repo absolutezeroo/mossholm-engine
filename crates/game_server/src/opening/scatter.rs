@@ -13,8 +13,8 @@ use game_protocol::PlayerId;
 use game_voxel::{BlockPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
-use super::LoadedWorld;
-use super::spawn::spawn_feet_near;
+use crate::opening::LoadedWorld;
+use crate::world::spawn::spawn_feet_near;
 
 /// Places tried for each player asked for: one whose land is far from it (a sea) is left out.
 const TRIES_PER_PLAYER: usize = 16;

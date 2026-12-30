@@ -33,11 +33,12 @@ use game_voxel::{
 };
 use game_worldgen::GENERATOR_VERSION;
 
-use super::acquire::{Replayed, replay};
-use super::missing_content::{folder_id, parse_marker, parse_removed};
-use super::new_land::{NewLand, new_land};
-use super::started::{LostDatabase, refuse_lost_database};
-use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE, validate_world_name};
+use crate::opening::BACKUPS_DIR;
+use crate::opening::missing_content::{folder_id, parse_marker, parse_removed};
+use crate::opening::new_land::{NewLand, new_land};
+use crate::world::acquire::{Replayed, replay};
+use crate::world::started::{LostDatabase, refuse_lost_database};
+use crate::world::{DATABASE_FILE, LOCK_FILE, validate_world_name};
 
 #[cfg(test)]
 mod tests;

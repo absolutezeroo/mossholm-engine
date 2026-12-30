@@ -47,6 +47,7 @@ mod lying;
 mod mechanisms;
 mod metrics;
 mod mode_switch;
+mod opening;
 mod pack_files;
 mod player_interest;
 mod protected;
@@ -117,6 +118,13 @@ pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
 };
+/// The players of a load test, spread over the land before they join (ADR 0030).
+#[cfg(any(test, feature = "load_test"))]
+pub use opening::scatter_players;
+pub use opening::{
+    ContentChange, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser, WorldDatabaseError,
+    WorldRules, open_world_database, prefill_world,
+};
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
@@ -142,27 +150,22 @@ pub use streaming::{
     Interest, MAX_BELOW, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, StreamingLimits, distance_squared,
     message_cost,
 };
-/// The players of a load test, spread over the land before they join (ADR 0030).
-#[cfg(any(test, feature = "load_test"))]
-pub use world::scatter_players;
 pub use world::{
     BlockDataLimits, ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError,
-    ChunkResidency, ChunkSaves, ContentChange, DatabaseReport, LoadedData, LoadedFluids,
-    LoadedWork, LoadedWorld, MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, OpenedStore, OpenedWorld,
-    PackWorldgen, STARTED_FILE, SavedBlocks, ServerSky, ServerWorld, SkyFacts, SpawnPoint,
-    WORLD_FILE, WorkPlaces, WorldClock, WorldCloser, WorldContent, WorldDatabase,
-    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLoads, WorldLock, WorldPacks,
-    WorldPlayerLoads, WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
-    packs_of_world, prefill_world,
+    ChunkResidency, ChunkSaves, LoadedData, LoadedFluids, LoadedWork, MAX_PREFILL_HALF_HEIGHT,
+    MAX_PREFILL_RADIUS, OpenedWorld, PackWorldgen, STARTED_FILE, SavedBlocks, ServerSky,
+    ServerWorld, SkyFacts, SpawnPoint, WORLD_FILE, WorkPlaces, WorldClock, WorldContent,
+    WorldDatabase, WorldFolderError, WorldLimits, WorldLoads, WorldLock, WorldPacks,
+    WorldPlayerLoads, chunk_data, open_existing_world, open_world, packs_of_world,
 };
 /// A world made by hand, for the benchmarks (`bench_world`, an example of the `game` crate).
 pub mod scene {
-    pub use crate::world::{Laid, LaidStack, Scene, Station, lay_scene};
+    pub use crate::opening::{Laid, LaidStack, Scene, Station, lay_scene};
 }
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.
 pub mod missing_content {
-    pub use crate::world::{
+    pub use crate::opening::{
         BACKUPS_DIR, ContentStatus, MissingContentError, MixedCell, PendingRemoval, RemovalPlan,
         RemovalReport, WorldCheck, WorldCheckError, apply_removal, check_missing_content,
         check_world, content_status, open_world_store,
@@ -189,13 +192,13 @@ pub mod loot_explained {
 /// A world whose chunks around the spawn point cannot be read: refused, then repaired with
 /// consent after a verified backup (ADR 0037, amendment of 2026-12-23).
 pub mod spawn_repair {
-    pub use crate::world::{DamagedSpawn, SpawnRepairError, damaged_spawn};
+    pub use crate::opening::{DamagedSpawn, SpawnRepairError, damaged_spawn};
 }
 
 /// A world whose land another version of the generator made: refused, then gone on with this build's
 /// where nobody went, with consent after a verified backup (ADR 0020, amendment of 2026-12-25).
 pub mod new_land {
-    pub use crate::world::{NewLand, NewLandError, accept_new_land, new_land};
+    pub use crate::opening::{NewLand, NewLandError, accept_new_land, new_land};
 }
 
 /// The world store the menus use: the worlds of a worlds folder listed, created, renamed, copied
@@ -251,7 +254,7 @@ impl Plugin for ServerPlugin {
                 (streaming::plugin, sending::plugin),
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
-                world::plugin,
+                (world::plugin, opening::plugin),
                 metrics::plugin,
                 shutdown::plugin,
             ));

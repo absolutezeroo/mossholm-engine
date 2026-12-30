@@ -19,8 +19,8 @@ use super::{
     Marker, MissingContentError, Plan, RemovalPlan, RemovalReport, Removed, folder_id, marker_text,
     parse_removed,
 };
+use crate::opening::database::LoadedWorld;
 use crate::world::acquire::{Replayed, replay};
-use crate::world::database::LoadedWorld;
 use crate::world::save::checkpoint_from;
 use crate::world::{DATABASE_FILE, chunk_data_at};
 

@@ -7,11 +7,11 @@ use game_persistence::TickBatch;
 use game_voxel::ChunkStorage;
 
 use super::*;
-use crate::test_support::TempDir;
-use crate::world::OpenedStore;
-use crate::world::missing_content::tests::{
+use crate::opening::OpenedStore;
+use crate::opening::missing_content::tests::{
     EXTRAS, checkpoint, commit, content, database_bytes, local, opened, store,
 };
+use crate::test_support::TempDir;
 
 /// A world made with the extra blocks: chunk 0 holds `aaa` in cell 1, `aaa` under stone in
 /// mixed cell 3 and stone over stone in mixed cell 4 (a pair no rule allows).

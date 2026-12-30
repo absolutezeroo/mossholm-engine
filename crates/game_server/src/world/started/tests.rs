@@ -9,12 +9,12 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{ConnectOptions as _, Connection as _};
 
 use super::*;
-use crate::test_support::TempDir;
-use crate::world::missing_content::tests::{content, opened, store};
-use crate::world::{
+use crate::opening::missing_content::tests::{content, opened, store};
+use crate::opening::{
     ContentStatus, MissingContentError, OpenedStore, WorldCheckError, WorldDatabaseError,
     check_world, content_status,
 };
+use crate::test_support::TempDir;
 
 /// Opens the world of `worlds` as both binaries do, and closes it.
 fn start(worlds: &TempDir) -> Result<bool, MissingContentError> {

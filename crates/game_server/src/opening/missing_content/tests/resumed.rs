@@ -7,9 +7,9 @@ use super::{
     EXTRAS, backups, checkpoint, commit, content, local, opened, read, removed, sql, store,
     world_with_extras,
 };
+use crate::opening::missing_content::marker::removed_text;
+use crate::opening::missing_content::*;
 use crate::test_support::{TempDir, worlds_config};
-use crate::world::missing_content::marker::removed_text;
-use crate::world::missing_content::*;
 
 /// A crash after the marker was written: the next open resumes, asks nothing, makes no second
 /// backup, and ends as an uninterrupted removal.

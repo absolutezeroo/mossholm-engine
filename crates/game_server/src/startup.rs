@@ -2,7 +2,7 @@
 //! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, the opened
 //! world put in the app ([`insert_world`]), and the started netcode server entity. The world folder (`world.ron`, `world.lock`) and its
 //! database (`world.sqlite`) are opened in between, by [`open_world`](crate::world::open_world)
-//! then [`open_world_database`](crate::world::open_world_database). Logging is the caller's: the
+//! then [`open_world_database`](crate::opening::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
 use std::path::Path;
@@ -36,14 +36,13 @@ use crate::far::TileGenerator;
 use crate::joining::WorldMode;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
+use crate::opening::{LoadedWorld, WorldRules, log_database};
 use crate::pack_files::{folder_entries, read_block_files};
 use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
 use crate::world::{BlockData, BlockFluids, BlockWork};
-use crate::world::{
-    LoadedWorld, PackWorldgen, SpawnAreaError, WorldContent, WorldPacks, WorldRules, log_database,
-};
+use crate::world::{PackWorldgen, SpawnAreaError, WorldContent, WorldPacks};
 use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -528,9 +527,9 @@ pub struct GeneratedWorld {
 /// The tokens a person gave for what a world does not do unasked as it starts.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct StartConsents<'a> {
-    /// To generating again its unreadable chunks around the spawn point (`world/spawn_repair.rs`).
+    /// To generating again its unreadable chunks around the spawn point (`opening/spawn_repair.rs`).
     pub regenerate: Option<&'a ConsentToken>,
-    /// To going on with the land of this build's generator (`world/new_land.rs`).
+    /// To going on with the land of this build's generator (`opening/new_land.rs`).
     pub new_land: Option<&'a ConsentToken>,
 }
 
@@ -543,8 +542,8 @@ pub struct StartConsents<'a> {
 ///
 /// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
 /// the consent token of exactly those chunks: the world is then backed up and they are
-/// generated again (`world/spawn_repair.rs`). So does a land another version of the generator made,
-/// unless `new_land` is its token (`world/new_land.rs`).
+/// generated again (`opening/spawn_repair.rs`). So does a land another version of the generator made,
+/// unless `new_land` is its token (`opening/new_land.rs`).
 pub fn generate_world(
     config: &ServerConfig,
     world: &mut LoadedWorld,
@@ -554,7 +553,7 @@ pub fn generate_world(
         regenerate,
         new_land,
     } = consents;
-    crate::world::accept_new_land(world, new_land)?;
+    crate::opening::accept_new_land(world, new_land)?;
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let (mut generator, mut tiles) = generators(config, world)?;
@@ -564,13 +563,13 @@ pub fn generate_world(
         .with_rules(world.content_rules.clone());
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
-            crate::world::repair_spawn(world, chunks, regenerate)?;
+            crate::opening::repair_spawn(world, chunks, regenerate)?;
             (generator, tiles) = generators(config, world)?;
             ServerWorld::open(generator, radius, &world.loads.0, &saved)
         }
         opened => {
             if opened.is_ok() {
-                crate::world::spawn_is_readable(world, regenerate)?;
+                crate::opening::spawn_is_readable(world, regenerate)?;
             }
             opened
         }
@@ -626,14 +625,14 @@ fn generators(
 /// Whether the world's content changed since the world was made (ADR 0038: generated chunks'
 /// interiors are then judged too), at this opening or an earlier one: a chunk nobody visited
 /// since the change is still to be judged.
-fn content_changed(report: &crate::world::DatabaseReport) -> bool {
+fn content_changed(report: &crate::opening::DatabaseReport) -> bool {
     !report.content_as_made
 }
 
 /// Whether the fluid the generator lays may have something to do (ADR 0047, amendment of
 /// 2026-12-25): it was laid by other rules, or two versions of the generator made the land, and
 /// where they meet neither knew the other.
-fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
+fn fluid_may_flow(report: &crate::opening::DatabaseReport) -> bool {
     !report.fluid_as_made || report.land_version != report.made_by
 }
 
@@ -822,7 +821,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
 /// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
 /// may have narrowed a rule the generator's blocks follow), and their fluid looked at when what it
 /// rests on changed (ADR 0047).
-pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
+pub fn follow_content_change(app: &mut App, report: &crate::opening::DatabaseReport) {
     if let Some(mut blocks) = app
         .world_mut()
         .get_resource_mut::<crate::world::WorldBlocks>()
@@ -1337,7 +1336,7 @@ mod tests {
         let opened = crate::world::open_world(&config.world_to_open(), &registry, &pack).unwrap();
         let dir = opened.dir.clone();
         let store =
-            crate::world::open_world_database(&config.world_store_settings(), opened, &registry)
+            crate::opening::open_world_database(&config.world_store_settings(), opened, &registry)
                 .unwrap();
         drop(store.world);
         store.closer.close().unwrap();
@@ -1350,16 +1349,16 @@ mod tests {
                 crate::world::open_existing_world(&config.world_to_open(), &registry, &pack)
                     .unwrap(),
             );
-            crate::world::content_status(&dir, &registry).unwrap()
+            crate::opening::content_status(&dir, &registry).unwrap()
         };
-        assert_eq!(status(&config), crate::world::ContentStatus::Complete);
+        assert_eq!(status(&config), crate::opening::ContentStatus::Complete);
         std::fs::rename(content.join("lamps"), folder.0.join("lamps")).unwrap();
-        let crate::world::ContentStatus::Missing { missing, .. } = status(&config) else {
+        let crate::opening::ContentStatus::Missing { missing, .. } = status(&config) else {
             panic!("the pack's block is not missing");
         };
         assert_eq!(missing.block_names(), ["lamps:lamp"]);
         std::fs::rename(folder.0.join("lamps"), content.join("lamps")).unwrap();
-        assert_eq!(status(&config), crate::world::ContentStatus::Complete);
+        assert_eq!(status(&config), crate::opening::ContentStatus::Complete);
     }
 
     /// Review of ADR 0072, from the disk to the world's database: a world that names its game and
@@ -1378,7 +1377,7 @@ mod tests {
         let opened = crate::world::open_world(&config.world_to_open(), &registry, &pack).unwrap();
         let dir = opened.dir.clone();
         let store =
-            crate::world::open_world_database(&config.world_store_settings(), opened, &registry)
+            crate::opening::open_world_database(&config.world_store_settings(), opened, &registry)
                 .unwrap();
         drop(store.world);
         store.closer.close().unwrap();
@@ -1417,8 +1416,8 @@ mod tests {
             assert_eq!(world.meta.game_pack, GAME);
             assert_eq!(world.meta.packs, BTreeSet::from(["lights".to_owned()]));
             drop(world);
-            let status = crate::world::content_status(&dir, &registry).unwrap();
-            assert_eq!(status, crate::world::ContentStatus::Complete);
+            let status = crate::opening::content_status(&dir, &registry).unwrap();
+            assert_eq!(status, crate::opening::ContentStatus::Complete);
         }
     }
 }

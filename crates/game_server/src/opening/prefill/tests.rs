@@ -7,9 +7,9 @@ use game_voxel::{BlockId, ChunkRevision, LocalPos};
 
 use super::*;
 use crate::open_world;
+use crate::opening::{OpenedStore, open_world_database};
 use crate::test_support::{TempDir, shipped_content, uniform_checkpoint, worlds_config};
 use crate::world::acquire::{Acquired, SavedBlocks, acquire_blocking};
-use crate::world::{OpenedStore, open_world_database};
 
 /// Opens (or creates) the default world in `worlds` with the shipped packs, and its generator.
 fn open(worlds: &TempDir) -> (OpenedStore, WorldGenerator) {

@@ -133,7 +133,7 @@ fn a_world_opened_again_goes_on_from_its_clock() {
             MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
             crate::world::clock::plugin,
             crate::world::save::plugin,
-            crate::world::database::plugin,
+            crate::opening::plugin,
         ))
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()

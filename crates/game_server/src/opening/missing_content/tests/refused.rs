@@ -7,9 +7,9 @@ use game_voxel::BlockId;
 use super::{
     EXTRAS, backups, content, database_bytes, key, removed, sql, store, world_with_extras,
 };
+use crate::opening::missing_content::marker::{RecordError, removed_text};
+use crate::opening::missing_content::*;
 use crate::test_support::TempDir;
-use crate::world::missing_content::marker::{RecordError, removed_text};
-use crate::world::missing_content::*;
 
 #[test]
 fn a_token_for_a_world_missing_nothing_is_refused_and_nothing_written() {

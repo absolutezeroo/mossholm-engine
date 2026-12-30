@@ -8,21 +8,22 @@ use game_content::missing::MissingBlock;
 use game_persistence::{Backup, BackupCounts, BackupError, DbError, TMP_SUFFIX, WorldProbe};
 use game_voxel::chunk::CHUNK_FORMAT_VERSION;
 
+use crate::opening::LoadedWorld;
 use crate::world::folder::WORLD_FILE;
-use crate::world::{DATABASE_FILE, LoadedWorld, utc_now};
+use crate::world::{DATABASE_FILE, utc_now};
 
 /// The folder of a world's backups, inside the world's folder (it travels with the world and
 /// sits on its volume, so a backup's final rename is atomic).
 pub const BACKUPS_DIR: &str = "backups";
 
 /// What a backup's folder holds beside its database and its `world.ron`: [`manifest`].
-pub(in crate::world) const BACKUP_MANIFEST: &str = "backup.ron";
+pub(in crate::opening) const BACKUP_MANIFEST: &str = "backup.ron";
 
 /// The end of a removal backup's folder name, after its UTC stamp.
 pub(super) const BACKUP_KIND: &str = "missing-content";
 
 /// The world's folder id (`worlds_dir/<id>`): what a consent token is bound to.
-pub(in crate::world) fn folder_id(dir: &Path) -> String {
+pub(in crate::opening) fn folder_id(dir: &Path) -> String {
     dir.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -30,7 +31,7 @@ pub(in crate::world) fn folder_id(dir: &Path) -> String {
 
 /// `base`, or `base-2`, `base-3`... the first name no backup folder (finished or not) has: two
 /// removals within one second never collide.
-pub(in crate::world) fn free_name(backups: &Path, base: &str) -> String {
+pub(in crate::opening) fn free_name(backups: &Path, base: &str) -> String {
     let taken = |name: &str| {
         backups.join(name).exists() || backups.join(format!("{name}{TMP_SUFFIX}")).exists()
     };
@@ -44,7 +45,7 @@ pub(in crate::world) fn free_name(backups: &Path, base: &str) -> String {
 }
 
 /// `20261219-153000` from `2026-12-19T15:30:00Z`.
-pub(in crate::world) fn stamp(utc: &str) -> String {
+pub(in crate::opening) fn stamp(utc: &str) -> String {
     let digits: String = utc.chars().filter(char::is_ascii_digit).collect();
     match (digits.get(..8), digits.get(8..)) {
         (Some(date), Some(time)) => format!("{date}-{time}"),
@@ -59,7 +60,7 @@ pub(super) fn removed_row(block: &MissingBlock) -> String {
 
 /// A backup's [`BACKUP_MANIFEST`]: why it was made (`reason`), what is done to the world after
 /// it (a field's name and its rows, RON values), and what it holds, for a person restoring it.
-pub(in crate::world) fn manifest(
+pub(in crate::opening) fn manifest(
     reason: &str,
     (field, rows): (&str, impl Iterator<Item = String>),
     counts: &BackupCounts,
@@ -88,7 +89,7 @@ pub(in crate::world) fn manifest(
 /// The verified backup of a world whose own database is open, in a folder named after `kind`: nothing
 /// is written to it yet (the app does not run), and the backup refuses a world that changed meanwhile.
 /// Its manifest says the `reason` and what is done to the world after it (a field's name and its rows).
-pub(in crate::world) fn back_up_open_world(
+pub(in crate::opening) fn back_up_open_world(
     world: &LoadedWorld,
     kind: &str,
     reason: &str,

@@ -300,7 +300,7 @@ fn cheats_count_only_where_the_world_allows_them_the_host_included() {
 #[test]
 fn the_worlds_rules_set_whether_cheats_count() {
     let mut app = app();
-    let meta = |allow_cheats| crate::world::WorldRules {
+    let meta = |allow_cheats| crate::opening::WorldRules {
         allow_cheats,
         on_death: OnDeath::Keep,
         mode: None,
@@ -320,7 +320,7 @@ fn the_worlds_rules_set_whether_cheats_count() {
 fn a_world_without_cheats_grants_no_flight() {
     use game_sim::{FLY_SPEED_MAX, MoveAbilities};
 
-    let meta = |allow_cheats| crate::world::WorldRules {
+    let meta = |allow_cheats| crate::opening::WorldRules {
         allow_cheats,
         on_death: OnDeath::Keep,
         mode: None,
@@ -418,7 +418,7 @@ fn a_cheat_command_that_succeeded_marks_the_world() {
 fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     use crate::cheats::CheatMark;
     let mut app = app();
-    let rules = |cheats_used| crate::world::WorldRules {
+    let rules = |cheats_used| crate::opening::WorldRules {
         allow_cheats: true,
         on_death: OnDeath::Keep,
         mode: None,
@@ -568,7 +568,7 @@ fn the_configured_admins_are_the_worlds_players_only() {
     let config = crate::ServerConfig::from_env(&|_| None).unwrap().config;
     let mut config = config;
     config.admins.value = AdminList(vec![1, 5]);
-    let rules = |next: u32| crate::world::WorldRules {
+    let rules = |next: u32| crate::opening::WorldRules {
         allow_cheats: false,
         on_death: OnDeath::Keep,
         mode: None,

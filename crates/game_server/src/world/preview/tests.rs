@@ -1,6 +1,7 @@
 use super::*;
+use crate::opening::{OpenedStore, open_world_database};
 use crate::test_support::{TempDir, shipped_content, worlds_config};
-use crate::world::{OpenedStore, open_world, open_world_database};
+use crate::world::open_world;
 
 /// A worlds folder with the folder of one world, `home`, whose picture is `bytes`.
 fn with_picture(test: &str, bytes: &[u8]) -> TempDir {

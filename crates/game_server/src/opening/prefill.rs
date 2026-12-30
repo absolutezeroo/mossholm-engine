@@ -18,10 +18,11 @@ use game_persistence::{Checkpoint, ChunkKey, Request, TickBatch};
 use game_voxel::ChunkPos;
 use game_worldgen::WorldGenerator;
 
-use super::cylinder::cylinder;
-use super::generation::generate;
-use super::save::checkpoint_from;
-use super::{ChunkGenerator, LoadedWorld, spawn_feet};
+use crate::opening::LoadedWorld;
+use crate::world::cylinder::cylinder;
+use crate::world::generation::generate;
+use crate::world::save::checkpoint_from;
+use crate::world::{ChunkGenerator, spawn_feet};
 
 /// Checkpoints per committed tick.
 const BATCH: usize = 64;
