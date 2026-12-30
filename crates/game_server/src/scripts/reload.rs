@@ -199,7 +199,7 @@ fn read(folders: &Folders) -> anyhow::Result<Vec<PackScript>> {
             game_content::pack::parse_manifest(&text).map_err(|error| failed(error.to_string()))?;
         let scripts = dir.join("scripts");
         let files = if scripts.is_dir() {
-            crate::startup::read_block_files(&scripts)?
+            crate::pack_files::read_block_files(&scripts)?
         } else {
             Vec::new()
         };

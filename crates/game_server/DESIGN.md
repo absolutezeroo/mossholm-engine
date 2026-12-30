@@ -355,7 +355,7 @@ What to touch, in order:
 
 ## Mods' scripts
 
-`src/scripts.rs` (ADR 0050, `docs/specs/scripting.md`). The packs' `scripts/*.luau` are read with the content (`startup.rs`), neither hashed nor sent, and travel with the opened world to `insert_scripts`, which both binaries call. With no script, nothing is compiled and no system is added.
+`src/scripts.rs` (ADR 0050, `docs/specs/scripting.md`). The packs' `scripts/*.luau` are read with the content (`startup.rs`), neither hashed nor sent, and travel with the opened world to `insert_scripts`, which `insert_world` calls; `/scripts reload` reads them again (`pack_files.rs`, which `startup.rs` reads the packs with too). With no script, nothing is compiled and no system is added.
 
 `scripts::run` runs between `apply_edit_requests` and `settle_edits`: the edits accepted this frame (`FrameEdits::take_deeds`) and the players who came and went are queued, the runtime runs within the tick's budget, and what the handlers of each event ask is judged and made before the next event runs (the world and the inventories the commands touch go back to the game for that time), so that no handler decides on what is about to change. A block set by a script is a change of the frame (`edit/frame/scripted.rs`), so it is journaled, sent and settled as any other. A block of several cells changes whole to another state of its own (`change_whole`), whichever cell or part is named; with `was`, nothing is done unless the cell holds it, judged as the command is made and not as it was asked. No collapse follows it (only a player's break brings one), and it raises no event of what players do.
 
