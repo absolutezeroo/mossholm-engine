@@ -853,12 +853,13 @@ impl Checks<'_> {
                 "`takes`: {count} items in all, at most {MAX_TAKEN_ITEMS}"
             ));
         }
-        for deed in does.iter().filter(|deed| deed.asked) {
+        // The scripts are not read here: one that they ask for says so by being told to them.
+        for deed in does.iter().filter(|deed| deed.asked && !deed.told) {
             let asks = |rule: &Takes| rule.does.as_ref() == Some(&deed.name);
             if !takes.iter().any(asks) {
                 let name = &deed.name;
                 self.refuse(format!(
-                    "`does`: `{name}` is `asked`, and no rule of `takes` asks for it"
+                    "`does`: `{name}` is `asked`, and no rule of `takes` asks for it; one for scripts alone to ask for is `told: true` too"
                 ));
             }
         }

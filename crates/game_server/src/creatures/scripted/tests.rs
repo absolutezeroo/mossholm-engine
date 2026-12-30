@@ -7,6 +7,7 @@ use super::*;
 use crate::mechanisms::HarmKind;
 
 const LIFE: &str = "mossholm_survival:life";
+const FEAR: &str = "mossholm_survival:fear";
 
 /// One that stands there, with deeds asked for: one over in a second, one of a higher rank, one over as it
 /// begins, and one of a higher rank still that it does of itself once it fears.
@@ -124,7 +125,7 @@ fn a_deed_cut_is_told_before_the_one_that_takes_its_place() {
 
     // By one it takes up of itself.
     creatures
-        .add_to_gauge(id, ("fear", 60_000), &there.kinds)
+        .add_to_gauge(id, (FEAR, 60_000), &there.kinds)
         .unwrap();
     ticks(&mut creatures, &there, 2);
     assert_eq!(

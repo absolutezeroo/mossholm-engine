@@ -896,6 +896,18 @@ fn what_is_done_to_a_creature_is_read_whole() {
     assert!(stroked.of.is_empty() && stroked.does.is_none());
 }
 
+/// No rule of its file asks for it: a script may.
+#[test]
+fn a_deed_for_scripts_alone_to_ask_for_is_told_to_them() {
+    let creatures = load(&[(
+        "pet.ron",
+        r#"(body: "walker", does: [(name: "sit", asked: true, told: true, do: stand(s: 1))])"#,
+    )])
+    .unwrap();
+    let sit = &creatures.get("mymod:pet").unwrap().does[0];
+    assert!(sit.asked && sit.told);
+}
+
 #[test]
 fn a_rule_that_does_nothing_sound_is_refused() {
     let plain = r#"senses: (hears: 1), gauges: { "hunger": (max: 100) }, does: [(name: "a", do: stand(s: 1))]"#;
