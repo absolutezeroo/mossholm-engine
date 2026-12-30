@@ -7,7 +7,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 16, 14)])),
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 16, 15)])),
         requires_support(side: below, on: ["#mossholm_survival:soil", "#mossholm_survival:sand"]),
         // What is placed there takes its place.
         replaceable,

@@ -20,6 +20,7 @@ import flora
 PACK = os.path.join(flora.REPO, "content", "mossholm_survival")
 SIZE = 32          # texels a side of a block image
 GUTTER = 1         # empty texels between two images: at a distance the smaller images would mix them
+ASIDE = 3          # sixteenths of a block a plant may stand from the middle of its cell
 UNTIL = 6          # chunks away a plant is still drawn
 TINT = {"grass": "#8cb950", "foliage": "#7aae4c"}   # as the ground of `grass_block`, until the biomes tint
 SOIL, SAND, SNOW = "#mossholm_survival:soil", "#mossholm_survival:sand", "mossholm_survival:snow_block"
@@ -277,14 +278,14 @@ def written(name, quads, boxes, places):
         + f"    until: {UNTIL},\n"
         "    body: false,\n"
         "    // Not in rows: each a little aside, and turned.\n"
-        "    offset: (sideways: 3, rotate: true),\n"
+        f"    offset: (sideways: {ASIDE}, rotate: true),\n"
         "    model: elements([\n" + "".join(elements) + "    ]),\n"
         '    sounds: (set: "plant"),\n'
         ")\n")
 
-    # What is aimed at: around it, within its cell.
+    # What is aimed at: around it wherever `offset` puts it, within its cell.
     reach = max(max(abs(corner[0] - 8), abs(corner[2] - 8)) for corner in corners)
-    side = max(2, min(7, round(reach * 0.8)))
+    side = min(7, math.ceil(reach * 0.8) + ASIDE - 1)
     top = max(2, min(16, round(max(corner[1] for corner in corners))))
     ground = ", ".join(f'"{one}"' for one in stands_on)
     thin = kind == "thin"

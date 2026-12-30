@@ -483,8 +483,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             "{id}"
         );
     }
-    let read =
-        ["signals", "speleothems", "stone", "wood"].map(|t| format!("mossholm_survival:{t}"));
+    let read = ["sand", "signals", "soil", "speleothems", "stone", "wood"]
+        .map(|t| format!("mossholm_survival:{t}"));
     let without: Vec<(&str, String)> = crate::test_support::GAME_BLOCK_FILES
         .iter()
         .map(|&(file, src)| {

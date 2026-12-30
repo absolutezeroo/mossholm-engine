@@ -25,9 +25,11 @@ fn a_block_tag_goes_through_the_snapshot() {
     });
     let packs = packs.unwrap();
     let server = &packs.registry;
-    assert_eq!(server.tag_defs().len(), 1);
+    // The game's own plants name others.
+    let mut tags = server.tag_defs().iter();
+    let tag = tags.find(|tag| tag.name == "mossholm_survival:stone");
     assert_eq!(
-        server.tag_defs()[0].members,
+        tag.unwrap().members,
         [
             "mossholm_survival:boulder",
             "mossholm_survival:cobblestone_wall",

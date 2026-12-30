@@ -6,7 +6,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(collision: empty, selection: boxes([(3, 0, 3, 13, 13, 13)])),
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 13, 15)])),
         requires_support(side: below, on: ["#mossholm_survival:soil"]),
         // Any fluid flowing in washes it away.
         floodable(),
