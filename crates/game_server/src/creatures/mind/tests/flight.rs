@@ -3,6 +3,9 @@
 use super::super::steps::towards;
 use super::*;
 
+/// The game's still water, whole: a fluid is named by its state.
+const WATER: &str = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
+
 /// A body of the game's songbird, that flies 3 blocks high, with the deeds of `does`.
 fn bird(does: &str) -> Shipped {
     let file = format!(
@@ -134,7 +137,7 @@ fn one_that_is_done_flying_comes_down_on_dry_ground() {
         ("look_around(s: 1000)", true),
     ] {
         let shipped = bird(&format!(r#"(name: "wait", do: {step})"#));
-        let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
+        let water = shipped.blocks.id_of(WATER).unwrap();
         let mut world = field();
         if wet {
             for (x, z) in (-8..8).flat_map(|x| (-8..8).map(move |z| (x, z))) {
@@ -240,7 +243,10 @@ fn it_goes_beside_what_it_wants_and_faces_it() {
             );
             let shipped = shipped_and(&[("one.ron", &file[..])]);
             let id = |name: &str| {
-                let name = format!("mossholm_survival:{name}");
+                let name = match name {
+                    "water" => WATER.to_owned(),
+                    _ => format!("mossholm_survival:{name}"),
+                };
                 shipped.blocks.id_of(&name).unwrap()
             };
             let mut world = field();
@@ -270,7 +276,7 @@ fn it_goes_beside_what_it_wants_and_faces_it() {
 #[test]
 fn one_that_is_done_flying_over_water_turns_to_the_land() {
     let shipped = bird(r#"(name: "wait", do: act(name: "lie", s: 1000))"#);
-    let water = shipped.blocks.id_of("mossholm_survival:water").unwrap();
+    let water = shipped.blocks.id_of(WATER).unwrap();
     let mut world = field();
     for (x, z) in (-64..52).flat_map(|x| (-64..64).map(move |z| (x, z))) {
         world.set_fluid(BlockPos::new(x, 0, z), water);
