@@ -28,11 +28,11 @@ use lightyear::prelude::ControlledBy;
 use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
 use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, Touching};
-use crate::commands::{Rights, ServerRights};
-use crate::edit::edit_rights;
 use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::protected::Areas;
+use crate::rights::edit_rights;
+use crate::rights::{Rights, ServerRights};
 use crate::session::{Placing, SessionPlayer};
 use crate::ticks::is_ahead;
 

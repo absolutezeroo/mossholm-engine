@@ -50,6 +50,7 @@ mod pack_files;
 mod player_interest;
 mod protected;
 mod rate;
+mod rights;
 mod roles;
 mod round_robin;
 mod schedule;
@@ -73,8 +74,7 @@ pub use between_players::PlayersHarmPlayers;
 pub use command::CommandSpec;
 pub use commands::{
     AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandLimits, CommandResult, ConsoleInput,
-    DEFAULT_COMMAND_REFILL_TICKS, OperatorConsole, Rights, ServerRights, console_channel,
-    start_operator_console,
+    DEFAULT_COMMAND_REFILL_TICKS, OperatorConsole, console_channel, start_operator_console,
 };
 pub use config::{
     DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_MAX_PLAYERS, LOAD_TEST_MAX_PLAYERS,
@@ -112,6 +112,7 @@ pub use metrics::{
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
 };
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
+pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
 pub use schedule::{FinalSave, ServerSet, Stopping, running};
 pub use screens::{ListLimits, PackScreens};

@@ -13,6 +13,7 @@ domain rate
 domain ticks
 domain roles
 domain command
+domain rights
 domain log_writer
 domain signals
 domain gaze
@@ -56,12 +57,9 @@ domain config
 domain startup
 
 up commands scripts # `/scripts`, and the commands that scripts add
-up creatures commands # what a player may do to a creature goes by its rights
-up edit commands # an edit goes by the rights of its player
 up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
 up edit session # an edit is the one of the player of a link, and waits for its cooldowns
 up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
-up session commands # rights are given at a join, and movement follows them
 up session inventory # a player enters with its stacks, and a change of mode exchanges them
 up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another

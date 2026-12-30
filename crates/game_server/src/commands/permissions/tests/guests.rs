@@ -5,7 +5,7 @@ use game_persistence::{IdentityKey, StoredCapability, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome};
 
 use super::{app, batch, command, done, id, online, recorded, refused_with, rights, role, stored};
-use crate::commands::{ServerRights, SessionGrants};
+use crate::rights::{ServerRights, SessionGrants};
 use crate::roles::{ADMIN, MODERATOR, PLAYER};
 use crate::world::ChunkSaves;
 
@@ -166,7 +166,7 @@ fn remember_follows_the_rules() {
 /// grant of its name; grants by name.
 #[test]
 fn session_grants_count_on_top_of_the_stored_ones() {
-    use crate::commands::merged_grants;
+    use crate::rights::merged_grants;
     let grant = |name: &str, expires_ms| StoredCapability {
         name: name.to_owned(),
         expires_ms,

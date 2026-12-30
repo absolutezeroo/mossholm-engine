@@ -531,9 +531,9 @@ impl Refusal<'_, '_, '_> {
             ChunkStream,
             crate::far::TileStream,
             ReplicationSender,
-            crate::commands::Rights,
-            crate::commands::StoredRights,
-            crate::commands::SessionGrants,
+            crate::rights::Rights,
+            crate::rights::StoredRights,
+            crate::rights::SessionGrants,
         )>();
     }
 }

@@ -30,12 +30,12 @@ use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
-use crate::commands::ServerRights;
 use crate::creatures::{Kinds, Perils, Spawns, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::pack_files::{folder_entries, read_block_files};
+use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
 use crate::session::WorldMode;

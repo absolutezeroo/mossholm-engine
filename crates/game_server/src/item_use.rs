@@ -37,16 +37,17 @@ use game_sim::{
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
 
-use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::creatures::{TouchesCreature, answer_touches};
-use crate::edit::{EditLimits, OwedUses, edit_rights, reaches, settle_edits};
+use crate::edit::{EditLimits, OwedUses, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{
     Holders, Inventory, ItemSystem, SelectedSlot, Wearing, WornItems, WornJudge, take_placed,
 };
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
+use crate::rights::edit_rights;
+use crate::rights::{Rights, ServerRights};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::{Cooldowns, Placing, SessionPlayer};

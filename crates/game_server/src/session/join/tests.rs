@@ -417,7 +417,7 @@ fn past_the_share_of_its_address_a_login_creates_no_player() {
 /// for nothing. Without the server's rights (an app without commands) it gets none.
 #[test]
 fn a_returning_player_gets_its_stored_role_and_grants() {
-    use crate::commands::{Rights, ServerRights, StoredRights};
+    use crate::rights::{Rights, ServerRights, StoredRights};
     use game_persistence::{StoredCapability, StoredGrants};
 
     let grants = |role: &str| StoredGrants {
@@ -547,7 +547,7 @@ fn a_player_who_left_dead_is_dead_as_it_enters() {
 /// role, and a later revoke from that stale view halted the saves).
 #[test]
 fn a_load_that_predates_a_permission_change_is_loaded_again() {
-    use crate::commands::{Rights, ServerRights};
+    use crate::rights::{Rights, ServerRights};
     use game_persistence::{
         Outcome, PermissionActor, PermissionChange, Reply, Request, RequestId, StoredGrants,
     };
@@ -628,7 +628,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
 /// dates it: the answer is thrown away all the same.
 #[test]
 fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
-    use crate::commands::{Rights, ServerRights};
+    use crate::rights::{Rights, ServerRights};
     use game_persistence::{
         Outcome, PermissionActor, PermissionChange, Reply, Request, RequestId, StoredGrants,
     };
@@ -709,7 +709,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
 /// Review of D5-5c2a: a configured admin spawns admin (the join passes its number).
 #[test]
 fn a_configured_admin_spawns_admin() {
-    use crate::commands::{Rights, ServerRights};
+    use crate::rights::{Rights, ServerRights};
     let identity = IdentityKey::dev_client(1);
     let (mut app, manual, link) = joining_app(&identity);
     let mut rights = ServerRights::builtin();
@@ -748,7 +748,7 @@ fn a_configured_admin_spawns_admin() {
 /// is never a grant.
 #[test]
 fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
-    use crate::commands::ServerRights;
+    use crate::rights::ServerRights;
     use crate::roles::{DEFAULT_MAX_FLY_SPEED, FLY};
     use game_persistence::StoredCapability;
 
@@ -933,7 +933,7 @@ fn a_player_enters_with_the_players_body() {
 /// the row's); otherwise it is placed like anyone (`Placing`), noclip off, flying if it may.
 #[test]
 fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
-    use crate::commands::ServerRights;
+    use crate::rights::ServerRights;
     use crate::roles::{FLY, NOCLIP};
     use crate::session::Placing;
     use game_persistence::StoredCapability;

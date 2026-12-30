@@ -13,9 +13,8 @@ use game_sim::Tick;
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::*;
-use crate::commands::{
-    CommandLimiter, CommandLimits, Rights, StoredRights, dispatch_commands, plugin,
-};
+use crate::commands::{CommandLimiter, CommandLimits, dispatch_commands, plugin};
+use crate::rights::{Rights, StoredRights};
 use crate::roles::{ADMIN, MODERATOR};
 use crate::schedule::Stopping;
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
@@ -203,7 +202,7 @@ fn online(app: &mut App, raw: u32, identity: IdentityKey, grants: StoredGrants) 
         .spawn((
             rights,
             StoredRights(grants),
-            crate::commands::SessionGrants::default(),
+            crate::rights::SessionGrants::default(),
             LinkIdentity(identity),
             CommandLimiter::new(Tick(0), &CommandLimits::default()),
         ))

@@ -17,10 +17,10 @@ use lightyear::prelude::{PeerId, ReplicationSender};
 
 use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
-use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
 use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering, with_given};
 use crate::inventory::{Inventory, given_by, settle_worn};
+use crate::rights::{SessionGrants, StoredRights};
 use crate::session::cooldowns::Cooldowns;
 use crate::session::modes::KeptMode;
 use crate::session::move_abilities;
@@ -389,7 +389,7 @@ impl JoinContext<'_> {
                 identity.provider(),
                 Some(player),
                 &grants,
-                crate::commands::now_ms(),
+                crate::rights::now_ms(),
             )
         });
         let mode = kept.now().map(PlayerMode);

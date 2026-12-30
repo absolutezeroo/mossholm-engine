@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use crate::mechanisms::{ScheduledChanges, TimedUpdates};
 use bevy::prelude::*;
-use game_content::modes::ModeRules;
 use game_content::recipes::{InHand, Work, WorkedTable};
 use game_protocol::{Edit, PlayerId};
 #[cfg(test)]
@@ -182,42 +181,6 @@ pub fn check_and_apply(
         &mut limiter.cooldown,
         ctx.now,
     )?)
-}
-
-/// What `rights` and the mode of these `rules` allow an editor (ADR 0041, ADR 0099): `(may_build,
-/// may_interact)`, from `mossholm.build` and `mossholm.interact`, which the mode must let it do too; unknown
-/// rights, or no `ServerRights`, allow nothing (fail closed).
-pub(crate) fn edit_rights(
-    server: Option<&crate::commands::ServerRights>,
-    rights: Option<&crate::commands::Rights>,
-    rules: &ModeRules,
-) -> (bool, bool) {
-    let holds = |name| holds(server, rights, name);
-    (
-        rules.builds && holds(crate::roles::BUILD),
-        rules.interacts && holds(crate::roles::INTERACT),
-    )
-}
-
-/// Whether `rights` and the mode of these `rules` let a player strike (ADR 0101): what its role lets it use, and
-/// what its mode says of blows alone.
-pub(crate) fn may_strike(
-    server: Option<&crate::commands::ServerRights>,
-    rights: Option<&crate::commands::Rights>,
-    rules: &ModeRules,
-) -> bool {
-    rules.strikes && holds(server, rights, crate::roles::INTERACT)
-}
-
-fn holds(
-    server: Option<&crate::commands::ServerRights>,
-    rights: Option<&crate::commands::Rights>,
-    name: &str,
-) -> bool {
-    server
-        .and_then(|server| server.capabilities.id(name))
-        .zip(rights)
-        .is_some_and(|(id, rights)| rights.capabilities.contains(id))
 }
 
 impl Editor {

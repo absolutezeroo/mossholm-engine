@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use game_persistence::{IdentityKey, StoredGrants};
 
 use super::{app, command, done, id, online, rights};
-use crate::commands::{Rights, ServerRights, SessionGrants, StoredRights};
+use crate::rights::{Rights, ServerRights, SessionGrants, StoredRights};
 use crate::roles::MODERATOR;
 use crate::session::Sessions;
 

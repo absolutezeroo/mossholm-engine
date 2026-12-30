@@ -59,7 +59,7 @@ impl ServerConfig {
     /// The players `admins` lists, for [`ServerRights::initial_admins`]
     /// (`add_server_plugins` sets it).
     ///
-    /// [`ServerRights::initial_admins`]: crate::commands::ServerRights::initial_admins
+    /// [`ServerRights::initial_admins`]: crate::rights::ServerRights::initial_admins
     pub fn initial_admins(&self) -> std::collections::BTreeSet<game_protocol::PlayerId> {
         self.admins
             .value
@@ -615,7 +615,7 @@ impl ServerConfig {
     /// number in a token signed with that key (`session::identity`). Such an identity then gives
     /// no right: `admins` is refused ([`load_dedicated`](crate::config::load_dedicated)), and what
     /// the world stored counts for nothing
-    /// ([`ServerRights::forgeable_identities`](crate::commands::ServerRights)).
+    /// ([`ServerRights::forgeable_identities`](crate::rights::ServerRights)).
     pub fn identities_are_forgeable(&self) -> bool {
         self.exposure != Exposure::Loopback && self.is_dev_key()
     }

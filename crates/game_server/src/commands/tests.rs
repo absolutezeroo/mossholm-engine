@@ -9,6 +9,8 @@ use game_sim::Tick;
 
 use super::*;
 use crate::command::{ArgKind, ArgSpec, CommandSpec};
+use crate::rights::AdminList;
+use crate::roles::{OWNER_RANK, PLAYER};
 
 fn app() -> App {
     let mut app = App::new();
@@ -660,23 +662,23 @@ fn edit_rights_follow_the_role_and_fail_closed() {
         ..plain.clone()
     };
     assert_eq!(
-        crate::edit::edit_rights(Some(server), Some(&player), &looks),
+        crate::rights::edit_rights(Some(server), Some(&player), &looks),
         (false, true)
     );
     assert_eq!(
-        crate::edit::edit_rights(Some(server), Some(&visitor), &plain),
+        crate::rights::edit_rights(Some(server), Some(&visitor), &plain),
         (false, false)
     );
     assert_eq!(
-        crate::edit::edit_rights(Some(server), Some(&player), &plain),
+        crate::rights::edit_rights(Some(server), Some(&player), &plain),
         (true, true)
     );
     assert_eq!(
-        crate::edit::edit_rights(Some(server), None, &plain),
+        crate::rights::edit_rights(Some(server), None, &plain),
         (false, false)
     );
     assert_eq!(
-        crate::edit::edit_rights(None, Some(&player), &plain),
+        crate::rights::edit_rights(None, Some(&player), &plain),
         (false, false)
     );
 }

@@ -30,16 +30,16 @@ use game_sim::{
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
-use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::creatures::harmed::{Attacker, Dies};
 use crate::creatures::{CreatureJudge, Creatures, Kinds, Touching};
-use crate::edit::may_strike;
 use crate::gauges::{BodyRules, Dead, GaugeStep};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::item_use::Uses;
 use crate::mechanisms::TouchRules;
 use crate::protected::{Areas, SafePlaces};
+use crate::rights::may_strike;
+use crate::rights::{Rights, ServerRights};
 use crate::session::{Placing, SessionPlayer};
 use crate::ticks::is_ahead;
 use crate::trail::{MOST_BACK, PlayerTrail};

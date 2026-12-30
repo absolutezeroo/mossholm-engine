@@ -45,10 +45,10 @@ use super::LinkIdentity;
 use super::ids::PlayerIds;
 use super::modes::{KeptMode, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
-use crate::commands::ServerRights;
 use crate::edit::EditLimits;
 use crate::gauges::{BodyRules, GaugeRules};
 use crate::inventory::{Inventory, InventoryLimits, WornItems};
+use crate::rights::ServerRights;
 use crate::streaming::StreamingLimits;
 use crate::world::{
     ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,

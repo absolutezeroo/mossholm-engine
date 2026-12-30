@@ -446,9 +446,9 @@ fn the_recorded_changes_name_the_issuer_and_the_end() {
     let (mut app, host, _) = host_and_guest();
     command(&mut app, host, "role 2 moderator");
     command(&mut app, host, "role 2 player");
-    let before = crate::commands::now_ms();
+    let before = crate::rights::now_ms();
     command(&mut app, host, "grant 2 mossholm.kick 10");
-    let after = crate::commands::now_ms();
+    let after = crate::rights::now_ms();
     command(&mut app, host, "revoke 2 mossholm.kick");
     let changes = batch(&mut app);
     let actor = PermissionActor::Player(id(1));

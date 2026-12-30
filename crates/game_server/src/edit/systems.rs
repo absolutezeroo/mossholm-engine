@@ -24,9 +24,8 @@ use super::means::{Means, Paying};
 use super::stock::Purse;
 use super::{
     Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
-    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester,
 };
-use crate::commands::{Rights, ServerRights};
 use crate::creatures::{Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
@@ -35,6 +34,8 @@ use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
 use crate::protected::Areas;
+use crate::rights::edit_rights;
+use crate::rights::{Rights, ServerRights};
 use crate::schedule::{ServerSet, Step};
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};

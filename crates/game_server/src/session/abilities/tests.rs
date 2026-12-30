@@ -15,7 +15,7 @@ use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos}
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::{follow_rights, move_abilities};
-use crate::commands::{Rights, ServerRights};
+use crate::rights::{Rights, ServerRights};
 use crate::roles::{ADMIN, BODY, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR, NOCLIP};
 use crate::session::{JoinLimits, Placing, SessionPlayer};
 use crate::trail::PlayerTrail;
