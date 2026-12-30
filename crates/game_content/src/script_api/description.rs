@@ -1521,7 +1521,7 @@ pub const API: &[Module] = &[
     Module {
         name: "lists",
         doc: "What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has \
-              its own, 1024 at most and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in \
+              its own, 1024 at most, of 100000 rows and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in \
               `storage` what they are made of, and fill one before it is shown if this script did not yet.",
         experimental: false,
         events: &[],

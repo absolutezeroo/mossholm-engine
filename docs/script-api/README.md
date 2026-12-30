@@ -435,7 +435,7 @@ The screens of the packs (`screens/<name>.ron`), shown to a player: what each ho
 
 ## `lists`
 
-What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has its own, 1024 at most and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in `storage` what they are made of, and fill one before it is shown if this script did not yet.
+What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has its own, 1024 at most, of 100000 rows and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in `storage` what they are made of, and fill one before it is shown if this script did not yet.
 
 ### Commands
 

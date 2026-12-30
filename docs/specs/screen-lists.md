@@ -121,7 +121,7 @@ began. The loading is the first pass: everything is new to it.
 - **After the loading only what changed goes**: a row changed several times in a tick is sent once, as it is at the end of it. One changed during a long pass may be sent twice, never as it was before.
 - **A pass always ends**, for it follows the rows and not the changes: when more changes at each tick than can be sent, every row is still told in its turn. Going by the last changes would send the
   first rows again and again, and the last never.
-- A removed row leaves its number, told once to those who may have it. The last 5,000 are kept: a player who was that late starts again from nothing.
+- A removed row leaves its number, told once to those who may have it. The last 1,000 are kept, or as many as the source has rows if that is more: a player who was that late starts again from nothing.
 - **A row is encoded once, as it is set**, and those bytes go to all who look.
 - A player costs a few numbers, not a queue: a slow client costs no more than another. Nothing changed is one comparison a player.
 - What is sent is bounded for each player and **for the whole server**, for 500 loadings at once would be 70 MB a second. Three quarters are for changes, the rest and what they leave for loadings; both are
@@ -143,7 +143,7 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 | | |
 |---|---|
 | Lists in a screen; columns of one | 4; 8 |
-| Rows of a source | 5,000 |
+| Rows of a source; of all those of a pack | 5,000; 100,000, for the smallest row takes some hundred bytes of the server's memory |
 | A row on the wire; a text column; its `id` | 256 bytes; 64 characters; 64 bytes |
 | Rows in one command; in all that one event asks | 16 KiB as the script writes them, about 150; 64 KiB (`script_answer_kib`) |
 | Bytes of a source; of all those of a pack | 1 MiB; 8 MiB |

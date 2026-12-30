@@ -43,6 +43,8 @@ pub(super) fn ask(
                 .and_then(|(_, definition)| definition.lists.get(usize::from(place)))
                 .ok_or("the list is in no screen any more")?;
             let rows = read_rows(&set.rows).map_err(|why| why.to_string())?;
+            // Before the work of each: a pack past its share of a tick costs no more of it.
+            (lists.may_change(pack, rows.len())).map_err(|why| why.to_string())?;
             let rows: Vec<NewRow> = (rows.iter())
                 .map(|row| new_row(list, row, &id_of))
                 .collect::<Result<_, _>>()?;

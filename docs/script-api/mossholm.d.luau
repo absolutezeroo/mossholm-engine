@@ -925,7 +925,7 @@ declare screens: {
 	show_list: (player: Player, screen: string, list: string, source: string) -> (),
 }
 
---- What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has its own, 1024 at most and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in `storage` what they are made of, and fill one before it is shown if this script did not yet.
+--- What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has its own, 1024 at most, of 100000 rows and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in `storage` what they are made of, and fill one before it is shown if this script did not yet.
 declare lists: {
 	--- Makes an empty source for a list of a screen, in place of one of that name: whoever looked at that one is left with an empty list, until it is shown another.
 	create: (source: string, screen: string, list: string, players: { Player }?) -> (),

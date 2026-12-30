@@ -40,7 +40,9 @@ pub enum NotRows {
     NoList,
     #[error("row {0} is not a table of what it holds, by name")]
     NoRow(u32),
-    #[error("a row holds texts, whole numbers and booleans, not what row {row} has under {name:?}")]
+    #[error(
+        "a row holds texts, booleans and whole numbers of 32 bits, not what row {row} has under {name:?}"
+    )]
     Holds { row: u32, name: String },
 }
 

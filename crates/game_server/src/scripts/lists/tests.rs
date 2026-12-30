@@ -156,7 +156,7 @@ fn rows_are_set_all_or_none() {
     let mut server = Server::new();
     let long = "x".repeat(MAX_ID_BYTES + 1);
     let column = "c".repeat(5_000);
-    let wrong: [(With<'_>, &str); 15] = [
+    let wrong: [(With<'_>, &str); 16] = [
         (&[("id", None)], "`id`"),
         (&[("id", Some(text("")))], "`id`"),
         (&[("id", Some(text(&long)))], "`id`"),
@@ -167,7 +167,12 @@ fn rows_are_set_all_or_none() {
         (&[(column.as_str(), Some(ScriptParam::Int(1)))], "no column"),
         (&[("price", None)], "no `price`"),
         (&[("price", Some(ScriptParam::Int(100)))], "`price`"),
-        (&[("price", Some(ScriptParam::Int(i64::MIN)))], "`price`"),
+        (
+            &[("price", Some(ScriptParam::Int(3_000_000_000)))],
+            "`price`",
+        ),
+        // Not even a number that is read.
+        (&[("price", Some(ScriptParam::Int(i64::MIN)))], "\"price\""),
         (&[("price", Some(text("3")))], "`price`"),
         (&[("ready", Some(ScriptParam::Int(1)))], "`ready`"),
         (&[("by", Some(text("five!")))], "`by`"),
