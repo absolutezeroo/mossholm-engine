@@ -23,20 +23,17 @@ use game_voxel::BlockRegistry;
 use super::Scripts;
 use super::screens::Shown;
 use super::sky::SkyView;
-use super::world::{Looked, Seen, Vitals};
-use crate::creatures::Creatures;
+use super::world::{Lent, Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{
-    Containers, GroundView, Inventory, LetsWear, SelectedSlot, UiRequests, Wearing, WornItems,
-};
+use crate::inventory::{Inventory, LetsWear, SelectedSlot, UiRequests, Wearing, WornItems};
 use crate::item_use::UsingItem;
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
-use crate::world::{BlockData, BlockFluids, ChunkMessages, WorldClock};
+use crate::world::{BlockData, WorldClock};
 
 /// How long a player is told why it was refused.
 const WHY_SECONDS: u32 = 4;
@@ -209,10 +206,12 @@ fn ask_scripts(
         return false;
     };
     let looked = Looked {
-        // Lent without copying a chunk, as for the rest of the scripts' run.
-        world: std::mem::take(world),
-        // The edit being decided holds them.
-        messages: ChunkMessages::default(),
+        // The world alone: the edit being decided holds its messages, and the rest
+        // answers nothing.
+        lent: Lent {
+            world: std::mem::take(world),
+            ..Lent::default()
+        },
         blocks,
         players: std::mem::take(&mut view.players),
         now: view.now,
@@ -220,17 +219,13 @@ fn ask_scripts(
         gauge_names: Arc::clone(&view.gauge_names),
         sky: view.sky.clone(),
         // Not read while an edit is decided.
-        containers: Containers::default(),
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
         worn: Arc::clone(&view.worn),
         data: view.data.clone(),
         // Nor these.
-        fluids: BlockFluids::default(),
         reservoirs: Arc::default(),
         networks: view.networks.clone(),
-        ground: GroundView::default(),
-        creatures: Creatures::default(),
         creature_kinds: Arc::default(),
         remains: BTreeMap::new(),
         recipes: Arc::default(),
@@ -239,7 +234,7 @@ fn ask_scripts(
     let (back, refused) = host.decide(looked, event);
     match back {
         Some(looked) => {
-            *world = looked.world;
+            *world = looked.lent.world;
             view.players = looked.players;
         }
         None => view.lost = true,

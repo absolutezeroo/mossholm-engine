@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bevy::prelude::Entity;
+use bevy::prelude::{DetectChangesMut, Entity, ResMut};
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
@@ -16,11 +16,11 @@ use game_script::{
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId};
 
 use crate::creatures::{Creatures, Kinds, SeenCreature};
 use crate::gauges::PlayerGauges;
-use crate::inventory::{self, Containers, GroundView, Inventory, Lain, StackData};
+use crate::inventory::{self, Containers, GroundView, Inventory, ItemSystem, Lain, StackData};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::ReservoirRules;
 use crate::mechanisms::around::first_part;
@@ -28,7 +28,9 @@ use crate::mechanisms::networks::Networks;
 use crate::mechanisms::reservoirs::Reservoir;
 use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
-use super::containers::BlockSlots;
+use super::block_data::BlockWrites;
+use super::containers::{BlockSlots, ScriptContainers};
+use super::creatures::ScriptCreatures;
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
@@ -96,12 +98,74 @@ fn units(parts: i32) -> f64 {
     f64::from(parts) / 1000.0
 }
 
-pub(super) struct Looked {
-    /// The server's world itself, moved here and moved back.
+/// What the server moves out of its own resources into the runtime, which owns what it reads, and takes back
+/// before anything else looks at it: each time commands are made, and at the end. While an action is decided
+/// only the world is lent ([`super::judge`]), the rest is empty.
+#[derive(Default)]
+pub(super) struct Lent {
+    /// The server's world itself: moved, no chunk is copied.
     pub world: VoxelWorld,
-    /// Its chunks' messages, moved likewise: what numbers the changes of each. None while an edit is
-    /// decided, which has them.
+    /// Its chunks' messages: what numbers the changes of each.
     pub messages: ChunkMessages,
+    pub containers: Containers,
+    /// What the blocks that keep a fluid hold.
+    pub fluids: BlockFluids,
+    /// The stacks that lie.
+    pub ground: GroundView,
+    pub creatures: Creatures,
+}
+
+impl Lent {
+    /// Moves everything out, marking nothing as changed. Nothing may run before [`Self::give_back`].
+    pub fn take(
+        world: &mut ResMut<'_, VoxelWorld>,
+        messages: &mut ResMut<'_, ChunkMessages>,
+        containers: &mut ScriptContainers<'_, '_>,
+        fluids: &mut BlockWrites<'_>,
+        ground: &mut ItemSystem<'_, '_>,
+        creatures: &mut ScriptCreatures<'_, '_>,
+    ) -> Self {
+        Self {
+            world: std::mem::take(world.bypass_change_detection()),
+            messages: std::mem::take(messages.bypass_change_detection()),
+            containers: containers.lend(),
+            fluids: fluids.lend(),
+            ground: ground.lend_ground(),
+            creatures: creatures.lend(),
+        }
+    }
+
+    /// Puts everything back where [`Self::take`] found it.
+    pub fn give_back(
+        self,
+        world: &mut ResMut<'_, VoxelWorld>,
+        messages: &mut ResMut<'_, ChunkMessages>,
+        containers: &mut ScriptContainers<'_, '_>,
+        fluids: &mut BlockWrites<'_>,
+        ground: &mut ItemSystem<'_, '_>,
+        creatures: &mut ScriptCreatures<'_, '_>,
+    ) {
+        // Without `..`: what is lent and not given back is lost, so a new field has to be named here.
+        let Self {
+            world: lent_world,
+            messages: lent_messages,
+            containers: lent_containers,
+            fluids: lent_fluids,
+            ground: lent_ground,
+            creatures: lent_creatures,
+        } = self;
+        *world.bypass_change_detection() = lent_world;
+        *messages.bypass_change_detection() = lent_messages;
+        containers.give_back(lent_containers);
+        fluids.give_back(lent_fluids);
+        ground.give_back_ground(lent_ground);
+        creatures.give_back(lent_creatures);
+    }
+}
+
+/// All that a script may read, for the length of its calls.
+pub(super) struct Looked {
+    pub lent: Lent,
     pub blocks: Arc<BlockRegistry>,
     /// The players in the world, by id.
     pub players: BTreeMap<u32, Seen>,
@@ -112,8 +176,6 @@ pub(super) struct Looked {
     /// The gauges' names and bounds, which [`Vitals`] are numbered by.
     pub gauge_names: Arc<GaugeTable>,
     pub sky: SkyView,
-    /// The containers held, lent for the length of the calls; none while an edit is decided.
-    pub containers: Containers,
     pub container_slots: BlockSlots,
     /// The item types, which say how many of one a slot holds.
     pub items: Arc<Items>,
@@ -121,16 +183,10 @@ pub(super) struct Looked {
     pub worn: Arc<HeldItems>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
-    /// The fluids they hold, lent for the length of the calls; none while an edit is decided.
-    pub fluids: BlockFluids,
-    /// Which blocks hold one, and how: none either while an edit is decided.
+    /// Which blocks keep a fluid, and how: none while an edit is decided.
     pub reservoirs: Arc<ReservoirRules>,
     /// The networks of connected blocks: those the tick keeps.
     pub networks: Networks,
-    /// The stacks that lie, lent for the length of the calls; none while an edit is decided.
-    pub ground: GroundView,
-    /// The creatures, lent for the length of the calls; none while an edit is decided.
-    pub creatures: Creatures,
     /// What the dead whose death is yet to be heard kept for their mods.
     pub remains: BTreeMap<CreatureId, StackData>,
     pub creature_kinds: Arc<Kinds>,
@@ -236,6 +292,13 @@ fn lying(lain: &Lain<'_>) -> GroundStack {
 }
 
 impl Looked {
+    /// What the cell `pos` holds, `None` past the world's edge or where it is not loaded.
+    fn cell(&self, pos: BlockPos) -> Option<Cell> {
+        pos.is_in_world()
+            .then(|| self.lent.world.cell(pos))
+            .flatten()
+    }
+
     /// The mode of a player, with its name.
     fn mode_of(&self, player: u32) -> Option<(&str, &ModeRules)> {
         self.modes.get(self.players.get(&player)?.mode?)
@@ -244,17 +307,17 @@ impl Looked {
     /// The stacks of the container of a cell, once read, with the slots it counts.
     fn container(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Inventory, u16)> {
         let pos = BlockPos::new(x, y, z);
-        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let cell = self.cell(pos)?;
         let slots = *self.container_slots.get(&cell.first)?;
-        Some((self.containers.get(pos)?, slots))
+        Some((self.lent.containers.get(pos)?, slots))
     }
 
     /// The block of a cell that keeps a fluid, and which it holds, by name, and how much.
     fn reservoir(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Reservoir, Option<(&str, u32)>)> {
         let pos = BlockPos::new(x, y, z);
-        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let cell = self.cell(pos)?;
         let own = self.reservoirs.reservoir(cell.first)?;
-        let held = self.fluids.get(pos);
+        let held = self.lent.fluids.get(pos);
         Some((
             own,
             held.map(|held| (held.fluid.as_str(), held.amount.get())),
@@ -302,7 +365,10 @@ fn creature(seen: SeenCreature<'_>) -> Creature {
 
 impl ScriptWorld for Looked {
     fn creature(&self, id: u32) -> Option<Creature> {
-        let seen = self.creatures.seen(CreatureId(id), &self.creature_kinds);
+        let seen = self
+            .lent
+            .creatures
+            .seen(CreatureId(id), &self.creature_kinds);
         seen.map(creature)
     }
 
@@ -316,12 +382,12 @@ impl ScriptWorld for Looked {
         let within = i32::try_from(within).unwrap_or(i32::MAX);
         let asked = (kind, after.map(CreatureId));
         let at = BlockPos::new(x, y, z);
-        let seen = (self.creatures).seen_around(at, within, asked, &self.creature_kinds);
+        let seen = (self.lent.creatures).seen_around(at, within, asked, &self.creature_kinds);
         seen.into_iter().map(creature).collect()
     }
 
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
-        let held = (self.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
+        let held = (self.lent.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
         held.map(units)
     }
 
@@ -354,13 +420,13 @@ impl ScriptWorld for Looked {
 
     fn block(&self, (x, y, z): (i32, i32, i32)) -> Option<String> {
         let pos = BlockPos::new(x, y, z);
-        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let cell = self.cell(pos)?;
         self.blocks.name(cell.first).map(str::to_owned)
     }
 
     fn origin(&self, (x, y, z): (i32, i32, i32)) -> Option<(i32, i32, i32)> {
         let pos = BlockPos::new(x, y, z);
-        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let cell = self.cell(pos)?;
         let (first, _) = place_in_block(&self.blocks, cell.first, pos);
         Some((first.x, first.y, first.z))
     }
@@ -368,7 +434,10 @@ impl ScriptWorld for Looked {
     fn revision(&self, (x, y, z): (i32, i32, i32)) -> Option<u32> {
         let pos = BlockPos::new(x, y, z);
         let chunk = pos.is_in_world().then(|| pos.chunk())?;
-        self.messages.revision(chunk).map(|revision| revision.0)
+        self.lent
+            .messages
+            .revision(chunk)
+            .map(|revision| revision.0)
     }
 
     fn properties(&self, block: &str) -> Option<ScriptParam> {
@@ -499,6 +568,7 @@ impl ScriptWorld for Looked {
         let id = CreatureId(id);
         // One that died keeps what it had for the handlers that hear of it.
         let kept = self
+            .lent
             .creatures
             .data_of(id)
             .or_else(|| self.remains.get(&id))?;
@@ -509,7 +579,7 @@ impl ScriptWorld for Looked {
         let pos = BlockPos::new(x, y, z);
         let data = pos
             .is_in_world()
-            .then(|| self.data.get(&self.world, &self.blocks, pos))
+            .then(|| self.data.get(&self.lent.world, &self.blocks, pos))
             .flatten()?;
         StackData::new(data).compartment(pack).map(<[u8]>::to_vec)
     }
@@ -563,7 +633,7 @@ impl ScriptWorld for Looked {
     }
 
     fn ground_stack(&self, id: u32) -> Option<GroundStack> {
-        self.ground.stack(id).as_ref().map(lying)
+        self.lent.ground.stack(id).as_ref().map(lying)
     }
 
     fn ground_stacks(
@@ -573,12 +643,12 @@ impl ScriptWorld for Looked {
         after: Option<u32>,
     ) -> Vec<GroundStack> {
         let cell = |(x, y, z)| BlockPos::new(x, y, z);
-        let found = self.ground.stacks(cell(from), cell(to), after);
+        let found = self.lent.ground.stacks(cell(from), cell(to), after);
         found.iter().map(lying).collect()
     }
 
     fn ground_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
-        self.ground.data(pack, id)
+        self.lent.ground.data(pack, id)
     }
 
     fn hour(&self) -> f64 {

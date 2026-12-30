@@ -35,7 +35,7 @@ use super::log::{Missed, Trouble};
 use super::screens::{self, Shown};
 use super::sky::Sky;
 use super::tell::Lines;
-use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
+use super::world::{Lent, Looked, RecipeIndex, Seen, Vitals, place_in_block};
 use super::{Happened, Heard, ScriptSettings, Scripts, hear, pack_of};
 use crate::creatures::harmed::Attacker;
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
@@ -459,17 +459,22 @@ pub(super) fn run_scripts(
     let players = present.seen(&mut inventories, at_tick);
     // What the blocks changed before now kept is gone before a script reads it.
     writes.follow(&mut frame, registry, inventories.saves());
+    let lent = Lent::take(
+        &mut world,
+        &mut messages,
+        &mut containers,
+        &mut writes,
+        &mut inventories,
+        &mut creatures,
+    );
     let looked =
         Looked {
-            // Lent without copying a chunk: a change would be seen by nothing else.
-            world: std::mem::take(world.bypass_change_detection()),
-            messages: std::mem::take(messages.bypass_change_detection()),
+            lent,
             blocks: Arc::clone(registry),
             players,
             now: clock.ticks(),
             sky: sky.view(clock.ticks()),
             container_slots: containers.slots(),
-            containers: containers.lend(),
             items: Arc::clone(
                 item_types
                     .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
@@ -478,11 +483,8 @@ pub(super) fn run_scripts(
             scripted: scripted.as_deref().cloned().unwrap_or_default(),
             data: writes.shared(),
             reservoirs: writes.reservoirs(),
-            fluids: writes.lend(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
-            ground: inventories.lend_ground(),
             creature_kinds: creatures.kinds(),
-            creatures: creatures.lend(),
             remains: creatures.remains(),
             recipes: recipe_index.clone().unwrap_or_default(),
             modes: Arc::clone(mode_table.get_or_insert_with(|| {
@@ -502,12 +504,14 @@ pub(super) fn run_scripts(
     // inventory or a cell that is about to change.
     let (back, mut ran) = host.run_each(looked, |mut looked, batch| {
         // The world goes back while the commands are made, and the inventories they touch.
-        *world.bypass_change_detection() = std::mem::take(&mut looked.world);
-        *messages.bypass_change_detection() = std::mem::take(&mut looked.messages);
-        containers.give_back(std::mem::take(&mut looked.containers));
-        writes.give_back(std::mem::take(&mut looked.fluids));
-        inventories.give_back_ground(std::mem::take(&mut looked.ground));
-        creatures.give_back(std::mem::take(&mut looked.creatures));
+        std::mem::take(&mut looked.lent).give_back(
+            &mut world,
+            &mut messages,
+            &mut containers,
+            &mut writes,
+            &mut inventories,
+            &mut creatures,
+        );
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -1064,12 +1068,14 @@ pub(super) fn run_scripts(
             }
         }
         writes.follow(&mut frame, &blocks, inventories.saves());
-        looked.world = std::mem::take(world.bypass_change_detection());
-        looked.messages = std::mem::take(messages.bypass_change_detection());
-        looked.containers = containers.lend();
-        looked.fluids = writes.lend();
-        looked.ground = inventories.lend_ground();
-        looked.creatures = creatures.lend();
+        looked.lent = Lent::take(
+            &mut world,
+            &mut messages,
+            &mut containers,
+            &mut writes,
+            &mut inventories,
+            &mut creatures,
+        );
         (looked, told)
     });
     host.count_refused(trouble.take_refused());
@@ -1078,12 +1084,14 @@ pub(super) fn run_scripts(
         inventories.halt_saves("the script runtime lost the world lent to it");
         return;
     };
-    *world.bypass_change_detection() = looked.world;
-    *messages.bypass_change_detection() = looked.messages;
-    containers.give_back(looked.containers);
-    writes.give_back(looked.fluids);
-    inventories.give_back_ground(looked.ground);
-    creatures.give_back(looked.creatures);
+    looked.lent.give_back(
+        &mut world,
+        &mut messages,
+        &mut containers,
+        &mut writes,
+        &mut inventories,
+        &mut creatures,
+    );
     heard.0.extend(creatures_made);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
