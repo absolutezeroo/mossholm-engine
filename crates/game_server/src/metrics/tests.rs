@@ -12,6 +12,7 @@ use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::*;
 use crate::edit::{EditLimiter, EditLimits};
+use crate::schedule::TickEnd;
 use crate::streaming::{ChunkStream, StreamingLimits};
 
 /// The metrics alone, on `MinimalPlugins`, with `update_sleep` spent in `Update` every tick.

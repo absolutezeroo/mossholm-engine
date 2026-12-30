@@ -3121,7 +3121,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`explain::fluids`** `crates/game_server/src/explain/fluids.rs`: What a block holds of a fluid (ADR 0098), when it next moves some, and where that may go: the way through the blocks after it, what stops it, a round nothing leaves.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `explain`, `mechanisms::reservoirs`, `mechanisms::reservoirs::circuit`
 - **`failures`** `crates/game_server/src/failures.rs`: What fails in the server's systems: Bevy catches it and the server runs on, so it is counted, logged at most once per interval for each system (a panic also leaves its own line each time, the panic hook's), and a system of ours that keeps failing stops the server in good order (the final save, then an error code).
-  - uses: `metrics::tick`, `shutdown`
+  - uses: `schedule`, `shutdown`
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`, `startup`
 - **`far`** `crates/game_server/src/far.rs`: The far view (ADR 0046): the server builds surface tiles of the world around each player who asks and streams them to it, after the full chunks, on the far channel (`game_net::FarChannel`).
   - uses: `game_protocol::far`, `far::systems`, `schedule`, `session::join::limits`, `shutdown`, `world::generation`, `world::places`
@@ -3432,20 +3432,20 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `mechanisms::updates::counters`, `metrics::file`, `metrics::tick`, `world::generation::generator`, `world::generation::limits`
   - used by: `(crate root)`, `metrics::file`, `metrics::histogram`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `shutdown`, `game::integrated::metrics`
 - **`metrics::file`** `crates/game_server/src/metrics/file.rs`: The metrics file (ADR 0030, step LT-2a): with `metrics_file` set in `server.ron`, the dedicated server appends its measurements to a JSON Lines file, for load tests and operators.
-  - uses: `game_content::program`, `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`, `shutdown`, `streaming::stream`
+  - uses: `game_content::program`, `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`, `schedule`, `shutdown`, `streaming::stream`
   - used by: `config::settings`, `metrics`, `game_server (bin)`
 - **`metrics::histogram`** `crates/game_server/src/metrics/histogram.rs`: Tick histograms (ADR 0030, step LT-1): every server tick's wall time, by phase, with its period and its lateness, kept as HdrHistograms so that a run reads as percentiles (p50, p99, p99.9, max), never as an average that hides the rare slow ticks players feel.
   - uses: `game_sim`, `metrics`
   - used by: `metrics::file`, `metrics::tick`
 - **`metrics::publish`** `crates/game_server/src/metrics/publish.rs`: Handing each tick's `ServerMetrics` to the outside: the `game` binary passes them to its client app (single player), which shows them.
-  - uses: `metrics`, `metrics::tick`
+  - uses: `metrics`, `metrics::tick`, `schedule`
   - used by: `game::integrated::thread`
 - **`metrics::slow_tick`** `crates/game_server/src/metrics/slow_tick.rs`: The slow-tick log: a `warn!` when a server tick takes longer than `slow_tick_ms`, with its phases and what it did, at most once per `slow_tick_log_interval_ms` (a server that cannot keep up would otherwise log 30 lines a second).
   - uses: `metrics`
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::input`, `creatures`, `edit::limiter`, `failures`, `far::stream`, `far::surface`, `lying`, `mechanisms::collapse`, `mechanisms::updates`, `mechanisms::updates::counters`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::identity`, `session::join`, `streaming::stream`, `world::clock`, `world::database`, `world::generation::generator`, `world::generation::progress`
-  - used by: `failures`, `metrics`, `metrics::file`, `metrics::publish`
+  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::input`, `creatures`, `edit::limiter`, `failures`, `far::stream`, `far::surface`, `lying`, `mechanisms::collapse`, `mechanisms::updates`, `mechanisms::updates::counters`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `schedule`, `session::identity`, `session::join`, `streaming::stream`, `world::clock`, `world::database`, `world::generation::generator`, `world::generation::progress`
+  - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`pack_files`** `crates/game_server/src/pack_files.rs`: Reads the folders of the packs on the disk: as the server starts, and again when the scripts are reloaded.
   - uses: `game_content::listing`
   - used by: `scripts::reload`, `startup`
@@ -3478,7 +3478,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`round_robin`** `crates/game_server/src/round_robin.rs`: Sorted keys walked in turn, from where the last tick stopped: what is behind every per-tick cap.
   - used by: `creatures`, `edit::frame::scheduled`, `mechanisms::flow::schedule`, `mechanisms::responses::updates`, `mechanisms::signals::updates`, `mechanisms::spreads::updates`, `mechanisms::timed::updates`, `world::generation`, `world::save::first_save`, `world::unload`
 - **`schedule`** `crates/game_server/src/schedule.rs`: The stages of a server tick in `Update`, in order: every `Update` system of the server goes in one `ServerSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `appearance`, `between_players`, `commands`, `commands::scripts`, `creatures`, `edit::systems`, `effects`, `explain`, `far`, `gauges`, `intents` and 14 more
+  - used by: `(crate root)`, `appearance`, `between_players`, `commands`, `commands::scripts`, `creatures`, `edit::systems`, `effects`, `explain`, `failures`, `far`, `gauges` and 18 more
 - **`screens`** `crates/game_server/src/screens.rs`: Screen sessions (ADR 0071): only the server opens a screen, a player has at most one, and what a client asks of it names its session, so that nothing asked of a closed screen is ever done.
   - uses: `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::ui`, `game_net::protocol`, `screens::inputs`, `screens::shown`, `streaming::stream`
   - used by: `gauges::death`, `inventory`, `inventory::containers`, `inventory::opened`, `inventory::requests`, `inventory::requests::slot`, `inventory::sensed`, `inventory::works`, `item_use`, `screens::inputs`, `screens::shown`, `scripts` and 8 more

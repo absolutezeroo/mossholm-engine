@@ -38,9 +38,10 @@ use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
-use super::tick::{TickEnd, end_tick};
+use super::tick::end_tick;
 use super::{Counters, ServerMetrics};
 use crate::config::ServerConfig;
+use crate::schedule::TickEnd;
 use crate::streaming::ChunkStream;
 
 /// Version of the rows' format: a reader refuses another one.

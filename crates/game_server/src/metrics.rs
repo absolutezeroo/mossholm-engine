@@ -52,12 +52,11 @@ pub use slow_tick::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
     SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
-pub use tick::TickEnd;
 #[cfg(test)]
 pub(crate) use tick::{SendStart, SimulationStart, TickStart, UpdateStart};
 
 /// The server's state at the end of its last tick: a resource of the server app, rewritten by
-/// the last system of every tick (schedule [`TickEnd`]).
+/// the last system of every tick (schedule [`TickEnd`](crate::schedule::TickEnd)).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ServerMetrics {
     /// Server ticks measured since start.

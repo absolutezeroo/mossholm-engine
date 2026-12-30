@@ -9,6 +9,7 @@
 //! single plugin adds [`plugin`] too, or its stages run in no order. The other schedules (`PreUpdate`, `PostUpdate`, `FinalSave`, the metrics' marks)
 //! keep their own explicit orders.
 
+use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 
 /// A stage of the server tick in `Update`, run in declaration order (after `FixedMain`'s
@@ -66,6 +67,11 @@ pub(crate) enum Step {
     /// They are told whether players harm one another (stage [`ServerSet::Send`]).
     TellPlayersHarm,
 }
+
+/// Runs last in every server tick, after `Last`: the metrics put it there, and measure the tick in it
+/// (`ServerMetrics` is up to date after `end_tick`).
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TickEnd;
 
 pub(crate) fn plugin(app: &mut App) {
     app.configure_sets(

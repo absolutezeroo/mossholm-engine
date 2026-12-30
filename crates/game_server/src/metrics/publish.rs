@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 
 use super::ServerMetrics;
-use super::tick::{TickEnd, end_tick};
+use super::tick::end_tick;
+use crate::schedule::TickEnd;
 
 /// Where the snapshots go.
 #[derive(Resource)]

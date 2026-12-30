@@ -29,6 +29,7 @@ use crate::far::{ServerSurface, TileStream};
 use crate::lying::Lying;
 use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
+use crate::schedule::TickEnd;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
 use crate::world::{BlockBiomes, ChunkGeneration, WorldClock, WorldDatabase};
@@ -58,11 +59,6 @@ pub struct UpdateStart;
 /// Runs before `PostUpdate`: replication and send start.
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SendStart;
-
-/// Runs last in every server tick, after `Last`: the tick is measured here
-/// ([`ServerMetrics`] is up to date after `end_tick`).
-#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct TickEnd;
 
 /// The instants of this tick's marks. Cleared at each start, so a mark that did not run reads
 /// as missing, never as the previous tick's.

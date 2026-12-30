@@ -21,7 +21,7 @@ use bevy::ecs::error::{BevyError, ErrorContext};
 use bevy::log::error;
 use bevy::prelude::{App, AppExit, IntoScheduleConfigs as _, MessageWriter, Res, Resource};
 
-use crate::metrics::TickEnd;
+use crate::schedule::TickEnd;
 
 /// Default `failed_system_stop_ticks`: 3 s. Something passing is over by then.
 pub const DEFAULT_FAILED_SYSTEM_STOP_TICKS: u32 = 90;
