@@ -9,6 +9,7 @@
 //! worths cross never take turns.
 
 mod attack;
+mod flight;
 mod route;
 mod says;
 mod steps;
@@ -28,6 +29,7 @@ use super::rules::{Deed, Rests, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
 use super::way::{Around, Wet};
 pub(super) use attack::{Quarry, between};
+use flight::is_aloft;
 pub(super) use route::Asked;
 use route::Route;
 pub(super) use says::Heard;
@@ -403,17 +405,25 @@ impl Mind {
             }
         }
         self.step_aside(ask, &mut input);
+        self.comes_down(ask, &mut input);
         self.speak_up(ask);
-        if ask.wet == Wet::Swims {
+        if ask.wet == Wet::Swims && input.buttons & MoveInput::FLY == 0 {
             input.buttons |= MoveInput::JUMP;
         }
+        let aloft = is_aloft(ask);
+        let next = self.next(rules, now, moves);
+        let next = if aloft {
+            next.min(now + LOOKS_EVERY)
+        } else {
+            next
+        };
         Thought {
             input,
-            shown: self.shown(rules),
+            shown: self.shown(rules, aloft),
             asks: self.asks(),
             calls: self.says.now.take(),
             deals: self.deals.take(),
-            next: self.next(rules, now, moves).max(now + 1),
+            next: next.max(now + 1),
         }
     }
 
@@ -615,8 +625,10 @@ impl Mind {
             .collect()
     }
 
-    fn shown(&self, rules: &Rules) -> Shown {
+    /// What it plays at rest is not seen while it is `aloft`: it comes down first.
+    fn shown(&self, rules: &Rules, aloft: bool) -> Shown {
         let act = match self.step_of(rules) {
+            Some(Step::Act { .. }) if aloft => None,
             Some(Step::Act { name, .. }) => Some(name.clone()),
             Some(Step::Attack { by, .. }) => {
                 let swings = matches!(self.doing, Some(Doing { act: Act::Attacks(attack), .. }) if attack.swings);

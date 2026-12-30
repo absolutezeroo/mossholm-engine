@@ -213,6 +213,15 @@ pub struct MoveAbilities {
 }
 
 impl MoveAbilities {
+    /// A creature's: it flies if its body can, at the base speed. Its input is the server's own.
+    pub const OF_CREATURES: Self = Self {
+        fly: true,
+        max_fly_speed: 0,
+        noclip: false,
+        inert: false,
+        aloft: false,
+    };
+
     /// What is left of them in `body`: flight and noclip only where it is capable of them, and
     /// neither when it does nothing by itself. A flight lent to the body counts, at the base speed at most
     /// and never through blocks: those are the server's grant alone.

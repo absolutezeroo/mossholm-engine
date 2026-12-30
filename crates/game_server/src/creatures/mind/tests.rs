@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use game_content::creatures::Pace;
 use game_protocol::PlayerId;
-use game_sim::{BodyMotion, HOUR, VoxelWorld, step_player};
+use game_sim::{BodyMotion, HOUR, MoveAbilities, VoxelWorld, step_player};
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
 
@@ -13,6 +13,8 @@ use super::super::rules::Whom;
 use super::super::senses::trust_in;
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
+
+mod flight;
 
 const U: i32 = SUB_BLOCK_UNITS;
 
@@ -81,6 +83,7 @@ impl<'a> Game<'a> {
     fn new(shipped: &'a Shipped, world: VoxelWorld, at: game_voxel::SubBlockPos) -> Self {
         let mut state = PlayerState {
             pos: at,
+            abilities: MoveAbilities::OF_CREATURES,
             ..PlayerState::default()
         };
         state.movement.on_ground = true;

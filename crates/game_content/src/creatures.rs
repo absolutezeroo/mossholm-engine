@@ -94,6 +94,8 @@ pub const VOICE_EVERY_S_RANGE: RangeInclusive<f32> = 0.5..=3600.0;
 pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 /// How deep a creature may go down at once, in blocks.
 pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
+/// How high one may fly above the ground, in blocks.
+pub const FLIES_RANGE: RangeInclusive<f32> = 1.0..=32.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 /// How long ago a harm may be asked about, in seconds.
@@ -380,6 +382,10 @@ pub struct CreatureWays {
     /// How deep it goes down at once, in blocks, 0 to 32; without it, two of its jumps.
     #[serde(default)]
     pub drops: Option<f32>,
+    /// How high it flies, in blocks: a number, or the least and the most, 1 to 32, above the higher of where it left the
+    /// ground and where it goes; 2 to 6 without it. Lower on a short way.
+    #[serde(default)]
+    pub flies: Option<Between>,
     /// `true`: it goes straight, and gives up before what is in its way, in place of looking for a way round: that is
     /// most of what one that goes far costs. For small ones that come in numbers.
     #[serde(default)]
@@ -694,11 +700,11 @@ pub enum Worth {
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum Step {
     /// Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
-    /// drop that would harm it.
+    /// drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none.
     Wander {
         /// How far at most, in blocks: 1 to 64.
         within: f32,
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
@@ -730,12 +736,13 @@ pub enum Step {
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
     },
-    /// Goes away from one it knows. It cannot when it knows of none.
+    /// Goes away from one it knows. It cannot when it knows of none. In the air, it comes down once it is far enough, or
+    /// goes where the next step says.
     Flee {
         from: Who,
         /// How far from it is enough, in blocks: 1 to 64.
         to: f32,
-        /// How fast: `run`, unless it says `walk`.
+        /// How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`.
         #[serde(default = "run")]
         pace: Pace,
     },
@@ -745,7 +752,7 @@ pub enum Step {
         who: Who,
         /// How near is enough, in blocks: 1 to 48.
         stops: f32,
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
@@ -761,7 +768,7 @@ pub enum Step {
         most: f32,
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
@@ -770,7 +777,7 @@ pub enum Step {
     ToCover {
         /// How far it looks for some, in blocks: 1 to 32.
         within: f32,
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
@@ -784,13 +791,13 @@ pub enum Step {
         blocks: Vec<String>,
         /// How far it looks for one, in blocks: 1 to 32.
         within: f32,
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
     /// Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
     GoHome {
-        /// How fast: `walk`, unless it says `run`.
+        /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
         pace: Pace,
     },
@@ -813,7 +820,7 @@ pub enum Step {
         /// After how many blows that struck it is over, dead or not: 1 to 32. As many as it takes without it.
         #[serde(default)]
         blows: Option<u8>,
-        /// How fast: `run`, unless it says `walk`.
+        /// How it goes: `run`, unless it says `walk`, `fly` or `fly_fast`.
         #[serde(default = "run")]
         pace: Pace,
     },
@@ -825,7 +832,9 @@ pub enum Step {
     },
 }
 
-/// How fast a creature goes.
+/// How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
+/// what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
+/// first, on dry ground.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pace {
@@ -834,6 +843,43 @@ pub enum Pace {
     Walk,
     /// At its body's sprint.
     Run,
+    /// In the air, at its body's `fly.speed`.
+    Fly,
+    /// In the air, at the sprint of its body's `fly`.
+    FlyFast,
+}
+
+impl Pace {
+    /// Whether it is in the air.
+    #[must_use]
+    pub const fn flies(self) -> bool {
+        matches!(self, Self::Fly | Self::FlyFast)
+    }
+}
+
+impl Step {
+    /// How it goes, for one that goes somewhere.
+    #[must_use]
+    pub const fn pace(&self) -> Option<Pace> {
+        match self {
+            Self::Wander { pace, .. }
+            | Self::Flee { pace, .. }
+            | Self::Approach { pace, .. }
+            | Self::Follow { pace, .. }
+            | Self::ToCover { pace, .. }
+            | Self::GoTo { pace, .. }
+            | Self::GoHome { pace }
+            | Self::Attack { pace, .. } => Some(*pace),
+            Self::Stand { .. }
+            | Self::LookAround { .. }
+            | Self::Act { .. }
+            | Self::Sleep { .. }
+            | Self::LookAt { .. }
+            | Self::Call(_)
+            | Self::Hide { .. }
+            | Self::Adds { .. } => None,
+        }
+    }
 }
 
 const fn one() -> f32 {

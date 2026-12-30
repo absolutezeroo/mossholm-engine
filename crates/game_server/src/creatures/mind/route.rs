@@ -7,6 +7,7 @@ use game_protocol::MoveInput;
 use game_sim::TICK_HZ;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::flight::Flight;
 use super::steps::{Goes, OFF_COURSE, held_for, is_in_the_air, pace_of, towards, turn};
 use super::{Ask, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Found, Goal, aside};
@@ -51,6 +52,8 @@ pub(super) struct Route {
     nearest: Option<(SubBlockPos, i64, u64)>,
     /// How long the way is that it was just told of, in units.
     pub long: Option<i64>,
+    /// It flies there.
+    pub flight: Option<Flight>,
 }
 
 impl Route {
@@ -58,6 +61,8 @@ impl Route {
     pub fn told(&self) -> Option<String> {
         if self.waits.is_some() && self.way.is_empty() {
             Some("waits for a way".to_owned())
+        } else if self.flight.is_some() {
+            Some("in the air".to_owned())
         } else if self.way.is_empty() {
             None
         } else {
@@ -132,13 +137,13 @@ impl Mind {
     }
 
     /// How soon one whose body goes at `pace` is to look again: as it comes to the next place of its way.
-    fn comes(&mut self, far: i64, speed: i32) {
+    pub(super) fn comes(&mut self, far: i64, speed: i32) {
         let ticks = u64::try_from(far / i64::from(speed.max(1))).unwrap_or(1);
         self.soon = ticks.clamp(1, LOOKS_EVERY);
     }
 
     /// Goes to `goal` at `pace`: by its way if it has one, else straight to `straight`; and has a way looked for
-    /// when it cannot.
+    /// when it cannot. One that flies needs none.
     pub(super) fn head(
         &mut self,
         ask: &Ask<'_>,
@@ -146,6 +151,9 @@ impl Mind {
         (goal, straight): (Goal, SubBlockPos),
         pace: Pace,
     ) -> Goes {
+        if pace.flies() {
+            return self.fly(ask, input, straight, pace);
+        }
         if is_in_the_air(ask) {
             return Goes::On;
         }

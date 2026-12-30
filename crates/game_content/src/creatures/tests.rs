@@ -52,7 +52,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
             ("leaf.ron", r#"(tags: ["mymod:fodder"])"#),
             ("comb.ron", "()"),
         ],
-        body_files: &[("walker.ron", "()")],
+        body_files: &[("walker.ron", "()"), ("stayer.ron", "(can: (fly: false))")],
         ..engine
     };
     let loaded = load_packs(&[engine, pack]).expect("the packs load");
@@ -231,6 +231,28 @@ fn what_it_makes_of_the_ground_is_read() {
     let plain = &creatures.get("mymod:b").unwrap().ways;
     assert_eq!(*plain, CreatureWays::default());
     assert_eq!(plain.fluids, FluidWays::Never);
+}
+
+#[test]
+fn one_flies_whose_body_can() {
+    let file = with(
+        r#"ways: (flies: (3, 9)), does: [
+            (name: "off", do: wander(within: 9, pace: fly)),
+            (name: "dive", do: go_to(blocks: ["hay"], within: 9, pace: fly_fast)),
+        ]"#,
+    );
+    let creatures = load(&[("a.ron", file.as_str())]).unwrap();
+    let flier = creatures.get("mymod:a").unwrap();
+    let paces: Vec<_> = (flier.does.iter()).map(|deed| deed.step.pace()).collect();
+    assert_eq!(paces, [Some(Pace::Fly), Some(Pace::FlyFast)]);
+    assert_eq!(flier.ways.flies, Some(Between::new(3.0, 9.0)));
+
+    let ground = file.replace("walker", "stayer");
+    let errors = load(&[("a.ron", ground.as_str())]).unwrap_err();
+    assert!(errors.contains("`does.off`: it flies"), "{errors}");
+    let high = with("ways: (flies: 40)");
+    let errors = load(&[("a.ron", high.as_str())]).unwrap_err();
+    assert!(errors.contains("`ways.flies`"), "{errors}");
 }
 
 /// Its group is its own kind unless it says others; `group` of what it heeds comes out as those kinds.

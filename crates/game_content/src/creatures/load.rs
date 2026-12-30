@@ -9,14 +9,14 @@ use serde::de::DeserializeOwned;
 use super::{
     CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE, Creature, CreatureCall, CreatureFile,
     CreatureGroup, CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile,
-    CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, Feeling, GROUP_MOST_RANGE,
-    GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
-    MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
-    MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
-    MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
-    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE,
-    SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE,
-    WhenStruck, Who, Worth,
+    CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling,
+    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
+    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
+    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
+    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
+    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
+    SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE,
+    Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -43,7 +43,8 @@ struct Written<'a> {
 struct Known<'a> {
     loaded: &'a LoadedPacks,
     items: &'a ItemTags,
-    bodies: BTreeSet<&'a str>,
+    /// Every body, and whether it can fly.
+    bodies: BTreeMap<&'a str, bool>,
     /// Every creature with a file, one that is not read too: what names it is not at fault.
     kinds: BTreeSet<String>,
     /// The creatures of each group, both by their whole names.
@@ -68,7 +69,10 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut known = Known {
         loaded,
         items,
-        bodies: loaded.bodies.iter().map(|(name, _)| name).collect(),
+        // The engine's own body can.
+        bodies: (loaded.bodies.iter())
+            .map(|(name, body)| (name, body.can.fly.unwrap_or(true)))
+            .collect(),
         kinds: BTreeSet::new(),
         tags: BTreeMap::new(),
         calls: BTreeMap::new(),
@@ -379,9 +383,16 @@ impl Checks<'_> {
             return None;
         };
         let body = self.name("body", body)?;
-        if !known.bodies.contains(body.as_str()) {
+        let Some(&can_fly) = known.bodies.get(body.as_str()) else {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
             return None;
+        };
+        let flies = |deed: &&Deed| (deed.steps()).any(|step| step.pace().is_some_and(Pace::flies));
+        if !can_fly && let Some(deed) = does.iter().find(flies) {
+            self.refuse(format!(
+                "`does.{}`: it flies, and its body `{body}` cannot (`can.fly`)",
+                deed.name
+            ));
         }
         Some(Creature {
             body,
@@ -585,6 +596,7 @@ impl Checks<'_> {
             likes,
             fluids: _,
             drops,
+            flies,
             straight: _,
         } = ways;
         let lists = [
@@ -602,6 +614,9 @@ impl Checks<'_> {
         }
         if let Some(drops) = drops {
             self.within("ways.drops", *drops, DROPS_RANGE);
+        }
+        if let Some(flies) = flies {
+            self.span("ways.flies", *flies, FLIES_RANGE);
         }
     }
 

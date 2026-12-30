@@ -681,6 +681,12 @@ place to place with the same look ahead; shut or stuck, it asks again, three tim
 another way while the first is walked. One that flees asks when it is shut in or gains no ground. A kind whose `ways` are `straight` never asks: it gives up. Without a server (the lab,
 the tests) `Creatures::look_now` answers at once. Tests: `paths/tests.rs`, `ways/tests.rs`, `mind/tests.rs`.
 
+**Flight** (`creatures/mind/flight.rs`). A step whose pace is `fly` or `fly_fast` goes by `Mind::fly` in place of all that, by the flight of `step_player`
+(`MoveAbilities::OF_CREATURES`; the body's `can.fly` decides): up to its height above the ground it left, straight on, up over
+what stands before it, or beside it for a second under a ceiling; then down as steep as its two speeds allow. It lets its drift bring it to
+the place, chosen before (`Mind::landing`: 24 columns drawn, dry and open above). No nearer nor higher for 4 seconds, it fails. After each thought
+`Mind::comes_down` brings down one that is in the air for nothing, away from what it does not go into. Tests: `mind/tests/flight.rs`.
+
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for

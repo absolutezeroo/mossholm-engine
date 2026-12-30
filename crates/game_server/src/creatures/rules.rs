@@ -646,6 +646,7 @@ impl Maker<'_> {
             fluids: ways.fluids,
             // `as` saturates.
             drops: (ways.drops).map(|blocks| (blocks * SUB_BLOCK_UNITS as f32) as i32),
+            flies: ways.flies,
             straight: ways.straight,
         }
     }

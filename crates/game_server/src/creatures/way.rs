@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use game_content::creatures::{FluidWays, Pace};
+use game_content::creatures::{Between, FluidWays, Pace};
 use game_sim::{
     BodyMotion, Collide, Modes, PlayerState, VoxelWorld, cos_q16, fluid_contact, move_aabb,
     sin_q16, touched,
@@ -80,6 +80,8 @@ pub(crate) struct Ground {
     pub fluids: FluidWays,
     /// How deep it goes down at once, in units.
     pub drops: Option<i32>,
+    /// How high it flies, in blocks.
+    pub flies: Option<Between>,
     /// It looks for no way round.
     pub straight: bool,
 }
@@ -269,11 +271,20 @@ impl Around<'_> {
     }
 
     /// `feet` moved by `by`; `None` when something stops it on its way.
-    fn moved(&self, feet: SubBlockPos, by: SubBlockPos) -> Option<SubBlockPos> {
+    pub fn moved(&self, feet: SubBlockPos, by: SubBlockPos) -> Option<SubBlockPos> {
         let aabb = self.body.aabb(feet);
         let went = move_aabb(self.world, self.blocks, aabb, by, Collide::Blocks);
         let stopped = went.frozen || went.hit_x || went.hit_y || went.hit_z;
         (!stopped).then(|| plus(feet, by))
+    }
+
+    /// Whether it goes by itself where it is so.
+    pub fn goes_into(&self, wet: Wet) -> bool {
+        match wet {
+            Wet::Dry => true,
+            Wet::Wades => self.ground.fluids != FluidWays::Never,
+            Wet::Swims => self.ground.fluids == FluidWays::Swims,
+        }
     }
 
     /// Where a body `up` above the ground it left comes down from `over`: on a floor, or as deep in a fluid as it
@@ -283,13 +294,8 @@ impl Around<'_> {
         let drops = (self.ground.drops).unwrap_or_else(|| JUMPS_DOWN * self.jump_height());
         let deep = up + drops + SUB_BLOCK_UNITS / 8;
         let (feet, on_floor) = self.falls(over, deep)?;
-        let into = |to: Wet| match to {
-            Wet::Dry => true,
-            // Out of it where it can.
-            _ if wet != Wet::Dry => true,
-            Wet::Wades => self.ground.fluids != FluidWays::Never,
-            Wet::Swims => self.ground.fluids == FluidWays::Swims,
-        };
+        // Out of it where it can.
+        let into = |to: Wet| wet != Wet::Dry || self.goes_into(to);
         if on_floor {
             let there = self.wet(feet)?;
             if there != Wet::Swims {
@@ -311,7 +317,7 @@ impl Around<'_> {
 
     /// Where a body whose feet are at `from` comes to be `deep` lower at most, and whether a floor stopped it.
     /// `None` when what is on its way is not loaded: what is under the floor is no matter, and is not read.
-    fn falls(&self, from: SubBlockPos, deep: i32) -> Option<(SubBlockPos, bool)> {
+    pub fn falls(&self, from: SubBlockPos, deep: i32) -> Option<(SubBlockPos, bool)> {
         let (mut feet, mut left) = (from, deep);
         while left > 0 {
             let by = left.min(DOWN_BY);
@@ -372,7 +378,7 @@ impl Around<'_> {
     }
 }
 
-fn plus(at: SubBlockPos, by: SubBlockPos) -> SubBlockPos {
+pub(super) fn plus(at: SubBlockPos, by: SubBlockPos) -> SubBlockPos {
     SubBlockPos {
         x: at.x.saturating_add(by.x),
         y: at.y.saturating_add(by.y),

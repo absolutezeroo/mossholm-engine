@@ -6,9 +6,10 @@ use game_content::creatures::{Between, Pace};
 use game_protocol::MoveInput;
 use game_sim::{BodyMotion, TICK_HZ, overlaps_solid};
 use game_voxel::registry::BlockType;
-use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::attack::Attack;
+use super::flight::has_landed;
 use super::route::{Route, hold};
 use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
 use crate::creatures::paths::{Goal, aside};
@@ -32,6 +33,8 @@ const WAYS_TRIED: usize = 4;
 const FLIGHTS: [i16; 9] = [
     0, 5461, -5461, 10_923, -10_923, 16_384, -16_384, 21_845, -21_845,
 ];
+/// How much longer a way may take in the air, in ticks.
+const UP_AND_DOWN: u64 = 10 * TICK_HZ as u64;
 /// How often one that looks around turns, in seconds.
 const TURNS_S: (f32, f32) = (0.8, 2.5);
 /// How long one goes to another before it gives up, or flees before it thinks again.
@@ -83,6 +86,20 @@ pub(super) enum Act {
     },
     /// Until that one is dead.
     Attacks(Attack),
+}
+
+impl Act {
+    /// Whether its body flies for it.
+    pub fn flies(&self) -> bool {
+        match self {
+            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } => false,
+            Self::Goes { pace, .. } | Self::Flees { pace, .. } | Self::Approaches { pace, .. } => {
+                pace.flies()
+            }
+            Self::Follows { pace, keeps, .. } => *keeps != Keeps::Stands && pace.flies(),
+            Self::Attacks(attack) => attack.pace.flies(),
+        }
+    }
 }
 
 /// How one that keeps to another does so now.
@@ -240,6 +257,13 @@ impl Mind {
             }
             Act::Goes { to, seeks, pace } => {
                 let (to, pace) = (*to, *pace);
+                if pace.flies() {
+                    return if has_landed(ask, to) {
+                        Goes::Done
+                    } else {
+                        self.fly(ask, input, to, pace)
+                    };
+                }
                 let there = aside(at, to) <= ARRIVED;
                 if *seeks {
                     if there && to.y.abs_diff(at.y) <= SUB_BLOCK_UNITS.unsigned_abs() {
@@ -297,7 +321,7 @@ impl Mind {
         (feet, least, most, pace): (SubBlockPos, f32, f32, Pace),
         keeps: &mut Keeps,
     ) -> Goes {
-        if is_in_the_air(ask) {
+        if is_in_the_air(ask) && !pace.flies() {
             return Goes::On;
         }
         let at = ask.state.pos;
@@ -369,6 +393,9 @@ impl Mind {
         (from, far): (SubBlockPos, f32),
         pace: Pace,
     ) -> Goes {
+        if pace.flies() {
+            return self.fly_from(ask, input, from, pace);
+        }
         if is_in_the_air(ask) {
             return Goes::On;
         }
@@ -422,6 +449,11 @@ impl Mind {
                 turn(input, towards(at, known.met.feet), 0);
                 let who = known.met.who;
                 Begun::Acts(Act::LooksAt { who }, until)
+            }
+            Step::Wander { within, pace } if pace.flies() => {
+                let least = i64::from(units(within / 3.0));
+                let to = self.landing(ask, None, *within, |feet| aside(at, feet) >= least);
+                self.begin_to(to, ask, input, *pace)
             }
             Step::Wander { within, pace } => {
                 let Some((yaw, far)) = self.way_out(ask, *within, *pace) else {
@@ -565,6 +597,9 @@ impl Mind {
         let Some(to) = to else {
             return Begun::Failed;
         };
+        if pace.flies() && has_landed(ask, to) {
+            return Begun::Done;
+        }
         let far = i32::try_from(aside(ask.state.pos, to)).unwrap_or(i32::MAX);
         let until = ask.now + takes(ask, far, pace);
         let seeks = true;
@@ -586,9 +621,17 @@ impl Mind {
         })
     }
 
+    /// A column drawn `within` blocks of `at`.
+    pub(super) fn drawn_near(&mut self, at: SubBlockPos, within: f32) -> BlockPos {
+        // The root spreads them evenly: as many far as near, for the room there is.
+        let far = within * self.draws.share().sqrt();
+        let (east, south) = ahead(self.draws.yaw(), units(far));
+        SubBlockPos::new(at.x.saturating_add(east), at.y, at.z.saturating_add(south)).block()
+    }
+
     /// The nearest it finds that `fits` on a block of `kinds`, or any without them, `within` blocks around it: the
     /// middle of its cell. One whose way is open where it begins goes before a nearer one to be gone round to. It
-    /// looks at places drawn, not at all of them.
+    /// looks at places drawn, not at all of them. One that flies comes down where it finds.
     fn place_of(
         &mut self,
         ask: &Ask<'_>,
@@ -596,15 +639,14 @@ impl Mind {
         (within, pace): (f32, Pace),
         fits: impl Fn(SubBlockPos) -> bool,
     ) -> Option<SubBlockPos> {
+        if pace.flies() {
+            return self.landing(ask, kinds, within, fits);
+        }
         let at = ask.state.pos;
         let mut found = Vec::new();
         for _ in 0..PLACES_TRIED {
-            // The root spreads them evenly: as many far as near, for the room there is.
-            let far = within * self.draws.share().sqrt();
-            let (east, south) = ahead(self.draws.yaw(), (far * SUB_BLOCK_UNITS as f32) as i32);
-            let there =
-                SubBlockPos::new(at.x.saturating_add(east), at.y, at.z.saturating_add(south));
-            let floor = ask.around.floor_of(there.block(), kinds, PLACES_ASIDE);
+            let column = self.drawn_near(at, within);
+            let floor = ask.around.floor_of(column, kinds, PLACES_ASIDE);
             found.extend(floor.filter(|&feet| fits(feet)));
         }
         let mut found: Vec<_> = (found.into_iter())
@@ -641,7 +683,7 @@ fn beside(feet: SubBlockPos, near: f32) -> Goal {
     Goal::Near { at: feet, near }
 }
 
-fn units(blocks: f32) -> i32 {
+pub(super) fn units(blocks: f32) -> i32 {
     // `as` saturates.
     (blocks * SUB_BLOCK_UNITS as f32) as i32
 }
@@ -706,12 +748,13 @@ fn is_open(ask: &Ask<'_>, yaw: u16, (pace, far): (Pace, i32)) -> bool {
     }
 }
 
-/// The most ticks a way of `far` units takes at `pace`: twice what it should, and three times in a fluid. Past
-/// it, it is stuck.
+/// The most ticks a way of `far` units takes at `pace`: twice what it should, and three times in a fluid; more in the
+/// air, for the way up and down. Past it, it is stuck.
 fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
     let speed = pace_of(ask.around.body, pace).max(1);
     let slow = if ask.wet == Wet::Swims { 3 } else { 2 };
-    u64::from(far.unsigned_abs() / speed.unsigned_abs()) * slow + FAILED_REST
+    let up = if pace.flies() { UP_AND_DOWN } else { 0 };
+    u64::from(far.unsigned_abs() / speed.unsigned_abs()) * slow + FAILED_REST + up
 }
 
 /// The keys held to go somewhere at `pace`.
@@ -719,17 +762,26 @@ pub(super) fn held_for(pace: Pace) -> u8 {
     match pace {
         Pace::Walk => MoveInput::FORWARD,
         Pace::Run => MoveInput::FORWARD | MoveInput::SPRINT,
+        Pace::Fly => MoveInput::FLY | MoveInput::FORWARD,
+        Pace::FlyFast => MoveInput::FLY | MoveInput::FORWARD | MoveInput::SPRINT,
     }
 }
 
-/// The speed `body` comes to at `pace` on ordinary ground, in units per tick.
+/// The speed `body` comes to at `pace`, on ordinary ground or in the air, in units per tick.
 pub(in crate::creatures) fn pace_of(body: &BodyMotion, pace: Pace) -> i32 {
-    const WHOLE: i64 = 1 << 16;
-    let accel = match pace {
-        Pace::Walk => body.walk.accel,
-        Pace::Run => body.walk.sprint_accel,
+    let (accel, momentum) = match pace {
+        Pace::Walk => (body.walk.accel, body.walk.momentum),
+        Pace::Run => (body.walk.sprint_accel, body.walk.momentum),
+        Pace::Fly => (body.fly.accel, body.fly.momentum),
+        Pace::FlyFast => (body.fly.sprint_accel, body.fly.momentum),
     };
+    top_speed(accel, momentum)
+}
+
+/// The speed that a body comes to which adds `accel` to it in a tick and keeps `momentum` of it, in units per tick.
+pub(super) fn top_speed(accel: i32, momentum: i32) -> i32 {
+    const WHOLE: i64 = 1 << 16;
     // What it adds in a tick over what it loses of it.
-    let lost = (WHOLE - i64::from(body.walk.momentum)).max(1);
+    let lost = (WHOLE - i64::from(momentum)).max(1);
     i32::try_from(i64::from(accel) * WHOLE / lost).unwrap_or(i32::MAX)
 }

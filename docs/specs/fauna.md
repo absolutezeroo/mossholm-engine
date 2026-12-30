@@ -106,6 +106,29 @@ the young call when they are struck, and she goes after whoever did it. Bull, ra
 **Left of F3:** the owner's word on whether some hunt players without a cause (none does: they defend themselves and their young); the 5 seconds during which nobody strikes one who just came in or came
 back to life (`creatures.md`, not done). What a hunt costs, by `creature-lab`.
 
+## What F5's flight is
+
+**Written 2026-12-30, before F4, neither compiled nor tested** (the owner: birds did not fly):
+
+- Two paces beside `walk` and `run`: `fly` and `fly_fast`, for every step that goes somewhere (`wander`, `go_to`, `to_cover`, `go_home`, `flee`, `approach`, `follow`, `attack`). The body's file says how fast
+  (`fly`) and that it can (`can.fly`); a deed that flies with a body that cannot is refused. `ways: (flies: (2, 6))`: how high.
+- It takes off, goes up to its height, over what stands in its way, or beside it for a second when something is over it too, and comes down on the place it chose: dry, with room above it. No way is
+  searched for. The flight is that of players (`step_player`), so that clients foresee it.
+- One that is in the air when what it does is over comes down first, on dry ground; over water it goes on until it finds some. What it plays at rest is not seen before.
+- The songbird: it flees by air, goes from tree to tree, comes down to peck, joins its leader by air and spends the night in a tree. Nothing holds it in a pen.
+
+| Case | What happens |
+|---|---|
+| Shut in a room | It flies about, gives up, and does something else |
+| A cliff or a wall before it | Up along it, 32 blocks above its height at most |
+| The land is not loaded before it | It turns, or gives up |
+| No tree, no dry place found | The deed is not begun, another is |
+| Its perch is broken under it | It falls, and beats its wings; the next deed flies again |
+| Struck in the air | Pushed like any other, it flees |
+| Dead in the air | It falls |
+
+**Left of F5:** to glide and to circle, shoals, and its nine animals.
+
 ## Cases
 
 | Case | What happens |

@@ -48,9 +48,9 @@ use bevy::prelude::*;
 use game_persistence::CreatureWrite;
 use game_protocol::{ActName, ContentName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveState, PlayModes,
-    PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld, overlaps_solid,
-    step_player,
+    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities, MoveState,
+    PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld,
+    overlaps_solid, step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -401,6 +401,7 @@ impl Creatures {
             chunk,
             state: PlayerState {
                 pos: comes.feet,
+                abilities: MoveAbilities::OF_CREATURES,
                 ..PlayerState::default()
             },
             input: MoveInput {

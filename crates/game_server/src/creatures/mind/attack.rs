@@ -7,6 +7,7 @@ use game_protocol::MoveInput;
 use game_sim::BodyMotion;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::flight::is_aloft;
 use super::steps::{Goes, OFF_LOOK, is_in_the_air, towards, turn};
 use super::{Act, Ask, Mind};
 use crate::creatures::paths::Goal;
@@ -133,8 +134,13 @@ impl Mind {
         attack.swings = attack.lands.is_some() || now < attack.next;
         // It keeps on it: one that runs is out of reach before the blow lands.
         let close = strike.reach / 2.0;
-        if far <= close && !is_in_the_air(ask) {
-            input.buttons = 0;
+        let flies = attack.pace.flies();
+        if far <= close && (flies || !is_in_the_air(ask)) {
+            input.buttons = if flies && is_aloft(ask) {
+                MoveInput::FLY
+            } else {
+                0
+            };
             turn(input, towards(at, met.feet), OFF_LOOK);
             return Goes::On;
         }

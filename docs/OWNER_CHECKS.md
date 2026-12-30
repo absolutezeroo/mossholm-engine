@@ -433,6 +433,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and comes out later. Walk between a bear and her cub: she looks, then strikes; what does it take from you, too much? Strike a calf: the cow comes at you, though she let you near before.
     Strike a bull, a ram, a donkey: do they strike back as they should? The clips: bite, ram, maul, stomp (`target/creature_models/strikes.png`). In a safe place, and in creative, none strikes you.
     `creatures_strike_players: false` in `server.ron`: they threaten and strike nobody.
+11zzm. **Songbirds fly** (`docs/specs/fauna.md`, F5), neither built nor tested yet. `/creature songbird 6` near trees, by day: they hop, peck, fly up into the leaves and down again. Walk up to
+    them: they take off and land farther. Too fast, too high (`bodies/songbird.ron`, `ways` in `creatures/songbird.ron`)? Do the wings beat only in the air, do they land without sliding or trembling?
+    At night they sleep in the trees. By a lake: none lands in it. In a closed room: it gives up and hops.
 
 ## The player (10 minutes)
 

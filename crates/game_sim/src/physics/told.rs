@@ -7,7 +7,7 @@ use crate::physics::body::Posture;
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState};
 
 impl From<PlayerState> for CreatureState {
-    /// All of it but the abilities: a creature is granted none.
+    /// All of it but the abilities, which are the same for all ([`MoveAbilities::OF_CREATURES`]).
     fn from(state: PlayerState) -> Self {
         let MoveState {
             on_ground,
@@ -49,7 +49,7 @@ impl From<CreatureState> for PlayerState {
                 prev_modes: state.prev_modes,
                 jumping: state.jumping,
             },
-            abilities: MoveAbilities::default(),
+            abilities: MoveAbilities::OF_CREATURES,
             posture: match state.posture {
                 WirePosture::Standing => Posture::Standing,
                 WirePosture::Sneaking => Posture::Sneaking,
@@ -85,7 +85,7 @@ mod tests {
                     prev_modes: 1,
                     jumping: true,
                 },
-                abilities: MoveAbilities::default(),
+                abilities: MoveAbilities::OF_CREATURES,
                 posture,
             };
             assert_eq!(PlayerState::from(CreatureState::from(state)), state);
