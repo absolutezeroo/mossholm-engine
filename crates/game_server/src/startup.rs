@@ -1116,7 +1116,7 @@ mod tests {
         );
         let (registry, mut pack) = crate::test_support::shipped_content();
         pack.packs.add_ons = BTreeSet::from(["lamps".to_owned()]);
-        drop(crate::world::open_world(&config, &registry, &pack).unwrap());
+        drop(crate::world::open_world(&config.world_to_open(), &registry, &pack).unwrap());
         assert_eq!(packs_to_load(&config).unwrap(), choice(GAME, &["lamps"]));
         config.packs = Sourced::new(BTreeSet::from(["wires".to_owned()]), from_file());
         assert_eq!(packs_to_load(&config).unwrap(), choice(GAME, &["wires"]));
@@ -1319,9 +1319,11 @@ mod tests {
             ConfigOrigin::file("server.ron"),
         );
         let (registry, pack) = load_content(&content, &packs_to_load(&config).unwrap()).unwrap();
-        let opened = crate::world::open_world(&config, &registry, &pack).unwrap();
+        let opened = crate::world::open_world(&config.world_to_open(), &registry, &pack).unwrap();
         let dir = opened.dir.clone();
-        let store = crate::world::open_world_database(&config, opened, &registry).unwrap();
+        let store =
+            crate::world::open_world_database(&config.world_store_settings(), opened, &registry)
+                .unwrap();
         drop(store.world);
         store.closer.close().unwrap();
 
@@ -1329,7 +1331,10 @@ mod tests {
         config.packs = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
         let status = |config: &ServerConfig| {
             let (registry, pack) = load_content(&content, &packs_to_load(config).unwrap()).unwrap();
-            drop(crate::world::open_existing_world(config, &registry, &pack).unwrap());
+            drop(
+                crate::world::open_existing_world(&config.world_to_open(), &registry, &pack)
+                    .unwrap(),
+            );
             crate::world::content_status(&dir, &registry).unwrap()
         };
         assert_eq!(status(&config), crate::world::ContentStatus::Complete);
@@ -1355,9 +1360,11 @@ mod tests {
         config.content_dir = Sourced::new(content.clone(), ConfigOrigin::Default);
         config.packs = Sourced::new(BTreeSet::from(["lamps".to_owned()]), from_file());
         let (registry, pack) = load_content(&content, &packs_to_load(&config).unwrap()).unwrap();
-        let opened = crate::world::open_world(&config, &registry, &pack).unwrap();
+        let opened = crate::world::open_world(&config.world_to_open(), &registry, &pack).unwrap();
         let dir = opened.dir.clone();
-        let store = crate::world::open_world_database(&config, opened, &registry).unwrap();
+        let store =
+            crate::world::open_world_database(&config.world_store_settings(), opened, &registry)
+                .unwrap();
         drop(store.world);
         store.closer.close().unwrap();
 
@@ -1389,7 +1396,9 @@ mod tests {
             config.packs = packs;
             let choice = packs_to_load(&config).unwrap();
             let (registry, pack) = load_content(&content, &choice).unwrap();
-            let world = crate::world::open_existing_world(&config, &registry, &pack).unwrap();
+            let world =
+                crate::world::open_existing_world(&config.world_to_open(), &registry, &pack)
+                    .unwrap();
             assert_eq!(world.meta.game_pack, GAME);
             assert_eq!(world.meta.packs, BTreeSet::from(["lights".to_owned()]));
             drop(world);

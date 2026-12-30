@@ -44,7 +44,12 @@ pub(crate) fn content(extra: &[&str]) -> BlockRegistry {
 
 pub(crate) fn opened(worlds: &TempDir) -> OpenedWorld {
     let (pack_registry, pack) = shipped_content();
-    open_world(&worlds_config(&worlds.0), &pack_registry, &pack).unwrap()
+    open_world(
+        &worlds_config(&worlds.0).world_to_open(),
+        &pack_registry,
+        &pack,
+    )
+    .unwrap()
 }
 
 pub(crate) fn store(
@@ -52,7 +57,12 @@ pub(crate) fn store(
     content: &BlockRegistry,
     consent: Option<&ConsentToken>,
 ) -> Result<OpenedStore, MissingContentError> {
-    open_world_store(&worlds_config(&worlds.0), opened(worlds), content, consent)
+    open_world_store(
+        &worlds_config(&worlds.0).world_store_settings(),
+        opened(worlds),
+        content,
+        consent,
+    )
 }
 
 pub(crate) fn pos(x: i32) -> ChunkPos {
@@ -453,8 +463,12 @@ fn small_batches_remove_the_same_blocks() {
         .clone();
     let world = opened(&worlds);
     let plan = check_missing_content(&world, &core, Some(&token)).unwrap();
-    let OpenedStore { mut world, closer } =
-        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    let OpenedStore { mut world, closer } = open_world_database(
+        &worlds_config(&worlds.0).world_store_settings(),
+        world,
+        &core,
+    )
+    .unwrap();
     let report = apply_removal(plan, &mut world, 1).unwrap();
     assert_eq!(
         report,
@@ -538,8 +552,12 @@ fn the_list_status_says_what_playing_the_world_would_ask() {
     else {
         panic!("a removal")
     };
-    let OpenedStore { mut world, closer } =
-        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    let OpenedStore { mut world, closer } = open_world_database(
+        &worlds_config(&worlds.0).world_store_settings(),
+        world,
+        &core,
+    )
+    .unwrap();
     world
         .database
         .0

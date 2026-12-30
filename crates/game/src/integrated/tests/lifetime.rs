@@ -97,16 +97,20 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
         game_server::ServerConfig::from_env(&env).unwrap().config
     };
     let (registry, worldgen) = shipped_content(&config(None));
-    let error = game_server::open_world(&config(None), &registry, &worldgen).unwrap_err();
+    let error =
+        game_server::open_world(&config(None).world_to_open(), &registry, &worldgen).unwrap_err();
     assert!(
         matches!(error, game_server::WorldFolderError::Locked { .. }),
         "{error:?}"
     );
     stop(&mut client).unwrap();
-    let reopened = game_server::open_world(&config(None), &registry, &worldgen).unwrap();
+    let reopened =
+        game_server::open_world(&config(None).world_to_open(), &registry, &worldgen).unwrap();
     assert!(!reopened.created);
     assert_eq!(reopened.meta.seed, 7);
-    let store = game_server::open_world_database(&config(None), reopened, &registry).unwrap();
+    let store =
+        game_server::open_world_database(&config(None).world_store_settings(), reopened, &registry)
+            .unwrap();
     assert!(!store.world.report.created);
     assert!(store.world.report.new_blocks.is_empty());
     assert_eq!(store.world.report.content, game_server::ContentChange::Same);
@@ -114,7 +118,8 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     drop(store.world);
     store.closer.close().unwrap();
     // Another seed asked for explicitly: refused, never a silent new world.
-    let error = game_server::open_world(&config(Some("8")), &registry, &worldgen).unwrap_err();
+    let error = game_server::open_world(&config(Some("8")).world_to_open(), &registry, &worldgen)
+        .unwrap_err();
     assert!(
         matches!(error, game_server::WorldFolderError::Refused { .. }),
         "{error:?}"
@@ -143,7 +148,7 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    let reopened = game_server::open_world(&config, &registry, &worldgen).unwrap();
+    let reopened = game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
     assert!(!reopened.created);
 }
 
@@ -158,7 +163,7 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
+    let _held = game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
 
     let mut client = started(&worlds);
     update_until(&mut client, |app| {
@@ -189,7 +194,7 @@ fn an_error_no_title_showed_is_the_games() {
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
+    let _held = game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
 
     let client = started(&worlds);
     let slot = client.world().resource::<TestSlot>().0.clone();
@@ -251,7 +256,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    game_server::open_world(&config, &registry, &worldgen).unwrap();
+    game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
 }
 
 /// Leaving the session stops the integrated server at runtime. The client waits
@@ -312,7 +317,7 @@ fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world()
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    game_server::open_world(&config, &registry, &worldgen).unwrap();
+    game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
 }
 
 /// The world under `worlds` opens: it is closed and unlocked.
@@ -325,7 +330,7 @@ fn reopens(worlds: &TempWorlds) {
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
     let (registry, worldgen) = shipped_content(&config);
-    game_server::open_world(&config, &registry, &worldgen).unwrap();
+    game_server::open_world(&config.world_to_open(), &registry, &worldgen).unwrap();
 }
 
 fn reaches_title(client: &mut App) {

@@ -33,8 +33,8 @@ fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
 fn open(worlds: &TempDir, content: &BlockRegistry) -> OpenedStore {
     let config = worlds_config(&worlds.0);
     let (pack_registry, pack) = shipped_content();
-    let opened = open_world(&config, &pack_registry, &pack).unwrap();
-    open_world_database(&config, opened, content).unwrap()
+    let opened = open_world(&config.world_to_open(), &pack_registry, &pack).unwrap();
+    open_world_database(&config.world_store_settings(), opened, content).unwrap()
 }
 
 #[test]
@@ -182,8 +182,9 @@ fn distrusted_with(worlds: &TempDir, content: &BlockRegistry, more: u8) -> (bool
     for rule in pack.rules.fluids.values_mut() {
         rule.spread.drop_off += more;
     }
-    let opened = open_world(&config, &pack_registry, &pack).unwrap();
-    let OpenedStore { world, closer } = open_world_database(&config, opened, content).unwrap();
+    let opened = open_world(&config.world_to_open(), &pack_registry, &pack).unwrap();
+    let OpenedStore { world, closer } =
+        open_world_database(&config.world_store_settings(), opened, content).unwrap();
     let found = distrusts(&world);
     drop(world);
     closer.close().unwrap();
@@ -273,8 +274,9 @@ fn a_change_of_the_items_alone_does_not_judge_what_is_generated() {
     let core = content(&[], &[]);
     let (pack_registry, mut pack) = shipped_content();
     for change in ["First", "Changed", "Same"] {
-        let opened = open_world(&config, &pack_registry, &pack).unwrap();
-        let OpenedStore { world, closer } = open_world_database(&config, opened, &core).unwrap();
+        let opened = open_world(&config.world_to_open(), &pack_registry, &pack).unwrap();
+        let OpenedStore { world, closer } =
+            open_world_database(&config.world_store_settings(), opened, &core).unwrap();
         let found = format!("{:?}", world.report.content);
         assert!(found.starts_with(change), "{found}, expected {change}");
         assert!(!judges_generated(&world), "{change}");
@@ -315,7 +317,11 @@ fn the_lock_is_held_until_the_database_is_closed() {
     let OpenedStore { world, closer } = open(&worlds, &core);
     let (pack_registry, pack) = shipped_content();
     assert!(matches!(
-        open_world(&worlds_config(&worlds.0), &pack_registry, &pack),
+        open_world(
+            &worlds_config(&worlds.0).world_to_open(),
+            &pack_registry,
+            &pack
+        ),
         Err(crate::WorldFolderError::Locked { .. })
     ));
     drop(world);
@@ -486,10 +492,14 @@ fn a_world_opens_with_its_clock_or_not_at_all() {
     game_persistence::set_meta_before_open(&path, MetaKey::WorldClock, "noon").unwrap();
     let config = worlds_config(&worlds.0);
     let (pack_registry, pack) = shipped_content();
-    let opened = open_world(&config, &pack_registry, &pack).unwrap();
+    let opened = open_world(&config.world_to_open(), &pack_registry, &pack).unwrap();
     let hash = || game_persistence::peek_meta(&path, MetaKey::ContentHash).unwrap();
     let before = hash();
-    let refused = open_world_database(&config, opened, &content(&[], &["aaa.ron"]));
+    let refused = open_world_database(
+        &config.world_store_settings(),
+        opened,
+        &content(&[], &["aaa.ron"]),
+    );
     assert!(
         matches!(
             &refused,
@@ -633,7 +643,7 @@ fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
     let temp = TempDir::new("world-db", "core_era");
     let config = worlds_config(&temp.0);
     let content = shipped_content();
-    let opened = open_world(&config, &content.0, &content.1).unwrap();
+    let opened = open_world(&config.world_to_open(), &content.0, &content.1).unwrap();
     let old: Vec<String> = content
         .0
         .iter()
@@ -666,7 +676,8 @@ fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
         drop(client);
         db.writer.shutdown().unwrap();
     }
-    let OpenedStore { world, closer } = open_world_database(&config, opened, &content.0).unwrap();
+    let OpenedStore { world, closer } =
+        open_world_database(&config.world_store_settings(), opened, &content.0).unwrap();
     let report = &world.report;
     assert!(report.new_blocks.is_empty() && report.placeholders.is_empty());
     // Every row of the renamed pack resolved through its block alias, air's included

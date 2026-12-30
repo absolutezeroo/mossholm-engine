@@ -10,8 +10,8 @@ use crate::world::{OpenedStore, open_world_database};
 fn open(worlds: &TempDir) -> OpenedStore {
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    open_world_database(&config, opened, &registry).unwrap()
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    open_world_database(&config.world_store_settings(), opened, &registry).unwrap()
 }
 
 #[test]

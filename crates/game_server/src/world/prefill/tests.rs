@@ -15,8 +15,8 @@ use crate::world::{OpenedStore, open_world_database};
 fn open(worlds: &TempDir) -> (OpenedStore, WorldGenerator) {
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    let store = open_world_database(&config, opened, &registry).unwrap();
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    let store = open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
     let world = &store.world;
     let generator = world.generator().unwrap();
     (store, generator)

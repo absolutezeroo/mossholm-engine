@@ -91,8 +91,9 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or(config.streaming_half_height.value + STREAMING_HYSTERESIS);
     let packs = game_server::packs_to_load(&config)?;
     let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
-    let opened = game_server::open_world(&config, &content, &worldgen)?;
-    let mut store = game_server::open_world_database(&config, opened, &content)?;
+    let opened = game_server::open_world(&config.world_to_open(), &content, &worldgen)?;
+    let mut store =
+        game_server::open_world_database(&config.world_store_settings(), opened, &content)?;
     // Never writes a seam into a world nobody agreed to give one.
     game_server::new_land::accept_new_land(&mut store.world, None)?;
     let world = &store.world;

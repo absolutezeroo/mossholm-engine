@@ -32,11 +32,10 @@ use game_persistence::{
 };
 use game_voxel::BlockRegistry;
 
-use super::database::{OpenedStore, WorldDatabaseError, open_world_database};
+use super::database::{OpenedStore, WorldDatabaseError, WorldStoreSettings, open_world_database};
 use super::folder::{OpenedWorld, WORLD_FILE};
 use super::started::refuse_lost_database;
 use super::{DATABASE_FILE, utc_now};
-use crate::ServerConfig;
 
 pub use backup::BACKUPS_DIR;
 use backup::{BACKUP_KIND, removed_row};
@@ -141,15 +140,15 @@ pub struct RemovalReport {
 /// player's panel); without the right one, a world with missing content does not open and
 /// nothing is written to it.
 pub fn open_world_store(
-    config: &ServerConfig,
+    settings: &WorldStoreSettings,
     opened: OpenedWorld,
     content: &BlockRegistry,
     consent: Option<&ConsentToken>,
 ) -> Result<OpenedStore, MissingContentError> {
     let plan = check_missing_content(&opened, content, consent)?;
     let resumed = matches!(plan.0, Plan::Remove { resumed: true, .. });
-    let mut store = open_world_database(config, opened, content)?;
-    apply_removal(plan, &mut store.world, config.removal_batch_bytes())?;
+    let mut store = open_world_database(settings, opened, content)?;
+    apply_removal(plan, &mut store.world, settings.removal_batch_bytes)?;
     if resumed {
         // A pack lost between the crash and this start is missing content of its own: never
         // opened as placeholders without asking.

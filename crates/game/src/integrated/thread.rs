@@ -128,9 +128,9 @@ fn open_and_run(
     let (content, worldgen) = &*content;
     game_server::log_packs(&worldgen.packs);
     let opened = if existing_only {
-        game_server::open_existing_world(&config, content, worldgen)?
+        game_server::open_existing_world(&config.world_to_open(), content, worldgen)?
     } else {
-        game_server::open_world(&config, content, worldgen)?
+        game_server::open_world(&config.world_to_open(), content, worldgen)?
     };
     // The name LAN discovery announces.
     let world_name =
@@ -139,7 +139,7 @@ fn open_and_run(
     // Missing content (ADR 0037): opened only with the token of the Solo screen's panel;
     // without it the title says why, and nothing is written to the world.
     let OpenedStore { world, closer } = game_server::missing_content::open_world_store(
-        &config,
+        &config.world_store_settings(),
         opened,
         content,
         consent.and_then(Consent::to_remove),

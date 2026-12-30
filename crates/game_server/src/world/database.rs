@@ -29,7 +29,8 @@ use game_content::{
     worldgen::WorldgenSettings,
 };
 use game_persistence::{
-    ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
+    ChunkLoads, DbClient, DbError, DbSettings, MetaKey, OpenError, PlayerLoads, Reply, WorldDb,
+    WriterThread,
 };
 use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
@@ -39,7 +40,7 @@ use origin::{Kept, Today};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldContent, WorldLock, WorldMeta};
-use crate::{ItemIds, PlayerIds, PlayersHarmPlayers, ServerConfig, WorldDay, WorldWeather};
+use crate::{ItemIds, PlayerIds, PlayersHarmPlayers, WorldDay, WorldWeather};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -277,6 +278,18 @@ pub enum WorldDatabaseError {
     Random(String),
 }
 
+/// How a world's database is opened (`ServerConfig::world_store_settings`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct WorldStoreSettings {
+    pub database: DbSettings,
+    /// The ticks a chunk that was away catches up at most, for its blocks that change with time and the weather.
+    pub timed_max_unloaded_ticks: u32,
+    /// The blocks of a chunk that change with time, at most.
+    pub timed_records_per_chunk: usize,
+    /// What one transaction of a removal of missing content rewrites, in bytes.
+    pub removal_batch_bytes: usize,
+}
+
 /// Opens (or creates) the database of the world `world` (opened and locked by
 /// [`super::open_world`]), with the blocks of `content` (the content packs' registry):
 ///
@@ -294,7 +307,7 @@ pub enum WorldDatabaseError {
 /// ([`LostDatabase`]). Blocking, start-up only. On an error the writer is joined and the lock
 /// released.
 pub fn open_world_database(
-    config: &ServerConfig,
+    settings: &WorldStoreSettings,
     world: OpenedWorld,
     content: &BlockRegistry,
 ) -> Result<OpenedStore, WorldDatabaseError> {
@@ -316,7 +329,7 @@ pub fn open_world_database(
         info,
         loads,
         player_loads,
-    } = WorldDb::open(&path, config.database_settings())?;
+    } = WorldDb::open(&path, settings.database.clone())?;
     // From here an error drops the closer: writer joined, then lock released.
     let closer = WorldCloser { writer, lock };
     let request = |source| WorldDatabaseError::Request {
@@ -386,7 +399,7 @@ pub fn open_world_database(
     let kept = client.meta_blocking(MetaKey::Weather).map_err(request)?;
     let secret = lightyear::netcode::try_generate_key()
         .map_err(|error| WorldDatabaseError::Random(format!("{error:?}")))?;
-    let remembered = config.timed_max_unloaded_ticks.value.into();
+    let remembered = settings.timed_max_unloaded_ticks.into();
     let (weather, weather_unread) = WorldWeather::opened(kept.as_deref(), sky, secret, remembered);
     if let Ok(Some(record)) = weather.record()
         && kept.as_deref() != Some(record.as_str())
@@ -416,8 +429,8 @@ pub fn open_world_database(
         crate::mechanisms::TimedWorld {
             seed: meta.seed,
             opened: clock.ticks(),
-            max_unloaded_ticks: config.timed_max_unloaded_ticks.value.into(),
-            max_per_chunk: config.timed_records_per_chunk.value,
+            max_unloaded_ticks: settings.timed_max_unloaded_ticks.into(),
+            max_per_chunk: settings.timed_records_per_chunk,
         },
     );
     Ok(OpenedStore {

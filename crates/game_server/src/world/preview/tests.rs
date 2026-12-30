@@ -103,9 +103,9 @@ fn a_world_closes_the_same_with_or_without_its_picture() {
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
     let close = |picture: Option<&[u8]>| {
-        let opened = open_world(&config, &registry, &pack).unwrap();
+        let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
         let OpenedStore { world, closer } =
-            open_world_database(&config, opened, &registry).unwrap();
+            open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
         let dir = world.dir.clone();
         drop(world);
         let picture = picture.map(<[u8]>::to_vec);

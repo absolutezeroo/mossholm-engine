@@ -41,8 +41,8 @@ use crate::streaming::{
 };
 use crate::striking::StrikeLimits;
 use crate::ticks::ticks_of_ms;
-use crate::world::BlockDataLimits;
 use crate::world::{AUTO_GENERATION_THREADS, WorldLimits, integrated_generation_threads};
+use crate::world::{BlockDataLimits, WorldStoreSettings, WorldToOpen};
 
 /// The single player's streaming window, byte budget per tick and burst (see
 /// [`ServerConfig::integrated_streaming_limits`]): code defaults of the integrated server,
@@ -570,6 +570,28 @@ impl ServerConfig {
         usize::try_from(self.removal_batch_kib.value)
             .unwrap_or(usize::MAX)
             .saturating_mul(1024)
+    }
+
+    /// The world to open, or to create, and what is asked of it.
+    pub fn world_to_open(&self) -> WorldToOpen {
+        WorldToOpen {
+            worlds_dir: self.worlds_dir.value.clone(),
+            name: self.world_name.value.clone(),
+            seed: self.seed.clone(),
+            allow_cheats: self.allow_cheats.clone(),
+            on_death: self.on_death.clone(),
+            mode: self.mode.clone(),
+        }
+    }
+
+    /// How the world's database is opened.
+    pub fn world_store_settings(&self) -> WorldStoreSettings {
+        WorldStoreSettings {
+            database: self.database_settings(),
+            timed_max_unloaded_ticks: self.timed_max_unloaded_ticks.value,
+            timed_records_per_chunk: self.timed_records_per_chunk.value,
+            removal_batch_bytes: self.removal_batch_bytes(),
+        }
     }
 
     /// What `bind_addr` reaches (INV-20), as checked by the validated load.

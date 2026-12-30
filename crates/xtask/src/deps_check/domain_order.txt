@@ -66,7 +66,6 @@ up session emotes # a player spawns with what its client asks of its emote
 up session inventory # a player enters with its stacks, and a change of mode exchanges them
 up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another
-up world config # opened by the settings
 up world creatures # an opened world holds them; they come and go with its chunks
 up world far # its generator carries the one of the far view
 up world inventory # an opened world holds the item ids and what blocks still owe

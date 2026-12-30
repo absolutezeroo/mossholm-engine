@@ -114,8 +114,9 @@ fn the_mark_is_written_once_to_the_world_database() {
     let worlds = TempDir::new("cheats", "mark");
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    let OpenedStore { world, closer } = open_world_database(&config, opened, &registry).unwrap();
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    let OpenedStore { world, closer } =
+        open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
     assert_eq!(world.report.cheats_used, None);
     let path = world.dir.join(crate::world::DATABASE_FILE);
     let mut app = app();
@@ -136,8 +137,9 @@ fn the_mark_is_written_once_to_the_world_database() {
     drop(app);
     closer.close().unwrap();
     // Reopened: the report says so, and the server starts with the mark recorded.
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    let OpenedStore { world, closer } = open_world_database(&config, opened, &registry).unwrap();
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    let OpenedStore { world, closer } =
+        open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
     assert_eq!(world.report.cheats_used, written);
     assert!(world.rules().cheats_used);
     drop(world);

@@ -37,7 +37,7 @@ use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 
-use crate::{PackScreens, ServerConfig};
+use crate::PackScreens;
 
 use meta::ReadError;
 pub(crate) use meta::utc_now;
@@ -373,49 +373,60 @@ pub(crate) struct WorldRequest<'a> {
     pub now_utc: String,
 }
 
-/// Opens the configured world (`worlds_dir/world_name`), or creates it with the configured
+/// The world the settings name, and what they ask of it, each with its origin
+/// (`ServerConfig::world_to_open`).
+#[derive(Clone, Debug)]
+pub struct WorldToOpen {
+    pub worlds_dir: PathBuf,
+    pub name: String,
+    pub seed: Sourced<u64>,
+    pub allow_cheats: Sourced<bool>,
+    pub on_death: Sourced<Option<OnDeath>>,
+    pub mode: Sourced<Option<String>>,
+}
+
+impl WorldToOpen {
+    fn request<'a>(
+        &'a self,
+        existing_only: bool,
+        registry: &'a BlockRegistry,
+        pack: &'a PackWorldgen,
+    ) -> WorldRequest<'a> {
+        WorldRequest {
+            worlds_dir: &self.worlds_dir,
+            name: &self.name,
+            display_name: None,
+            existing_only,
+            seed: &self.seed,
+            allow_cheats: &self.allow_cheats,
+            on_death: &self.on_death,
+            mode: &self.mode,
+            pack,
+            registry,
+            now_utc: meta::utc_now(),
+        }
+    }
+}
+
+/// Opens the world the settings name (`worlds_dir/world_name`), or creates it with their
 /// seed and the pack's world generator settings if it has no `world.ron` yet. The lock is
 /// taken first. Call at start-up, before anything reads the seed.
 pub fn open_world(
-    config: &ServerConfig,
+    world: &WorldToOpen,
     registry: &BlockRegistry,
     pack: &PackWorldgen,
 ) -> Result<OpenedWorld, WorldFolderError> {
-    open_or_create(&WorldRequest {
-        worlds_dir: &config.worlds_dir.value,
-        name: &config.world_name.value,
-        display_name: None,
-        existing_only: false,
-        seed: &config.seed,
-        allow_cheats: &config.allow_cheats,
-        on_death: &config.on_death,
-        mode: &config.mode,
-        pack,
-        registry,
-        now_utc: meta::utc_now(),
-    })
+    open_or_create(&world.request(false, registry, pack))
 }
 
 /// [`open_world`] for a world that must exist (one chosen in the game's world list): a missing one
 /// is [`WorldFolderError::NoSuchWorld`], and nothing is created.
 pub fn open_existing_world(
-    config: &ServerConfig,
+    world: &WorldToOpen,
     registry: &BlockRegistry,
     pack: &PackWorldgen,
 ) -> Result<OpenedWorld, WorldFolderError> {
-    open_or_create(&WorldRequest {
-        worlds_dir: &config.worlds_dir.value,
-        name: &config.world_name.value,
-        display_name: None,
-        existing_only: true,
-        seed: &config.seed,
-        allow_cheats: &config.allow_cheats,
-        on_death: &config.on_death,
-        mode: &config.mode,
-        pack,
-        registry,
-        now_utc: meta::utc_now(),
-    })
+    open_or_create(&world.request(true, registry, pack))
 }
 
 /// The name of the mode the players of the world to make start in: the one asked for, else the one its packs

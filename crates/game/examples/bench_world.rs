@@ -46,8 +46,9 @@ fn main() -> anyhow::Result<()> {
     config.allow_cheats.value = true;
     let packs = game_server::packs_to_load(&config)?;
     let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
-    let opened = game_server::open_world(&config, &content, &worldgen)?;
-    let mut store = game_server::open_world_database(&config, opened, &content)?;
+    let opened = game_server::open_world(&config.world_to_open(), &content, &worldgen)?;
+    let mut store =
+        game_server::open_world_database(&config.world_store_settings(), opened, &content)?;
     let laid = scene::lay_scene(&mut store.world, &scene)?;
     store.closer.close().context("closing the world")?;
     println!(

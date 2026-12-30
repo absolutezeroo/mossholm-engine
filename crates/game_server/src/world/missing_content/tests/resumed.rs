@@ -30,8 +30,12 @@ fn an_interrupted_removal_resumes_without_asking_or_a_new_backup() {
     let RemovalPlan(Plan::Remove { marker, .. }) = plan else {
         panic!("{plan:?}")
     };
-    let OpenedStore { mut world, closer } =
-        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    let OpenedStore { mut world, closer } = open_world_database(
+        &worlds_config(&worlds.0).world_store_settings(),
+        world,
+        &core,
+    )
+    .unwrap();
     world
         .database
         .0
@@ -124,8 +128,12 @@ fn a_removal_interrupted_between_batches_resumes_from_its_cursor() {
         .clone();
     let world = opened(&worlds);
     let plan = check_missing_content(&world, &core, Some(&token)).unwrap();
-    let OpenedStore { mut world, closer } =
-        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    let OpenedStore { mut world, closer } = open_world_database(
+        &worlds_config(&worlds.0).world_store_settings(),
+        world,
+        &core,
+    )
+    .unwrap();
     sql(
         &worlds,
         &[
@@ -253,8 +261,12 @@ fn a_pack_lost_before_a_resumed_removal_is_asked_for() {
     else {
         panic!("a removal")
     };
-    let OpenedStore { mut world, closer } =
-        open_world_database(&worlds_config(&worlds.0), world, &without_aaa).unwrap();
+    let OpenedStore { mut world, closer } = open_world_database(
+        &worlds_config(&worlds.0).world_store_settings(),
+        world,
+        &without_aaa,
+    )
+    .unwrap();
     world
         .database
         .0

@@ -75,13 +75,14 @@ pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
     WorldDatabase, WorldDatabaseError, WorldLoads, WorldPlayerLoads, WorldRules,
-    open_world_database,
+    WorldStoreSettings, open_world_database,
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, OpenedWorld,
     PackWorldgen, WORLD_FILE, WorldContent, WorldFolderError, WorldLock, WorldMeta, WorldPacks,
-    WorldgenFragmentText, open_existing_world, open_world, packs_of_world, validate_world_name,
+    WorldToOpen, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
+    validate_world_name,
 };
 #[cfg(test)]
 pub(crate) use generation::GENERATION_THREAD_NAME;

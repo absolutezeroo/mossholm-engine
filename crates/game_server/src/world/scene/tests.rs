@@ -330,8 +330,8 @@ fn the_stacks_of_a_scene_are_saved_in_its_world() {
     let worlds = TempDir::new("scene", "stacks");
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    let mut store = open_world_database(&config, opened, &registry).unwrap();
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    let mut store = open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
     let scene = one_stack();
     let laid = lay_scene(&mut store.world, &scene).unwrap();
     assert_eq!((laid.blocks, laid.stacks), (1, 1));
@@ -349,8 +349,8 @@ fn a_scene_is_saved_in_its_world() {
     let worlds = TempDir::new("scene", "saved");
     let config = worlds_config(&worlds.0);
     let (registry, pack) = shipped_content();
-    let opened = open_world(&config, &registry, &pack).unwrap();
-    let mut store = open_world_database(&config, opened, &registry).unwrap();
+    let opened = open_world(&config.world_to_open(), &registry, &pack).unwrap();
+    let mut store = open_world_database(&config.world_store_settings(), opened, &registry).unwrap();
     let scene = one(&[('L', "oak_log"), ('W', "water")], &[&["LW"]]);
     let laid = lay_scene(&mut store.world, &scene).unwrap();
     assert_eq!((laid.chunks, laid.blocks), (8, 2));

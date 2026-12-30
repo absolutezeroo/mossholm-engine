@@ -154,14 +154,14 @@ fn main() -> anyhow::Result<()> {
     }
     // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
     // `closer` is closed, after the app.
-    let opened = game_server::open_world(&config, &content, &worldgen)?;
+    let opened = game_server::open_world(&config.world_to_open(), &content, &worldgen)?;
     // Then its database: the world's own block ids (ADR 0009). From here an error (`?`)
     // still flushes the database and unlocks the world (`WorldCloser`'s `Drop`).
     // Missing content (ADR 0037) checked first: without consent such a world does not open
     // and nothing is written to it; with it, backed up then removed.
     let game_server::OpenedStore { mut world, closer } =
         game_server::missing_content::open_world_store(
-            &config,
+            &config.world_store_settings(),
             opened,
             &content,
             consent.as_ref(),
