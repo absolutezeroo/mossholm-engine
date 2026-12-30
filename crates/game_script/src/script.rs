@@ -266,6 +266,7 @@ fn bounded(command: &Command) -> bool {
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ItemsRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::CreaturesRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
@@ -1081,6 +1082,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::ContainersTaking(event) => exports.call_containers_taking(store, event),
             Event::ContainersPut(event) => exports.call_containers_put(store, event),
             Event::ContainersTaken(event) => exports.call_containers_taken(store, event),
+            Event::CreaturesUsing(event) => exports.call_creatures_using(store, event),
+            Event::CreaturesHarming(event) => exports.call_creatures_harming(store, event),
             Event::CreaturesUsed(event) => exports.call_creatures_used(store, event),
             Event::CreaturesDied(event) => exports.call_creatures_died(store, event),
             Event::CreaturesMade(event) => exports.call_creatures_made(store, event),

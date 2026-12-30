@@ -209,10 +209,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.17.0)
+### What is there (written 2026-12-30; API 0.18.0)
 
-`creatures.on_used`, `on_died`, `on_made`; `get`, `around`, `gauge`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`. An `id` is that of the run: it
-is another once the creature's land left the memory and came back. Cases, each settled:
+`creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_died`, `on_made`; `get`, `around`,
+`gauge`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
 |---|---|
@@ -236,7 +236,8 @@ is another once the creature's land left the memory and came back. Cases, each s
 | `set_data` in a transaction | Made after it, and only if it is made; a creature gone by then refuses it alone |
 | A mod that is no longer there | What it kept stays in the row |
 | While the world does not save | Every command is refused |
-| While an edit is being decided | Reads give nothing |
+| While an action on blocks or slots is being decided | Reads of creatures give nothing |
+| In `on_using` or `on_harming` | They answer, the creature's data included: what a protected animal is told from |
 | A use refused (reach, hidden, area, not holding it) | No `used` |
 | A use of what the kind takes, that no rule answers now | `used` with `taken` false; the item is not spent |
 | A use a client sends of what neither the kind nor a script asked for | No `used` |
@@ -246,8 +247,19 @@ is another once the creature's land left the memory and came back. Cases, each s
 | A use added by a reload | Told again to whoever knew the kind |
 | A use taken away by a reload | A client keeps it until it joins again: a press does nothing |
 | `add_use` for every kind | An item used on any creature is for it, so it is no use elsewhere near one |
+| A use refused by a script | Nothing is spent, nothing done, no `used`, the hand is not seen to move; the player is told why |
+| A use that nothing would tell of (no rule answers, no script asked) | `on_using` is not asked |
+| A blow refused by a script | That one is not harmed nor pushed; it was still in the way, and counts in what the blow reaches. A blow that struck nobody else wears nothing |
+| A blow on a creature in an area or a safe place that spares it | `on_harming` is not asked |
+| A harm by another creature, or by a script | Not asked: `refuse` is for what players do |
+| A script that decides and has failed | Every use and blow of a player on a creature is refused, until a reload |
+| `set_data` in `on_using` or `on_harming` | As for any decision: nothing that handler asked is made; keep it from `on_used` |
+| A mod that only protects | The first that refuses is the one heard; the others are not asked |
+| What a script reads of the players while it decides | As they were before the frame's requests: an item spent or moved a moment before may still be seen |
+| What deciding about creatures costs | Counted apart from that of the edits (`script_tick_steps` each): a blow into a herd never leaves blocks without a judge |
+| One blow refused for several creatures | The player is told why once |
 
-Left for later: a creature's deeds asked for (`request_deed`), statuses, trust, `on_harmed`, `on_born`, being asked before a use or a harm.
+Left for later: a creature's deeds asked for (`request_deed`), statuses, trust, `on_harmed`, `on_born`.
 
 ### The whole of it
 

@@ -33,7 +33,7 @@ use lightyear::prelude::ControlledBy;
 use crate::commands::{Rights, ServerRights};
 use crate::consuming::Consumes;
 use crate::creatures::harmed::{Attacker, Dies};
-use crate::creatures::{Creatures, Kinds};
+use crate::creatures::{CreatureJudge, Creatures, Kinds, Touching};
 use crate::edit::{is_ahead, may_strike};
 use crate::gauges::{BodyRules, Dead, GaugeStep};
 use crate::inventory::{ItemSystem, SelectedSlot};
@@ -179,6 +179,14 @@ impl Striking {
         }
     }
 
+    /// Whether a blow may land at `now`: one begun lands then, or one asked may begin then.
+    pub(crate) fn has_blow(&self, now: Tick) -> bool {
+        let over = (self.last).is_none_or(|last| last.age(now) >= last.every);
+        let begins = (self.asked)
+            .is_some_and(|asked| over && asked.tick != now && !is_ahead(asked.tick, now));
+        begins || self.lands(now).is_some()
+    }
+
     /// What was asked, once it may be answered at `now`: after its tick, whose edits are applied once it is
     /// simulated, and once the last blow is over.
     fn due(&mut self, now: Tick) -> Option<Asked> {
@@ -290,19 +298,25 @@ type Rules<'w> = (
 
 fn strike(
     tick: Res<'_, Tick>,
-    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (world, blocks): (Option<ResMut<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     (bodies, kinds, weapons, harms, limits): Rules<'_>,
     modes: PlayModes<'_>,
     (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_>),
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
-    (mut creatures, creature_kinds): (ResMut<'_, Creatures>, Res<'_, Kinds>),
+    (mut creatures, creature_kinds, mut judge): (
+        ResMut<'_, Creatures>,
+        Res<'_, Kinds>,
+        Option<ResMut<'_, CreatureJudge>>,
+    ),
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Fighter, Without<Placing>>,
     mut others: players::Struck<'_, '_>,
 ) {
-    let (Some(world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
+    let (Some(mut world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
         return;
     };
+    // Lent to who is asked, and given back as it was: nothing of it changes.
+    let world = world.bypass_change_detection();
     let now = *tick;
     let mut landings = Vec::new();
     for (player, mut striking, mut action, body, who, slot, mode, dead) in &mut players {
@@ -448,7 +462,7 @@ fn strike(
                 (creatures.boxes_back(from, landing.back.creatures, (&creature_kinds, &bodies)))
                     .map(|(id, body)| (Met::Creature(id), body))
                     .chain(others.boxes_back(landing, &bodies));
-            let struck = struck(&world, &blocks, &landing.blow, there, landing.deals.most);
+            let struck = struck(world, &blocks, &landing.blow, there, landing.deals.most);
             struck.into_iter().map(|struck| struck.who).collect()
         })
         .collect();
@@ -484,7 +498,18 @@ fn strike(
             any |= match who {
                 Met::Player(_, player) => others.strike(player, landing, &harms, now),
                 Met::Creature(id) => {
-                    let struck = creatures.harm(id, (harm, deals.amount), *by, &creature_kinds);
+                    let touching = Touching {
+                        player: by.player,
+                        id,
+                        item: by.with,
+                        harm: Some(&harm.name),
+                    };
+                    // Asked only of what the blow would take from. One that is spared was still in its way.
+                    let lets = !creatures.takes_harm(id, harm, &creature_kinds)
+                        || (judge.as_mut())
+                            .is_none_or(|judge| judge.lets(world, &mut creatures, &touching));
+                    let struck =
+                        lets && creatures.harm(id, (harm, deals.amount), *by, &creature_kinds);
                     if struck {
                         let from = (*by, landing.blow.yaw);
                         creatures.push(id, from, deals.push, &creature_kinds);

@@ -786,6 +786,13 @@ of their calls and given back before each command is made, as the containers are
 most. A spawn, a removal, a harm and a change of a gauge go through the same functions as the engine's own. A death and a use are events the
 observers of `scripts` queue. What scripts use on creatures (`creatures.add_use`) is added to what `Takes` tells a client (`Kinds::set_uses`).
 
+**Asked before** (`creatures.on_using`, `on_harming`, `creatures/judged.rs`). `answer_touches` and `strike` ask the `CreatureJudge`, once
+nothing else refuses, before anything is spent or taken: a use that would be told of, a player's blow on a creature. The judge
+(`scripts/judge.rs`) is lent the world and the creatures for the call and gives both back, so a deciding script reads the creature it is
+asked about. It reads the players as `judge::look` copied them: `look` also runs for a use that is due and for a blow that may land at the
+next tick, in `Update` and in `FixedLast`. Decisions about creatures have their own steps, apart from those about edits. Harms of creatures
+and of scripts are not asked.
+
 **Data kept on a creature** (`creatures.set_data`). One compartment for each pack, in the bytes of a stack's data (`inventory::StackData`), on
 the creature and in its row (`creature.data`, written with the rest of it, hence the small cap `MAX_CREATURE_DATA_LEN`). It goes to what it
 grows into. One that only passes keeps none. A death hands it to `Remains`, kept until no

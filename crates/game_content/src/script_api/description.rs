@@ -1989,9 +1989,46 @@ pub const API: &[Module] = &[
         name: "creatures",
         doc: "The creatures of the world (`creatures/<name>.ron`). Each has an `id`, good while \
               it is there and never to be kept: once its land leaves the memory and comes back, \
-              or the server restarts, it has another. Nothing answers while an edit is decided.",
+              or the server restarts, it has another. `on_using` and `on_harming` are asked before \
+              a player does something to one, and `refuse` there refuses it: the reads answer in \
+              them, but not while an action on blocks or on slots is decided.",
         experimental: false,
         events: &[
+            Event {
+                name: "using",
+                doc: "A player is about to use an item, or an empty hand, on a creature, and \
+                      nothing else keeps it from doing so: asked before anything is spent or done, \
+                      of what `used` would tell. `refuse` refuses it.",
+                fields: &[
+                    PLAYER,
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What is in hand, nothing for an empty one.",
+                    },
+                ],
+            },
+            Event {
+                name: "harming",
+                doc: "A player's blow is about to harm a creature: asked before it takes anything. \
+                      `refuse` spares this one: it is not harmed nor pushed, and still stands in \
+                      the blow's way. A harm of another creature or of a script is not asked.",
+                fields: &[
+                    PLAYER,
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What the player strikes with, nothing for an empty hand.",
+                    },
+                    HARM,
+                ],
+            },
             Event {
                 name: "used",
                 doc: "A player used an item, or an empty hand, on a creature, and nothing kept \
@@ -2154,8 +2191,7 @@ pub const API: &[Module] = &[
                 doc: "Keeps a value of this mod on a creature: saved with it, and kept by what it \
                       grows into, whose id is another. 4096 bytes on a creature, all mods' together. \
                       Refused for one that only passes, which is saved nowhere. A handler that decides \
-                      an action writes no data, and reads none here: if it asks to, nothing it asked \
-                      is made.",
+                      an action writes no data: if it asks to, nothing it asked is made.",
                 takes: &[CREATURE, DATA_SET],
             },
             Command {
@@ -2167,6 +2203,16 @@ pub const API: &[Module] = &[
                     CREATURE_GAUGE,
                     field("amount", Kind::Amount, "How much, fewer than 0 to take."),
                 ],
+            },
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do to a creature: from `on_using` or \
+                      `on_harming` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
             },
         ],
     },

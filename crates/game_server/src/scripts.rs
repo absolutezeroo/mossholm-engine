@@ -47,7 +47,7 @@ use game_script::{
 use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
-use crate::creatures::Kinds;
+use crate::creatures::{CreatureJudge, Kinds};
 use crate::edit::{
     Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
 };
@@ -248,7 +248,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         view: judged.clone(),
     };
     app.insert_resource(EditJudge(Some(Box::new(judge.clone()))))
-        .insert_resource(WornJudge(Some(Box::new(judge))))
+        .insert_resource(WornJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(CreatureJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(
             Update,
