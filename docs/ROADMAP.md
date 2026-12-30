@@ -530,6 +530,8 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-10 | Only a block has `aliases`: an item, a creature, a gauge, a status or a mode that is renamed is another one for the worlds there are | Open |
 | MS-09 | A key or a setting that a pack adds to the options reaches no script (step O-14 of `docs/specs/options-menu.md`) | Open |
 | MS-11 | No example pack has a gauge, a harm, a mode, a critter, a sky, a sound, a key or a piece of land of its own: nothing proves that a second pack can | Open |
+| MS-12 | `ground.on_picked_up` does not say where the stack came from (a block, a throw, a container, a death, a script): a script cannot tell what is gathered from what is picked up again. `Lies` knows only who threw it, and forgets it at a restart | Open |
+| MS-13 | No script is asked before a player makes a recipe, picks a stack up or throws one: no recipe behind a quest, no stack kept for its owner. `SlotActions::is_refused` is where the first and the last would go | Open |
 
 ## Later (measured need first)
 

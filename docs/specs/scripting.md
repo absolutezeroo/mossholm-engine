@@ -703,12 +703,14 @@ Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `doc
 - **Made**: the recipe and how many times it was, which may be fewer than asked. Not what it gave by chance.
 - **A block that works by itself** made it for nobody: `containers.on_taken` says who takes it.
 - **A stack that fits in part**: as many as were taken, told once; the rest is not told again while it waits for room.
-- **Thrown and picked up again**: both are told, so that a script counting what is gathered takes the first off
-  (`content/examples/scripts/gatherer.luau`).
+- **Picked up again and again**: a stack that was thrown, that a broken container, a closed grid, a death or a block left,
+  is told each time it is picked up, and nothing says where it came from (hole MS-12). A script that adds up what is
+  picked up can be played: it asks `items.count` instead (`content/examples/scripts/gatherer.luau`).
 - **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
   block throws or gathers.
-- **Nobody is asked before**: a mode says who throws and picks up. A hook that refuses would run at each tick for a player
-  who stands on a stack.
+- **Nobody is asked before**, for now (hole MS-13): a mode says who throws and picks up, and nothing says who may make what.
+- **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
+  later while the player stands there: slow, and within its budget as anything else.
 
 ### What a player wears
 

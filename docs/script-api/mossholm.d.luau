@@ -369,7 +369,7 @@ export type ContainersTakenEvent = {
 	count: number,
 }
 
---- A player picked up a stack that lay in the world, or a part of it when all of it had no room.
+--- A player picked up a stack that lay in the world, or a part of it when all of it had no room. It does not say where the stack came from: to know what a player has, ask `items.count` and add nothing up.
 export type GroundPickedUpEvent = {
 	--- The player.
 	player: Player,
@@ -387,7 +387,7 @@ export type GroundPickedUpEvent = {
 export type GroundThrownEvent = {
 	--- The player.
 	player: Player,
-	--- The stack that lies there now, which `ground.stack` finds until somebody picks it up.
+	--- The stack that lies there now, which `ground.stack` finds while it does. Its number goes when it joins another like it.
 	id: number,
 	--- The cell it left from.
 	at: Pos,
@@ -919,7 +919,7 @@ declare recipes: {
 
 --- The stacks that lie in the world. Each has an `id`, good while it lies there and never to be kept: once the server restarts it may name another. Nothing answers while an edit is decided.
 declare ground: {
-	--- A player picked up a stack that lay in the world, or a part of it when all of it had no room.
+	--- A player picked up a stack that lay in the world, or a part of it when all of it had no room. It does not say where the stack came from: to know what a player has, ask `items.count` and add nothing up.
 	on_picked_up: (handler: (event: GroundPickedUpEvent) -> ()) -> (),
 	--- A player threw items, out of what it carries or of a container. Not heard for what a death or a grid that closes leaves.
 	on_thrown: (handler: (event: GroundThrownEvent) -> ()) -> (),

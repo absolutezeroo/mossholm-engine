@@ -84,14 +84,14 @@ What is written here was read in the two references and in the code on 2026-12-3
   throw.
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
-  `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. Nobody is asked before a stack is thrown or
-  picked up: a mode says who may.
+  `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. A mode says who may throw
+  and pick up.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
 - **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`
+- **Holes**: `MS-08`, `MS-12`, `MS-13`
 
 ### Drops and recipes
 
@@ -103,7 +103,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`
-- **Holes**: `MS-01`, `MS-06`
+- **Holes**: `MS-01`, `MS-06`, `MS-13`
 
 ### The player's body and character
 

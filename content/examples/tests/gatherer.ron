@@ -1,12 +1,13 @@
-// Ten coins gathered and two things made end the task, once. The same coins thrown and picked up count once.
+// Ten coins held and two things made end the task, once. Six coins picked up twice are still six.
 [
     Joined(1),
     Crafted(player: 1, recipe: "examples:any", times: 2),
+    Holds(player: 1, slot: 1, item: "examples:coin", count: 6),
     PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
     Threw(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
     PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
-    PickedUp(player: 1, at: (0, 0, 0), item: "examples:key"),
     Asks([]),
+    Holds(player: 1, slot: 1, item: "examples:coin", count: 10),
     PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 4),
     Asks(["players.tell"]),
     PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 4),

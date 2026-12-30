@@ -291,7 +291,7 @@ The stacks that lie in the world. Each has an `id`, good while it lies there and
 
 ### Events
 
-- `ground.on_picked_up(handler)`: A player picked up a stack that lay in the world, or a part of it when all of it had no room. The handler gets a `GroundPickedUpEvent`:
+- `ground.on_picked_up(handler)`: A player picked up a stack that lay in the world, or a part of it when all of it had no room. It does not say where the stack came from: to know what a player has, ask `items.count` and add nothing up. The handler gets a `GroundPickedUpEvent`:
   - `player: Player`: The player.
   - `id: number`: The stack that lay there. While a part of it does, `ground.stack` finds it.
   - `at: Pos`: The cell it lay in.
@@ -299,7 +299,7 @@ The stacks that lie in the world. Each has an `id`, good while it lies there and
   - `count: number`: How many were picked up.
 - `ground.on_thrown(handler)`: A player threw items, out of what it carries or of a container. Not heard for what a death or a grid that closes leaves. The handler gets a `GroundThrownEvent`:
   - `player: Player`: The player.
-  - `id: number`: The stack that lies there now, which `ground.stack` finds until somebody picks it up.
+  - `id: number`: The stack that lies there now, which `ground.stack` finds while it does. Its number goes when it joins another like it.
   - `at: Pos`: The cell it left from.
   - `item: ItemName`: The item.
   - `count: number`: How many were thrown.

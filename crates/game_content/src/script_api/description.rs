@@ -1023,8 +1023,9 @@ pub const API: &[Module] = &[
         events: &[
             Event {
                 name: "picked_up",
-                doc: "A player picked up a stack that lay in the world, or a part of it when \
-                      all of it had no room.",
+                doc: "A player picked up a stack that lay in the world, or a part of it when all of it had no room. \
+                      It does not say where the stack came from: to know what a player has, \
+                      ask `items.count` and add nothing up.",
                 fields: &[
                     PLAYER,
                     field(
@@ -1046,7 +1047,7 @@ pub const API: &[Module] = &[
                     field(
                         "id",
                         Kind::Count,
-                        "The stack that lies there now, which `ground.stack` finds until somebody picks it up.",
+                        "The stack that lies there now, which `ground.stack` finds while it does. Its number goes when it joins another like it.",
                     ),
                     field("at", Kind::Pos, "The cell it left from."),
                     field("item", Kind::Item, "The item."),
