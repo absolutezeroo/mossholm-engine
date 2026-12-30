@@ -602,9 +602,21 @@ stands on one. It cannot when there is none, or no way to it.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. |
+| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too, with `beside`. |
 | `within` | number | refused | How far it looks for one, in blocks: 1 to 32. |
+| `beside` | `true` or `false` | allowed | `true`: to the dry ground beside one, in place of onto it, and turned to it once there: a bank, the foot of something that stands. |
 | `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`. |
+
+### `circle`
+
+Goes round and round in the air, beside where it was. Its look says whether it glides (`glides`).
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `radius` | number | refused | How far from the middle it goes round, in blocks: 3 to 32. |
+| `high` | [Between](#between) | refused | How high above the ground, in blocks: a number, or the least and the most, 1 to 48. |
+| `s` | [Between](#between) | refused | How long, in seconds: a number, or the least and the most, 0 to 3600. |
+| `pace` | [Pace](#pace) | `Pace::Fly` | How it goes: `fly`, unless it says `fly_fast`. |
 
 ### `go_home`
 
