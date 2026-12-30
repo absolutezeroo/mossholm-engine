@@ -22,6 +22,7 @@ use crate::creatures::{Creatures, Kinds, SeenCreature};
 use crate::gauges::PlayerGauges;
 use crate::inventory::{self, Containers, GroundView, Inventory, ItemSystem, Lain, StackData};
 use crate::mechanisms::BlockScripts;
+use crate::mechanisms::MatchRules;
 use crate::mechanisms::ReservoirRules;
 use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
@@ -193,6 +194,8 @@ pub(super) struct Looked {
     pub reservoirs: Arc<ReservoirRules>,
     /// The networks of connected blocks: those the tick keeps.
     pub networks: Networks,
+    /// The structures blocks are the cores of: none while an action is decided.
+    pub matches: Arc<MatchRules>,
     /// What the dead whose death is yet to be heard kept for their mods.
     pub remains: BTreeMap<CreatureId, StackData>,
     pub creature_kinds: Arc<Kinds>,
@@ -203,6 +206,8 @@ pub(super) struct Looked {
 
 /// The names a page of recipes holds at most.
 const RECIPE_PAGE: usize = 64;
+/// The cells of a structure given at once.
+const CELLS_AT_ONCE: usize = 256;
 
 /// The recipes by what they give, take and where they are made: built once, so that a script asking does
 /// not look at them all.
@@ -398,9 +403,26 @@ impl ScriptWorld for Looked {
         held.map(units)
     }
 
+    fn creature_status(&self, id: u32, status: &str) -> Option<Option<f64>> {
+        self.lent.creatures.status_of(CreatureId(id), status)
+    }
+
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
         let held = (self.lent.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
         held.map(units)
+    }
+
+    fn structure(
+        &self,
+        (x, y, z): (i32, i32, i32),
+        letter: Option<&str>,
+        after: Option<(i32, i32, i32)>,
+    ) -> Option<Vec<(i32, i32, i32)>> {
+        let after = after.map(|(x, y, z)| BlockPos::new(x, y, z));
+        let asked = (letter, after);
+        let pos = BlockPos::new(x, y, z);
+        let found = (self.matches).cells_standing(&self.lent.world, pos, asked, CELLS_AT_ONCE)?;
+        Some(found.into_iter().map(|pos| (pos.x, pos.y, pos.z)).collect())
     }
 
     fn network_at(&self, (x, y, z): (i32, i32, i32), kind: &str) -> Option<u32> {

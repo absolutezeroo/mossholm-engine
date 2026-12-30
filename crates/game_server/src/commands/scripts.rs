@@ -1,5 +1,6 @@
-//! `/scripts reload|profile` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read
-//! again without a restart, and what they cost since last asked, each one's in the server's log.
+//! `/scripts reload|profile|storage|clear` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read
+//! again without a restart, what they cost since last asked, what their packs keep and forgetting it, each
+//! one's in the server's log.
 //! And the mods' own `/name` commands, which everyone may run: registered as the scripts add
 //! them, each handing what was typed to its script.
 
@@ -19,20 +20,24 @@ use crate::schedule::ServerSet;
 use crate::scripts::{CommandsTypedEvent, ModCommands, Modding, Unable};
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 
-const ACTIONS: [&str; 2] = ["reload", "profile"];
-/// Its place among [`ACTIONS`].
+const ACTIONS: [&str; 4] = ["reload", "profile", "storage", "clear"];
+/// Their places among [`ACTIONS`].
 const RELOAD: usize = 0;
+const STORAGE: usize = 2;
+const CLEAR: usize = 3;
 
 pub(super) fn register(app: &mut App) {
     let actions = ACTIONS.map(str::to_owned).to_vec();
     app.add_command(
         CommandSpec {
             name: "scripts".to_owned(),
-            description: "Load the mods' scripts again, or say what they cost".to_owned(),
+            description: "Load the mods' scripts again, say what they cost or what they keep"
+                .to_owned(),
             capability: SCRIPTS.to_owned(),
             args: vec![
                 ArgSpec::required("action", ArgKind::Choice(actions)),
-                ArgSpec::optional("script", ArgKind::Rest),
+                // A script for `profile`, a pack for `storage` and `clear`.
+                ArgSpec::optional("name", ArgKind::Rest),
             ],
         },
         scripts,
@@ -131,14 +136,19 @@ fn register_mod_commands(
 }
 
 fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult {
-    if matches!(call.args.first(), Some(&ArgValue::Choice(RELOAD))) {
-        modding.reload().map_err(refused)?;
-        return Ok(ReplyText::new("mossholm.scripts.reloading", &[]));
-    }
     let only = match call.args.get(1) {
         Some(ArgValue::Rest(name)) => Some(name.trim()).filter(|name| !name.is_empty()),
         _ => None,
     };
+    match call.args.first() {
+        Some(&ArgValue::Choice(RELOAD)) => {
+            modding.reload().map_err(refused)?;
+            return Ok(ReplyText::new("mossholm.scripts.reloading", &[]));
+        }
+        Some(&ArgValue::Choice(STORAGE)) => return storage(&modding, only),
+        Some(&ArgValue::Choice(CLEAR)) => return clear(&mut modding, only),
+        _ => {}
+    }
     let cost = modding.profile(only).map_err(refused)?;
     if let Some(name) = only {
         return Ok(match cost.one {
@@ -157,6 +167,33 @@ fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult
     ];
     let args = args.each_ref().map(String::as_str);
     Ok(ReplyText::new("mossholm.scripts.profile", &args))
+}
+
+/// How much the packs keep, or `only` that one.
+fn storage(modding: &Modding<'_>, only: Option<&str>) -> CommandResult {
+    let all = modding.stored(only).map_err(refused)?;
+    let keys: usize = all.iter().map(|stored| stored.keys).sum();
+    let bytes: usize = all.iter().map(|stored| stored.bytes).sum();
+    let (keys, bytes) = (keys.to_string(), bytes.to_string());
+    Ok(match only {
+        Some(pack) if all.is_empty() => ReplyText::new("mossholm.scripts.keeps_nothing", &[pack]),
+        Some(pack) => ReplyText::new("mossholm.scripts.storage_one", &[pack, &keys, &bytes]),
+        None => {
+            let packs = all.len().to_string();
+            ReplyText::new("mossholm.scripts.storage", &[&packs, &keys, &bytes])
+        }
+    })
+}
+
+/// Forgets what one pack keeps: never all of them at once.
+fn clear(modding: &mut Modding<'_>, pack: Option<&str>) -> CommandResult {
+    let Some(pack) = pack else {
+        return Err(ReplyText::new("mossholm.scripts.clear_which", &[]));
+    };
+    Ok(match modding.clear_storage(pack).map_err(refused)? {
+        Some(keys) => ReplyText::new("mossholm.scripts.cleared", &[pack, &keys.to_string()]),
+        None => ReplyText::new("mossholm.scripts.keeps_nothing", &[pack]),
+    })
 }
 
 /// What one script cost and lost, or why it is stopped.
@@ -206,12 +243,20 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(plugin).init_resource::<Sessions>();
         let owner = IdentityProvider::LocalHost;
-        for line in ["scripts profile", "scripts reload"] {
+        for line in [
+            "scripts profile",
+            "scripts reload",
+            "scripts storage",
+            "scripts clear ns",
+        ] {
             assert_eq!(
                 said(&mut app, owner, line),
                 "mossholm.scripts.none",
                 "{line}"
             );
         }
+        // Never every pack's at once.
+        let all = said(&mut app, owner, "scripts clear");
+        assert_eq!(all, "mossholm.scripts.clear_which");
     }
 }

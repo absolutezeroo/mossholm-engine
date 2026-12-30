@@ -39,6 +39,7 @@ mod rules;
 mod scripted;
 mod senses;
 mod spawns;
+mod statuses;
 mod tell;
 mod touched;
 mod way;
@@ -51,8 +52,8 @@ use bevy::prelude::*;
 use game_persistence::CreatureWrite;
 use game_protocol::{ActName, ContentName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities, MoveState,
-    PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld,
+    Blocks, Bodies, BodyChange, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities,
+    MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld,
     overlaps_solid, step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
@@ -82,7 +83,8 @@ pub(crate) use over::{Above, Over};
 use paths::{Found, search};
 use scripted::CreatureNews;
 pub(crate) use scripted::{
-    CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, Remains, SeenCreature,
+    Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, Remains,
+    SeenCreature,
 };
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
@@ -236,6 +238,8 @@ pub(crate) struct Creature {
     row: Option<Row>,
     /// What mods keep on it: saved with its row.
     data: Option<StackData>,
+    /// The statuses it has: saved with its row.
+    lasts: statuses::Lasts,
 }
 
 /// How one comes into the world.
@@ -325,6 +329,8 @@ pub struct Creatures {
     /// What scripts have yet to hear, in the order it happened: what became of the told deeds, and who was
     /// harmed and lived.
     news: Vec<CreatureNews>,
+    /// When the first of the statuses of each that has one that ends does.
+    ends: BTreeSet<(u64, CreatureId)>,
     gone: Vec<CreatureId>,
     /// Those of them that died.
     died: BTreeSet<CreatureId>,
@@ -373,10 +379,12 @@ impl Creatures {
             yaw: 0,
             passing: None,
         };
-        self.make_as((id, kind), comes, land, most)
+        let number = self.make_as((id, kind), comes, land, most)?;
+        self.came(number, kind, Came::Spawned);
+        Ok(number)
     }
 
-    /// The same, as `comes` says.
+    /// The same, as `comes` says, told to nobody.
     pub(crate) fn make_as(
         &mut self,
         (id, kind): (KindId, &Kind),
@@ -434,6 +442,7 @@ impl Creatures {
             trail: Trail::default(),
             row: None,
             data: None,
+            lasts: statuses::Lasts::default(),
         };
         self.all.insert(number, creature);
         self.put_in(chunk, kind, number);
@@ -532,7 +541,11 @@ impl Creatures {
 
     /// `id` is no more, for the clients too.
     fn forget(&mut self, id: CreatureId) {
-        self.all.remove(&id);
+        if let Some(creature) = self.all.remove(&id)
+            && let Some(end) = creature.lasts.next_end
+        {
+            self.ends.remove(&(end, id));
+        }
         self.changed.remove(&id);
         self.acted.remove(&id);
         self.passing.remove(&id);
@@ -1031,9 +1044,13 @@ impl Creatures {
         };
         let was = creature.state;
         if let Some(kind) = kinds.get(creature.kind) {
+            let own = land.bodies.motion(Some(&kind.body_in(was.posture)));
+            let change = creature.lasts.body;
+            // Worked out only for one that something changes.
+            let changed = (change != BodyChange::default()).then(|| change.on(own));
             step_player(
                 &mut creature.state,
-                land.bodies.motion(Some(&kind.body_in(was.posture))),
+                changed.as_ref().unwrap_or(own),
                 creature.input,
                 land.world,
                 land.blocks,
@@ -1164,6 +1181,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         // From where the players are once they moved.
         (
+            statuses::end_statuses,
             step_creatures,
             scripted::report_to_scripts,
             ways::look_for_ways,

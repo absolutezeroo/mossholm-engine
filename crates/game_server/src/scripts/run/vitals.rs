@@ -160,7 +160,7 @@ pub(in crate::scripts) fn thousandths(amount: f64) -> Option<i32> {
 }
 
 /// The ticks of a status that lasts `seconds`, more than none and no longer than a file may say.
-fn duration(seconds: f64) -> Result<u32, &'static str> {
+pub(in crate::scripts) fn duration(seconds: f64) -> Result<u32, &'static str> {
     let ms = (seconds * 1000.0).ceil();
     // What is no number is in no range.
     if (1.0..=f64::from(MAX_STATUS_MS)).contains(&ms) {

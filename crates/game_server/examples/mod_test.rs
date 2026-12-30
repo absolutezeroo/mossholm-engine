@@ -960,6 +960,8 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesAdd(_) => "creatures.add",
         Command::CreaturesRequestDeed(_) => "creatures.request_deed",
         Command::CreaturesSetTrust(_) => "creatures.set_trust",
+        Command::CreaturesGiveStatus(_) => "creatures.give_status",
+        Command::CreaturesTakeStatus(_) => "creatures.take_status",
         Command::CreaturesSetData(_) => "creatures.set_data",
     }
 }

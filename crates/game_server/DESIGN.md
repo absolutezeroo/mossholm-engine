@@ -265,7 +265,7 @@ Structures (ADR 0094, `src/mechanisms/matches.rs`): `MatchRules` are the packs' 
 - **`alone`**: `holder` finds the other core that stands with a block of the form, or that shows it does and was not gone through since it came. Each form that yields keeps its name (`Found::Held`), and is looked at again when that one stands otherwise or goes (`release`), not when its chunk leaves but when it comes back (`awaited`), with that core or without.
 - **Chunks**: one that comes makes the cores whose box is in it start again (`integrated`); one that leaves takes its own cores alone.
 - **Bounds**: `structure_cells_per_tick`; 256 cores a chunk (`matches_dropped`, one operator alert). No room among the modified chunks, or a player in the way: tried again after `revert_retry_ticks`.
-- **Scripts**: a core that changed is noted (`Built`, with how the structure stands), and `scripts::hear_blocks` tells the script it names (`blocks.on_matched`) as it does the signals.
+- **Scripts**: a core that changed is noted (`Built`, with how the structure stands), and `scripts::hear_blocks` tells the script it names (`blocks.on_matched`) as it does the signals. A script reads the cells of one that stands (`blocks.structure`, `MatchRules::cells_standing`): worked out from the world as it is, not from what `MatchUpdates` keeps, so nothing is lent for it.
 - **`/why`** (`explain.rs`, `MatchUpdates::told`) counts every cell of every form, for whoever asks: never in a tick.
 
 Tests: `mechanisms/matches/tests.rs` (`what_a_core_says_is_what_is_there`, against a look at every cell; `what_stands_and_what_nobody_builds_cost_nothing`).
@@ -428,6 +428,8 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
 **What each script costs and loses** (`/scripts profile [pack:name]`): the runtime counts, per script, the events received, run and dropped, the steps, what waits and since which tick of the world, the commands refused by name (the server says which, `ScriptHost::count_refused`, those of a handler of refusals too) and why it is stopped. A reply holds totals or one script; every script asked about has a line in the log, and only those count from nothing again.
+
+**What a pack keeps, seen and forgotten** (`/scripts storage [pack]`, `/scripts clear <pack>`). A reply holds counts; the first keys go to the log. `ScriptHost::clear_storage` changes the pack as a script's writes do, and `run_scripts` runs while something waits to be saved (`has_unsaved`), events or none: the forgetting is committed with the next tick's batch.
 
 A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
 
@@ -811,6 +813,16 @@ and of scripts are not asked.
 **Asked and told** (`creatures.request_deed`, `on_deed`, `on_harmed`). A request is noted on the mind as the deed a use asks for is,
 and begun at its next thought. The mind notes when a deed marked `told` begins and how it ends; `Creatures` keeps that and the harms one
 lived through, in the order they happened, until `report_to_scripts`, at the creatures' turn of the next fixed tick, whatever did them.
+
+**Statuses** (`creatures/statuses.rs`). The players' own, held on the creature with their end in its ticks. What
+they come to (the sway of its gauges, the change of its body, its blows and its resists) is worked out when one
+is given, taken or over, never at each tick; `Creatures::ends` holds one entry for each creature that has one
+that ends, so that the cost follows those that are due. They are written with their creature's row
+(`Lasts::rows`), by name, and a change of them makes the row due. A creature that comes back holds them by name
+(`Lasts::stored`, the time away taken from each), its gauges are first read within what they raise, and what they
+come to is worked out at the next tick (`Creatures::takes_up`, as for one that grows).
+
+**Appearances** (`creatures.on_came`) go the same way (`Creatures::came`): each way a creature enters the world says its own (`Came`: made by a script or a command, come with its land, back from its row, grown from another). A way that adds one without saying it is heard by no script; `make_as` says nothing, its callers do.
 
 **Data kept on a creature** (`creatures.set_data`). One compartment for each pack, in the bytes of a stack's data (`inventory::StackData`), on
 the creature and in its row (`creature.data`, written with the rest of it, hence the small cap `MAX_CREATURE_DATA_LEN`). It goes to what it

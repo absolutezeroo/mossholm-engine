@@ -259,6 +259,7 @@ fn empty_world() -> Looked {
         data: crate::world::BlockData::default(),
         reservoirs: Arc::default(),
         networks: Networks::default(),
+        matches: Arc::default(),
         remains: BTreeMap::new(),
         creature_kinds: Arc::default(),
         recipes: Arc::default(),

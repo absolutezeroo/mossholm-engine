@@ -264,7 +264,7 @@ components: [
 ## K30: `matches`
 
 Written (ADR 0094). Scripts hear `blocks.on_matched`, with `stands`, `turns` and `mirrored`; a read of the cells of a
-letter and of the one that is missing is still to come. A structure built block by block: a gate, a tall furnace. `multi_cell` stays for one block placed
+letter is there (see "Reading its cells"); one of those that are missing is still to come. A structure built block by block: a gate, a tall furnace. `multi_cell` stays for one block placed
 whole.
 
 ```ron
@@ -313,6 +313,25 @@ matches(structure: "mymod:tall_furnace", property: "formed")
 | A block, a tag or a value no pack has | the file is refused at load, every mistake named |
 | A core whose letter does not name it | refused at load |
 | What is missing | `/why` says how many cells are right, of the way that has the most, the first wrong one and what it wants |
+
+### Reading its cells
+
+**Written 2026-12-30 (script API 0.21.0), not built nor run yet.** `blocks.structure(at, letter, after)`: where the
+cells of the structure that stands around the core at `at` are, in the world, so that a script finds its input, its
+pedestals or its fuel by the letter of the drawing, however the structure is turned.
+
+| Case | What happens |
+|---|---|
+| `at` is no core, or its block does not say the structure stands | nothing |
+| It says so and a cell has just changed | nothing: the cells are looked at as they are now |
+| A cell in a chunk not loaded | nothing, though the block still says it stands |
+| No `letter` | every cell the drawing asks something of, the core first, then from the lowest layer up |
+| A letter the drawing has not, or more than one character | none |
+| More than 256 | 256; `after`, the last cell given, gives the next ones |
+| `after` that is none of them | none |
+| Several ways stand at once | the first, as the core takes it |
+| While an action is decided | nothing |
+| Its cost | 8 questions of `script_reads`; each page looks at the whole structure again, so what a large one costs the tick is more than that says |
 
 ## K31: a container by its sides, and the blocks that move stacks
 

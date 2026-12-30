@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use game_protocol::{ActName, MoveInput};
-use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, TICK_HZ, doing};
+use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::SubBlockPos;
 use game_worldgen::splitmix64;
 
@@ -631,6 +631,13 @@ impl Mind {
     /// Its gauge `number` has `by` thousandths more, or fewer, from the tick `now` on.
     pub fn add(&mut self, rules: &Rules, number: usize, by: i32, now: u64) {
         rules.gauges.add(&mut self.inner.needs, number, by, now);
+    }
+
+    /// What the statuses of its body change of its gauges, from the tick `now` on.
+    pub fn sway(&mut self, rules: &Rules, sway: Sway, now: u64) {
+        rules.gauges.set_sway(&mut self.inner.needs, sway, now);
+        let doing = self.inner.needs.doing();
+        rules.gauges.step(&mut self.inner.needs, doing, now);
     }
 
     /// Whether a gauge that kills is empty at the tick `now`.

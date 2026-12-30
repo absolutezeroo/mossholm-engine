@@ -66,6 +66,28 @@ pub(crate) struct CreatureHarmed {
     pub by: Option<PlayerId>,
 }
 
+/// How one appeared.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Came {
+    /// The spawn rules brought it.
+    Wild,
+    /// A script or a command made it.
+    Spawned,
+    /// It came back with its land.
+    Back,
+    /// It took the place of the one of this id, which grew.
+    Grown(CreatureId),
+}
+
+/// One appeared.
+#[derive(Event, Clone, PartialEq, Debug)]
+pub(crate) struct CreatureCame {
+    pub id: CreatureId,
+    pub kind: String,
+    pub cell: BlockPos,
+    pub how: Came,
+}
+
 impl CreatureDeed {
     /// `news` of the creature `id` of the kind `kind`, that stands in `cell`.
     pub(super) fn of(
@@ -90,10 +112,11 @@ impl CreatureDeed {
 pub(super) enum CreatureNews {
     Deed(CreatureDeed),
     Harmed(CreatureHarmed),
+    Came(CreatureCame),
 }
 
-/// Has the scripts hear what became of the told deeds and who was harmed, whenever it was: at the tick's turn of
-/// the creatures.
+/// Has the scripts hear who appeared, what became of the told deeds and who was harmed, whenever it was: at the
+/// tick's turn of the creatures.
 pub(super) fn report_to_scripts(
     mut creatures: ResMut<'_, Creatures>,
     mut commands: Commands<'_, '_>,
@@ -103,6 +126,7 @@ pub(super) fn report_to_scripts(
         match news {
             CreatureNews::Deed(deed) => commands.trigger(deed),
             CreatureNews::Harmed(harmed) => commands.trigger(harmed),
+            CreatureNews::Came(came) => commands.trigger(came),
         }
     }
 }
@@ -132,6 +156,19 @@ fn floor_of(cell: BlockPos) -> SubBlockPos {
 }
 
 impl Creatures {
+    /// `id`, of the kind `kind`, appeared as `how` says: the scripts are to hear of it.
+    pub(super) fn came(&mut self, id: CreatureId, kind: &Kind, how: Came) {
+        let Some(creature) = self.all.get(&id) else {
+            return;
+        };
+        self.news.push(CreatureNews::Came(CreatureCame {
+            id,
+            kind: kind.name.as_str().to_owned(),
+            cell: creature.state.pos.block(),
+            how,
+        }));
+    }
+
     /// The creature `id`, if it is there.
     pub(crate) fn seen<'a>(&self, id: CreatureId, kinds: &'a Kinds) -> Option<SeenCreature<'a>> {
         let creature = self.all.get(&id)?;

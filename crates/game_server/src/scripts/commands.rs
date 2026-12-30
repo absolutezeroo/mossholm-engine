@@ -308,6 +308,12 @@ impl<'a> About<'a> {
                 ..Self::new("creatures.request_deed").named(&request.deed)
             },
             Command::CreaturesSetTrust(set) => Self::new("creatures.set_trust").player(set.player),
+            Command::CreaturesGiveStatus(give) => {
+                Self::new("creatures.give_status").named(&give.status)
+            }
+            Command::CreaturesTakeStatus(take) => {
+                Self::new("creatures.take_status").named(&take.status)
+            }
             Command::EmotesPlay(play) => Self::new("emotes.play")
                 .player(play.player)
                 .named(&play.emote),

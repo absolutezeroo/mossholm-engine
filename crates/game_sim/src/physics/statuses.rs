@@ -346,6 +346,9 @@ impl BodyChange {
         ] {
             *value = part_of_share(*value, climb);
         }
+        for value in [&mut next.cling.speed, &mut next.cling.sprint] {
+            *value = part(*value, climb);
+        }
         for value in [
             &mut next.swim.speed,
             &mut next.swim.sprint,
@@ -373,6 +376,7 @@ impl BodyChange {
             (Self::NO_SNEAK, Modes::SNEAK),
             (Self::NO_JUMP, Modes::JUMP),
             (Self::NO_CLIMB, Modes::CLIMB),
+            (Self::NO_CLIMB, Modes::CLING),
             (Self::NO_SWIM, Modes::SWIM),
             (Self::NO_FLY, Modes::FLY),
             (Self::NO_GLIDE, Modes::GLIDE),

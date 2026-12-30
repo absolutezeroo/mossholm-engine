@@ -77,6 +77,20 @@ fn nothing_changed_is_the_body_itself_and_the_bounds_hold() {
     };
     assert_eq!(high.on(body).jump.velocity, body.jump.velocity * 2);
 
+    // What slows a climb, or forbids it, does so to one that holds on to blocks too.
+    let holds = BodyMotion {
+        can: body.can.with(Modes::CLING),
+        ..*body
+    };
+    let hinders = BodyChange {
+        climb: -50,
+        cannot: BodyChange::NO_CLIMB,
+        ..BodyChange::default()
+    };
+    let hindered = hinders.on(&holds);
+    assert_eq!(hindered.cling.speed, holds.cling.speed / 2);
+    assert!(!hindered.can.has(Modes::CLING));
+
     // Any sum of them leaves a body whose moves can be followed, and never a value under 0.
     for all in [i16::MIN, -101, -100, 1, 399, i16::MAX] {
         let extreme = BodyChange {

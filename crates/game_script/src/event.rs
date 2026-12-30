@@ -5,15 +5,15 @@ use crate::bindings::{
     BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
     BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
     ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
-    ContainersTakingEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
-    CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent, CreaturesUsingEvent,
-    EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    Hook, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent,
-    ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
-    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    WeatherChangedEvent,
+    ContainersTakingEvent, CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent,
+    CreaturesHarmedEvent, CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent,
+    CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
+    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -91,6 +91,7 @@ pub enum Event {
     CreaturesDied(CreaturesDiedEvent),
     /// For the script that asked for the creature alone.
     CreaturesMade(CreaturesMadeEvent),
+    CreaturesCame(CreaturesCameEvent),
     CreaturesHarmed(CreaturesHarmedEvent),
     CreaturesDeed(CreaturesDeedEvent),
 }
@@ -148,6 +149,7 @@ impl Event {
             Self::CreaturesUsed(_) => Hook::CreaturesUsed,
             Self::CreaturesDied(_) => Hook::CreaturesDied,
             Self::CreaturesMade(_) => Hook::CreaturesMade,
+            Self::CreaturesCame(_) => Hook::CreaturesCame,
             Self::CreaturesHarmed(_) => Hook::CreaturesHarmed,
             Self::CreaturesDeed(_) => Hook::CreaturesDeed,
         }

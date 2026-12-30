@@ -8,23 +8,23 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
-    Command, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent, CreaturesMadeEvent,
-    CreaturesUsedEvent, Event,
+    Command, CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
+    CreaturesMadeEvent, CreaturesUsedEvent, Event,
 };
 use game_sim::{Blocks, Bodies, Items, VoxelWorld};
 use game_voxel::ItemTypeId;
 
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{
-    CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed, Creatures, Kinds,
-    Land, Remains,
+    Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed,
+    Creatures, Kinds, Land, Remains,
 };
 use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
 use crate::inventory::StackData;
 use crate::protected::{Areas, NearSpawn};
 
-use super::run::{block_pos, script_pos, thousandths};
+use super::run::{block_pos, duration, script_pos, thousandths};
 use super::{Happened, Heard};
 
 /// The creatures of a world that has them.
@@ -141,6 +141,19 @@ impl ScriptCreatures<'_, '_> {
                 creatures.set_trust(CreatureId(set.id), trusts)?;
                 Ok(None)
             }
+            Command::CreaturesGiveStatus(give) => {
+                let lasts = give.seconds.map(duration).transpose()?;
+                let bodies = self.harms.as_ref().ok_or("this world has no statuses")?;
+                let status = (give.status.as_str(), lasts);
+                creatures.give_status(CreatureId(give.id), status, (bodies, kinds))?;
+                Ok(None)
+            }
+            Command::CreaturesTakeStatus(take) => {
+                let bodies = self.harms.as_ref().ok_or("this world has no statuses")?;
+                let id = CreatureId(take.id);
+                creatures.take_status(id, &take.status, (bodies, kinds))?;
+                Ok(None)
+            }
             Command::CreaturesRemove(remove) => {
                 creatures.take_away(CreatureId(remove.id))?;
                 Ok(None)
@@ -175,6 +188,31 @@ impl ScriptCreatures<'_, '_> {
 /// The player a script names by its number.
 fn player_named(player: u32) -> Result<PlayerId, String> {
     PlayerId::new(player).ok_or_else(|| "no player has that number".to_owned())
+}
+
+/// One appeared, told after what happened before.
+pub(super) fn creature_came(
+    came: On<'_, '_, CreatureCame>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let (how, was) = match came.how {
+        Came::Wild => ("wild", None),
+        Came::Spawned => ("spawned", None),
+        Came::Back => ("back", None),
+        Came::Grown(was) => ("grown", Some(was.0)),
+    };
+    let event = Event::CreaturesCame(CreaturesCameEvent {
+        id: came.id.0,
+        kind: came.kind.clone(),
+        at: script_pos(came.cell),
+        how: how.to_owned(),
+        was,
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
 }
 
 /// One was harmed and lives, told after what happened before.

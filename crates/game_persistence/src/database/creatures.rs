@@ -4,7 +4,7 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::chunk::time_to_db;
 use crate::creature::{CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, StoredTrust};
-use crate::{ChunkKey, DbError, StoredGauge, TickBatch};
+use crate::{ChunkKey, DbError, StoredGauge, StoredStatus, TickBatch};
 
 /// Checked before anything is written, as the rest of the batch.
 pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
@@ -27,7 +27,7 @@ pub(super) async fn write(
         match &write.now {
             Some((chunk, record)) => put(tx, write.key.get(), *chunk, record).await?,
             None => {
-                // Its gauges and its trusts go with it.
+                // Its gauges, its trusts and its statuses go with it.
                 sqlx::query("DELETE FROM creature WHERE creature_id = ?1")
                     .bind(write.key.get())
                     .execute(&mut **tx)
@@ -64,6 +64,7 @@ async fn put(
         home,
         gauges,
         trusts,
+        statuses,
         data,
     } = record;
     sqlx::query(
@@ -123,6 +124,27 @@ async fn put(
         .bind(i64::from(player.get()))
         .bind(i64::from(*value))
         .bind(time_to_db(*seen))
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM creature_status WHERE creature = ?1")
+        .bind(key)
+        .execute(&mut **tx)
+        .await?;
+    for StoredStatus {
+        status,
+        times,
+        left,
+    } in statuses
+    {
+        sqlx::query(
+            "INSERT INTO creature_status (creature, status, times, left_ticks) \
+             VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(key)
+        .bind(status)
+        .bind(i64::from(*times))
+        .bind(left.map(i64::from))
         .execute(&mut **tx)
         .await?;
     }

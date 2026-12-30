@@ -175,6 +175,40 @@ fn a_structure_is_there_from_its_last_block_to_the_first_one_taken() {
 }
 
 #[test]
+fn the_cells_of_a_structure_that_stands_are_given_by_letter_and_by_pages() {
+    for quarters in 0..4 {
+        let mut game = game();
+        game.tick(&[(START, "core")]);
+        let cells = |game: &Game, letter: Option<&str>, after, most| {
+            let rules = &game.updates.matches.rules;
+            rules.cells_standing(&game.world, START, (letter, after), most)
+        };
+        assert_eq!(cells(&game, None, None, 8), None, "not built");
+        let [brick, step] = hook(START, quarters);
+        write(&mut game, &[brick.clone(), step.clone()]);
+        let all = cells(&game, None, None, 8).unwrap();
+        assert_eq!(all[0], START, "{quarters}: the core first");
+        assert_eq!(cells(&game, Some("B"), None, 8), Some(vec![brick.0]));
+        assert_eq!(cells(&game, Some("S"), None, 8), Some(vec![step.0]));
+        for none in ["Z", "BS", ""] {
+            assert_eq!(
+                cells(&game, Some(none), None, 8),
+                Some(Vec::new()),
+                "{none}"
+            );
+        }
+        let first = cells(&game, None, None, 2).unwrap();
+        let rest = cells(&game, None, first.last().copied(), 8).unwrap();
+        assert_eq!([first, rest].concat(), all);
+        let elsewhere = at(START.x, START.y + 5, START.z);
+        assert_eq!(cells(&game, None, Some(elsewhere), 8), Some(Vec::new()));
+        // As the world is now, before the core has looked again.
+        game.world.set_block(brick.0, BlockId::AIR);
+        assert_eq!(cells(&game, None, None, 8), None);
+    }
+}
+
+#[test]
 fn a_core_placed_last_finds_its_structure() {
     let mut game = game();
     write(&mut game, &hook(START, 2));

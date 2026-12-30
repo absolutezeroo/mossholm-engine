@@ -50,7 +50,9 @@ pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Killer, Where};
 use news::Ends;
 pub(crate) use news::{Became, News, Source, Struck, Why};
-pub(crate) use status::{Fights, Lasting, Moment, StatusKinds, entering as statuses_entering};
+pub(crate) use status::{
+    Fights, Lasting, Moment, StatusKind, StatusKinds, entering as statuses_entering,
+};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
 #[derive(Resource, Deref, Debug, Default)]

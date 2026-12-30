@@ -10,10 +10,10 @@ use sqlx::sqlite::SqliteConnection;
 
 use super::{ChunkLoads, LoadRequest, TryLoadError};
 use crate::creature::{
-    CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, MAX_CREATURE_TRUSTS,
-    StoredCreatures, StoredTrust, creature_from_db,
+    CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, MAX_CREATURE_SAVED_STATUSES,
+    MAX_CREATURE_TRUSTS, StoredCreatures, StoredTrust, creature_from_db,
 };
-use crate::{ChunkKey, DbError, StoredGauge};
+use crate::{ChunkKey, DbError, StoredGauge, StoredStatus};
 
 /// The answer to one load. Rows this build cannot read are counted and left; [`DbError::Closed`]: the
 /// database stopped; any other error is transient.
@@ -53,7 +53,7 @@ impl ChunkLoads {
     }
 }
 
-/// The creatures of `chunk`, their gauges and whom they trust, from one snapshot.
+/// The creatures of `chunk`, their gauges, whom they trust and what lasts on them, from one snapshot.
 pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> CreatureLoadAnswer {
     let bound = |most: usize| i64::try_from(most).unwrap_or(i64::MAX);
     let mut tx = connection.begin().await?;
@@ -93,6 +93,17 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
     .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_TRUSTS))
     .fetch_all(&mut *tx)
     .await?;
+    let statuses: Vec<(i64, Option<String>, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT creature, CASE WHEN length(CAST(status AS BLOB)) <= 64 THEN status END, \
+         times, left_ticks FROM creature_status WHERE creature IN \
+         (SELECT creature_id FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2) \
+         ORDER BY creature, status LIMIT ?3",
+    )
+    .bind(chunk.get())
+    .bind(bound(MAX_CHUNK_CREATURES))
+    .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_SAVED_STATUSES))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let mut trusted: BTreeMap<i64, Vec<StoredTrust>> = BTreeMap::new();
     for (creature, player, value, seen) in trusts {
@@ -111,11 +122,22 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
             held.entry(creature).or_default().push(gauge);
         }
     }
+    let mut lasting: BTreeMap<i64, Vec<StoredStatus>> = BTreeMap::new();
+    for (creature, status, times, left) in statuses {
+        // One that cannot be read is over.
+        if let Ok(status) = StoredStatus::from_db("creature_status", (status, times, left)) {
+            let statuses = lasting.entry(creature).or_default();
+            if statuses.len() < MAX_CREATURE_SAVED_STATUSES {
+                statuses.push(status);
+            }
+        }
+    }
     let creatures: Vec<_> = (rows.into_iter())
         .filter_map(creature_from_db)
         .map(|(key, mut record)| {
             record.gauges = held.remove(&key.get()).unwrap_or_default();
             record.trusts = trusted.remove(&key.get()).unwrap_or_default();
+            record.statuses = lasting.remove(&key.get()).unwrap_or_default();
             (key, record)
         })
         .collect();

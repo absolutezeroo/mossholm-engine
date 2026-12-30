@@ -20,8 +20,8 @@ use crate::test_support::{
 use crate::{
     ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
     DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace,
-    LyingWrite, NewPlayer, Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge,
-    StoredTrust, TickBatch, WorldDb,
+    LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_STATUS_LEFT, NewPlayer, Outcome, PlayerSnapshot,
+    Request, Stack, StoredChunk, StoredGauge, StoredStatus, StoredTrust, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -641,6 +641,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
             })
             .collect(),
         trusts: Vec::new(),
+        statuses: Vec::new(),
         data: (x > 1).then(|| vec![0, 7, 255]),
     };
     let puts = |at, chunk, record| CreatureWrite {
@@ -734,6 +735,7 @@ fn whom_a_creature_trusts_is_read_with_it() {
                 home: None,
                 gauges: Vec::new(),
                 trusts,
+                statuses: Vec::new(),
                 data: None,
             },
         )),
@@ -914,6 +916,96 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     assert_eq!(found(beside), [(ids[0], 0, Some(at(9, Some(60))))]);
     let chunks = client.lying_chunks_blocking().unwrap();
     assert_eq!(chunks, [ChunkKey::of(beside).unwrap()]);
+    drop(client);
+    writer.shutdown().unwrap();
+}
+
+/// What lasts on a creature is written whole each time and goes with it.
+#[test]
+fn what_lasts_on_a_creature_is_read_with_it() {
+    let temp = TempDir::new("creature-status");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let status = |status: &str, times, left| StoredStatus {
+        status: status.to_owned(),
+        times,
+        left,
+    };
+    let puts = |statuses: Vec<StoredStatus>| CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: Vec::new(),
+        now: Some((
+            here,
+            CreatureRecord {
+                kind: "ns:walker".to_owned(),
+                at: SubBlockPos::new(1, 2, 3),
+                yaw: 0,
+                born: 1,
+                saved: 8,
+                mother: None,
+                became: 1,
+                home: None,
+                gauges: Vec::new(),
+                trusts: Vec::new(),
+                statuses,
+                data: None,
+            },
+        )),
+    };
+    let mut commit_then_read = |write| {
+        let done = client.call_blocking(Request::CommitTick(TickBatch {
+            creatures: vec![write],
+            ..Default::default()
+        }));
+        assert!(matches!(done, Ok(Outcome::TickCommitted(_))), "{done:?}");
+        let mut pending = loads.try_load_creatures(here).expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer.expect("read").creatures,
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let both = vec![
+        status("ns:slow", 2, Some(90)),
+        status("ns:wet", u8::MAX, None),
+    ];
+    let kept = commit_then_read(puts(both.clone()));
+    assert_eq!(kept[0].1.statuses, both);
+    let one = vec![status("ns:wet", 1, Some(MAX_STATUS_LEFT))];
+    let kept = commit_then_read(puts(one.clone()));
+    assert_eq!(kept[0].1.statuses, one);
+    // It goes, and another takes its number's rows nowhere.
+    let gone = CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: Vec::new(),
+        now: None,
+    };
+    assert_eq!(commit_then_read(gone), []);
+    let kept = commit_then_read(puts(Vec::new()));
+    assert_eq!(kept[0].1.statuses, []);
+    let many = vec![status("ns:slow", 1, None); MAX_CREATURE_SAVED_STATUSES + 1];
+    for refused in [
+        many,
+        vec![status("ns:slow", 0, None)],
+        vec![status("ns:slow", 1, Some(0))],
+        vec![status("ns:slow", 1, Some(MAX_STATUS_LEFT + 1))],
+        vec![status("No Name", 1, None)],
+    ] {
+        let done = client.call_blocking(Request::CommitTick(TickBatch {
+            creatures: vec![puts(refused)],
+            ..Default::default()
+        }));
+        assert!(matches!(done, Err(DbError::InvalidBatch(_))), "{done:?}");
+    }
     drop(client);
     writer.shutdown().unwrap();
 }

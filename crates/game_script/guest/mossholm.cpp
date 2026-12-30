@@ -669,6 +669,30 @@ int blocks_origin(lua_State* L) {
     return 1;
 }
 
+int blocks_structure(lua_State* L) {
+    reading(L);
+    mossholm_script_api_blocks_pos_t at = position(L, 1);
+    bool only = !lua_isnoneornil(L, 2);
+    mod_string_t letter = only ? borrowed(L, 2) : mod_string_t{};
+    bool pages = !lua_isnoneornil(L, 3);
+    mossholm_script_api_blocks_pos_t after = {};
+    if (pages)
+        after = position(L, 3);
+    mossholm_script_api_blocks_list_pos_t found{};
+    if (!mossholm_script_api_blocks_structure(&at, only ? &letter : nullptr,
+                                              pages ? &after : nullptr, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_position(L, found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int blocks_revision(lua_State* L) {
     reading(L);
     mossholm_script_api_blocks_pos_t at = position(L, 1);
@@ -2183,6 +2207,46 @@ int creatures_set_trust(lua_State* L) {
     return 0;
 }
 
+int creatures_has_status(lua_State* L) {
+    reading(L);
+    uint32_t id = creature_id(L, 1);
+    mod_string_t status = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_creatures_has_status(id, &status));
+    return 1;
+}
+
+int creatures_status_left(lua_State* L) {
+    reading(L);
+    uint32_t id = creature_id(L, 1);
+    mod_string_t status = borrowed(L, 2);
+    double left = 0;
+    if (mossholm_script_api_creatures_status_left(id, &status, &left))
+        lua_pushnumber(L, left);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int creatures_give_status(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_GIVE_STATUS);
+    bool timed = !lua_isnoneornil(L, 3);
+    out.val.creatures_give_status.seconds.is_some = timed;
+    if (timed)
+        out.val.creatures_give_status.seconds.val = amount(L, 3);
+    out.val.creatures_give_status.id = creature_id(L, 1);
+    out.val.creatures_give_status.status = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int creatures_take_status(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_TAKE_STATUS);
+    out.val.creatures_take_status.id = creature_id(L, 1);
+    out.val.creatures_take_status.status = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
 int creatures_request_deed(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REQUEST_DEED);
     out.val.creatures_request_deed.id = creature_id(L, 1);
@@ -2432,6 +2496,7 @@ const std::vector<Module>& modules() {
           {"refuse", blocks_refuse},
           {"params", blocks_params},
           {"origin", blocks_origin},
+          {"structure", blocks_structure},
           {"revision", blocks_revision},
           {"properties", blocks_properties},
           {"data", blocks_data},
@@ -2607,7 +2672,8 @@ const std::vector<Module>& modules() {
           {"on_died", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED},
           {"on_made", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE},
           {"on_harmed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMED},
-          {"on_deed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DEED}},
+          {"on_deed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DEED},
+          {"on_came", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_CAME}},
          {{"get", creatures_get},
           {"around", creatures_around},
           {"gauge", creatures_gauge},
@@ -2621,7 +2687,11 @@ const std::vector<Module>& modules() {
           {"refuse", creatures_refuse},
           {"trust", creatures_trust},
           {"set_trust", creatures_set_trust},
-          {"request_deed", creatures_request_deed}}},
+          {"request_deed", creatures_request_deed},
+          {"has_status", creatures_has_status},
+          {"status_left", creatures_status_left},
+          {"give_status", creatures_give_status},
+          {"take_status", creatures_take_status}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -3298,6 +3368,18 @@ extern "C" bool exports_mod_creatures_died(mod_creatures_died_event_t* e, mod_li
         word("item", e->item.val);
     mossholm_script_api_types_creatures_died_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_came(mod_creatures_came_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    if (e->was.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->was.val));
+        lua_setfield(script, -2, "was");
+    }
+    word("how", e->how);
+    mossholm_script_api_types_creatures_came_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_CAME, ret, err);
 }
 
 extern "C" bool exports_mod_creatures_made(mod_creatures_made_event_t* e, mod_list_command_t* ret,

@@ -29,7 +29,7 @@ use super::rules::hours;
 use super::senses::{apart, sees_through, turned_from};
 use super::way::{Around, Wet, ahead};
 use super::{
-    Comes, CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, corners,
+    Came, Comes, CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, corners,
     floor_near,
 };
 use crate::loot::Places;
@@ -481,7 +481,9 @@ impl Creatures {
             yaw: draws.yaw(),
             passing: rule.passing,
         };
-        self.make_as((id, kind), comes, land, most)
+        let number = self.make_as((id, kind), comes, land, most)?;
+        self.came(number, kind, Came::Wild);
+        Ok(number)
     }
 
     /// Those that come around `players` in the second that begins for some of them.

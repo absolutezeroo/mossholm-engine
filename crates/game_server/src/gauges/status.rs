@@ -5,7 +5,9 @@
 
 use bevy::prelude::*;
 use game_content::blocks::{BodyDeed, FluidContact};
-use game_content::statuses::{Again, Allows, Cannot, PackStatuses, StatusBody, StatusRules};
+use game_content::statuses::{
+    Again, Allows, Cannot, PackStatuses, StatusBody, StatusGauge, StatusRules,
+};
 use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
 use game_protocol::{BoundedList, ContentName};
 use game_sim::{
@@ -44,11 +46,50 @@ pub(crate) struct StatusKind {
     fights: Fights,
     survives_death: bool,
     then: Option<u16>,
+    /// What it does to gauges as its file says it, by their names: for a body whose gauges are its own.
+    on_gauges: Vec<StatusGauge>,
 }
 
 impl StatusKind {
+    pub(crate) fn name(&self) -> &ContentName {
+        &self.name
+    }
+
+    /// In ticks; `None`: until something ends it.
+    pub(crate) fn lasts(&self) -> Option<u32> {
+        self.lasts
+    }
+
+    pub(crate) fn again(&self) -> Again {
+        self.again
+    }
+
+    /// The status that follows once its time is over.
+    pub(crate) fn then(&self) -> Option<u16> {
+        self.then
+    }
+
+    pub(crate) fn on_gauges(&self) -> &[StatusGauge] {
+        &self.on_gauges
+    }
+
+    /// What it changes of a body that has it `times` times.
+    pub(crate) fn body_of(&self, times: u8) -> BodyChange {
+        self.body.times(times)
+    }
+
+    /// How it changes blows, counted once.
+    pub(crate) fn fights(&self) -> Fights {
+        self.fights
+    }
+
+    /// The part of each kind of harm it takes away, in hundredths, counted once.
+    pub(crate) fn resisted(&self) -> &[(u16, u8)] {
+        &self.resists
+    }
+
     /// How many times it may count.
-    fn most(&self) -> u8 {
+    pub(crate) fn most(&self) -> u8 {
         match self.again {
             Again::Stack(most) => most.max(1),
             Again::Replace | Again::Extend | Again::Ignore => 1,
@@ -82,7 +123,7 @@ impl Fights {
     const MOST: i32 = 500;
 
     /// This and `other`, `times` over.
-    fn and(self, other: Self, times: u8) -> Self {
+    pub(crate) fn and(self, other: Self, times: u8) -> Self {
         let times = i32::from(times);
         Self {
             strike: (self.strike).saturating_add(other.strike.saturating_mul(times)),
@@ -170,6 +211,7 @@ impl StatusKinds {
                     .collect(),
                 survives_death: rules.survives_death,
                 then: rules.then.as_deref().and_then(number),
+                on_gauges: rules.gauges.clone(),
             }
         });
         Self(kinds.collect())
@@ -181,6 +223,11 @@ impl StatusKinds {
 
     pub fn get(&self, kind: u16) -> Option<&StatusKind> {
         self.0.get(usize::from(kind))
+    }
+
+    /// The status of that full name.
+    pub fn of_name(&self, name: &str) -> Option<&StatusKind> {
+        self.get(self.number(name)?)
     }
 
     /// The number of the status of that full name.

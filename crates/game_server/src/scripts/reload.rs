@@ -11,7 +11,9 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::scripts::{PackScript, ScriptSource};
-use game_script::{CommandsTypedEvent, Event, Guest, Hook, Limits, ScriptHost, ScriptStats};
+use game_script::{
+    CommandsTypedEvent, Event, Guest, Hook, Limits, ScriptHost, ScriptStats, Stored,
+};
 use game_sim::Items;
 
 use super::world::Looked;
@@ -133,6 +135,36 @@ impl Modding<'_> {
         let event = Event::CommandsTyped(event);
         heard.0.push(Happened::Told(script.to_owned(), event));
         Ok(())
+    }
+
+    /// What the packs keep for `storage`, or `only` that one; each is said in the server's log, with its
+    /// first keys when it is the one asked about.
+    pub(crate) fn stored(&self, only: Option<&str>) -> Result<Vec<Stored>, Unable> {
+        let Some(scripts) = &self.scripts else {
+            return Err(Unable::NoScripts);
+        };
+        let host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+        let all = host.stored(only);
+        for stored in &all {
+            let (pack, keys, bytes) = (&stored.pack, stored.keys, stored.bytes);
+            // Quoted and escaped: a script's text starts no line of the log.
+            let first = only.map(|_| &stored.first);
+            info!(pack = %pack, keys, bytes, first = ?first, "mod storage");
+        }
+        Ok(all)
+    }
+
+    /// Forgets all the scripts of `pack` kept in `storage`: how many keys, `None` if it kept none.
+    pub(crate) fn clear_storage(&mut self, pack: &str) -> Result<Option<usize>, Unable> {
+        let Some(scripts) = &self.scripts else {
+            return Err(Unable::NoScripts);
+        };
+        let mut host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+        let cleared = host.clear_storage(pack);
+        if let Some(keys) = cleared {
+            info!(pack = %pack, keys, "mod storage cleared");
+        }
+        Ok(cleared)
     }
 
     /// The totals since the last call, or those of the script `only`, which alone is then

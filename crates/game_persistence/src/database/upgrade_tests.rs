@@ -54,11 +54,12 @@ const CREATURE_TRUST: i64 = 20_261_228_190_000;
 const CREATURE_AGES: i64 = 20_261_228_210_000;
 const CREATURE_HOME: i64 = 20_261_229_120_000;
 const CREATURE_DATA: i64 = 20_261_230_120_000;
+const CREATURE_STATUSES: i64 = 20_261_231_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 30] = [
+const MIGRATIONS: [(i64, &str); 31] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -179,11 +180,15 @@ const MIGRATIONS: [(i64, &str); 30] = [
         CREATURE_DATA,
         "7b88e5d76e0e31011af1d2217de8087c2ae34c7cc91733eb4ca3346651fae10a05a20d6e9a52c7093f819232faf52097",
     ),
+    (
+        CREATURE_STATUSES,
+        "77013d873036b2c892e9ceab6576eb51bfe7248498452f99146932883372e209c62b36919c677a5f82d4c7490de209ce",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 23] = [
+const ROWS: [(i64, &[&str]); 24] = [
     (
         WORLD,
         &[
@@ -335,6 +340,13 @@ const ROWS: [(i64, &[&str]); 23] = [
     (
         CREATURE_DATA,
         &["UPDATE creature SET data = X'0102' WHERE creature_id = 7"],
+    ),
+    (
+        CREATURE_STATUSES,
+        &[
+            "INSERT INTO creature_status (creature, status, times, left_ticks) \
+           VALUES (7, 'ns:slow', 2, 90), (7, 'ns:wet', 1, NULL)",
+        ],
     ),
 ];
 
@@ -637,6 +649,17 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             }))
             .into_iter()
             .collect(),
+            statuses: if has(CREATURE_STATUSES) {
+                [("ns:slow", 2, Some(90)), ("ns:wet", 1, None)]
+                    .map(|(status, times, left)| StoredStatus {
+                        status: status.to_owned(),
+                        times,
+                        left,
+                    })
+                    .into()
+            } else {
+                Vec::new()
+            },
             data: has(CREATURE_DATA).then(|| vec![1, 2]),
         };
         creatures.creatures = vec![(CreatureKey::new(7).unwrap(), record)];

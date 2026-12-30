@@ -137,7 +137,7 @@ pub struct StatusBody {
     pub jump: i16,
     /// How strongly it falls.
     pub gravity: i16,
-    /// Its speed on what is climbed.
+    /// Its speed on what is climbed, and on the blocks a body that can (`can.cling`) holds on to.
     pub climb: i16,
     /// Its speed in a fluid.
     pub swim: i16,
@@ -192,7 +192,7 @@ pub enum Cannot {
     Sneak,
     /// It does not jump.
     Jump,
-    /// It holds on to nothing that is climbed.
+    /// It holds on to nothing: neither what is climbed nor, for a body that can (`can.cling`), any block.
     Climb,
     /// It does not swim: it sinks.
     Swim,

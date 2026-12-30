@@ -36,7 +36,7 @@ fn told(creatures: &mut Creatures) -> Vec<(String, Phase)> {
     (creatures.news.drain(..))
         .filter_map(|news| match news {
             CreatureNews::Deed(told) => Some((told.deed, told.phase)),
-            CreatureNews::Harmed(_) => None,
+            CreatureNews::Harmed(_) | CreatureNews::Came(_) => None,
         })
         .collect()
 }
@@ -201,7 +201,7 @@ fn a_harm_is_told_of_one_that_lives_through_it_alone() {
         (creatures.news.drain(..))
             .filter_map(|news| match news {
                 CreatureNews::Harmed(told) => Some((told.id, told.cell, told.harm, told.by)),
-                CreatureNews::Deed(_) => None,
+                CreatureNews::Deed(_) | CreatureNews::Came(_) => None,
             })
             .collect()
     };
@@ -211,4 +211,23 @@ fn a_harm_is_told_of_one_that_lives_through_it_alone() {
         .harm_asked(id, (&blow, 100_000), None, &there.kinds)
         .unwrap();
     assert!(harms(&mut creatures).is_empty(), "`died` says it");
+}
+
+/// Who appeared since the last time, each with how.
+fn arrivals(creatures: &mut Creatures) -> Vec<(CreatureId, Came)> {
+    (creatures.news.drain(..))
+        .filter_map(|news| match news {
+            CreatureNews::Came(came) => Some((came.id, came.how)),
+            CreatureNews::Deed(_) | CreatureNews::Harmed(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn one_that_is_made_is_told_as_it_appears() {
+    let (there, mut creatures) = (kinds(), Creatures::default());
+    let id = there.put(&mut creatures, &field(), "sitter", 0, 0);
+    assert_eq!(arrivals(&mut creatures), [(id, Came::Spawned)]);
+    ticks(&mut creatures, &there, 10);
+    assert_eq!(arrivals(&mut creatures), [], "once");
 }
