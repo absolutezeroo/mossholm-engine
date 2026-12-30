@@ -1,0 +1,29 @@
+// Appearance of `mossholm_survival:buttercup`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_09"),
+    tint: (faces: [up, down, north, south, east, west], color: "#7aae4c"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (9.855, 0.032, 8.631), to: (10.855, 6.718, 8.631), turn: (-20.824, -105, 0), about: (10.355, 3.375, 8.631), both_sides: true, shaded: false, faces: { back: (texture: "plants_17", uv: (12.5, 9.5, 13.5, 16), tinted: true) }),
+        (from: (9.855, 0.032, 8.631), to: (10.855, 6.718, 8.631), turn: (0, -15, -20.824), about: (10.355, 3.375, 8.631), both_sides: true, shaded: false, faces: { back: (texture: "plants_17", uv: (12.5, 9.5, 13.5, 16), tinted: true) }),
+        (from: (6.805, 0.034, 5.407), to: (7.805, 8.216, 5.407), turn: (-18.708, 15, 0), about: (7.305, 4.125, 5.407), both_sides: true, shaded: false, faces: { back: (texture: "plants_24", uv: (12.5, 0, 13.5, 8), tinted: true) }),
+        (from: (6.805, 0.034, 5.407), to: (7.805, 8.216, 5.407), turn: (0, 105, -18.708), about: (7.305, 4.125, 5.407), both_sides: true, shaded: false, faces: { back: (texture: "plants_24", uv: (12.5, 0, 13.5, 8), tinted: true) }),
+        (from: (8.092, 0.137, 10.208), to: (9.092, 9.613, 10.208), turn: (-12.553, -165, 0), about: (8.592, 4.875, 10.208), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (15, 0, 16, 9.5), tinted: true) }),
+        (from: (8.092, 0.137, 10.208), to: (9.092, 9.613, 10.208), turn: (0, -75, -12.553), about: (8.592, 4.875, 10.208), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (15, 0, 16, 9.5), tinted: true) }),
+        (from: (9.141, 0.135, 6.359), to: (10.141, 11.115, 6.359), turn: (-11.743, -45, 0), about: (9.641, 5.625, 6.359), both_sides: true, shaded: false, faces: { back: (texture: "plants_14", uv: (15, 0, 16, 11), tinted: true) }),
+        (from: (9.141, 0.135, 6.359), to: (10.141, 11.115, 6.359), turn: (0, 45, -11.743), about: (9.641, 5.625, 6.359), both_sides: true, shaded: false, faces: { back: (texture: "plants_14", uv: (15, 0, 16, 11), tinted: true) }),
+        (from: (7.839, -1.488, 9.879), to: (12.639, 3.782, 9.879), turn: (-68, -130, 0), about: (10.239, 1.147, 9.879), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 8, 15.5), tinted: true) }),
+        (from: (3.721, -1.488, 10.239), to: (8.521, 3.782, 10.239), turn: (-68, 140, 0), about: (6.121, 1.147, 10.239), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 8, 15.5), tinted: true) }),
+        (from: (3.361, -1.488, 6.121), to: (8.161, 3.782, 6.121), turn: (-68, 50, 0), about: (5.761, 1.147, 6.121), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 8, 15.5), tinted: true) }),
+        (from: (7.479, -1.488, 5.761), to: (12.279, 3.782, 5.761), turn: (-68, -40, 0), about: (9.879, 1.147, 5.761), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 8, 15.5), tinted: true) }),
+        (from: (9.753, 4.91, 8.939), to: (13.253, 8.41, 8.939), turn: (-61.174, 75, 180), about: (11.503, 6.66, 8.939), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (4.5, 12.5, 8, 16), tinted: false) }),
+        (from: (5.215, 6.41, 4.139), to: (8.715, 9.91, 4.139), turn: (-58.502, -165, 180), about: (6.965, 8.16, 4.139), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (4.5, 12.5, 8, 16), tinted: false) }),
+        (from: (7.108, 7.91, 11.203), to: (10.608, 11.41, 11.203), turn: (-70.552, 15, 180), about: (8.858, 9.66, 11.203), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (4.5, 12.5, 8, 16), tinted: false) }),
+        (from: (8.681, 9.41, 5.569), to: (12.181, 12.91, 5.569), turn: (-73.308, 135, 180), about: (10.431, 11.16, 5.569), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (4.5, 12.5, 8, 16), tinted: false) }),
+    ]),
+    sounds: (set: "plant"),
+)

@@ -1,0 +1,17 @@
+// Appearance of `mossholm_survival:yucca`, written by `tools/plants/to_pack.py` from the model of
+// `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
+(
+    textures: all("plants_22"),
+    until: 6,
+    body: false,
+    // Not in rows: each a little aside, and turned.
+    offset: (sideways: 3, rotate: true),
+    model: elements([
+        (from: (2.483, 0, 8.129), to: (14.483, 7.5, 8.129), turn: (0, -15, 0), about: (8.483, 3.75, 8.129), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 12, 7.5)) }),
+        (from: (2.129, 0, 8.483), to: (14.129, 7.5, 8.483), turn: (0, -75, 0), about: (8.129, 3.75, 8.483), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 12, 7.5)) }),
+        (from: (1.646, 0, 8.354), to: (13.646, 7.5, 8.354), turn: (0, -135, 0), about: (7.646, 3.75, 8.354), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 12, 7.5)) }),
+        (from: (5.5, 7.2, 8), to: (10, 20.7, 8), turn: (0, 0, 0), about: (7.75, 13.95, 8), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (3.5, 0, 8, 13.5)) }),
+        (from: (5.75, 7.2, 7.75), to: (10.25, 20.7, 7.75), turn: (0, -90, 0), about: (8, 13.95, 7.75), both_sides: true, shaded: false, faces: { back: (texture: "plants_16", uv: (3.5, 0, 8, 13.5)) }),
+    ]),
+    sounds: (set: "plant"),
+)

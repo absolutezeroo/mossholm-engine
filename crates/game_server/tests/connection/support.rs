@@ -50,12 +50,17 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 /// the first windows of chunks never wait for generation.
 pub(crate) const PREGEN_RADIUS: i32 = 2;
 
+/// The shipped land without the plants strewn over it: the tests dig and build on its ground wherever the
+/// spawn is.
 pub(crate) fn worldgen(registry: &BlockRegistry) -> game_content::worldgen::WorldgenSettings {
-    game_content::worldgen::load_worldgen(
+    let mut land = game_content::worldgen::load_worldgen(
         include_str!("../../../../content/mossholm_survival/worldgen.ron"),
         registry,
     )
-    .unwrap()
+    .unwrap();
+    let scatters = &mut land.features.scatters;
+    scatters.retain(|scatter| scatter.depth.is_some());
+    land
 }
 
 pub(crate) fn registry() -> BlockRegistry {

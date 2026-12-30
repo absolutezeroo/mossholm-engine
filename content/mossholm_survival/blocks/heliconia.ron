@@ -1,0 +1,15 @@
+// Block `mossholm_survival:heliconia`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/heliconia.ron, where it grows in worldgen.ron.
+(
+    color: (220, 60, 40),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(4, 0, 4, 12, 16, 12)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

@@ -1,0 +1,15 @@
+// Block `mossholm_survival:arctic_poppy`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/arctic_poppy.ron, where it grows in worldgen.ron.
+(
+    color: (240, 220, 120),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(3, 0, 3, 13, 8, 13)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil", "mossholm_survival:snow_block"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

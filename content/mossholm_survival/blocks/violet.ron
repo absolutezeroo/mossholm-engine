@@ -1,0 +1,15 @@
+// Block `mossholm_survival:violet`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/violet.ron, where it grows in worldgen.ron.
+(
+    color: (110, 70, 170),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(5, 0, 5, 11, 7, 11)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

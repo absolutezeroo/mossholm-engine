@@ -1,0 +1,15 @@
+// Block `mossholm_survival:bromeliad`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/bromeliad.ron, where it grows in worldgen.ron.
+(
+    color: (210, 60, 80),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 6, 14)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)

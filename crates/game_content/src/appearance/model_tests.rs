@@ -488,6 +488,31 @@ fn the_shipped_plants_are_sheets() {
     }
 }
 
+/// The plants of the land, written from their models: each in one block, seen from both sides, as bright as the
+/// ground, and drawn as far as one another, since the models of a chunk go together.
+#[test]
+fn the_plants_of_the_land_are_models_of_sheets() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let looks = &resolved.blocks;
+    for (name, sheets) in [
+        ("short_grass", 3),
+        ("fern", 10),
+        ("poppy", 16),
+        ("orchid", 11),
+    ] {
+        let id = registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap();
+        assert!(looks.models().is_alone(id), "{name}");
+        assert_eq!(looks.models().until(id), Some(6), "{name}");
+        let drawn = faces(looks, id);
+        assert_eq!(drawn.len(), sheets, "{name}");
+        assert!(drawn.iter().all(|face| face.both_sides), "{name}");
+        assert!(quads(looks, id).iter().all(|quad| quad.normal == UP));
+    }
+}
+
 /// The signal blocks of the game are drawn the way their signal goes: a wire's lines to the sides it goes
 /// to, a torch off what holds it, a repeater's arrow and torches to the side it gives by.
 #[test]

@@ -1,0 +1,15 @@
+// Block `mossholm_survival:sea_holly`, written by `tools/plants/to_pack.py`: change it there. What it looks like
+// is in assets/blocks/sea_holly.ron, where it grows in worldgen.ron.
+(
+    color: (110, 140, 180),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(3, 0, 3, 13, 12, 13)])),
+        requires_support(side: below, on: ["#mossholm_survival:soil", "#mossholm_survival:sand"]),
+        // Any fluid flowing in washes it away.
+        floodable(),
+        push(reaction: breaks),
+    ],
+)
