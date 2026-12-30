@@ -11,7 +11,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::particles::options::ParticleSettings;
 use crate::particles::pool::{Only, Pool};
 

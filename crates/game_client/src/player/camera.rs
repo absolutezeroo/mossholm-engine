@@ -27,7 +27,7 @@ mod eye;
 
 use eye::EyeSmoothing;
 
-use crate::debug::free_camera::camera_attached;
+use crate::debug_options::free_camera::camera_attached;
 use crate::player::PlayerControlSystems;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
 use crate::player::correction::EasedCorrection;

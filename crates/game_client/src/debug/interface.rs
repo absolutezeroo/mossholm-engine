@@ -18,7 +18,7 @@ use bevy::ui::{
 use bevy::window::PrimaryWindow;
 use game_content::screens::ElementOrigin;
 
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::schedule::ClientSet;
 use crate::ui::origin::DrawnFrom;
 use crate::ui::responsive::Responsive;

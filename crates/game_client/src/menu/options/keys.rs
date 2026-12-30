@@ -71,7 +71,7 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(resource_exists::<Capture>)
             .after(crate::input::label::learn_labels)
             // They follow every key's press and release: they see them first.
-            .after(crate::debug::chord::read_chords)
+            .after(crate::debug_options::chord::read_chords)
             .after(crate::console::swallow_keys)
             .before(super::super::escape::press_back)
             .before(super::leave_on_escape)

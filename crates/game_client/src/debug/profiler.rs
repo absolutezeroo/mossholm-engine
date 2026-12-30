@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::render::RenderApp;
 use game_profiler::{Measure, count, now};
 
-use super::DebugSettings;
+use crate::debug_options::DebugSettings;
 use crate::net::WorldInbox;
 use crate::terrain::light::LightWorker;
 use crate::terrain::meshing::MeshQueue;

@@ -8,7 +8,7 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 
 use crate::content::ContentDir;
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::looks::again::draw_again;
 use crate::looks::{self, Huds, Menus};
 use crate::messages::{PlayerMessage, Tell};

@@ -20,7 +20,7 @@ use std::time::Duration;
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, Diagnostics, RegisterDiagnostic};
 use bevy::prelude::*;
 
-use super::DebugSettings;
+use crate::debug_options::DebugSettings;
 
 /// The slowest server tick since the previous sample the client read, in ms (graphed by
 /// F3+2).

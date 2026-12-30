@@ -19,8 +19,8 @@ use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use game_sim::{Bodies, BodyState, SimPos};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
-use super::{DebugAction, DebugSettings};
 use crate::coords::{chunk_origin, sub_block_to_vec3};
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::player::control::LocalPlayer;
 use crate::settings::ViewDistance;
 

@@ -21,7 +21,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::{DebugAction, DebugSettings};
 
 /// Where the modifier stands, and the keys hidden from gameplay.
 #[derive(Resource, Default, Debug)]

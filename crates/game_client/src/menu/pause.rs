@@ -88,7 +88,7 @@ pub fn plugin(app: &mut App) {
                 .run_if(state_exists::<Pause>)
                 .after(InputSystems)
                 // F3+Escape is a chord: its Escape is swallowed first.
-                .after(crate::debug::chord::read_chords)
+                .after(crate::debug_options::chord::read_chords)
                 // The console's Escape closes the console and nothing else.
                 .after(crate::console::swallow_keys)
                 // Nor does the Escape that answers a question or gives up the loading.

@@ -26,11 +26,11 @@ use bevy::ui::UiScale;
 use bevy::ui_widgets::TextInputPlugin;
 use bevy::window::{Ime, PrimaryWindow, Window};
 
-use crate::debug::DebugSettings;
+use crate::debug_options::DebugSettings;
 
 use super::*;
 use crate::AppState;
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::menu::Pause;
 use crate::player::input_gate::player_controls_active;
 
@@ -66,7 +66,7 @@ fn console_app() -> App {
         crate::ui::theme::plugin,
         crate::menu::plugin,
         crate::lan::plugin,
-        crate::debug::chord::plugin,
+        crate::debug_options::chord::plugin,
         plugin,
     ))
     // The net plugin's in the real app.

@@ -27,8 +27,8 @@ use bevy::tasks::{Task, futures::check_ready};
 use game_sim::Blocks;
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
-use super::{DebugAction, DebugSettings};
 use crate::coords::chunk_origin;
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::terrain::chunks::{
     ChunkCounter, ChunkEntities, ChunkMaterial, Counted, CutoutMaterial, MeshSize, TerrainChunk,
     TranslucentMaterial,

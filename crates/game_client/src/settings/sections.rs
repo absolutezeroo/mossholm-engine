@@ -19,9 +19,9 @@ use crate::character::looks::{
     AppearanceSettings, ColorChoices, LayerChoices, PartNames, ShapeName,
 };
 use crate::creatures::CreatureSettings;
-use crate::debug::DebugSettings;
-use crate::debug::free_camera::FreeCameraSettings;
-use crate::debug::remote_settings::RemoteSettings;
+use crate::debug_options::DebugSettings;
+use crate::debug_options::free_camera::FreeCameraSettings;
+use crate::debug_options::remote_settings::RemoteSettings;
 use crate::input::{KeyBindings, KeyNames};
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;

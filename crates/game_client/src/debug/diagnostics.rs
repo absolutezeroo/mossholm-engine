@@ -17,7 +17,7 @@ use game_sim::VoxelWorld;
 use lightyear::prelude::Link;
 use lightyear::prelude::client::Client;
 
-use super::DebugSettings;
+use crate::debug_options::DebugSettings;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::FarTiles;
 use crate::terrain::material::TerrainMaterial;

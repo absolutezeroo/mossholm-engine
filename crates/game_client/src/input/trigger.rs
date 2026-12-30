@@ -15,7 +15,7 @@ pub enum Trigger {
 pub const RESERVED: [KeyCode; 3] = [
     KeyCode::Escape,
     KeyCode::F3,
-    crate::debug::free_camera::TOGGLE,
+    crate::debug_options::free_camera::TOGGLE,
 ];
 
 const MOUSE_NAMES: [(&str, MouseButton); 5] = [

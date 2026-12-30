@@ -195,7 +195,7 @@ pub fn plugin(app: &mut App) {
                 .run_if(in_state(MenuScreen::Options))
                 // As `pause::toggle_pause`, which does the same for `Pause::Options`.
                 .after(InputSystems)
-                .after(crate::debug::chord::read_chords)
+                .after(crate::debug_options::chord::read_chords)
                 .after(crate::console::swallow_keys)
                 .after(super::escape::press_back)
                 .before(InputFocusSystems::Dispatch),

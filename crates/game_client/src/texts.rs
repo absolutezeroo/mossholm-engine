@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::content;
 use crate::content::ContentDir;
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::schedule::ClientSet;
 use crate::settings::fields::{FieldKind, FieldType, FieldValue, choices};
 

@@ -10,7 +10,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::sounds::options::SoundSettings;
 use crate::sounds::places::Surroundings;
 use crate::sounds::speaker::Speaker;

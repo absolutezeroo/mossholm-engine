@@ -17,8 +17,8 @@ use bevy::prelude::*;
 use game_sim::{Applied, Edit, EditError, PlaceStep};
 use game_voxel::{BlockPos, Cell, ChunkPos};
 
-use crate::debug::DebugSettings;
 use crate::debug::edit_decisions::ServerEditDecision;
+use crate::debug_options::DebugSettings;
 
 /// What the server said of a traced edit, as far as this client knows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

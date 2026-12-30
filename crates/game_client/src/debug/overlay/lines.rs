@@ -7,12 +7,14 @@ use game_sim::{FlyMotion, MoveState, fly_speed_factor};
 use game_voxel::{Face, SubBlockPos, spatial::RayHit};
 
 use super::ConnectionState;
-use crate::debug::chord::key_label;
+use crate::debug::free_camera;
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{
     DebugStatus, FarViewStatus, InventoryStatus, PlayerStatus, ViewDistanceStatus,
 };
-use crate::debug::{DebugAction, DebugSettings, free_camera};
+use crate::debug_options::chord::key_label;
+use crate::debug_options::free_camera::TOGGLE;
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::skies::hour::Moment;
 use crate::units::{blocks_per_second, to_blocks, top_speed};
 
@@ -146,7 +148,7 @@ pub fn tp_command(pos: SubBlockPos) -> String {
 pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
     let modifier = key_label(settings.modifier);
     let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
-    let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
+    let free_camera = format!("{}: free camera", key_label(TOGGLE));
     let fly =
         "Space (double tap): fly, if the server allows it; wheel while flying: speed".to_owned();
     std::iter::once(tap)

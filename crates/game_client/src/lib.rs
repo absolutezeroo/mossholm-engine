@@ -15,6 +15,7 @@ mod coords;
 mod creatures;
 mod critters;
 mod debug;
+mod debug_options;
 mod emotes;
 mod happened;
 mod hud;

@@ -4,7 +4,7 @@
 use game_content::config::parse_layer;
 
 use super::{FAULTY, PATH, env_of, load, no_env, warned};
-use crate::debug::DebugSettings;
+use crate::debug_options::DebugSettings;
 use crate::player::control::FlyControls;
 use crate::settings::layer::read_file;
 use crate::settings::*;

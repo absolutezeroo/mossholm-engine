@@ -23,7 +23,7 @@ use super::{ScreenAction, ScreenRoot};
 use crate::ClientPhase;
 use crate::content;
 use crate::content::ContentDir;
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;

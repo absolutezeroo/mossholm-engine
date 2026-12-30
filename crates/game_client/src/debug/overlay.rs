@@ -16,7 +16,7 @@ use game_sim::SimPos;
 use super::refresh::Refresh;
 pub use super::status::ConnectionState;
 use super::status::StatusSource;
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::player::control::LocalPlayer;
 
 use lines::{help_lines, status_lines, tp_command};

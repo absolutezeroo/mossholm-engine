@@ -26,7 +26,7 @@ use bevy::{
 use super::diagnostics::{MESH_QUEUE, MESH_UPLOADS};
 use super::refresh::Refresh;
 use super::server_metrics::TICK_MS;
-use super::{DebugAction, DebugSettings, GraphScale};
+use crate::debug_options::{DebugAction, DebugSettings, GraphScale};
 use crate::terrain::meshing::MeshingSettings;
 
 /// `graph.wesl`, embedded in the binary like the terrain shader.

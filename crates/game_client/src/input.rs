@@ -272,7 +272,7 @@ pub fn ensure_keymap(app: &mut App) {
             label::learn_labels
                 .after(InputSystems)
                 // Which takes its letter from a key pressed with F3.
-                .before(crate::debug::chord::read_chords)
+                .before(crate::debug_options::chord::read_chords)
                 .before(crate::console::swallow_keys)
                 .before(InputFocusSystems::Dispatch),
         )
@@ -294,7 +294,7 @@ fn plugin(app: &mut App) {
         .configure_sets(
             PreUpdate,
             EnhancedInputSystems::Prepare
-                .after(crate::debug::chord::read_chords)
+                .after(crate::debug_options::chord::read_chords)
                 .after(crate::console::swallow_keys),
         )
         .add_systems(Startup, spawn_actions);

@@ -381,7 +381,7 @@ fn a_language_chosen_rewords_the_screen_at_once() {
     use crate::texts::{InterfaceSettings, texts_of};
     let language = SettingKey::new("interface", "language");
     let (mut app, _) = app(Vec::new());
-    app.add_message::<crate::debug::DebugAction>();
+    app.add_message::<crate::debug_options::DebugAction>();
     crate::texts::plugin(&mut app);
     let src = r#"(name: "Klingon", texts: {"mossholm.options.done": "Rin"})"#;
     app.insert_resource(texts_of("en", &[("mossholm", "xx.ron", src)]));
@@ -423,7 +423,7 @@ fn many_languages_are_chosen_in_a_list() {
     use crate::ui::choice::UiChoice;
     let language = SettingKey::new("interface", "language");
     let (mut app, _) = app(Vec::new());
-    app.add_message::<crate::debug::DebugAction>();
+    app.add_message::<crate::debug_options::DebugAction>();
     crate::texts::plugin(&mut app);
     let src = r#"(name: "Klingon", texts: {"mossholm.options.done": "Rin"})"#;
     let files =

@@ -35,7 +35,7 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(anything_to_leave)
             .after(InputSystems)
             // They hide the keys that are theirs.
-            .after(crate::debug::chord::read_chords)
+            .after(crate::debug_options::chord::read_chords)
             .after(crate::console::swallow_keys)
             // It hides Escape from every other reader.
             .before(EnhancedInputSystems::Prepare)

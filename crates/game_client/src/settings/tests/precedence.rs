@@ -7,9 +7,9 @@ use game_content::config::{DefaultContentDirs, parse_layer};
 
 use super::{PATH, env_of, load, no_env, temp_dir, uncomment_defaults, warned};
 use crate::character::AnimationSettings;
-use crate::debug::DebugSettings;
-use crate::debug::free_camera::FreeCameraSettings;
-use crate::debug::remote_settings::RemoteSettings;
+use crate::debug_options::DebugSettings;
+use crate::debug_options::free_camera::FreeCameraSettings;
+use crate::debug_options::remote_settings::RemoteSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;

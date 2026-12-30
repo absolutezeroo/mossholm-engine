@@ -20,7 +20,7 @@ use crate::content::ContentDir;
 use crate::content::{
     PlayerCharacter, PlayerCharacters, load_player_character, load_player_characters,
 };
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::net::ServerPacks;
 
 /// What a task reads: the character of a world, and with F3+A those of every game too.

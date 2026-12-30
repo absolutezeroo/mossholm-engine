@@ -62,7 +62,7 @@ use history::CommandHistory;
 use text::{LogLine, Prepared, Tone};
 
 use crate::ClientPhase;
-use crate::debug::chord::ChordState;
+use crate::debug_options::chord::ChordState;
 use crate::input::trigger::Trigger;
 use crate::input::{Keymap, action};
 use crate::looks::{self, Facts, MenuValue, Menus, Parts, Widget};
@@ -249,7 +249,7 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .after(InputSystems)
                 // F3+key is a chord: its key is swallowed first.
-                .after(crate::debug::chord::read_chords)
+                .after(crate::debug_options::chord::read_chords)
                 // The focus as it was when the key went down.
                 .before(InputFocusSystems::Dispatch),
         )
@@ -340,8 +340,8 @@ fn open_console(
     let modifier_held = chord.is_some_and(|chord| chord.held());
     // Escape (the pause) or F4 (the free camera) in the same frame wins: their states are
     // read before this frame's transitions, so both would open (review of D5-7a).
-    let other_mode =
-        keys.just_pressed(KeyCode::Escape) || keys.just_pressed(crate::debug::free_camera::TOGGLE);
+    let other_mode = keys.just_pressed(KeyCode::Escape)
+        || keys.just_pressed(crate::debug_options::free_camera::TOGGLE);
     if !closed || modifier_held || other_mode || !controls.active() {
         return;
     }

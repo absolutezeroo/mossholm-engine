@@ -31,7 +31,7 @@ const EXCLUSIVE_LIBRARY_SYSTEMS: [&str; 2] = [
 const INDIFFERENT_TO_THE_LIBRARY: [&str; 14] = [
     "game_client::console::open_console",
     "game_client::console::swallow_keys",
-    "game_client::debug::chord::read_chords",
+    "game_client::debug_options::chord::read_chords",
     "game_client::debug::edit_decisions::read_edit_decisions",
     "game_client::input::label::learn_labels",
     "game_client::menu::escape::press_back",

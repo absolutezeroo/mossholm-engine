@@ -269,7 +269,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::debug::{DebugAction, DebugSettings, chord};
+    use crate::debug_options::{DebugAction, DebugSettings, chord};
 
     #[test]
     fn key_names_are_bevy_keycode_variants() {

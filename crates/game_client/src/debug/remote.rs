@@ -79,7 +79,7 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
     RPC_DISCOVER_METHOD,
 ];
 
-pub use super::remote_settings::RemoteSettings;
+pub use crate::debug_options::remote_settings::RemoteSettings;
 
 /// The methods and the HTTP transport; and the image drawn into when there is no window
 /// (`build_app` chose the platform by the same setting).

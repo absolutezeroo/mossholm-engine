@@ -24,9 +24,9 @@ use game_profiler::Capture;
 use game_profiler::capture::{self, AlreadyRecording, running_for};
 use serde::Serialize;
 
-use super::chord::key_label;
-use super::remote_settings::RemoteSettings;
-use super::{DebugAction, DebugSettings};
+use crate::debug_options::chord::key_label;
+use crate::debug_options::remote_settings::RemoteSettings;
+use crate::debug_options::{DebugAction, DebugSettings};
 use crate::settings::ViewDistance;
 use crate::terrain::meshing::{MeshThreads, MeshingSettings};
 use crate::terrain::places::WorkPlaces;

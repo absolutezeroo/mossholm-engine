@@ -24,7 +24,7 @@ use game_voxel::Face;
 
 use crate::character::Character;
 use crate::character::material::{CharacterExtension, CharacterMaterial};
-use crate::debug::DebugAction;
+use crate::debug_options::DebugAction;
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use crate::shading::particles::ParticleDrawing;

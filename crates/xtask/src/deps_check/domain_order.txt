@@ -65,6 +65,7 @@ up world creatures # they come and go with its chunks, what is to be written of 
 crate game_client
 
 domain coords
+domain debug_options
 domain app_state
 domain turns
 domain units
@@ -105,15 +106,11 @@ domain settings
 domain menu
 domain debug
 
-up character debug # the characters are read again by a key of the developer's
 up character settings # what its settings are read by
-up console debug # its key is not one of the developer's
 up content settings # a pack's options, beside the settings
 up content terrain # the textures it reads are those the terrain draws
 up happened particles # how often a step is one is set with the particles
 up input console # what is typed in the console moves nobody
-up input debug # the developer's keys are taken first
-up menu debug # Escape after the developer's keys, and the menus read again by one of them
 up net character # the other players are drawn as they are placed, and a server's files change their looks
 up net console # what a command answers is told to the console
 up net debug # the traces the inspector shows
@@ -122,13 +119,10 @@ up net screens # a session drawn from a server's files says where the screens re
 up net settings # the view distance asked for
 up particles settings # its section, as every settings resource
 up player console # nobody walks while they type
-up player debug # the camera flies free of the player
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
-up screens debug # their preview, by a key of the developer's
 up screens menu # their lists are searched as the menus' are, and Escape closes one thing at a time
 up session world_picture # a session's end takes the picture of its world
-up settings debug # the section of the developer's tools
 up shading character # the materials of the characters are lit with the others
 up shading net # the fog ends where the view does
 up shading player # the light an item gives in the hand
@@ -141,6 +135,5 @@ up terrain net # the far view follows what the server grants
 up terrain player # what is near the player is meshed first
 up terrain shading # its materials hold the light of the frame
 up terrain video # the textures' filter is one of the options of the picture
-up texts debug # the languages are read again by a key of the developer's
 up texts settings # the names of the settings are texts
 up video settings # its section, and the window's place is written there
