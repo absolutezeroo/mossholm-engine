@@ -62,6 +62,9 @@ pub(crate) enum Step {
     ReadIntents,
     /// The commands run (stage [`ServerSet::Commands`]).
     RunCommands,
+    /// The players' abilities follow the rights and the modes, after every change of a tick (stage
+    /// [`ServerSet::Commands`]).
+    FollowRights,
     /// The clients are told the weather (stage [`ServerSet::Send`]).
     TellWeather,
     /// They are told whether players harm one another (stage [`ServerSet::Send`]).

@@ -87,7 +87,11 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (join::forget_players_that_left, join::advance_joins)
+            (
+                join::forget_players_that_left,
+                // Its players spawned, before anything reads where they are.
+                join::advance_joins.before(placement::place_players),
+            )
                 .chain()
                 .in_set(ServerSet::Join)
                 // A chunk acquired this tick (stage `Arrive`) is in the world for its joins.
@@ -97,10 +101,9 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             placement::place_players
                 .in_set(ServerSet::Join)
-                .run_if(crate::schedule::running)
-                // The joins of this tick spawned, its chunks integrated; before anything reads
-                // the players' positions (and before the next simulation step).
-                .after(join::advance_joins),
+                // The joins of this tick spawned (they come before), its chunks integrated; before anything
+                // reads the players' positions (and before the next simulation step).
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -114,7 +117,7 @@ pub(crate) fn plugin(app: &mut App) {
             // out with the others'.
             (
                 crate::gauges::death::come_back.run_if(crate::schedule::running),
-                follow_rights,
+                follow_rights.in_set(Step::FollowRights),
             )
                 .chain()
                 .in_set(ServerSet::Commands)

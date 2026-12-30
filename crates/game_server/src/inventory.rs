@@ -350,7 +350,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(ServerSet::Commands)
                 // Where the dead that come back stand, and after every command.
-                .after(crate::session::follow_rights)
+                .after(Step::FollowRights)
                 .run_if(crate::schedule::running),
         )
         .add_systems(
