@@ -1043,6 +1043,120 @@ fn what_cannot_be_crafted_or_moved_is_refused_and_nothing_lies() {
     net.step_until(|net| holds(net, &item) == 1);
 }
 
+/// What a script asks of a body is read by the next handler, and each refusal says why in its own words: what is
+/// no number or past its bounds, what no pack has, a player who left or is dead.
+#[test]
+fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
+    let source = r#"local life, burn = "mossholm_survival:life", "mossholm_survival:burn"
+        local where, refused = nil, {}
+        commands.add("change")
+        commands.add("ask")
+        commands.on_typed(function(event)
+            local p = event.player
+            if event.name == "change" then
+                gauges.set(p, life, 7)
+                gauges.add(p, life, -2.5)
+                statuses.give(p, "m:held", 1)
+                return
+            end
+            assert(gauges.get(p, life) == 4.5)
+            assert(statuses.has(p, "m:held") and statuses.left(p, "m:held") <= 1)
+            gauges.add(p, life, 0 / 0)
+            gauges.set(p, life, 1e9)
+            gauges.set(p, "ns:none", 5)
+            gauges.set(99, life, 5)
+            statuses.take(p, "m:held")
+            statuses.take(p, "m:held")
+            statuses.give(p, "m:held", 0)
+            statuses.give(p, "m:none")
+            statuses.give(99, "m:held")
+            harms.deal(p, "ns:none", 1)
+            harms.deal(p, burn, 0)
+            harms.deal(p, burn, 100)
+        end)
+        harms.on_died(function(event)
+            gauges.add(event.player, life, 1)
+            statuses.give(event.player, "m:held")
+            harms.deal(event.player, burn, 1)
+        end)
+        local whys = {
+            "gauges.add: the amount is no number or past a million",
+            "gauges.set: the value is no number or past a million",
+            "gauges.set: no gauge \"ns:none\"",
+            "gauges.set: the player left",
+            "statuses.take: the player does not have that status",
+            "statuses.give: a status lasts more than 0 seconds, a million at most",
+            "statuses.give: no status \"m:none\"",
+            "statuses.give: the player left",
+            "harms.deal: no harm \"ns:none\"",
+            "harms.deal: a harm takes more than 0, a million at most",
+            "gauges.add: the player is dead",
+            "statuses.give: the player is dead",
+            "harms.deal: the player is dead",
+        }
+        server.on_refused(function(event)
+            table.insert(refused, event.command .. ": " .. event.why)
+            assert(refused[#refused] == whys[#refused], refused[#refused])
+            if #refused == #whys then
+                blocks.set({ x = CELL_X, y = CELL_Y, z = CELL_Z }, "mossholm:air")
+            end
+        end)"#;
+    let mut net = Net::new();
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let under = feet.0.block();
+    let cell = BlockPos::new(under.x + 1, under.y - 1, under.z);
+    let source = [("CELL_X", cell.x), ("CELL_Y", cell.y), ("CELL_Z", cell.z)]
+        .into_iter()
+        .fold(source.to_owned(), |source, (name, at)| {
+            source.replace(name, &at.to_string())
+        });
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source,
+        data_version: 0,
+    };
+    insert_scripts(&mut net.server, &[script], &[]);
+
+    let mut shipped = game_content::test_support::shipped();
+    let manifest = game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
+    let harms = game_content::harms::HarmSource {
+        dir: game_content::test_support::GAME_DIR,
+        manifest: &manifest.unwrap(),
+        files: &game_content::test_support::GAME_HARM_FILES,
+    };
+    let harms = game_content::harms::load_harms(&[harms], &shipped).unwrap();
+    let touch = TouchRules::new(&shipped.rules.touch, &harms, &shipped.registry);
+    let manifest = game_content::pack::parse_manifest(
+        r#"(id: "m", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "*")])"#,
+    );
+    let statuses = game_content::statuses::StatusSource {
+        dir: "content/m",
+        manifest: &manifest.unwrap(),
+        files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
+    };
+    // The shipped fluids, blocks, items and gauges name statuses of their own pack: none is asked about here.
+    shipped.rules.fluids.clear();
+    shipped.rules.consumed = Default::default();
+    shipped.rules.responds = Default::default();
+    shipped.gauges = Default::default();
+    let none = game_content::harms::PackHarms::default();
+    let statuses = game_content::statuses::load_statuses(&[statuses], &shipped, &none).unwrap();
+    game_server::insert_content_rules(
+        &mut net.server,
+        std::sync::Arc::new(ContentRules {
+            touch: touch.into(),
+            statuses: statuses.into(),
+            ..ContentRules::default()
+        }),
+    );
+
+    net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
+    send_command(&mut net, 1, "change");
+    send_command(&mut net, 2, "ask");
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+}
+
 /// Two commands typed in one tick: the handler of the second reads what that of the first changed in each
 /// thing the server lends the scripts, its players' inventories, blocks, containers, fluids, lying stacks
 /// and creatures. A script that reads anything else stops, and the last block stays.
