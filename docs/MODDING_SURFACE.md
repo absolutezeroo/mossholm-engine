@@ -1,0 +1,256 @@
+# What packs and scripts can do with the game
+
+Mossholm is an engine for others: whatever a player meets should be a file that a pack can write, and an event or a
+command that a script can use. A feature made without that thought compiles and passes its tests, and is closed to
+mods. This page is where the thought is written: one section for each subject of the game, the same questions for each.
+
+`cargo xtask modding-surface` refuses the page when something has no place in it (also a test, so the CI does): a kind
+of file (`docs/pack-reference/`), a module of the script API (`docs/script-api/`), an answer left empty, a name scripts
+do not have, an example that is not there, a hole the roadmap does not carry. It cannot tell a good answer from a bad
+one: that is for whoever reads the change.
+
+## Before a feature
+
+Answer these before the first line of code, in the plan, the ADR or the message of the commit. Each answer is **yes**
+and what, **no** and why, or **later** and the line of the roadmap that holds it. "No" is a good answer when it has a
+reason; an answer that nobody gave is the defect.
+
+| Answer | The question |
+|---|---|
+| **Data** | Which values, and which behaviours, does a pack say in its `.ron` files? What is left in the code, and why? A bound that protects the server stays in the code or in `server.ron`; how far, how long, how much and how often a player notices are the pack's. |
+| **Other packs** | Can a second pack add to it, replace it, take it away, and aim at it by a tag and not by names? Files are of their pack: without a `replaces`, an `extends` or a `disable`, the answer is no. |
+| **Scripts** | What can Luau read? What does it hear once it is done? Is it asked before, and may it refuse? What may it ask for? Can a mod keep data on it? |
+| **Shown** | Do its looks, sounds, particles, screens and words come from packs, the words by keys of the language files? |
+| **Kept** | What happens to a saved world when the pack is gone, or when the thing is renamed? |
+| **Server** | Which settings of `server.ron` bound its cost? Which modes, roles and commands go with it? |
+| **Example** | Which pack of `content/examples*` shows it, played by a test? The game pack is no example: it shows what the engine can do, not what a second pack can. |
+
+Three things stay as they are. A script never runs on the client nor in what the client predicts (INV-17): there, a
+script gives a status or a state that the files describe. A script is never called each tick, nor for each block or
+creature there is (INV-30): the files say the rule, the script hears what came of it. And an extension point needs a
+use somebody can name: a hook for nobody costs its upkeep for ever.
+
+When the feature is written: bring its section below up to date in the same commit, and give each hole a name (`MS-..`)
+with a line in `docs/ROADMAP.md`, "What packs and scripts cannot do yet". A hole that is filled leaves this page, and its
+line in the roadmap says "Done".
+
+## The subjects
+
+What is written here was read in the two references and in the code on 2026-12-30.
+
+### Blocks and what they do
+
+- **Files**: `blocks`, `block-tags`, `families`, `block-looks`, `textures`, `structures`
+- **Data**: shape, components, mining, drops, states, and what a block answers to events (`responds`, `signal`, `works`).
+  In the code: how each mechanism is worked out.
+- **Other packs**: join a tag from their own block; nothing changes a block of another pack.
+- **Scripts**: `blocks`, `fluids`, `networks`, `areas`; asked before with `blocks.on_breaking`, `blocks.on_placing` and
+  `blocks.on_using`, a block of their own by the script its file names, data with `blocks.set_data`.
+- **Shown**: models, textures and sound sets of packs.
+- **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
+- **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
+- **Example**: `content/examples/blocks`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
+- **Holes**: `MS-07`, a block of another pack cannot be changed.
+
+### Items
+
+- **Files**: `items`, `item-tags`, `item-looks`, `every-item`
+- **Data**: stack, wear, tools, what consuming does, cooldown, what it does held, fuel, blows.
+- **Other packs**: join a tag from their own item; nothing changes an item of another pack.
+- **Scripts**: `items`, `transactions`; heard with `items.on_used` and `items.on_consumed`, data with `items.set_data`.
+- **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
+- **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
+- **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
+- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`
+- **Holes**: `MS-02`, `MS-07`, `MS-10`
+
+### What is worn
+
+- **Files**: `worn-slots`, `worn-slot-looks`
+- **Data**: the slots, how many of each, what an item does while it is worn.
+- **Other packs**: add slots; what a slot shows while empty is said again by a later pack.
+- **Scripts**: `items.on_wearing` and `items.on_taking_off` are asked before, `items.on_worn` and `items.on_taken_off` heard after,
+  `items.worn` read.
+- **Shown**: parts and layers of the wardrobes, pictures of the slots.
+- **Kept**: the stack of a slot that is gone goes back to the inventory, or waits there.
+- **Server**: nothing of its own: the slots are bounded by the files.
+- **Example**: `content/examples_worn`, `content/examples/player/worn_slots/finger.ron`
+- **Holes**: none known
+
+### Containers, and stacks lying in the world
+
+- **Files**: `lying`
+- **Data**: the `container` component, `holds` and `lies` of an item. In the code: how far a player picks up, and how long after a
+  throw.
+- **Other packs**: say again how stacks lie, item by item or for all.
+- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`; `blocks.on_item_rested` for a
+  block of their own.
+- **Shown**: the turn, the height and the sounds of what lies, by packs.
+- **Kept**: stacks belong to the cell or the chunk, not to the pack.
+- **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples_creatures/scripts/porter.luau`
+- **Holes**: `MS-02`, `MS-08`
+
+### Drops and recipes
+
+- **Files**: `loot`, `recipes`, `recipe_kinds`
+- **Data**: every table, recipe and kind of place, with chances, tools and conditions.
+- **Other packs**: add recipes, replace or remove one with `replaces`. Not so a table.
+- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`.
+- **Shown**: the screen of a kind of place is the pack's.
+- **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
+- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
+- **Example**: `content/examples_creatures/crafting`
+- **Holes**: `MS-01`, `MS-02`, `MS-06`
+
+### The player's body and character
+
+- **Files**: `bodies`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
+- **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
+- **Other packs**: a body `based_on` another, clips and wardrobes for a character they depend on; no body of another pack is changed.
+- **Scripts**: `players`, `emotes`. Movement is predicted, so a script changes it by a status, never by a value.
+- **Shown**: all of it is packs' models, skins and clips.
+- **Kept**: a look is resolved to the nearest one there is.
+- **Server**: `allow_flight`, `max_fly_speed`, `emote_cooldown_ticks`, `script_experimental` for `emotes`.
+- **Example**: `content/examples_worn/player/wardrobes`
+- **Holes**: `MS-05`
+
+### Gauges, harms and statuses
+
+- **Files**: `gauges`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
+- **Data**: bounds, what moves a gauge, its ends, kinds of harm, what a status changes of the body and the hands. In the code: a
+  fluid harms each half second.
+- **Other packs**: add their own; replace the looks, not the rules.
+- **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
+  place is an area (`areas.protect`), so that the rule holds when the script fails.
+- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
+- **Kept**: a value without its gauge stays saved, unused.
+- **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
+  cheats.
+- **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`
+- **Holes**: `MS-07`, `MS-08`, `MS-10`, `MS-11`
+
+### Modes
+
+- **Files**: `modes`, `catalogue`
+- **Data**: each rule of a mode, its inventory and its screen, the tabs of the catalogue.
+- **Other packs**: add modes, and items to a tab with `adds_to`; nothing changes a mode of another pack.
+- **Scripts**: `modes`; `modes.rule` rather than a name, since other packs bring their own.
+- **Shown**: names by keys, the screen by the pack.
+- **Kept**: a player whose mode is gone is in the world's; the name stays saved.
+- **Server**: the world's mode is chosen at its creation; `/mode` asks for a right.
+- **Example**: none: no example has a mode of its own
+- **Holes**: `MS-07`, `MS-11`
+
+### Creatures
+
+- **Files**: `creatures`, `creature-tags`, `creature-looks`, `spawns`
+- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from. In the code: how far steps and work are
+  heard, how long it remembers, what sneaking, sleep, a wall and the dark take from its senses, the light of the night.
+- **Other packs**: make their own `based_on` another, join a tag, replace a look. They cannot change a creature there is, nor
+  where it comes from.
+- **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
+  `creatures.set_data`.
+- **Shown**: model, clips, sounds, coats and particles, by packs.
+- **Kept**: one without its pack sleeps in the save, and comes back with it.
+- **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
+- **Example**: `content/examples_creatures`
+- **Holes**: `MS-03`, `MS-04`, `MS-10`
+
+### Small life
+
+- **Files**: `critters`
+- **Data**: where it appears, how many, how it goes about.
+- **Other packs**: replace one with `replaces`, or take it away with `most: 0`.
+- **Scripts**: none, by decision (ADR 0103): it is each client's own, and the server knows nothing of it. One that matters is a
+  creature.
+- **Shown**: it is nothing but a look.
+- **Kept**: nothing is saved.
+- **Server**: none: it costs the server nothing.
+- **Example**: none: no example has one
+- **Holes**: `MS-11`
+
+### Sky, hours and weather
+
+- **Files**: `skies`, `sky-looks`
+- **Data**: the length and the parts of the day, the weathers, colours and light by hour, biome and weather.
+- **Other packs**: add to a sky, or write over its entries, with `extends`.
+- **Scripts**: `time`, `weather`
+- **Shown**: sun, moon, stars, clouds and fog, by packs.
+- **Kept**: the hour is a saved anchor (ADR 0080).
+- **Server**: `/time` and `/weather`; `world_clock_runs_when_empty`.
+- **Example**: none: no example has a sky or a weather
+- **Holes**: `MS-11`
+
+### Sounds and particles
+
+- **Files**: `sounds`, `sound-sets`, `ambiences`, `particles`
+- **Data**: recordings, how they are heard, where a sound or an effect comes by itself.
+- **Other packs**: each kind has `replaces`.
+- **Scripts**: `sounds.play`, `particles.emit`
+- **Shown**: it is nothing but a look.
+- **Kept**: nothing is saved.
+- **Server**: only what is near a player is told to it.
+- **Example**: none: the examples use those of the game pack
+- **Holes**: `MS-11`
+
+### The land
+
+- **Files**: `worldgen`, `worldgen-fragments`
+- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it.
+- **Other packs**: a fragment adds, replaces and disables by name or by salt.
+- **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
+  loaded chunk with `blocks.set`.
+- **Shown**: tints of the biomes, by packs.
+- **Kept**: a world keeps the settings it was made with.
+- **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
+- **Example**: none: no example has a fragment
+- **Holes**: `MS-11`
+
+### Screens and menus
+
+- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`
+- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion.
+- **Other packs**: replace a menu, a style, a colour and a component by its whole name.
+- **Scripts**: `screens`, `lists`
+- **Shown**: it is nothing but a look; the words are keys.
+- **Kept**: nothing is saved: a mod keeps what its screens show in its storage.
+- **Server**: `screen_list_bytes_per_player`, `screen_list_bytes_per_tick`; every choice of a player is judged there.
+- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`
+- **Holes**: none known
+
+### The player's options and keys
+
+- **Files**: `client-settings`, `client-actions`
+- **Data**: settings and keys that a pack adds to the options.
+- **Other packs**: names are of their pack, and nobody takes another's.
+- **Scripts**: none yet: neither a key nor a setting of a pack reaches one.
+- **Shown**: on the pages of the options, the words by keys.
+- **Kept**: in the player's own `client.ron`, whatever the world.
+- **Server**: none yet: it is told nothing of them.
+- **Example**: none: no example has a key of its own
+- **Holes**: `MS-09`, `MS-11`
+
+### Words
+
+- **Files**: `languages`
+- **Data**: every text, by key, with the plurals of the language.
+- **Other packs**: give the texts that a pack leaves out in a language; its own pack has the last word (ADR 0073).
+- **Scripts**: `players.tell`, `commands`: what a script writes itself is sent as it is.
+- **Shown**: it is nothing but words.
+- **Kept**: a text that is missing is shown in English, then as its key.
+- **Server**: none: the words are the client's.
+- **Example**: `content/examples/assets/lang`
+- **Holes**: none known
+
+### A pack and its scripts
+
+- **Files**: `pack`
+- **Data**: name, version, what it depends on, `former_ids`, `data_version`.
+- **Other packs**: depend on it, read what it publishes, send it messages.
+- **Scripts**: `storage`, `timers`, `mods`, `server`
+- **Shown**: its name, in the list of packs of a new world.
+- **Kept**: its data stays in the save and comes back with it; `storage.on_upgrade` brings old data to the new version.
+- **Server**: a bound on each thing a script takes (`script_event_steps`, `script_storage_kib`...), the list `packs`.
+- **Example**: `content/examples/scripts/visits.luau`, `content/examples_bank/scripts/bank.luau`, `content/examples_bank/tests/bank.ron`
+- **Holes**: none known

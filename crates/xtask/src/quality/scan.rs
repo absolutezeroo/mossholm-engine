@@ -1,6 +1,6 @@
 //! What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no
-//! dependency): its functions, each with its length and the points where it may go one way or another, and
-//! the fields of its structs.
+//! dependency): its functions, each with its length and the points where it may go one way or another,
+//! the fields of its structs, and its constants that are a number.
 //!
 //! What a scan cannot read is said, never counted as nothing: a function written inside a macro, whose text is
 //! not the code that runs, and a signature whose end is not found.
@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
 
 /// Changes when the same text would be read otherwise: two reports are compared only at the same one.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Words that are no operand and no macro's name: `return !(a)` calls nothing.
 const KEYWORDS: &[&str] = &[
@@ -59,6 +59,17 @@ pub struct Struct {
     pub for_tests: bool,
 }
 
+/// A `const` whose value is written with a number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Constant {
+    pub inside: Vec<String>,
+    pub name: String,
+    pub first: usize,
+    /// Its value as it is written.
+    pub value: String,
+    pub for_tests: bool,
+}
+
 /// What could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unknown {
@@ -70,6 +81,7 @@ pub struct Unknown {
 pub struct Scan {
     pub functions: Vec<Function>,
     pub structs: Vec<Struct>,
+    pub constants: Vec<Constant>,
     pub unknown: Vec<Unknown>,
 }
 
@@ -172,6 +184,22 @@ impl<'a> Reader<'a> {
                         (next, ends) = (close + 1, true);
                     }
                 }
+                // Not `const _: () = assert!(..)`, which has no name to be known by.
+                "const" if is_word(self.text(at + 1)) && self.text(at + 2) == ":" => {
+                    let name = self.text(at + 1);
+                    let value = self.number(at + 3..range.end).filter(|_| name != "_");
+                    if let Some(value) = value {
+                        let found = Constant {
+                            inside: inside.to_vec(),
+                            name: name.to_owned(),
+                            first: self.tokens[start].first,
+                            value,
+                            for_tests: for_tests || marked,
+                        };
+                        // Its end is met further on, as that of any other item.
+                        self.found.constants.push(found);
+                    }
+                }
                 "fn" if is_word(self.text(at + 1)) => match self.header(at + 2) {
                     Header::Opens(open) => {
                         let close = self.closing(open);
@@ -224,6 +252,24 @@ impl<'a> Reader<'a> {
             }
             at = next;
         }
+    }
+
+    /// The value of the constant whose type starts `range`, if a number is written in it.
+    fn number(&self, range: std::ops::Range<usize>) -> Option<String> {
+        let (mut at, mut value) = (range.start, None);
+        while at < range.end {
+            match self.text(at) {
+                ";" => break,
+                "=" if value.is_none() => value = Some(at + 1),
+                // The `;` of `[u8; 4]` does not end it.
+                "(" | "[" | "{" => at = self.closing(at),
+                _ => {}
+            }
+            at += 1;
+        }
+        let value = value?..at;
+        let is_number = |at: usize| self.text(at).starts_with(|c: char| c.is_ascii_digit());
+        value.clone().any(is_number).then(|| self.joined(value))
     }
 
     /// The bracket that opens the arguments of the macro whose name is at `at`, if there is one.
@@ -595,6 +641,35 @@ mod tests {
         let found = scan(text).structs;
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!((found[0].name.as_str(), found[0].fields), ("Wide", 3));
+    }
+
+    #[test]
+    fn the_constants_that_are_a_number_are_read() {
+        let text = "\
+            const FAR: f32 = 8.0;\n\
+            /// Ten seconds.\n\
+            pub(super) const LONG: u64 = 10 * TICK_HZ as u64;\n\
+            const NAMES: [&str; 2] = [\"a\", \"b\"];\n\
+            const OTHER: f32 = FAR;\n\
+            const fn of(a: u8) -> u8 { 1 }\n\
+            const _: () = assert!(FAR < 9.0);\n\
+            impl<const N: usize> Of<N> { const NEAR: [u8; 2] = [1, 2]; }\n\
+            #[cfg(test)]\n\
+            const TESTED: u8 = 3;\n";
+        let found: Vec<_> = (scan(text).constants.iter())
+            .map(|found| (found.name.clone(), found.value.clone(), found.for_tests))
+            .collect();
+        let one =
+            |name: &str, value: &str, for_tests| (name.to_owned(), value.to_owned(), for_tests);
+        assert_eq!(
+            found,
+            [
+                one("FAR", "8.0", false),
+                one("LONG", "10*TICK_HZ as u64", false),
+                one("NEAR", "[1, 2]", false),
+                one("TESTED", "3", true),
+            ]
+        );
     }
 
     /// They are said, and the rest of the file is read all the same.
