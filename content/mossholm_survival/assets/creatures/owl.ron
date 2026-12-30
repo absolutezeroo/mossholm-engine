@@ -1,7 +1,7 @@
 // What the owl looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/owl.glb",
+    model: "assets/models/creatures/owl.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.23),
@@ -28,8 +28,8 @@
     steps: (loud: 0.12, pitch: 1.7, each: 0.3),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/owl_grey.png"),
-        (weight: 2, skin: "models/creatures/owl_dark.png"),
+        (weight: 3, skin: "assets/models/creatures/owl_grey.png"),
+        (weight: 2, skin: "assets/models/creatures/owl_dark.png"),
     ],
     sizes: (0.92, 1.08),
     // Beats, then a long glide: nobody hears it.

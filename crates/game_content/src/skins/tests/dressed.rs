@@ -33,7 +33,7 @@ fn wardrobe() -> SkinsDef {
         let layer = SkinLayer {
             category: category.to_owned(),
             shape: shape.to_owned(),
-            image: "skins/a.png".to_owned(),
+            image: "assets/skins/a.png".to_owned(),
             codes: Vec::new(),
         };
         def.layers.insert(id.to_owned(), layer);

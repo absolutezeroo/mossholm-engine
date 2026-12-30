@@ -4,7 +4,7 @@
 
 ## Current behavior
 
-A block or a nested table may reference `loot/`. Independent entries can succeed together. `chance` ranges from 1 to 1,000 in thousandths. Use `one_of` for an exclusive weighted choice. `count` can repeat draws. Cause, tool, biome and state may filter entries.
+A block or a nested table may reference `crafting/loot/`. Independent entries can succeed together. `chance` ranges from 1 to 1,000 in thousandths. Use `one_of` for an exclusive weighted choice. `count` can repeat draws. Cause, tool, biome and state may filter entries.
 
 ## Existing work and plans
 

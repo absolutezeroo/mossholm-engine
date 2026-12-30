@@ -89,7 +89,12 @@ impl Words {
 
     /// Whether each word is somewhere in `folded`, which went through [`folded`].
     pub(crate) fn are_in(&self, folded: &str) -> bool {
-        self.0.iter().all(|word| folded.contains(word.as_str()))
+        self.are_among(|word| folded.contains(word))
+    }
+
+    /// Whether `has` each word: for what is searched in several texts at once.
+    pub(crate) fn are_among(&self, has: impl Fn(&str) -> bool) -> bool {
+        self.0.iter().all(|word| has(word))
     }
 }
 

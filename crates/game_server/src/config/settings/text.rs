@@ -38,7 +38,7 @@ impl ServerConfig {
              Optional: on_death: Drop or Keep (default: what the game pack proposes), whether\n\
              who dies in a NEW world leaves what they held on the ground; chosen once, as above.\n\
              Optional: mode: \"name\" (default: the one the game pack proposes), the mode the players\n\
-             of a NEW world start in, a file of a pack's modes/; chosen once, as above (a player's\n\
+             of a NEW world start in, a file of a pack's rules/modes/; chosen once, as above (a player's\n\
              own changes with /mode).\n\
              Optional: game_pack: \"id\" (default: the only game pack of content_dir), the\n\
              game a NEW world is made with; an existing world keeps its own, and a value set\n\

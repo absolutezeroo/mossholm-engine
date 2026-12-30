@@ -1,6 +1,6 @@
 // The player's inventory: what it shows. The hotbar is its first nine slots, the storage the
 // rest. The grid is where things are made (ADR 0092): its places row by row, `columns` in each, and the
-// kinds of place it is (`recipe_kinds/`); what is left in it goes back as the screen closes. Its look is
+// kinds of place it is (`crafting/recipe_kinds/`); what is left in it goes back as the screen closes. Its look is
 // `assets/screens/inventory.ron`.
 (
     slots: [

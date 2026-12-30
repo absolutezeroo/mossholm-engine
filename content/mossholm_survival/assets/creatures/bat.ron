@@ -1,7 +1,7 @@
 // What the bat looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/bat.glb",
+    model: "assets/models/creatures/bat.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.12),
@@ -26,8 +26,8 @@
     steps: (loud: 0),
     coats: [
         (weight: 4),
-        (weight: 2, skin: "models/creatures/bat_rust.png"),
-        (weight: 2, skin: "models/creatures/bat_grey.png"),
+        (weight: 2, skin: "assets/models/creatures/bat_rust.png"),
+        (weight: 2, skin: "assets/models/creatures/bat_grey.png"),
     ],
     sizes: (0.85, 1.12),
 )

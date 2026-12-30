@@ -79,7 +79,7 @@ pub(super) fn plugin(app: &mut App) {
             // Before the view writes the state into the nodes, in the same frame.
             (answer, show)
                 .chain()
-                .before(super::view::rescale)
+                .before(super::lists::arrange)
                 .in_set(ClientSet::Ui),
         )
             .run_if(in_state(ClientPhase::InGame)),

@@ -1,7 +1,7 @@
 // What the hen looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/hen.glb",
+    model: "assets/models/creatures/hen.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.5),
@@ -24,8 +24,8 @@
     steps: (loud: 0.3, pitch: 1.7, each: 0.35),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/hen_white.png"),
-        (weight: 2, skin: "models/creatures/hen_black.png"),
+        (weight: 3, skin: "assets/models/creatures/hen_white.png"),
+        (weight: 2, skin: "assets/models/creatures/hen_black.png"),
     ],
     sizes: (0.92, 1.06),
 )

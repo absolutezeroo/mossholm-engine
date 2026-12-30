@@ -1,2 +1,2 @@
-// The item `mossholm_survival:leather`: the hide of an animal, of a cow above all (`loot/`). Nothing is made of it yet.
+// The item `mossholm_survival:leather`: the hide of an animal, of a cow above all (`crafting/loot/`). Nothing is made of it yet.
 (stack: (max: 64))

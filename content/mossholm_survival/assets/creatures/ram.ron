@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "sheep",
-    model: "models/creatures/ram.glb",
+    model: "assets/models/creatures/ram.glb",
     plays: {
         walk: (clip: "walk", stride: 0.92),
         run: (clip: "run", stride: 1.32),
@@ -13,8 +13,8 @@
     steps: (loud: 0.8, pitch: 1.0, each: 0.7),
     coats: [
         (weight: 12),
-        (weight: 2, skin: "models/creatures/ram_grey.png"),
-        (weight: 1, skin: "models/creatures/ram_black.png"),
+        (weight: 2, skin: "assets/models/creatures/ram_grey.png"),
+        (weight: 1, skin: "assets/models/creatures/ram_black.png"),
     ],
     sizes: (0.94, 1.06),
     acts: {

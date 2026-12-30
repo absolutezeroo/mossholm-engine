@@ -41,7 +41,7 @@ pub enum SlotHolder {
     /// The grid where the player looking lays what it makes something of (ADR 0092): its own, given back
     /// to its inventory when the screen closes.
     Grid,
-    /// Where the player looking wears things, the slots that packs declare (`worn_slots/`).
+    /// Where the player looking wears things, the slots that packs declare (`player/worn_slots/`).
     Worn,
     /// The item the player looking used, which holds stacks and names this screen in its `holds`.
     Held,
@@ -137,7 +137,7 @@ pub struct SlotGroup {
     /// at most. A `Grid` says it; a `Block` that does not is one row.
     #[serde(default)]
     pub columns: u8,
-    /// The kinds of place it is, `pack:name` (files of `recipe_kinds/`), 1 to 8: it makes the recipes that
+    /// The kinds of place it is, `pack:name` (files of `crafting/recipe_kinds/`), 1 to 8: it makes the recipes that
     /// name one of them in `at`. A `Grid` says it, and the `input` of a block that `works`.
     #[serde(default)]
     pub makes: Vec<String>,
@@ -145,7 +145,7 @@ pub struct SlotGroup {
     /// where it `makes` something; `Fuel`; `Nothing`; or `Items(["pack:item", "#pack:tag"])`.
     #[serde(default, skip_serializing)]
     pub accepts: Accepts,
-    /// Of a `Worn` only: the slots it shows, `pack:name` (files of `worn_slots/`), in this order. Left out, all
+    /// Of a `Worn` only: the slots it shows, `pack:name` (files of `player/worn_slots/`), in this order. Left out, all
     /// those that no other group of the screen names, in their own order: also those of packs it knows nothing
     /// of. One group at most leaves it out.
     #[serde(default, skip_serializing)]
@@ -213,7 +213,33 @@ pub struct ListDef {
     /// `<pack>.screen.<screen>.<list>.<key>`.
     #[serde(default)]
     pub reasons: Vec<String>,
+    /// The columns that the look's `TextField(of: "<list>.search")` goes through: texts, and items by their name in the
+    /// player's language. The server is told nothing of what is typed.
+    #[serde(default)]
+    pub search: Vec<String>,
+    /// The columns that the look's `Cycler(of: "<list>.order")` puts the rows in the order of, beside the one they were given
+    /// in: numbers from the least, texts and the names of items as a reader has them, flags that are true first. Their words
+    /// are the texts `<pack>.screen.<screen>.<list>.order.<column>`, and `...order.given`. None is called `given`.
+    #[serde(default)]
+    pub orders: Vec<String>,
 }
+
+impl ListDef {
+    /// The words of its orders, as [`super::input_text_key`] takes them: that of the rows as they were given, then one
+    /// for each of `orders`. None without any.
+    #[must_use]
+    pub fn order_words(&self) -> Vec<String> {
+        if self.orders.is_empty() {
+            return Vec::new();
+        }
+        let given = std::iter::once(AS_GIVEN);
+        let words = given.chain(self.orders.iter().map(String::as_str));
+        words.map(|word| format!("order.{word}")).collect()
+    }
+}
+
+/// The order the rows were given in, among the others of a list.
+pub(super) const AS_GIVEN: &str = "given";
 
 /// One thing the player gives the screen. Its words are texts of the language files, `<pack>.screen.<screen>.<input>.<key>`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -298,6 +324,20 @@ impl ScreenDef {
     pub fn list(&self, name: &str) -> Option<(u8, &ListDef)> {
         let at = (self.lists.iter()).position(|list| list.name == name)?;
         Some((u8::try_from(at).ok()?, self.lists.get(at)?))
+    }
+
+    /// The list whose search `name` is (`<list>.search`), and its place; `None` for one that has no search.
+    #[must_use]
+    pub fn searched(&self, name: &str) -> Option<(u8, &ListDef)> {
+        let list = self.list(name.strip_suffix(".search")?)?;
+        (!list.1.search.is_empty()).then_some(list)
+    }
+
+    /// The list whose order `name` is (`<list>.order`), and its place; `None` for one that has a single order.
+    #[must_use]
+    pub fn ordered(&self, name: &str) -> Option<(u8, &ListDef)> {
+        let list = self.list(name.strip_suffix(".order")?)?;
+        (!list.1.orders.is_empty()).then_some(list)
     }
 
     /// The place of the input that is a row of the list `name`, if there is one.

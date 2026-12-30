@@ -38,7 +38,7 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 
 It is seen in the worlds that play with your pack (`packs` in their `world.ron`, or the New world form), by the players who have it installed.
 
-1. **Draw.** Open the character's `.bbmodel` in Blockbench (the shipped one is `content/mossholm_survival/models/player/slim.bbmodel`), save it in your pack, and key the bones. Never rename a bone. A clip moves only the bones it keys: for mining, key the arm (`arm_r`, `forearm_r`) and a little of the trunk, and the legs go on walking. Export as `.glb`.
+1. **Draw.** Open the character's `.bbmodel` in Blockbench (the shipped one is `content/mossholm_survival/assets/models/player/slim.bbmodel`), save it in your pack, and key the bones. Never rename a bone. A clip moves only the bones it keys: for mining, key the arm (`arm_r`, `forearm_r`) and a little of the trunk, and the legs go on walking. Export as `.glb`.
 2. **Say where it plays**, in a file of any name in `assets/animations/`:
 
 ```ron
@@ -47,23 +47,23 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
     character: "mossholm_survival:player",
     body: {
         // How far one cycle goes, in blocks: the feet hold the ground at any speed.
-        walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0),
-        fall: (clip: "drop", model: "models/animations/walks.glb", fade_ms: 120),
+        walk: (clip: "stroll", model: "assets/models/animations/walks.glb", stride: 2.0),
+        fall: (clip: "drop", model: "assets/models/animations/walks.glb", fade_ms: 120),
     },
     mine: [
         // When it touches, in seconds: this falls on the moment the block breaks.
-        (clip: "dig", model: "models/animations/tools.glb", contact: 0.3, with: class("mymod:digger")),
+        (clip: "dig", model: "assets/models/animations/tools.glb", contact: 0.3, with: class("mymod:digger")),
     ],
     // A blow at others: `contact` falls when it lands, `blow` is its place in the chain.
-    strike: [(clip: "slash", model: "models/animations/tools.glb", contact: 0.2, blow: 2, with: item("mymod:blade"))],
+    strike: [(clip: "slash", model: "assets/models/animations/tools.glb", contact: 0.2, blow: 2, with: item("mymod:blade"))],
     // A block placed, or used.
-    use: [(clip: "put", model: "models/animations/tools.glb", contact: 0.12)],
+    use: [(clip: "put", model: "assets/models/animations/tools.glb", contact: 0.12)],
     // While something is held, over what the arm does: two equal keys make a pose.
-    hold: [(clip: "carry", model: "models/animations/tools.glb", with: item("mymod:lantern"))],
+    hold: [(clip: "carry", model: "assets/models/animations/tools.glb", with: item("mymod:lantern"))],
     // What the emotes of this pack look like ("An emote of your own" below).
-    emote: {"mymod:bow": (clip: "bow", model: "models/animations/emotes.glb", once: true)},
+    emote: {"mymod:bow": (clip: "bow", model: "assets/models/animations/emotes.glb", once: true)},
     // How a status is borne, over what the body does: two gulps of air every second, say.
-    status: {"mymod:winded": (clip: "pant", model: "models/animations/emotes.glb",
+    status: {"mymod:winded": (clip: "pant", model: "assets/models/animations/emotes.glb",
         sounds: [(sound: "mymod:gulp", from: "head", every_s: 0.5)])},
 )
 ```
@@ -122,7 +122,7 @@ Over the clips, the game turns a player to where it looks, leans it into a start
 A motion from Mixamo, or from any library whose skeleton has the bone names of Mixamo, Unreal or Rigify, is fitted to the player's body by the repository's `tools/character_models/mocap.py` (Python with NumPy and Pillow):
 
 1. Get it as a `.glb`, resting in a T. Mixamo gives FBX files: open one in Blender, export it as glTF binary.
-2. `python tools/character_models/mocap.py walk.glb "mixamo.com" stroll --gait --glb content/mymod/models/animations/stroll.glb`. `--gait` is for steps: it makes the feet hold the ground. `--loop` joins the ends of any other clip that plays in a loop. A wrong clip name lists those of the file.
+2. `python tools/character_models/mocap.py walk.glb "mixamo.com" stroll --gait --glb content/mymod/assets/models/animations/stroll.glb`. `--gait` is for steps: it makes the feet hold the ground. `--loop` joins the ends of any other clip that plays in a loop. A wrong clip name lists those of the file.
 3. It prints the line for your file in `assets/animations/`, its `stride` included.
 
 Fingers, toes and the neck are left out. Read the motion's licence before you give your pack to anyone: Mixamo's lets a game use its motions, not hand out the files.
@@ -145,10 +145,10 @@ An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jum
 
 ### An emote of your own
 
-Two files. The rule, `emotes/<name>.ron`, is read by the server and makes the emote `mymod:<name>`:
+Two files. The rule, `player/emotes/<name>.ron`, is read by the server and makes the emote `mymod:<name>`:
 
 ```ron
-// content/mymod/emotes/bow.ron
+// content/mymod/player/emotes/bow.ron
 (
     // How long, in milliseconds; without it, until its player ends it.
     lasts_ms: 1200,
@@ -171,7 +171,7 @@ A file per item, `assets/items/<item>.ron`, for an item of your pack. Without on
     // One of the two. A picture is a square PNG of 64 pixels a side at most, given thickness: the
     // handle at its lower left, the head at its upper right, the edge at its upper left.
     picture: "assets/textures/items/lantern.png",
-    // model: "models/items/lantern.glb",   // upright: head up (+Y), edge forward (-Z), grip at the origin
+    // model: "assets/models/items/lantern.glb",   // upright: head up (+Y), edge forward (-Z), grip at the origin
     // How the hand holds it, each optional: degrees, blocks, times as large.
     hand: (turn: (-90.0, 0.0, 0.0), offset: (0.0, 0.0, 0.0), size: 1.0),
 )

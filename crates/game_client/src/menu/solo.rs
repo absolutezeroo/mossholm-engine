@@ -837,7 +837,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
             list.worlds.get(item.at).filter(|world| world.id == item.id)
         };
         if action == "clear-search" {
-            search::clears(button, typed);
+            search::clears(button, search::ONLY, typed);
             return true;
         }
         let (does, enabled) = match action {

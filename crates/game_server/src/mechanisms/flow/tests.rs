@@ -64,7 +64,7 @@ fn shipped_land(change: impl FnOnce(&mut game_content::worldgen::WorldgenSetting
         &loaded.registry,
     );
     let mut settings = game_content::worldgen::load_worldgen(
-        include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../../../content/mossholm_survival/world/worldgen.ron"),
         &loaded.registry,
     )
     .unwrap();
@@ -90,7 +90,7 @@ const MOLTEN: &str = r#"block("mossholm_survival:lava")"#;
 fn packed_land(text: &str) -> Shipped {
     let fragment = game_content::worldgen::FragmentSource {
         pack: "mymod",
-        file: "mymod/worldgen/courses.ron",
+        file: "mymod/world/worldgen/courses.ron",
         text,
     };
     let registry = game_content::test_support::shipped_registry();

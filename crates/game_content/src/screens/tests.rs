@@ -841,6 +841,146 @@ fn a_look_of_a_list_names_only_what_there_is() {
     assert!(error.contains("drawn 2 times"), "{error}");
 }
 
+/// [`LISTS`], with what the player may look for in it and put it in the order of.
+fn arranged() -> String {
+    LISTS.replacen(
+        r#"reasons: ["sold_out"],"#,
+        r#"reasons: ["sold_out"], search: ["ware", "seller"], orders: ["price", "ware", "seller"],"#,
+        1,
+    )
+}
+
+/// [`LISTED`], with all that goes with a search and an order.
+fn arranged_look() -> String {
+    LISTED.replacen(
+        r#"(name: "details""#,
+        r#"(kind: TextField(of: "offers.search", hint: "ns.hint"), layout: (width: Px(80), padding: 2)),
+    (kind: Cycler(of: "offers.order")),
+    (kind: Button(on_click: [Do("offers.clear")])),
+    (kind: Button(on_click: [Do("offers.reverse")]), children: [
+        (kind: Panel, visible_if: "offers.reversed"),
+    ]),
+    (kind: Text(value: "offers.found"), visible_if: "offers.searching"),
+    (kind: Text(text: "ns.no_match"), visible_if: "offers.no_match"),
+    (name: "details""#,
+        1,
+    )
+}
+
+#[test]
+fn a_list_may_be_searched_and_put_in_order() {
+    let screen = defined(&arranged()).expect("columns");
+    let word = |word: &str| format!("ns.screen.ask.offers.{word}");
+    assert_eq!(
+        screen.input_keys("ns:ask"),
+        [
+            "sold_out",
+            "order.given",
+            "order.price",
+            "order.ware",
+            "order.seller"
+        ]
+        .map(word)
+    );
+    let definition = &screen.definition;
+    assert!(
+        definition
+            .searched("offers.search")
+            .is_some_and(|(at, _)| at == 0)
+    );
+    assert!(definition.ordered("offers.order").is_some());
+    for name in [
+        "offers",
+        "offers.order",
+        "search",
+        ".search",
+        "wares.search",
+    ] {
+        assert!(definition.searched(name).is_none(), "{name}");
+    }
+    asks(&arranged(), &arranged_look()).expect("the kit's");
+    for kind in ["Dropdown", "Radio"] {
+        let look = arranged_look().replace("Cycler(", &format!("{kind}("));
+        asks(&arranged(), &look).expect(kind);
+    }
+    // None has to be drawn.
+    asks(&arranged(), LISTED).expect("as before");
+}
+
+#[test]
+fn a_search_and_an_order_are_of_columns() {
+    let search = r#"search: ["ware", "seller"]"#;
+    let orders = r#"orders: ["price", "ware", "seller"]"#;
+    for (from, to, expected) in [
+        (search, r#"search: ["price"]"#, "neither a text nor an item"),
+        (search, r#"search: ["wares"]"#, "unknown column `wares`"),
+        (search, r#"search: ["ware", "ware"]"#, "there twice"),
+        (orders, r#"orders: ["wares"]"#, "unknown column `wares`"),
+        (orders, r#"orders: ["price", "price"]"#, "there twice"),
+    ] {
+        let error = defined(&arranged().replacen(from, to, 1)).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+    let given = arranged()
+        .replace(r#"name: "price""#, r#"name: "given""#)
+        .replace(r#"["price", "#, r#"["given", "#);
+    let error = defined(&given).expect_err("its word is another's");
+    assert!(error.contains("a column called `given`"), "{error}");
+}
+
+#[test]
+fn a_look_searches_only_what_the_definition_says() {
+    let (definition, look) = (arranged(), arranged_look());
+    // Without them in the definition, nothing of them in the look.
+    let error = asks(LISTS, &look).expect_err("none");
+    for expected in [
+        "unknown search `offers.search`",
+        "unknown order `offers.order`",
+        "`offers.clear`",
+        "`offers.reverse`",
+        "`offers.reversed`",
+        "`offers.found`",
+        "`offers.searching`",
+        "`offers.no_match`",
+    ] {
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    let field = r#"(kind: TextField(of: "offers.search", hint: "ns.hint"), layout: (width: Px(80), padding: 2)),"#;
+    let cycler = r#"(kind: Cycler(of: "offers.order")),"#;
+    for (from, to, expected) in [
+        (
+            field,
+            format!("{field}{field}"),
+            "search of `offers` is drawn 2 times",
+        ),
+        (
+            cycler,
+            format!(r#"{cycler}(kind: Radio(of: "offers.order")),"#),
+            "order of `offers` is drawn 2 times",
+        ),
+        (
+            cycler,
+            r#"(kind: Cycler(of: "offer")),"#.to_owned(),
+            "unknown order `offer`",
+        ),
+        (
+            cycler,
+            r#"(kind: Cycler(of: "offers.order"), enabled_if: "open"),"#.to_owned(),
+            "no `enabled_if`",
+        ),
+        // In a row, a button chooses it.
+        (
+            r#"Do("choose"), Show"#,
+            r#"Do("offers.clear"), Do("choose"), Show"#.to_owned(),
+            "unknown menu action `offers.clear`",
+        ),
+    ] {
+        assert!(look.contains(from), "{from}");
+        let error = asks(&definition, &look.replacen(from, &to, 1)).expect_err(expected);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+}
+
 /// A list nobody chooses in: its rows are read, and have no button for it.
 #[test]
 fn rows_may_only_be_read() {

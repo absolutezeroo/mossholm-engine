@@ -156,7 +156,7 @@ impl Screen {
     }
 
     /// The keys that word its inputs, `id` being its `pack:name`: their options, then their reasons; then the reasons of
-    /// its lists.
+    /// its lists, and their orders.
     #[must_use]
     pub fn input_keys(&self, id: &str) -> Vec<String> {
         let words = self.definition.inputs.iter().flat_map(|input| {
@@ -164,9 +164,14 @@ impl Screen {
         });
         let refused = (self.definition.lists.iter())
             .flat_map(|list| list.reasons.iter().map(move |word| (&list.name, word)));
+        let orders = self.definition.lists.iter().flat_map(|list| {
+            let words = list.order_words().into_iter();
+            words.map(move |word| input_text_key(id, &list.name, &word))
+        });
         words
             .chain(refused)
             .map(|(input, word)| input_text_key(id, input, word))
+            .chain(orders)
             .collect()
     }
 }

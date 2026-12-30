@@ -1,7 +1,7 @@
 // What the otter looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/otter.glb",
+    model: "assets/models/creatures/otter.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.39),
@@ -26,7 +26,7 @@
     steps: (loud: 0.3, pitch: 1.4, each: 0.5),
     coats: [
         (weight: 3),
-        (weight: 2, skin: "models/creatures/otter_dark.png"),
+        (weight: 2, skin: "assets/models/creatures/otter_dark.png"),
     ],
     sizes: (0.88, 1.12),
     leans: 55,

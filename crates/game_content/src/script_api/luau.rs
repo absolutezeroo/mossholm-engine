@@ -96,7 +96,7 @@ pub(super) fn write() -> String {
          --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
          export type Stack = { item: ItemName, count: number, wear: number }\n\
          export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }\n\
-         --- What is worn: `place` is the slot of `worn_slots/`, `slot` the one of the inventory.\n\
+         --- What is worn: `place` is the slot of `player/worn_slots/`, `slot` the one of the inventory.\n\
          export type WornStack = { place: string, slot: number, item: ItemName, wear: number }\n\
          --- A tooltip's line: a text or a language key, or one with what stands in it.\n\
          export type LabelLine = string | { string | number }\n\

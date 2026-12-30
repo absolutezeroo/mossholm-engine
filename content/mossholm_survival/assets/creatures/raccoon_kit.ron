@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "raccoon",
-    model: "models/creatures/raccoon_kit.glb",
+    model: "assets/models/creatures/raccoon_kit.glb",
     plays: {
         walk: (clip: "walk", stride: 0.32),
         run: (clip: "run", stride: 0.47),

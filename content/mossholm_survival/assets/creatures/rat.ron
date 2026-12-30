@@ -1,7 +1,7 @@
 // What the rat looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/rat.glb",
+    model: "assets/models/creatures/rat.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.22),
@@ -24,7 +24,7 @@
     steps: (loud: 0.15, pitch: 2.0, each: 0.3),
     coats: [
         (weight: 3),
-        (weight: 2, skin: "models/creatures/rat_black.png"),
+        (weight: 2, skin: "assets/models/creatures/rat_black.png"),
     ],
     sizes: (0.9, 1.12),
 )

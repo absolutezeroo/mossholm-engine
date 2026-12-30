@@ -22,9 +22,9 @@ impl Packs {
         for file in [
             format!("{ENGINE_PACK_ID}/pack.ron"),
             format!("{GAME_PACK_ID}/pack.ron"),
-            format!("{GAME_PACK_ID}/characters"),
-            format!("{GAME_PACK_ID}/skins"),
-            format!("{GAME_PACK_ID}/models/player"),
+            format!("{GAME_PACK_ID}/player/characters"),
+            format!("{GAME_PACK_ID}/assets/skins"),
+            format!("{GAME_PACK_ID}/assets/models/player"),
             format!("{GAME_PACK_ID}/assets/animations"),
         ] {
             copy(&default_content_dir().join(&file), &packs.0.join(&file));
@@ -195,46 +195,46 @@ fn a_worlds_packs_dress_its_players() {
     let long = std::fs::read(
         default_content_dir()
             .join(GAME_PACK_ID)
-            .join("skins/slim/hair/long.png"),
+            .join("assets/skins/slim/hair/long.png"),
     )
     .unwrap();
     for id in ["barber", "faulty"] {
         packs.add_on(id);
         packs.write(
-            &format!("{id}/wardrobes/player.ron"),
-            hair("skins/tail.png"),
+            &format!("{id}/player/wardrobes/player.ron"),
+            hair("assets/skins/tail.png"),
         );
     }
     for id in ["winged", "clipped"] {
         packs.add_on(id);
         packs.write(
-            &format!("{id}/wardrobes/player.ron"),
+            &format!("{id}/player/wardrobes/player.ron"),
             format!(
                 r#"(character: "{GAME_PACK_ID}:player", parts: {{
-                    "wings": (slot: "back", model: "models/wings.glb", attach: "back_slot"),
+                    "wings": (slot: "back", model: "assets/models/wings.glb", attach: "back_slot"),
                 }})"#
             ),
         );
     }
-    packs.write("winged/models/wings.glb", "");
+    packs.write("winged/assets/models/wings.glb", "");
     packs.add_on("broad");
     packs.write(
-        "broad/wardrobes/player.ron",
+        "broad/player/wardrobes/player.ron",
         format!(
             r#"(character: "{GAME_PACK_ID}:player",
-                shapes: {{"giant": (model: "models/giant.glb", layout: (128, 64), overlays: [],
+                shapes: {{"giant": (model: "assets/models/giant.glb", layout: (128, 64), overlays: [],
                     body: {{"base": "broad:body"}})}},
-                layers: {{"body": (category: "base", shape: "broad:giant", image: "skins/body.png")}})"#
+                layers: {{"body": (category: "base", shape: "broad:giant", image: "assets/skins/body.png")}})"#
         ),
     );
-    packs.write("broad/models/giant.glb", "");
-    packs.write("broad/skins/body.png", long.clone());
-    packs.write("barber/skins/tail.png", long);
+    packs.write("broad/assets/models/giant.glb", "");
+    packs.write("broad/assets/skins/body.png", long.clone());
+    packs.write("barber/assets/skins/tail.png", long);
     let mut small = std::io::Cursor::new(Vec::new());
     image::RgbaImage::new(2, 2)
         .write_to(&mut small, image::ImageFormat::Png)
         .unwrap();
-    packs.write("faulty/skins/tail.png", small.into_inner());
+    packs.write("faulty/assets/skins/tail.png", small.into_inner());
 
     let mut app = client(load_player_characters(&packs.0).unwrap(), Some(&packs.0));
     let game = [ENGINE_PACK_ID, GAME_PACK_ID];

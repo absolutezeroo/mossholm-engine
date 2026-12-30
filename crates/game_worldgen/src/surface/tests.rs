@@ -214,8 +214,8 @@ fn two_packs_cover_the_land_alike_in_either_order() {
          top: "mossholm_survival:stone", filler: Some("mossholm_survival:stone")),
     ])"#;
     let source = |pack, file, text| FragmentSource { pack, file, text };
-    let peaks = source("peaks", "peaks/worldgen/cap.ron", cap);
-    let bare = source("cliffs", "cliffs/worldgen/bare.ron", cliffs);
+    let peaks = source("peaks", "peaks/world/worldgen/cap.ron", cap);
+    let bare = source("cliffs", "cliffs/world/worldgen/bare.ron", cliffs);
     let world = |fragments: &[FragmentSource<'_>]| {
         let merged = merge_worldgen(&settings(), fragments, &registry()).unwrap();
         WorldGenerator::new(SEED, &merged, &registry()).unwrap()

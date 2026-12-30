@@ -42,7 +42,7 @@ pub(in crate::blocks) struct BlockFile<'a> {
     #[serde(default, deserialize_with = "some")]
     pub mining: Option<MiningFile>,
     /// What it gives when it goes: `itself` (when left out), `nothing`, `table("pack:name")`, a file of
-    /// `loot/` that several blocks share, or a list. A block whose `mining` requires its tool gives
+    /// `crafting/loot/` that several blocks share, or a list. A block whose `mining` requires its tool gives
     /// nothing without it.
     #[serde(default, borrow, deserialize_with = "some")]
     pub drops: Option<&'a RawValue>,

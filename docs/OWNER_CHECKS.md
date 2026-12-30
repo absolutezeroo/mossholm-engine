@@ -164,7 +164,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
     bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
-    Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In creative, where nothing
+    Is each as hard as you want it (`rules/harms/`, `rules/gauges/life.ron`, the blocks)? In creative, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
 11r. **Statuses** (ADR 0086): `/status swiftness`, `slowness`, `leaping`, `feather_fall`, then `/status <name> 0` to take
     one off: does each feel right, without a jerk as it begins or ends? `/status poison 5`; step in lava, out of it,
@@ -233,7 +233,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     coal in a cliff or a cave, torches, a stone pickaxe, copper and iron, then gold deep down near the lava, or not far
     under a desert. Is there too much or too little of each, are the veins too small or too big, and is what you
     look for too long to find? Somewhere are regions of great lodes of iron or copper. The amounts are in
-    `content/mossholm_survival/worldgen.ron`, `veins`.
+    `content/mossholm_survival/world/worldgen.ron`, `veins`.
 11zd. **The crystal that draws items** (`field`, ADR 0093), neither built nor tested yet. `/give` a "pull crystal", put
     it down with a lever beside it and throw items around, up to 8 blocks away: nothing moves. Pull the lever: it glows,
     the items leave the ground and come to it, and stay against it; one behind a wall comes to the wall and stops. Push
@@ -245,7 +245,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     every four items (F3 shows how strong), and less as you pick them up. Say if the distance and the second are right.
     Their looks are provisional.
 11zf. **A structure built block by block** (`matches`, ADR 0094), neither built nor tested yet. `/give` a "shrine core"
-    and build around it what `content/mossholm_survival/structures/shrine.ron` draws: a floor of five by five in
+    and build around it what `content/mossholm_survival/world/structures/shrine.ron` draws: a floor of five by five in
     cobblestone with a gold block in its middle, the core on it, a post of two stone walls at each corner, a glow
     crystal on each. With the last block the core turns gold and lights up, and who stands within six blocks heals.
     Take any block out: it goes out at once. `/why` in front of the core says what is missing: is it clear enough to
@@ -302,7 +302,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zn. **A land that has its animals** (step V4), neither built nor tested yet. Copy a world you care about first: its database gets
     a migration. Open a new world and walk ten minutes through plains, woods, snow and shore: herds, a stag alone, crabs on
     the sand, now and then wolves. Open an old world: its land has them too. Look at how many there are, and say too many or too few,
-    and of which (`one_in` and `group` of `content/mossholm_survival/spawns/`). Shut two cows in a pen, note where they stand, go 300
+    and of which (`one_in` and `group` of `content/mossholm_survival/world/spawns/`). Shut two cows in a pen, note where they stand, go 300
     blocks away and come back; then quit and open the world again: they are there, once each. Leave the game shut for a night: they are
     hungry and alive. Stand in a meadow for ten minutes: a rabbit or birds may come, never before your eyes.
     `/creature_remove 30` takes away those around you.
@@ -319,7 +319,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **Their paint, 32 texels a block** (2026-12-28): beside grass and stone, near and far, is it as fine as the blocks? And their coats
     (black cow, grey sheep...)?
     **Fed by hand** (step V7a, ADR 0102), neither built nor tested yet. A hoe on grass, a dozen times: it leaves dirt and gives hay,
-    sometimes seeds; are their pictures good, and is it too much or too little (`loot/cut_grass.ron`)? `/creature sheep 1`, hay in hand, walk slowly: it comes
+    sometimes seeds; are their pictures good, and is it too much or too little (`crafting/loot/cut_grass.ron`)? `/creature sheep 1`, hay in hand, walk slowly: it comes
     after you. Use the hay on it: one goes, it turns to you and eats. Again until it looks away: nothing more is taken. `/why` on it says how much it
     trusts you, and what it takes. Fed some six times it no longer runs from you; with an empty hand, stroke it. A friend beside you is still
     a stranger to it. Leave the world, come back: it knows you. Run at it, or feed it while it flees: it flees. Seeds do for the hen, an apple for
@@ -361,17 +361,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zz. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S
     open, then be struck, burn, and stand under a roof that cracks. Are these heard through the noise, and does
     `Warnings lost for want of room` stay away?
-11zza. **More hearts for a while**, neither built nor tested yet: in a copy of the game pack, a file `statuses/hearty.ron` with
+11zza. **More hearts for a while**, neither built nor tested yet: in a copy of the game pack, a file `rules/statuses/hearty.ron` with
     `(lasts_s: 60, gauges: [(gauge: "mossholm_survival:life", max: 4, once: 4)])`, then `/status` to have it. Ten hearts
     then stand for 24: does that read well, or should there be more hearts on the screen? Leave and come back with it, let it
-    end: is what is lost what you expect? With `when_max_moves: share` in `gauges/life.ron`, which do you prefer?
+    end: is what is lost what you expect? With `when_max_moves: share` in `rules/gauges/life.ron`, which do you prefer?
 11zzb. **What an item in hand gives**, neither built nor tested yet: in a world with the pack `examples`, `/give
     examples:charm`. In hand, blocks take two thirds of the time and are reached two blocks further; put away, no more.
     Scroll the bar while you mine: does a block ever come back? `/vitals` says "by what it holds".
 11zzc. **What is worn**, neither built nor tested yet: in the same world, `/give examples:ring 3`. Two slots are over the
     crafting grid, and none without the pack: is that their place? Put one on by dragging it, one with Shift, one by its
     use in hand: each makes you walk faster, two at most. Take one off by Shift; die with one on; change mode and back;
-    leave and join. Then take the pack's file `worn_slots/finger.ron` and `ring.ron` out: the rings are in your inventory.
+    leave and join. Then take the pack's file `player/worn_slots/finger.ron` and `ring.ron` out: the rings are in your inventory.
     A ring is bound to who first wears it (`scripts/bound.luau`): its tooltip says so, and a second player who puts it
     on, by dragging it, with Shift or by its use, is told why it stays in their inventory.
 11zzd. **What is worn is seen** (ADR 0100), neither built nor tested yet: a world with the pack `examples_worn`, `/give
@@ -414,7 +414,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     One in a mode that nothing harms: the blow goes through. Die of it: the words, then come back. `/pvp off`, leave, open again: it is still off.
 11zzh. **What animals leave**, neither built nor tested yet. Kill one of each: `/creature cow`, `pig`, `boar`, `sheep`, `hen`, `songbird`,
     `rabbit`, `doe`, `roebuck`, `stag`, `wolf`, `crab`: meat, leather or feathers lie where it was (the crab leaves nothing). Eat a raw one,
-    then smelt one in a furnace and eat it. Too much or too little (`loot/`), too filling or not enough (`items/`)? Does the venison, a
+    then smelt one in a furnace and eat it. Too much or too little (`crafting/loot/`), too filling or not enough (`items/`)? Does the venison, a
     darker beef, look right beside the beef?
 11zzi. **Families** (`docs/specs/fauna.md`, F1), neither built nor tested yet. In a new world, walk until you meet herds: some have a bull, a ram or
     a rooster, and young. In a world with cheats, `/creature cow 2` then `/creature calf 1` gives an orphan: only those that came
@@ -422,14 +422,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the young drink, play and sleep beside their mother? Wait some twenty minutes near a calf: it becomes a cow of the same colour. Is that too fast (`grows` of
     `creatures/calf.ron`)? `/time` to five in the morning beside a rooster: does the crow please you (computed, `tools/sounds/creatures.py`), and the voices of
     the young, which are those of the grown played higher (`assets/sounds/young_*.ron`, `peeps.ron`)? Is a wolf pup's howl right? Are there too many animals now,
-    or too few (`count` in `spawns/`)? A young one leaves nothing where it dies.
+    or too few (`count` in `world/spawns/`)? A young one leaves nothing where it dies.
 11zzj. **Eighteen animals of the land** (`docs/specs/fauna.md`, F2), neither built nor tested yet. Walk new land of each kind, or `/creature bear`, `polar_bear`, `moose`,
     `reindeer 6`, `horse 5`, `donkey`, `goat 3`, `ibex 4`, `lynx`, `fox`, `arctic_fox`, `raccoon 2`, `badger`, `marmot 5`, `hedgehog`, `rat 4`, `mouse 3`, `salamander`.
     Walk towards a bear: it stands up, growls, then goes away at a walk. Walk towards marmots: one stands guard, whistles, all run. Towards a hedgehog, at night: it is a ball until
     you leave. `/creature fox` beside `/creature mouse 3` or a hen: it stops, then pounces (it catches nothing yet); cows do not mind it. An arctic fox beside a polar bear follows it.
     Horses gallop together now and then. Do the feet hold the ground, above all those of the smallest? In a dark cave or a cellar: do rats come, too many, too few?
     The voices: neigh, bray, whistle, squeak, chitter, yap and yowl are computed; which sound wrong? Do the calls come too often? Too many animals in one land, too few in another
-    (`one_in` of `spawns/`)? Land you visited before gets its share of them too, once.
+    (`one_in` of `world/spawns/`)? Land you visited before gets its share of them too, once.
 11zzk. **Their females and young**, neither built nor tested yet. In a new world, look for a moose cow and her red calf, a bear and her cubs, foxes and theirs, ibexes with kids on the rocks. Do the
     young keep up with their mother, and go back to her once she is calm? Kids leap about: too much? Listen to a foal, a donkey foal, a kid, a lynx kitten, a fox cub: those of the grown played
     higher, do they please you? Bear cubs, seen from near: is the mother too calm about you (she defends them with F3)?
@@ -505,7 +505,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     What it holds is in its hand, and its arm goes out when it places a block.
     Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
     Is the wheel easy to aim, and do the gestures look right?
-    With a pack that has a `wardrobes/` file in the world and its layer in `client.ron`'s `appearance`:
+    With a pack that has a `player/wardrobes/` file in the world and its layer in `client.ron`'s `appearance`:
     both players see it when both have the pack; one without it sees the game's own in its place.
     The same with a part (`parts`, a `.glb` hung from `back_slot`): it is on the back and follows it, lit as
     the player, and gone in a world without the pack. With `plays`, it folds and flaps as the player stands,

@@ -4,7 +4,7 @@ use crate::test_support::shipped_registry;
 use crate::worldgen::{WorldgenSettings, load_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../../content/mossholm_survival/world/worldgen.ron");
 
 /// One term and two biomes: a mossy one with patches and a glowing scatter, a stony one.
 const CAVES: &str = r#"

@@ -1,5 +1,5 @@
 //! Block tags (ADR 0040): declared sets of block types that mechanics read and packs share.
-//! A tag is declared by a file `block_tags/<stem>.ron` of its pack (id `<pack>:<stem>`); a
+//! A tag is declared by a file `tags/blocks/<stem>.ron` of its pack (id `<pack>:<stem>`); a
 //! block joins it from its own file (`tags: [...]`), naming tags of its own pack or of a pack
 //! it hard-depends on, so a pack only ever puts its own blocks in a tag. A tag is the union of
 //! its members over the loaded packs: whatever their order, the same set. Every mistake is a
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::BlockEntry;
 use crate::{ContentError, file_stem, pack::PackManifest, parse_ron};
 
-/// The contents of a `block_tags/<stem>.ron` file.
+/// The contents of a `tags/blocks/<stem>.ron` file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TagFile {
@@ -26,7 +26,7 @@ pub(crate) struct TagFile {
 pub(crate) struct TagDecl {
     /// `<pack>:<stem>`.
     pub id: String,
-    /// The file, as messages name it (`content/ns/block_tags/tag.ron`).
+    /// The file, as messages name it (`content/ns/tags/blocks/tag.ron`).
     pub file: String,
     pub description: String,
 }
@@ -35,7 +35,7 @@ pub(crate) struct TagDecl {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockTag {
     /// The pack that declares it, then the file's path inside the pack
-    /// (`ns/block_tags/tag.ron`).
+    /// (`ns/tags/blocks/tag.ron`).
     pub declared_in: String,
     pub description: String,
     /// Its member block types, by name, sorted: every block of the loaded packs that joins it.
@@ -74,7 +74,7 @@ impl NamedTags {
     }
 }
 
-/// Parses a pack's `block_tags/` files (`(path relative to block_tags/, contents)`, listed as
+/// Parses a pack's `tags/blocks/` files (`(path relative to tags/blocks/, contents)`, listed as
 /// `blocks/` is); an error per bad file, naming it.
 pub(crate) fn parse_tag_files<S: AsRef<str>>(
     pack: &PackManifest,
@@ -84,7 +84,7 @@ pub(crate) fn parse_tag_files<S: AsRef<str>>(
     let (mut tags, mut errors) = (Vec::new(), Vec::new());
     for (path, src) in files {
         let path = path.as_ref();
-        let file = format!("{pack_dir}/block_tags/{path}");
+        let file = format!("{pack_dir}/tags/blocks/{path}");
         let Some(stem) = file_stem(path, "ron") else {
             errors.push(ContentError::InvalidFileName {
                 file,

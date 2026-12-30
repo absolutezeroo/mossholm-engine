@@ -16,7 +16,7 @@ client had started by itself, which is a rule to take away.
 | `assets/sound_sets/<name>.ron` | What a kind of block sounds like, how much it muffles and how much it gives back |
 | `assets/ambiences/<name>.ron` | A sound of a place: where, when, how often |
 | `assets/blocks/<name>.ron`, `sounds` | The set a block has, and what it says of its own over it |
-| `assets/animations/`, `emotes/`, `characters/`, `sounds` | The sounds that go with a movement, an emote, a worn part |
+| `assets/animations/`, `player/emotes/`, `player/characters/`, `sounds` | The sounds that go with a movement, an emote, a worn part |
 | `assets/skies/<name>.ron`, `strikes.sound` | The sound of a strike, heard once its way is done |
 | `assets/ui/theme.ron`, `sounds` | What the menus sound like |
 | `blocks/<name>.ron`, `responds`, `sounds` | A sound a block's rule starts, told by the server |

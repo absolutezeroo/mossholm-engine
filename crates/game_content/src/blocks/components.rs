@@ -775,7 +775,7 @@ pub enum Component {
         faster_than: Option<Speed>,
     },
     /// It is the core of a structure that players build block by block (ADR 0094), and shows whether that
-    /// one is there: `structure`, a file of `structures/`, `pack:name`; `property`, a `bool` that nothing
+    /// one is there: `structure`, a file of `world/structures/`, `pack:name`; `property`, a `bool` that nothing
     /// else writes. The rest of the block reads it: `light` in a permutation, `works`, `interact`, `signal`,
     /// `responds`. It looks as it is placed, as its chunk comes and as one of the structure's cells changes.
     /// Per type (root list only).
@@ -790,7 +790,7 @@ pub enum Component {
         sides: Vec<LocalFace>,
     },
     /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
-    /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
+    /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `rules/harms/`; `amount`: how
     /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
     /// same body again, all the blocks of that harm together; `sneaking_safe` (false): a body that
     /// sneaks takes none.
@@ -808,7 +808,7 @@ pub enum Component {
     Cushions { percent: u8 },
     /// The stacks of items that lie against it, on it or in its cell when nothing of it collides are
     /// destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack:name`, a file of
-    /// `harms/`) or the one that is a kind of.
+    /// `rules/harms/`) or the one that is a kind of.
     DestroysItems { harm: String },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     /// The script `id` reads `params` with `blocks.params` for this block: the one of the

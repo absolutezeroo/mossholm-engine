@@ -248,10 +248,10 @@ fn validate(pack: &Path) -> Result<(), String> {
     let packs = read_content(content)?;
     let loaded = load_content(&packs).map_err(|e| format!("the blocks do not load: {e}"))?;
     load_appearances(&packs, &loaded)?;
-    let worldgen = pack.join("worldgen.ron");
+    let worldgen = pack.join("world/worldgen.ron");
     if worldgen.is_file() {
         game_content::worldgen::load_worldgen(&read(&worldgen)?, &loaded.registry)
-            .map_err(|e| format!("{pack_dir}/worldgen.ron: {e}"))?;
+            .map_err(|e| format!("{pack_dir}/world/worldgen.ron: {e}"))?;
     }
     game_content::snapshot::build_snapshot(
         &loaded.registry,

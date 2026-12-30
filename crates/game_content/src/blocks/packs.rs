@@ -41,9 +41,9 @@ use crate::{
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
-/// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055),
-/// its `screens/` files (ADR 0071), its `skies/` files (ADR 0080), its `gauges/` files
-/// (ADR 0086) and its `modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
+/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055),
+/// its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its `rules/gauges/` files
+/// (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -89,18 +89,18 @@ impl PackTexts {
         mut folder: impl FnMut(&'static str) -> Result<Vec<(String, String)>, E>,
         file: impl FnOnce(&'static str) -> Result<Option<String>, E>,
     ) -> Result<Self, E> {
-        const HAND: &str = "hand.ron";
+        const HAND: &str = "player/hand.ron";
         Ok(Self {
             dir,
             manifest,
             blocks: folder("blocks")?,
-            block_tags: folder("block_tags")?,
+            block_tags: folder("tags/blocks")?,
             items: folder("items")?,
             bodies: folder("bodies")?,
             screens: folder("screens")?,
-            skies: folder("skies")?,
-            gauges: folder("gauges")?,
-            modes: folder("modes")?,
+            skies: folder("world/skies")?,
+            gauges: folder("rules/gauges")?,
+            modes: folder("rules/modes")?,
             hand: (file(HAND)?.into_iter())
                 .map(|text| (HAND.to_owned(), text))
                 .collect(),
@@ -154,9 +154,9 @@ pub struct LoadedPacks {
     /// What the blocks do on their own, for the server alone.
     pub rules: ServerRules,
     /// What the blocks whose file says so give when they go, by type name: what it names is looked for
-    /// once the server has read the tables (`loot/`).
+    /// once the server has read the tables (`crafting/loot/`).
     pub drops: BTreeMap<String, BlockDrops>,
-    /// The tags the item files join, resolved once `item_tags/` is read
+    /// The tags the item files join, resolved once `tags/items/` is read
     /// ([`crate::items::load_item_tags`]).
     pub item_joins: Vec<ItemJoins>,
 }

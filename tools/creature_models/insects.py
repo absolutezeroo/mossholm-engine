@@ -7,7 +7,7 @@ A box painted in the letters of `GLOWS` glows: it is drawn as bright in the dark
 alone, on black, for the review pictures.
 
 Usage: python tools/creature_models/insects.py [--sheet-only]
-Writes the models and the pictures of the coats to the pack's `models/creatures/`; `--sheet-only`: each coat as a model of
+Writes the models and the pictures of the coats to the pack's `assets/models/creatures/`; `--sheet-only`: each coat as a model of
 its own, to `target/creature_models/`, for review.
 """
 import io, math, os, sys

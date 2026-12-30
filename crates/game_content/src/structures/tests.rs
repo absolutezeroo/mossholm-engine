@@ -348,7 +348,10 @@ fn a_file_that_cannot_be_is_refused() {
     ] {
         let error = one(keys, layers, others).unwrap_err();
         assert!(error.contains(expected), "{expected:?} not in {error}");
-        assert!(error.contains("content/m/structures/one.ron"), "{error}");
+        assert!(
+            error.contains("content/m/world/structures/one.ron"),
+            "{error}"
+        );
         // The block whose structure this is is not at fault.
         assert!(!error.contains("block `m:core`"), "{error}");
     }

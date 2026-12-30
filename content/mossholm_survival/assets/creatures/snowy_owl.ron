@@ -2,14 +2,14 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "owl",
-    model: "models/creatures/snowy_owl.glb",
+    model: "assets/models/creatures/snowy_owl.glb",
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {
         "hoot": [(sound: "mossholm_survival:white_hoots", from: "head")],
     },
     coats: [
         (weight: 2),
-        (weight: 3, skin: "models/creatures/snowy_owl_barred.png"),
+        (weight: 3, skin: "assets/models/creatures/snowy_owl_barred.png"),
     ],
     sizes: (0.94, 1.1),
     // Beats, then a glide low over the snow.

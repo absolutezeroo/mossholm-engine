@@ -1,4 +1,4 @@
-//! Reads the modes of a set of packs (`modes/<name>.ron`, ADR 0099), every error collected.
+//! Reads the modes of a set of packs (`rules/modes/<name>.ron`, ADR 0099), every error collected.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,7 @@ use super::{MAX_MODE_FILE_BYTES, MAX_MODES, ModeRules, ModeTable, is_mode_name};
 use crate::gauges::may_name;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// One pack's `modes/` folder as the caller read it.
+/// One pack's `rules/modes/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct ModeSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -27,7 +27,7 @@ pub fn load_modes<S: AsRef<str>, D>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/modes/{file_name}", pack.dir);
+            let file = format!("{}/rules/modes/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

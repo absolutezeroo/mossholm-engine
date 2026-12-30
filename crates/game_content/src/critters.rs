@@ -361,7 +361,7 @@ mod tests {
 
     fn tags() -> BTreeMap<String, BlockTag> {
         let tag = |members: &[&str]| BlockTag {
-            declared_in: "other/block_tags/some.ron".to_owned(),
+            declared_in: "other/tags/blocks/some.ron".to_owned(),
             description: String::new(),
             members: members.iter().map(|&name| name.to_owned()).collect(),
         };

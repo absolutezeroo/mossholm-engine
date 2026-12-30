@@ -7,7 +7,7 @@ use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face, LocalPos};
 
 use crate::{Generated, WorldGenerator};
 
-const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 /// The shipped world of `seed`, without its pools when `dry`. Pools everywhere: a threshold low
 /// enough for the sweeps to meet many, and many rims.

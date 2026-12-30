@@ -794,6 +794,8 @@
         "mossholm.screen.not_allowed": "Not available now.",
         "mossholm.screen.too_fast": "Too fast: choose again.",
         "mossholm.screen.dead": "You are dead.",
+        // How much a search found in a list of a mod's screen: 3 of 100.
+        "mossholm.screen.found": "{0} of {1}",
         "mossholm.console.too_long": "Too long to send: {0} bytes, at most {1}. Nothing was sent.",
         "mossholm.command.empty": "Type a command (/help lists them).",
         "mossholm.command.too_long": "The command is too long (at most {0} bytes).",

@@ -38,7 +38,7 @@ mod notices;
 mod options;
 mod pause;
 mod saving;
-mod search;
+pub(crate) mod search;
 mod solo;
 mod title;
 

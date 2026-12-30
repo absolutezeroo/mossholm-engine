@@ -1,4 +1,4 @@
-//! `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack
+//! `player/wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack
 //! adds to a character of another pack, usually the game's (ADR 0043, ADR 0082). Each becomes `pack:name` in that
 //! character's definition: a look wears it as any other. Where the pack is not loaded, [`resolve_look`](super::resolve_look) puts
 //! the character's own layer in the place of a layer, and nothing in that of a part.
@@ -37,7 +37,7 @@ pub const MAX_CHARACTER_RAMPS: usize = 2048;
 /// The most bytes one wardrobe file may have, checked before it is parsed.
 pub const MAX_WARDROBE_FILE_BYTES: usize = 64 * 1024;
 
-/// One pack's `wardrobes/` folder as the caller read it.
+/// One pack's `player/wardrobes/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct WardrobePack<'a, S> {
     /// The pack's folder as messages show it.
@@ -47,22 +47,22 @@ pub struct WardrobePack<'a, S> {
     pub files: &'a [(S, S)],
 }
 
-/// Contents of a `wardrobes/<name>.ron` file: layers for the skin of a character of another pack, the
+/// Contents of a `player/wardrobes/<name>.ron` file: layers for the skin of a character of another pack, the
 /// categories and colours they need, parts hung from its bones, and other bodies.
 ///
 /// What a pack adds is named with its pack before, `mymod:gloves`, here too: a name without one is of the
 /// character's own file.
 ///
 /// ```ron
-/// // content/mymod/wardrobes/player.ron
+/// // content/mymod/player/wardrobes/player.ron
 /// (
 ///     character: "mygame:player",
 ///     layers: {
-///         "hair/long": (category: "hair", shape: "slim", image: "skins/hair/long.png"),
+///         "hair/long": (category: "hair", shape: "slim", image: "assets/skins/hair/long.png"),
 ///         "gloves/neon": (
 ///             category: "mymod:gloves",
 ///             shape: "slim",
-///             image: "skins/gloves/neon.png",
+///             image: "assets/skins/gloves/neon.png",
 ///             codes: ["cloth_a", "mymod:glow"],
 ///         ),
 ///     },
@@ -72,7 +72,7 @@ pub struct WardrobePack<'a, S> {
 ///     parts: {
 ///         "wings/bat": (
 ///             slot: "back",
-///             model: "models/wings/bat.glb",
+///             model: "assets/models/wings/bat.glb",
 ///             attach: "back_slot",
 ///             plays: { idle: (clip: "fold"), fly: (clip: "flap") },
 ///         ),
@@ -279,7 +279,7 @@ fn open_all<'a, S: AsRef<str>>(
         let needs = pack_set(&manifests, [id]);
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/wardrobes/{file_name}", pack.dir);
+            let file = format!("{}/player/wardrobes/{file_name}", pack.dir);
             let says = match read(&file, file_name, text) {
                 Ok(says) => says,
                 Err(error) => {

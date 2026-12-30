@@ -1,16 +1,16 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`worldgen::WorldgenSettings`]) and the player characters
-//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`skins::SkinsDef`]), with the
-//! layers other packs add to them (`wardrobes/<name>.ron`, [`skins::add_wardrobes`]),
+//! (`player/characters/<name>.ron`, the blocky format of ADR 0043, [`skins::SkinsDef`]), with the
+//! layers other packs add to them (`player/wardrobes/<name>.ron`, [`skins::add_wardrobes`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
 //! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023) and lying in the world
 //! (`assets/ui/lying.ron`, [`lying_looks::load_lying_looks`], ADR 0091), the rules of its emotes
-//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`gauges/<name>.ron`,
-//! [`gauges::load_gauges`], ADR 0086), its modes (`modes/<name>.ron`, [`modes::load_modes`], ADR 0099), its harms (`harms/<name>.ron`, [`harms::load_harms`]), its statuses (`statuses/<name>.ron`, [`statuses::load_statuses`]),
-//! the structures its players build (`structures/<name>.ron`, [`structures::load_structures`], ADR 0094), its skies (`skies/<name>.ron`,
+//! (`player/emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`rules/gauges/<name>.ron`,
+//! [`gauges::load_gauges`], ADR 0086), its modes (`rules/modes/<name>.ron`, [`modes::load_modes`], ADR 0099), its harms (`rules/harms/<name>.ron`, [`harms::load_harms`]), its statuses (`rules/statuses/<name>.ron`, [`statuses::load_statuses`]),
+//! the structures its players build (`world/structures/<name>.ron`, [`structures::load_structures`], ADR 0094), its skies (`world/skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
@@ -22,7 +22,7 @@
 //! [`creature_looks::load_creature_looks`]), and the small life that only makes a place alive
 //! (`assets/critters/<name>.ron`, [`critters::load_critters`], ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
 //! [`catalogue::load_catalogue`], ADR 0099), and the slots where its players wear things
-//! (`worn_slots/<name>.ron`, [`worn::load_worn_slots`]) with what they show while empty
+//! (`player/worn_slots/<name>.ron`, [`worn::load_worn_slots`]) with what they show while empty
 //! (`assets/ui/worn_slots.ron`, [`worn_looks::load_worn_looks`]).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
@@ -192,16 +192,16 @@ pub enum ContentError {
     )]
     WorldSky { pack: String, name: String },
     #[error(
-        "pack `{pack}`: `first_mode: \"{name}\"` must name a file of its `modes/`, in a game pack"
+        "pack `{pack}`: `first_mode: \"{name}\"` must name a file of its `rules/modes/`, in a game pack"
     )]
     FirstMode { pack: String, name: String },
     #[error("pack `{0}`: `on_death` is a game pack's to propose")]
     OnDeath(String),
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
-    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
+    /// A block names a tag no loaded pack declares (`tags/blocks/<stem>.ron`, ADR 0040). `file` is
     /// followed by the line, here and below, once a pack is loaded.
-    #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `block_tags/` file)")]
+    #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `tags/blocks/` file)")]
     UnknownTag { file: String, tag: String },
     /// A block names a tag of a pack its own pack does not depend on.
     #[error("{file}: tag `{tag}` belongs to a pack `{pack}` does not depend on")]
@@ -212,6 +212,9 @@ pub enum ContentError {
     },
     #[error("{file}: tag `{tag}` is listed twice")]
     DuplicateTag { file: String, tag: String },
+    /// `at` as shown to the user (`content/my_pack/recipes`), `to` its new place in the pack.
+    #[error("{at}: it is read no more there: move it to `{to}` in the same pack")]
+    Moved { at: String, to: &'static str },
     /// An entry of the content folder that is no folder.
     #[error("`{0}` in the content folder is not a pack: it holds only pack folders")]
     NotAPack(String),
@@ -486,7 +489,7 @@ pub enum LoadError {
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
     /// A character file (`file` as shown to the user, such as
-    /// `content/mossholm_survival/characters/player.ron`) that does not parse.
+    /// `content/mossholm_survival/player/characters/player.ron`) that does not parse.
     #[error("{file}:{error}")]
     Character { file: String, error: ParseError },
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]

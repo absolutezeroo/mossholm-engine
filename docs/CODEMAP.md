@@ -16,7 +16,7 @@ In dependency order: each crate depends only on crates above it.
 | [`game_voxel`](#game_voxel) | — | Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`), `BlockId`, paletted chunk storage, meshing, ambient occlusion and the block raycast. |
 | [`game_work`](#game_work) | — | How much work runs at once behind the frame (`Places`, ADR 0089). |
 | [`xtask`](#xtask) | — | Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`). |
-| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), with the layers other packs add to them (`wardrobes/<name>.ron`, `skins::add_wardrobes`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023) and lying in the world (`assets/ui/lying.ron`, `lying_looks::load_lying_looks`, ADR 0091), the rules of its emotes (`emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), its gauges (`gauges/<name>.ron`, `gauges::load_gauges`, ADR 0086), its modes (`modes/<name>.ron`, `modes::load_modes`, ADR 0099), its harms (`harms/<name>.ron`, `harms::load_harms`), its statuses (`statuses/<name>.ron`, `statuses::load_statuses`), the structures its players build (`structures/<name>.ron`, `structures::load_structures`, ADR 0094), its skies (`skies/<name>.ron`, `skies::load_skies`, ADR 0080), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022), and its particles (`assets/particles/<name>.ron`, `particles::load_particles`, ADR 0083), and what is seen and heard of its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`, `status_looks::load_status_looks`, ADR 0086), and its creatures (`creatures/<name>.ron`, `creatures::load_creatures`, ADR 0096) with their looks (`assets/creatures/<name>.ron`, `creature_looks::load_creature_looks`), and the small life that only makes a place alive (`assets/critters/<name>.ron`, `critters::load_critters`, ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`, `catalogue::load_catalogue`, ADR 0099), and the slots where its players wear things (`worn_slots/<name>.ron`, `worn::load_worn_slots`) with what they show while empty (`assets/ui/worn_slots.ron`, `worn_looks::load_worn_looks`). |
+| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`player/characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), with the layers other packs add to them (`player/wardrobes/<name>.ron`, `skins::add_wardrobes`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023) and lying in the world (`assets/ui/lying.ron`, `lying_looks::load_lying_looks`, ADR 0091), the rules of its emotes (`player/emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), its gauges (`rules/gauges/<name>.ron`, `gauges::load_gauges`, ADR 0086), its modes (`rules/modes/<name>.ron`, `modes::load_modes`, ADR 0099), its harms (`rules/harms/<name>.ron`, `harms::load_harms`), its statuses (`rules/statuses/<name>.ron`, `statuses::load_statuses`), the structures its players build (`world/structures/<name>.ron`, `structures::load_structures`, ADR 0094), its skies (`world/skies/<name>.ron`, `skies::load_skies`, ADR 0080), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022), and its particles (`assets/particles/<name>.ron`, `particles::load_particles`, ADR 0083), and what is seen and heard of its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`, `status_looks::load_status_looks`, ADR 0086), and its creatures (`creatures/<name>.ron`, `creatures::load_creatures`, ADR 0096) with their looks (`assets/creatures/<name>.ron`, `creature_looks::load_creature_looks`), and the small life that only makes a place alive (`assets/critters/<name>.ron`, `critters::load_critters`, ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`, `catalogue::load_catalogue`, ADR 0099), and the slots where its players wear things (`player/worn_slots/<name>.ron`, `worn::load_worn_slots`) with what they show while empty (`assets/ui/worn_slots.ron`, `worn_looks::load_worn_looks`). |
 | [`game_profiler_bevy`](#game_profiler_bevy) | `game_profiler` | Every system of a Bevy app timed by `game_profiler`, in the ordinary build (ADR 0077). |
 | [`game_protocol`](#game_protocol) | `game_voxel` | Client <-> server network protocol: message types and versioning. |
 | [`game_persistence`](#game_persistence) | `game_protocol`, `game_voxel` | Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09). |
@@ -114,7 +114,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::interact`, `game_content::content_hash`, `game_content::snapshot::decode::types`
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
-  - used by: `game_content::catalogue`, `game_content::items`, `game_content::items::tags`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::recipes::load`, `game_content::recipes::pours`, `game_content::recipes::rivals`, `game_content::recipes::worked`, `game_content::screens::accepted`, `game_content::slot_rules`, `game_protocol::creatures` and 73 more
+  - used by: `game_content::catalogue`, `game_content::items`, `game_content::items::tags`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::recipes::load`, `game_content::recipes::pours`, `game_content::recipes::rivals`, `game_content::recipes::worked`, `game_content::screens::accepted`, `game_content::slot_rules`, `game_protocol::creatures` and 75 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`).
   - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 17 more
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
@@ -463,7 +463,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 ## game_content
 
-Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), with the layers other packs add to them (`wardrobes/<name>.ron`, `skins::add_wardrobes`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023) and lying in the world (`assets/ui/lying.ron`, `lying_looks::load_lying_looks`, ADR 0091), the rules of its emotes (`emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), its gauges (`gauges/<name>.ron`, `gauges::load_gauges`, ADR 0086), its modes (`modes/<name>.ron`, `modes::load_modes`, ADR 0099), its harms (`harms/<name>.ron`, `harms::load_harms`), its statuses (`statuses/<name>.ron`, `statuses::load_statuses`), the structures its players build (`structures/<name>.ron`, `structures::load_structures`, ADR 0094), its skies (`skies/<name>.ron`, `skies::load_skies`, ADR 0080), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022), and its particles (`assets/particles/<name>.ron`, `particles::load_particles`, ADR 0083), and what is seen and heard of its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`, `status_looks::load_status_looks`, ADR 0086), and its creatures (`creatures/<name>.ron`, `creatures::load_creatures`, ADR 0096) with their looks (`assets/creatures/<name>.ron`, `creature_looks::load_creature_looks`), and the small life that only makes a place alive (`assets/critters/<name>.ron`, `critters::load_critters`, ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`, `catalogue::load_catalogue`, ADR 0099), and the slots where its players wear things (`worn_slots/<name>.ron`, `worn::load_worn_slots`) with what they show while empty (`assets/ui/worn_slots.ron`, `worn_looks::load_worn_looks`).
+Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`player/characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), with the layers other packs add to them (`player/wardrobes/<name>.ron`, `skins::add_wardrobes`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023) and lying in the world (`assets/ui/lying.ron`, `lying_looks::load_lying_looks`, ADR 0091), the rules of its emotes (`player/emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), its gauges (`rules/gauges/<name>.ron`, `gauges::load_gauges`, ADR 0086), its modes (`rules/modes/<name>.ron`, `modes::load_modes`, ADR 0099), its harms (`rules/harms/<name>.ron`, `harms::load_harms`), its statuses (`rules/statuses/<name>.ron`, `statuses::load_statuses`), the structures its players build (`world/structures/<name>.ron`, `structures::load_structures`, ADR 0094), its skies (`world/skies/<name>.ron`, `skies::load_skies`, ADR 0080), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022), and its particles (`assets/particles/<name>.ron`, `particles::load_particles`, ADR 0083), and what is seen and heard of its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`, `status_looks::load_status_looks`, ADR 0086), and its creatures (`creatures/<name>.ron`, `creatures::load_creatures`, ADR 0096) with their looks (`assets/creatures/<name>.ron`, `creature_looks::load_creature_looks`), and the small life that only makes a place alive (`assets/critters/<name>.ron`, `critters::load_critters`, ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`, `catalogue::load_catalogue`, ADR 0099), and the slots where its players wear things (`player/worn_slots/<name>.ron`, `worn::load_worn_slots`) with what they show while empty (`assets/ui/worn_slots.ron`, `worn_looks::load_worn_looks`).
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`, `items`, `pack`, `skins::validate`, `texture_meta`, `worldgen::programs`
@@ -718,15 +718,15 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`creatures`** `crates/game_content/src/creatures.rs`: The creatures of a set of packs: `creatures/<name>.ron` (`CreatureFile`) is the creature `pack:name`, the body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
   - uses: `game_voxel::light`, `(crate root)`, `gauges`, `harms`, `loot`, `pack`
   - used by: `creature_looks`, `creatures::load`, `creatures::load::based`, `creatures::spawns`, `pack_rules`, `test_support`, `game_client::net::creatures`, `game_server::creatures::kinds`, `game_server::creatures::mind::attack`, `game_server::creatures::mind::flight`, `game_server::creatures::mind::route`, `game_server::creatures::mind::steps` and 6 more
-- **`creatures::load`** `crates/game_content/src/creatures/load.rs`: Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`creature_tags/<name>.ron`) and where they come from (`spawns/<name>.ron`, ADR 0096), every error collected.
+- **`creatures::load`** `crates/game_content/src/creatures/load.rs`: Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`tags/creatures/<name>.ron`) and where they come from (`world/spawns/<name>.ron`, ADR 0096), every error collected.
   - uses: `game_voxel::light`, `(crate root)`, `between`, `blocks::packs`, `checks`, `creatures`, `creatures::load::based`, `creatures::spawns`, `gauges`, `gauges::load`, `items::strikes`, `items::tags`, `pack`
   - used by: `creatures::load::based`, `creatures::load::spawns`, `pack_rules`, `test_support`
 - **`creatures::load::based`** `crates/game_content/src/creatures/load/based.rs`: A creature's file that says only what differs from another's (`based_on`, ADR 0102): the two put together, before anything of them is checked.
   - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `gauges`
   - used by: `creatures::load`
-- **`creatures::load::spawns`** `crates/game_content/src/creatures/load/spawns.rs`: What a `spawns/` file says, checked: the names it has come out whole.
+- **`creatures::load::spawns`** `crates/game_content/src/creatures/load/spawns.rs`: What a `world/spawns/` file says, checked: the names it has come out whole.
   - uses: `checks`, `creatures::load`, `creatures::spawns`
-- **`creatures::spawns`** `crates/game_content/src/creatures/spawns.rs`: Where the creatures of a pack come from (`spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
+- **`creatures::spawns`** `crates/game_content/src/creatures/spawns.rs`: Where the creatures of a pack come from (`world/spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
   - uses: `(crate root)`, `between`, `creatures`, `worldgen`
   - used by: `creatures::load`, `creatures::load::spawns`, `pack_rules`, `game_server::creatures::spawns`
 - **`critters`** `crates/game_content/src/critters.rs`: The small life that only makes a place alive (ADR 0103): `assets/critters/<name>.ron` says where critters of a kind appear around the player, how they go about, and which look of `assets/creatures/` they have.
@@ -743,7 +743,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`gauges`** `crates/game_content/src/gauges.rs`: Gauges (ADR 0086): what measures a body, and what makes it go up or down.
   - uses: `game_voxel::registry`
   - used by: `blocks::packs`, `content_hash`, `creatures`, `creatures::load`, `creatures::load::based`, `gauges::load`, `harms`, `items::consumed`, `items::cooldown`, `items::strikes`, `report`, `screens::hud` and 18 more
-- **`gauges::load`** `crates/game_content/src/gauges/load.rs`: Reads the gauges of a set of packs (`gauges/<name>.ron`, ADR 0086), every error collected.
+- **`gauges::load`** `crates/game_content/src/gauges/load.rs`: Reads the gauges of a set of packs (`rules/gauges/<name>.ron`, ADR 0086), every error collected.
   - uses: `game_voxel::registry`, `(crate root)`, `gauges`, `pack`
   - used by: `blocks::components::senses`, `blocks::packs`, `creatures::load`, `harms`, `items::held`, `items::load`, `items::strikes`, `items::tags`, `items::worn`, `loot`, `modes::load`, `recipes::load` and 5 more
 - **`harms`** `crates/game_content/src/harms.rs`: Harms (ADR 0086): the kinds of harm a player may take.
@@ -813,7 +813,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`modes`** `crates/game_content/src/modes.rs`: Modes (ADR 0099): what a player may do and what the world does to them.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `bodies::units`
   - used by: `blocks::packs`, `content_hash`, `modes::load`, `report`, `screens::hud`, `snapshot`, `snapshot::decode`, `game_sim::modes`, `game_sim::physics::statuses`, `game_client::looks::gauges`, `game_client::player::control::mode`, `game_server::cheats` and 12 more
-- **`modes::load`** `crates/game_content/src/modes/load.rs`: Reads the modes of a set of packs (`modes/<name>.ron`, ADR 0099), every error collected.
+- **`modes::load`** `crates/game_content/src/modes/load.rs`: Reads the modes of a set of packs (`rules/modes/<name>.ron`, ADR 0099), every error collected.
   - uses: `(crate root)`, `gauges::load`, `modes`, `pack`
   - used by: `blocks::packs`, `game_server::startup`
 - **`named`** `crates/game_content/src/named.rs`: Entries a file writes by name, read so that one written twice is told.
@@ -900,7 +900,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `screens::look`
   - used by: `screens::load`
 - **`screens::definition`** `crates/game_content/src/screens/definition.rs`: `screens/<name>.ron`: what a screen may exchange.
-  - used by: `blocks::components::movers`, `blocks::components::works`, `blocks::packs`, `blocks::packs::rules`, `blocks::packs::shown`, `content_hash`, `recipes::grids`, `report`, `screens::hud`, `screens::load`, `screens::menu`, `slot_rules` and 25 more
+  - used by: `blocks::components::movers`, `blocks::components::works`, `blocks::packs`, `blocks::packs::rules`, `blocks::packs::shown`, `content_hash`, `recipes::grids`, `report`, `screens::hud`, `screens::load`, `screens::menu`, `slot_rules` and 26 more
 - **`screens::effects`** `crates/game_content/src/screens/effects.rs`: What an element is painted with beside its colours and its textures (ADR 0079): a gradient and a shadow in its `frame`, a shadow under words, and the breathing of a picture or a box of a menu.
   - uses: `screens::look`, `screens::motion`
   - used by: `screens::load`, `screens::look`, `screens::style`, `screens::style::read`, `game_client::ui::breathing`, `game_client::ui::look`
@@ -954,7 +954,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `pack_rules`, `skies::load`, `skies::looks::load`, `skies::rules`, `skies::slots`, `snapshot::decode`
 - **`skies::draw`** `crates/game_content/src/skies/draw.rs`: A draw that tells nothing of the secret it is made with.
   - used by: `game_server::skies::weather::walk`
-- **`skies::load`** `crates/game_content/src/skies/load.rs`: Reads the rules of the skies of a set of packs (`skies/<name>.ron`), every error collected.
+- **`skies::load`** `crates/game_content/src/skies/load.rs`: Reads the rules of the skies of a set of packs (`world/skies/<name>.ron`), every error collected.
   - uses: `(crate root)`, `named`, `skies`, `skies::rules`, `skies::slots`, `worldgen`
   - used by: `blocks::packs`, `pack_rules`
 - **`skies::looks`** `crates/game_content/src/skies/looks.rs`: What a sky looks like (`SkyLook`, ADR 0080): its colours and its light by hour.
@@ -975,7 +975,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`skies::slots`** `crates/game_content/src/skies/slots.rs`: What several packs may write of one sky: which file a name leads to, and who fills each slot.
   - uses: `game_voxel::registry`, `(crate root)`, `pack`, `skies`
   - used by: `blocks::packs`, `skies::load`, `skies::looks::load`, `test_support`, `game_client::content`
-- **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts hung from bones, and the default look.
+- **`skins`** `crates/game_content/src/skins.rs`: `player/characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts hung from bones, and the default look.
   - uses: `(crate root)`, `animations`, `particles::bodies`, `sounds::bodies`
   - used by: `creature_looks`, `skins::composite`, `skins::dressed`, `skins::resolve`, `skins::validate`, `skins::wardrobe`, `game_sim::appearance`, `game_bots::session`, `game_client::character::animation::clips`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::looks` and 5 more
 - **`skins::composite`** `crates/game_content/src/skins/composite.rs`: The reference compositing of skin layers: what the character shader computes per pixel, written once in plain Rust for tests, bots and previews.
@@ -990,7 +990,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
   - uses: `(crate root)`, `animations`, `particles::bodies`, `skins`, `skins::composite`, `skins::wardrobe`, `sounds`, `sounds::bodies`
   - used by: `(crate root)`, `skins::wardrobe`, `game_client::character::skin`, `game_client::content`
-- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
+- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `player/wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
   - uses: `(crate root)`, `pack`, `skins`, `skins::validate`
   - used by: `skins::dressed`, `skins::resolve`, `skins::validate`, `game_client::character::assets`, `game_client::character::parts`, `game_client::character::skin`, `game_client::content`, `game_server::startup`
 - **`slot_rules`** `crates/game_content/src/slot_rules.rs`: What the slots of the blocks' containers take (ADR 0092): the `accepts` of the groups `from: Block` of the screens, their items, tags and recipes looked up once all is read.
@@ -1035,10 +1035,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`status_looks::load`** `crates/game_content/src/status_looks/load.rs`: Reads and checks the looks of the statuses and harms of a set of packs, every error collected.
   - uses: `(crate root)`, `checks`, `lang`, `pack`, `status_looks`
   - used by: `game_client::content`
-- **`statuses`** `crates/game_content/src/statuses.rs`: Statuses (ADR 0086): what lasts on a body for a time, `statuses/<name>.ron` (`StatusRules`) being the status `pack:name`.
+- **`statuses`** `crates/game_content/src/statuses.rs`: Statuses (ADR 0086): what lasts on a body for a time, `rules/statuses/<name>.ron` (`StatusRules`) being the status `pack:name`.
   - uses: `game_voxel::spatial::fixed`, `gauges`
   - used by: `blocks::components::responds::check`, `blocks::packs::rules`, `items::consumed`, `statuses::load`, `game_server::commands::status`, `game_server::gauges::harm`, `game_server::gauges::status`, `game_server::mechanisms::rules`, `game_server::scripts::run::vitals`
-- **`statuses::load`** `crates/game_content/src/statuses/load.rs`: Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has included.
+- **`statuses::load`** `crates/game_content/src/statuses/load.rs`: Reads the statuses of a set of packs (`rules/statuses/<name>.ron`, ADR 0086), every error collected, those of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has included.
   - uses: `(crate root)`, `blocks::components::responds`, `blocks::packs`, `gauges::load`, `harms`, `pack`, `statuses`
   - used by: `pack_rules`
 - **`structures`** `crates/game_content/src/structures.rs`: Structures: what players build block by block around a core.
@@ -1109,7 +1109,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`worldgen::veins`** `crates/game_content/src/worldgen/veins.rs`: The `veins` section of `worldgen.ron` (`docs/specs/veins.md`): lodes of a block laid in the rock.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::validate`
   - used by: `worldgen::fragments`, `worldgen::validate`, `game_worldgen::veins`
-- **`worn`** `crates/game_content/src/worn.rs`: The slots where a player wears things: `worn_slots/<name>.ron` (`WornSlotFile`) is the slot `pack:name`.
+- **`worn`** `crates/game_content/src/worn.rs`: The slots where a player wears things: `player/worn_slots/<name>.ron` (`WornSlotFile`) is the slot `pack:name`.
   - uses: `(crate root)`, `blocks::packs`, `gauges::load`, `items`, `pack`, `screens`, `screens::definition`
   - used by: `pack_rules`
 - **`worn_looks`** `crates/game_content/src/worn_looks.rs`: What the slots where a player wears things (`crate::worn`) show while nothing is in them: a pack's `assets/ui/worn_slots.ron`.
@@ -1175,7 +1175,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `ui::rows`, `game_client::net::server_files`, `game_server::session::assets`
 - **`ui`** `crates/game_protocol/src/ui.rs`: Inventory and screen messages (ADR 0025 and 0071, protocol v22): the slot actions a client asks for, and what the server sends on the `Ui` channel.
   - uses: `game_voxel::item`, `command`, `item`
-  - used by: `edit`, `ui::rows`, `game_sim::appearance`, `game_net::faults`, `game_net::protocol`, `game_net::seen`, `game_bots::behaviour::act`, `game_client::net::inventory`, `game_client::player::control::hotbar`, `game_client::player::control::picking`, `game_client::player::control::throwing`, `game_client::screens::asked` and 33 more
+  - used by: `edit`, `ui::rows`, `game_sim::appearance`, `game_net::faults`, `game_net::protocol`, `game_net::seen`, `game_bots::behaviour::act`, `game_client::net::inventory`, `game_client::player::control::hotbar`, `game_client::player::control::picking`, `game_client::player::control::throwing`, `game_client::screens::asked` and 34 more
 - **`ui::rows`** `crates/game_protocol/src/ui/rows.rs`: The rows of a list that a screen shows, as the server sends them (`docs/specs/screen-lists.md`): each is encoded once, and the same bytes go to all who look, several rows in a message.
   - uses: `command`, `pre_game::assets`, `ui`
   - used by: `game_client::net::inventory`, `game_client::screens::asked`, `game_client::screens::lists`, `game_client::screens::preview`, `game_client::screens::rows`, `game_client::screens::state`, `game_server::screens::inputs`, `game_server::screens::shown`, `game_server::scripts::lists`
@@ -1468,7 +1468,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::explain`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::recipes`, `game_content::skies::rules`, `world::fields`
-  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields`, `physics::lying`, `physics::motion` and 208 more
+  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `gauges`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields`, `physics::lying`, `physics::motion` and 209 more
 - **`world::fields`** `crates/game_sim/src/world/fields.rs`: The blocks of the loaded chunks that have a field (ADR 0093), kept by chunk with every change of a block: who asks what draws a body looks in the few chunks a field may reach it from, never at the cells around it (a ball of 6 blocks has 900 of them).
   - uses: `game_voxel::chunk::storage`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `world`
   - used by: `physics::fields`, `world`, `game_server::lying::fields`
@@ -2077,9 +2077,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`menu::saving`** `crates/game_client/src/menu/saving.rs`: The leaving screen: while `AppState::Leaving` lasts, an opaque screen says "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's integrated server saving and closing its world), else "Leaving...".
   - uses: `app_state`, `looks`, `schedule`, `screens`, `session`, `texts`, `ui::theme`
   - used by: `menu`, `menu::loading`, `menu::pause`
-- **`menu::search`** `crates/game_client/src/menu/search.rs`: The search of a menu's list: a field of its look, typed in while the list below changes.
+- **`menu::search`** `crates/game_client/src/menu/search.rs`: The search of a list: a field of its look, typed in while the list below changes.
   - uses: `looks`, `menu::escape`, `schedule`, `search`, `ui::recall`, `ui::text_field`
-  - used by: `menu`, `menu::solo`
+  - used by: `menu`, `menu::solo`, `screens`, `screens::lists`, `screens::view`
 - **`menu::solo`** `crates/game_client/src/menu/solo.rs`: The world list (`MenuScreen::Solo`): the worlds of the binary's worlds folder (`WorldList`, filled by the binary that offers Solo), each with Play and Delete (after a confirmation), and Back.
   - uses: `game_content::client_options`, `game_content::pack`, `game_protocol::lan::discovery`, `looks`, `looks::actions`, `looks::again`, `menu`, `menu::create`, `menu::escape`, `menu::search`, `menu::solo::view`, `messages`, `previews`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui::long`, `ui::recall`, `ui::scroll`, `ui::theme`
   - used by: `menu`, `menu::create`, `menu::solo::view`, `game::folder`, `game::solo`
@@ -2257,8 +2257,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
   - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::creatures::struck`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts` and 89 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
-  - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::figure`, `screens::hover`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`, `ui::long`
-  - used by: `(crate root)`, `menu::crosshair`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `player::input_gate`, `screens::book`, `screens::catalogue`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::pick` and 7 more
+  - uses: `game_content::screens`, `input`, `menu::search`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::figure`, `screens::hover`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`, `ui::long`
+  - used by: `(crate root)`, `menu::crosshair`, `menu::loading`, `menu::saving`, `net::server_files::apply`, `player::input_gate`, `screens::book`, `screens::catalogue`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::pick` and 8 more
 - **`screens::asked`** `crates/game_client/src/screens/asked.rs`: What an open screen asks of the player (ADR 0071): its inputs, and the actions that commit the player to what it shows.
   - uses: `game_content::screens::definition`, `game_protocol::ui`, `game_protocol::ui::rows`
   - used by: `screens::rows`, `screens::state`, `screens::view`
@@ -2276,12 +2276,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`screens::hover`** `crates/game_client/src/screens/hover.rs`: The colour over the slot of a screen that is under the pointer (`SlotLook::hover`): a slot of the player's or of a container, of a grid, what a grid makes, a recipe, an item of the catalogue, a tab, empty or not.
   - uses: `screens::book`, `screens::view`, `ui::look`
   - used by: `screens`
-- **`screens::inputs`** `crates/game_client/src/screens/inputs.rs`: The widgets of what a screen asks: what they show follows the screen's state, what the player makes of them changes it.
+- **`screens::inputs`** `crates/game_client/src/screens/inputs.rs`: The widgets of what a screen asks, and of how the player sees its lists, of which the server is told nothing: what they show follows the screen's state, what the player makes of them changes it.
   - uses: `game_content::screens`, `game_content::screens::look`, `screens`, `screens::state`, `screens::view`, `texts`, `ui::button`, `ui::choice`, `ui::long`
   - used by: `looks::choices`, `screens`, `screens::view`
 - **`screens::lists`** `crates/game_client/src/screens/lists.rs`: The lists of a mod's screen on the screen: a `List` of its look is a long list (`crate::ui::long`), whose keys follow the rows the server told (`super::rows`), and whose rows are built from the look as it asks for them.
-  - uses: `game_content::screens`, `game_content::screens::look`, `game_protocol::ui::rows`, `screens`, `screens::rows`, `screens::slots`, `screens::state`, `screens::view`, `texts`, `ui::focus`, `ui::long`, `ui::long::kept`, `ui::look`, `ui::scroll`, `ui::theme`
-  - used by: `screens`, `screens::view`
+  - uses: `game_voxel::item`, `game_content::screens`, `game_content::screens::look`, `game_protocol::ui::rows`, `game_sim::world`, `menu::search`, `screens`, `screens::rows`, `screens::slots`, `screens::state`, `screens::tip`, `screens::view`, `texts`, `ui::focus`, `ui::long`, `ui::long::kept`, `ui::look`, `ui::scroll`, `ui::theme`
+  - used by: `screens`, `screens::preview`, `screens::view`
 - **`screens::made`** `crates/game_client/src/screens/made.rs`: What the grid of the open screen makes of what lies in it (ADR 0092), shown in the look's `Made` element and asked of the server by a click or a drag.
   - uses: `game_voxel::item`, `game_content::items`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::screens::definition`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::pick`, `screens::slots`, `screens::view`, `texts`, `ui::theme`
   - used by: `screens`, `screens::book`, `screens::server`, `screens::tip`, `screens::view`
@@ -2292,11 +2292,14 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::items`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::pick`, `screens::slots`, `screens::view`, `ui::theme`
   - used by: `screens`
 - **`screens::preview`** `crates/game_client/src/screens/preview.rs`: The development preview (F3+U, `DebugAction::ScreenPreview`): the screens of the packs, one after the other, with made-up values.
-  - uses: `game_voxel::item`, `game_content::screens`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::ui`, `game_protocol::ui::rows`, `content`, `debug`, `net::pre_game`, `player::input_gate`, `schedule`, `screens`, `screens::state`, `screens::view`, `session`
+  - uses: `game_voxel::item`, `game_content::screens`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::ui`, `game_protocol::ui::rows`, `content`, `debug`, `net::pre_game`, `player::input_gate`, `schedule`, `screens`, `screens::lists`, `screens::state`, `screens::view`, `session`
   - used by: `screens`
 - **`screens::rows`** `crates/game_client/src/screens/rows.rs`: The lists of the open screen as the server told them (`docs/specs/screen-lists.md`): a copy of their rows, which goes with the screen.
-  - uses: `game_voxel::item`, `game_content::screens::definition`, `game_protocol::ui`, `game_protocol::ui::rows`, `screens::asked`, `ui::long`
-  - used by: `screens::lists`, `screens::state`, `screens::view`
+  - uses: `game_voxel::item`, `game_content::screens::definition`, `game_protocol::ui`, `game_protocol::ui::rows`, `screens::asked`, `screens::rows::arranged`, `ui::long`
+  - used by: `screens::lists`, `screens::rows::arranged`, `screens::state`, `screens::view`
+- **`screens::rows::arranged`** `crates/game_client/src/screens/rows/arranged.rs`: How the player sees a list: the rows that have the words they look for, in the order they choose.
+  - uses: `game_voxel::item`, `game_content::screens::definition`, `game_protocol::ui`, `screens`, `screens::rows`, `search`, `ui::long`
+  - used by: `screens::rows`
 - **`screens::server`** `crates/game_client/src/screens/server.rs`: The screen the server opened (ADR 0071): asked for with the inventory key, drawn from the server's definition and this client's look, closed by either side.
   - uses: `game_content::screens`, `game_content::screens::definition`, `game_protocol::ui`, `content`, `input`, `input::action`, `net::inventory`, `screens`, `screens::made`, `screens::state`, `screens::view`, `ui::popup`
   - used by: `screens`
@@ -2311,15 +2314,15 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `screens::inputs`, `screens::lists`, `screens::preview`, `screens::server`, `screens::view`
 - **`screens::tip`** `crates/game_client/src/screens/tip.rs`: The tooltip of the item under the pointer: its name, what its pack writes of it, what the game says of it by itself (`facts`), the lines and the bar mods write on it, as the slot's look says; under what a grid makes, or a recipe, what became of it when it was asked for.
   - uses: `game_content::lang`, `game_content::screens::look`, `game_protocol::command::text`, `game_protocol::ui`, `game_sim::world`, `net::inventory`, `screens`, `screens::book`, `screens::catalogue`, `screens::made`, `screens::pick`, `screens::slots`, `screens::tip::facts`, `screens::view`, `texts`, `ui::look`, `ui::theme`
-  - used by: `screens`, `screens::book`, `screens::catalogue`, `screens::tip::facts`, `screens::view`
+  - used by: `screens`, `screens::book`, `screens::catalogue`, `screens::lists`, `screens::tip::facts`, `screens::view`
 - **`screens::tip::facts`** `crates/game_client/src/screens/tip/facts.rs`: The lines the game writes by itself of an item under the pointer: how many uses are left, what mends it, how long one waits to use it again.
   - uses: `game_voxel::item`, `game_content::items`, `game_content::recipes`, `game_content::screens::look`, `screens::tip`, `texts`
   - used by: `screens::tip`
 - **`screens::view`** `crates/game_client/src/screens/view.rs`: A look as `bevy_ui` nodes, and what keeps them in step with the screen's state.
-  - uses: `game_content::screens`, `game_content::screens::look`, `game_sim::world`, `menu::escape`, `net::pre_game`, `player::camera`, `screens`, `screens::asked`, `screens::book`, `screens::catalogue`, `screens::figure`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::rows`, `screens::shelf`, `screens::state`, `screens::tip`, `texts`, `ui::button`, `ui::button::face`, `ui::fit`, `ui::look`, `ui::origin`, `ui::scale`, `ui::scroll`, `ui::theme`
+  - uses: `game_content::screens`, `game_content::screens::look`, `game_sim::world`, `menu::escape`, `menu::search`, `net::pre_game`, `player::camera`, `screens`, `screens::asked`, `screens::book`, `screens::catalogue`, `screens::figure`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::rows`, `screens::shelf`, `screens::state`, `screens::tip`, `texts`, `ui::button`, `ui::button::face`, `ui::cycler`, `ui::fit`, `ui::look`, `ui::origin`, `ui::scale`, `ui::scroll`, `ui::text_field`, `ui::theme`
   - used by: `looks`, `menu::block_bar`, `screens`, `screens::book`, `screens::catalogue`, `screens::hover`, `screens::inputs`, `screens::lists`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::preview` and 4 more
 - **`search`** `crates/game_client/src/search.rs`: Finding things by words a player types, and putting them in the order a reader expects.
-  - used by: `menu::search`, `menu::solo::view`, `ui::choice`
+  - used by: `menu::search`, `menu::solo::view`, `screens::rows::arranged`, `ui::choice`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_content::gauges`, `game_protocol::world`, `game_sim`, `game_sim::gauges`, `game_sim::world`, `app_state`, `schedule`, `texts`, `world_picture`
   - used by: `(crate root)`, `character::held`, `console`, `cooldowns`, `creatures`, `critters`, `debug::remote::menu`, `debug::triangles`, `emotes`, `happened`, `hud`, `lan` and 43 more
@@ -2709,7 +2712,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `looks::actions`, `looks::choices`, `looks::tips`, `menu`, `menu::options`, `screens::inputs`, `ui::cycler`
 - **`ui::cycler`** `crates/game_client/src/ui/cycler.rs`: The cycler: one choice among a few, with an arrow on each side.
   - uses: `ui::button`, `ui::choice`, `ui::theme`
-  - used by: `looks`, `menu::options::rows`, `ui`
+  - used by: `looks`, `menu::options::rows`, `screens::view`, `ui`
 - **`ui::fit`** `crates/game_client/src/ui/fit.rs`: How a picture fills a node of another shape: `Covering` cuts what goes past, around the point the look says to keep, so that nothing is stretched.
   - uses: `game_content::screens::look`
   - used by: `looks::pictures`, `screens::view`, `ui`
@@ -2720,7 +2723,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `ui`
 - **`ui::long`** `crates/game_client/src/ui/long.rs`: A long list in a scrolled column: only the rows near what is in sight are built (`super::window`), an empty node (a `Gap`) as high as they are stands for each run of the others.
   - uses: `schedule`, `ui::button`, `ui::recall`, `ui::scroll`, `ui::window`
-  - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `screens`, `screens::inputs`, `screens::lists`, `screens::rows`, `ui::choice`, `ui::long::kept`, `ui::popup` and 2 more
+  - used by: `debug::remote::menu`, `looks`, `menu`, `menu::solo`, `menu::solo::view`, `screens`, `screens::inputs`, `screens::lists`, `screens::rows`, `screens::rows::arranged`, `ui::choice`, `ui::long::kept` and 3 more
 - **`ui::long::kept`** `crates/game_client/src/ui/long/kept.rs`: A long list given other keys while it is shown: which of its rows stay, and where the player is among them.
   - uses: `ui::button`, `ui::long`, `ui::window`
   - used by: `screens::lists`
@@ -2756,7 +2759,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `looks`, `menu::options`, `ui`
 - **`ui::text_field`** `crates/game_client/src/ui/text_field.rs`: The value field: a one-line text edited freely and told once, with `ValueChange<String>`, on Enter or when the focus leaves it.
   - uses: `schedule`, `ui::theme`
-  - used by: `looks`, `looks::again`, `menu::options`, `menu::options::rows`, `menu::search`, `screens::catalogue`, `screens::shelf`, `ui`
+  - used by: `looks`, `looks::again`, `menu::options`, `menu::options::rows`, `menu::search`, `screens::catalogue`, `screens::shelf`, `screens::view`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menus, in one place.
   - uses: `game_voxel::registry`, `game_content::pack`, `content`
   - used by: `(crate root)`, `console`, `emotes`, `hud`, `looks`, `menu::again`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::crosshair`, `menu::death`, `menu::keep_display` and 36 more
@@ -2991,7 +2994,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`creatures::senses`** `crates/game_server/src/creatures/senses.rs`: What a creature knows of the others near it (ADR 0097): it sees, hears and smells them, one way being enough, and remembers where each last was for a while.
   - uses: `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_content::creatures`, `game_protocol::creatures`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `game_sim`, `game_sim::gauges`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `creatures::herd`, `creatures::kinds`, `creatures::mind`, `creatures::rules`, `creatures::way`
   - used by: `creatures`, `creatures::blows`, `creatures::calls`, `creatures::harmed`, `creatures::herd`, `creatures::lab::load`, `creatures::mind`, `creatures::mind::attack`, `creatures::mind::says`, `creatures::mind::steps`, `creatures::mind::touched`, `creatures::scripted` and 3 more
-- **`creatures::spawns`** `crates/game_server/src/creatures/spawns.rs`: Where creatures come from (`spawns/` of the packs, ADR 0096).
+- **`creatures::spawns`** `crates/game_server/src/creatures/spawns.rs`: Where creatures come from (`world/spawns/` of the packs, ADR 0096).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::creatures`, `game_content::creatures::spawns`, `game_content::worldgen`, `game_protocol::creatures`, `game_protocol::player`, `game_persistence::chunk::key`, `game_persistence::creature`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::world`, `game_worldgen::hash`, `creatures`, `creatures::kinds`, `creatures::light`, `creatures::mind`, `creatures::rules`, `creatures::senses`, `creatures::way`, `loot`, `session::join`, `skies::day`, `world::clock`, `world::generation::generator`, `world::sky`
   - used by: `creatures`, `startup`
 - **`creatures::tell`** `crates/game_server/src/creatures/tell.rs`: What each client is told of the creatures near its player (ADR 0096): each once it comes near and into a chunk the client holds, then its state and its input when its mind changes, now and then while it moves, and what is seen of what it does, until it is far or no more.
@@ -3262,7 +3265,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `signals`, `game_server (bin)`, `game`, `game::log_file`
 - **`log_writer::repeated`** `crates/game_server/src/log_writer/repeated.rs`: How often one place of the code may write a line that a peer can cause at will: the network library logs each packet it cannot read, so a connected client could fill the disk, and the queue in which every other line waits.
   - used by: `log_writer`
-- **`loot`** `crates/game_server/src/loot.rs`: What comes out of a block that goes (ADR 0092): the packs' `drops` and `loot/` on the world's blocks and items (`LootRules`), and the drawing of one block's.
+- **`loot`** `crates/game_server/src/loot.rs`: What comes out of a block that goes (ADR 0092): the packs' `drops` and `crafting/loot/` on the world's blocks and items (`LootRules`), and the drawing of one block's.
   - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_content::blocks::drops`, `game_content::items`, `game_content::loot`, `game_content::worldgen`, `game_sim::edit::resolve`, `world::generation::generator`
   - used by: `creatures::harmed`, `creatures::spawns`, `inventory::lying::gives`, `inventory::lying::owed`, `loot::explain`, `startup`
 - **`loot::explain`** `crates/game_server/src/loot/explain.rs`: How what a block gives is drawn (ADR 0092), told to whoever writes a pack: each entry passed over and why, each number drawn against the chance it had, where the reading stops, and what comes out; then, over many blocks, how often.
@@ -3311,7 +3314,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`mechanisms::marks`** `crates/game_server/src/mechanisms/marks.rs`: Where something changed that a block's tests may read, by cubes of 4 cells a side: coarse, so that a change costs little whatever stands around it, and the blocks in a marked cube are those judged again: the speeds of `timed` (ADR 0053), and the cells a `spreads` may take (ADR 0060).
   - uses: `game_voxel::chunk::columns`, `game_voxel::spatial::coords`
   - used by: `edit::frame::spreads`, `edit::frame::timed`, `mechanisms::spreads`, `mechanisms::spreads::updates`, `mechanisms::timed::updates`
-- **`mechanisms::matches`** `crates/game_server/src/mechanisms/matches.rs`: Structures built block by block around a core (ADR 0094): the content's `matches` components and its `structures/` on the world's ids (`MatchRules`), and which cores have to look again (`updates`).
+- **`mechanisms::matches`** `crates/game_server/src/mechanisms/matches.rs`: Structures built block by block around a core (ADR 0094): the content's `matches` components and its `world/structures/` on the world's ids (`MatchRules`), and which cores have to look again (`updates`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_content::blocks::components::matches`, `game_content::structures`, `game_sim::world`, `mechanisms`, `mechanisms::scheduled`
   - used by: `config::settings`, `config::settings::limits`, `edit::frame::matches`, `explain`, `mechanisms::limits`, `mechanisms::matches::updates`, `mechanisms::movers`, `mechanisms::rules`
 - **`mechanisms::matches::updates`** `crates/game_server/src/mechanisms/matches/updates.rs`: Which cores look again, and when: each core of the loaded chunks, found by the chunks its structure reaches into, how far each was gone through, and those that have to look.

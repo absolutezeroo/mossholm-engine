@@ -63,7 +63,7 @@ fn hairs(server: &mut App) -> Vec<(String, u8)> {
 fn bots_get_the_views_they_ask_for_and_wear_their_looks() {
     let mut now = Instant::now();
     let (mut server, address) = support::server(now, JoinLimits::default());
-    let content = include_str!("../../../content/mossholm_survival/characters/player.ron");
+    let content = include_str!("../../../content/mossholm_survival/player/characters/player.ron");
     let ground = Top {
         height: 0,
         block: BlockId(1),

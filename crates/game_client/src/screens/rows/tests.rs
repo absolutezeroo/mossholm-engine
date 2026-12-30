@@ -21,6 +21,8 @@ fn rows() -> Rows {
                 column("new", ValueKind::Flag),
             ],
             reasons: vec!["sold_out".to_owned()],
+            search: Vec::new(),
+            orders: Vec::new(),
         }],
         ..ScreenDef::default()
     })

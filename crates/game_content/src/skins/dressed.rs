@@ -11,7 +11,7 @@ use super::{Look, MAX_DRAWN_LAYERS, MAX_DRAWN_PARTS, MAX_LOOK_NAME_BYTES, SkinsD
 pub const MAX_WORN_NAMES: usize = 16;
 
 /// What is seen of an item on the body of who wears it, from its look (`assets/items/<name>.ron`): skin layers and
-/// parts of the character, those of its own file (`gloves/neon`) or that a pack adds in `wardrobes/`
+/// parts of the character, those of its own file (`gloves/neon`) or that a pack adds in `player/wardrobes/`
 /// (`mymod:gloves/neon`).
 ///
 /// ```ron

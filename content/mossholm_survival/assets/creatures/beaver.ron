@@ -1,7 +1,7 @@
 // What the beaver looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/beaver.glb",
+    model: "assets/models/creatures/beaver.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.38),
@@ -23,7 +23,7 @@
     steps: (loud: 0.4, pitch: 1.1, each: 0.5),
     coats: [
         (weight: 3),
-        (weight: 2, skin: "models/creatures/beaver_dark.png"),
+        (weight: 2, skin: "assets/models/creatures/beaver_dark.png"),
     ],
     sizes: (0.88, 1.12),
     leans: 30,

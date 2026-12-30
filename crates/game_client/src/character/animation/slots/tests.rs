@@ -72,7 +72,7 @@ fn an_entry_that_cannot_be_played_is_told_and_left_out() {
     let run = said.body.get_mut(&BodySlot::Run).unwrap();
     run.clip.clip = "rnu".to_owned();
     let fly = said.body.get_mut(&BodySlot::Fly).unwrap();
-    fly.clip.model = Some("mod/models/none.glb".to_owned());
+    fly.clip.model = Some("mod/assets/models/none.glb".to_owned());
     said.mine
         .extend([mine("land", 9.0, InHand::Item("mod:late".into()))]);
     let (clips, problems) = shipped_with(&said);

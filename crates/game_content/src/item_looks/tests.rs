@@ -23,7 +23,7 @@ fn refusal(name: &str, src: &str) -> String {
 #[test]
 fn a_look_is_a_model_a_picture_or_the_block_placed() {
     let looks = load(&[
-        ("a.ron", r#"(model: "models/items/a.glb")"#),
+        ("a.ron", r#"(model: "assets/models/items/a.glb")"#),
         (
             "b.ron",
             r#"(picture: "assets/b.png", hand: (turn: (0, 90, 0), size: 1.5))"#,
@@ -35,7 +35,7 @@ fn a_look_is_a_model_a_picture_or_the_block_placed() {
     assert_eq!(
         drawn,
         [
-            ItemDrawn::Model("mod/models/items/a.glb".into()),
+            ItemDrawn::Model("mod/assets/models/items/a.glb".into()),
             ItemDrawn::Picture("mod/assets/b.png".into()),
             ItemDrawn::Block
         ]

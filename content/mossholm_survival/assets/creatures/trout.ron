@@ -1,7 +1,7 @@
 // What the trout looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/trout.glb",
+    model: "assets/models/creatures/trout.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.5),
@@ -18,7 +18,7 @@
     steps: (loud: 0.15, pitch: 1.8, each: 0.4),
     coats: [
         (weight: 3),
-        (weight: 2, skin: "models/creatures/trout_rainbow.png"),
+        (weight: 2, skin: "assets/models/creatures/trout_rainbow.png"),
     ],
     sizes: (0.85, 1.15),
     leans: 45,

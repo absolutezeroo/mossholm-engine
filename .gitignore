@@ -54,5 +54,8 @@ research_notes/
 
 # The purchased PrimitiveTools pack and the held-item models derived from it: their licence forbids
 # public repositories. A model of our own is added with an exception line (`!...`).
+/content/*/assets/models/items/primitive_tools/
+/content/*/assets/models/items/*.glb
+# Where they lay before (ADR 0011, amendment of 2026-12-30): a copy left there is not shared either.
 /content/*/models/items/primitive_tools/
 /content/*/models/items/*.glb

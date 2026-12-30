@@ -1,5 +1,5 @@
 //! The emotes of a set of packs: what a player may be asked to play for the others to see, a wave or
-//! a dance (ADR 0074). `emotes/<name>.ron` ([`EmoteRule`]) is the emote `pack:name` and its rule:
+//! a dance (ADR 0074). `player/emotes/<name>.ron` ([`EmoteRule`]) is the emote `pack:name` and its rule:
 //! how long it lasts, whether its player may move meanwhile.
 //!
 //! Read by the server alone, which plays or refuses: neither in the content hash nor sent to clients.
@@ -23,7 +23,7 @@ pub const MAX_EMOTE_NAME_BYTES: usize = 64;
 /// How long an emote may last, in milliseconds.
 pub const EMOTE_LASTS_MS_RANGE: RangeInclusive<u32> = 100..=600_000;
 
-/// One pack's `emotes/` folder as the caller read it.
+/// One pack's `player/emotes/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct EmoteSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -33,10 +33,10 @@ pub struct EmoteSource<'a, S> {
     pub files: &'a [(S, S)],
 }
 
-/// Contents of an `emotes/<name>.ron` file. Every field may be left out.
+/// Contents of a `player/emotes/<name>.ron` file. Every field may be left out.
 ///
 /// ```ron
-/// // content/mymod/emotes/bow.ron
+/// // content/mymod/player/emotes/bow.ron
 /// (lasts_ms: 1200)
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -76,7 +76,7 @@ pub fn load_emotes<S: AsRef<str>>(packs: &[EmoteSource<'_, S>]) -> Result<PackEm
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/emotes/{file_name}", pack.dir);
+            let file = format!("{}/player/emotes/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,
@@ -198,7 +198,7 @@ mod tests {
         ] {
             let error = load(&[(name, text)]).unwrap_err();
             assert!(error.contains(said), "{error}");
-            assert!(error.contains("content/mymod/emotes/"), "{error}");
+            assert!(error.contains("content/mymod/player/emotes/"), "{error}");
         }
     }
 }

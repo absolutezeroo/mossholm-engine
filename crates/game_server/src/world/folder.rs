@@ -162,7 +162,7 @@ pub struct PackWorldgen {
     pub rules: ServerRules,
     /// The rest of what the loaded packs hold.
     pub content: WorldContent,
-    /// The loaded packs' `worldgen/` fragments, in load order: a new world
+    /// The loaded packs' `world/worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
     /// `settings` with `fragments` merged (`game_content::worldgen::merge_worldgen`): what a new world
@@ -171,14 +171,14 @@ pub struct PackWorldgen {
     pub merged: Result<WorldgenSettings, String>,
 }
 
-/// One `worldgen/<name>.ron` fragment of a pack, as read: kept verbatim in
+/// One `world/worldgen/<name>.ron` fragment of a pack, as read: kept verbatim in
 /// a world's `world.ron`, as the game pack's `worldgen.ron` is.
 #[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldgenFragmentText {
     /// Its pack, the namespace of what it adds.
     pub pack: String,
-    /// The file inside the pack (`worldgen/features.ron`), for messages.
+    /// The file inside the pack (`world/worldgen/features.ron`), for messages.
     pub file: String,
     pub text: String,
 }

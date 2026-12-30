@@ -427,7 +427,8 @@ proptest! {
 /// engine pack's own blocks, on a pack of game-like blocks.
 fn core_era_pack() -> (BlockRegistry, String) {
     use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-    const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    const SHIPPED: &str =
+        include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
     // The terrain's blocks only: the features name species and salts, not blocks of the era.
     let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
         // The era had no sea.

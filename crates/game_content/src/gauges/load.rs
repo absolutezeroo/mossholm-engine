@@ -1,4 +1,4 @@
-//! Reads the gauges of a set of packs (`gauges/<name>.ron`, ADR 0086), every error collected.
+//! Reads the gauges of a set of packs (`rules/gauges/<name>.ron`, ADR 0086), every error collected.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// One pack's `gauges/` folder as the caller read it.
+/// One pack's `rules/gauges/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct GaugeSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -35,7 +35,7 @@ pub fn load_gauges<S: AsRef<str>>(packs: &[GaugeSource<'_, S>]) -> Result<PackGa
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/gauges/{file_name}", pack.dir);
+            let file = format!("{}/rules/gauges/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

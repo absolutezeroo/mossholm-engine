@@ -1,7 +1,7 @@
 // What the salmon looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/salmon.glb",
+    model: "assets/models/creatures/salmon.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.5),
@@ -18,7 +18,7 @@
     steps: (loud: 0.15, pitch: 1.8, each: 0.4),
     coats: [
         (weight: 6),
-        (weight: 1, skin: "models/creatures/salmon_red.png"),
+        (weight: 1, skin: "assets/models/creatures/salmon_red.png"),
     ],
     sizes: (0.85, 1.12),
     leans: 45,

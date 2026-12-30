@@ -52,17 +52,17 @@ their credit when there are some, computed otherwise.
 - `grows: (into, after_s)`: an age is a kind. By the world's clock, somebody there or not; several ages one after the other for one that was away. It keeps its row, its number (so its colours),
   whom it trusts and the gauges both have. Clients are told that one is gone and another there.
 - `parent`: who it came with, within 48 blocks. Saved (`creature.mother`), as is when it became what it is (`creature.became`).
-- `with` in `spawns/`: who else comes with each group. One that grows gets one of the group for a parent.
+- `with` in `world/spawns/`: who else comes with each group. One that grows gets one of the group for a parent.
 - Models by `tools/creature_models/families.py`: bull, ram, rooster, roe; calf, lamb, piglet, chick, kit, two fawns, boarlet, wolf pup.
 
 - The files of these thirteen (the owner saw their picture on 2026-12-28): each is based on the grown one it is of. The young follow their mother, drink from her
   but for chicks and pups, run for nothing, and grow in 12 to 33 minutes. A chick grows into a hen, a calf into a cow: males come with the land alone, until breeding (the rest of V7c).
 - A young one leaves nothing where it dies (`without: ["gives"]`); males leave what the females do.
 - The place shared by biome: `creature_groups_per_100_pieces` of `server.ron`, 50 to begin with. The files there are ask for 34 at most: nothing is thinned yet.
-- The light life is no kind of its own but two fields any creature may have, and one its `spawns/` file has: `senses: (every_s: ..)`, how seldom it looks about it at most;
+- The light life is no kind of its own but two fields any creature may have, and one its `world/spawns/` file has: `senses: (every_s: ..)`, how seldom it looks about it at most;
   `ways: (straight: true)`, it gives up before a wall in place of having a way looked for; `leaves`, it is not saved. No animal there is has them: the first are those of F2.
 
-**The place, shared.** Each file of `spawns/` draws by itself, so that 56 kinds would make four times as many animals as 12. The setting says how many groups a hundred pieces of land have at most; where the
+**The place, shared.** Each file of `world/spawns/` draws by itself, so that 56 kinds would make four times as many animals as 12. The setting says how many groups a hundred pieces of land have at most; where the
 files that name a biome ask for more together, each is thinned in proportion. A file that names no biome counts apart. A piece that was visited gets nobody more by it: thinning only takes away.
 
 ## What F2 is

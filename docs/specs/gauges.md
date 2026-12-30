@@ -8,9 +8,9 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 
 | File | Says |
 |---|---|
-| `gauges/<name>.ron` | bounds, start, what makes it go up or down, what happens at its ends and marks |
-| `harms/<name>.ron` | a kind of harm: the gauge it takes from, its parent kind, its look, its words |
-| `statuses/<name>.ron` | what lasts on a body: how long, what it changes, how it is seen |
+| `rules/gauges/<name>.ron` | bounds, start, what makes it go up or down, what happens at its ends and marks |
+| `rules/harms/<name>.ron` | a kind of harm: the gauge it takes from, its parent kind, its look, its words |
+| `rules/statuses/<name>.ron` | what lasts on a body: how long, what it changes, how it is seen |
 | `assets/ui/hud/<name>.ron` | how it shows on the screen, added to what the other packs show |
 
 ### A gauge
@@ -260,7 +260,7 @@ by the status it gives. The gauge says what becomes of what its player has (`whe
 | `/vitals life` | Says which status moves it, and by how much |
 
 ```ron
-// statuses/hearty.ron: two more hearts, full, for a minute
+// rules/statuses/hearty.ron: two more hearts, full, for a minute
 (lasts_s: 60, gauges: [(gauge: "mymod:life", max: 4, once: 4)])
 ```
 
@@ -325,7 +325,7 @@ responds(rules: [
 | 32 statuses held already | It waits for room |
 
 ```ron
-// gauges/food.ron
+// rules/gauges/food.ron
 gives: [(status: "mymod:weak", when: gauge(name: "mymod:food", under: 6))],
 // assets/animations/player.ron
 status: {"mymod:weak": (clip: "weak", sounds: [(sound: "mymod:sigh", from: "head", every_s: 4)])},

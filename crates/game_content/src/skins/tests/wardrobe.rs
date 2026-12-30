@@ -9,14 +9,14 @@ use crate::skins::*;
 
 const LONG: &str = r#"(
     character: "game:player",
-    layers: {"hair/long": (category: "hair", shape: "slim", image: "skins/long.png")},
+    layers: {"hair/long": (category: "hair", shape: "slim", image: "assets/skins/long.png")},
 )"#;
 
 const WINGS: &str = r#"(
     character: "game:player",
     parts: {"wings": (
         slot: "back",
-        model: "models/wings.glb",
+        model: "assets/models/wings.glb",
         attach: "head_slot",
         hides: ["hair_overlay"],
         plays: { idle: (clip: "fold"), walk: (clip: "sway", stride: 2), fly: (clip: "flap", fade_ms: 300) },
@@ -37,7 +37,7 @@ fn gloves() -> String {
     layers: {{"neon": (
         category: "mod_a:gloves",
         shape: "slim",
-        image: "skins/neon.png",
+        image: "assets/skins/neon.png",
         codes: ["mod_a:glow", "eye_white", "hair"],
     )}},
 )"#
@@ -137,8 +137,12 @@ fn each_rule_of_a_part_is_told_with_its_file() {
     for (from, to, said) in [
         ("wings\":", "Wings\":", "a part's name"),
         ("back", "Back", "`Back` must be"),
-        ("models/wings.glb", "../wings.glb", "../wings.glb"),
-        ("models/wings.glb", "models/wings.gltf", "wings.gltf"),
+        ("assets/models/wings.glb", "../wings.glb", "../wings.glb"),
+        (
+            "assets/models/wings.glb",
+            "assets/models/wings.gltf",
+            "wings.gltf",
+        ),
         ("head_slot", "tail_slot", "`tail_slot`"),
         ("hair_overlay", "base", "nothing hides the body"),
         ("hair_overlay", "cape", "`cape`"),
@@ -164,7 +168,7 @@ fn each_rule_of_a_part_is_told_with_its_file() {
         };
         assert!(error.contains(said), "{said}: {error}");
         assert!(
-            error.contains("content/mod_a/wardrobes/player.ron"),
+            error.contains("content/mod_a/player/wardrobes/player.ron"),
             "{error}"
         );
     }
@@ -245,7 +249,7 @@ fn each_rule_of_a_wardrobe_is_told_with_its_file() {
         (
             "mod_a",
             "player.ron",
-            with("skins/long.png", "../game/long.png"),
+            with("assets/skins/long.png", "../game/long.png"),
             "../game/long.png",
         ),
     ] {
@@ -254,7 +258,7 @@ fn each_rule_of_a_wardrobe_is_told_with_its_file() {
             panic!("{said}: {errors:#?}");
         };
         assert!(error.contains(said), "{said}: {error}");
-        let folder = format!("content/{pack}/wardrobes/");
+        let folder = format!("content/{pack}/player/wardrobes/");
         assert!(error.contains(&folder), "{error}");
     }
 }
@@ -458,7 +462,7 @@ fn each_rule_of_a_category_and_a_colour_is_told_with_its_file() {
             errors.iter().any(|error| error.contains(said)),
             "{said}: {errors:#?}"
         );
-        let folder = "content/mod_a/wardrobes/player.ron";
+        let folder = "content/mod_a/player/wardrobes/player.ron";
         assert!(
             errors.iter().all(|error| error.contains(folder)),
             "{errors:#?}"
@@ -474,10 +478,10 @@ fn each_rule_of_a_category_and_a_colour_is_told_with_its_file() {
 
 const BROAD: &str = r#"(
     character: "game:player",
-    shapes: {"broad": (model: "models/broad.glb", layout: (8, 4), overlays: ["mane"], body: {"base": "mod_a:body"})},
+    shapes: {"broad": (model: "assets/models/broad.glb", layout: (8, 4), overlays: ["mane"], body: {"base": "mod_a:body"})},
     layers: {
-        "body": (category: "base", shape: "mod_a:broad", image: "skins/body.png"),
-        "hair": (category: "hair", shape: "mod_a:broad", image: "skins/hair.png"),
+        "body": (category: "base", shape: "mod_a:broad", image: "assets/skins/body.png"),
+        "hair": (category: "hair", shape: "mod_a:broad", image: "assets/skins/hair.png"),
     },
 )"#;
 

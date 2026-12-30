@@ -140,7 +140,7 @@ fn new_looks_make_them_again() {
         "nobody:else".to_owned(),
         Arc::new(CreatureLook {
             pack: "nobody".to_owned(),
-            model: "models/else.glb".to_owned(),
+            model: "assets/models/else.glb".to_owned(),
             plays: Default::default(),
             acts: Default::default(),
             head: None,

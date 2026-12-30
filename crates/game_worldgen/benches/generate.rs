@@ -17,7 +17,7 @@ static FLUIDS: LazyLock<BTreeMap<String, FluidRule>> =
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
     game_content::worldgen::load_worldgen(
-        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &REGISTRY,
     )
     .expect("the core worldgen settings load")
@@ -36,7 +36,7 @@ static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(|| warmed(new_generat
 /// cells, denser than the shipped plains will be, to bound the cost from above.
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
-    let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
+    let src = include_str!("../../../content/mossholm_survival/world/worldgen.ron");
     let forest = r#"
         features: (
             programs: {

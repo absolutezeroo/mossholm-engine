@@ -1,5 +1,6 @@
 //! The lists of the open screen as the server told them (`docs/specs/screen-lists.md`): a copy of their rows, which goes
-//! with the screen. What is in a row by its name, for the look, is said here; which one is chosen is [`super::asked`]'s.
+//! with the screen. What is in a row by its name, for the look, is said here; which one is chosen is [`super::asked`]'s,
+//! which of them are shown and in what order [`arranged`]'s.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -10,6 +11,10 @@ use game_voxel::ItemTypeId;
 
 use super::asked::{NOT_ALLOWED, Said};
 use crate::ui::long::RowKey;
+
+mod arranged;
+
+use arranged::Arrangement;
 
 /// A row: the place of its list in the screen's definition, and its number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +48,8 @@ struct Row {
     /// Its number, as a list on the screen knows its items.
     id: Arc<str>,
     says: RowSays,
+    /// What a search reads of it, column by column, once one did.
+    read: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -52,8 +59,9 @@ struct List {
     reasons: Vec<String>,
     stage: Stage,
     rows: BTreeMap<RowNumber, Row>,
-    /// How often a row came or went.
+    /// How often other rows were to be shown, or in another order.
     changes: u32,
+    arranged: Arrangement,
 }
 
 impl List {
@@ -65,6 +73,7 @@ impl List {
             stage: Stage::Untold,
             rows: BTreeMap::new(),
             changes: 0,
+            arranged: Arrangement::new(list),
         }
     }
 
@@ -116,6 +125,7 @@ impl Rows {
         };
         list.stage = Stage::Loading;
         list.rows.clear();
+        list.arranged.touched();
         list.changes = list.changes.wrapping_add(1);
         true
     }
@@ -130,10 +140,13 @@ impl Rows {
             if !list.fits(&says) {
                 all = false;
             } else if let Some(row) = list.rows.get_mut(&number) {
-                row.says = says;
+                (row.says, row.read) = (says, None);
+                list.arranged.touched();
             } else {
                 let id = Arc::from(number.0.to_string());
-                list.rows.insert(number, Row { id, says });
+                let read = None;
+                list.rows.insert(number, Row { id, says, read });
+                list.arranged.touched();
                 list.changes = list.changes.wrapping_add(1);
             }
         }
@@ -150,31 +163,25 @@ impl Rows {
         };
         for number in rows {
             if list.rows.remove(number).is_some() {
+                list.arranged.touched();
                 list.changes = list.changes.wrapping_add(1);
             }
         }
         true
     }
 
-    /// How often a row of the list came or went: the same, and its keys are.
+    /// How often the list was to show other rows, or in another order: the same, and its keys are.
     pub(super) fn changes(&self, list: u8) -> u32 {
         self.list(list).map_or(0, |list| list.changes)
     }
 
-    /// The rows of the list, in their order, as it is shown.
+    /// The rows of the list that are shown, in the order they are.
     pub(super) fn keys(&self, list: u8) -> Arc<[RowKey]> {
-        let rows = self
-            .list(list)
-            .into_iter()
-            .flat_map(|list| list.rows.values());
-        rows.map(|row| RowKey {
-            id: row.id.clone(),
-            stamp: 0,
-        })
-        .collect()
+        self.list(list).map_or_else(|| Arc::from([]), List::keys)
     }
 
-    /// Whether `condition` is a state of a list that holds: `<list>.loading`, `<list>.empty`.
+    /// Whether `condition` is a state of a list that holds: `<list>.loading`, `<list>.empty`, and those of what the player
+    /// makes of it.
     pub(super) fn holds(&self, condition: &str) -> bool {
         let Some((of, state)) = condition.split_once('.') else {
             return false;
@@ -183,7 +190,7 @@ impl Rows {
         list.is_some_and(|list| match state {
             "loading" => list.stage == Stage::Loading,
             "empty" => list.stage == Stage::Loaded && list.rows.is_empty(),
-            _ => false,
+            state => list.is_arranged(state),
         })
     }
 

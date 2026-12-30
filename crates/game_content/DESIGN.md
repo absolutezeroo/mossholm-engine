@@ -27,7 +27,7 @@ section of the module you change, and update it in the same commit when its beha
 
 ### Scope
 
-Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per block) into a `BlockRegistry`, the generator settings (`worldgen.ron`, `load_worldgen`) into plain data types (`WorldgenSettings`), and the player characters (`characters/<name>.ron`, `load_skins`) into `SkinsDef`, without any generation or assembly logic. Also the shared helpers of the layered configuration (`src/config/`, ADR 0020). Plan: `reports/Modular content and voxel mods.md` (steps A4, B1 and following).
+Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per block) into a `BlockRegistry`, the generator settings (`worldgen.ron`, `load_worldgen`) into plain data types (`WorldgenSettings`), and the player characters (`player/characters/<name>.ron`, `load_skins`) into `SkinsDef`, without any generation or assembly logic. Also the shared helpers of the layered configuration (`src/config/`, ADR 0020). Plan: `reports/Modular content and voxel mods.md` (steps A4, B1 and following).
 
 ### Folder listing
 
@@ -167,7 +167,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ## Block tags
 
-**Block tags** (`src/blocks/tags.rs`, ADR 0040): a pack declares a tag by `block_tags/<stem>.ron` (id `<pack>:<stem>`, `TagFile { description }`); a block joins tags in its own file (`tags: [...]`, root only, per type), naming tags of its own pack or of a pack it hard-depends on, so a pack only tags its own blocks; `load_packs` reads `PackSource::tag_files` and resolves each tag to the union of its members (`LoadedPacks::tags`, `BlockTag`; `block_tags` for a client, which reads its packs and builds no registry), order-independent; errors `UnknownTag` (a typo), `TagOutOfReach`, `DuplicateTag`, bad tag files named; the single-pack loader refuses tags. No `replace`, no nesting (ADR 0011 amended). Readers (step T3): `requires_support(on: [..])` may name `#ns:tag` (the per-pack `on` check skips it; the pack set's loader checks it is declared and in reach, `check_tag_readers`), and a `connects` group must be a declared tag (the single-pack loader, test-only, does not check groups); `build_registry` hands the registry the tags an `on` names (`BlockTagDef`), refusing more memberships than ids (the snapshot's bound), and `assign_block_ids` gives a world's registry the content's `tag_defs`. The snapshot and the hash end with that table (`content_hash::encode`, `ContentPreimage::tags`, decoded with `BadTagMember` and the bounds; the report's `tag_table_bytes`). Shipped tags: `mossholm_survival:stone` and `:wood` (`block_tags/`, the walls' and fences' groups; `test_support::GAME_TAG_FILES`). Tests `src/blocks/tags/tests.rs` (the audit's witness across two independent packs, a world registry keeping the tags, readers naming an undeclared or unreachable tag, an empty tag standing nowhere), `snapshot::tests::a_block_tag_goes_through_the_snapshot`, `a_tag_table_past_its_bounds_is_refused`.
+**Block tags** (`src/blocks/tags.rs`, ADR 0040): a pack declares a tag by `tags/blocks/<stem>.ron` (id `<pack>:<stem>`, `TagFile { description }`); a block joins tags in its own file (`tags: [...]`, root only, per type), naming tags of its own pack or of a pack it hard-depends on, so a pack only tags its own blocks; `load_packs` reads `PackSource::tag_files` and resolves each tag to the union of its members (`LoadedPacks::tags`, `BlockTag`; `block_tags` for a client, which reads its packs and builds no registry), order-independent; errors `UnknownTag` (a typo), `TagOutOfReach`, `DuplicateTag`, bad tag files named; the single-pack loader refuses tags. No `replace`, no nesting (ADR 0011 amended). Readers (step T3): `requires_support(on: [..])` may name `#ns:tag` (the per-pack `on` check skips it; the pack set's loader checks it is declared and in reach, `check_tag_readers`), and a `connects` group must be a declared tag (the single-pack loader, test-only, does not check groups); `build_registry` hands the registry the tags an `on` names (`BlockTagDef`), refusing more memberships than ids (the snapshot's bound), and `assign_block_ids` gives a world's registry the content's `tag_defs`. The snapshot and the hash end with that table (`content_hash::encode`, `ContentPreimage::tags`, decoded with `BadTagMember` and the bounds; the report's `tag_table_bytes`). Shipped tags: `mossholm_survival:stone` and `:wood` (`tags/blocks/`, the walls' and fences' groups; `test_support::GAME_TAG_FILES`). Tests `src/blocks/tags/tests.rs` (the audit's witness across two independent packs, a world registry keeping the tags, readers naming an undeclared or unreachable tag, an empty tag standing nowhere), `snapshot::tests::a_block_tag_goes_through_the_snapshot`, `a_tag_table_past_its_bounds_is_refused`.
 
 ## Items
 
@@ -191,7 +191,7 @@ screen its use opens, whose groups `from: Held` (`SlotHolder::Held`) show no mor
 `load_packs`, once the screens are read (`blocks/packs/shown.rs`, as the screens that blocks name). Tests: `items/tests/holders.rs`,
 `blocks/packs/tests.rs`.
 
-**Item tags** (`src/items/tags.rs`, ADR 0092): `item_tags/<stem>.ron` declares `pack:stem`, an item joins with
+**Item tags** (`src/items/tags.rs`, ADR 0092): `tags/items/<stem>.ron` declares `pack:stem`, an item joins with
 `tags: [...]` in its file (its own pack's or a dependency's). A block tag is an item tag too, holding the items
 that place its blocks; an item may join it as well. `load_packs` keeps what the files join
 (`LoadedPacks::item_joins`), `load_item_tags` resolves it once the server has read the folder. Neither
@@ -202,7 +202,7 @@ hashed nor sent.
 ADR 0092. What a block gives when it goes is the `drops` of its file (`src/blocks/drops.rs`): `itself` (what a
 block without it gives: the item of its name, else the first that places it, `ItemRegistry::of_block`), `nothing`,
 `table("ns:x")` or a list of entries. A list is read apart from the file, its bytes counted first, so that each
-error has its line. `loot/<stem>.ron` (`src/loot.rs`) is a table several blocks, a rule (`drops(table: ..)`) or
+error has its line. `crafting/loot/<stem>.ron` (`src/loot.rs`) is a table several blocks, a rule (`drops(table: ..)`) or
 another table share, 4 deep at most and never in a circle. An entry's `one_of` holds choices, of which one is given; what
 an entry and a choice both say is checked in one place (`Gives`), and what a list gives at most counts the largest choice.
 
@@ -214,7 +214,7 @@ sent: a client is not to know what is under a block. The report checks them (`lo
 
 ## Recipes
 
-ADR 0092, `src/recipes.rs`. `load_recipes` reads each pack's `recipes/` and `recipe_kinds/` into a `RecipeTable`, in
+ADR 0092, `src/recipes.rs`. `load_recipes` reads each pack's `crafting/recipes/` and `crafting/recipe_kinds/` into a `RecipeTable`, in
 name order, every tag resolved into its items: a client needs no tags, and a recipe is its number. `replaces` takes
 the place of recipes of the packs it depends on, whatever the order of the folders. `RecipeTable::new` checks again
 what a server sent (`problem`, the one list of a recipe's rules).
@@ -262,7 +262,7 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 
 ## Modes and catalogue
 
-**Modes** (`src/modes.rs`, ADR 0099): each `modes/<name>.ron` is a `ModeRules`, an empty file being survival.
+**Modes** (`src/modes.rs`, ADR 0099): each `rules/modes/<name>.ron` is a `ModeRules`, an empty file being survival.
 `ModeTable` holds them by name, 64 at most, and the one a new world proposes (`first_mode` of the game pack). It is in
 the content hash and in the registry snapshot, as both sides number the modes by their place in it. `HELD_RULES` names
 those that are yes or no, for displays and scripts: a new rule of that kind is added there too.
@@ -388,7 +388,7 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 
 ## Blocky characters
 
-**Blocky characters** (`src/skins.rs`, `skins/validate.rs`, `skins/composite.rs`, ADR 0043, plan `docs/specs/characters.md`, step CH1): `characters/<name>.ron` in the new format (`SkinsDef`: body shapes with a skin layout, overlay names and a `body` (the layers every look on the shape wears: never empty, its own layers, no part hides it; the owner's decision of 2026-12-21, ADR 0043 amendment), player tint `channels` then `fixed` ramps (texel codes in that order: `channel_code`), `palettes` of ramps (`RAMP_LEN` = 8 colours), `categories` in draw order, skin `layers`, geometry `parts`, `defaults`), read by `load_skins` (the voxel humanoid's `CharacterDef` was retired at CH5). `validate_skins` lists every rule broken (bounds `MAX_LAYOUT_SIDE`, `MAX_TINT_CHANNELS`, `MAX_RAMPS`; the defaults through `validate_look`, `ContentError::InvalidLook`); `validate_layer_pixels` checks a decoded RGBA8 image (layout size, A 0 or 255, B 0, a covered texel's channel code in range; no image decoding here); `validate_look` is the server's check of a look (`LookError`, first problem; at most `MAX_SKIN_LAYERS` = 8); `resolve_look` (`skins/resolve.rs`, ADR 0043 amendment of 2026-12-21) turns a look declared by names elsewhere (a client, later an account) into the nearest valid one on this file, never refusing it: the shape's body first, whatever was declared there (`validate_look` refuses a look without it exactly, `LookError::NotItsBody`: a look is never drawn as nothing, audit V5 §2), then unknown shape, layer, category or channel, a misplaced layer or an out-of-range colour fall back to the default of their place, a category left out stays bare, layers past the cap go, the body never (proptest: any declared look resolves valid with its body, and resolving twice changes nothing); `composite_texel` is the reference the character shader mirrors (top covered texel, shade `round(R / 255 × 7)` on its channel's ramp, `look_ramps`). Tests `src/skins/tests.rs` and `skins/tests/` (one per rule, the shade rounding, a composited golden).
+**Blocky characters** (`src/skins.rs`, `skins/validate.rs`, `skins/composite.rs`, ADR 0043, plan `docs/specs/characters.md`, step CH1): `player/characters/<name>.ron` in the new format (`SkinsDef`: body shapes with a skin layout, overlay names and a `body` (the layers every look on the shape wears: never empty, its own layers, no part hides it; the owner's decision of 2026-12-21, ADR 0043 amendment), player tint `channels` then `fixed` ramps (texel codes in that order: `channel_code`), `palettes` of ramps (`RAMP_LEN` = 8 colours), `categories` in draw order, skin `layers`, geometry `parts`, `defaults`), read by `load_skins` (the voxel humanoid's `CharacterDef` was retired at CH5). `validate_skins` lists every rule broken (bounds `MAX_LAYOUT_SIDE`, `MAX_TINT_CHANNELS`, `MAX_RAMPS`; the defaults through `validate_look`, `ContentError::InvalidLook`); `validate_layer_pixels` checks a decoded RGBA8 image (layout size, A 0 or 255, B 0, a covered texel's channel code in range; no image decoding here); `validate_look` is the server's check of a look (`LookError`, first problem; at most `MAX_SKIN_LAYERS` = 8); `resolve_look` (`skins/resolve.rs`, ADR 0043 amendment of 2026-12-21) turns a look declared by names elsewhere (a client, later an account) into the nearest valid one on this file, never refusing it: the shape's body first, whatever was declared there (`validate_look` refuses a look without it exactly, `LookError::NotItsBody`: a look is never drawn as nothing, audit V5 §2), then unknown shape, layer, category or channel, a misplaced layer or an out-of-range colour fall back to the default of their place, a category left out stays bare, layers past the cap go, the body never (proptest: any declared look resolves valid with its body, and resolving twice changes nothing); `composite_texel` is the reference the character shader mirrors (top covered texel, shade `round(R / 255 × 7)` on its channel's ramp, `look_ramps`). Tests `src/skins/tests.rs` and `assets/skins/tests/` (one per rule, the shade rounding, a composited golden).
 
 ## Configuration helpers
 
@@ -404,7 +404,7 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 ## Wardrobes
 
 `skins::add_wardrobes` (`src/skins/wardrobe.rs`, ADR 0043) adds to a `SkinsDef` the layers of the
-`wardrobes/<stem>.ron` of the caller's packs, under `pack:name` (`layer_pack` gives the pack back, whose
+`player/wardrobes/<stem>.ron` of the caller's packs, under `pack:name` (`layer_pack` gives the pack back, whose
 folder has the image). Every error is collected, and the definition is untouched when there is one. A
 file may be about the character of any game of the set, so one about another than the caller's is only
 checked for what does not need its definition. In neither the content hash nor the snapshot. The
@@ -412,7 +412,7 @@ content report reads them as the server does. Tests: `src/skins/tests/wardrobe.r
 
 ## Animations
 
-`load_emotes` (`src/emotes.rs`) reads each pack's `emotes/<stem>.ron`, the rule of the emote `pack:stem`,
+`load_emotes` (`src/emotes.rs`) reads each pack's `player/emotes/<stem>.ron`, the rule of the emote `pack:stem`,
 into `PackEmotes`: for the server alone, so in neither the content hash nor the snapshot. Its look is an
 `emote` entry of `assets/animations/`; the content report names the looks without a rule and the rules
 without a look (`CharacterAnimations::unmatched_emotes`).
@@ -445,7 +445,7 @@ players (`assets::FOLDERS`).
 
 ## Skies
 
-`load_skies` (`src/skies.rs`, `src/skies/`, ADR 0080 and 0081) reads each pack's `skies/`: the rules of a
+`load_skies` (`src/skies.rs`, `src/skies/`, ADR 0080 and 0081) reads each pack's `world/skies/`: the rules of a
 sky, hashed and sent (`LoadedPacks::skies`, a `PackSkies` in name order with the place of the one the
 game pack names as `world_sky`). A file without `extends` is the sky `pack:stem`; one with it adds to a
 sky of its own pack or of one it depends on, and is no sky itself.
@@ -489,7 +489,7 @@ ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/
 
 ## Gauges
 
-ADR 0086. `load_gauges` reads every pack's `gauges/` into `PackGauges`, sorted by full name, all
+ADR 0086. `load_gauges` reads every pack's `rules/gauges/` into `PackGauges`, sorted by full name, all
 errors collected; what a file writes in numbers with a point is kept in thousandths, as whole
 numbers. The clients are given `GaugeTable`, the names and the bounds, which both sides number
 alike: it ends the snapshot and is hashed. The changes, their tests, `start`, `when_max_moves` and `shown_to` stay the
@@ -498,7 +498,7 @@ what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snap
 
 ## Harms
 
-ADR 0086. `load_harms` (`src/harms.rs`) reads every pack's `harms/` after the packs are loaded, and
+ADR 0086. `load_harms` (`src/harms.rs`) reads every pack's `rules/harms/` after the packs are loaded, and
 checks there every name between them: the gauge a harm takes from, and the harm that a gauge's
 change, a block's `hurts` or a fluid's `contact` names. A caller puts the result in
 `ServerRules::harms`; nothing of it is hashed nor sent. A gauge that kills (`at_min: die`) must start
@@ -518,13 +518,13 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 ## Creatures
 
 `load_creatures` (`src/creatures.rs` the types, `src/creatures/load.rs` the checks, ADR 0096 and 0097) reads each pack's
-`creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `gauges/` (`Creature::gauges` is
+`creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `rules/gauges/` (`Creature::gauges` is
 a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
 over, avoids or likes, fluids, how deep it drops, whether it only goes straight); and the deeds, each with a rank, a weight, tests, a rest and steps.
-`creature_tags/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
+`tags/creatures/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
 or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with
-the tags of items (`item_tags/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
+the tags of items (`tags/items/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
 of its rules. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
 
 A creature's gauges have whole names, so a harm's `takes_from` finds its own: that is all that ties the two (ADR 0101). One of
@@ -535,7 +535,7 @@ content report. `cause(gauge)` needs something that makes the gauge go up by som
 A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
 pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.
 
-`spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
+`world/spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
 or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.
 
@@ -551,7 +551,7 @@ appears is `Appears`, checked by the reader of particles, but its blocks may be 
 
 ## Structures
 
-`src/structures.rs` (ADR 0094). `structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.
+`src/structures.rs` (ADR 0094). `world/structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.
 
 - **Forms**: `resolve` works out every way the drawing may stand, turned (`turns`) then the other way round (`mirrored`), each a list of cells from the core, the core first; one that comes out the same as another is left out. `turn_cell` and `turn_value` follow `CellTurn::about_y` (a quarter turn sends north to the west): the test `sides_turn_as_shapes_do` holds them to it. `turn_value` knows `facing`, `half_cell`, `axis` and `rotation`: a new trait property that names a side is added there.
 - **Bounds**: 16 cells a side, 64 letters, 64 names a letter, 64 KiB a file, 1,024 structures.
@@ -560,7 +560,7 @@ Tests: `src/structures/tests.rs`.
 
 ## Statuses
 
-ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
+ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `rules/statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
 harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` or `worn.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`; one worn may move a `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
@@ -573,7 +573,7 @@ asked: a client says once which are not. The shipped pack's are held to it by
 
 ## What is worn
 
-ADR 0100. `load_worn_slots` (`src/worn.rs`) reads every pack's `worn_slots/` and numbers the slots by `order` then name.
+ADR 0100. `load_worn_slots` (`src/worn.rs`) reads every pack's `player/worn_slots/` and numbers the slots by `order` then name.
 Then `settle`, before anything reads the screens, tells each group `from: Worn` the numbers it shows and each item
 those where it goes (`HeldItems::places_of`), or refuses a slot that no pack has. An item's section is `WornRules`
 (`src/items/worn.rs`), the server's alone; the numbers a group shows, each with its slot's name, are sent and hashed with the screens. The harms of
@@ -607,7 +607,9 @@ at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `
 **Lists of a mod's screen** (`docs/specs/screen-lists.md`): `Context::Row` of `contexts.rs` is what a row may have. `LookCheck::listing` has
 each list of the definition drawn once, in a `Scroll` with a height, and its rows chosen by a button where an input is one of them
 (`choice::chooses`); an element there has no `name`, for there are as many as rows. A name in a row is a column first (`LookCheck::held`), then
-a value of the screen.
+a value of the screen. `search` and `orders` name columns (`check_arranged`), which the look draws or not, once at most: `<list>.search` and
+`<list>.order` (`ScreenDef::searched`, `ordered`), with the states, the value and the actions `LookCheck::is_state`, `is_said` and `arranges` name. They are in the
+definition, and so hashed and sent, for the client reads its definitions from the snapshot alone.
 
 **The picture of an item** (`ElementKind::Icon`): in a list whose items have one (`ListSpec::icon`), as the
 look `statuses` has. `blinks_s` has it come and go over the last of its item's time.

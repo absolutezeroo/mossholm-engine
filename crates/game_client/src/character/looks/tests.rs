@@ -140,7 +140,7 @@ fn the_declared_parts_are_the_settings_over_the_defaults() {
     let mut add = |id: &str, slot: &str, own: bool| {
         let part = game_content::skins::GeometryPart {
             slot: slot.to_owned(),
-            model: "models/part.glb".to_owned(),
+            model: "assets/models/part.glb".to_owned(),
             attach: "back_slot".to_owned(),
             hides: Vec::new(),
             plays: BTreeMap::new(),
@@ -279,7 +279,7 @@ fn what_a_player_wears_is_seen_over_its_look() {
         .first;
     let hat = game_content::skins::GeometryPart {
         slot: "head".to_owned(),
-        model: "models/hat.glb".to_owned(),
+        model: "assets/models/hat.glb".to_owned(),
         attach: "head_slot".to_owned(),
         hides: Vec::new(),
         plays: BTreeMap::new(),

@@ -1,7 +1,7 @@
 // What the crab looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/crab.glb",
+    model: "assets/models/creatures/crab.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.34),
@@ -16,8 +16,8 @@
     steps: (loud: 0.35, pitch: 1.9, each: 0.35),
     coats: [
         (weight: 5),
-        (weight: 3, skin: "models/creatures/crab_brown.png"),
-        (weight: 1, skin: "models/creatures/crab_blue.png"),
+        (weight: 3, skin: "assets/models/creatures/crab_brown.png"),
+        (weight: 1, skin: "assets/models/creatures/crab_blue.png"),
     ],
     sizes: (0.85, 1.15),
 )

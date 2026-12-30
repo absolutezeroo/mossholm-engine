@@ -1,11 +1,11 @@
 """Builds the blocky player character of ADR 0043 (plan `docs/specs/characters.md`, step CH2).
 
 Outputs (under <repo>/content/mossholm_survival/):
-  characters/player.ron                 shapes, channels, fixed ramps, palettes, categories, layers, defaults
+  player/characters/player.ron                 shapes, channels, fixed ramps, palettes, categories, layers, defaults
   assets/animations/player.ron          the clip of each movement, the gaits' strides, when the arm touches
-  skins/slim/<category>/<name>.png      skin layers, encoded: R shade, G channel code, B 0, A coverage
-  models/player/slim.bbmodel            the boxes on the bones, UVs on the skin layout, the default look
-  models/player/slim.glb                the same for the game, each limb one mesh that bends
+  assets/skins/slim/<category>/<name>.png      skin layers, encoded: R shade, G channel code, B 0, A coverage
+  assets/models/player/slim.bbmodel            the boxes on the bones, UVs on the skin layout, the default look
+  assets/models/player/slim.glb                the same for the game, each limb one mesh that bends
 and, for review only (git-ignored), target/character_models/:
   looks/<look>.bbmodel                  assembled looks with their composited skin
   looks.png                             contact sheet: looks from the front, at 3/4 and from the back
@@ -597,7 +597,7 @@ def player_ron(size):
     lines.append("    attach_points: [" + ", ".join(f'"{b}"' for b in ATTACH) + "],")
     lines.append("    " + ANATOMY)
     lines.append("    shapes: {")
-    lines.append(f'        "slim": (model: "models/player/slim.glb", layout: ({w}, {h}), overlays: [')
+    lines.append(f'        "slim": (model: "assets/models/player/slim.glb", layout: ({w}, {h}), overlays: [')
     lines += [f'            "{o}",' for o in overlays]
     lines.append("        ], body: {" + ", ".join(f'"{c}": "{DEFAULTS[c]}"' for c in BODY) + "}),")
     lines.append("    },")
@@ -614,7 +614,7 @@ def player_ron(size):
     lines.append("    categories: [" + ", ".join(f'"{c}"' for c in CATEGORIES) + "],")
     lines.append("    layers: {")
     for lid, (cat, _) in sorted(LAYERS.items()):
-        lines.append(f'        "{lid}": (category: "{cat}", shape: "slim", image: "skins/slim/{lid}.png"),')
+        lines.append(f'        "{lid}": (category: "{cat}", shape: "slim", image: "assets/skins/slim/{lid}.png"),')
     lines.append("    },")
     lines.append("    parts: {},")
     lines.append("    defaults: (")
@@ -711,8 +711,8 @@ def main():
     place, size = layout(bxs)
     imgs = {lid: encode(painter, bxs, place, size) for lid, (cat, painter) in LAYERS.items()}
     for lid, img in imgs.items():
-        write_if_changed(os.path.join(PACK, "skins", "slim", lid + ".png"), png_bytes(img))
-    write_if_changed(os.path.join(PACK, "characters", "player.ron"), player_ron(size).encode())
+        write_if_changed(os.path.join(PACK, "assets", "skins", "slim", lid + ".png"), png_bytes(img))
+    write_if_changed(os.path.join(PACK, "player", "characters", "player.ron"), player_ron(size).encode())
     write_if_changed(os.path.join(PACK, "assets", "animations", "player.ron"), animations_ron().encode())
 
     def look_skin(layers, colors):
@@ -721,7 +721,7 @@ def main():
 
     default_skin = look_skin(*LOOKS["default"])
     doc = model_doc("slim", bxs, place, size, default_skin)
-    write_if_changed(os.path.join(PACK, "models", "player", "slim.bbmodel"),
+    write_if_changed(os.path.join(PACK, "assets", "models", "player", "slim.bbmodel"),
                      (json.dumps(doc, indent=1) + "\n").encode())
 
     limbs = [(name, [top, *(j + MID for j in joints), bottom],
@@ -730,7 +730,7 @@ def main():
     glb = glb_bytes(BONES + MIDS, [(b.name, b.bone, box_quads(b, place)) for b in rigid_boxes(bxs)], limbs,
                     default_skin, clips.ANIMS, clips.SMOOTH_CLIPS)
     check_glb(glb, bxs)
-    write_if_changed(os.path.join(PACK, "models", "player", "slim.glb"), glb)
+    write_if_changed(os.path.join(PACK, "assets", "models", "player", "slim.glb"), glb)
 
     os.makedirs(os.path.join(SCRATCH, "looks"), exist_ok=True)
     bg = (30, 33, 46)

@@ -258,6 +258,8 @@ fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
                 kind: ValueKind::Number { min: 0, max: 9 },
             }],
             reasons: Vec::new(),
+            search: Vec::new(),
+            orders: Vec::new(),
         }],
         ..ScreenDef::default()
     };

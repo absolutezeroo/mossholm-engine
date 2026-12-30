@@ -241,7 +241,7 @@ fn categories_are_unique_and_layers_name_known_ones() {
         let face = d.layers.get_mut("face/default").unwrap();
         face.category = "eyes".into();
         face.shape = "broad".into();
-        face.image = "skins/face.glb".into();
+        face.image = "assets/skins/face.glb".into();
     });
     assert_eq!(
         errors,
@@ -258,7 +258,7 @@ fn categories_are_unique_and_layers_name_known_ones() {
             },
             ContentError::InvalidPath {
                 at: "layers.face/default.image".into(),
-                path: "skins/face.glb".into()
+                path: "assets/skins/face.glb".into()
             },
         ]
     );

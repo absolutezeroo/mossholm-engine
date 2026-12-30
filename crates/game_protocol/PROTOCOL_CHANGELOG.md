@@ -5,6 +5,16 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v77 — 2026-12-30
+
+- The tags of blocks that a server sends with its packs' files (ADR 0012) are `<pack>/tags/blocks/<name>.ron` in the list, no more `<pack>/block_tags/<name>.ron` (ADR 0011, amendment of 2026-12-30): a client of an earlier version refuses that path, and this one the former. No byte of a message changes, nor the registry snapshot.
+- Goldens, for the owner's review: `PROTOCOL_VERSION` 77: the LAN token request's and announcement's version byte becomes `4d` (`tests/lan_golden.rs`).
+
+## v76 — 2026-12-30
+
+- What the player may look for in a screen's list, and put it in the order of (ADR 0071, `docs/specs/screen-lists.md`). In the registry snapshot, each list ends with two counts more, 8 at most each, of its columns' names, strings: those searched, those that order it. The client refuses what a pack could not say. `CONTENT_HASH_VERSION` 40. No message changes: neither what is typed nor the order chosen leaves the client.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `28`); `PROTOCOL_VERSION` 76: the LAN token request's and announcement's version byte becomes `4c` (`tests/lan_golden.rs`).
+
 ## v75 — 2026-12-30
 
 - The rows of a screen's list (ADR 0071, `docs/specs/screen-lists.md`). Three variants appended to `UiToClient`: 11, `ListShown { session, list, extent }`, a varint of 16 bits, one raw byte, then a `ListExtent`, a new enum of one variant, `Whole`; 12, `ListRows { session, list, loaded, rows }`, the third one raw byte, 0 or 1, the last a count of bytes, 1150 at most, then the rows one after the other; 13, `ListGone { session, list, rows }`, the last a count, 100 at most, of rows' numbers.

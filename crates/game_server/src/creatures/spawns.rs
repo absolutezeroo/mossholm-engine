@@ -1,4 +1,4 @@
-//! Where creatures come from (`spawns/` of the packs, ADR 0096).
+//! Where creatures come from (`world/spawns/` of the packs, ADR 0096).
 //!
 //! **With the land**: a piece of 64 blocks by 64 is given its creatures once and for all, when it is first
 //! loaded around a player, in a world made before the pack too. Which ones is drawn from the world's seed, the
@@ -57,7 +57,7 @@ const SEEN_FROM: f32 = 128.0;
 /// How far aside of where a player looks one may be and be seen, in degrees: more than any screen shows.
 const SEEN_ASIDE: f32 = 75.0;
 
-/// What the `spawns/` files say, for the blocks and the land of the world.
+/// What the `world/spawns/` files say, for the blocks and the land of the world.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Spawns {
     rules: Vec<Spawn>,

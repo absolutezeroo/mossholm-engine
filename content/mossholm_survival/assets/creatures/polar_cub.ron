@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "polar_bear",
-    model: "models/creatures/polar_cub.glb",
+    model: "assets/models/creatures/polar_cub.glb",
     plays: {
         walk: (clip: "walk", stride: 0.61),
         run: (clip: "run", stride: 0.88),

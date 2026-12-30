@@ -482,6 +482,8 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
                 name: reader.text()?,
                 columns: decode_values(reader, "columns of a list", MAX_LIST_COLUMNS)?,
                 reasons: decode_names(reader, "reasons of a list", MAX_INPUT_REASONS)?,
+                search: decode_names(reader, "searched columns of a list", MAX_LIST_COLUMNS)?,
+                orders: decode_names(reader, "orders of a list", MAX_LIST_COLUMNS)?,
             });
         }
         let screen = ScreenDef {

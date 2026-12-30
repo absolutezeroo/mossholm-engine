@@ -5,7 +5,7 @@ use crate::parse_ron;
 use crate::worldgen::{WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 const PLAIN: &str = r#"(
     salt: "test:veins",

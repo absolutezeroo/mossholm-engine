@@ -1,4 +1,4 @@
-//! What is given at random (ADR 0092). `loot/<name>.ron` ([`LootTable`]) is the table `pack:name`: a list
+//! What is given at random (ADR 0092). `crafting/loot/<name>.ron` ([`LootTable`]) is the table `pack:name`: a list
 //! of entries that several blocks, a rule or another table give from. A block's own list is in its file
 //! (`drops`, [`BlockDrops`]).
 //!
@@ -29,10 +29,10 @@ pub const MAX_LOOT_FILE_BYTES: usize = 64 * 1024;
 /// How deep tables name tables, the first one counted.
 pub const MAX_LOOT_DEPTH: usize = 4;
 
-/// Contents of a `loot/<name>.ron` file: a table that blocks, rules and other tables give from.
+/// Contents of a `crafting/loot/<name>.ron` file: a table that blocks, rules and other tables give from.
 ///
 /// ```ron
-/// // content/mymod/loot/pods.ron: a seed one time in twenty, and the block itself to who cuts it
+/// // content/mymod/crafting/loot/pods.ron: a seed one time in twenty, and the block itself to who cuts it
 /// (entries: [
 ///     (itself: true, when: (tool: "#mymod:cutters"), last: true),
 ///     (item: "mymod:seed", chance: 50),
@@ -56,7 +56,7 @@ pub struct PackLoot {
     pub tags: ItemTags,
 }
 
-/// One pack's `loot/` folder as the caller read it.
+/// One pack's `crafting/loot/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]
 pub struct LootSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -81,7 +81,7 @@ pub fn load_loot<S: AsRef<str>>(
     for pack in packs {
         for (file_name, text) in pack.files {
             let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/loot/{file_name}", pack.dir);
+            let file = format!("{}/crafting/loot/{file_name}", pack.dir);
             let Some(stem) = file_stem(file_name, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,

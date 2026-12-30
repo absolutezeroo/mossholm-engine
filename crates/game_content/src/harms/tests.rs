@@ -113,7 +113,7 @@ fn each_rule_of_a_file_is_told() {
     ] {
         let error = load(&[LIFE], &[], &[(name, text)]).unwrap_err();
         assert!(error.contains(said), "{text}: {error}");
-        assert!(error.contains("content/m/harms/"), "{error}");
+        assert!(error.contains("content/m/rules/harms/"), "{error}");
     }
 }
 

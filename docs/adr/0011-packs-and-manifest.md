@@ -100,3 +100,32 @@ Chosen option: **1**.
 The set of packs is not that of the folder, nor recorded in `world_packs`: a world names its game
 pack and its add-on packs in its `world.ron`, and loads them with what they depend on, in the order
 above.
+
+## Amendment of 2026-12-30: the folders of a pack are grouped by what they are for
+
+The game pack's own folder had 24 folders and 5 files side by side: definitions, pictures, rules and
+land, in the order of the alphabet. The owner asked for an order one finds one's way in, and chose this
+one among three on 2026-12-30.
+
+| Folder | Holds |
+|---|---|
+| `blocks/`, `items/`, `creatures/`, `bodies/`, `screens/`, `families/`, `scripts/`, `tests/` | as before |
+| `assets/` | what is seen and heard: as before, and `models/`, `skins/` |
+| `crafting/` | `recipes/`, `recipe_kinds/`, `loot/` |
+| `tags/` | `blocks/`, `items/`, `creatures/` (were `block_tags/`, `item_tags/`, `creature_tags/`) |
+| `player/` | `characters/`, `emotes/`, `wardrobes/`, `worn_slots/`, `hand.ron` |
+| `rules/` | `gauges/`, `statuses/`, `harms/`, `modes/` |
+| `world/` | `worldgen.ron`, `worldgen/`, `skies/`, `spawns/`, `structures/` |
+
+- **No name changes**: an id is still `<pack id>:<stem>`, whatever the group, so worlds and saved
+  players are as they were. The paths written in files are still from the pack's folder
+  (`assets/models/player/slim.glb`).
+- **One layout for every pack.** What lies at a former place is an error that says the new one
+  (`game_content::listing::moved_entries`), in the server, the client and the content report: never
+  read, never passed over.
+- Definitions still lie directly in their folder: no subfolder of one's own in `blocks/`.
+- The files of tags that travel to a client (ADR 0012) have their new path: `PROTOCOL_VERSION` 77.
+  Models and skins still do not travel, though in `assets/`.
+
+Ruled out: `assets/` and `data/` alone, which puts the same twenty folders one level down; moving
+only `models/` and `skins/`, which leaves 22 side by side.

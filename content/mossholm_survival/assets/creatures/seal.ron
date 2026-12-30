@@ -1,7 +1,7 @@
 // What the seal looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/seal.glb",
+    model: "assets/models/creatures/seal.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.5),
@@ -24,9 +24,9 @@
     steps: (loud: 0.5, pitch: 0.8, each: 0.6),
     coats: [
         (weight: 4),
-        (weight: 3, skin: "models/creatures/seal_spotted.png"),
-        (weight: 2, skin: "models/creatures/seal_dark.png"),
-        (weight: 1, skin: "models/creatures/seal_white.png"),
+        (weight: 3, skin: "assets/models/creatures/seal_spotted.png"),
+        (weight: 2, skin: "assets/models/creatures/seal_dark.png"),
+        (weight: 1, skin: "assets/models/creatures/seal_white.png"),
     ],
     sizes: (0.85, 1.15),
     leans: 50,

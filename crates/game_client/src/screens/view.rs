@@ -21,7 +21,7 @@ use super::catalogue::{
     CatalogueBar, CatalogueNode, CatalogueTab, DiscardNode, FindField, FindHint, ItemNode, TabsNode,
 };
 use super::figure::Figure;
-use super::inputs::{ScreenChoice, ScreenInput, choice_of};
+use super::inputs::{Gives, ScreenChoice, ScreenInput, choice_of};
 use super::lists::{self, RowIcon};
 use super::made::MadeNode;
 use super::rows::{InRow, RowAt};
@@ -29,9 +29,10 @@ use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
 use super::tip::item_name;
 use super::{PictureSource, ScreenAction, ScreenRoot};
-use crate::menu::EscapePresses;
+use crate::menu::{EscapePresses, search};
 use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
+use crate::ui::cycler::cycler;
 use crate::ui::fit::Covering;
 use crate::ui::look::{
     colour, framed, image, length, node, of_words, opened, picture, revealed, text_colour,
@@ -39,6 +40,7 @@ use crate::ui::look::{
 };
 use crate::ui::origin;
 use crate::ui::scroll;
+use crate::ui::text_field::FieldHint;
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -56,6 +58,8 @@ pub(super) struct ViewElement {
     commits: Option<String>,
     /// It chooses its row: usable while that may be chosen.
     chooses: bool,
+    /// It empties the search of that list: usable while something is typed.
+    clears: Option<u8>,
 }
 
 impl ViewElement {
@@ -69,6 +73,7 @@ impl ViewElement {
         (self.enabled_if.as_deref()).is_none_or(|flag| state.flag_in(self.row, flag))
             && (self.commits.as_deref()).is_none_or(|action| state.asked.is_ready(action))
             && (self.row.filter(|_| self.chooses)).is_none_or(|row| state.lists.allows(row))
+            && (self.clears).is_none_or(|list| !state.lists.typed(list).is_empty())
     }
 }
 
@@ -145,6 +150,12 @@ pub(crate) fn slot_grid(node: &mut Node, columns: u16, gap: u16, scale: f32, sty
         node.width = Val::Px(f32::from(width) * scale);
     }
 }
+
+/// How wide a search is that says nothing of it, in look pixels.
+const SEARCH_WIDTH: f32 = 96.0;
+
+/// Between the border of a search and its letters, on each side and over them, in look pixels.
+const SEARCH_INSIDE: (f32, f32) = (2.0, 1.0);
 
 /// How many of the interface's pixels a look pixel takes, where one of those takes `interface`
 /// window pixels (`ui::scale`): a whole number of window pixels, the largest with the whole canvas
@@ -296,6 +307,17 @@ impl Skin<'_> {
                 node.flex_wrap = FlexWrap::Wrap;
             }
             ElementKind::List { .. } => node.flex_direction = FlexDirection::Column,
+            // The field is over all of it, and so gives it no size.
+            ElementKind::TextField { size, .. } => {
+                let line = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * 1.25;
+                let over = search_inside(element).1;
+                if node.width == Val::Auto {
+                    node.width = px(SEARCH_WIDTH * self.scale);
+                }
+                if node.height == Val::Auto {
+                    node.height = px((line + 2.0 * (over + 1.0)) * self.scale);
+                }
+            }
             _ => {}
         }
         if let ElementKind::SlotGrid { columns, slot, .. }
@@ -321,6 +343,7 @@ impl Skin<'_> {
             enabled_if: element.enabled_if.clone(),
             commits: self.commits(element),
             chooses: self.row.is_some() && chooses(element),
+            clears: self.clears(element),
         };
         // A row is built while the screen is used: what it shows and what takes the keyboard in it is right at once.
         let usable = view.is_shown(self.state) && view.is_usable(self.state);
@@ -404,7 +427,8 @@ impl Skin<'_> {
                 let name = element.name.clone().or_else(|| {
                     on_click.iter().find_map(|click| match click {
                         Click::Action(action) => Some(action.clone()),
-                        Click::Show(_) | Click::Hide(_) | Click::Toggle(_) | Click::Do(_) => None,
+                        Click::Do(does) => Some(does.clone()),
+                        Click::Show(_) | Click::Hide(_) | Click::Toggle(_) => None,
                     })
                 });
                 let name = match self.row {
@@ -436,6 +460,9 @@ impl Skin<'_> {
                 }
                 if asks(self.screen) {
                     entity.insert(TabIndex(if waits { -1 } else { 0 }));
+                }
+                if let Some(list) = self.clears(element) {
+                    search::clears(&mut entity, list, self.state.lists.typed(list));
                 }
             }
             ElementKind::Dropdown { of } | ElementKind::Radio { of } => {
@@ -484,6 +511,8 @@ impl Skin<'_> {
             | ElementKind::CatalogueSearch { .. }
             | ElementKind::Discard { .. }
             | ElementKind::Figure { .. }
+            | ElementKind::TextField { .. }
+            | ElementKind::Cycler { .. }
             // A menu's (refused in a screen's look).
             | ElementKind::Preview { .. }
             | ElementKind::GameName { .. }
@@ -491,9 +520,7 @@ impl Skin<'_> {
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Progress { .. }
-            | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
-            | ElementKind::Cycler { .. }
             | ElementKind::Popup
             | ElementKind::Actions
             | ElementKind::Tabs { .. }
@@ -563,21 +590,54 @@ impl Skin<'_> {
         })
     }
 
-    /// Makes `entity` the widget of the input `of`, drawn by the looks.
+    /// The list whose search the button `element` empties, if it does.
+    fn clears(&self, element: &Element) -> Option<u8> {
+        let ElementKind::Button { on_click, .. } = &element.kind else {
+            return None;
+        };
+        on_click.iter().find_map(|click| match click {
+            Click::Do(does) => {
+                let (list, _) = self.screen.definition.list(does.strip_suffix(".clear")?)?;
+                Some(list)
+            }
+            _ => None,
+        })
+    }
+
+    fn gives(&self, gives: Gives) -> ScreenInput {
+        ScreenInput {
+            root: self.root,
+            gives,
+        }
+    }
+
+    /// A search of letters `size` high, with so much room `inside`, as the theme has it, nothing typed in it.
+    fn field_look(&self, size: Option<u16>, inside: (f32, f32)) -> FieldLook<'static> {
+        FieldLook {
+            typed: "",
+            size: f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * self.scale,
+            pixel: self.scale,
+            color: self.theme.text,
+            background: self.theme.field,
+            border: self.theme.button_border_color,
+            inside: (inside.0 * self.scale, inside.1 * self.scale),
+        }
+    }
+
+    /// Makes `entity` the widget of the input `of`, or of the order of a list, drawn by the looks.
     fn input(&self, entity: &mut EntityCommands<'_>, element: &Element, of: &str) {
-        let Some((input, _)) = self.screen.definition.input(of) else {
-            return;
+        let definition = &self.screen.definition;
+        let gives = match (definition.ordered(of), definition.input(of)) {
+            (Some((list, _)), _) => Gives::Order(list),
+            (None, Some((input, _))) => Gives::Input(input),
+            (None, None) => return,
         };
         let radio = matches!(element.kind, ElementKind::Radio { .. });
-        let asked = (self.open.id.as_str(), input, radio);
-        let Some(choice) = choice_of(asked, self.open, self.state, self.texts) else {
+        let Some(choice) = choice_of((gives, radio), self.open, self.state, self.texts) else {
             return;
         };
         entity.insert((
-            ScreenInput {
-                root: self.root,
-                input,
-            },
+            self.gives(gives),
             ScreenChoice {
                 element: Arc::new(element.clone()),
                 pack: self.pack.to_owned(),
@@ -696,16 +756,44 @@ impl Skin<'_> {
                 background,
             } => {
                 let look = FieldLook {
-                    size: f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * self.scale,
-                    pixel: self.scale,
                     color: text_colour(color.as_deref(), self.theme, self.theme.text),
                     background: text_colour(background.as_deref(), self.theme, self.theme.field),
+                    ..self.field_look(*size, SEARCH_INSIDE)
                 };
                 let hint = hint.as_ref().map(|key| self.texts.get(key));
                 if matches!(element.kind, ElementKind::RecipeSearch { .. }) {
-                    search_field(parent, &look, hint, self.theme, (SearchField, SearchHint));
+                    let is = (SearchField, |_| SearchHint);
+                    search_field(parent, &look, hint, self.theme, is);
                 } else {
-                    search_field(parent, &look, hint, self.theme, (FindField, FindHint));
+                    search_field(parent, &look, hint, self.theme, (FindField, |_| FindHint));
+                }
+            }
+            ElementKind::TextField { of, size, hint } => {
+                let Some((list, _)) = self.screen.definition.searched(of) else {
+                    return;
+                };
+                let typed = self.state.lists.typed(list);
+                let mut look = FieldLook {
+                    typed,
+                    ..self.field_look(*size, search_inside(element))
+                };
+                // The look's own box is under it.
+                if element.frame.is_some() || element.image.is_some() {
+                    (look.background, look.border) = (Color::NONE, Color::NONE);
+                }
+                let hint = hint.as_ref().map(|key| self.texts.get(key));
+                let is = self.gives(Gives::Search(list));
+                let field = search_field(parent, &look, hint, self.theme, (is, FieldHint));
+                search::searches(&mut parent.commands().entity(field), list, typed);
+            }
+            ElementKind::Cycler { of } => {
+                let Some((list, _)) = self.screen.definition.ordered(of) else {
+                    return;
+                };
+                let order = Gives::Order(list);
+                if let Some(is) = choice_of((order, false), self.open, self.state, self.texts) {
+                    let drawn = cycler(&is.name, is.choices, is.selected, self.theme);
+                    parent.spawn((drawn, self.gives(order)));
                 }
             }
             ElementKind::Panel
@@ -725,9 +813,7 @@ impl Skin<'_> {
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Progress { .. }
-            | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
-            | ElementKind::Cycler { .. }
             | ElementKind::Dropdown { .. }
             | ElementKind::Radio { .. }
             | ElementKind::Popup
@@ -748,9 +834,21 @@ fn chooses(element: &Element) -> bool {
         if on_click.iter().any(|click| matches!(click, Click::Do(_))))
 }
 
-/// Whether `screen` asks something of the player.
+/// Between the border of the search `element` and its letters, as [`SEARCH_INSIDE`].
+fn search_inside(element: &Element) -> (f32, f32) {
+    match element.layout.padding {
+        0 => SEARCH_INSIDE,
+        padding => (f32::from(padding), f32::from(padding)),
+    }
+}
+
+/// Whether `screen` asks something of the player, or lets them see a list as they like.
 fn asks(screen: &Screen) -> bool {
-    !screen.definition.inputs.is_empty() || !screen.definition.confirms.is_empty()
+    let definition = &screen.definition;
+    let mut lists = definition.lists.iter();
+    !definition.inputs.is_empty()
+        || !definition.confirms.is_empty()
+        || lists.any(|list| !list.search.is_empty() || !list.orders.is_empty())
 }
 
 /// A node over the whole of its parent.
@@ -962,9 +1060,11 @@ pub(super) fn sync(
             Some(InRow::Item(item)) => (items.as_ref())
                 .and_then(|items| items.get(item))
                 .map_or_else(String::new, |item| item_name(&words, &item.name)),
-            None => {
-                (state.asked.said(&follows.value)).map_or_else(|| state.text(&follows.value), said)
-            }
+            None => match state.lists.found(&follows.value) {
+                Some((found, all)) => words.say("mossholm.screen.found", &[&found, &all]),
+                None => (state.asked.said(&follows.value))
+                    .map_or_else(|| state.text(&follows.value), said),
+            },
         }));
     }
     for (window, mut node) in &mut fills {
@@ -1017,10 +1117,12 @@ pub(super) fn click(
             Click::Show(name) => ScreenOp::Show(name.clone()),
             Click::Hide(name) => ScreenOp::Hide(name.clone()),
             Click::Toggle(name) => ScreenOp::Toggle(name.clone()),
-            // Of a row alone, which it chooses: a look says nothing else that the engine does.
-            Click::Do(_) => {
+            // In a row, it chooses it. Elsewhere, how a list is seen: `menu::search` empties what is typed.
+            Click::Do(does) => {
                 if let Some(row) = button.row {
                     state.choose_row(row);
+                } else {
+                    state.lists.turn(does);
                 }
                 continue;
             }

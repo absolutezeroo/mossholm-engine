@@ -549,7 +549,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
     let text = old.to_text();
     assert!(
         text.contains(
-            "\ntag game:soil\n  declared in game/block_tags/soil.ron\n  Soil.\n  members: game:dirt, game:peat\n"
+            "\ntag game:soil\n  declared in game/tags/blocks/soil.ron\n  Soil.\n  members: game:dirt, game:peat\n"
         ),
         "{text}"
     );

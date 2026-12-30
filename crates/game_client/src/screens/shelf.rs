@@ -137,64 +137,72 @@ pub(super) fn show_hint(hint: &mut Mut<'_, Node>, typed: &str) {
 }
 
 /// How a look's search is drawn.
-pub(super) struct FieldLook {
+pub(super) struct FieldLook<'a> {
+    /// What is typed in it already.
+    pub(super) typed: &'a str,
     /// How high its letters are.
     pub(super) size: f32,
     /// One pixel of the look.
     pub(super) pixel: f32,
     pub(super) color: Color,
     pub(super) background: Color,
+    pub(super) border: Color,
+    /// Between its border and its letters, on each side and over them.
+    pub(super) inside: (f32, f32),
 }
 
-/// The field of a look's search, over the whole of its element: what it is, and what the words shown while it is
-/// empty are, the last two say.
-pub(super) fn search_field(
+/// The field of a look's search, over the whole of its element, which it gives: what it is, and what the words shown
+/// while it is empty are, the last two say.
+pub(super) fn search_field<W: Component>(
     parent: &mut ChildSpawnerCommands<'_>,
-    look: &FieldLook,
+    look: &FieldLook<'_>,
     hint: Option<String>,
     theme: &UiTheme,
-    (field, words): (impl Component, impl Component),
-) {
+    (is, words): (impl Component, impl FnOnce(Entity) -> W),
+) -> Entity {
     let pixel = look.pixel;
+    let (beside, over) = look.inside;
     let font = TextFont {
         font_size: FontSize::Px(look.size),
         ..default()
     };
-    parent.spawn((
-        field,
+    let field = parent.spawn((
+        is,
         TextInput,
         // Without it a click would not give it the focus (`looks`, the menus' fields).
         TabIndex(0),
         EditableText {
             max_characters: Some(MAX_SEARCH),
-            ..EditableText::new("")
+            ..EditableText::new(look.typed)
         },
         TextCursorStyle::default(),
         Node {
             border: UiRect::all(Val::Px(pixel)),
-            padding: UiRect::axes(Val::Px(2.0 * pixel), Val::Px(pixel)),
+            padding: UiRect::axes(Val::Px(beside), Val::Px(over)),
             ..covering()
         },
         font.clone(),
         TextColor(look.color),
         BackgroundColor(look.background),
-        BorderColor::all(theme.button_border_color),
+        BorderColor::all(look.border),
     ));
+    let field = field.id();
     if let Some(hint) = hint {
         parent.spawn((
-            words,
+            words(field),
             Pickable::IGNORE,
             Text::new(hint),
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(3.0 * pixel),
-                top: Val::Px(2.0 * pixel),
+                left: Val::Px(pixel + beside),
+                top: Val::Px(pixel + over),
                 ..default()
             },
             font,
             TextColor(theme.faint_text),
         ));
     }
+    field
 }
 
 /// Where a tab is drawn: its node, how it looks, one pixel of the look.

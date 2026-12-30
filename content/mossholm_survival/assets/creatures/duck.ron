@@ -1,7 +1,7 @@
 // What the duck looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/duck.glb",
+    model: "assets/models/creatures/duck.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.28),
@@ -34,8 +34,8 @@
     // A drake, a hen, and now and then a white one.
     coats: [
         (weight: 4),
-        (weight: 4, skin: "models/creatures/duck_female.png"),
-        (weight: 1, skin: "models/creatures/duck_white.png"),
+        (weight: 4, skin: "assets/models/creatures/duck_female.png"),
+        (weight: 1, skin: "assets/models/creatures/duck_white.png"),
     ],
     sizes: (0.92, 1.08),
     glides: (for_s: (0.6, 1.4), beats_s: (3, 7)),

@@ -1,7 +1,7 @@
 // What the fox looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
-    model: "models/creatures/fox.glb",
+    model: "assets/models/creatures/fox.glb",
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.82),
@@ -25,7 +25,7 @@
     steps: (loud: 0.3, pitch: 1.25, each: 0.8),
     coats: [
         (weight: 9),
-        (weight: 1, skin: "models/creatures/fox_dark.png"),
+        (weight: 1, skin: "assets/models/creatures/fox_dark.png"),
     ],
     sizes: (0.92, 1.07),
 )

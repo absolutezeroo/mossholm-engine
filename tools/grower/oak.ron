@@ -4,7 +4,7 @@
 // leaves come at generation (stage G2), from the stem's branching cells.
 (
     library: "mossholm_survival:oak",
-    worldgen: "mossholm_survival/worldgen.ron",
+    worldgen: "mossholm_survival/world/worldgen.ron",
     seed: 1,
     per_class: 8,
     classes: [

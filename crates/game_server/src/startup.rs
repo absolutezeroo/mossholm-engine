@@ -252,7 +252,7 @@ pub fn installed_modes(
 ) -> BTreeMap<String, Vec<(String, ModeRules)>> {
     (packs.iter())
         .map(|pack| {
-            let dir = content_dir.join(&pack.id).join("modes");
+            let dir = content_dir.join(&pack.id).join("rules/modes");
             let files = dir.is_dir().then(|| read_block_files(&dir));
             let files = files.and_then(Result::ok).unwrap_or_default();
             (pack.id.clone(), modes_of(&pack.id, &files))
@@ -308,11 +308,14 @@ pub fn load_content(
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
     let mut rule_files = Vec::with_capacity(wanted.len());
+    let mut moved = Vec::new();
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
             continue;
         }
         let dir = content_dir.join(&id);
+        let entries = folder_entries(&dir)?.into_iter().map(|(name, _)| name);
+        moved.extend(game_content::listing::moved_entries(&shown, entries));
         let optional = |folder: &str| {
             let path = dir.join(folder);
             if path.is_dir() {
@@ -327,6 +330,9 @@ pub fn load_content(
         };
         rule_files.push(PackRules::read(&id, &shown, optional)?);
         files.push(PackTexts::read(shown, text, optional, file)?);
+    }
+    if !moved.is_empty() {
+        return Err(game_content::LoadError::Invalid(moved)).context("loading the content packs");
     }
     let sources: Vec<_> = files.iter().map(PackTexts::source).collect();
     let mut loaded =
@@ -352,15 +358,15 @@ pub fn load_content(
     if !nowhere.is_empty() {
         warn!(recipes = ?nowhere, "no screen has a grid, nor a block that works, that makes these recipes");
     }
-    let path = content_dir.join(&game).join("worldgen.ron");
+    let path = content_dir.join(&game).join("world/worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::worldgen::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
-    // Each loaded pack's `worldgen/` fragments, in load order, merged into
+    // Each loaded pack's `world/worldgen/` fragments, in load order, merged into
     // the game pack's settings (validated whole) for a new world.
     let mut fragments = Vec::new();
     for manifest in &loaded.manifests {
-        let folder = content_dir.join(&manifest.id).join("worldgen");
+        let folder = content_dir.join(&manifest.id).join("world/worldgen");
         if !folder.is_dir() {
             continue;
         }
@@ -453,7 +459,7 @@ pub fn load_content(
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format
 /// of ADR 0043), which players' looks are resolved against ([`crate::appearance`]), with the layers
-/// that `packs`, those of the world, add to it (`wardrobes/`); `None` for a game without one (players
+/// that `packs`, those of the world, add to it (`player/wardrobes/`); `None` for a game without one (players
 /// then get no appearance). Read at start-up, before the app runs.
 pub fn load_player_looks(
     content_dir: &Path,
@@ -479,11 +485,11 @@ pub fn load_player_looks(
         if let (Some(file), Some(name)) = (file, &manifest.player_character) {
             let name = format!("{id}:{name}");
             if id == game {
-                own = Some((dir.join("characters").join(file), name.clone()));
+                own = Some((dir.join("player/characters").join(file), name.clone()));
             }
             characters.insert(name);
         }
-        let folder = dir.join("wardrobes");
+        let folder = dir.join("player/wardrobes");
         let wardrobes = if folder.is_dir() {
             read_block_files(&folder)?
         } else {
@@ -930,8 +936,8 @@ mod tests {
         let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")).join(GAME);
         let folder = crate::test_support::TempDir::new("content", "wardrobes");
         let content = &folder.0;
-        let character = Path::new("characters").join("player.ron");
-        std::fs::create_dir_all(content.join(GAME).join("characters")).unwrap();
+        let character = Path::new("player/characters").join("player.ron");
+        std::fs::create_dir_all(content.join(GAME).join("player/characters")).unwrap();
         for file in [Path::new("pack.ron"), &character] {
             std::fs::copy(shipped.join(file), content.join(GAME).join(file)).unwrap();
         }
@@ -939,7 +945,7 @@ mod tests {
         let wardrobe = |id: &str, category: &str| {
             let on_game = format!(r#"(id: "{GAME}", version: "*")"#);
             write_pack(content, id, &on_game, &[]);
-            let dir = content.join(id).join("wardrobes");
+            let dir = content.join(id).join("player/wardrobes");
             std::fs::create_dir_all(&dir).unwrap();
             let text = format!(
                 r#"(character: "{GAME}:player", layers: {{
@@ -1008,8 +1014,6 @@ mod tests {
         .unwrap();
         let renamed = |text: String| text.replace("mossholm_survival:", "stone_age:");
         crate::test_support::copy_definitions(&shipped_game, &game_dir, renamed);
-        let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
-        std::fs::write(game_dir.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
         let (registry, worldgen) = load_content(content, &PackChoice::default()).unwrap();
         assert_eq!(
@@ -1018,7 +1022,7 @@ mod tests {
         );
         assert!(registry.id_of("stone_age:stone").is_some());
         assert!(registry.id_of("mossholm_survival:stone").is_none());
-        assert_eq!(worldgen.path, game_dir.join("worldgen.ron"));
+        assert_eq!(worldgen.path, game_dir.join("world/worldgen.ron"));
         assert_eq!(worldgen.settings.default_block, "stone_age:stone");
 
         // Every body no simulation can move is told at its file, before any world is made (ADR
@@ -1215,16 +1219,24 @@ mod tests {
         // The file at fault, what it holds, and what is said of it.
         let wrong = [
             (
-                "worn_slots/x.ron",
+                "player/worn_slots/x.ron",
                 NOT_RON,
                 "loading the packs' slots to wear in",
             ),
-            ("harms/x.ron", NOT_RON, "loading the packs' harms"),
-            ("statuses/x.ron", NOT_RON, "loading the packs' statuses"),
-            ("structures/x.ron", NOT_RON, "loading the packs' structures"),
-            ("emotes/x.ron", NOT_RON, "loading the packs' emotes"),
+            ("rules/harms/x.ron", NOT_RON, "loading the packs' harms"),
             (
-                "item_tags/x.ron",
+                "rules/statuses/x.ron",
+                NOT_RON,
+                "loading the packs' statuses",
+            ),
+            (
+                "world/structures/x.ron",
+                NOT_RON,
+                "loading the packs' structures",
+            ),
+            ("player/emotes/x.ron", NOT_RON, "loading the packs' emotes"),
+            (
+                "tags/items/x.ron",
                 NOT_RON,
                 "loading the packs' tags of items",
             ),
@@ -1246,16 +1258,24 @@ mod tests {
                     push(reaction: stays), reservoir(holds: 1, accepts: ["odd:gone"])])"#,
                 "loading the fluids that the packs' blocks keep",
             ),
-            ("recipes/x.ron", NOT_RON, "loading the packs' recipes"),
+            (
+                "crafting/recipes/x.ron",
+                NOT_RON,
+                "loading the packs' recipes",
+            ),
             (
                 "screens/oven.ron",
                 r#"(slots: [(name: "in", count: 1, from: Block, accepts: Items(["odd:gone"]))])"#,
                 "loading what the slots of the containers accept",
             ),
-            ("loot/x.ron", NOT_RON, "loading what the packs' blocks give"),
+            (
+                "crafting/loot/x.ron",
+                NOT_RON,
+                "loading what the packs' blocks give",
+            ),
             ("scripts/X.luau", "", "loading the packs' scripts"),
             (
-                "loot/y.ron",
+                "crafting/loot/y.ron",
                 r#"(entries: [(item: "odd:lamp", when: (biomes: ["odd:nowhere"]))])"#,
                 "loading the content packs",
             ),
@@ -1275,6 +1295,12 @@ mod tests {
             assert!(error.starts_with(&format!("{said}: ")), "{file}: {error}");
             std::fs::remove_file(content.join("odd").join(file)).unwrap();
         }
+        // A folder where it was before packs were grouped by role is told, not passed over.
+        let old = content.join("odd/recipes");
+        std::fs::create_dir_all(&old).unwrap();
+        let error = format!("{:#}", load().unwrap_err());
+        assert!(error.contains("`crafting/recipes`"), "{error}");
+        std::fs::remove_dir(old).unwrap();
         load().unwrap();
     }
 

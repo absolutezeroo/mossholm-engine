@@ -1,4 +1,4 @@
-// The item `mossholm_survival:potion_of_poison`: drunk, it gives `statuses/poison.ron` and leaves its bottle (ADR 0086).
+// The item `mossholm_survival:potion_of_poison`: drunk, it gives `rules/statuses/poison.ron` and leaves its bottle (ADR 0086).
 (
     stack: (max: 1),
     consumed: (

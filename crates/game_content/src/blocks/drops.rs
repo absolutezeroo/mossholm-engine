@@ -29,13 +29,13 @@ pub enum Drops {
     #[default]
     Itself,
     Nothing,
-    /// A table of the packs, `pack:name`: a file of `loot/`.
+    /// A table of the packs, `pack:name`: a file of `crafting/loot/`.
     Table(String),
     Entries(Vec<LootEntry>),
 }
 
 /// `drops` written as a word: `itself` (what a block without it does), `nothing`, or
-/// `table("pack:name")`, a file of `loot/` that several blocks share.
+/// `table("pack:name")`, a file of `crafting/loot/` that several blocks share.
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum DropsWord {

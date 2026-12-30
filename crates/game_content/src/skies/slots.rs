@@ -9,7 +9,7 @@ use super::MAX_SKY_FILE_BYTES;
 use crate::pack::{PackManifest, pack_set};
 use crate::{ContentError, file_stem, parse_ron_with};
 
-/// One pack's `skies/` or `assets/skies/` folder: the pack's own as messages show it, and its files,
+/// One pack's `world/skies/` or `assets/skies/` folder: the pack's own as messages show it, and its files,
 /// `(file name, contents)`.
 #[derive(Clone, Copy, Debug)]
 pub struct SkyPack<'a, S> {

@@ -6,7 +6,7 @@
 //!   preview standing for the server, later a mod's script.
 //! - `asked`: the player's choices on their way to the server, and what its actions commit the player to.
 //! - `inputs`: the widgets of those choices, which `crate::looks` draws, and the keyboard among them.
-//! - `rows`: what the server told of the lists it fills row by row.
+//! - `rows`: what the server told of the lists it fills row by row, and how the player sees them.
 //! - `lists`: those lists on the screen, of which only the rows near what is in sight are built.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
@@ -130,6 +130,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(view::click)
         .add_observer(view::close)
         .add_observer(inputs::choose)
+        .add_observer(inputs::look_for)
         .add_observer(pick::click_slot)
         .add_observer(made::click)
         .add_observer(figure::drag)
@@ -150,6 +151,8 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
+                // Before a screen built again takes its rows; once what is typed is known.
+                lists::arrange.after(crate::menu::search::tell),
                 view::rescale,
                 lists::follow.before(LongLists::Plan),
                 lists::build.in_set(LongLists::Build),
@@ -214,7 +217,7 @@ pub fn plugin(app: &mut App) {
                     .chain()
                     // Both write the open screen's state.
                     .before(preview::answer)
-                    .before(view::rescale)
+                    .before(lists::arrange)
                     .in_set(ClientSet::Ui),
             ),
         )

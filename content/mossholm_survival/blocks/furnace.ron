@@ -1,6 +1,6 @@
 // Block `mossholm_survival:furnace`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour; the in-game look is in assets/blocks/furnace.ron.
-// It makes the recipes of recipe_kinds/smelting.ron alone (`works`, ADR 0092), out of the slots of
+// It makes the recipes of crafting/recipe_kinds/smelting.ron alone (`works`, ADR 0092), out of the slots of
 // screens/furnace.ron: what is put in burns and is made whether anybody looks or not, and what was missed
 // while its chunk was away is caught up. Without anybody (ADR 0095), what is to be smelted goes in from above,
 // what burns from the four sides, and what was made comes out below.

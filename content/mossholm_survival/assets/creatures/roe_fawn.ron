@@ -2,7 +2,7 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "roe",
-    model: "models/creatures/roe_fawn.glb",
+    model: "assets/models/creatures/roe_fawn.glb",
     plays: {
         walk: (clip: "walk", stride: 1.04),
         run: (clip: "run", stride: 1.82),

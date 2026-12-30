@@ -1,4 +1,4 @@
-// What `examples_worn:gloves` look like in the hand, and on who wears them: the layer of `wardrobes/player.ron`.
+// What `examples_worn:gloves` look like in the hand, and on who wears them: the layer of `player/wardrobes/player.ron`.
 (
     picture: "assets/textures/items/gloves.png",
     worn: (layers: ["examples_worn:gloves"]),

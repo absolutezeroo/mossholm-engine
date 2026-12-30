@@ -82,7 +82,7 @@ What starts once: where a stack is, or where an item broke.
 ## WornLook
 
 What is seen of an item on the body of who wears it, from its look (`assets/items/<name>.ron`): skin layers and
-parts of the character, those of its own file (`gloves/neon`) or that a pack adds in `wardrobes/`
+parts of the character, those of its own file (`gloves/neon`) or that a pack adds in `player/wardrobes/`
 (`mymod:gloves/neon`).
 
 ```ron

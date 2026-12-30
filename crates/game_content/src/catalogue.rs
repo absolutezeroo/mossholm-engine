@@ -26,7 +26,7 @@ pub const MAX_CATALOGUE_FILE_BYTES: usize = 64 * 1024;
 /// The most lines `items`, or `hides`, of one file may have.
 pub const MAX_CATALOGUE_LINES: usize = 1_024;
 
-/// Contents of a `assets/catalogue/<name>.ron` file: one tab of the catalogue, from which the players of a mode
+/// Contents of an `assets/catalogue/<name>.ron` file: one tab of the catalogue, from which the players of a mode
 /// with `catalogue: true` take any item. Its name for players is the text `pack.catalogue.name` of the language
 /// files. An item may be in several tabs; those in none are in a tab of their own, after the others.
 ///

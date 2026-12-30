@@ -1,6 +1,6 @@
-//! The widgets of what a screen asks: what they show follows the screen's state, what the player makes of them changes
-//! it. How they behave is the kit's ([`crate::ui::choice`]), how they are drawn is `crate::looks`', from a
-//! [`ScreenChoice`].
+//! The widgets of what a screen asks, and of how the player sees its lists, of which the server is told nothing: what they
+//! show follows the screen's state, what the player makes of them changes it. How they behave is the kit's
+//! ([`crate::ui::choice`]), how they are drawn is `crate::looks`', from a [`ScreenChoice`].
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,20 +30,48 @@ pub(crate) struct ScreenChoice {
     pub(crate) choice: UiChoice,
 }
 
-/// On a widget: the input of the screen `root` that it makes.
+/// What a widget of a screen gives, by its place in the definition.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Gives {
+    Input(u8),
+    /// The order of a list.
+    Order(u8),
+    /// What is looked for in a list.
+    Search(u8),
+}
+
+/// On a widget: what it gives the screen `root`.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct ScreenInput {
     pub(super) root: Entity,
-    pub(super) input: u8,
+    pub(super) gives: Gives,
 }
 
-/// What the input `input` of the screen `id` shows now: its options' words, the one made and those refused, each with why.
+/// What a choice of the screen `root` shows now: its options' words, the one made and those refused, each with why.
 pub(super) fn choice_of(
-    (id, input, radio): (&str, u8, bool),
+    (gives, radio): (Gives, bool),
     root: &ScreenRoot,
     state: &ScreenState,
     texts: &Texts,
 ) -> Option<UiChoice> {
+    let id = root.id.as_str();
+    let input = match gives {
+        Gives::Input(input) => input,
+        Gives::Order(place) => {
+            let list = (root.screen.definition.lists).get(usize::from(place))?;
+            let words = list.order_words().into_iter();
+            return Some(UiChoice {
+                name: format!("screen:{}.order", list.name),
+                choices: words
+                    .map(|word| texts.get(&input_text_key(id, &list.name, &word)))
+                    .collect(),
+                selected: state.lists.order(place),
+                refused: BTreeMap::new(),
+                radio,
+            });
+        }
+        Gives::Search(_) => return None,
+    };
     let asked = (root.screen.definition.inputs).get(usize::from(input))?;
     let word = |key: &str| texts.get(&input_text_key(id, &asked.name, key));
     let (selected, refused) = state.asked.shown(input)?;
@@ -67,10 +95,33 @@ pub(super) fn choose(
     let Ok(widget) = widgets.get(change.source) else {
         return;
     };
-    if let Ok(mut state) = screens.get_mut(widget.root)
-        && let Ok(option) = u8::try_from(change.value)
+    let Ok(mut state) = screens.get_mut(widget.root) else {
+        return;
+    };
+    match widget.gives {
+        Gives::Input(input) => {
+            if let Ok(option) = u8::try_from(change.value) {
+                state.asked.choose(input, option);
+            }
+        }
+        Gives::Order(list) => state.lists.put_in_order(list, change.value),
+        Gives::Search(_) => {}
+    }
+}
+
+/// The player types in the search of a list.
+pub(super) fn look_for(
+    change: On<'_, '_, ValueChange<String>>,
+    widgets: Query<'_, '_, &ScreenInput>,
+    mut screens: Query<'_, '_, &mut ScreenState>,
+) {
+    let Ok(&ScreenInput { root, gives }) = widgets.get(change.source) else {
+        return;
+    };
+    if let Gives::Search(list) = gives
+        && let Ok(mut state) = screens.get_mut(root)
     {
-        state.asked.choose(widget.input, option);
+        state.lists.search(list, change.value.clone());
     }
 }
 
@@ -85,10 +136,14 @@ pub(super) fn draw(
         let Ok((root, state)) = screens.get(widget.root) else {
             continue;
         };
-        let Some(asked) = (root.screen.definition.inputs).get(usize::from(widget.input)) else {
+        // An order is the player's alone: the widget shows it already.
+        let Gives::Input(input) = widget.gives else {
             continue;
         };
-        let is_as_said = (state.asked.shown(widget.input)).is_none_or(|(made, refused)| {
+        let Some(asked) = (root.screen.definition.inputs).get(usize::from(input)) else {
+            continue;
+        };
+        let is_as_said = (state.asked.shown(input)).is_none_or(|(made, refused)| {
             choice.selected == usize::from(made)
                 && choice.refused.len() == refused.len()
                 && refused.into_iter().all(|(option, why)| {
@@ -99,7 +154,7 @@ pub(super) fn draw(
         if is_as_said {
             continue;
         }
-        let of = (root.id.as_str(), widget.input, choice.radio);
+        let of = (widget.gives, choice.radio);
         if let Some(now) = choice_of(of, root, state, &texts) {
             *choice = now;
             commands.trigger(Shown { entity });
@@ -107,8 +162,11 @@ pub(super) fn draw(
     }
 }
 
-/// Tab stops on the buttons in sight of a screen that asks something, once on radio buttons. The keyboard on a button of
-/// a row that another takes the place of, as the row is chosen, goes to that one.
+/// What Tab stops on in a screen, but for the search of the recipes and of the catalogue.
+type Stops = Or<(With<UiButton>, With<ScreenInput>)>;
+
+/// Tab stops on the buttons and the fields in sight of a screen that asks something, once on radio buttons. The keyboard
+/// on a button of a row that another takes the place of, as the row is chosen, goes to that one.
 pub(super) fn reach(
     screens: Query<'_, '_, (), (With<ScreenRoot>, With<super::view::ByKeys>)>,
     mut buttons: Query<
@@ -120,7 +178,7 @@ pub(super) fn reach(
             Option<&Chooses>,
             Has<InteractionDisabled>,
         ),
-        With<UiButton>,
+        Stops,
     >,
     choices: Query<'_, '_, &UiChoice>,
     parents: Query<'_, '_, &ChildOf>,

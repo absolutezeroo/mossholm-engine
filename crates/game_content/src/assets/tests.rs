@@ -18,7 +18,7 @@ fn only_the_packs_asset_folders_travel() {
         "my_mod/assets/lang/en.ron",
         "my_mod/pack.ron",
         "my_mod/blocks/thing.ron",
-        "my_mod/block_tags/group.ron",
+        "my_mod/tags/blocks/group.ron",
         "my_mod/screens/thing.ron",
     ] {
         assert!(is_asset_path(path), "{path}");
@@ -26,8 +26,15 @@ fn only_the_packs_asset_folders_travel() {
     let long = format!("my_mod/assets/blocks/{}.ron", "a".repeat(200));
     for path in [
         "",
-        "my_mod/characters/thing.ron",
+        "my_mod/player/characters/thing.ron",
         "my_mod/items/thing.ron",
+        "my_mod/tags/items/thing.ron",
+        "my_mod/tags/thing.ron",
+        "my_mod/tags/blocks",
+        "my_mod/tags/blocks_too/thing.ron",
+        "my_mod/block_tags/group.ron",
+        "my_mod/assets/models/thing.glb",
+        "my_mod/assets/skins/thing.png",
         "my_mod/blocks/nul.ron",
         "my_mod/assets/blocks/con/thing.ron",
         "com1/pack.ron",

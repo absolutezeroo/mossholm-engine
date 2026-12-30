@@ -5,6 +5,6 @@
     id: "examples_worn",
     version: "0.1.0",
     api_version: 1,
-    // The game too: its character is the one dressed (`wardrobes/player.ron`).
+    // The game too: its character is the one dressed (`player/wardrobes/player.ron`).
     depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
 )

@@ -1,4 +1,4 @@
-// What `examples_worn:straw_hat` looks like in the hand, and on who wears it: the part of `wardrobes/player.ron`.
+// What `examples_worn:straw_hat` looks like in the hand, and on who wears it: the part of `player/wardrobes/player.ron`.
 (
     picture: "assets/textures/items/straw_hat.png",
     worn: (parts: ["examples_worn:straw_hat"]),

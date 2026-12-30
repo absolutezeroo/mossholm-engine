@@ -1,4 +1,4 @@
-//! Where the creatures of a pack come from (`spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
+//! Where the creatures of a pack come from (`world/spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
 
 use std::ops::RangeInclusive;
 
@@ -9,7 +9,7 @@ use crate::ContentError;
 use crate::between::Between;
 use crate::worldgen::{WorldgenSettings, biomes_of};
 
-/// The most `spawns/` files a set of packs may have.
+/// The most `world/spawns/` files a set of packs may have.
 pub const MAX_SPAWNS: usize = 1024;
 /// How many come together at most.
 pub const MAX_SPAWN_GROUP: u8 = 16;
@@ -27,7 +27,7 @@ pub const SPAWN_NEAR_RANGE: RangeInclusive<f32> = 8.0..=128.0;
 pub const LEAVES_BEYOND_RANGE: RangeInclusive<f32> = 16.0..=512.0;
 pub const LEAVES_AFTER_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
-/// Contents of a `spawns/<name>.ron` file: where a kind of creature comes from. A kind may have several files,
+/// Contents of a `world/spawns/<name>.ron` file: where a kind of creature comes from. A kind may have several files,
 /// one for each kind of place; one that has none comes only by a command.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -147,7 +147,7 @@ const fn away() -> Between {
     Between::new(24.0, 64.0)
 }
 
-/// The biomes that the `spawns/` files name and that none of `lands` has: `lands` are the generation of the
+/// The biomes that the `world/spawns/` files name and that none of `lands` has: `lands` are the generation of the
 /// game and what the packs make of it, since a pack may take a biome out.
 pub fn unknown_biomes(creatures: &PackCreatures, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
     let known = biomes_of(lands);

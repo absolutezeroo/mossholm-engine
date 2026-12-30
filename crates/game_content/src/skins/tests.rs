@@ -17,17 +17,17 @@ fn fixture_src() -> String {
     bones: ["root", "body", "head"],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot", "item_r"],
-    shapes: {{"slim": (model: "models/player/slim.glb", layout: (4, 2), overlays: ["hair_overlay"], body: {{"base": "base/default"}})}},
+    shapes: {{"slim": (model: "assets/models/player/slim.glb", layout: (4, 2), overlays: ["hair_overlay"], body: {{"base": "base/default"}})}},
     channels: ["skin", "hair"],
     fixed: {{"eye_white": {RAMP}}},
     palettes: {{"skin": [{RAMP}, {RAMP}], "hair": [{RAMP}]}},
     categories: ["base", "face", "hair"],
     layers: {{
-        "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
-        "face/default": (category: "face", shape: "slim", image: "skins/slim/face/default.png"),
-        "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
+        "base/default": (category: "base", shape: "slim", image: "assets/skins/slim/base/default.png"),
+        "face/default": (category: "face", shape: "slim", image: "assets/skins/slim/face/default.png"),
+        "hair/short": (category: "hair", shape: "slim", image: "assets/skins/slim/hair/short.png"),
     }},
-    parts: {{"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay", "hair"])}},
+    parts: {{"hat/straw": (slot: "head", model: "assets/models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay", "hair"])}},
     defaults: (shape: "slim", layers: {{"base": "base/default", "hair": "hair/short"}}, colors: {{"skin": 1, "hair": 0}}),
 )"#
     )
@@ -73,7 +73,8 @@ fn the_fixture_loads_and_names_its_parts() {
     );
 }
 
-const PLAYER: &str = include_str!("../../../../content/mossholm_survival/characters/player.ron");
+const PLAYER: &str =
+    include_str!("../../../../content/mossholm_survival/player/characters/player.ron");
 
 /// The shipped character (written by `tools/character_models/blocky.py`) loads, and every layer
 /// image it names decodes to its shape's layout and passes `validate_layer_pixels`.

@@ -65,7 +65,8 @@ pub struct Element {
     pub frame: Option<Frame>,
     /// Shown only while this flag is true. In a row of a mod's list, a column that is a flag too, and what holds of the row:
     /// `chosen` or `other`, `allowed` or `refused`. Anywhere in the screen, `offers.loading` while the rows of the list
-    /// `offers` still come, `offers.empty` once it has none.
+    /// `offers` still come, `offers.empty` once it has none. Of one with a `search`, `offers.searching` while something is
+    /// typed, `offers.no_match` once no row has it; of one with `orders`, `offers.reversed`.
     #[serde(default)]
     pub visible_if: Option<String>,
     /// Usable only while this flag is true.
@@ -135,10 +136,11 @@ pub enum ElementKind {
     /// changes; its `width` is the least width of the column. In a mod's screen, as many as it likes, none in another, each
     /// with a `height` or `grow: true`.
     Scroll,
-    /// A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
-    /// the field's, its `padding` the room inside (the theme's without).
+    /// A one-line text field the game reads, as the kit draws it. Its `width` is
+    /// the field's, its `padding` the room inside (the theme's without). In a mod's screen, the search of a list; there a
+    /// `frame` or an `image` takes the place of the box the kit draws.
     TextField {
-        /// The name of the field, among those the menu has.
+        /// The name of the field, among those the menu has; in a mod's screen, `<list>.search`, of a list with a `search`.
         of: String,
         /// How high its letters are; the theme's buttons' without.
         #[serde(default)]
@@ -152,16 +154,16 @@ pub enum ElementKind {
         /// The name of what it switches, among those the menu or the item of its `List` has.
         of: String,
     },
-    /// One choice among a few, with an arrow on each side. A menu's only.
+    /// One choice among a few, with an arrow on each side, as the kit draws it. In a mod's screen, the order of a list.
     Cycler {
-        /// The name of what it chooses, among those the menu has.
+        /// The name of what it chooses, among those the menu has; in a mod's screen, `<list>.order`, of a list with `orders`.
         of: String,
     },
     /// The same choice as a `Cycler` of this name, in a list that opens; in a mod's screen, the input of this name. Its
     /// children say how it is drawn: a Button that does `open`, with the Text of the value `choice`, and a `Popup`.
     /// Without any, it is drawn as `menus/choices.ron` says.
     Dropdown {
-        /// The name of what it chooses, among the cyclers of the menu or the inputs of the screen.
+        /// The name of what it chooses, among the cyclers of the menu or the inputs of the screen; `<list>.order` too, there.
         of: String,
     },
     /// What a `Dropdown` opens over the menu, or `Actions`. Of a `Dropdown`: its children, once for each choice, in a column that scrolls. A Button that does
@@ -172,7 +174,7 @@ pub enum ElementKind {
     /// The same choice as a `Cycler` of this name, all in sight; in a mod's screen, the input of this name. Its children,
     /// once for each choice, as in a `Popup`; without any, it is drawn as `menus/choices.ron` says.
     Radio {
-        /// The name of what it chooses, among the cyclers of the menu or the inputs of the screen.
+        /// The name of what it chooses, among the cyclers of the menu or the inputs of the screen; `<list>.order` too, there.
         of: String,
     },
     /// What may be done with the item it is in, in a list that opens: a world of `worlds`, so far. Its children: a Button that does
@@ -672,7 +674,8 @@ pub enum Click {
     Hide(String),
     Toggle(String),
     /// Something the engine does: in a menu, one of its actions; in a row of a mod's list, `choose`, which gives the row
-    /// to the input that is one of that list.
+    /// to the input that is one of that list. Elsewhere in the screen, `<list>.clear` empties the search of a list and
+    /// `<list>.reverse` turns its order round.
     Do(String),
 }
 

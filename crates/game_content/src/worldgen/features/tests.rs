@@ -6,7 +6,7 @@ use crate::ContentError;
 use crate::worldgen::{load_worldgen, parse_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
-    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 /// A small library (a stem of three with a cell beside its top, and a stem of four), a kind
 /// drawing it with oak branches and leaves, and oaks on the plains.

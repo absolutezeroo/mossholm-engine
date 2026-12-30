@@ -3,7 +3,7 @@
 Pure content crate: loads the packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per
 block, one `items/<name>.ron` per item, one `bodies/<name>.ron` per body) into a `BlockRegistry`,
 an `ItemRegistry` and `PackBodies`, the generator settings (`worldgen.ron`) into `WorldgenSettings`
-and the player characters (`characters/<name>.ron`) into `SkinsDef`, with no generation or
+and the player characters (`player/characters/<name>.ron`) into `SkinsDef`, with no generation or
 assembly logic; it also holds the shared helpers of the layered configuration (`src/config/`).
 This file holds the crate's **rules**. How each module works, and the tests that pin it, is in
 its `//!` doc and in [`DESIGN.md`](DESIGN.md): read the section of the module you change first
@@ -44,6 +44,10 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 - `src/snapshot.rs` and `src/snapshot/` face a possibly hostile server: `#![warn(clippy::indexing_slicing)]`, no
   panic, every list's length checked before it is allocated; keep it so. Only `VerifiedContent`
   hands a decoded registry out.
+
+- A pack's folders are grouped by role (ADR 0011, amendment of 2026-12-30: `crafting/`, `tags/`, `player/`,
+  `rules/`, `world/`, `assets/`): a new kind of file goes in one of them, never beside them without a reason. A
+  folder that moves gets its line in `MOVED` (`src/listing.rs`), so that an old pack is told.
 
 ## Engine and game (INV-16, ADR 0039)
 
