@@ -134,7 +134,7 @@ fn main() -> anyhow::Result<()> {
     );
     game_server::add_server_plugins(&mut app, &config);
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
-    game_server::start_metrics_file(&mut app, &config)?;
+    game_server::start_metrics_file(&mut app, config.metrics_file_settings())?;
 
     // ADR 0039 and ADR 0072: the engine pack, the world's game pack, the add-on packs it
     // plays with and what they depend on.

@@ -40,7 +40,7 @@ use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
 pub use file::{
     DEFAULT_METRICS_INTERVAL_MS, METRICS_INTERVAL_MS_RANGE, MetricsFile, MetricsFileError,
-    start_metrics_file,
+    MetricsFileSettings, start_metrics_file,
 };
 pub use histogram::{Percentiles, TickHistograms, TickPhase};
 #[cfg(test)]

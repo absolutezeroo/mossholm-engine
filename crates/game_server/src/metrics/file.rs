@@ -40,7 +40,6 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::end_tick;
 use super::{Counters, ServerMetrics};
-use crate::config::ServerConfig;
 use crate::schedule::TickEnd;
 use crate::streaming::ChunkStream;
 
@@ -70,24 +69,39 @@ pub enum MetricsFileError {
     Thread(io::Error),
 }
 
-/// Opens the metrics file `config` names and writes it during the run: nothing when
-/// `metrics_file` is empty (the default). Call it once, after `add_server_plugins`, at
+/// The metrics file to write, and what its header says of the settings (`ServerConfig::metrics_file_settings`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MetricsFileSettings {
+    pub path: PathBuf,
+    /// Server ticks between two rows, at least one.
+    pub interval_ticks: u32,
+    pub max_players: usize,
+    pub streaming_radius: i32,
+    pub streaming_half_height: i32,
+    pub streaming_bytes_per_tick: usize,
+}
+
+/// Opens the metrics file `settings` name and writes it during the run: nothing without them
+/// (`metrics_file` is empty, the default). Call it once, after `add_server_plugins`, at
 /// start-up (it opens the file: blocking I/O, never in the tick). Returns whether a file was
 /// opened.
-pub fn start_metrics_file(app: &mut App, config: &ServerConfig) -> Result<bool, MetricsFileError> {
-    let Some(path) = config.metrics_file_path() else {
+pub fn start_metrics_file(
+    app: &mut App,
+    settings: Option<MetricsFileSettings>,
+) -> Result<bool, MetricsFileError> {
+    let Some(settings) = settings else {
         return Ok(false);
     };
-    let out = open(&path)?;
-    let header = Header::new(config);
+    let out = open(&settings.path)?;
+    let header = Header::new(&settings);
     install(
         app,
         Box::new(out),
-        config.metrics_interval_ticks(),
+        settings.interval_ticks,
         QUEUE_ROWS,
         header,
     )?;
-    info!(path = %path.display(), "writing the server's metrics to a file");
+    info!(path = %settings.path.display(), "writing the server's metrics to a file");
     Ok(true)
 }
 
@@ -405,13 +419,13 @@ struct Header {
 }
 
 impl Header {
-    fn new(config: &ServerConfig) -> Self {
+    fn new(settings: &MetricsFileSettings) -> Self {
         Self {
-            max_players: config.max_players.value,
-            streaming_radius: config.streaming_radius.value,
-            streaming_half_height: config.streaming_half_height.value,
-            streaming_bytes_per_tick: config.streaming_bytes_per_tick.value,
-            interval_ticks: config.metrics_interval_ticks(),
+            max_players: settings.max_players,
+            streaming_radius: settings.streaming_radius,
+            streaming_half_height: settings.streaming_half_height,
+            streaming_bytes_per_tick: settings.streaming_bytes_per_tick,
+            interval_ticks: settings.interval_ticks,
             ..Self::bare()
         }
     }

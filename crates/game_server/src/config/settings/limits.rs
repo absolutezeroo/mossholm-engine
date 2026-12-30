@@ -27,7 +27,7 @@ use crate::mechanisms::{
     FallLimits, FlowBudget, MatchLimits, MechanismLimits, ReservoirLimits, ResponseLimits,
     ScheduleLimits, SignalLimits, SpreadLimits, TimedLimits,
 };
-use crate::metrics::SlowTickSettings;
+use crate::metrics::{MetricsFileSettings, SlowTickSettings};
 use crate::player_interest::PlayerInterestLimits;
 use crate::protected::SafeSpawn;
 use crate::roles::DefaultRoleFlight;
@@ -523,6 +523,18 @@ impl ServerConfig {
     /// Server ticks between two rows of the metrics file, at least one.
     pub fn metrics_interval_ticks(&self) -> u32 {
         ticks_of_ms(self.metrics_interval_ms.value).max(1)
+    }
+
+    /// The metrics file to write and what it says of these settings; `None` without one.
+    pub fn metrics_file_settings(&self) -> Option<MetricsFileSettings> {
+        Some(MetricsFileSettings {
+            path: self.metrics_file_path()?,
+            interval_ticks: self.metrics_interval_ticks(),
+            max_players: self.max_players.value,
+            streaming_radius: self.streaming_radius.value,
+            streaming_half_height: self.streaming_half_height.value,
+            streaming_bytes_per_tick: self.streaming_bytes_per_tick.value,
+        })
     }
 
     /// How long the final save may take (validated by `load`: reserve < timeout).
