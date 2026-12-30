@@ -21,6 +21,7 @@ mod sky;
 mod tell;
 #[cfg(test)]
 mod tests;
+mod typed;
 mod world;
 
 pub use game_content::scripts::PackScript;
@@ -69,6 +70,7 @@ use world::Looked;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<ScriptSettings>();
+    typed::register(app);
 }
 
 impl Default for ScriptSettings {

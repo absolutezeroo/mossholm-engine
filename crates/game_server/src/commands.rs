@@ -37,7 +37,6 @@ mod particle;
 mod permissions;
 mod pvp;
 mod repair;
-mod scripts;
 mod sound;
 mod status;
 mod time;
@@ -56,6 +55,9 @@ use game_protocol::{
 };
 use game_sim::Tick;
 use lightyear::prelude::{ControlledBy, MessageSender};
+
+#[cfg(test)]
+pub(crate) use particle::tests::said;
 
 pub use console::{ConsoleInput, OperatorConsole, console_channel, start_operator_console};
 pub use limiter::{
@@ -241,7 +243,6 @@ pub(crate) fn plugin(app: &mut App) {
     particle::register(app);
     pvp::register(app);
     sound::register(app);
-    scripts::register(app);
     why::register(app);
     vitals::register(app);
 }

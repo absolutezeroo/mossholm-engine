@@ -10,14 +10,12 @@ use game_protocol::ReplyText;
 use game_script::ScriptStats;
 use lightyear::prelude::ControlledBy;
 
-use super::{
-    AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler, Rights,
-    ServerRights, dispatch_commands,
-};
+use super::{CommandsTypedEvent, ModCommands, Modding, Unable};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::commands::{AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler};
+use crate::rights::{Rights, ServerRights};
 use crate::roles::SCRIPTS;
-use crate::schedule::ServerSet;
-use crate::scripts::{CommandsTypedEvent, ModCommands, Modding, Unable};
+use crate::schedule::{ServerSet, Step};
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 
 const ACTIONS: [&str; 4] = ["reload", "profile", "storage", "clear"];
@@ -47,7 +45,7 @@ pub(super) fn register(app: &mut App) {
         // Before the dispatcher, and so before `follow_rights` and the names told, which read
         // the rights it marks.
         register_mod_commands
-            .before(dispatch_commands)
+            .before(Step::RunCommands)
             .before(crate::session::follow_rights)
             .in_set(ServerSet::Commands),
     );
@@ -227,15 +225,15 @@ fn said_of_one(stats: &ScriptStats) -> ReplyText {
 mod tests {
     use game_persistence::IdentityProvider;
 
-    use super::super::particle::tests::said;
-    use super::super::plugin;
     use super::*;
+    use crate::commands::said;
     use crate::session::Sessions;
 
     #[test]
     fn a_server_without_scripts_says_so() {
         let mut app = App::new();
-        app.add_plugins(plugin).init_resource::<Sessions>();
+        app.add_plugins((crate::commands::plugin, crate::scripts::plugin))
+            .init_resource::<Sessions>();
         let owner = IdentityProvider::LocalHost;
         for line in [
             "scripts profile",

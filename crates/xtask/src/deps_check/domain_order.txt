@@ -56,7 +56,6 @@ domain shutdown
 domain config
 domain startup
 
-up commands scripts # `/scripts`, and the commands that scripts add
 up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
 up edit session # an edit is the one of the player of a link, and waits for its cooldowns
 up gauges session # whose gauges they are, whether it is placed, and where a dead one comes back
