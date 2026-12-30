@@ -1,0 +1,15 @@
+// In waters with trees around. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "beaver",
+    with_land: (one_in: 8, group: (2, 3)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+        ],
+        under_sky: true,
+    ),
+)

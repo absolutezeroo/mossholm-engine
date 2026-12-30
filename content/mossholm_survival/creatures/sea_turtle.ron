@@ -1,0 +1,40 @@
+// Slow and old, over the grass of warm seas. At night it comes up on the sand. In danger it draws its head in. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:sea_turtle",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
+        // Its breath: 143 seconds under water, and one or two at the surface to have it back.
+        "breath": (max: 100, changes: [(each_s: -0.7, when: breathless), (each_s: 60, when: not(breathless))]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),
+    },
+    ways: (fluids: lives, deep: (0.18, 9), likes: ["#sand"]),
+    senses: (sees: (range: 9, angle: 260), hears: 0.4, every_s: 0.5),
+    does: [
+        // Struck in the water, it goes; on the sand, its shell is all it has.
+        (name: "leave", rank: 31, when: all([in_fluid, harmed_within(8)]), while: harmed_within(8), do: flee(from: striker, to: 18, pace: swim_fast)),
+        (name: "draw_in", rank: 30, when: all([not(in_fluid), harmed_within(6)]), do: act(name: "lie", s: (4, 9))),
+        // To the surface before its breath is gone.
+        (name: "breathe", rank: 15, when: all([in_fluid, gauge(name: "breath", under: 25)]), do: go_to(blocks: ["water"], within: 6, pace: swim_fast), then: [
+            stand(s: (2, 4)),
+        ]),
+        // What grows under water, then what lies on the sand of the bottom.
+        (name: "graze", weight: 8, by: [low("hunger")], when: in_fluid, do: go_to(blocks: ["seagrass", "tall_seagrass_lower", "kelp_plant"], within: 16, pace: swim), then: [
+            act(name: "graze", s: (6, 14)),
+            adds(gauge: "hunger", amount: 28),
+        ]),
+        (name: "sift", weight: 4, by: [low("hunger")], when: in_fluid, do: go_to(blocks: ["#sand", "gravel", "#soil"], within: 10, pace: swim), then: [
+            act(name: "graze", s: (4, 10)),
+            adds(gauge: "hunger", amount: 14),
+        ]),
+        // Up on the beach once it is dark, and back before noon.
+        (name: "ashore", weight: 4, when: all([in_fluid, hours(from: 20, to: 4)]), do: go_to(blocks: ["#sand"], within: 32), then: [act(name: "lie", s: (40, 120))], again_s: (120, 400)),
+        (name: "launch", weight: 4, when: all([not(in_fluid), hours(from: 5, to: 20)]), do: go_to(blocks: ["water"], within: 32), again_s: (8, 25)),
+        (name: "sleep", rank: 5, when: all([not(in_fluid), hours(from: 22, to: 4)]), do: sleep(s: (60, 200))),
+        (name: "glide", weight: 7, when: in_fluid, do: wander(within: 22, pace: swim), again_s: (0, 3)),
+        (name: "hang", weight: 1.5, do: stand(s: (3, 10)), again_s: (6, 25)),
+        (name: "crawl", weight: 3, when: not(in_fluid), do: wander(within: 6), again_s: (2, 12)),
+    ],
+    // How much a blow moves it, in percent less.
+    resists_push: 60,
+)

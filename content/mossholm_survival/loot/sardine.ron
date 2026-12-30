@@ -1,0 +1,7 @@
+// Loot table `mossholm_survival:sardine` (ADR 0092): what a sardine leaves where it dies (`gives` of its file in `creatures/`).
+(
+    entries: [
+        // What catches it in the water eats it.
+        (item: "mossholm_survival:sardine", count: (1, 3), when: (by: [broken, changed])),
+    ],
+)

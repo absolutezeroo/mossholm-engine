@@ -451,6 +451,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     By day in a meadow in bloom: butterflies of five colours from flower to flower. Do they seem to flutter, or to slide? Do they rest on the flowers or over them? Walk to one: does it fly off in time?
     Ladybirds in the grass: large enough to be seen, not too large? `/time` to the night, no rain: fireflies; do the light and its halo go together? In a dark cave: glow-worms under the stone; too many, too
     bright? Bees (`/creature bee 2`) on the flowers. All of them: too many, too few? (`most` and `per_s` in `assets/critters/`.) Options, Video, "Small life" at 0: none.
+11zzp. **Eleven animals of the water** (`docs/specs/fauna.md`, F6), neither built nor tested yet. From a raft of blocks or in the water, `/creature salmon 5`, `trout 2`, `sardine`, `jellyfish 3`,
+    `duck 4`, `frog 4`, `beaver 2`, `otter 3`, `sea_turtle`, `seal 5`; `cave_fish 3` in a dark pool. They swim up and down, their body following; sardines turn as one shoal; none leaves the
+    water but on purpose, none stays stuck at a bank. Ducks float at the right height, fly off when one runs at them and come down on water; the beaver slaps its tail, the otter lies on its back,
+    the seal climbs on the ice, the turtle on the sand at night. Give bread to a duck and a raw fish to an otter. A fish on the ground throws itself about. In a **new world** they come by themselves.
 
 ## The player (10 minutes)
 

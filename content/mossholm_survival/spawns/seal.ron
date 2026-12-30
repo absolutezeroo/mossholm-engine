@@ -1,0 +1,14 @@
+// In the coldest seas, many together. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "seal",
+    with_land: (one_in: 6, group: (3, 7)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "mossholm_survival:frozen_sea",
+            "mossholm_survival:cold_sea",
+            "mossholm_survival:deep_frozen_sea",
+        ],
+        under_sky: true,
+    ),
+)

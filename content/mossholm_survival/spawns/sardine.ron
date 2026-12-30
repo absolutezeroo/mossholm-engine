@@ -1,0 +1,19 @@
+// In every sea that does not freeze: each is a whole shoal. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "sardine",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 45, most_near: 3, near: 48, away: (24, 60), group: (1, 2)),
+    leaves: (beyond: 72, after_s: 20),
+    where: (
+        in: ["water"],
+        biomes: [
+            "mossholm_survival:warm_sea",
+            "mossholm_survival:deep_warm_sea",
+            "mossholm_survival:sea",
+            "mossholm_survival:deep_sea",
+            "mossholm_survival:cold_sea",
+            "mossholm_survival:deep_cold_sea",
+        ],
+        under_sky: true,
+    ),
+)

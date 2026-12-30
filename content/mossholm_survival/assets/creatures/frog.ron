@@ -1,0 +1,32 @@
+// What the frog looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/frog.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.28),
+        run: (clip: "run", stride: 0.45),
+        swim: (clip: "swim"),
+        tread: (clip: "tread"),
+    },
+    // What its deeds play while it rests, on the ground or afloat, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        "croak": (clip: "croak", fade_ms: 200),
+        "lie": (clip: "lie", fade_ms: 500),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "croak": [(sound: "mossholm_survival:frogs", from: "head")],
+    },
+    steps: (loud: 0.15, pitch: 1.7, each: 0.5),
+    coats: [
+        (weight: 6),
+        (weight: 4, skin: "models/creatures/frog_brown.png"),
+        (weight: 1, skin: "models/creatures/frog_yellow.png"),
+        (weight: 1, skin: "models/creatures/frog_blue.png"),
+    ],
+    sizes: (0.8, 1.15),
+    leans: 40,
+)

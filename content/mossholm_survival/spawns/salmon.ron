@@ -1,0 +1,19 @@
+// In cold seas, and in the waters of the taiga. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "salmon",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 30, most_near: 9, near: 48, away: (18, 52), group: (2, 5)),
+    leaves: (beyond: 72, after_s: 20),
+    where: (
+        in: ["water"],
+        biomes: [
+            "mossholm_survival:cold_sea",
+            "mossholm_survival:deep_cold_sea",
+            "mossholm_survival:sea",
+            "mossholm_survival:deep_sea",
+            "core:taiga",
+            "core:snowy_taiga",
+        ],
+        under_sky: true,
+    ),
+)

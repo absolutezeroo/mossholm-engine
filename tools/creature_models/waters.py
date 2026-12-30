@@ -480,7 +480,7 @@ def fish_ways(a, wave):
              ("swim", beat, bends(beat, -6, 13, 24)), ("tread", 2.0, bends(2.0, 2.5, 7, 12, steps=20))]
     eats = bends(1.2, 3, 8, 14)
     eats["body"]["rotation"] = wave(1.2, lambda u: (-18 + 10 * math.sin(u), 3 * math.sin(u), 0))
-    acts = [("graze", 1.2, True, eats), ("lie", 4.0, True, flop(4.0, 0.25)), ("sleep", 4.0, True, bends(4.0, 0.8, 2, 4))]
+    acts = [("graze", 1.2, True, eats), ("lie", 4.0, True, flop(4.0, 0.25)), ("sleep", 4.0, True, bends(4.0, 0.8, 4, 9))]
     return clips, acts
 
 

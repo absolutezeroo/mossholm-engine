@@ -146,7 +146,8 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
 `gold_ingot.png`, `beef.png`, `cooked_beef.png`, `mutton.png`, `cooked_mutton.png`, `chicken.png`, `cooked_chicken.png`,
 `leather.png`, `feather.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
-`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`).
+`golden_`. `wooden_hammer.png` is ours (`tools/item_pictures/hammer.py`), and so are `salmon.png`, `trout.png`,
+`sardine.png` and their `cooked_` ones (`tools/item_pictures/fish.py`).
 
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 
@@ -293,12 +294,12 @@ The recordings of `assets/audio/` (`mhx_*`, `wild_*`, `grove_*`) came on 2026-12
 game alone: generated with ChatGPT (OpenAI) at the project owner's request, then edited and mixed. Licence: CC0 1.0 (public domain),
 <https://creativecommons.org/publicdomain/zero/1.0/>, chosen by the owner on 2026-12-29.
 `cockcrow_*`, `yap_*`, `yowl_*`, `neigh_*`, `snort_*`, `bray_*`, `whistle_*`, `squeak_*`, `chitter_*`, `hoot_*`, `caw_*`, `croak_*`, `scream_*`,
-`drum_*`, `pik_*`, `twitter_*`, `buzz_*` and `flap_*` are ours: computed by `tools/sounds/creatures.py`, from no recording.
+`drum_*`, `pik_*`, `twitter_*`, `buzz_*`, `flap_*`, `quack_*`, `arf_*`, `chirp_*` and `slap_*` are ours: computed by `tools/sounds/creatures.py`, from no recording.
 
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `models/creatures/`, written by
-`tools/creature_models/creatures.py` and `insects.py`.
+`tools/creature_models/creatures.py`, `insects.py` and `waters.py`.
 
 ## PrimitiveTools (purchased)
 

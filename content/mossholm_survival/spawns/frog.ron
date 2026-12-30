@@ -1,0 +1,17 @@
+// In ponds and along them, wherever it does not freeze. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "frog",
+    with_land: (one_in: 3, group: (2, 5)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:cherry_grove",
+            "core:dark_forest",
+            "core:jungle",
+            "core:savanna",
+        ],
+    ),
+)

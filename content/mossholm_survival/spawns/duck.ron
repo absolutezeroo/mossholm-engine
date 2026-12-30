@@ -1,0 +1,17 @@
+// On the ponds of mild land. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "duck",
+    with_land: (one_in: 5, group: (2, 4)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:cherry_grove",
+            "core:savanna",
+            "core:dark_forest",
+        ],
+        under_sky: true,
+    ),
+)

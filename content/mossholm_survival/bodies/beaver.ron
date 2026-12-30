@@ -1,0 +1,13 @@
+// The beaver's body (ADR 0055): slow on its feet, at home in the water.
+(
+    width: 0.7,
+    height: 0.7,
+    eyes: 0.63,
+    reach: 1.5,
+    walk: (speed: 0.8, sprint: 2.2, sneak: 0.5, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 0.8, sprint: 0.85, rise: 0.4, current: 0.3, sink: 0, wade_depth: 0.12, ledge_reach: 1.0),
+    can: (climb: false, fly: false, noclip: false),
+)

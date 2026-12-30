@@ -1,0 +1,13 @@
+// In warm seas, and now and then farther. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "sea_turtle",
+    with_land: (one_in: 6, group: (1, 2)),
+    where: (
+        in: ["water"],
+        biomes: [
+            "mossholm_survival:warm_sea",
+            "mossholm_survival:deep_warm_sea",
+        ],
+        under_sky: true,
+    ),
+)

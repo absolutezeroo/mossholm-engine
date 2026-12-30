@@ -1,0 +1,13 @@
+// The otter's body (ADR 0055): long and quick, faster than a fish.
+(
+    width: 0.55,
+    height: 0.6,
+    eyes: 0.55,
+    reach: 1.5,
+    walk: (speed: 1.4, sprint: 2.6, sneak: 0.6, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 1.1),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 1.2, sprint: 1.25, rise: 0.6, current: 0.2, sink: 0, wade_depth: 0.12, ledge_reach: 1.0),
+    can: (climb: false, fly: false, noclip: false),
+)

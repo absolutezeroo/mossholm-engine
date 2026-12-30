@@ -1,0 +1,13 @@
+// The jellyfish's body (ADR 0055): its threads hang under its bell.
+(
+    width: 0.5,
+    height: 0.9,
+    eyes: 0.75,
+    reach: 1.5,
+    walk: (speed: 0.4, sprint: 1.0, sneak: 0.4, step_up: 0),
+    air: (half_life_ms: 80),
+    jump: (height: 0.1),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 0.25, sprint: 0.25, rise: 0.14, current: 0.6, sink: 0, wade_depth: 0.1, ledge_reach: 0),
+    can: (climb: false, fly: false, noclip: false),
+)

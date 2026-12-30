@@ -1,0 +1,3 @@
+// Creature tag `mossholm_survival:fishers` (ADR 0097): those that catch fish in the water. A creature of any pack joins it with
+// `tags: [...]` in its own file, and fish flee it.
+(description: "They catch fish: what swims flees them.")

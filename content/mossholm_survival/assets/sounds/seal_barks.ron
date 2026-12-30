@@ -1,0 +1,10 @@
+// Seals on the ice.
+(
+    files: ["arf_1", "arf_2", "arf_3"],
+    volume: (0.32, 0.42),
+    pitch: (0.9, 1.08),
+    heard_from: 52,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.seal_barks",
+)

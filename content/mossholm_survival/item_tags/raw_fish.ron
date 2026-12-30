@@ -1,0 +1,3 @@
+// Item tag `mossholm_survival:raw_fish` (ADR 0092): fish out of the water, for those that eat it from the hand. An item of
+// any pack joins it with `tags: [...]` in its own file.
+(description: "Fish, as caught.")

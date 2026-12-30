@@ -1,0 +1,72 @@
+// Many on the ice and the cold beaches, loud and lazy. In the water it is another animal. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:seal",
+    tags: ["mossholm_survival:prey", "mossholm_survival:fishers"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 12, at_min: die, changes: [(each_s: 0.05)]),
+        // Its breath: 167 seconds under water, and one or two at the surface to have it back.
+        "breath": (max: 100, changes: [(each_s: -0.6, when: breathless), (each_s: 60, when: not(breathless))]),
+        "fear": (max: 100, start: 0, changes: [(each_s: -7)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),
+    },
+    ways: (fluids: lives, deep: (0.32, 12), likes: ["#ice", "#sand"]),
+    senses: (sees: (range: 20, angle: 280, dark: 0.6), hears: 1.2, smells: 10),
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 18, each_s: 120, at_once: 25),
+        (of: stranger(40), gauge: "fear", within: 6, each_s: 50, at_once: 10),
+    ],
+    // Those it keeps to: the oldest leads.
+    group: (within: 32, most: 10),
+    calls: {
+        "bark": (reaches: 40),
+        "alarm": (reaches: 36, about: cause("fear")),
+    },
+    voice: [
+        (call: "bark", when: all([not(in_fluid), hours(from: 5, to: 22)]), every_s: (15, 70)),
+        (call: "alarm", when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), every_s: (2, 6)),
+    ],
+    heeds: [
+        (call: "alarm", gauge: "fear", adds: 45),
+    ],
+    does: [
+        (name: "dive_away", rank: 31, when: all([in_fluid, harmed_within(8)]), while: harmed_within(8), do: flee(from: striker, to: 28, pace: swim_fast)),
+        (name: "plunge", rank: 30, when: all([not(in_fluid), any([harmed_within(8), gauge(name: "fear", at_least: 45)])]), do: go_to(blocks: ["water"], within: 28, pace: run), again_s: (4, 8)),
+        (name: "bolt", rank: 29, when: all([not(in_fluid), harmed_within(8)]), while: harmed_within(8), do: flee(from: striker, to: 20)),
+        (name: "slip_away", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 45)]), do: flee(from: cause("fear"), to: 24, pace: swim_fast), again_s: (2, 5)),
+        (name: "flee", rank: 20, when: all([not(in_fluid), gauge(name: "fear", at_least: 45)]), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 18)),
+        // To the surface before its breath is gone.
+        (name: "breathe", rank: 15, when: all([in_fluid, gauge(name: "breath", under: 25)]), do: go_to(blocks: ["water"], within: 6, pace: swim_fast), then: [
+            stand(s: (2, 4)),
+        ]),
+        // After a fish, if one is near.
+        (name: "hunt", rank: 8, when: all([in_fluid, gauge(name: "hunger", under: 45), knows(who: one_of(["#fish"]), within: 16)]),
+            do: attack(who: one_of(["#fish"]), by: "bite", s: (6, 14), pace: swim_fast), then: [adds(gauge: "hunger", amount: 45)], again_s: (15, 60)),
+        (name: "forage", weight: 7, by: [low("hunger")], when: in_fluid, do: go_to(blocks: ["#sand", "gravel", "#rock", "#soil"], within: 14, pace: swim), then: [
+            act(name: "graze", s: (3, 7)),
+            adds(gauge: "hunger", amount: 18),
+        ]),
+        // Hungry, it leaves the ice; fed, it comes back to it.
+        (name: "launch", weight: 6, by: [low("hunger")], when: not(in_fluid), do: go_to(blocks: ["water"], within: 32), again_s: (20, 60)),
+        (name: "haul_out", weight: 7, by: [high("hunger")], when: in_fluid, do: go_to(blocks: ["#ice", "#sand", "gravel", "snow_block"], within: 30), then: [act(name: "lie", s: (30, 120))],
+            again_s: (30, 100)),
+        (name: "bask", weight: 8, when: not(in_fluid), do: act(name: "lie", s: (15, 70)), again_s: (4, 15)),
+        (name: "sleep", rank: 5, when: all([not(in_fluid), hours(from: 22, to: 5)]), do: sleep(s: (60, 200))),
+        (name: "swim", weight: 6, when: in_fluid, do: wander(within: 22, pace: swim), again_s: (0, 3)),
+        (name: "play", weight: 1.5, when: in_fluid, do: wander(within: 14, pace: swim_fast), again_s: (10, 40)),
+        // Its head out, to see who is there.
+        (name: "bob", weight: 1.5, when: in_fluid, do: go_to(blocks: ["water"], within: 6, pace: swim), then: [look_around(s: (3, 8))], again_s: (15, 60)),
+        (name: "look", weight: 1.5, when: not(in_fluid), do: look_around(s: (1, 4))),
+        (name: "shuffle", weight: 2, when: not(in_fluid), do: wander(within: 6), again_s: (4, 20)),
+    ],
+    // How it strikes: the act of that name is played meanwhile, if its look has one.
+    strikes: {
+        "bite": (harm: "bite", amount: 3, reach: 0.8, push: 2, lands_s: 0.3, every_s: 1.2),
+    },
+    // How much a blow moves it, in percent less.
+    resists_push: 40,
+    gives: "mossholm_survival:fur",
+    // Who strikes it is a stranger again, or nearly.
+    struck: (trust: -40),
+)

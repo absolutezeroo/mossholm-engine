@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:cooked_sardine` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:sardine")],
+    gives: [(item: "mossholm_survival:cooked_sardine")],
+    group: "things",
+)

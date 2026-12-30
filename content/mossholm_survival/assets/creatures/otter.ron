@@ -1,0 +1,33 @@
+// What the otter looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/otter.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.39),
+        run: (clip: "run", stride: 0.52),
+        swim: (clip: "swim"),
+        tread: (clip: "tread"),
+    },
+    // What its deeds play while it rests, on the ground or afloat, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", every_s: 1.2)]),
+        // On its back.
+        "float": (clip: "float", fade_ms: 700),
+        "rear": (clip: "rear", fade_ms: 500),
+        "bite": (clip: "bite", fade_ms: 90, moving: true),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "chirp": [(sound: "mossholm_survival:chirps", from: "head")],
+    },
+    steps: (loud: 0.3, pitch: 1.4, each: 0.5),
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "models/creatures/otter_dark.png"),
+    ],
+    sizes: (0.88, 1.12),
+    leans: 55,
+)

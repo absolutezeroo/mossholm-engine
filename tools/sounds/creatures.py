@@ -383,6 +383,44 @@ def flap(turn):
     return x / np.abs(x).max() * along([(0, 0), (0.3, 1), (0.55, 0.5), (1, 0)], count)
 
 
+def quack(turn):
+    """A duck's: through the nose, the first the loudest, each lower than the one before."""
+    mouth = [(1250, 210, 1.0), (2350, 330, 0.75), (3500, 600, 0.35)]
+    def one(seconds, up, loud):
+        x = voice(seconds, [(0, 330 * up), (0.2, 390 * up), (1, 285 * up)], [(0, mouth), (0.5, [(1050, 210, 1.0), (2100, 330, 0.8), (3300, 600, 0.3)]), (1, mouth)], rough=0.9, breath=0.18, tilt=0.45, shakes=(75, 0.18))
+        return loud * shape(x, [(0, 0), (0.07, 1), (0.55, 0.8), (1, 0)])
+    return joined(*[(0.27 * k, one(0.2 - 0.012 * k, 1 - 0.045 * k + 0.04 * (turn % 2), 1 - 0.16 * k)) for k in range((1, 3, 5, 2)[turn])])
+
+
+def arf(turn):
+    """A seal's: hollow, from deep in the throat, one to three."""
+    mouth = [(420, 130, 1.0), (900, 220, 0.75), (2300, 500, 0.25)]
+    def one(seconds, up, loud):
+        x = voice(seconds, [(0, 150 * up), (0.25, 235 * up), (1, 135 * up)], [(0, [(300, 120, 1.0), (700, 200, 0.5), (2300, 500, 0.1)]), (0.35, mouth), (1, [(320, 120, 1.0), (760, 200, 0.5), (2200, 500, 0.1)])], rough=1.3, breath=0.3, tilt=0.5, shakes=(38, 0.3))
+        return loud * shape(x, [(0, 0), (0.12, 1), (0.6, 0.8), (1, 0)])
+    return joined(*[(0.46 * k, one(0.32 + 0.05 * turn, 1 + 0.06 * k - 0.05 * turn, 1 - 0.12 * k)) for k in range(1 + turn)])
+
+
+def chirp(turn):
+    """An otter's: a thin whistle that jumps up, again and again."""
+    def one(seconds, hz, loud):
+        t = np.linspace(0, 1, int(seconds * RATE))
+        line = hz * (1 + 0.42 * np.minimum(1, 3 * t) - 0.2 * t) * (1 + 0.02 * slow(len(t), 25))
+        phase = 2 * np.pi * np.cumsum(line) / RATE
+        return loud * (np.sin(phase) + 0.3 * np.sin(2 * phase) + 0.1 * np.sin(3 * phase)) * np.sin(np.pi * t) ** 0.6
+    return joined(*[(0.21 * k + 0.02 * DICE.random(), one(0.13, 1900 + 120 * turn - 40 * k, 1 - 0.14 * k)) for k in range(1 + turn)])
+
+
+def slap(turn):
+    """A flat tail on the water: a crack, then what it threw up falls back."""
+    count = int(0.75 * RATE)
+    crack = passed(DICE.standard_normal(count)[:, None], low=2600 - 200 * turn, high=90)[:, 0]
+    crack *= np.exp(-np.arange(count) / RATE * 34)
+    thud = np.sin(2 * np.pi * np.cumsum(120 * np.exp(-np.arange(count) / RATE * 9) + 45) / RATE) * np.exp(-np.arange(count) / RATE * 20)
+    rain = passed(DICE.standard_normal(count)[:, None], low=6500, high=1200)[:, 0] * along([(0, 0), (0.12, 0.6), (0.3, 1), (1, 0)], count) * (0.5 + 0.5 * slow(count, 60))
+    return crack / np.abs(crack).max() + 0.8 * thud + 0.16 * rain / np.abs(rain).max()
+
+
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
@@ -390,7 +428,8 @@ MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (sq
         "yap": (yap, 3), "yowl": (yowl, 2), "neigh": (neigh, 3), "snort": (snort, 3), "bray": (bray, 2), "whistle": (whistle, 3),
         "squeak": (squeak, 3), "chitter": (chitter, 3),
         "hoot": (hoot, 5), "caw": (caw, 3), "croak": (croak, 3), "scream": (scream, 3), "drum": (drum, 3), "pik": (pik, 3),
-        "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3)}
+        "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3),
+        "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3)}
 
 
 def ready(name):

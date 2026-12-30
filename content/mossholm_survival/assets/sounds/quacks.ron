@@ -1,0 +1,10 @@
+// A duck that talks, or warns.
+(
+    files: ["quack_1", "quack_2", "quack_3", "quack_4"],
+    volume: (0.26, 0.34),
+    pitch: (0.94, 1.06),
+    heard_from: 36,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.quacks",
+)

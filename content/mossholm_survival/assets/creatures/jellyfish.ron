@@ -1,0 +1,24 @@
+// What the jellyfish looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "models/creatures/jellyfish.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.5),
+        run: (clip: "run", stride: 0.8),
+        swim: (clip: "swim"),
+        tread: (clip: "tread"),
+    },
+    // What its deeds play while it rests, on the ground or afloat, by the names its file in `creatures/` gives them.
+    acts: {
+        "lie": (clip: "lie", fade_ms: 900),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    steps: (loud: 0),
+    coats: [
+        (weight: 3),
+        (weight: 2, skin: "models/creatures/jellyfish_blue.png"),
+        (weight: 1, skin: "models/creatures/jellyfish_amber.png"),
+    ],
+    sizes: (0.8, 1.25),
+)

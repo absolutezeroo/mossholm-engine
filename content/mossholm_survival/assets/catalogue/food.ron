@@ -2,5 +2,5 @@
 (
     icon: "bread",
     order: 60,
-    items: ["apple", "golden_apple", "bread", "mushroom_stew", "dried_kelp", "beef", "cooked_beef", "pork", "cooked_pork", "mutton", "cooked_mutton", "chicken", "cooked_chicken", "rabbit_meat", "cooked_rabbit_meat", "venison", "cooked_venison", "honey_bottle", "potion_of_*"],
+    items: ["apple", "golden_apple", "bread", "mushroom_stew", "dried_kelp", "beef", "cooked_beef", "pork", "cooked_pork", "mutton", "cooked_mutton", "chicken", "cooked_chicken", "rabbit_meat", "cooked_rabbit_meat", "venison", "cooked_venison", "salmon", "cooked_salmon", "trout", "cooked_trout", "sardine", "cooked_sardine", "honey_bottle", "potion_of_*"],
 )

@@ -1,0 +1,13 @@
+// The seal's body (ADR 0055): heavy on the ice, light in the water.
+(
+    width: 0.75,
+    height: 0.65,
+    eyes: 0.55,
+    reach: 1.5,
+    walk: (speed: 0.6, sprint: 2.2, sneak: 0.5, step_up: 0.55),
+    air: (half_life_ms: 80),
+    jump: (height: 0.5),
+    // It neither sinks nor floats by itself: it goes up and down as it means to.
+    swim: (speed: 1.2, sprint: 1.2, rise: 0.6, current: 0.2, sink: 0, wade_depth: 0.12, ledge_reach: 1.0),
+    can: (climb: false, fly: false, noclip: false),
+)

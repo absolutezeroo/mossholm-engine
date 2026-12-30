@@ -1,0 +1,17 @@
+// In warm and mild seas, several in one place. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "jellyfish",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 50, most_near: 8, near: 48, away: (18, 52), group: (2, 5)),
+    leaves: (beyond: 72, after_s: 20),
+    where: (
+        in: ["water"],
+        biomes: [
+            "mossholm_survival:warm_sea",
+            "mossholm_survival:deep_warm_sea",
+            "mossholm_survival:sea",
+            "mossholm_survival:deep_sea",
+        ],
+        under_sky: true,
+    ),
+)
