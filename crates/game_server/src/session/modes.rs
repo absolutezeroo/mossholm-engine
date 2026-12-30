@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::{ModeSave, StoredMode};
 
-use super::join::SessionPlayer;
+use super::sessions::SessionPlayer;
 use crate::inventory::{AsideSets, Inventory};
 use crate::world::ChunkSaves;
 

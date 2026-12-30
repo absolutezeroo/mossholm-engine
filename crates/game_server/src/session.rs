@@ -17,6 +17,7 @@ mod placement;
 mod pre_game;
 mod presence;
 mod saves;
+mod sessions;
 
 use bevy::prelude::*;
 
@@ -27,8 +28,7 @@ pub use assets::{ServedAssets, ServedAssetsError};
 pub(crate) use cooldowns::{Cooldowns, tell_cooldowns};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
-pub use join::{JoinRefusal, SessionPlayer, Sessions};
-pub(crate) use join::{Joining, LinkControls};
+pub(crate) use join::Joining;
 pub use limits::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT,
@@ -46,6 +46,8 @@ pub use pre_game::{
 pub(crate) use presence::time_passes;
 pub use saves::LastSaved;
 pub(crate) use saves::{GaugeSaves, save_players_on_stop};
+pub(crate) use sessions::LinkControls;
+pub use sessions::{JoinRefusal, SessionPlayer, Sessions};
 
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, Cooldowns>();

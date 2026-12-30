@@ -28,9 +28,9 @@ use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, StatusSave};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 
 use super::cooldowns::Cooldowns;
-use super::join::SessionPlayer;
 use super::limits::JoinLimits;
 use super::placement::{Placing, Teleported};
+use super::sessions::SessionPlayer;
 use crate::gauges::{BodyRules, GaugeRules, Moment, PlayerGauges};
 use crate::world::{ChunkSaves, WorldClock};
 

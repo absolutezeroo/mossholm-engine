@@ -55,8 +55,9 @@ use lightyear::prelude::{
 
 use super::assets::{AssetDownload, ServedAssets};
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
-use super::join::{JoinContext, JoinRefusal, Joining, SessionPlayer};
+use super::join::{JoinContext, Joining};
 use super::limits::JoinLimits;
+use super::sessions::{JoinRefusal, SessionPlayer};
 use crate::edit::EditLimiter;
 use crate::gauges::GaugeRules;
 use crate::screens::PackScreens;

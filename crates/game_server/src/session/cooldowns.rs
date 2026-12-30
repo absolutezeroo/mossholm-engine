@@ -16,7 +16,7 @@ use game_sim::{Items, Tick, status_ticks};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use super::join::SessionPlayer;
+use super::sessions::SessionPlayer;
 use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
 
