@@ -53,12 +53,14 @@ impl Creatures {
         };
         let trusts = creature.mind.trusts().to_vec();
         let home = creature.mind.home();
+        let data = creature.data.clone();
         let (chunk, kind) = (creature.chunk, creature.kind);
         let Some(grown) = self.put((grows.into, needs), comes) else {
             return;
         };
         if let Some(creature) = self.all.get_mut(&grown) {
             creature.mind.remembers(trusts, home);
+            creature.data = data;
         }
         self.hand_row(id, grown, became);
         self.lives(grown);

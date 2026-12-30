@@ -197,6 +197,10 @@ pub trait ScriptWorld: 'static {
     ) -> Vec<Creature> {
         Vec::new()
     }
+    /// What the pack `pack` keeps on the creature `id`, as the guest wrote it.
+    fn creature_data(&self, _pack: &str, _id: u32) -> Option<Vec<u8>> {
+        None
+    }
     /// What the creature `id` has of the gauge `gauge` of its kind.
     fn creature_gauge(&self, _id: u32, _gauge: &str) -> Option<f64> {
         None
@@ -319,6 +323,7 @@ fn bounded(command: &Command) -> bool {
         Command::CreaturesHarm(harm) => name(&harm.harm),
         Command::CreaturesAdd(add) => name(&add.gauge),
         Command::CreaturesRemove(_) => true,
+        Command::CreaturesSetData(set) => value(&set.value),
         // Ids, slots and counts are the server's to judge.
         Command::GroundTake(_)
         | Command::GroundStore(_)
@@ -416,6 +421,12 @@ pub fn made_together(command: &Command) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `command` writes what mods keep, on a stack, a block or a creature: none is made of an
+/// action being decided, where what it was read from may have changed, or was not there to read.
+pub(crate) fn writes_data(command: &Command) -> bool {
+    made_together(command) || matches!(command, Command::CreaturesSetData(_))
 }
 
 impl<W> types::Host for State<W> {}
@@ -666,6 +677,11 @@ impl<W: ScriptWorld> ground::Host for State<W> {
 }
 
 impl<W: ScriptWorld> creatures::Host for State<W> {
+    fn data(&mut self, id: u32) -> wasmtime::Result<Option<Vec<u8>>> {
+        let (world, pack) = self.read_as_pack()?;
+        Ok(world.creature_data(pack, id))
+    }
+
     fn get(&mut self, id: u32) -> wasmtime::Result<Option<Creature>> {
         Ok(self.read()?.creature(id))
     }

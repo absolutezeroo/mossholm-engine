@@ -45,6 +45,7 @@ fn one_grows_in_its_time_and_stays_itself() {
     let creature = creatures.all.get_mut(&young).unwrap();
     creature.mind.remembers(trusts.clone(), None);
     let key = creature.row.unwrap().key;
+    creatures.set_data(young, ("ns", Some(b"one"))).unwrap();
 
     creatures.clock = 100 + 299;
     creatures.grows(young, &shipped.kinds, land);
@@ -58,6 +59,8 @@ fn one_grows_in_its_time_and_stays_itself() {
     assert!(creatures.gone.contains(&young) && creatures.changed.contains(&half));
     assert_eq!(creature.state.pos, feet(3, 0, 4));
     assert_eq!(creature.mind.trusts(), trusts);
+    let kept = creature.data.as_ref().unwrap();
+    assert_eq!(kept.compartment("ns"), Some(&b"one"[..]));
     let row = creature.row.unwrap();
     assert_eq!((row.key, row.became), (key, 400));
     assert!(creature.thinks.is_some());

@@ -232,6 +232,7 @@ fn ask_scripts(
         ground: GroundView::default(),
         creatures: Creatures::default(),
         creature_kinds: Arc::default(),
+        remains: BTreeMap::new(),
         recipes: Arc::default(),
         modes: Arc::clone(&view.modes),
     };

@@ -2001,6 +2001,40 @@ int creatures_gauge(lua_State* L) {
     return 1;
 }
 
+// Where a creature is filed in `set_here`: no stack's name begins so.
+std::string creature_name(uint32_t id) {
+    return "k" + std::to_string(id);
+}
+
+int creatures_data(lua_State* L) {
+    reading(L);
+    uint32_t id = creature_id(L, 1);
+    auto set = set_here.find(creature_name(id));
+    if (set != set_here.end())
+        return push_kept(L, set->second);
+    mossholm_script_api_creatures_stored_value_t found{};
+    if (!mossholm_script_api_creatures_data(id, &found))
+        return push_kept(L, std::string());
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_creatures_stored_value_free(&found);
+    return push_kept(L, kept);
+}
+
+int creatures_set_data(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_SET_DATA);
+    if (lua_gettop(L) < 2)
+        luaL_error(L, "a value to keep, or nil to take it away");
+    out.val.creatures_set_data.id = creature_id(L, 1);
+    bool keeps = !lua_isnil(L, 2);
+    std::string kept = keeps ? pack(L, 2) : std::string();
+    out.val.creatures_set_data.value.is_some = keeps;
+    if (keeps)
+        carry(out.val.creatures_set_data.value.val, kept);
+    asked.push_back(out);
+    set_here[creature_name(out.val.creatures_set_data.id)] = kept;
+    return 0;
+}
+
 int creatures_add_use(lua_State* L) {
     if (!loading)
         luaL_error(L, "uses on creatures are added as the script loads");
@@ -2404,11 +2438,13 @@ const std::vector<Module>& modules() {
          {{"get", creatures_get},
           {"around", creatures_around},
           {"gauge", creatures_gauge},
+          {"data", creatures_data},
           {"add_use", creatures_add_use},
           {"spawn", creatures_spawn},
           {"remove", creatures_remove},
           {"harm", creatures_harm},
-          {"add", creatures_add}}},
+          {"add", creatures_add},
+          {"set_data", creatures_set_data}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},

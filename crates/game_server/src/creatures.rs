@@ -57,6 +57,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::gauges::{BodyRules, Dead, StruckPlayers};
+use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::protected::SafePlaces;
 use crate::round_robin::round_robin;
@@ -75,7 +76,7 @@ use mind::{About, Ask, Asked, Mind, Shown, Thought};
 use over::Lights;
 pub(crate) use over::{Above, Over};
 use paths::{Found, search};
-pub(crate) use scripted::{CreatureDied, CreatureUsed, SeenCreature};
+pub(crate) use scripted::{CreatureDied, CreatureUsed, Remains, SeenCreature};
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
 pub(crate) use tell::KnownCreatures;
@@ -226,6 +227,8 @@ pub(crate) struct Creature {
     trail: Trail,
     /// What the database has of it; `None` for one that only passes.
     row: Option<Row>,
+    /// What mods keep on it: saved with its row.
+    data: Option<StackData>,
 }
 
 /// How one comes into the world.
@@ -420,6 +423,7 @@ impl Creatures {
             heard: None,
             trail: Trail::default(),
             row: None,
+            data: None,
         };
         self.all.insert(number, creature);
         self.put_in(chunk, kind, number);

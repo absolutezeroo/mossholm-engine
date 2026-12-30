@@ -1,6 +1,7 @@
 //! What scripts ask of the creatures, and what they hear of them. The creatures are lent to the scripts'
 //! reads for the length of a run, and come back before a command is made.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
@@ -11,9 +12,12 @@ use game_sim::{Blocks, Bodies, Items, VoxelWorld};
 use game_voxel::ItemTypeId;
 
 use crate::creatures::harmed::Attacker;
-use crate::creatures::{CreatureDied, CreatureLimits, CreatureUsed, Creatures, Kinds, Land};
+use crate::creatures::{
+    CreatureDied, CreatureLimits, CreatureUsed, Creatures, Kinds, Land, Remains,
+};
 use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
+use crate::inventory::StackData;
 use crate::protected::{Areas, NearSpawn};
 
 use super::run::{block_pos, script_pos, thousandths};
@@ -27,6 +31,7 @@ pub(super) struct ScriptCreatures<'w, 's> {
     limits: Option<Res<'w, CreatureLimits>>,
     harms: Option<Res<'w, BodyRules>>,
     near_spawn: NearSpawn<'w>,
+    remains: Option<ResMut<'w, Remains>>,
     /// The kinds the reads look at: copied once, their names and rules never change.
     read: Local<'s, Option<Arc<Kinds>>>,
 }
@@ -55,6 +60,22 @@ impl ScriptCreatures<'_, '_> {
         }
     }
 
+    /// Drops what the dead kept once no script has yet to hear of them: `unheard` names the others, and is
+    /// asked only when something is kept.
+    pub(super) fn forget_remains(&mut self, unheard: impl FnOnce() -> BTreeSet<u32>) {
+        if let Some(remains) = &mut self.remains
+            && !remains.0.is_empty()
+        {
+            let unheard = unheard();
+            remains.0.retain(|id, _| unheard.contains(&id.0));
+        }
+    }
+
+    /// What the dead kept, for the reads of this run.
+    pub(super) fn remains(&self) -> BTreeMap<CreatureId, StackData> {
+        (self.remains.as_ref()).map_or_else(BTreeMap::new, |remains| remains.0.clone())
+    }
+
     /// The kinds there are, for the reads.
     pub(super) fn kinds(&mut self) -> Arc<Kinds> {
         let kinds = &self.kinds;
@@ -62,13 +83,13 @@ impl ScriptCreatures<'_, '_> {
         Arc::clone(self.read.get_or_insert_with(copied))
     }
 
-    /// Makes what `command` asks of a creature, `by` being the player it is the blow of. The event is what
+    /// Makes what `command`, asked by `pack`, asks of a creature, `by` being the player it is the blow of. The event is what
     /// its script hears of one it asked for.
     pub(super) fn ask(
         &mut self,
         command: &Command,
         ground: &Ground<'_>,
-        by: Option<Attacker>,
+        (pack, by): (&str, Option<Attacker>),
     ) -> Result<Option<Event>, String> {
         if !ground.saving {
             return Err("what comes of it could not be saved".to_owned());
@@ -98,6 +119,11 @@ impl ScriptCreatures<'_, '_> {
                     })
                 });
                 Ok(made)
+            }
+            Command::CreaturesSetData(set) => {
+                let kept = (pack, set.value.as_deref());
+                creatures.set_data(CreatureId(set.id), kept)?;
+                Ok(None)
             }
             Command::CreaturesRemove(remove) => {
                 creatures.take_away(CreatureId(remove.id))?;
@@ -135,8 +161,11 @@ pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
     items: Option<Res<'_, Items>>,
     frame: Option<ResMut<'_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    (mut heard, mut remains): (ResMut<'_, Heard>, ResMut<'_, Remains>),
 ) {
+    if let Some(data) = &died.data {
+        remains.0.insert(died.id, data.clone());
+    }
     let event = Event::CreaturesDied(CreaturesDiedEvent {
         id: died.id.0,
         kind: died.kind.clone(),

@@ -391,6 +391,7 @@ fn the_last_write_of_a_creature_stands_for_those_before_it() {
                 home: None,
                 gauges: Vec::new(),
                 trusts: Vec::new(),
+                data: None,
             },
         )),
     };

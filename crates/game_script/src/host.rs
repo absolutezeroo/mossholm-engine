@@ -17,7 +17,7 @@ use crate::bindings::{
 use crate::event::Event;
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, pack_of};
-use crate::script::{Script, ScriptWorld, link, made_together, opens};
+use crate::script::{Script, ScriptWorld, link, opens, writes_data};
 use crate::storage::{Change, Pack, Space};
 use crate::timers::Timers;
 
@@ -684,7 +684,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     // between: a decision that writes data, or opens a transaction, is made of
                     // nothing but its refusal. Dropping the write alone would give or take what
                     // it was to go with.
-                    let writes = commands.iter().any(made_together);
+                    let writes = commands.iter().any(writes_data);
                     if writes {
                         self.said.lines.push((
                             name.clone(),
@@ -759,6 +759,18 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let script = &hearing.script;
             script.name == name && !script.stopped && script.hears.contains(&hook)
         })
+    }
+
+    /// The creatures whose death a script has yet to hear of: what was kept on them is to be kept
+    /// still. One held back by a tick's steps is heard at a later one.
+    #[must_use]
+    pub fn unheard_deaths(&self) -> BTreeSet<u32> {
+        let queued = self.scripts.iter().flat_map(|hearing| &hearing.queue);
+        (queued.filter_map(|queued| match &*queued.event {
+            Event::CreaturesDied(died) => Some(died.id),
+            _ => None,
+        }))
+        .collect()
     }
 
     /// Events waiting to run, over all scripts.

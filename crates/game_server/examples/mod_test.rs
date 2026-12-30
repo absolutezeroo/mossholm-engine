@@ -801,6 +801,7 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesRemove(_) => "creatures.remove",
         Command::CreaturesHarm(_) => "creatures.harm",
         Command::CreaturesAdd(_) => "creatures.add",
+        Command::CreaturesSetData(_) => "creatures.set_data",
     }
 }
 

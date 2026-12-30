@@ -20,6 +20,7 @@ use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 use super::{
     Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land, floor_near,
 };
+use crate::inventory::StackData;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 /// The longest a creature is taken to have been away, in ticks: a day of twenty minutes. One found again after
@@ -246,6 +247,7 @@ impl Creatures {
             home: creature.mind.home(),
             gauges,
             trusts: creature.mind.trusts().to_vec(),
+            data: creature.data.as_ref().map(|data| data.bytes().to_vec()),
         };
         let from = row.chunk.replace(chunk);
         Some(CreatureWrite {
@@ -357,6 +359,7 @@ impl Creatures {
         self.kept.here.insert(key, number);
         if let Some(creature) = self.all.get_mut(&number) {
             creature.mind.remembers(record.trusts.clone(), record.home);
+            creature.data = record.data.clone().map(StackData::new);
             creature.row = Some(Row {
                 key,
                 chunk: Some(chunk),
