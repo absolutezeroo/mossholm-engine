@@ -30,7 +30,7 @@ One element and those inside it.
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
 | `frame` | [Frame](#frame) | allowed | The box painted behind it. Not on a button nor a slot, which have their own. |
-| `visible_if` | text | allowed | Shown only while this flag is true. In a row of a mod's list, a column that is a flag too, and what holds of the row: `chosen` or `other`, `allowed` or `refused`. Anywhere in the screen, `offers.loading` while the rows of the list `offers` still come, `offers.empty` once it has none. |
+| `visible_if` | text | allowed | Shown only while this flag is true. In a row of a mod's list, a column that is a flag too, and what holds of the row: `chosen` or `other`, `allowed` or `refused`. Anywhere in the screen, `offers.loading` while the rows of the list `offers` still come, `offers.empty` once it has none. Of one with a `search`, `offers.searching` while something is typed, `offers.no_match` once no row has it; of one with `orders`, `offers.reversed`. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `tip` | [Tip](#tip) | allowed | A menu's only: what is said of the element beside it, while the pointer rests on it or the keyboard is on it. Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone. |
 | `breathes` | [Breathing](#breathing) | allowed | A menu's Image or Panel only, that holds nothing, out of its lists and its `Scroll`, four in a menu: its picture and its box fade and come back, again and again. |
@@ -53,12 +53,13 @@ with a `height` or `grow: true`.
 
 ### `TextField`
 
-A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
-the field's, its `padding` the room inside (the theme's without).
+A one-line text field the game reads, as the kit draws it. Its `width` is
+the field's, its `padding` the room inside (the theme's without). In a mod's screen, the search of a list; there a
+`frame` or an `image` takes the place of the box the kit draws.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of the field, among those the menu has. |
+| `of` | text | refused | The name of the field, among those the menu has; in a mod's screen, `<list>.search`, of a list with a `search`. |
 | `size` | whole number, 0 to 65535 | allowed | How high its letters are; the theme's buttons' without. |
 | `hint` | text | allowed | A key of the language files: what is shown there while the field is empty. |
 
@@ -72,11 +73,11 @@ An on or off switch of the kit. A menu's only.
 
 ### `Cycler`
 
-One choice among a few, with an arrow on each side. A menu's only.
+One choice among a few, with an arrow on each side, as the kit draws it. In a mod's screen, the order of a list.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what it chooses, among those the menu has. |
+| `of` | text | refused | The name of what it chooses, among those the menu has; in a mod's screen, `<list>.order`, of a list with `orders`. |
 
 ### `Dropdown`
 
@@ -86,7 +87,7 @@ Without any, it is drawn as `menus/choices.ron` says.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen. |
+| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen; `<list>.order` too, there. |
 
 ### `Popup`
 
@@ -102,7 +103,7 @@ once for each choice, as in a `Popup`; without any, it is drawn as `menus/choice
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen. |
+| `of` | text | refused | The name of what it chooses, among the cyclers of the menu or the inputs of the screen; `<list>.order` too, there. |
 
 ### `Actions`
 
@@ -469,7 +470,8 @@ Written `Toggle(…)`, with text.
 Written `Do(…)`, with text.
 
 Something the engine does: in a menu, one of its actions; in a row of a mod's list, `choose`, which gives the row
-to the input that is one of that list.
+to the input that is one of that list. Elsewhere in the screen, `<list>.clear` empties the search of a list and
+`<list>.reverse` turns its order round.
 
 ## ButtonTextures
 
