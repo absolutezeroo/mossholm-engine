@@ -4,9 +4,12 @@
 use bevy::prelude::*;
 
 /// Gives the app these block textures: the looks, the files they come from and their pixels
-/// apart, moved out and not cloned. [`textures::BlockTextures`] itself stays until the
+/// apart, moved out and not cloned. [`crate::block_textures::BlockTextures`] itself stays until the
 /// materials upload it (`material`).
-pub(crate) fn replace_textures(world: &mut World, mut textures: textures::BlockTextures) {
+pub(crate) fn replace_textures(
+    world: &mut World,
+    mut textures: crate::block_textures::BlockTextures,
+) {
     let looks = chunks::PackLooks(std::mem::take(&mut textures.pack));
     world.insert_resource(looks);
     world.insert_resource(std::mem::take(&mut textures.files));

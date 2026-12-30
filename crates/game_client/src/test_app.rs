@@ -13,7 +13,7 @@ use bevy::tasks::block_on;
 use bevy::winit::WinitPlugin;
 
 use crate::content;
-use crate::settings::ClientSettings;
+use crate::settings::{self, ClientSettings};
 
 /// No renderer: the app has no render sub-app.
 pub(crate) fn no_renderer() -> RenderCreation {
