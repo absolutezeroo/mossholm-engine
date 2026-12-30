@@ -89,7 +89,9 @@ fn the_counters_come_from_their_owners() {
     app.world_mut()
         .spawn(ChunkStream::new(&StreamingLimits::default()));
     app.update();
-    let m = metrics(&app);
+    let ServerMetrics {
+        work, counters: m, ..
+    } = metrics(&app);
     assert_eq!(
         (m.tick, m.clients, m.chunks_loaded, m.chunks_generating),
         (10, 2, 2, 0)
@@ -108,7 +110,7 @@ fn the_counters_come_from_their_owners() {
         (0, 0, 0)
     );
     assert_eq!(
-        m.work.fixed_steps, 0,
+        work.fixed_steps, 0,
         "the first tick has nothing to count from"
     );
 
@@ -120,14 +122,17 @@ fn the_counters_come_from_their_owners() {
 #[test]
 fn work_is_the_difference_between_two_snapshots() {
     let before = ServerMetrics {
-        tick: u32::MAX,
         ticks: 5,
-        chunks_generated: 100,
-        chunks_read: 7,
-        chunks_sent: 50,
-        bytes_sent: 5000,
-        edits_accepted: 4,
-        edits_rejected: 1,
+        counters: Counters {
+            tick: u32::MAX,
+            chunks_generated: 100,
+            chunks_read: 7,
+            chunks_sent: 50,
+            bytes_sent: 5000,
+            edits_accepted: 4,
+            edits_rejected: 1,
+            ..Counters::default()
+        },
         ..ServerMetrics::default()
     };
     let now = Counters {
@@ -146,7 +151,10 @@ fn work_is_the_difference_between_two_snapshots() {
         ..Counters::default()
     };
     let after = before.next(TickTimes::default(), now, true);
-    assert_eq!((after.tick, after.world_clock), (1, 9_000));
+    assert_eq!(
+        (after.counters.tick, after.counters.world_clock),
+        (1, 9_000)
+    );
     assert_eq!(
         after.work,
         TickWork {
@@ -160,17 +168,7 @@ fn work_is_the_difference_between_two_snapshots() {
         }
     );
     assert_eq!((after.ticks, after.slow_ticks), (6, 1));
-    // The running totals are the counters'.
-    assert_eq!(
-        (
-            after.chunks_read,
-            after.chunk_loads_failed,
-            after.chunks_quarantined
-        ),
-        (10, 2, 1)
-    );
-    assert_eq!(after.lookup_waits, [9, 1, 0, 0]);
-    assert_eq!(after.acquire_updates, [170, 3, 1]);
+    assert_eq!(after.counters, now);
     // A client left: its share of the sums goes with it, the difference reads zero.
     let left = Counters {
         chunks_sent: 0,
@@ -417,7 +415,7 @@ fn idle_runner_pace_and_recording_cost() {
 fn the_block_update_and_catch_up_counters_are_read() {
     let mut app = app(Duration::ZERO);
     app.update();
-    let m = metrics(&app).blocks;
+    let m = metrics(&app).counters.blocks;
     assert_eq!(
         (m.blocks_broken, m.support_checks, m.support_waiting),
         (0, 0, 0)
@@ -435,7 +433,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
     updates.catch_up.hold(game_voxel::BlockPos::new(7, 7, 7));
     app.insert_resource(updates);
     app.update();
-    let m = metrics(&app).blocks;
+    let m = metrics(&app).counters.blocks;
     assert_eq!((m.blocks_broken, m.block_updates_queued), (4, 1));
     assert_eq!(m.scheduled_stale, 3);
     assert_eq!(
@@ -457,9 +455,13 @@ fn the_stacks_that_lie_are_counted() {
     use game_sim::LyingBody;
     use game_voxel::{BlockPos, SubBlockPos};
 
+    let counted = |app: &App| {
+        let counters = metrics(app).counters;
+        (counters.lying, counters.lying_moving)
+    };
     let mut app = app(Duration::ZERO);
     app.update();
-    assert_eq!((metrics(&app).lying, metrics(&app).lying_moving), (0, 0));
+    assert_eq!(counted(&app), (0, 0));
     let mut lying = Lying::default();
     let at = SubBlockPos::from_block(BlockPos::new(1, 2, 3));
     let lies = Lies {
@@ -476,7 +478,7 @@ fn the_stacks_that_lie_are_counted() {
     app.insert_resource(lying);
     app.update();
     // Until a tick finds it at rest, it may fall.
-    assert_eq!((metrics(&app).lying, metrics(&app).lying_moving), (1, 1));
+    assert_eq!(counted(&app), (1, 1));
 }
 
 /// Under the ground the host's player gets the cave biome of its block, beside its column's; back

@@ -25,10 +25,11 @@ impl BiomeNames {
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
 /// `game_server`, so the binary that assembles both converts.
 pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> ServerMetricsSample {
-    let (times, blocks) = (metrics.times, metrics.blocks);
+    let (times, counters) = (metrics.times, &metrics.counters);
+    let blocks = &counters.blocks;
     let name = |names: &[String], index: Option<u8>| names.get(usize::from(index?)).cloned();
     ServerMetricsSample {
-        tick: metrics.tick,
+        tick: counters.tick,
         slowest: ServerTickTimes {
             total: times.total,
             period: times.period,
@@ -40,20 +41,20 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
         },
         ticks: 1,
         slow_ticks: metrics.slow_ticks,
-        clients: metrics.clients,
-        chunks_loaded: metrics.chunks_loaded,
-        chunks_generating: metrics.chunks_generating,
-        chunks_generated: metrics.chunks_generated,
-        chunks_read: metrics.chunks_read,
-        chunk_loads_failed: metrics.chunk_loads_failed,
-        chunks_quarantined: metrics.chunks_quarantined,
-        lookup_waits: metrics.lookup_waits,
-        acquire_updates: metrics.acquire_updates,
-        chunks_in_flight: metrics.chunks_in_flight,
-        chunks_sent: metrics.chunks_sent,
-        bytes_sent: metrics.bytes_sent,
-        edits_accepted: metrics.edits_accepted,
-        edits_rejected: metrics.edits_rejected,
+        clients: counters.clients,
+        chunks_loaded: counters.chunks_loaded,
+        chunks_generating: counters.chunks_generating,
+        chunks_generated: counters.chunks_generated,
+        chunks_read: counters.chunks_read,
+        chunk_loads_failed: counters.chunk_loads_failed,
+        chunks_quarantined: counters.chunks_quarantined,
+        lookup_waits: counters.lookup_waits,
+        acquire_updates: counters.acquire_updates,
+        chunks_in_flight: counters.chunks_in_flight,
+        chunks_sent: counters.chunks_sent,
+        bytes_sent: counters.bytes_sent,
+        edits_accepted: counters.edits_accepted,
+        edits_rejected: counters.edits_rejected,
         work: ServerWork {
             fluid_steps: blocks.fluid_steps,
             fluid_waiting: blocks.fluid_waiting,
@@ -65,10 +66,10 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
             scheduled_waiting: blocks.scheduled_waiting,
             pushes_moved: blocks.pushes_moved,
             pushes_waiting: blocks.pushes_waiting,
-            lying: metrics.lying,
-            lying_moving: metrics.lying_moving,
-            creatures: metrics.creatures,
-            creatures_moving: metrics.creatures_moving,
+            lying: counters.lying,
+            lying_moving: counters.lying_moving,
+            creatures: counters.creatures,
+            creatures_moving: counters.creatures_moving,
         },
         biome: name(&names.surface, metrics.host_biomes.surface),
         cave_biome: name(&names.caves, metrics.host_biomes.cave),

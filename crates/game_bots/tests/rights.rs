@@ -111,6 +111,7 @@ fn only_the_bot_given_the_right_runs_its_command() {
         server
             .world()
             .resource::<ServerMetrics>()
+            .counters
             .blocks
             .fluid_steps,
         0
@@ -128,6 +129,7 @@ fn only_the_bot_given_the_right_runs_its_command() {
     let flowed = server
         .world()
         .resource::<ServerMetrics>()
+        .counters
         .blocks
         .fluid_steps;
     assert!(flowed > 0, "what it poured flows");

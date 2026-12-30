@@ -84,9 +84,9 @@ pub(super) fn log_if_slow(
         return;
     };
     let (phase, phase_time) = times.largest_phase();
-    let work = metrics.work;
+    let (work, counters) = (metrics.work, &metrics.counters);
     warn!(
-        tick = metrics.tick,
+        tick = counters.tick,
         tick_ms = ms(times.total),
         threshold_ms = ms(settings.threshold),
         receive_ms = ms(times.receive),
@@ -99,9 +99,9 @@ pub(super) fn log_if_slow(
         chunks_sent = work.chunks_sent,
         bytes_sent = work.bytes_sent,
         edits = work.edits,
-        chunks_generating = metrics.chunks_generating,
-        chunks_loaded = metrics.chunks_loaded,
-        clients = metrics.clients,
+        chunks_generating = counters.chunks_generating,
+        chunks_loaded = counters.chunks_loaded,
+        clients = counters.clients,
         slow_ticks_not_logged = not_logged,
         "slow server tick: {:.1} ms, mostly {phase} ({:.1} ms)",
         ms(times.total),

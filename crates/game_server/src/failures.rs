@@ -143,7 +143,7 @@ fn failures() -> MutexGuard<'static, Failures> {
     FAILURES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Failures since [`install`], logged or not (`ServerMetrics::system_failures`).
+/// Failures since [`install`], logged or not (`metrics::Counters::system_failures`).
 pub(crate) fn total() -> u64 {
     failures().total
 }

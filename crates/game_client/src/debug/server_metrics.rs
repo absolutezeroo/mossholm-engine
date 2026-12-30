@@ -203,7 +203,7 @@ pub struct ServerMetricsSample {
     pub chunks_loaded: usize,
     pub chunks_generating: usize,
     pub chunks_generated: u64,
-    /// Read back from the world database (`game_server::ServerMetrics::chunks_read`).
+    /// Read back from the world database (`chunks_read` of the counters of `game_server::ServerMetrics`).
     pub chunks_read: u64,
     pub chunk_loads_failed: u64,
     pub chunks_quarantined: u64,

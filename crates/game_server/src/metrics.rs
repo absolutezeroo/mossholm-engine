@@ -33,6 +33,7 @@ mod tests;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use serde::Serialize;
 
 use crate::mechanisms::BlockCounters;
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
@@ -59,104 +60,20 @@ pub(crate) use tick::{SendStart, SimulationStart, TickStart, UpdateStart};
 /// the last system of every tick (schedule [`TickEnd`]).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ServerMetrics {
-    /// The simulation tick at the end of the last server tick (`game_sim::Tick`, lightyear's).
-    pub tick: u32,
-    /// The world's clock at the end of that tick, in game ticks (ADR 0052): it goes on from one
-    /// run to the next.
-    pub world_clock: u64,
     /// Server ticks measured since start.
     pub ticks: u64,
     /// Where the last tick's wall time went.
     pub times: TickTimes,
     /// What the last tick did.
     pub work: TickWork,
-    /// Connected clients (links with a chunk stream).
-    pub clients: usize,
-    /// Chunks in memory (`VoxelWorld::len`).
-    pub chunks_loaded: usize,
-    /// Acquire tasks in flight (`ChunkGeneration::in_progress_len`): a load from the world
-    /// database, else a generation.
-    pub chunks_generating: usize,
-    /// Chunks generated and put in the world since start (never saved: misses only).
-    pub chunks_generated: u64,
-    /// Chunks read back from the world database and put in the world since start (hits).
-    pub chunks_read: u64,
-    /// Loads that failed for a passing reason since start (each retried later).
-    pub chunk_loads_failed: u64,
-    /// Saved chunks found unreadable since start (quarantined: should stay 0).
-    pub chunks_quarantined: u64,
-    /// Lookups answered by the world database since start, by wait: under 1 ms, 1 to 5,
-    /// 5 to 33 (a tick), 33 and over (`world::LOOKUP_WAIT_BOUNDS_MS`).
-    pub lookup_waits: [u64; LOOKUP_WAIT_BUCKETS],
-    /// Acquires integrated since start, by server updates from start to integration: 1 (no
-    /// update added), 2, 3 and more.
-    pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
-    /// Chunks sent and not acknowledged yet, every client together.
-    pub chunks_in_flight: usize,
-    /// Chunks and their bytes (`message_cost`) sent to the clients connected now, since each
-    /// connected: a client that leaves takes its share with it.
-    pub chunks_sent: u64,
-    pub bytes_sent: u64,
-    /// Edits accepted and refused for the clients connected now, since each connected.
-    pub edits_accepted: u64,
-    pub edits_rejected: u64,
     /// Ticks slower than `slow_tick_ms` since start (logged or not).
     pub slow_ticks: u64,
-    /// Failures of the server's systems, commands and observers since start (`failures.rs`), logged
-    /// or not: should stay 0.
-    pub system_failures: u64,
-    /// Requests to the world database's writer not answered yet (`DbClient::pending`).
-    pub db_pending: usize,
-    /// Requests the writer's queue refused since start because it was full (the writer
-    /// behind the tick: edits are refused meanwhile).
-    pub db_full_sends: u64,
-    /// Player interest (ADR 0032, `PlayerInterest`): candidate pairs (within the radius,
-    /// each pair once); players shown to and hidden from a client since start; players whose
-    /// cell change waits past the per-tick budget.
-    pub visible_pairs: usize,
-    /// Players received over all clients, after the visible cap (IM-10): the average a client
-    /// receives is `interest_received / players`.
-    pub interest_received: usize,
-    pub interest_shown: u64,
-    pub interest_hidden: u64,
-    pub interest_queued: usize,
-    /// Players online and identities whose player is loading (`Sessions`).
-    pub players_online: usize,
-    pub players_joining: usize,
-    /// Logins refused since start, whatever the reason (`Sessions::refused`).
-    pub joins_refused: u64,
-    /// For the clients connected now, since each connected: movement inputs dropped by the
-    /// rate limit (`game_net::RejectedInputs`), edit requests dropped past the per-frame cap
-    /// (`EditLimiter::dropped`), chunk acks dropped past the window (`ChunkStream`).
-    pub inputs_rejected: u64,
-    pub edit_requests_dropped: u64,
-    pub acks_dropped: u64,
-    /// Connected clients whose chunk stream is throttled for abusing acks.
-    pub throttled_links: usize,
-    /// What blocks do on their own, since start and now (`mechanisms::BlockUpdates`).
-    pub blocks: BlockCounters,
-    /// Structures brought down since the start (ADR 0045), and their cells.
-    pub collapses_made: u64,
-    pub collapses_cells: u64,
-    /// Stacks that lie in the loaded chunks (ADR 0091), and those of them that move.
-    pub lying: usize,
-    pub lying_moving: usize,
-    /// Creatures in the world, and those of them being moved.
-    pub creatures: usize,
-    pub creatures_moving: usize,
+    /// What the server counts, read at the end of that tick.
+    pub counters: Counters,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
     pub host_biomes: crate::world::BlockBiomes,
-    /// The far view (ADR 0046, `ServerSurface`): tiles built and cached since start, tiles
-    /// cached now, builds in flight.
-    pub far_tiles_built: u64,
-    pub far_tiles_cached: usize,
-    pub far_builds: usize,
-    /// Far view tiles and their bytes (`far::tile_cost`) sent to the clients connected now,
-    /// since each connected.
-    pub far_tiles_sent: u64,
-    pub far_tile_bytes: u64,
 }
 
 /// One tick's wall time, by phase (each phase ends where the next starts). A phase whose
@@ -221,40 +138,80 @@ pub struct TickWork {
     pub edits: u64,
 }
 
-/// The counters read at the end of a tick, before they become a [`ServerMetrics`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Counters {
+/// What the server counts, each read from its owner at the end of a tick (`tick.rs`). In the metrics file each is a
+/// column under its own name, which never changes; the two that are lists are only shown.
+#[derive(Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counters {
+    /// The simulation tick at the end of the last server tick (`game_sim::Tick`, lightyear's).
     pub tick: u32,
+    /// The world's clock at the end of that tick, in game ticks (ADR 0052): it goes on from one
+    /// run to the next.
     pub world_clock: u64,
+    /// Connected clients (links with a chunk stream).
     pub clients: usize,
+    /// Chunks in memory (`VoxelWorld::len`).
     pub chunks_loaded: usize,
+    /// Acquire tasks in flight (`ChunkGeneration::in_progress_len`): a load from the world
+    /// database, else a generation.
     pub chunks_generating: usize,
+    /// Chunks generated and put in the world since start (never saved: misses only).
     pub chunks_generated: u64,
+    /// Chunks read back from the world database and put in the world since start (hits).
     pub chunks_read: u64,
+    /// Loads that failed for a passing reason since start (each retried later).
     pub chunk_loads_failed: u64,
+    /// Saved chunks found unreadable since start (quarantined: should stay 0).
     pub chunks_quarantined: u64,
+    /// Lookups answered by the world database since start, by wait: under 1 ms, 1 to 5,
+    /// 5 to 33 (a tick), 33 and over (`world::LOOKUP_WAIT_BOUNDS_MS`).
+    #[serde(skip)]
     pub lookup_waits: [u64; LOOKUP_WAIT_BUCKETS],
+    /// Acquires integrated since start, by server updates from start to integration: 1 (no
+    /// update added), 2, 3 and more.
+    #[serde(skip)]
     pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
+    /// Chunks sent and not acknowledged yet, every client together.
     pub chunks_in_flight: usize,
+    /// Chunks and their bytes (`message_cost`) sent to the clients connected now, since each
+    /// connected: a client that leaves takes its share with it.
     pub chunks_sent: u64,
     pub bytes_sent: u64,
+    /// Edits accepted and refused for the clients connected now, since each connected.
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    /// Failures of the server's systems, commands and observers since start (`failures.rs`), logged
+    /// or not: should stay 0.
     pub system_failures: u64,
+    /// Requests to the world database's writer not answered yet (`DbClient::pending`).
     pub db_pending: usize,
+    /// Requests the writer's queue refused since start because it was full (the writer
+    /// behind the tick: edits are refused meanwhile).
     pub db_full_sends: u64,
+    /// Player interest (ADR 0032, `PlayerInterest`): candidate pairs (within the radius,
+    /// each pair once); players shown to and hidden from a client since start; players whose
+    /// cell change waits past the per-tick budget.
     pub visible_pairs: usize,
+    /// Players received over all clients, after the visible cap (IM-10): the average a client
+    /// receives is `interest_received / players`.
     pub interest_received: usize,
     pub interest_shown: u64,
     pub interest_hidden: u64,
     pub interest_queued: usize,
+    /// Players online and identities whose player is loading (`Sessions`).
     pub players_online: usize,
     pub players_joining: usize,
+    /// Logins refused since start, whatever the reason (`Sessions::refused`).
     pub joins_refused: u64,
+    /// For the clients connected now, since each connected: movement inputs dropped by the
+    /// rate limit (`game_net::RejectedInputs`), edit requests dropped past the per-frame cap
+    /// (`EditLimiter::dropped`), chunk acks dropped past the window (`ChunkStream`).
     pub inputs_rejected: u64,
     pub edit_requests_dropped: u64,
     pub acks_dropped: u64,
+    /// Connected clients whose chunk stream is throttled for abusing acks.
     pub throttled_links: usize,
+    /// What blocks do on their own, since start and now (`mechanisms::BlockUpdates`).
+    #[serde(flatten)]
     pub blocks: BlockCounters,
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
@@ -265,9 +222,13 @@ pub(crate) struct Counters {
     /// Creatures in the world, and those of them being moved.
     pub creatures: usize,
     pub creatures_moving: usize,
+    /// The far view (ADR 0046, `ServerSurface`): tiles built and cached since start, tiles
+    /// cached now, builds in flight.
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
+    /// Far view tiles and their bytes (`far::tile_cost`) sent to the clients connected now,
+    /// since each connected.
     pub far_tiles_sent: u64,
     pub far_tile_bytes: u64,
 }
@@ -276,10 +237,10 @@ impl ServerMetrics {
     /// The snapshot after this one: the tick measured as `times` (`slow` if over the
     /// threshold), the counters `now`, and what changed in between.
     pub(crate) fn next(&self, times: TickTimes, now: Counters, slow: bool) -> Self {
-        let answered = |accepted: u64, rejected: u64| accepted.saturating_add(rejected);
+        let before = &self.counters;
+        let answered =
+            |counted: &Counters| (counted.edits_accepted).saturating_add(counted.edits_rejected);
         Self {
-            tick: now.tick,
-            world_clock: now.world_clock,
             ticks: self.ticks.saturating_add(1),
             times,
             work: TickWork {
@@ -287,59 +248,18 @@ impl ServerMetrics {
                 fixed_steps: if self.ticks == 0 {
                     0
                 } else {
-                    now.tick.wrapping_sub(self.tick)
+                    now.tick.wrapping_sub(before.tick)
                 },
-                chunks_generated: now.chunks_generated.saturating_sub(self.chunks_generated),
-                chunks_read: now.chunks_read.saturating_sub(self.chunks_read),
-                chunks_sent: now.chunks_sent.saturating_sub(self.chunks_sent),
-                bytes_sent: now.bytes_sent.saturating_sub(self.bytes_sent),
-                edits: answered(now.edits_accepted, now.edits_rejected)
-                    .saturating_sub(answered(self.edits_accepted, self.edits_rejected)),
+                chunks_generated: (now.chunks_generated).saturating_sub(before.chunks_generated),
+                chunks_read: now.chunks_read.saturating_sub(before.chunks_read),
+                chunks_sent: now.chunks_sent.saturating_sub(before.chunks_sent),
+                bytes_sent: now.bytes_sent.saturating_sub(before.bytes_sent),
+                edits: answered(&now).saturating_sub(answered(before)),
             },
-            clients: now.clients,
-            chunks_loaded: now.chunks_loaded,
-            chunks_generating: now.chunks_generating,
-            chunks_generated: now.chunks_generated,
-            chunks_read: now.chunks_read,
-            chunk_loads_failed: now.chunk_loads_failed,
-            chunks_quarantined: now.chunks_quarantined,
-            lookup_waits: now.lookup_waits,
-            acquire_updates: now.acquire_updates,
-            chunks_in_flight: now.chunks_in_flight,
-            chunks_sent: now.chunks_sent,
-            bytes_sent: now.bytes_sent,
-            edits_accepted: now.edits_accepted,
-            edits_rejected: now.edits_rejected,
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
-            system_failures: now.system_failures,
-            db_pending: now.db_pending,
-            db_full_sends: now.db_full_sends,
-            visible_pairs: now.visible_pairs,
-            interest_received: now.interest_received,
-            interest_shown: now.interest_shown,
-            interest_hidden: now.interest_hidden,
-            interest_queued: now.interest_queued,
-            players_online: now.players_online,
-            players_joining: now.players_joining,
-            joins_refused: now.joins_refused,
-            inputs_rejected: now.inputs_rejected,
-            edit_requests_dropped: now.edit_requests_dropped,
-            acks_dropped: now.acks_dropped,
-            throttled_links: now.throttled_links,
-            blocks: now.blocks,
-            collapses_made: now.collapses_made,
-            collapses_cells: now.collapses_cells,
-            lying: now.lying,
-            lying_moving: now.lying_moving,
-            creatures: now.creatures,
-            creatures_moving: now.creatures_moving,
+            counters: now,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
-            far_tiles_built: now.far_tiles_built,
-            far_tiles_cached: now.far_tiles_cached,
-            far_builds: now.far_builds,
-            far_tiles_sent: now.far_tiles_sent,
-            far_tile_bytes: now.far_tile_bytes,
         }
     }
 }

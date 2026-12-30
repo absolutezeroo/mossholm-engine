@@ -5,7 +5,7 @@
 //! One line per row, each a JSON object with a `kind`:
 //! - `header`, once when the file opens: the format version, the build, the start time, the
 //!   settings that shape a run;
-//! - `interval`, every `metrics_interval_ms`: the counters of [`ServerMetrics`] and, per
+//! - `interval`, every `metrics_interval_ms`: the [`Counters`] of [`ServerMetrics`] and, per
 //!   [`TickPhase`], the interval's percentiles and its recorded values as `[µs, count]` pairs
 //!   (each value is the top of its histogram bucket), so that a reader can merge intervals
 //!   exactly into the distribution of a whole plateau;
@@ -37,11 +37,10 @@ use lightyear::prelude::{ConnectionSystems, Link, LinkSystems};
 use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use super::ServerMetrics;
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::{TickEnd, end_tick};
+use super::{Counters, ServerMetrics};
 use crate::config::ServerConfig;
-use crate::mechanisms::BlockCounters;
 use crate::streaming::ChunkStream;
 
 /// Version of the rows' format: a reader refuses another one.
@@ -453,54 +452,12 @@ struct LinkRows {
 struct Interval {
     /// Since the file was opened.
     t_ms: u64,
-    /// The simulation tick.
-    tick: u32,
-    /// The world's clock, in game ticks.
-    world_clock: u64,
     /// Server ticks since start.
     ticks: u64,
-    clients: usize,
-    chunks_loaded: usize,
-    chunks_generating: usize,
-    chunks_generated: u64,
-    chunks_read: u64,
-    chunk_loads_failed: u64,
-    chunks_quarantined: u64,
-    chunks_in_flight: usize,
-    chunks_sent: u64,
-    bytes_sent: u64,
-    edits_accepted: u64,
-    edits_rejected: u64,
     slow_ticks: u64,
-    system_failures: u64,
-    db_pending: usize,
-    db_full_sends: u64,
-    visible_pairs: usize,
-    interest_received: usize,
-    interest_shown: u64,
-    interest_hidden: u64,
-    interest_queued: usize,
-    players_online: usize,
-    players_joining: usize,
-    joins_refused: u64,
-    inputs_rejected: u64,
-    edit_requests_dropped: u64,
-    acks_dropped: u64,
-    throttled_links: usize,
-    /// Its counters are the row's own: each keeps its name there.
+    /// Each is a column of the row's own.
     #[serde(flatten)]
-    blocks: BlockCounters,
-    collapses_made: u64,
-    collapses_cells: u64,
-    lying: usize,
-    lying_moving: usize,
-    creatures: usize,
-    creatures_moving: usize,
-    far_tiles_built: u64,
-    far_tiles_cached: usize,
-    far_builds: usize,
-    far_tiles_sent: u64,
-    far_tile_bytes: u64,
+    counters: Counters,
     /// Chunk bytes each connected link was sent during the interval.
     chunk_bytes_per_link: LinkSpread,
     /// Bytes of all the packets each connected link was sent during the interval, without the
@@ -526,49 +483,9 @@ impl Interval {
     ) -> Self {
         Self {
             t_ms: millis(elapsed),
-            tick: metrics.tick,
-            world_clock: metrics.world_clock,
             ticks: metrics.ticks,
-            clients: metrics.clients,
-            chunks_loaded: metrics.chunks_loaded,
-            chunks_generating: metrics.chunks_generating,
-            chunks_generated: metrics.chunks_generated,
-            chunks_read: metrics.chunks_read,
-            chunk_loads_failed: metrics.chunk_loads_failed,
-            chunks_quarantined: metrics.chunks_quarantined,
-            chunks_in_flight: metrics.chunks_in_flight,
-            chunks_sent: metrics.chunks_sent,
-            bytes_sent: metrics.bytes_sent,
-            edits_accepted: metrics.edits_accepted,
-            edits_rejected: metrics.edits_rejected,
             slow_ticks: metrics.slow_ticks,
-            system_failures: metrics.system_failures,
-            db_pending: metrics.db_pending,
-            db_full_sends: metrics.db_full_sends,
-            visible_pairs: metrics.visible_pairs,
-            interest_received: metrics.interest_received,
-            interest_shown: metrics.interest_shown,
-            interest_hidden: metrics.interest_hidden,
-            interest_queued: metrics.interest_queued,
-            players_online: metrics.players_online,
-            players_joining: metrics.players_joining,
-            joins_refused: metrics.joins_refused,
-            inputs_rejected: metrics.inputs_rejected,
-            edit_requests_dropped: metrics.edit_requests_dropped,
-            acks_dropped: metrics.acks_dropped,
-            throttled_links: metrics.throttled_links,
-            blocks: metrics.blocks,
-            collapses_made: metrics.collapses_made,
-            collapses_cells: metrics.collapses_cells,
-            lying: metrics.lying,
-            lying_moving: metrics.lying_moving,
-            creatures: metrics.creatures,
-            creatures_moving: metrics.creatures_moving,
-            far_tiles_built: metrics.far_tiles_built,
-            far_tiles_cached: metrics.far_tiles_cached,
-            far_builds: metrics.far_builds,
-            far_tiles_sent: metrics.far_tiles_sent,
-            far_tile_bytes: metrics.far_tile_bytes,
+            counters: metrics.counters,
             chunk_bytes_per_link: links.chunk_bytes,
             packet_bytes_per_link: links.packet_bytes,
             view_missing_per_link: links.view_missing,

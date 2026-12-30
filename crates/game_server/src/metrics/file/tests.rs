@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 
 use super::*;
+use crate::mechanisms::BlockCounters;
 
 /// What the writer thread wrote, shared with the test.
 #[derive(Clone, Default)]
