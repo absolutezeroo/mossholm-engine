@@ -14,6 +14,7 @@
 mod coats;
 pub(super) mod gives;
 pub(super) mod struck;
+mod swarm;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use game_sim::{Bodies, BodyState, SimPos};
 
 use self::coats::{Coated, Paint, Wears, read_skin};
 use self::gives::Gives;
+use self::swarm::{Member, fly_about};
 use super::PosesCharacters;
 use super::animation::{
     CreatureAnimator, CreatureClips, CreatureMoves, Faces, animate_creatures, facing_yaw,
@@ -85,7 +87,7 @@ pub(super) struct ShownCreatures {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ShownCreatures>().add_systems(
         Update,
-        (forget_kits, draw, animate_creatures)
+        (forget_kits, draw, fly_about, animate_creatures)
             .chain()
             .in_set(PosesCharacters)
             .in_set(crate::schedule::ClientSet::Scene)
@@ -323,6 +325,7 @@ fn draw(
             continue;
         }
         made += 1;
+        let as_it = moves.clone();
         let look = workshop.looks.0.get(creature.kind.as_str());
         let size = look.map_or(1.0, |look| look.size(creature.own));
         let coat = look.and_then(|look| look.coat(creature.own));
@@ -335,7 +338,29 @@ fn draw(
                 Gives::new(creature.kind.clone(), size),
             ))
             .id();
-        dress(&mut commands, root, kit, (&creature.kind, coat, size));
+        dress(
+            &mut commands,
+            (root, root),
+            kit,
+            (&creature.kind, coat, size),
+        );
+        // None beside a box: it stands for them all.
+        if let (Some(swarm), Kit::Model(..)) = (look.and_then(|look| look.swarm), &*kit) {
+            for number in 0..swarm.count_of(creature.own) {
+                let member = Member {
+                    seed: u32::from(creature.own) << 8 | u32::from(number),
+                    within: swarm.within,
+                };
+                let bundle = (member, Transform::default(), Visibility::default());
+                let one = commands.spawn((bundle, as_it.clone(), ChildOf(root))).id();
+                dress(
+                    &mut commands,
+                    (one, root),
+                    kit,
+                    (&creature.kind, coat, size),
+                );
+            }
+        }
         let now = Shown {
             root,
             kind: creature.kind.clone(),
@@ -363,10 +388,11 @@ fn turn(yaw: f32, to: f32, share: f32) -> f32 {
     (yaw + way * share).rem_euclid(TAU)
 }
 
-/// Puts under `root` what `kit` draws of a creature of `kind`, in its coat and at its size.
+/// Puts under `under` what `kit` draws of a creature of `kind`, in its coat and at its size; `root` is the creature's own
+/// entity, which `under` is, or is beside.
 fn dress(
     commands: &mut Commands<'_, '_>,
-    root: Entity,
+    (under, root): (Entity, Entity),
     kit: &Kit,
     (kind, coat, size): (&CreatureName, Option<usize>, f32),
 ) {
@@ -377,7 +403,7 @@ fn dress(
                 Transform::default(),
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
-                ChildOf(root),
+                ChildOf(under),
             ));
         }
         Kit::Model(scene, clips, coats) => {
@@ -395,11 +421,11 @@ fn dress(
                     Transform::from_scale(Vec3::splat(size)),
                     Visibility::default(),
                     WorldAssetRoot(scene.clone()),
-                    ChildOf(root),
+                    ChildOf(under),
                 ))
                 .observe(
                     move |ready: On<'_, '_, WorldInstanceReady>, mut commands: Commands<'_, '_>| {
-                        let given = (ready.entity, root, clips.clone(), wears.clone());
+                        let given = (ready.entity, (under, root), clips.clone(), wears.clone());
                         commands.run_system_cached_with(assemble, given);
                     },
                 );
@@ -407,12 +433,17 @@ fn dress(
     }
 }
 
-type Assembled = (Entity, Entity, Option<Arc<CreatureClips>>, Option<Wears>);
+type Assembled = (
+    Entity,
+    (Entity, Entity),
+    Option<Arc<CreatureClips>>,
+    Option<Wears>,
+);
 
-/// The model just spawned under `model` is lit as characters are, in its coat, and moves as the body of the
-/// creature `root`.
+/// The model just spawned under `model` is lit as characters are, in its coat, and moves as `moved` says, which is the
+/// creature `root` or one drawn beside it.
 fn assemble(
-    In((model, root, clips, wears)): In<Assembled>,
+    In((model, (moved, root), clips, wears)): In<Assembled>,
     spawned: Spawned<'_, '_>,
     children: Query<'_, '_, &Children>,
     names: Query<'_, '_, &Name>,
@@ -432,7 +463,7 @@ fn assemble(
     if let Some(clips) = clips {
         let bones = bones_under(model, clips.bones(), (&children, &names), &mut commands);
         let animator = CreatureAnimator::new(clips, bones);
-        commands.entity(root).try_insert(animator);
+        commands.entity(moved).try_insert(animator);
     }
     tag_again(&mut commands, root);
 }

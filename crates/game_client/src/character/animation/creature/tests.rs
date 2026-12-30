@@ -2,6 +2,7 @@
 
 use bevy::gltf::{Gltf, GltfNode};
 use game_content::creature_looks::CreatureLooks;
+use game_content::creatures::Between;
 use game_sim::BodyMotion;
 
 use super::super::clips::BonePose;
@@ -94,6 +95,66 @@ fn the_shipped_creatures_move() {
             assert!(stepped > 10.0, "{name}: {slot:?}: {stepped}");
         }
     }
+}
+
+/// Its wings beat as it climbs or hangs in one place, are held out as it goes down, and now one, now the other on its way.
+#[test]
+fn one_that_glides_does_so_between_two_climbs() {
+    let glides = Glides {
+        for_s: Between::new(2.0, 4.0),
+        beats_s: Between::one(1.0),
+    };
+    let flies = |speed: f32, sneaking: bool| Motion {
+        flying: true,
+        sneaking,
+        ..motion(speed, false)
+    };
+    let mut wings = Wings::default();
+    let mut out = |motion: Motion, climbs: bool| -> usize {
+        let frames = (0..1200).filter(|_| wings.go_on(glides, FRAME, motion, climbs));
+        frames.count()
+    };
+    assert_eq!(out(flies(6.0, false), true), 0);
+    assert_eq!(out(flies(0.2, false), false), 0);
+    assert_eq!(out(flies(6.0, true), false), 1200);
+    // Of twenty seconds, some three quarters.
+    let on_its_way = out(flies(6.0, false), false);
+    assert!((700..1080).contains(&on_its_way), "{on_its_way}");
+}
+
+/// The shipped ones that fly play it, and those that glide have a clip for it.
+#[test]
+fn the_shipped_creatures_that_fly_beat_their_wings() {
+    let looks = looks();
+    let fliers = looks
+        .iter()
+        .filter(|(_, look)| look.plays.contains_key(&BodySlot::Fly));
+    let mut seen = 0;
+    for (name, look) in fliers {
+        seen += 1;
+        assert_eq!(
+            look.glides.is_some(),
+            look.plays.contains_key(&BodySlot::Glide),
+            "{name}"
+        );
+        let mut animator = animator(&looks, name);
+        let still = played(&mut animator, motion(0.0, true), 30);
+        for slot in [BodySlot::Fly, BodySlot::Glide] {
+            if !look.plays.contains_key(&slot) {
+                continue;
+            }
+            let glides = slot == BodySlot::Glide;
+            let flies = Motion {
+                flying: !glides,
+                gliding: glides,
+                ..motion(5.0, false)
+            };
+            let open = played(&mut animator, flies, 40);
+            assert_eq!(animator.does(), slot, "{name}");
+            assert!(widest(&still, &open) > 30.0, "{name}: {slot:?}");
+        }
+    }
+    assert!(seen >= 10, "{seen}");
 }
 
 /// One without a clip for a fall goes on standing, and walks again where it lands; one with wings beats them.

@@ -247,6 +247,19 @@ fn one_flies_whose_body_can() {
     assert_eq!(paces, [Some(Pace::Fly), Some(Pace::FlyFast)]);
     assert_eq!(flier.ways.flies, Some(Between::new(3.0, 9.0)));
 
+    for (step, at) in [
+        ("circle(radius: 2, high: 9, s: 3)", "a.do.radius"),
+        ("circle(radius: 9, high: 60, s: 3)", "a.do.high"),
+        (
+            "circle(radius: 9, high: 9, s: 3, pace: run)",
+            "a.do.pace",
+        ),
+    ] {
+        let file = with(&format!(r#"does: [(name: "a", do: {step})]"#));
+        let errors = load(&[("a.ron", file.as_str())]).unwrap_err();
+        assert!(errors.contains(at), "{step}: {errors}");
+    }
+
     let ground = file.replace("walker", "stayer");
     let errors = load(&[("a.ron", ground.as_str())]).unwrap_err();
     assert!(errors.contains("`does.off`: it flies"), "{errors}");

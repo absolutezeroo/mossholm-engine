@@ -237,6 +237,8 @@ pub(super) enum Step {
     GoTo {
         blocks: BTreeSet<BlockType>,
         within: f32,
+        /// On the ground beside one, not onto it.
+        beside: bool,
         pace: Pace,
     },
     Adds {
@@ -252,6 +254,12 @@ pub(super) enum Step {
     },
     ToCover {
         within: f32,
+        pace: Pace,
+    },
+    Circle {
+        radius: f32,
+        high: Between,
+        s: Between,
         pace: Pace,
     },
     /// One of its calls.
@@ -295,6 +303,7 @@ impl Step {
             Self::Adds { .. } => "adds",
             Self::Follow { .. } => "follow",
             Self::ToCover { .. } => "to_cover",
+            Self::Circle { .. } => "circle",
             Self::Call(_) => "call",
             Self::GoHome { .. } => "go_home",
             Self::Attack { .. } => "attack",
@@ -311,6 +320,7 @@ impl Step {
                 | Self::GoTo { .. }
                 | Self::Follow { .. }
                 | Self::ToCover { .. }
+                | Self::Circle { .. }
                 | Self::GoHome { .. }
                 | Self::Attack { .. }
         )
@@ -808,10 +818,12 @@ impl Maker<'_> {
             files::Step::GoTo {
                 blocks,
                 within,
+                beside,
                 pace,
             } => Step::GoTo {
                 blocks: self.blocks(blocks),
                 within: *within,
+                beside: *beside,
                 pace: *pace,
             },
             files::Step::Adds { gauge, amount } => Step::Adds {
@@ -833,6 +845,17 @@ impl Maker<'_> {
             },
             files::Step::ToCover { within, pace } => Step::ToCover {
                 within: *within,
+                pace: *pace,
+            },
+            files::Step::Circle {
+                radius,
+                high,
+                s,
+                pace,
+            } => Step::Circle {
+                radius: *radius,
+                high: *high,
+                s: *s,
                 pace: *pace,
             },
             files::Step::Call(call) => Step::Call(self.call_of(call)?),
@@ -907,6 +930,7 @@ fn matters(rules: &Rules) -> (Matters, bool) {
                 | Step::LookAround { .. }
                 | Step::Act { .. }
                 | Step::GoTo { .. }
+                | Step::Circle { .. }
                 | Step::Adds { .. }
                 | Step::ToCover { .. }
                 | Step::GoHome { .. }

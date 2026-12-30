@@ -84,6 +84,13 @@ pub(super) enum Act {
         pace: Pace,
         keeps: Keeps,
     },
+    /// Round `middle`, `radius` units from it; `left`: against the hands of a clock, seen from above.
+    Circles {
+        middle: SubBlockPos,
+        radius: i32,
+        left: bool,
+        pace: Pace,
+    },
     /// Until that one is dead.
     Attacks(Attack),
 }
@@ -93,9 +100,10 @@ impl Act {
     pub fn flies(&self) -> bool {
         match self {
             Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } => false,
-            Self::Goes { pace, .. } | Self::Flees { pace, .. } | Self::Approaches { pace, .. } => {
-                pace.flies()
-            }
+            Self::Goes { pace, .. }
+            | Self::Flees { pace, .. }
+            | Self::Approaches { pace, .. }
+            | Self::Circles { pace, .. } => pace.flies(),
             Self::Follows { pace, keeps, .. } => *keeps != Keeps::Stands && pace.flies(),
             Self::Attacks(attack) => attack.pace.flies(),
         }
@@ -219,6 +227,7 @@ impl Mind {
                 | Act::Looks { .. }
                 | Act::LooksAt { .. }
                 | Act::Flees { .. }
+                | Act::Circles { .. }
                 | Act::Follows { .. } => Goes::Done,
                 Act::Goes { .. } | Act::Approaches { .. } | Act::Attacks(_) => Goes::Failed,
             }
@@ -227,6 +236,14 @@ impl Mind {
         };
         if goes != Goes::Done {
             return goes;
+        }
+        if let Some(Step::GoTo {
+            blocks,
+            beside: true,
+            ..
+        }) = deed.steps.get(doing.step)
+        {
+            turn(input, ask.around.beside(ask.state.pos, blocks), 0);
         }
         doing.step += 1;
         self.next_step(doing, deed, ask, input)
@@ -296,6 +313,12 @@ impl Mind {
                 }
                 self.run(ask, input, (feet, *far), *pace)
             }
+            Act::Circles {
+                middle,
+                radius,
+                left,
+                pace,
+            } => self.circle(ask, input, (*middle, *radius, *left), *pace),
             Act::Attacks(attack) => self.attack_on(attack, ask, input),
             Act::Follows {
                 who,
@@ -475,6 +498,34 @@ impl Mind {
             Step::GoTo {
                 blocks,
                 within,
+                beside: true,
+                pace,
+            } => {
+                let is_dry = |feet: SubBlockPos| ask.around.wet(feet) == Some(Wet::Dry);
+                if let Some(yaw) = ask.around.beside(at, blocks).filter(|_| is_dry(at)) {
+                    turn(input, Some(yaw), 0);
+                    return Begun::Done;
+                }
+                let fits =
+                    |feet: SubBlockPos| ask.around.beside(feet, blocks).is_some() && is_dry(feet);
+                let to = self.place_of(ask, None, (*within, *pace), fits);
+                self.begin_to(to, ask, input, *pace)
+            }
+            Step::Circle {
+                radius,
+                high,
+                s,
+                pace,
+            } => {
+                let until = lasting(&mut self.draws, s);
+                let mut act = self.begin_circle(ask, input.yaw, (*radius, *high), *pace);
+                let goes = self.go_on_at(&mut act, ask, input);
+                begun(goes, act, until)
+            }
+            Step::GoTo {
+                blocks,
+                within,
+                beside: false,
                 pace,
             } => {
                 if ask.around.stands_on(at, blocks) {

@@ -96,6 +96,9 @@ pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 pub const DROPS_RANGE: RangeInclusive<f32> = 0.0..=32.0;
 /// How high one may fly above the ground, in blocks.
 pub const FLIES_RANGE: RangeInclusive<f32> = 1.0..=32.0;
+/// How far from the middle one goes round in the air, and how high above the ground, in blocks.
+pub const CIRCLE_RADIUS_RANGE: RangeInclusive<f32> = 3.0..=32.0;
+pub const CIRCLE_HIGH_RANGE: RangeInclusive<f32> = 1.0..=48.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 /// How long ago a harm may be asked about, in seconds.
@@ -787,12 +790,28 @@ pub enum Step {
     /// Goes onto one of these blocks, the nearest it finds, round what stands in its way; done at once if it
     /// stands on one. It cannot when there is none, or no way to it.
     GoTo {
-        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
+        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too, with `beside`.
         blocks: Vec<String>,
         /// How far it looks for one, in blocks: 1 to 32.
         within: f32,
+        /// `true`: to the dry ground beside one, in place of onto it, and turned to it once there: a bank, the foot of
+        /// something that stands.
+        #[serde(default)]
+        beside: bool,
         /// How it goes: `walk`, unless it says `run`, `fly` or `fly_fast`.
         #[serde(default)]
+        pace: Pace,
+    },
+    /// Goes round and round in the air, beside where it was. Its look says whether it glides (`glides`).
+    Circle {
+        /// How far from the middle it goes round, in blocks: 3 to 32.
+        radius: f32,
+        /// How high above the ground, in blocks: a number, or the least and the most, 1 to 48.
+        high: Between,
+        /// How long, in seconds: a number, or the least and the most, 0 to 3600.
+        s: Between,
+        /// How it goes: `fly`, unless it says `fly_fast`.
+        #[serde(default = "fly")]
         pace: Pace,
     },
     /// Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
@@ -868,6 +887,7 @@ impl Step {
             | Self::Follow { pace, .. }
             | Self::ToCover { pace, .. }
             | Self::GoTo { pace, .. }
+            | Self::Circle { pace, .. }
             | Self::GoHome { pace }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
@@ -888,6 +908,10 @@ const fn one() -> f32 {
 
 const fn run() -> Pace {
     Pace::Run
+}
+
+const fn fly() -> Pace {
+    Pace::Fly
 }
 
 impl Deed {

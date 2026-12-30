@@ -33,6 +33,8 @@ fn started(calls: &[&str]) -> Vec<(String, f32)> {
         steps: Default::default(),
         coats: Vec::new(),
         sizes: (1.0, 1.0),
+        glides: None,
+        swarm: None,
     };
     let sounds = crate::sounds::tests::sounds(&[("bark", r#"(files: ["bark_1"])"#)]);
     let mut app = App::new();

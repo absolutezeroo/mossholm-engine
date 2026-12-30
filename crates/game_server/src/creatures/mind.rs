@@ -474,6 +474,7 @@ impl Mind {
                 }
                 Act::Goes { .. }
                 | Act::Flees { .. }
+                | Act::Circles { .. }
                 | Act::Approaches { .. }
                 | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
             },

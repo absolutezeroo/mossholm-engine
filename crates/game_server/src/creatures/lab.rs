@@ -443,7 +443,11 @@ fn does_something_on(rules: &Rules, blocks: &BlockRegistry) -> Option<BlockId> {
     }
     let mut found = rules.does.iter().flat_map(|deed| {
         let goes = deed.steps.iter().filter_map(|step| match step {
-            Step::GoTo { blocks, .. } => Some(blocks),
+            Step::GoTo {
+                blocks,
+                beside: false,
+                ..
+            } => Some(blocks),
             _ => None,
         });
         goes.chain(deed.when.as_ref().and_then(on))

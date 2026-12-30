@@ -4,13 +4,13 @@
 
 use std::collections::BTreeSet;
 
-use game_content::creatures::Pace;
+use game_content::creatures::{Between, Pace};
 use game_protocol::MoveInput;
 use game_sim::{TICK_HZ, overlaps_solid};
 use game_voxel::registry::BlockType;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
-use super::steps::{Goes, OFF_COURSE, held_for, pace_of, top_speed, towards, turn, units};
+use super::steps::{Act, Goes, OFF_COURSE, held_for, pace_of, top_speed, towards, turn, units};
 use super::{Ask, LOOKS_EVERY, Mind};
 use crate::creatures::paths::aside;
 use crate::creatures::way::{Around, Wet, ahead, plus};
@@ -33,6 +33,8 @@ const FLEES_BY: f32 = 12.0;
 /// The ways it tries beside what stands before it, off the one it goes, and how long it keeps to one, in ticks.
 const SIDES: [i16; 6] = [8192, -8192, 16_384, -16_384, 24_576, -24_576];
 const SIDEWAYS: u64 = TICK_HZ as u64;
+/// A quarter of a turn.
+const QUARTER: i16 = 1 << 14;
 /// How many places are looked at for one to come down on, and how far up and down of its feet each, in blocks.
 const PLACES_TRIED: usize = 24;
 const PLACES_ASIDE: i32 = 14;
@@ -259,6 +261,46 @@ impl Mind {
         )
     }
 
+    /// Begins to go round beside where it is, `radius` blocks from the middle, so `high` above the ground.
+    pub(super) fn begin_circle(
+        &mut self,
+        ask: &Ask<'_>,
+        yaw: u16,
+        (radius, high): (f32, Between),
+        pace: Pace,
+    ) -> Act {
+        let left = self.draws.share() < 0.5;
+        let radius = units(radius);
+        let aside = if left { QUARTER } else { -QUARTER };
+        let (x, z) = ahead(yaw.wrapping_add_signed(aside), radius);
+        let ground = self.flight(ask, 0).ground;
+        let high = units(high.least + (high.most - high.least) * self.draws.share());
+        let at = SubBlockPos {
+            y: ground.saturating_add(high),
+            ..ask.state.pos
+        };
+        Act::Circles {
+            middle: plus(at, SubBlockPos::new(x, 0, z)),
+            radius,
+            left,
+            pace,
+        }
+    }
+
+    /// Goes on round `middle`: to a place of the circle an eighth of it before the one it is beside.
+    pub(super) fn circle(
+        &mut self,
+        ask: &Ask<'_>,
+        input: &mut MoveInput,
+        (middle, radius, left): (SubBlockPos, i32, bool),
+        pace: Pace,
+    ) -> Goes {
+        let out = towards(middle, ask.state.pos).unwrap_or(input.yaw);
+        let on = if left { QUARTER / 2 } else { -QUARTER / 2 };
+        let (x, z) = ahead(out.wrapping_add_signed(on), radius);
+        self.fly(ask, input, plus(middle, SubBlockPos::new(x, 0, z)), pace)
+    }
+
     /// Where it may come down that `fits`, on a block of `kinds`, or any without them, `within` blocks around it: the
     /// first it finds, not the nearest. It is dry there, with nothing for `room` units over it.
     pub(super) fn landing(
@@ -316,8 +358,7 @@ impl Mind {
         input.yaw = held;
         let sees = sees(&around, pace_of(around.body, Pace::Fly));
         if !is_free(&around, state.pos, input.yaw, sees) {
-            // A quarter of a turn.
-            input.yaw = input.yaw.wrapping_add(1 << 14);
+            input.yaw = input.yaw.wrapping_add_signed(QUARTER);
         }
         input.buttons = held_for(Pace::Fly);
         if wet != Wet::Dry {

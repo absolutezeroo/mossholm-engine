@@ -203,3 +203,64 @@ fn it_attacks_from_the_air() {
     assert!(struck && top > U, "{struck} {top}");
     assert!(apart(game.state.pos, feet(12, 0, 0)) < 3.0);
 }
+
+/// Round and round at one height, as far from the middle as its file says, and down again.
+#[test]
+fn it_goes_round_in_the_air() {
+    let shipped = bird(
+        r#"(name: "soar", do: circle(radius: 6, high: 9, s: 25), then: [act(name: "lie", s: 1000)])"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let (mut low, mut high) = (feet(0, 0, 0), feet(0, 0, 0));
+    for tick in 0..24 * TICK_HZ {
+        game.tick();
+        if tick > 6 * TICK_HZ {
+            let at = game.state.pos;
+            assert!((7 * U..13 * U).contains(&at.y), "{at:?}");
+            (low.x, high.x) = (low.x.min(at.x), high.x.max(at.x));
+            (low.z, high.z) = (low.z.min(at.z), high.z.max(at.z));
+        }
+    }
+    for wide in [high.x - low.x, high.z - low.z] {
+        assert!((9 * U..16 * U).contains(&wide), "{low:?} {high:?}");
+    }
+    plays(&mut game, 20);
+    assert!(game.shown.act.is_some(), "{:?}", game.state);
+}
+
+/// To the dry ground beside a fluid or a block, turned to it, on foot as in the air.
+#[test]
+fn it_goes_beside_what_it_wants_and_faces_it() {
+    for (body, pace) in [("songbird", "fly"), ("cow", "walk")] {
+        for wanted in ["water", "dirt"] {
+            let file = format!(
+                r#"(body: "{body}", does: [(name: "drink", do: go_to(blocks: ["{wanted}"], within: 12, beside: true, pace: {pace}),
+                    then: [act(name: "lie", s: 1000)])])"#
+            );
+            let shipped = shipped_and(&[("one.ron", &file[..])]);
+            let id = |name: &str| {
+                let name = format!("mossholm_survival:{name}");
+                shipped.blocks.id_of(&name).unwrap()
+            };
+            let mut world = field();
+            for (x, z) in (5..9).flat_map(|x| (-9..9).map(move |z| (x, z))) {
+                if wanted == "water" {
+                    world.set_block(BlockPos::new(x, -1, z), BlockId::AIR);
+                    world.set_fluid(BlockPos::new(x, -1, z), id("water"));
+                } else {
+                    world.set_block(BlockPos::new(x, 0, z), id("dirt"));
+                }
+            }
+            let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+            plays(&mut game, 90);
+            let state = &game.state;
+            assert!(game.shown.act.is_some(), "{body} {wanted}: {state:?}");
+            assert_eq!(state.pos.y, 0, "{body} {wanted}: {state:?}");
+            let kinds = BTreeSet::from([shipped.blocks.block_type(id(wanted)).unwrap()]);
+            let yaw = game.input.yaw;
+            let faces = game.asked(|_, ask| ask.around.beside(ask.state.pos, &kinds));
+            let off = faces.map(|faces| faces.wrapping_sub(yaw).cast_signed().unsigned_abs());
+            assert!(off.is_none_or(|off| off < 6000), "{body} {wanted}: {off:?}");
+        }
+    }
+}

@@ -12,8 +12,8 @@ use std::sync::Arc;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
-use game_content::creature_looks::{CreatureLook, TurningHead};
-use game_protocol::ActName;
+use game_content::creature_looks::{CreatureLook, Glides, TurningHead};
+use game_protocol::{ActName, MoveInput};
 use game_sim::{
     Blocks, Bodies, BodyState, PlayerState, Posture, SimVel, VoxelWorld, fluid_contact,
 };
@@ -59,6 +59,7 @@ pub struct CreatureClips {
     body: PartClips,
     acts: BTreeMap<String, Arc<PlayedAct>>,
     head: Option<Neck>,
+    glides: Option<Glides>,
 }
 
 /// The clip of an act, and the seconds it takes to come in and to go.
@@ -131,7 +132,14 @@ impl CreatureClips {
             }
             neck
         });
-        (Some(Self { body, acts, head }), problems)
+        let glides = look.glides;
+        let clips = Self {
+            body,
+            acts,
+            head,
+            glides,
+        };
+        (Some(clips), problems)
     }
 
     /// The nodes that are moved, by name.
@@ -220,6 +228,46 @@ impl Acting {
     }
 }
 
+/// Under this speed one in the air hangs in place: its wings beat. In blocks per second.
+const HANGS: f32 = 1.0;
+
+/// Whether one that flies holds its wings out, and for how long yet, in seconds.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+struct Wings {
+    out: bool,
+    left: f32,
+    /// How many times it changed, for how long the next one is.
+    turns: u8,
+}
+
+impl Wings {
+    /// Whether they are held out, `seconds` later, by one that goes as `motion` and climbs or not.
+    fn go_on(&mut self, glides: Glides, seconds: f32, motion: Motion, climbs: bool) -> bool {
+        if climbs || motion.speed < HANGS {
+            // It glides as soon as it is at its height.
+            (self.out, self.left) = (false, 0.0);
+            return false;
+        }
+        if motion.sneaking {
+            return true;
+        }
+        self.left -= seconds;
+        if self.left <= 0.0 {
+            self.out = !self.out;
+            self.turns = self.turns.wrapping_add(1);
+            let s = if self.out {
+                glides.for_s
+            } else {
+                glides.beats_s
+            };
+            // Never twice alike, one after the other: the steps of the golden ratio.
+            let share = (f32::from(self.turns) * 0.618_034).fract();
+            self.left = s.at(share);
+        }
+        self.out
+    }
+}
+
 /// On a creature whose model moves: what it plays, and the nodes it moves.
 #[derive(Component)]
 pub struct CreatureAnimator {
@@ -229,6 +277,7 @@ pub struct CreatureAnimator {
     /// What its body does, whose clip may be that of another movement.
     does: BodySlot,
     fades: Fades,
+    wings: Wings,
     acting: Acting,
     /// Where its head is turned.
     faces: Faces,
@@ -244,6 +293,7 @@ impl CreatureAnimator {
             bones,
             does: BodySlot::Idle,
             fades: Fades::new(first),
+            wings: Wings::default(),
             acting: Acting::default(),
             faces: Faces::default(),
             pose: Pose::default(),
@@ -269,7 +319,9 @@ impl CreatureAnimator {
         (act, faces): (Option<&ActName>, Option<Faces>),
         settings: &AnimationSettings,
     ) {
-        let CreatureClips { body, acts, head } = &*self.clips;
+        let CreatureClips {
+            body, acts, head, ..
+        } = &*self.clips;
         let PartClips { skeleton, slots } = body;
         // One that plays the clip of another movement has no end of its own to wait for.
         let done = slots.owner(self.does) != self.does || self.fades.done(slots);
@@ -330,10 +382,17 @@ pub fn animate_creatures(
             .flatten()
             .map(|contact| InFluid::new(&contact, body, lying));
         let gait = Gait::of(body);
-        let motion = Motion {
+        let mut motion = Motion {
             lying,
             ..Motion::from_sim(SimVel(state.vel), state.movement, gait, fluid)
         };
+        if motion.flying
+            && let Some(glides) = animator.clips.glides
+        {
+            let climbs = state.movement.prev_buttons & MoveInput::JUMP != 0;
+            motion.gliding = (animator.wings).go_on(glides, time.delta_secs(), motion, climbs);
+            motion.flying = !motion.gliding;
+        }
         // The slow ones walk at a speed at which a player stands still.
         own.idle_max_speed = settings.idle_max_speed.min(gait.walk / 4.0);
         let does = (act.as_ref(), *faces);

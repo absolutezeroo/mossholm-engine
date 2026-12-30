@@ -118,7 +118,9 @@ def still(turn, length=4.0):
 
 def looks_behind(length, far):
     """Its head round to one side, held there, then to the other."""
-    return [(0, (0, 0, 0)), (0.5, (0, far, 0)), (0.4 * length, (0, far, 0)), (0.4 * length + 0.8, (0, -far, 0)),
+    turn = 0.4 * length
+    # By the front: between two keys a bone takes the shortest way, which is over its back.
+    return [(0, (0, 0, 0)), (0.5, (0, far, 0)), (turn, (0, far, 0)), (turn + 0.4, (0, 0, 0)), (turn + 0.8, (0, -far, 0)),
             (0.85 * length, (0, -far, 0)), (length, (0, 0, 0))]
 
 
@@ -178,12 +180,13 @@ def perched(a, wave):
         hang = {"body": {"rotation": wave(4.0, lambda u: (180 + 2.5 * math.sin(u), 0, 0)), "position": still((0, tall, 0))},
                 "head": {"rotation": still((-22, 0, 0))}}
         out["sleep"] = (4.0, hang)
-        out["lie"] = (4.0, {"body": {"position": wave(4.0, lambda u: (0, -0.4 + 0.08 * math.sin(u), 0))}})
+        out["lie"] = (4.0, {"body": {"rotation": still((-9, 0, 0)), "position": wave(4.0, lambda u: (0, -0.4 + 0.08 * math.sin(u), 0))},
+                            "head": {"rotation": still((-12, 0, 0))}})
         out["graze"] = (1.4, {"head": {"rotation": wave(1.4, lambda u: (-24 + 14 * math.sin(3 * u), 0, 0))}})
     if g.get("sips"):
         out["graze"] = (1.2, {"body": {"rotation": still((-16, 0, 0), 1.2), "position": wave(1.2, lambda u: (0, -0.3 + 0.1 * math.sin(2 * u), 0))},
                               "head": {"rotation": wave(1.2, lambda u: (-16 + 8 * math.sin(3 * u), 0, 0))}})
-        out["lie"] = out["sleep"] = (4.0, {"body": {"position": wave(4.0, lambda u: (0, -0.5 + 0.05 * math.sin(u), 0))}})
+        out["lie"] = out["sleep"] = (4.0, {"head": {"rotation": still((-14, 0, 0))}, "body": {"position": wave(4.0, lambda u: (0, -0.5 + 0.05 * math.sin(u), 0))}})
         out["sting"] = (0.8, {"body": {"rotation": [(0, (0, 0, 0)), (0.2, (34, 0, 0)), (0.35, (52, 0, 0)), (0.8, (0, 0, 0))],
                                        "position": [(0, (0, 0, 0)), (0.35, (0, 0.6, -1.4)), (0.8, (0, 0, 0))]}})
     return out

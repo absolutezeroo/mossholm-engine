@@ -7,16 +7,16 @@ use game_voxel::light::MAX_LIGHT_LEVEL;
 use serde::de::DeserializeOwned;
 
 use super::{
-    CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE, Creature, CreatureCall, CreatureFile,
-    CreatureGroup, CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile,
-    CreatureTest, CreatureWays, DEED_S_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling,
-    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
-    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
-    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
-    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
-    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
-    SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE,
-    Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
+    CIRCLE_HIGH_RANGE, CIRCLE_RADIUS_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
+    Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureHome, CreatureSenses,
+    CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE,
+    DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE,
+    Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
+    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
+    MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS,
+    MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS,
+    Pace, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes,
+    TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -1190,10 +1190,24 @@ impl Checks<'_> {
             Step::GoTo {
                 blocks,
                 within,
+                beside: _,
                 pace: _,
             } => {
                 self.blocks_of(&format!("{at}.blocks"), blocks, known);
                 self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+            }
+            Step::Circle {
+                radius,
+                high,
+                s,
+                pace,
+            } => {
+                lasts(self, *s);
+                self.within(&format!("{at}.radius"), *radius, CIRCLE_RADIUS_RANGE);
+                self.span(&format!("{at}.high"), *high, CIRCLE_HIGH_RANGE);
+                if !pace.flies() {
+                    self.refuse(format!("`{at}.pace`: expected `fly` or `fly_fast`"));
+                }
             }
             Step::Adds { gauge, amount } => {
                 self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);

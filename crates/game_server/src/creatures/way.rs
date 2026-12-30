@@ -118,6 +118,29 @@ impl Around<'_> {
             .any(|at| self.is_of(at.block(), kinds).is_some())
     }
 
+    /// The heading from `feet` to the middle of a block or a fluid of one of `kinds` in one of the four cells beside, or
+    /// just under them, as a bank is over what it holds; `None` when none is.
+    pub fn beside(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> Option<u16> {
+        let at = feet.block();
+        [0, -1].into_iter().find_map(|down| {
+            [(0, -1), (1, 0), (0, 1), (-1, 0)]
+                .into_iter()
+                .find_map(|(x, z)| {
+                    let cell = BlockPos::new(
+                        at.x.checked_add(x)?,
+                        at.y.checked_add(down)?,
+                        at.z.checked_add(z)?,
+                    );
+                    let fluid = self.world.fluid(cell).filter(|&id| id != BlockId::AIR);
+                    let fluid = fluid.and_then(|id| self.blocks.block_type(id));
+                    let is_there = fluid.is_some_and(|kind| kinds.contains(&kind))
+                        || self.is_of(cell, kinds).is_some();
+                    let (corner, half) = (SubBlockPos::from_block(cell), SUB_BLOCK_UNITS / 2);
+                    is_there.then(|| yaw_to(corner.x + half - feet.x, corner.z + half - feet.z))
+                })
+        })
+    }
+
     /// The block of `kinds` at `at`, if it is one.
     fn is_of(&self, at: BlockPos, kinds: &BTreeSet<BlockType>) -> Option<BlockId> {
         let cell = self.world.cell(at)?;
