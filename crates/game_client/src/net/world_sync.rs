@@ -14,6 +14,7 @@
 mod arrivals;
 mod decode;
 mod inbox;
+mod news;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -33,10 +34,13 @@ use crate::console::{CommandNamesArrived, CommandReplied};
 use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
+use crate::net::emotes::OfferedEmotes;
 use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
 use crate::player::control::PlayersHarmPlayers;
+use crate::session::{Died, ToldGauges};
 use crate::skies::biomes::BiomeMaps;
 use crate::skies::cover::SkyAbove;
+use crate::skies::weather::SkyWeather;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::StructureFell;
 use crate::terrain::fall::columns::DropContext;
@@ -47,6 +51,7 @@ use arrivals::{Arrivals, Layer, chunk_acks, put_back};
 pub use decode::{ChunkError, decode_cells};
 use inbox::Received;
 pub use inbox::WorldInbox;
+pub(crate) use news::News;
 
 static APPLY: Measure = Measure::new("world.messages");
 
@@ -218,14 +223,6 @@ pub(crate) struct HeldWorld<'w> {
     trace: Option<ResMut<'w, EditTrace>>,
 }
 
-/// What the server says beside the blocks, passed on to whoever shows it.
-#[derive(SystemParam)]
-pub(crate) struct News<'w> {
-    replies: MessageWriter<'w, CommandReplied>,
-    command_names: MessageWriter<'w, CommandNamesArrived>,
-    fell: MessageWriter<'w, StructureFell>,
-}
-
 /// Applies the server's world messages in order, under the frame's arrival budget (the rest
 /// waits in the [`WorldInbox`]): a valid chunk replaces the client's copy (and the
 /// predictions in it), cancels a pending unload of it and is queued for meshing with its
@@ -259,11 +256,10 @@ pub(crate) fn apply_world_messages(
     held: HeldWorld<'_>,
     blocks: Res<'_, Blocks>,
     mut granted: ResMut<'_, GrantedViewDistance>,
-    news: News<'_>,
     mut chunks: ChunkMeshes<'_, '_>,
     mut light: ResMut<'_, LightWorker>,
     terrain_light: Res<'_, TerrainLight>,
-    mut commands: Commands<'_, '_>,
+    mut news: News<'_, '_>,
     falling: DropContext<'_>,
 ) {
     let HeldWorld {
@@ -274,11 +270,6 @@ pub(crate) fn apply_world_messages(
         mut predicted,
         mut trace,
     } = held;
-    let News {
-        mut replies,
-        mut command_names,
-        mut fell,
-    } = news;
     let _scope = APPLY.scope();
     let received = now();
     for (link, mut receiver, _) in &mut links {
@@ -294,7 +285,7 @@ pub(crate) fn apply_world_messages(
             bytes = inbox.queue.bytes,
             "the server sends far more than its window allows: disconnecting"
         );
-        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut commands);
+        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut news.commands);
         return;
     }
     // Chunks applied per link: few links (one), a `Vec` is enough.
@@ -442,108 +433,56 @@ pub(crate) fn apply_world_messages(
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
             }
-            // The hour follows it from there (`crate::skies`).
-            WorldToClient::DayTime(time) => {
-                commands.queue(move |world: &mut World| crate::skies::hour::tell(world, time));
-            }
+            WorldToClient::DayTime(time) => news.hour(time),
             WorldToClient::Weather(now) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut weather) =
-                        world.get_resource_mut::<crate::skies::weather::SkyWeather>()
-                    {
-                        crate::skies::weather::tell(&mut weather, now);
-                    }
+                news.tell(move |weather: &mut SkyWeather| {
+                    crate::skies::weather::tell(weather, now)
                 });
             }
             WorldToClient::Particles(started) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<ParticlesTold>() {
-                        told.add(started);
-                    }
-                });
+                news.tell(move |told: &mut ParticlesTold| told.add(started));
             }
             WorldToClient::Sound(started) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<SoundsTold>() {
-                        told.add(started);
-                    }
-                });
+                news.tell(move |told: &mut SoundsTold| told.add(started));
             }
             WorldToClient::ItemBroke(broke) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<BreaksTold>() {
-                        told.add(broke);
-                    }
-                });
+                news.tell(move |told: &mut BreaksTold| told.add(broke));
             }
             // What a press of the break button is for depends on it (`player::control::striking`).
             WorldToClient::PlayersHarmPlayers(harm) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<PlayersHarmPlayers>() {
-                        told.0 = harm;
-                    }
-                });
+                news.tell(move |told: &mut PlayersHarmPlayers| told.0 = harm);
             }
             WorldToClient::Notice { text, seconds } => {
-                commands.queue(move |world: &mut World| {
-                    let now = world.get_resource::<Time>().map(Time::elapsed);
-                    if let Some(mut said) = world.get_resource_mut::<crate::session::ModNotices>() {
-                        said.add(text.as_str(), seconds, now.unwrap_or_default());
-                    }
-                });
+                news.notice(text.as_str().to_owned(), seconds);
             }
             WorldToClient::EmotesOffered { emotes } => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut offered) =
-                        world.get_resource_mut::<super::emotes::OfferedEmotes>()
-                    {
-                        offered.0 = Some(emotes.as_slice().to_vec());
-                    }
-                });
+                let emotes = emotes.as_slice().to_vec();
+                news.tell(move |offered: &mut OfferedEmotes| offered.0 = Some(emotes));
             }
             WorldToClient::Gauges(now) => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<crate::session::ToldGauges>() {
-                        told.0 = Some(now);
-                    }
-                });
+                news.tell(move |told: &mut ToldGauges| told.0 = Some(now));
             }
             WorldToClient::Died { words } => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut died) = world.get_resource_mut::<crate::session::Died>() {
-                        died.0 = words.map(|words| words.as_str().to_owned());
-                    }
-                });
+                let words = words.map(|words| words.as_str().to_owned());
+                news.tell(move |died: &mut Died| died.0 = words);
             }
             WorldToClient::Lying { events } => {
-                commands.queue(move |world: &mut World| {
-                    if let Some(mut told) = world.get_resource_mut::<LyingTold>() {
-                        told.0.extend_from_slice(events.as_slice());
-                    }
-                });
+                news.tell(move |told: &mut LyingTold| told.0.extend_from_slice(events.as_slice()));
             }
-            WorldToClient::SavesStopped => {
-                // Once a session, however often a hostile host says it.
-                commands.queue(|world: &mut World| {
-                    if !world.contains_resource::<crate::session::SavesStopped>() {
-                        warn!("the server can no longer save this world");
-                        world.insert_resource(crate::session::SavesStopped);
-                    }
-                });
-            }
+            WorldToClient::SavesStopped => news.saves_stopped(),
             // Shown by the console, matched to its request by id (`crate::console`).
             WorldToClient::CommandReply {
                 request_id,
                 outcome,
             } => {
-                replies.write(CommandReplied {
+                news.replies.write(CommandReplied {
                     request_id,
                     outcome,
                 });
             }
             // Kept by the console for completion.
             WorldToClient::CommandNames { first, names } => {
-                command_names.write(CommandNamesArrived {
+                news.command_names.write(CommandNamesArrived {
                     first,
                     names: names
                         .as_slice()
@@ -569,7 +508,7 @@ pub(crate) fn apply_world_messages(
             "the server sent a block id outside its registry: disconnecting"
         );
         let why = "mossholm.lost.bad_world";
-        inbox.queue.refuse(link, why, &mut commands);
+        inbox.queue.refuse(link, why, &mut news.commands);
     }
     if let Some(link) = too_much_from {
         error!(
@@ -581,13 +520,13 @@ pub(crate) fn apply_world_messages(
             "the server leaves more chunks with this game than its view distance holds, or than \
              max_world_mib allows: disconnecting"
         );
-        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut commands);
+        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut news.commands);
     }
     if inbox.queue.messages.is_empty() {
         arrivals.close_fall();
     }
     for fall in arrivals.fell.drain(..) {
-        fell.write(fall);
+        news.fell.write(fall);
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {

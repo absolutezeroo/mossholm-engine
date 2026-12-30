@@ -1,0 +1,60 @@
+//! What the server says beside the blocks, passed on to whoever shows it. Nothing of it touches the world the
+//! client holds, so nothing of it can be refused; what this client has nobody to show is passed over.
+
+use bevy::ecs::component::Mutable;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_protocol::DayTime;
+
+use crate::console::{CommandNamesArrived, CommandReplied};
+use crate::session::{ModNotices, SavesStopped};
+use crate::terrain::fall::StructureFell;
+
+#[derive(SystemParam)]
+pub(crate) struct News<'w, 's> {
+    pub(super) replies: MessageWriter<'w, CommandReplied>,
+    pub(super) command_names: MessageWriter<'w, CommandNamesArrived>,
+    pub(super) fell: MessageWriter<'w, StructureFell>,
+    pub(super) commands: Commands<'w, 's>,
+}
+
+impl News<'_, '_> {
+    /// Has `change` made to the resource `R` of whoever shows it, once this system is over: it is not one of its
+    /// parameters, which are many already, and the client may not have it.
+    pub(super) fn tell<R: Resource<Mutability = Mutable>>(
+        &mut self,
+        change: impl FnOnce(&mut R) + Send + 'static,
+    ) {
+        self.commands.queue(move |world: &mut World| {
+            if let Some(mut told) = world.get_resource_mut::<R>() {
+                change(&mut told);
+            }
+        });
+    }
+
+    /// The hour, which follows it from there (`crate::skies`).
+    pub(super) fn hour(&mut self, time: DayTime) {
+        self.commands
+            .queue(move |world: &mut World| crate::skies::hour::tell(world, time));
+    }
+
+    /// A line of a mod, shown for `seconds` from the moment it is passed on.
+    pub(super) fn notice(&mut self, text: String, seconds: u8) {
+        self.commands.queue(move |world: &mut World| {
+            let now = world.get_resource::<Time>().map(Time::elapsed);
+            if let Some(mut said) = world.get_resource_mut::<ModNotices>() {
+                said.add(&text, seconds, now.unwrap_or_default());
+            }
+        });
+    }
+
+    /// The world is no longer saved: once a session, however often a hostile host says it.
+    pub(super) fn saves_stopped(&mut self) {
+        self.commands.queue(|world: &mut World| {
+            if !world.contains_resource::<SavesStopped>() {
+                warn!("the server can no longer save this world");
+                world.insert_resource(SavesStopped);
+            }
+        });
+    }
+}
