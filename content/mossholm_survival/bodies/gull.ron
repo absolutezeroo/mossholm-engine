@@ -7,6 +7,6 @@
     walk: (speed: 1.0, sprint: 2.4, sneak: 0.6, step_up: 0.4),
     air: (half_life_ms: 80),
     jump: (height: 1.1),
-    fly: (speed: 5.6, sprint: 1.5, vertical: 3.5, half_life_ms: 180),
+    fly: (speed: 5.6, sprint: 1.5, vertical: 3.6, half_life_ms: 180),
     can: (climb: false, noclip: false),
 )
