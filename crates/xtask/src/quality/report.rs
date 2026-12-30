@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::compare::{Changed, Comparison, Known, Measured, NewLink, View};
+use super::compare::{Changed, Comparison, Known, Measured, NewLink, View, got_shorter};
 use super::cycles::{Change, Cycle, Group};
 use super::revision::Dependency;
 use super::scan;
@@ -13,6 +13,9 @@ use crate::json::Json;
 const FORMAT: u32 = 1;
 /// Lines of a list that are printed: the file has them all.
 const PRINTED: usize = 20;
+/// Domains of a group that was there, and functions beside a link, that are printed by name.
+const NAMED_DOMAINS: usize = 8;
+const NAMED_FUNCTIONS: usize = 3;
 
 /// The files that changed and are not measured.
 #[derive(Debug, Default)]
@@ -159,13 +162,14 @@ impl fmt::Display for Report {
             format!("{}: {}: {}{likely}", signal.at, signal.kind, signal.what)
         });
         list(f, "To look at, no verdict", signals)?;
+        let shorter = got_shorter(&comparison.functions);
+        list(f, "Long functions that got shorter", shorter)?;
         let cycles = self.cycles(true).map(told);
         list(f, "Domains that now lead back to one another", cycles)?;
-        list(
-            f,
-            "New links between domains",
-            comparison.links.iter().map(link),
-        )?;
+        list(f, "New domains", new_domains(&comparison.links))?;
+        let links = comparison.links.iter();
+        let links = links.filter(|link| !link.from_new && !link.to_new);
+        list(f, "New links between domains", links.map(link))?;
         let dependency = |(from, to, kind): &Dependency| format!("{from} -> {to} ({kind})");
         let new = self.new_dependencies.iter().map(dependency);
         list(f, "New dependencies", new)?;
@@ -184,7 +188,12 @@ impl fmt::Display for Report {
                 0 => String::new(),
                 new => format!(", {new} more links inside"),
             };
-            format!("{}{inside}", group(&cycle.group))
+            let (krate, members) = (&cycle.group.krate, cycle.group.members.len());
+            if members > NAMED_DOMAINS {
+                format!("{krate}: {members} domains{inside}")
+            } else {
+                format!("{}{inside}", group(&cycle.group))
+            }
         });
         list(f, "Domains that led back to one another before", known)?;
         list(
@@ -260,6 +269,30 @@ fn told(cycle: &Cycle) -> String {
     told
 }
 
+/// Each domain that comes, on one line: what it names, and what names it.
+fn new_domains(links: &[NewLink]) -> Vec<String> {
+    let mut domains: BTreeMap<(&str, &str), [Vec<&str>; 2]> = BTreeMap::new();
+    for link in links {
+        let (krate, from, to) = (link.krate.as_str(), link.from.as_str(), link.to.as_str());
+        if link.from_new {
+            domains.entry((krate, from)).or_default()[0].push(to);
+        }
+        if link.to_new {
+            domains.entry((krate, to)).or_default()[1].push(from);
+        }
+    }
+    let told = |((krate, domain), [names, named_by]): ((&str, &str), [Vec<&str>; 2])| {
+        let mut told = format!("{krate}: {domain}");
+        for (what, others) in [("names", names), ("is named by", named_by)] {
+            if !others.is_empty() {
+                told.push_str(&format!("; {what} {}", others.join(", ")));
+            }
+        }
+        told
+    };
+    domains.into_iter().map(told).collect()
+}
+
 fn link(link: &NewLink) -> String {
     let NewLink {
         krate,
@@ -267,13 +300,18 @@ fn link(link: &NewLink) -> String {
         to,
         modules,
         grown,
+        ..
     } = link;
     let mut told = format!("{krate}: {from} -> {to}, by {}", modules.join(", "));
     if !grown.is_empty() {
-        let grown = grown.join("; ");
+        let named = &grown[..grown.len().min(NAMED_FUNCTIONS)];
         told.push_str(&format!(
-            "; whose rule is it, `{from}`'s or `{to}`'s? {grown}"
+            "; whose rule is it, `{from}`'s or `{to}`'s? {}",
+            named.join("; ")
         ));
+        if grown.len() > named.len() {
+            told.push_str(&format!("; and {} more", grown.len() - named.len()));
+        }
     }
     told
 }
@@ -316,6 +354,8 @@ impl Report {
                 ("crate", text(&link.krate)),
                 ("from", text(&link.from)),
                 ("to", text(&link.to)),
+                ("from_new", Json::Bool(link.from_new)),
+                ("to_new", Json::Bool(link.to_new)),
                 ("modules", texts(&link.modules)),
                 ("grown", texts(&link.grown)),
             ])

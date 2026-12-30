@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
 
 /// Changes when the same text would be read otherwise: two reports are compared only at the same one.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Words that are no operand and no macro's name: `return !(a)` calls nothing.
 const KEYWORDS: &[&str] = &[
@@ -18,6 +18,9 @@ const KEYWORDS: &[&str] = &[
     "if", "impl", "in", "let", "loop", "match", "move", "mut", "ref", "return", "static", "unsafe",
     "where", "while", "yield",
 ];
+
+/// Macros whose text is plain items, with no name made up: read as the rest of the file.
+const PLAIN_MACROS: &[&str] = &["proptest"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
@@ -203,7 +206,9 @@ impl<'a> Reader<'a> {
                                 self.text(k) == "fn" && !matches!(self.text(k + 1), "(" | "")
                             })
                             .count();
-                        if written > 0 {
+                        if PLAIN_MACROS.contains(&word) {
+                            self.items(open + 1..close, inside, for_tests || marked);
+                        } else if written > 0 {
                             self.unread(
                                 at,
                                 format!("functions inside the macro `{word}!`: {written}"),
@@ -256,17 +261,20 @@ impl<'a> Reader<'a> {
 
     /// Where the header that goes on at `from` ends.
     fn header(&self, from: usize) -> Header {
-        // Brackets, then the `<` that types open: `->` is a token of its own.
+        // Brackets, with the braces inside them, then the `<` that types open: `->` is a token of its own.
         let (mut depth, mut angles) = (0_usize, 0_usize);
         for (at, token) in self.tokens.iter().enumerate().skip(from) {
             match token.text.as_str() {
                 "(" | "[" => depth += 1,
                 ")" | "]" if depth == 0 => return Header::Unread,
                 ")" | "]" => depth -= 1,
+                "{" if depth > 0 => depth += 1,
+                "}" if depth > 0 => depth -= 1,
                 _ if depth > 0 => {}
                 "<" => angles += 1,
                 ">" => angles = angles.saturating_sub(1),
-                // `Name<{ N }>`: not the body.
+                // A value given to a type, `Name<{ N }>`: not the body.
+                "{" if angles > 0 && matches!(self.text(at - 1), "<" | ",") => depth += 1,
                 "{" if angles > 0 => return Header::Unread,
                 "{" => return Header::Opens(at),
                 "}" => return Header::Unread,
@@ -327,8 +335,20 @@ impl<'a> Reader<'a> {
     }
 
     fn joined(&self, range: std::ops::Range<usize>) -> String {
-        let words: Vec<&str> = range.map(|at| self.text(at)).collect();
-        words.join(" ")
+        let mut joined = String::new();
+        let mut before = "";
+        for word in range.map(|at| self.text(at)) {
+            // As rustfmt has it, near enough to be read.
+            let apart = is_named(word) && (is_named(before) || before == ">")
+                || matches!(before, "," | ":" | "+" | "=" | "->")
+                || matches!(word, "+" | "=" | "->");
+            if apart {
+                joined.push(' ');
+            }
+            joined.push_str(word);
+            before = word;
+        }
+        joined
     }
 
     fn hash(&self, range: std::ops::Range<usize>) -> u64 {
@@ -368,6 +388,11 @@ fn close(tokens: &mut Vec<Token>) {
         first: line,
         last: line,
     }));
+}
+
+/// A word or a lifetime.
+fn is_named(text: &str) -> bool {
+    is_word(text) || text.starts_with('\'')
 }
 
 fn is_word(text: &str) -> bool {
@@ -479,7 +504,7 @@ mod tests {
                 fn declared(&self) -> [u8; 4];\n\
                 fn e(&self) {}\n\
             }\n";
-        let header = "impl < T : Copy > Trait < T > for Thing < T > where T : Eq";
+        let header = "impl<T: Copy> Trait<T> for Thing<T> where T: Eq";
         assert_eq!(
             read(text),
             [
@@ -487,7 +512,7 @@ mod tests {
                 one("inner > b", 1, 0, false),
                 one(&format!("{header} > c"), 3, 0, false),
                 one(&format!("{header} > c > d"), 1, 0, false),
-                one("trait Trait < T > > e", 1, 0, false),
+                one("trait Trait<T> > e", 1, 0, false),
             ]
         );
         assert!(scan(text).unknown.is_empty());
@@ -578,7 +603,7 @@ mod tests {
         let text = "\
             macro_rules! make { ($name:ident) => { fn $name() {} }; }\n\
             table! { fn a() {} fn b() {} }\n\
-            fn odd() -> Of<{ 1 }> { 1 }\n\
+            fn odd() -> Of<N = { 1 }> { 1 }\n\
             fn after() { let r#type = r#\"fn no() {\"#; let c = '{'; let l: &'static str = \"}\"; }\n";
         let found = scan(text);
         let unknown: Vec<_> = (found.unknown.iter())
@@ -593,6 +618,22 @@ mod tests {
             ]
         );
         assert_eq!(read(text), [one("after", 1, 0, false)]);
+    }
+
+    /// A value given to a type is no body, and a test written inside `proptest!` is one like another.
+    #[test]
+    fn what_only_looks_hard_is_read() {
+        let text = "\
+            fn f(a: [u8; { N }]) -> List<u8, { a::N }> {\n\
+                if x {}\n\
+            }\n\
+            proptest! {\n\
+                #![proptest_config(few())]\n\
+                #[test]\n\
+                fn g(a in 0..5) { if a {} }\n\
+            }\n";
+        assert_eq!(read(text), [one("f", 3, 1, false), one("g", 1, 1, true)]);
+        assert!(scan(text).unknown.is_empty());
     }
 
     #[test]

@@ -76,11 +76,34 @@ fn a_function_is_told_as_it_gets_long_and_as_it_grows_on() {
     assert_eq!(signals(201, 231), 1);
     assert_eq!(signals(300, 250), 0);
 
+    // A very long one gets there a few lines at a time: a branch more is told, a line more is not.
+    let long = function("f", "x", 450);
+    let line = long.replacen("{\n", "{\n    y();\n", 1);
+    assert!(compare(&module(&long), &module(&line)).signals.is_empty());
+    let branch = long.replacen("{\n", "{\n    if y {}\n", 1);
+    let found = compare(&module(&long), &module(&branch));
+    let what = "`one::a::f` was long and grows: 450 -> 451 lines, branches 0 -> 1";
+    assert_eq!(told(&found), [("long function", what)]);
+
     let found = compare(&module(""), &module(&function("f", "x", 250)));
     assert_eq!(
         told(&found),
         [("long function", "`one::a::f` is new, and 250 lines")]
     );
+}
+
+#[test]
+fn a_long_function_that_is_cut_is_told_as_such() {
+    let shorter = |before: usize, after: usize| -> Vec<String> {
+        let [before, after] = [before, after].map(|lines| module(&function("f", "x", lines)));
+        got_shorter(&compare(&before, &after).functions).collect()
+    };
+    assert_eq!(
+        shorter(294, 201),
+        ["`one::a::f`: 294 -> 201 lines, branches 0 -> 0"]
+    );
+    assert!(shorter(294, 280).is_empty());
+    assert!(shorter(200, 20).is_empty());
 }
 
 /// It may make a function long; it never adds a branch.
@@ -194,10 +217,13 @@ fn a_file_that_gets_long_is_told_with_what_fills_it() {
     let told: Vec<_> = told(&found);
     assert_eq!(told.len(), 1, "{told:?}");
     assert_eq!(told[0].0, "long file");
-    assert!(
-        told[0].1.ends_with("longest function `f11`, 111"),
-        "{told:?}"
-    );
+    assert_eq!(told[0].1, "1155 -> 1266 lines; longest function `f11`, 111");
+    // Long already: a few lines more are not told, many are.
+    let more = |lines: usize| {
+        let more = text(12) + &function("more", "y", lines);
+        compare(&module(&text(12)), &module(&more)).signals.len()
+    };
+    assert_eq!((more(99), more(100)), (0, 1));
 }
 
 /// Short functions around one value that holds everything: the value tells it.
@@ -214,6 +240,8 @@ fn a_struct_that_gets_wide_is_told() {
         [("wide struct", "`one::a::All` has more fields: 14 -> 15")]
     );
     assert!(compare(&of(20), &of(19)).signals.is_empty());
+    assert!(compare(&of(20), &of(24)).signals.is_empty());
+    assert_eq!(compare(&of(20), &of(25)).signals.len(), 1);
 }
 
 #[test]
@@ -243,10 +271,16 @@ fn a_new_link_is_told_with_the_functions_that_got_branches() {
         krate: "one".to_owned(),
         from: "a".to_owned(),
         to: "b".to_owned(),
+        from_new: false,
+        to_new: false,
         modules: vec!["one::a::router -> one::b".to_owned()],
         grown: vec!["one::a::router::route, branches 0 -> 1".to_owned()],
     };
     assert_eq!(found.links, [expected]);
+    // A module that comes with its link was written for it: nobody's rule is asked about.
+    let found = compare(&revision(&after[1..], &[]), &revision(&after, &[(0, 1)]));
+    assert!(found.links[0].grown.is_empty());
+    assert!(found.links[0].from_new && !found.links[0].to_new);
     let known = revision(&after, &[(0, 1)]);
     assert!(compare(&known, &known).links.is_empty());
 }

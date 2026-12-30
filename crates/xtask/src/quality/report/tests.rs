@@ -109,3 +109,46 @@ fn the_file_reads_back() {
     let cycle = &json.get("cycles").and_then(Json::as_array).unwrap()[0];
     assert_eq!(cycle.get("change").and_then(Json::as_str), Some("new"));
 }
+
+/// A domain that comes brings links, all of them new: one line for it, and the others apart.
+#[test]
+fn the_links_of_a_new_domain_are_one_line() {
+    let link = |from: &str, to: &str, grown: usize| NewLink {
+        krate: "one".to_owned(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        from_new: from == "new",
+        to_new: to == "new",
+        modules: vec![format!("one::{from} -> one::{to}")],
+        grown: (0..grown).map(|n| format!("f{n}")).collect(),
+    };
+    let mut report = report();
+    report.comparison.links = vec![
+        link("a", "b", 5),
+        link("a", "new", 0),
+        link("new", "b", 0),
+        link("new", "c", 0),
+    ];
+    let told = report.to_string();
+    for line in [
+        "New domains (1)\n  one: new; names b, c; is named by a\n",
+        "New links between domains (1)\n  one: a -> b, by one::a -> one::b; ",
+        "f0; f1; f2; and 2 more\n",
+    ] {
+        assert!(told.contains(line), "no {line:?} in:\n{told}");
+    }
+}
+
+/// The large groups that were there are the same at every change: their size is enough.
+#[test]
+fn a_large_group_that_was_there_is_counted() {
+    let mut report = report();
+    report.cycles[0].change = Change::Same;
+    report.cycles[0].way.clear();
+    let told = report.to_string();
+    assert!(told.contains("  one: a, b, c, 1 more links inside\n"));
+    let many = (0..30).map(|n| format!("d{n:02}"));
+    report.cycles[0].group.members = many.collect();
+    let told = report.to_string();
+    assert!(told.contains("  one: 30 domains, 1 more links inside\n"));
+}

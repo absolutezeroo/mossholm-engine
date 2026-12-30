@@ -11,12 +11,16 @@ use super::scan::{Function, Struct};
 use crate::codemap::Module;
 use crate::deps_check::domains;
 
-/// Lines from which a function is long, and how many more make one that already is worth a look.
-pub const LONG_FUNCTION: usize = 200;
-pub const GROWS_BY: usize = 30;
-pub const LONG_FILE: usize = 1_200;
-/// Named fields from which a struct carries a lot around.
-pub const WIDE_STRUCT: usize = 15;
+/// Lines from which a function is long, and how many more, or fewer, make one that already is worth a look.
+const LONG_FUNCTION: usize = 200;
+const GROWS_BY: usize = 30;
+/// Lines from which any new branch is told: such a function gets there a few lines at a time.
+const VERY_LONG_FUNCTION: usize = 400;
+const LONG_FILE: usize = 1_200;
+const FILE_GROWS_BY: usize = 100;
+/// Named fields from which a struct carries a lot around, and how many more are told of one that does.
+const WIDE_STRUCT: usize = 15;
+const STRUCT_GROWS_BY: usize = 5;
 /// Lines of code from which the same code twice is told, and from which two functions are compared line by line.
 const TOLD_TWICE: usize = 8;
 const COMPARED: usize = 20;
@@ -79,9 +83,13 @@ pub struct NewLink {
     pub krate: String,
     pub from: String,
     pub to: String,
+    /// Whether each of the two did not exist: a domain that comes has links, all of them new.
+    pub from_new: bool,
+    pub to_new: bool,
     /// The modules that make it, `a -> b`.
     pub modules: Vec<String>,
-    /// The functions of those modules that got more branches in the same change: a rule may have come with it.
+    /// The functions of those modules that got more branches in the same change, the most first: a rule may have
+    /// come with it. Not those of a file that is new, which is written for that.
     pub grown: Vec<String>,
 }
 
@@ -336,7 +344,9 @@ fn long_functions(functions: &[Changed]) -> Vec<Signal> {
                     format!(
                         "{name} goes past {LONG_FUNCTION} lines: {before} -> {lines}, {branches}"
                     )
-                } else if lines >= before + GROWS_BY {
+                } else if lines >= before + GROWS_BY
+                    || (before >= VERY_LONG_FUNCTION && now.branches > was.branches)
+                {
                     format!("{name} was long and grows: {before} -> {lines} lines, {branches}")
                 } else if changed.known != Known::ByName {
                     format!("{name} is still long: {before} -> {lines} lines, {branches}")
@@ -355,12 +365,30 @@ fn long_functions(functions: &[Changed]) -> Vec<Signal> {
     functions.iter().filter_map(told).collect()
 }
 
+/// The long functions that lost lines: what a change meant to cut shows that it did.
+pub fn got_shorter(functions: &[Changed]) -> impl Iterator<Item = String> {
+    functions.iter().filter_map(|changed| {
+        let (was, now) = (changed.before.as_ref()?, changed.after.as_ref()?);
+        let cut = was.view == View::Shipped
+            && was.lines > LONG_FUNCTION
+            && now.lines + GROWS_BY <= was.lines;
+        cut.then(|| {
+            let (before, after) = (was.lines, now.lines);
+            let (had, has) = (was.branches, now.branches);
+            format!(
+                "`{}`: {before} -> {after} lines, branches {had} -> {has}",
+                now.id
+            )
+        })
+    })
+}
+
 fn long_files(before: &Revision, after: &Revision, names: &Names<'_>) -> Vec<Signal> {
     let mut signals = Vec::new();
     for (file, source) in &after.files {
         let lines = source.text.lines().count();
         let was = before.files.get(file).map(|was| was.text.lines().count());
-        let grew = was.is_none_or(|was| lines > was);
+        let grew = was.is_none_or(|was| was <= LONG_FILE || lines >= was + FILE_GROWS_BY);
         let shipped = names.views.get(file.as_str()) == Some(&View::Shipped);
         if !shipped || lines <= LONG_FILE || !grew {
             continue;
@@ -377,11 +405,15 @@ fn long_files(before: &Revision, after: &Revision, names: &Names<'_>) -> Vec<Sig
             .filter(|named| named.of.test)
             .map(|named| named.of.lines())
             .sum();
+        let tests = match tests {
+            0 => String::new(),
+            tests => format!(", {tests} of them tests"),
+        };
         let was = was.map_or_else(|| "new".to_owned(), |was| was.to_string());
         signals.push(Signal {
             kind: "long file",
             at: file.clone(),
-            what: format!("{was} -> {lines} lines, {tests} of them tests; {longest}"),
+            what: format!("{was} -> {lines} lines{tests}; {longest}"),
             sure: true,
         });
     }
@@ -397,7 +429,8 @@ fn wide_structs(before: &[Named<'_, Struct>], after: &[Named<'_, Struct>]) -> Ve
     for named in after.iter().filter(|named| named.view == View::Shipped) {
         let (id, fields) = (&named.id, named.of.fields);
         let was = known.get(id.as_str()).copied();
-        if fields < WIDE_STRUCT || was.is_some_and(|was| fields <= was) {
+        let grew = was.is_none_or(|was| was < WIDE_STRUCT || fields >= was + STRUCT_GROWS_BY);
+        if fields < WIDE_STRUCT || !grew {
             continue;
         }
         let what = match was {
@@ -450,6 +483,9 @@ fn told_twice(functions: &[Changed], after: &[Named<'_, Function>]) -> Vec<Signa
 
 fn new_links(before: &Revision, after: &Revision, functions: &[Changed]) -> Vec<NewLink> {
     let known = domains::links(&before.map);
+    let were: BTreeSet<(&str, &str)> = (before.map.modules.iter())
+        .filter_map(domains::domain)
+        .collect();
     let mut links = Vec::new();
     for link in domains::links(&after.map) {
         if known.contains(&link) {
@@ -471,21 +507,30 @@ fn new_links(before: &Revision, after: &Revision, functions: &[Changed]) -> Vec<
                 files.insert(one.file.as_str());
             }
         }
-        let grown = (functions.iter())
+        files.retain(|&file| before.files.contains_key(file));
+        let mut grown: Vec<(usize, String)> = (functions.iter())
             .filter_map(|changed| {
                 let now = changed.after.as_ref()?;
                 let was = changed.before.as_ref().map_or(0, |was| was.branches);
                 let grew = now.branches > was && now.view == View::Shipped;
-                (grew && files.contains(now.file.as_str()))
-                    .then(|| format!("{}, branches {was} -> {}", now.id, now.branches))
+                (grew && files.contains(now.file.as_str())).then(|| {
+                    let told = format!("{}, branches {was} -> {}", now.id, now.branches);
+                    (now.branches - was, told)
+                })
             })
             .collect();
+        // Stable: in the order of their names when as many came.
+        grown.sort_by_key(|&(more, _)| std::cmp::Reverse(more));
+        let [from_new, to_new] =
+            [&from, &to].map(|domain| !were.contains(&(krate.as_str(), domain.as_str())));
         links.push(NewLink {
             krate,
             from,
             to,
+            from_new,
+            to_new,
             modules,
-            grown,
+            grown: grown.into_iter().map(|(_, told)| told).collect(),
         });
     }
     links
