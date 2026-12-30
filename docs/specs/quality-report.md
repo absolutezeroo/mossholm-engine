@@ -40,6 +40,7 @@ counted by kind, those that a command writes are named as generated.
 | long function | shipped, goes past 200 lines, or had more and gets 30 or more; from 400, any new branch; new or moved, more than 200 |
 | long file | shipped, goes past 1,200 lines, or had more and gets 100 or more; with its longest function and its tests |
 | wide struct | shipped, gets to 15 named fields, or had them and gets 5 or more: everything moved into one value |
+| number in the code | a constant with a number comes in the shipped code of `game_server` or `game_sim`, under a name and value that were not there: perhaps a pack should say it (`docs/MODDING_SURFACE.md`). Not one named `DEFAULT_`, `MAX_`, `MIN_` or `MOST_`: a setting or a bound |
 | same code twice | a function the change wrote, of 8 lines of code or more, that is another's word for word |
 | new link | a domain names another for the first time; with the functions that got branches in the modules that were there. A domain that comes is one line, with all its links |
 | ways round | a group of domains that all lead to one another is new, grew, or joins two; with the shortest way |

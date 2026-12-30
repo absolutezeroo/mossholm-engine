@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::revision::Revision;
-use super::scan::{Function, Struct};
+use super::scan::{Constant, Function, Struct};
 use crate::codemap::Module;
 use crate::deps_check::domains;
 
@@ -26,6 +26,11 @@ const TOLD_TWICE: usize = 8;
 const COMPARED: usize = 20;
 /// Lines of code in common, in a hundred, for one function to be likely the other.
 const LIKELY: usize = 60;
+
+/// Where a number written in the code may be one that a pack should say: the rules of the game.
+const OF_THE_GAME: &[&str] = &["crates/game_server/src/", "crates/game_sim/src/"];
+/// What the name of a constant that is no rule begins with: a bound, or the default of a setting.
+const BOUNDS: &[&str] = &["DEFAULT_", "MAX_", "MIN_", "MOST_"];
 
 /// What the code is for. The generated files are in neither: they are not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -110,10 +115,11 @@ struct Named<'a, T> {
     of: &'a T,
 }
 
-/// A revision's functions and structs, by their whole names.
+/// A revision's functions, structs and constants, by their whole names.
 struct Names<'a> {
     functions: Vec<Named<'a, Function>>,
     structs: Vec<Named<'a, Struct>>,
+    constants: Vec<Named<'a, Constant>>,
     views: BTreeMap<&'a str, View>,
 }
 
@@ -127,6 +133,7 @@ impl<'a> Names<'a> {
         let mut names = Self {
             functions: Vec::new(),
             structs: Vec::new(),
+            constants: Vec::new(),
             views: BTreeMap::new(),
         };
         for (file, source) in &revision.files {
@@ -166,6 +173,14 @@ impl<'a> Names<'a> {
                     view: view(of.for_tests),
                     of,
                 }));
+            names
+                .constants
+                .extend(source.scan.constants.iter().map(|of| Named {
+                    id: id(&of.inside, &of.name),
+                    file,
+                    view: view(of.for_tests),
+                    of,
+                }));
         }
         names
     }
@@ -180,6 +195,9 @@ pub fn compare(before: &Revision, after: &Revision) -> Comparison {
     found
         .signals
         .extend(wide_structs(&old.structs, &new.structs));
+    found
+        .signals
+        .extend(new_numbers(&old.constants, &new.constants));
     let twice = told_twice(&found.functions, &new.functions);
     found.signals.extend(twice);
     found.links = new_links(before, after, &found.functions);
@@ -445,6 +463,33 @@ fn wide_structs(before: &[Named<'_, Struct>], after: &[Named<'_, Struct>]) -> Ve
         });
     }
     signals
+}
+
+/// The numbers a change writes in the code of the game's rules: a pack cannot say another one. One whose value
+/// changed, or that moved with its value, was there before.
+fn new_numbers(before: &[Named<'_, Constant>], after: &[Named<'_, Constant>]) -> Vec<Signal> {
+    let known: BTreeSet<&str> = before.iter().map(|named| named.id.as_str()).collect();
+    let values: BTreeSet<(&str, &str)> = (before.iter())
+        .map(|named| (named.of.name.as_str(), named.of.value.as_str()))
+        .collect();
+    let is_rule = |named: &&Named<'_, Constant>| {
+        named.view == View::Shipped
+            && OF_THE_GAME.iter().any(|of| named.file.starts_with(of))
+            && !BOUNDS.iter().any(|bound| named.of.name.starts_with(bound))
+    };
+    (after.iter().filter(is_rule))
+        .filter(|named| !known.contains(named.id.as_str()))
+        .filter(|named| !values.contains(&(named.of.name.as_str(), named.of.value.as_str())))
+        .map(|named| Signal {
+            kind: "number in the code",
+            at: format!("{}:{}", named.file, named.of.first),
+            what: format!(
+                "`{}` = {}: no pack can say another (docs/MODDING_SURFACE.md)",
+                named.id, named.of.value
+            ),
+            sure: true,
+        })
+        .collect()
 }
 
 /// The functions the change wrote whose code is another's too.

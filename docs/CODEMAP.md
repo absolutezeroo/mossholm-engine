@@ -442,7 +442,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`quality::revision`** `crates/xtask/src/quality/revision.rs`: The sources of one revision: the working tree as it is, or a commit written beside it, in a folder of `target/quality/` that goes with what was read.
   - uses: `(crate root)`, `codemap`, `codemap::model`, `json`, `quality`, `quality::scan`
   - used by: `quality`, `quality::compare`, `quality::report`
-- **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, and the fields of its structs.
+- **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, the fields of its structs, and its constants that are a number.
   - uses: `codemap::source`
   - used by: `quality::compare`, `quality::report`, `quality::revision`
 - **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).

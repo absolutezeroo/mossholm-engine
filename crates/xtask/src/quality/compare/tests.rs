@@ -244,6 +244,38 @@ fn a_struct_that_gets_wide_is_told() {
     assert_eq!(compare(&of(20), &of(25)).signals.len(), 1);
 }
 
+/// What a pack should perhaps say is asked about once, when it comes.
+#[test]
+fn a_new_number_in_the_rules_of_the_game_is_told() {
+    let of = |file: &str, text: &str| revision(&[("a", file, text)], &[]);
+    let rules = |text: &str| of("crates/game_server/src/a.rs", text);
+    let found = compare(&rules(""), &rules("const FAR: f32 = 8.0;\n"));
+    let what = "`one::a::FAR` = 8.0: no pack can say another (docs/MODDING_SURFACE.md)";
+    assert_eq!(told(&found), [("number in the code", what)]);
+
+    let none = |before: &Revision, after: &Revision| {
+        let found = compare(before, after);
+        assert!(found.signals.is_empty(), "{:?}", found.signals);
+    };
+    // Another value, then the same one elsewhere.
+    none(
+        &rules("const FAR: f32 = 8.0;"),
+        &rules("const FAR: f32 = 9.0;"),
+    );
+    none(
+        &rules("const FAR: f32 = 8.0;"),
+        &rules("mod inner { const FAR: f32 = 8.0; }"),
+    );
+    // A bound, the default of a setting, a test's, and what is no rule of the game.
+    none(&rules(""), &rules("const MOST_SEEN: usize = 8;"));
+    none(&rules(""), &rules("pub const DEFAULT_SLOTS: u32 = 36;"));
+    none(&rules(""), &rules("#[cfg(test)] const FAR: f32 = 8.0;"));
+    none(
+        &rules(""),
+        &of("crates/game_net/src/a.rs", "const FAR: f32 = 8.0;"),
+    );
+}
+
 #[test]
 fn a_rule_written_a_second_time_is_told_once() {
     let rule = function("rule", "x", 12);
