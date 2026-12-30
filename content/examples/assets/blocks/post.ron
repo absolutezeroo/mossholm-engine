@@ -1,0 +1,5 @@
+// Appearance of `examples:post`: a plate painted in the colour it has on maps.
+(
+    textures: all("painted_plate"),
+    tint: (faces: [up, down, north, south, east, west], color: "#5a82c8"),
+)
