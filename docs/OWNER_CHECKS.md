@@ -460,6 +460,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     In a cave or a closed room of stone, `/creature spider 2`: over the walls, under the roof, down the next wall, without falling or shaking at the corners. Too near for too long: front legs up, a hiss, then a bite.
     `/creature bat 5` by day under a roof: head down, wings folded. `/creature woodpecker 2` by a tree: on the trunk itself, its beak on the bark in time with the sound, hopping up between two rolls.
     Heard, never listened to so far: the squirrel's chatter, the spider's hiss (computed). In a **new world** both come by themselves.
+11zzr. **A mod's own creature** (`docs/specs/fauna.md`, F8), neither built nor tested yet: a world with the pack `examples_creatures`, `/give examples_creatures:porter_heart` and
+    `/give examples_creatures:porter_bell`. Use the heart on the ground; ring the bell (use) at the porter, then at two chests of different places, the first with things in it. Does it go to the one, open its
+    lid, go to the other, and are the things there? Take the chest away while it walks, wall it in, fill the second chest, kill it half way: nothing is lost. An empty hand on it says what it is at.
 
 ## The player (10 minutes)
 

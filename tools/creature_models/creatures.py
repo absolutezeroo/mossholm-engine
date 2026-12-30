@@ -3,7 +3,7 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py`, `wilds.py`, `waters.py`, `climbers.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py`, `wilds.py`, `waters.py`, `climbers.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`, those of the example packs, which go to their own folders, in `golems.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
@@ -26,6 +26,7 @@ from families import all_families  # noqa: E402
 from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
+from golems import all_golems  # noqa: E402
 from litters import all_litters  # noqa: E402
 from waters import WAYS, all_waters, legged_swims, own_ways  # noqa: E402
 from wilds import all_wilds  # noqa: E402
@@ -372,7 +373,7 @@ def acts(beast, joint):
     if beast.gait.get("flight"):
         ways = {name: (length, tracks) for name, length, _, tracks in (graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps))}
         return [(name, length, True, tracks) for name, (length, tracks) in {**ways, **perched(beast, wave)}.items()]
-    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod)]
+    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod), *getattr(beast, "more", lambda *_: [])(beast, wave)]
 
 
 def rears(beast, joint, nod, deg):
@@ -486,11 +487,14 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_golems() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
         return str(problem), None, None, None
+    if where == OUT and (pack := getattr(beast, "pack", None)):
+        where = os.path.join(REPO, "content", pack, "assets", "models", "creatures")
+        os.makedirs(where, exist_ok=True)
     path, glb = os.path.join(where, f"{name}.glb"), glbs[""]
     blocky.write_if_changed(path, glb)
     worn = [path]
@@ -519,7 +523,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers()]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_golems()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))

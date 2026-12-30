@@ -1171,6 +1171,7 @@ mod tests {
             [
                 "examples",
                 "examples_bank",
+                "examples_creatures",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1185,7 +1186,12 @@ mod tests {
         assert!(worldgen.content.items.id_of("lamps:lamp").is_some());
         assert_eq!(
             left(&worldgen),
-            ["examples", "examples_bank", "examples_worn"]
+            [
+                "examples",
+                "examples_bank",
+                "examples_creatures",
+                "examples_worn"
+            ]
         );
         assert!(worldgen.packs.absent.is_empty());
         let loaded = worldgen.packs.loaded.join(", ");

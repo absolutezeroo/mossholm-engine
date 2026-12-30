@@ -284,6 +284,28 @@ What the engine gained, for any pack:
 
 **Left of F7:** young ones, for none is drawn; what the spider leaves; a leg of the golden trajectory for holding on, whose value only a run gives; what they cost, by `creature-lab`, the owner asked first.
 
+## What F8's scripts are
+
+**Written 2026-12-30, neither compiled nor tested.** Most of V8 was there already: the module `creatures` of the script API (`creatures.md`, "Scripts"). What was missing to give a
+creature work: a deed asked for may be about another creature, or a place, by the step `go_to_place`. The session of the scripts opens both in Luau, with who struck a creature when another creature did.
+
+`content/examples_creatures` shows a mod's own creature, by files and one script: a **porter** of mossy stone with a chest on its back.
+
+- `porter_heart` used on the ground: it stands up there. `porter_bell` rung at it, then at two chests of the game: it carries from the first to the second, a stack at a time.
+- The files say how it goes and what it plays, the script which chests and when. Nothing of it runs while a deed is under way.
+
+| Case | What happens |
+|---|---|
+| It dies, or the server stops, half way | Nothing is lost nor there twice: items leave the first chest as they come into the second, at once or not at all |
+| Somebody emptied the first chest, or filled the second, meanwhile | It takes what is there and has room, or nothing, and looks for work again |
+| A chest is taken away | It waits until one stands there again |
+| No player within 48 blocks | It rests |
+| No way to a chest | The deed fails; it tries again after 5 seconds at most |
+| A stack that another mod keeps something on | Left where it is; it goes on with the next thing |
+| Another player rings at it | It listens to who woke it alone |
+| A chest where the player may not use blocks | It is not shown: the server asks the script only of what would be allowed |
+| There is no room where the heart is used | Nothing is taken |
+
 ## Cases
 
 | Case | What happens |

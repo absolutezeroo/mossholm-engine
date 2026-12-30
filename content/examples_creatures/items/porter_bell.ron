@@ -1,0 +1,2 @@
+// Rung at a porter, then at two chests: it carries from the first to the second. See `scripts/porter.luau`.
+(stack: (max: 1))
