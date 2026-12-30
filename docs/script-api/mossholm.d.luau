@@ -1168,7 +1168,7 @@ declare creatures: {
 	--- Takes a creature out of the world. It leaves nothing.
 	remove: (id: number) -> (),
 	--- Asks a creature for a deed of its kind's file, at its next thought: it cuts what it is at, unless that is of a higher rank. Refused for one no player is near, which does not move, and about one who is not there. It is about one thing at most: a player, another creature, or a place.
-	request_deed: (id: number, deed: string, player: Player?, creature: number?, at: Pos?) -> (),
+	request_deed: (id: number, deed: string, about: (Player | { player: Player } | { creature: number } | { at: Pos })?) -> (),
 	--- Sets how much a creature trusts a player, kept with it: 0 to 100, 0 for a stranger again. A handler that decides may not: nothing it asked is made.
 	set_trust: (id: number, player: Player, value: number) -> (),
 	--- Gives a creature a status of the players', as its file says it is given again: it moves the gauges of the same names, changes its body and its blows. Saved with the creature; its time runs while the creature is away. Refused when that changes nothing.

@@ -111,3 +111,29 @@ fn an_experimental_module_needs_the_owners_word_and_an_unknown_one_is_refused() 
     );
     assert_eq!(refusals(["emotes"], &["emotes"]), []);
 }
+
+/// The guest reads what a deed is about as one argument: the files a modder reads say so.
+#[test]
+fn arguments_given_as_one_are_written_as_one() {
+    let [_, (_, luau), (_, reference)] = files();
+    for (module, command, kept, rest) in super::luau::TOGETHER {
+        let found = (API.iter())
+            .filter(|of| of.name == module)
+            .flat_map(|of| of.commands)
+            .find(|of| of.name == command)
+            .expect("a command of the description");
+        // What stands for them may be left out, so each of them may be.
+        let rest_of_them = found
+            .takes
+            .get(kept..)
+            .expect("fewer are kept than there are");
+        assert!(
+            (rest_of_them.iter()).all(|field| matches!(field.of, Type::Optional(_))),
+            "{command}"
+        );
+        let signature = super::luau::command_takes(module, found);
+        assert!(signature.ends_with(rest), "{signature}");
+        assert!(luau.contains(&format!("\t{command}: ({signature}) -> (),")));
+        assert!(reference.contains(&format!("`{module}.{command}({signature})`")));
+    }
+}

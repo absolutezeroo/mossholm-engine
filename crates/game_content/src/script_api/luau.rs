@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::{API, Field, Kind, RULES, Type, VERSION};
+use super::{API, Command, Field, Kind, RULES, Type, VERSION};
 
 pub(super) const fn kind(of: Kind) -> &'static str {
     match of {
@@ -53,6 +53,27 @@ pub(super) fn takes(fields: &[Field]) -> String {
         .map(|field| format!("{}: {}", field.name, of(field.of)))
         .collect();
     takes.join(", ")
+}
+
+/// The commands whose last arguments a script gives as one, while the contract keeps a field for
+/// each: the module, the command, how many of its arguments stay as they are, and the one that
+/// stands for the rest.
+pub(super) const TOGETHER: [(&str, &str, usize, &str); 1] = [(
+    "creatures",
+    "request_deed",
+    2,
+    "about: (Player | { player: Player } | { creature: number } | { at: Pos })?",
+)];
+
+/// A command's arguments as a script writes them.
+pub(super) fn command_takes(module: &str, command: &Command) -> String {
+    let together = (TOGETHER.iter())
+        .find(|(of_module, of_command, ..)| *of_module == module && *of_command == command.name);
+    let Some(&(_, _, kept, rest)) = together else {
+        return takes(command.takes);
+    };
+    let kept = takes(command.takes.get(..kept).unwrap_or_default());
+    format!("{kept}, {rest}")
 }
 
 /// `blocks` and `broken` make `BlocksBrokenEvent`.
@@ -163,7 +184,7 @@ pub(super) fn write() -> String {
                 "\t--- {}\n\t{}: ({}) -> (),",
                 command.doc,
                 command.name,
-                takes(command.takes)
+                command_takes(module.name, command)
             );
         }
         out.push_str("}\n");
