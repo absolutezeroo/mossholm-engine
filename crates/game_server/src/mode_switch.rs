@@ -1,7 +1,7 @@
 //! A player put in another mode (ADR 0099), whoever asks: [`ModeSwitch::change`] is the one path. What the player was
 //! at ends (its mining, what it consumes, the screen it has open, with what lay in a grid given back), its stacks
 //! are exchanged for those of the new mode's set in the tick's transaction, and the abilities follow in the same
-//! tick (`session::follow_rights`). Nothing of that asks what a mode is called.
+//! tick (`joining::follow_rights`). Nothing of that asks what a mode is called.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -13,8 +13,9 @@ use lightyear::prelude::ControlledBy;
 use crate::consuming::Consuming;
 use crate::edit::EditLimiter;
 use crate::inventory::{GridsBack, ItemSystem, NotExchanged};
+use crate::joining::{KeptMode, set_of};
 use crate::screens::ScreenSession;
-use crate::session::{KeptMode, SessionPlayer, set_of};
+use crate::session::SessionPlayer;
 
 /// Why a player's mode did not change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

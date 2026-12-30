@@ -13,35 +13,28 @@
 //! Before any of that, the world's folder is opened or created (`folder.rs`): its
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
 //! keeps a second process out (`store.rs` lists, creates and deletes world folders for the
-//! menus). Then its database (`database.rs`, `world.sqlite`): the
-//! world's block ids and content hash, its clock ([`WorldClock`], `clock.rs`), its writer thread
-//! closed with the lock after the app.
+//! menus). Then its database (`world.sqlite`) is
+//! opened by `opening`, above: here are what the tick asks it through (`database.rs`) and the world's clock
+//! ([`WorldClock`], `clock.rs`).
 
-mod acquire;
+pub(crate) mod acquire;
 mod block_data;
 mod block_fluid;
 mod block_work;
-mod check;
 mod clock;
+pub(crate) mod cylinder;
 mod database;
-mod folder;
-mod generation;
+pub(crate) mod folder;
+pub(crate) mod generation;
 mod label;
 mod limits;
-mod missing_content;
-mod new_land;
 mod places;
-mod prefill;
-mod preview;
-mod save;
-#[cfg(any(test, feature = "load_test"))]
-mod scatter;
-mod scene;
+pub(crate) mod preview;
+pub(crate) mod save;
 mod sky;
-mod spawn;
-mod spawn_repair;
+pub(crate) mod spawn;
 mod stale;
-mod started;
+pub(crate) mod started;
 mod store;
 mod unload;
 
@@ -68,14 +61,11 @@ pub(crate) use block_fluid::BlockFluids;
 pub use block_fluid::LoadedFluids;
 pub(crate) use block_work::BlockWork;
 pub use block_work::LoadedWork;
-pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use clock::AdvanceWorldClock;
 pub use clock::WorldClock;
-pub(crate) use database::log_database;
+pub use cylinder::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS};
 pub use database::{
-    ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
-    WorldDatabase, WorldDatabaseError, WorldLoads, WorldPlayerLoads, WorldRules,
-    WorldStoreSettings, open_world_database,
+    DATABASE_FILE, WorldDatabase, WorldLoads, WorldPlayerLoads, WorldStoreSettings,
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
@@ -96,13 +86,7 @@ pub use generation::{
 };
 pub use label::NAME_FILE;
 pub use limits::WorldLimits;
-pub use missing_content::{
-    BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
-    check_missing_content, content_status, open_world_store,
-};
-pub use new_land::{NewLand, NewLandError, accept_new_land, new_land};
 pub use places::WorkPlaces;
-pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
 pub use preview::{MAX_PREVIEW_BYTES, PREVIEW_FILE, PreviewError, PreviewStamp, read_preview};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
@@ -117,18 +101,13 @@ pub use save::{
     MAX_CHECKPOINTS_PER_TICK, MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS,
     MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
-#[cfg(any(test, feature = "load_test"))]
-pub use scatter::scatter_players;
-pub use scene::{Laid, LaidStack, Scene, Station, lay_scene};
 pub(crate) use sky::send_sky_changes;
 pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_feet,
 };
-pub use spawn_repair::{DamagedSpawn, SpawnRepairError, damaged_spawn};
-pub(crate) use spawn_repair::{repair_spawn, spawn_is_readable};
-pub(crate) use stale::{ChunkBytes, CurrentBytes, StaleChunks};
+pub(crate) use stale::{CurrentBytes, StaleChunks};
 #[cfg(test)]
 pub(crate) use stale::{MAX_ENCODES_PER_TICK, refresh_cached_payload};
 pub use started::STARTED_FILE;
@@ -179,7 +158,6 @@ pub(crate) fn plugin(app: &mut App) {
             generation::plugin,
             unload::plugin,
             clock::plugin,
-            database::plugin,
             save::plugin,
             sky::plugin,
         ));

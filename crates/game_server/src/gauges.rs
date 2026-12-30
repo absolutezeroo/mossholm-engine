@@ -1,7 +1,7 @@
 //! What players have of the packs' gauges (ADR 0086): each player's go by the world's clock while it is
 //! in the world ([`PlayerGauges`]), their rates worked out again when what the player does changes
 //! ([`step`]). Its client is told when a rate or a value changed ([`tell`]), never as time passes: it
-//! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
+//! computes the rest. Saved with the player (`joining/saves.rs`), so a player who is away keeps what
 //! it had.
 //!
 //! What lasts on a player is in [`status`], what its items give it in [`given`], what harms it in [`harm`],

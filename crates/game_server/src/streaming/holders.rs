@@ -41,13 +41,13 @@ impl ChunkHolders {
     }
 
     /// One client more holds `pos`.
-    pub(super) fn hold(&mut self, pos: ChunkPos) {
+    pub(crate) fn hold(&mut self, pos: ChunkPos) {
         let count = self.0.entry(pos).or_insert(0);
         *count = count.saturating_add(1);
     }
 
     /// One client no longer holds these `chunks`.
-    pub(super) fn release(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
+    pub(crate) fn release(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
         for pos in chunks {
             let Some(count) = self.0.get_mut(&pos) else {
                 continue;

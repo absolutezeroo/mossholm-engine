@@ -36,15 +36,14 @@ use game_voxel::ChunkPos;
 
 use super::interest::MAX_BELOW;
 use super::order::ViewTables;
-use super::{Availability, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
-use crate::world::ChunkBytes;
+use super::{Availability, ChunkBytes, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
 
 pub use limits::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits,
 };
-pub(crate) use systems::{plugin, stream_chunks};
+pub(crate) use systems::{SendOrders, plugin};
 
 /// A throttled link gets this fraction of the byte budget, and no burst.
 pub(crate) const THROTTLE_DIVISOR: i64 = 8;
@@ -149,10 +148,10 @@ pub struct ChunkStream {
     ack_abuse_threshold: u32,
     /// Bytes the link may still be sent; may go below zero by at most one message (a chunk
     /// is never split), which the next refills pay back.
-    budget: i64,
+    pub(crate) budget: i64,
     /// Bytes the client's packets have not acknowledged: this tick's count
     /// ([`Self::follow_unconfirmed`]), then what was sent since.
-    unconfirmed: i64,
+    pub(crate) unconfirmed: i64,
     cut_off: bool,
     throttled: bool,
     /// The last [`Self::follow_unconfirmed`]'s span.
@@ -162,7 +161,7 @@ pub struct ChunkStream {
     /// all of them.
     leaving: VecDeque<ChunkPos>,
     /// The view distance to answer, after this tick's unloads.
-    view_answer: Option<u8>,
+    pub(crate) view_answer: Option<u8>,
     /// `ChunkData` sent so far.
     pub sent: u32,
     /// Bytes of `ChunkData` sent so far, as counted by [`message_cost`].
@@ -371,7 +370,7 @@ impl ChunkStream {
     }
 
     /// `chunks` left the stream: the client is to be told ([`Self::next_unloads`]).
-    fn leave(&mut self, chunks: Vec<ChunkPos>) {
+    pub(crate) fn leave(&mut self, chunks: Vec<ChunkPos>) {
         if !self.cut_off {
             self.leaving.extend(chunks);
         }
@@ -381,13 +380,13 @@ impl ChunkStream {
     /// of [`MAX_UNCONFIRMED_SPAN`]. A client may hold more chunks than that whole span, and one
     /// teleport unloads them all: sent at once, they cut an honest link off. The other half is
     /// left to what cannot wait (changes, answers).
-    fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
+    pub(crate) fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
         let room = (MAX_UNCONFIRMED_SPAN / 2).saturating_sub(self.unconfirmed_span);
         self.leaving.drain(..room.min(self.leaving.len()))
     }
 
     /// Whether the link was cut off for what it never confirmed: it is sent nothing more on the
-    /// world and far channels, and the next tick refuses it (`session::pre_game::run_pre_game`),
+    /// world and far channels, and the next tick refuses it (`joining::pre_game::run_pre_game`),
     /// which takes this stream with it. Every sender on these channels asks here (or
     /// [`Self::holds`]): it may run in between. The chunks stop long before, so only the changes around a
     /// client that confirms nothing and the answers to what it asks lead here, and dropping some

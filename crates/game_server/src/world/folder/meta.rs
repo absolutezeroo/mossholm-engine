@@ -138,7 +138,7 @@ pub enum Mismatch {
         loaded: BTreeSet<String>,
     },
     /// A newer build's generator made the world. (An older one's opens with a person's consent:
-    /// `world/new_land.rs`.)
+    /// `opening/new_land.rs`.)
     Algorithm { found: u32 },
     /// The snapshot does not match its recorded hash: `world.ron` was edited.
     SnapshotHash { stored: String, computed: String },

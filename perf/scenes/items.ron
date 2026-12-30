@@ -3,7 +3,7 @@
 // the ground, for what they cost to draw.
 // All of it lies north of the spawn, before the player. Written by `cargo xtask bench-world`, played by
 // `cargo xtask fly-bench ... --world items --still` or `--suite`. Format: `Scene` in
-// crates/game_server/src/world/scene.rs. To compare two builds, both have to run the same scene:
+// crates/game_server/src/opening/scene.rs. To compare two builds, both have to run the same scene:
 // change it only on purpose.
 (
     ground: "mossholm_survival:stone",

@@ -26,7 +26,7 @@ use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId}
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
 
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 pub(crate) use motion::{Crossing, step};
 pub(crate) use rules::LyingRules;
@@ -672,7 +672,7 @@ pub(crate) fn plugin(app: &mut App) {
         tell_lying
             .in_set(ServerSet::Send)
             .after(crate::effects::tell::<game_protocol::ItemBroke>)
-            .before(crate::streaming::stream_chunks)
+            .before(Step::SendChunks)
             .run_if(crate::schedule::running),
     );
 }

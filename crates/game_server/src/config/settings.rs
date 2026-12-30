@@ -1261,7 +1261,7 @@ server_settings! {
                 METRICS_INTERVAL_MS_RANGE.end()
             );
         /// How long a connected client may take to answer `Ready`, in ms
-        /// (`session/pre_game.rs`).
+        /// (`joining/pre_game.rs`).
         pre_game_timeout_ms: u32 = DEFAULT_PRE_GAME_TIMEOUT_MS,
             range(PRE_GAME_TIMEOUT_MS_RANGE),
             format!(
@@ -1409,7 +1409,7 @@ server_settings! {
                 LAN_ANNOUNCE_INTERVAL_MS_RANGE.start(),
                 LAN_ANNOUNCE_INTERVAL_MS_RANGE.end()
             );
-        /// How long a join may wait for its player's load, in ms (`session/join.rs`).
+        /// How long a join may wait for its player's load, in ms (`joining/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
             range(PLAYER_LOAD_TIMEOUT_MS_RANGE),
             format!(
@@ -1419,7 +1419,7 @@ server_settings! {
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.start(),
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.end()
             );
-        /// Players created per hour for identities the world never saw (`session/join.rs`).
+        /// Players created per hour for identities the world never saw (`joining/join.rs`).
         max_new_players_per_hour: u32 = DEFAULT_MAX_NEW_PLAYERS_PER_HOUR,
             range(MAX_NEW_PLAYERS_PER_HOUR_RANGE),
             format!(
@@ -1429,7 +1429,7 @@ server_settings! {
                 MAX_NEW_PLAYERS_PER_HOUR_RANGE.start(),
                 MAX_NEW_PLAYERS_PER_HOUR_RANGE.end()
             );
-        /// Of those, how many from one address (`session/join.rs`).
+        /// Of those, how many from one address (`joining/join.rs`).
         max_new_players_per_hour_per_address: u32 = DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
             range(MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE),
             format!(
@@ -1448,7 +1448,7 @@ server_settings! {
                 MAX_RISE_BLOCKS_RANGE.start(),
                 MAX_RISE_BLOCKS_RANGE.end()
             );
-        /// Server ticks between two saves of a player that moved (`session/saves.rs`).
+        /// Server ticks between two saves of a player that moved (`joining/saves.rs`).
         player_save_interval_ticks: u32 = DEFAULT_SAVE_INTERVAL_TICKS,
             range(SAVE_INTERVAL_TICKS_RANGE),
             format!(

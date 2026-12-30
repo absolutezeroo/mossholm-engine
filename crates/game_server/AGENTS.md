@@ -112,7 +112,7 @@ the value as an argument, or move what is needed to the lower one.
   run, and each player in game is told (`world/save/told.rs`).
 - A chunk is never unloaded nor loaded back while a save of it is unconfirmed. A failed load is
   retried, **never generated over**; a corrupt chunk is quarantined, and in the spawn area stops
-  the start until a person consents to its repair (`world/spawn_repair.rs`).
+  the start until a person consents to its repair (`opening/spawn_repair.rs`).
 - Player rows ride the tick's `CommitTick` with the chunk rows (one transaction). A player's
   row is never loaded while unconfirmed, and a refused, corrupt or timed-out load never becomes
   a new player (its next save would overwrite the real row).
@@ -181,13 +181,15 @@ the value as an argument, or move what is needed to the lower one.
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `new_land.rs`, `check.rs` | Worlds on disk |
-| The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
+| World folder, store, handles of the database | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs` | Worlds on disk |
+| The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/`, `src/sending.rs` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
+| Opening a world: its database, missing content, new land, spawn repair, `world-check` | `src/opening.rs`, `src/opening/` | Worlds on disk |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
 | Why a block did what it did: the trace, its text, `/why` | `src/mechanisms/trace.rs`, `src/edit/frame/noted.rs`, `src/explain.rs`, `src/commands/why.rs` | Edits, "Why a block did what it did" |
-| Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
+| Identity, the players of this run, their placement | `src/session/` | Sessions and players |
+| Pre-game, joins, player rows and saves, fly, noclip | `src/joining/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give`, `/repair` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs`, `repair.rs` | Inventories |
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
 | Creatures: their kinds, minds, way, who is told, what players do to them, `/creature` (ADR 0096, 0097, 0102) | `src/creatures.rs`, `src/creatures/`, `src/commands/creature.rs` | Sessions and players, "Creatures" |
@@ -205,7 +207,7 @@ the value as an argument, or move what is needed to the lower one.
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
 | Players that strike, how far back a body is put, whether players harm one another (ADR 0101) | `src/striking.rs`, `src/striking/`, `src/trail.rs`, `src/between_players.rs`, `src/commands/pvp.rs` | Sessions and players, "Striking" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
-| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/session/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
+| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/joining/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
 | What a player wears: put on, put back in its slot, worn by harms (ADR 0100). `Inventory::iter` is what is carried, `all` everything | `src/inventory/worn.rs` | "What is worn" |
 | Items taken from the catalogue, stacks discarded (ADR 0099) | `src/inventory/actions/catalogue.rs` | Sessions and players, "Modes" |
 | What harms a player, death and coming back, `/harm` (ADR 0086) | `src/gauges/`, `src/mechanisms/touch.rs`, `src/commands/harm.rs` | Sessions and players, "Harm and death" |

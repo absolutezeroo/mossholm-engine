@@ -32,8 +32,9 @@ use crate::gauges::{
     BodyRules, ConsumedKind, Dead, GaugeRules, GaugeStep, Lasting, Moment, PlayerGauges,
 };
 use crate::inventory::{ItemSystem, SelectedSlot, count_stocks};
+use crate::joining::GaugeSaves;
 use crate::lying::LyingTurn;
-use crate::session::{Cooldowns, GaugeSaves, Placing, SessionPlayer};
+use crate::session::{Cooldowns, Placing, SessionPlayer};
 use crate::ticks::is_ahead;
 use crate::world::WorldClock;
 

@@ -51,7 +51,7 @@ use game_sim::{Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
-use crate::schedule::{FinalSave, SavingExplored, ServerSet, Stopping};
+use crate::schedule::{FinalSave, SavingExplored, ServerSet, Step, Stopping};
 
 mod batch;
 mod clock;
@@ -321,7 +321,7 @@ pub(super) fn plugin(app: &mut App) {
             told::tell_saves_stopped
                 .in_set(ServerSet::Send)
                 .before(super::sky::send_sky_changes)
-                .before(crate::streaming::stream_chunks)
+                .before(Step::SendChunks)
                 .run_if(told::saves_halted),
         );
 }

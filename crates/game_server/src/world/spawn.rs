@@ -16,8 +16,8 @@ use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
 use super::block_data::{BlockData, LoadedData};
 use super::block_fluid::{BlockFluids, LoadedFluids};
 use super::block_work::{BlockWork, LoadedWork};
+use super::cylinder::cylinder;
 use super::generation::{GenerationError, save_arrival, world_blockers};
-use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves, DEFAULT_CHECKPOINT_EDITS,
@@ -138,7 +138,7 @@ fn nearest_land(
 /// [`spawn_feet`] searching around `origin`, or around the land nearest to it when it lies under
 /// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
 /// not its terrain's) is never taken.
-pub(super) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
+pub(crate) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // The generated surface, whatever players built over it since: `session::placement` looks at
     // the blocks of the moment when it puts a player here.
     // The highest cell of fluid over a column, lower than anything without one.
@@ -222,7 +222,7 @@ pub enum SpawnAreaError {
 const NAMED_CHUNKS: usize = 4;
 
 /// `2 saved chunks around the spawn point cannot be read: (0, 1, 0) (why), ...`.
-pub(super) fn unreadable_text(chunks: &[(ChunkPos, UnreadableChunk)]) -> String {
+pub(crate) fn unreadable_text(chunks: &[(ChunkPos, UnreadableChunk)]) -> String {
     let named: Vec<String> = chunks
         .iter()
         .take(NAMED_CHUNKS)

@@ -55,7 +55,7 @@ pub struct LostDatabase {
 
 /// Refuses the world in folder `dir` when it was started before and its database is gone.
 /// Looks at the files only: a connection would make the database, and delete its `-wal`.
-pub(super) fn refuse_lost_database(dir: &Path) -> Result<(), LostDatabase> {
+pub(crate) fn refuse_lost_database(dir: &Path) -> Result<(), LostDatabase> {
     let path = dir.join(DATABASE_FILE);
     let gone = match fs::metadata(&path) {
         Ok(file) => file.len() == 0,
@@ -82,7 +82,7 @@ pub(super) fn refuse_lost_database(dir: &Path) -> Result<(), LostDatabase> {
 /// Marks the world in folder `dir`, whose database `client` just opened, as started; nothing to
 /// do once marked. A failure is logged and tried again at the next start: the world is whole, it
 /// only is not protected yet.
-pub(super) fn mark_started(dir: &Path, client: &mut DbClient) {
+pub(crate) fn mark_started(dir: &Path, client: &mut DbClient) {
     let path = dir.join(STARTED_FILE);
     if path.exists() {
         return;

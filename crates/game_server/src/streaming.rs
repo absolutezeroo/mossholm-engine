@@ -9,9 +9,8 @@
 //!   offset table per cylinder shape and heading sector, shared), so neither a chunk crossing
 //!   nor a turn sorts or rebuilds anything. The order is nearest first, favouring the chunks
 //!   ahead of the player ([`StreamingLimits::view_bonus`], [`ChunkStream::follow_heading`]).
-//! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, the system
-//!   that recentres it on the player's chunk and sends from the `ChunkMessages` cache, and the
-//!   ack counters. Settings: [`StreamingLimits`], from the server configuration
+//! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, and the ack
+//!   counters. `sending` recentres it on the player's chunk and sends from the `ChunkMessages` cache. Settings: [`StreamingLimits`], from the server configuration
 //!   (`streaming_radius`, `streaming_half_height`, `streaming_window`), bounded by the code
 //!   ceilings here.
 //! - [`ChunkHolders`] (Bevy, `holders.rs`): how many clients hold each chunk, kept by the streams.
@@ -24,12 +23,14 @@
 //! not hold yet is waited for ([`Availability::Pending`]), the send queue of each client tells
 //! the generator what to generate next, and its retained cylinder what to keep loaded.
 
+mod bytes;
 mod client_state;
 mod holders;
 mod interest;
 mod order;
 mod stream;
 
+pub(crate) use bytes::ChunkBytes;
 #[cfg(test)]
 pub(crate) use client_state::ChunkState;
 pub use client_state::{Availability, ClientChunks, DEFAULT_WINDOW, GenerationScan, MAX_WINDOW};
@@ -43,4 +44,4 @@ pub use stream::{
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits, message_cost,
 };
-pub(crate) use stream::{plugin, stream_chunks};
+pub(crate) use stream::{SendOrders, plugin};

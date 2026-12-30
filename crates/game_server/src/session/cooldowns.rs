@@ -16,7 +16,7 @@ use game_sim::{Items, Tick, status_ticks};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-use super::join::SessionPlayer;
+use super::sessions::SessionPlayer;
 use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
 
@@ -50,7 +50,7 @@ impl Wait {
 impl Cooldowns {
     /// Those of a player that enters at `now` with the rows `stored`: no time went by for it meanwhile. One of
     /// a group no item has any more is kept as the others are.
-    pub(super) fn entering(stored: Vec<StoredCooldown>, now: Tick) -> Self {
+    pub(crate) fn entering(stored: Vec<StoredCooldown>, now: Tick) -> Self {
         let waits = !stored.is_empty();
         let under_way = (stored.into_iter())
             .map(|StoredCooldown { name, left, lasts }| {

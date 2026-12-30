@@ -8,8 +8,9 @@ use game_persistence::{DbSettings, WorldDb};
 use super::super::tests::{kill_store, new_world, start};
 use super::super::{DELETING_FILE, LOCK_FILE, create, list, rename};
 use super::*;
+use crate::opening::BACKUPS_DIR;
 use crate::test_support::{TempDir, shipped_content};
-use crate::world::{BACKUPS_DIR, NAME_FILE, PREVIEW_FILE};
+use crate::world::{NAME_FILE, PREVIEW_FILE};
 
 /// A world started and closed, whose database holds `value`; its folder.
 fn started_world(temp: &TempDir, name: &str, value: &str) -> PathBuf {

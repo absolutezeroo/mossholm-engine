@@ -35,8 +35,8 @@ use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
 use crate::exposure::{Exposure, ExposureError, check_exposure};
+use crate::joining::PreGameViolations;
 use crate::schedule::{ServerSet, Step};
-use crate::session::PreGameViolations;
 
 mod discovery;
 mod tokens;

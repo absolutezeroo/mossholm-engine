@@ -13,7 +13,8 @@ use game_voxel::ChunkPos;
 
 use super::clock::ClockTurn;
 use super::{ChunkSaves, checkpoint_from};
-use crate::world::{ChunkBytes, WorldClock, WorldLimits};
+use crate::streaming::ChunkBytes;
+use crate::world::{WorldClock, WorldLimits};
 
 /// Default checkpoints the scheduler adds to a tick, beyond the ones an edit makes due
 /// (server setting `chunk_checkpoints_per_tick`): the generation rate (64 acquires a tick),

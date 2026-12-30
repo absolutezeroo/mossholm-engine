@@ -63,7 +63,7 @@ use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::protected::SafePlaces;
 use crate::round_robin::round_robin;
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
@@ -1206,7 +1206,7 @@ pub(crate) fn plugin(app: &mut App) {
         tell::tell_creatures
             .in_set(ServerSet::Send)
             .after(crate::lying::tell_lying)
-            .before(crate::streaming::stream_chunks)
+            .before(Step::SendChunks)
             .run_if(crate::schedule::running),
     );
     app.add_systems(
@@ -1220,7 +1220,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         crate::schedule::FinalSave,
         kept::keep_creatures_on_stop
-            .before(crate::session::save_players_on_stop)
+            .before(Step::SavePlayersOnStop)
             .before(crate::world::commit_chunk_saves),
     );
 }

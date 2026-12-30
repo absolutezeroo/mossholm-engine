@@ -113,7 +113,7 @@ fn ended_grants_are_gone_before_anything_judges_with_rights() {
     for later in [
         "game_server::edit::systems::apply_edit_requests",
         "game_server::commands::dispatch_commands",
-        "game_server::session::abilities::follow_rights",
+        "game_server::joining::abilities::follow_rights",
     ] {
         assert!(end_grants < at(later), "end_grants must run before {later}");
     }

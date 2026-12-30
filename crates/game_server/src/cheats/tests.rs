@@ -8,9 +8,10 @@ use game_protocol::{MoveInput, PlayerId};
 use game_sim::MoveState;
 
 use super::*;
+use crate::opening::{OpenedStore, open_world_database};
 use crate::session::SessionPlayer;
 use crate::test_support::{TempDir, shipped_content, wait_until, worlds_config};
-use crate::world::{OpenedStore, open_world, open_world_database};
+use crate::world::open_world;
 
 fn app() -> App {
     let mut app = App::new();

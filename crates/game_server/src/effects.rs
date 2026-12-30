@@ -110,7 +110,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(ServerSet::Send)
                 .after(Step::TellWeather)
-                .before(crate::streaming::stream_chunks)
+                .before(Step::SendChunks)
                 .run_if(crate::schedule::running),
         );
 }

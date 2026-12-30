@@ -62,10 +62,17 @@ pub(crate) enum Step {
     ReadIntents,
     /// The commands run (stage [`ServerSet::Commands`]).
     RunCommands,
+    /// The players' abilities follow the rights and the modes, after every change of a tick (stage
+    /// [`ServerSet::Commands`]).
+    FollowRights,
     /// The clients are told the weather (stage [`ServerSet::Send`]).
     TellWeather,
     /// They are told whether players harm one another (stage [`ServerSet::Send`]).
     TellPlayersHarm,
+    /// The chunks are sent, last on their channel (stage [`ServerSet::Send`]).
+    SendChunks,
+    /// The players still there are saved as the server stops (schedule [`FinalSave`]).
+    SavePlayersOnStop,
 }
 
 /// Runs last in every server tick, after `Last`: the metrics put it there, and measure the tick in it

@@ -85,7 +85,7 @@ pub fn read_preview(
 /// Gives the world in `dir` the picture `bytes`: written apart, then put in the place of the one before,
 /// which stays whole if anything fails. Not flushed to the disk: a power cut may lose a decoration. Only
 /// while the world is locked.
-pub(super) fn write(dir: &Path, bytes: &[u8]) -> Result<(), PreviewError> {
+pub(crate) fn write(dir: &Path, bytes: &[u8]) -> Result<(), PreviewError> {
     let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     if size > MAX_PREVIEW_BYTES {
         return Err(PreviewError::TooLarge(size));

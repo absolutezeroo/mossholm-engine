@@ -4,7 +4,7 @@
 //! the world is closed or paused, and by default while nobody plays (`session/presence.rs`), and
 //! never jumps.
 //!
-//! Opened with the world (`open_world_database`), it advances by one with each fixed step
+//! Opened with the world (`opening::open_world_database`), it advances by one with each fixed step
 //! ([`AdvanceWorldClock`]) and is saved with everything a tick stores (`save/clock.rs`), so no time
 //! read from it and stored is ever ahead of the stored clock. It is the server's alone: nothing
 //! sends it.

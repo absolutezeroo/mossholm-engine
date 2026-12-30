@@ -277,7 +277,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(plugin)
-        .add_plugins(crate::world::database::plugin)
+        .add_plugins(crate::opening::plugin)
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
         .init_resource::<VoxelWorld>()
