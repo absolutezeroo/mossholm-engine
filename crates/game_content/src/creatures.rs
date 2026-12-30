@@ -690,7 +690,8 @@ pub struct Deed {
     /// How long before it may do this again, in seconds: a number, or the least and the most, 0 to 3600.
     #[serde(default)]
     pub again_s: Option<Between>,
-    /// It is never drawn: it begins only when a rule of `takes` asks for it, whatever `when` and `by` say.
+    /// It is never drawn: it begins only when a rule of `takes`, or a mod's script (`creatures.request_deed`), asks for it,
+    /// whatever `when` and `by` say. One that no rule asks for is `told: true` too.
     #[serde(default)]
     pub asked: bool,
     /// Mods' scripts hear when it begins and how it ends (`creatures.on_deed`).

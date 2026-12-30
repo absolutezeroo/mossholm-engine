@@ -117,13 +117,15 @@ impl Around<'_> {
 
     /// Whether a body whose feet are at `feet` stands on, or in, a block of one of `kinds`.
     pub fn stands_on(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> bool {
-        let under = SubBlockPos {
-            y: feet.y.saturating_sub(UNDER_FEET),
-            ..feet
-        };
-        [feet, under]
+        [feet, under(feet)]
             .into_iter()
             .any(|at| self.is_of(at.block(), kinds).is_some())
+    }
+
+    /// Whether one that lives in the fluids, `wet` where it is, has yet to go into the one at `at`: on its bank it may be right
+    /// over it, and is not there.
+    pub fn is_out_of(&self, at: SubBlockPos, wet: Wet) -> bool {
+        wet == Wet::Dry && self.lives_in(Wet::Swims) && self.fluid_in(at.block()).is_some()
     }
 
     /// The heading from `feet` to the middle of a block or a fluid of one of `kinds` in one of the four cells beside, or
@@ -488,6 +490,14 @@ impl Around<'_> {
         i32::try_from(height).map_or(2 * SUB_BLOCK_UNITS, |height| {
             height.min(2 * SUB_BLOCK_UNITS)
         })
+    }
+}
+
+/// Where the floor is looked for under `feet`.
+pub(super) fn under(feet: SubBlockPos) -> SubBlockPos {
+    SubBlockPos {
+        y: feet.y.saturating_sub(UNDER_FEET),
+        ..feet
     }
 }
 

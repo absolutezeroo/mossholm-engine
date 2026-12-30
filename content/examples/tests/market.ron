@@ -1,0 +1,101 @@
+// One list for all, one for each player, one for the club: who is told what, and when.
+[
+    Joined(1),
+    Joined(2),
+    // The first to come has the offers made: once for each of the two screens, then the club's list.
+    Used(player: 1, at: (0, 0, 0), block: "examples:market"),
+    Asks([
+        "lists.create",
+        "lists.create",
+        "lists.create",
+        "lists.set",
+        "lists.set",
+        "screens.open",
+        "screens.show_list",
+        "lists.create",
+        "screens.show_list",
+        "screens.set_flag",
+        "screens.set_flag",
+    ]),
+    // Who comes next is shown the same.
+    Used(player: 2, at: (0, 0, 0), block: "examples:market"),
+    Asks([
+        "screens.open",
+        "screens.show_list",
+        "lists.create",
+        "screens.show_list",
+        "screens.set_flag",
+        "screens.set_flag",
+    ]),
+    Pressed(player: 1, screen: "examples:market", action: "join"),
+    Asks(["lists.allow", "screens.set_flag", "screens.set_flag", "screens.show_list"]),
+    Pressed(player: 1, screen: "examples:market", action: "join"),
+    Asks([]),
+
+    // Both want the one ring there is. The sale is told to each list it changes: the offers of both screens, what the
+    // player bought, the club.
+    Entered(player: 1, name: "offer", value: "ring/Ada"),
+    Entered(player: 2, name: "offer", value: "ring/Ada"),
+    Pressed(player: 1, screen: "examples:market", action: "buy"),
+    Asks([
+        "transactions.open",
+        "items.take",
+        "items.give",
+        "lists.set",
+        "lists.set",
+        "lists.set",
+        "lists.set",
+    ]),
+    Pressed(player: 2, screen: "examples:market", action: "buy"),
+    Asks(["players.tell"]),
+    Entered(player: 2, name: "offer", value: "ring/Ada", refused: true),
+    Entered(player: 2, name: "offer", value: "ring/Nobody", refused: true),
+    // The others have theirs still.
+    Entered(player: 2, name: "offer", value: "ring/Bram"),
+
+    // An exchange that is not made changes no list, and sells nothing.
+    Fails("not enough of them"),
+    Pressed(player: 2, screen: "examples:market", action: "buy"),
+    Asks(["transactions.open", "items.take", "items.give", "players.tell"]),
+    Pressed(player: 2, screen: "examples:market", action: "buy"),
+    // Not of the club: one list fewer.
+    Asks([
+        "transactions.open",
+        "items.take",
+        "items.give",
+        "lists.set",
+        "lists.set",
+        "lists.set",
+    ]),
+
+    // The same offers as pictures.
+    Used(player: 3, at: (1, 0, 0), block: "examples:gallery"),
+    Asks(["screens.open", "screens.show_list"]),
+    Entered(player: 3, name: "offer", value: "ring/Ada", refused: true),
+    Entered(player: 3, name: "offer", value: "charm/Cleo"),
+    Pressed(player: 3, screen: "examples:gallery", action: "buy"),
+    Asks([
+        "transactions.open",
+        "items.take",
+        "items.give",
+        "lists.set",
+        "lists.set",
+    ]),
+    Closed(player: 3, screen: "examples:gallery"),
+    Asks([]),
+
+    Pressed(player: 1, screen: "examples:market", action: "leave"),
+    Asks(["lists.forbid", "screens.set_flag", "screens.set_flag"]),
+
+    Typed(player: 2, name: "refill"),
+    Asks(["players.tell"]),
+    Typed(player: 2, name: "refill", admin: true),
+    Asks(["lists.set", "lists.set"]),
+    Entered(player: 2, name: "offer", value: "ring/Ada"),
+
+    // The list of a player goes with the screen, or with the player.
+    Closed(player: 1, screen: "examples:market"),
+    Asks(["lists.drop"]),
+    Left(2),
+    Asks(["lists.drop"]),
+]

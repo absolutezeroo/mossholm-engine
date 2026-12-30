@@ -4,7 +4,7 @@
     height: 0.45,
     eyes: 0.4,
     reach: 1.5,
-    walk: (speed: 0.4, sprint: 1.3, sneak: 0.5, step_up: 0.3),
+    walk: (speed: 0.5, sprint: 1.05, sneak: 0.7, step_up: 0.3),
     air: (half_life_ms: 80),
     jump: (height: 0.3),
     // It neither sinks nor floats by itself: it goes up and down as it means to.

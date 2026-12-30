@@ -634,8 +634,9 @@ def legged_swims(a, wave):
         gnaw = {"head": {"rotation": wave(1.2, lambda u: (-6 + 6 * math.sin(4 * u), 16 + 4 * math.sin(u), 0), 32)}}
         out.append(("gnaw", 1.2, True, gnaw))
     if a.name == "otter":
-        # On its back in the water, its paws on its belly.
-        floats = {"body": {"rotation": wave(4.0, lambda u: (0, 0, 180 + 4 * math.sin(u))), "position": wave(4.0, lambda u: (0, 0.4 * math.sin(u), 0))}, "neck": {"rotation": still((-22, 0, 0))},
+        # On its back in the water, its paws on its belly. Never past half a turn: from there the shortest way back is by its
+        # other side, and it would change sides while it turns over.
+        floats = {"body": {"rotation": wave(4.0, lambda u: (0, 0, 174 + 4 * math.sin(u))), "position": wave(4.0, lambda u: (0, 0.4 * math.sin(u), 0))}, "neck": {"rotation": still((-22, 0, 0))},
                   "tail": {"rotation": wave(4.0, lambda u: (0, 8 * math.sin(u), 0))}}
         for s, sign in (("r", 1), ("l", -1)):
             floats[f"front_{s}"] = {"rotation": still((22, 0, -sign * 26))}

@@ -1,0 +1,21 @@
+// The same offers as `screens/market.ron`, for a look made of pictures: `assets/screens/gallery.ron`. The script is
+// `scripts/market.luau` too.
+(
+    lists: [
+        (
+            name: "offers",
+            columns: [
+                (name: "ware", kind: Item),
+                (name: "seller", kind: Text(max_length: 24)),
+                (name: "price", kind: Number(min: 0, max: 9999)),
+                (name: "left", kind: Number(min: 0, max: 9999)),
+            ],
+            reasons: ["sold_out"],
+            search: ["ware", "seller"],
+            orders: ["price", "ware"],
+        ),
+    ],
+    inputs: [(name: "offer", kind: Row(of: "offers"))],
+    actions: ["buy"],
+    confirms: [(action: "buy", of: ["offer"])],
+)

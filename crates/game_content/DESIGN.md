@@ -525,7 +525,7 @@ over, avoids or likes, fluids, how deep it drops, whether it only goes straight)
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
 or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with
 the tags of items (`tags/items/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
-of its rules. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
+of its rules, or be `told` to the scripts, which may ask for it too. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
 
 A creature's gauges have whole names, so a harm's `takes_from` finds its own: that is all that ties the two (ADR 0101). One of
 `at_min: die` kills it; `gives` names the table of what it leaves, held against the tables once they are read

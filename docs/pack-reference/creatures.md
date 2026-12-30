@@ -484,7 +484,7 @@ holds.
 | `when` | [CreatureTest](#creaturetest) | allowed | When it may begin; always without it. |
 | `while` | [CreatureTest](#creaturetest) | allowed | What it goes on for only as long as; to its end without it. |
 | `again_s` | [Between](#between) | allowed | How long before it may do this again, in seconds: a number, or the least and the most, 0 to 3600. |
-| `asked` | `true` or `false` | allowed | It is never drawn: it begins only when a rule of `takes` asks for it, whatever `when` and `by` say. |
+| `asked` | `true` or `false` | allowed | It is never drawn: it begins only when a rule of `takes`, or a mod's script (`creatures.request_deed`), asks for it, whatever `when` and `by` say. One that no rule asks for is `told: true` too. |
 | `told` | `true` or `false` | allowed | Mods' scripts hear when it begins and how it ends (`creatures.on_deed`). |
 
 ## Step

@@ -1,13 +1,13 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
-use game_content::creatures::{CreatureSource, PackCreatures, load_creatures};
+use game_content::creatures::{CreatureSource, FluidWays, PackCreatures, load_creatures};
 use game_content::harms::{HarmSource, load_harms};
 use game_content::test_support::{
     GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
     GAME_SPAWN_FILES,
 };
 use game_sim::HOUR;
-use game_voxel::{BlockId, ChunkStorage};
+use game_voxel::{BlockId, ChunkStorage, LocalPos};
 
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
@@ -96,11 +96,25 @@ impl Shipped {
         x: i32,
         z: i32,
     ) -> CreatureId {
+        self.put_at(creatures, world, name, feet(x, 0, z))
+    }
+
+    fn put_at(
+        &self,
+        creatures: &mut Creatures,
+        world: &VoxelWorld,
+        name: &str,
+        at: SubBlockPos,
+    ) -> CreatureId {
         let id = self.kinds.named(name).unwrap();
         let kind = (id, self.kinds.get(id).unwrap());
-        creatures
-            .make(kind, feet(x, 0, z), self.land(world), 100)
-            .unwrap()
+        creatures.make(kind, at, self.land(world), 100).unwrap()
+    }
+
+    /// Whether those of `name` are at home in a fluid.
+    fn lives_in_a_fluid(&self, name: &str) -> bool {
+        let id = self.kinds.named(name).unwrap();
+        self.kinds.get(id).unwrap().rules.ground.fluids == FluidWays::Lives
     }
 }
 
@@ -121,6 +135,18 @@ pub(crate) fn field() -> VoxelWorld {
     }
     for (x, z) in (-64..64).flat_map(|x| (-64..64).map(move |z| (x, z))) {
         world.set_block(BlockPos::new(x, -1, z), stone);
+    }
+    world
+}
+
+/// [`field`] under `deep` blocks of the game's still water.
+fn sea(shipped: &Shipped, deep: u16) -> VoxelWorld {
+    let water = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
+    let water = shipped.blocks.id_of(water).unwrap();
+    let mut world = field();
+    for (x, z) in (-2..2).flat_map(|x| (-2..2).map(move |z| (x, z))) {
+        let fluid = |at: LocalPos| if at.y() < deep { water } else { BlockId::AIR };
+        world.insert_fluid_layer(ChunkPos::new(x, 0, z), ChunkStorage::from_fn(fluid));
     }
     world
 }
@@ -185,17 +211,21 @@ fn told(creatures: &mut Creatures) {
     creatures.died.clear();
 }
 
-/// Those of `names` that went nowhere in five minutes at the hour of `over`, each alone: one that hides from another goes
-/// nowhere. None leaves the ground.
-fn stay<'a>(shipped: &Shipped, names: &[&'a str], over: Over<'static>) -> Vec<&'a str> {
-    let world = field();
+/// Those of `names` that went nowhere in five minutes in `world`, from `y` blocks over its floor, at the hour of `over`, each
+/// alone: one that hides from another goes nowhere. None leaves the ground.
+fn stay<'a>(
+    shipped: &Shipped,
+    names: &[&'a str],
+    (world, y): (&VoxelWorld, i32),
+    over: Over<'static>,
+) -> Vec<&'a str> {
     let goes = |name: &str| {
         let mut creatures = Creatures::default();
-        let id = shipped.put(&mut creatures, &world, name, 0, 0);
+        let id = shipped.put_at(&mut creatures, world, name, feet(0, y, 0));
         let from = creatures.get(id).unwrap().state.pos;
         let mut went = false;
         for _ in 0..300 * TICK_HZ {
-            creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
+            creatures.tick(&shipped.kinds, shipped.land(world), over, 100);
             agrees(&creatures);
             let at = creatures.get(id).unwrap().state.pos;
             assert!(at.y >= 0, "{name} is under the floor");
@@ -206,16 +236,23 @@ fn stay<'a>(shipped: &Shipped, names: &[&'a str], over: Over<'static>) -> Vec<&'
     (names.iter().copied()).filter(|name| !goes(name)).collect()
 }
 
-/// Five minutes are enough for each to go somewhere: in the morning, or at night for those that sleep by day.
+/// Five minutes are enough for each to go somewhere: in the morning, or at night for those that sleep by day; and in the water
+/// for those that go nowhere out of it.
 #[test]
 fn a_creature_lives_by_itself_and_stays_on_its_ground() {
     const NIGHT: Over<'static> = Over::at(22 * HOUR);
     let shipped = shipped();
     let names: Vec<&str> = (shipped.creatures.iter()).map(|(name, _)| name).collect();
-    let sleep = stay(&shipped, &names, MORNING);
+    let land = field();
+    let sleep = stay(&shipped, &names, (&land, 0), MORNING);
     assert!(sleep.len() < names.len() / 3, "{sleep:?}");
-    let stayed = stay(&shipped, &sleep, NIGHT);
+    let stayed = stay(&shipped, &sleep, (&land, 0), NIGHT);
+    let (fish, stayed): (Vec<&str>, Vec<&str>) =
+        (stayed.into_iter()).partition(|name| shipped.lives_in_a_fluid(name));
     assert!(stayed.is_empty(), "{stayed:?}");
+    assert!(!fish.is_empty());
+    let stayed = stay(&shipped, &fish, (&sea(&shipped, 10), 4), MORNING);
+    assert!(stayed.is_empty(), "in the water: {stayed:?}");
 }
 
 /// The same creatures in the same world do the same.
