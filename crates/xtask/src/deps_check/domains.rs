@@ -8,13 +8,16 @@
 use std::collections::BTreeSet;
 
 use crate::Result;
-use crate::codemap::{self, CodeMap};
+use crate::codemap::{self, CodeMap, Module};
 
 /// `<crate> <domain> <domain>` per line, the domains in order; `#` starts a comment.
 const LISTED: &str = include_str!("mutual_domains.txt");
 
 /// A crate and two of its domains, in order.
 type Pair = (String, String, String);
+
+/// A crate, one of its domains and another that the first names.
+pub(crate) type Link = (String, String, String);
 
 pub fn run() -> Result<()> {
     let listed = parse(LISTED)?;
@@ -55,22 +58,29 @@ fn parse(text: &str) -> Result<BTreeSet<Pair>> {
     Ok(pairs)
 }
 
-/// The pairs of domains that name each other, in the workspace's libraries.
-fn mutual(map: &CodeMap) -> BTreeSet<Pair> {
-    let domain = |index: usize| {
-        let module = map.modules.get(index)?;
-        // A binary's own modules assemble the domains, and this tool's are commands: they are none.
-        (module.target == module.krate && module.krate != "xtask").then_some(())?;
-        Some((module.krate.clone(), module.path.first()?.clone()))
-    };
-    let links: BTreeSet<Pair> = map
-        .edges
+/// The domain of a module of a library: its crate, and the top-level module it is in.
+pub(crate) fn domain(module: &Module) -> Option<(&str, &str)> {
+    // A binary's own modules assemble the domains, and this tool's are commands: they are none.
+    (module.target == module.krate && module.krate != "xtask").then_some(())?;
+    Some((module.krate.as_str(), module.path.first()?.as_str()))
+}
+
+/// The links from a domain to another of the same crate.
+pub(crate) fn links(map: &CodeMap) -> BTreeSet<Link> {
+    let domain = |index: usize| domain(map.modules.get(index)?);
+    map.edges
         .keys()
         .filter_map(|&(from, to)| {
             let ((from_crate, from), (to_crate, to)) = (domain(from)?, domain(to)?);
-            (from_crate == to_crate && from != to).then_some((from_crate, from, to))
+            (from_crate == to_crate && from != to)
+                .then(|| (from_crate.to_owned(), from.to_owned(), to.to_owned()))
         })
-        .collect();
+        .collect()
+}
+
+/// The pairs of domains that name each other, in the workspace's libraries.
+fn mutual(map: &CodeMap) -> BTreeSet<Pair> {
+    let links = links(map);
     links
         .iter()
         .filter(|(krate, from, to)| {
@@ -96,7 +106,6 @@ fn compare(listed: &BTreeSet<Pair>, found: &BTreeSet<Pair>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codemap::Module;
 
     fn map(modules: &[(&str, &str, &[&str])], edges: &[(usize, usize)]) -> CodeMap {
         CodeMap {

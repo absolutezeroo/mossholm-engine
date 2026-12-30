@@ -11,11 +11,10 @@ mod markdown;
 mod model;
 pub(crate) mod source;
 
-pub(crate) use model::CodeMap;
-#[cfg(test)]
-pub(crate) use model::Module;
+pub(crate) use model::{CodeMap, Module};
 
 use std::fs;
+use std::path::Path;
 
 use crate::json::Json;
 use crate::{Result, output, workspace_root};
@@ -27,9 +26,31 @@ const HTML: &str = "target/codemap/index.html";
 
 /// The map of the sources as they are now.
 pub(crate) fn read() -> Result<CodeMap> {
-    let metadata = output("cargo", &["metadata", "--format-version", "1", "--no-deps"])?;
-    let metadata = Json::parse(&metadata).map_err(|e| format!("cargo metadata: {e}"))?;
-    model::build(&metadata, &workspace_root())
+    let root = workspace_root();
+    of(&metadata(&root)?, &root)
+}
+
+/// What cargo says of the workspace in `root`: this one, or another revision of it.
+pub(crate) fn metadata(root: &Path) -> Result<Json> {
+    let manifest = root.join("Cargo.toml");
+    let manifest = manifest.to_string_lossy();
+    let told = output(
+        "cargo",
+        &[
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--manifest-path",
+            &manifest,
+        ],
+    )?;
+    Json::parse(&told).map_err(|e| format!("cargo metadata: {e}"))
+}
+
+/// The map of the workspace in `root`, of which cargo says `metadata`.
+pub(crate) fn of(metadata: &Json, root: &Path) -> Result<CodeMap> {
+    model::build(metadata, root)
 }
 
 pub fn run(check: bool) -> Result<()> {

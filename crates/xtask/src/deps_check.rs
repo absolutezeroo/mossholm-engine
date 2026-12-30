@@ -2,7 +2,7 @@
 //! `cargo tree` and judged against the tables of `main.rs`; then the links between the domains
 //! inside each crate ([`domains`]).
 
-mod domains;
+pub(crate) mod domains;
 
 use std::collections::BTreeSet;
 use std::fs;

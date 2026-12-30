@@ -1,0 +1,495 @@
+//! What changed between two revisions, function by function, and what of it is worth a look.
+//!
+//! A function is known by where it is written and by its name. One that is no longer there and one that comes
+//! with the same code are the same, moved or renamed: its length is no news, and does not disappear either.
+//! With most of its lines alone, that is likely and said so. The rest came or went.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::revision::Revision;
+use super::scan::{Function, Struct};
+use crate::codemap::Module;
+use crate::deps_check::domains;
+
+/// Lines from which a function is long, and how many more make one that already is worth a look.
+pub const LONG_FUNCTION: usize = 200;
+pub const GROWS_BY: usize = 30;
+pub const LONG_FILE: usize = 1_200;
+/// Named fields from which a struct carries a lot around.
+pub const WIDE_STRUCT: usize = 15;
+/// Lines of code from which the same code twice is told, and from which two functions are compared line by line.
+const TOLD_TWICE: usize = 8;
+const COMPARED: usize = 20;
+/// Lines of code in common, in a hundred, for one function to be likely the other.
+const LIKELY: usize = 60;
+
+/// What the code is for. The generated files are in neither: they are not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum View {
+    Shipped,
+    /// Tests, benches, examples, and whatever else the libraries and the binaries do not reach.
+    Tests,
+}
+
+/// How what was before is known to be what is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Known {
+    ByName,
+    /// The same code elsewhere or under another name.
+    ByCode,
+    /// Most of the same lines: a person says.
+    Likely,
+}
+
+/// A function that is not as it was: come if there is no `before`, gone if there is no `after`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub before: Option<Measured>,
+    pub after: Option<Measured>,
+    pub known: Known,
+    /// Its comments or its layout alone.
+    pub same_code: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Measured {
+    pub id: String,
+    pub file: String,
+    pub line: usize,
+    pub view: View,
+    pub test: bool,
+    pub lines: usize,
+    pub branches: usize,
+}
+
+/// Something to look at. It is no verdict: long code may be the clearest there is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signal {
+    pub kind: &'static str,
+    /// `file:line`, or a file.
+    pub at: String,
+    pub what: String,
+    /// `false` when it rests on a likeness.
+    pub sure: bool,
+}
+
+/// A link between two domains of a crate that was not there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewLink {
+    pub krate: String,
+    pub from: String,
+    pub to: String,
+    /// The modules that make it, `a -> b`.
+    pub modules: Vec<String>,
+    /// The functions of those modules that got more branches in the same change: a rule may have come with it.
+    pub grown: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Comparison {
+    pub functions: Vec<Changed>,
+    pub signals: Vec<Signal>,
+    pub links: Vec<NewLink>,
+    /// What was not read or could not be told: never counted as nothing.
+    pub unknown: Vec<String>,
+}
+
+/// Something read in a file, with its whole name.
+struct Named<'a, T> {
+    id: String,
+    file: &'a str,
+    view: View,
+    of: &'a T,
+}
+
+/// A revision's functions and structs, by their whole names.
+struct Names<'a> {
+    functions: Vec<Named<'a, Function>>,
+    structs: Vec<Named<'a, Struct>>,
+    views: BTreeMap<&'a str, View>,
+}
+
+impl<'a> Names<'a> {
+    fn of(revision: &'a Revision) -> Self {
+        let mut modules: BTreeMap<&str, &Module> = BTreeMap::new();
+        for module in &revision.map.modules {
+            // A file that two targets share is the first one's.
+            modules.entry(&module.file).or_insert(module);
+        }
+        let mut names = Self {
+            functions: Vec::new(),
+            structs: Vec::new(),
+            views: BTreeMap::new(),
+        };
+        for (file, source) in &revision.files {
+            let module = modules.get(file.as_str());
+            let place = module.map_or_else(
+                || file.trim_end_matches(".rs").to_owned(),
+                |module| module.name(),
+            );
+            let shipped = if module.is_some() {
+                View::Shipped
+            } else {
+                View::Tests
+            };
+            names.views.insert(file, shipped);
+            let id = |inside: &[String], name: &str| {
+                let mut id = place.clone();
+                for step in inside.iter().map(String::as_str).chain([name]) {
+                    id.push_str("::");
+                    id.push_str(step);
+                }
+                id
+            };
+            let view = |for_tests: bool| if for_tests { View::Tests } else { shipped };
+            names
+                .functions
+                .extend(source.scan.functions.iter().map(|of| Named {
+                    id: id(&of.inside, &of.name),
+                    file,
+                    view: view(of.for_tests),
+                    of,
+                }));
+            names
+                .structs
+                .extend(source.scan.structs.iter().map(|of| Named {
+                    id: id(&of.inside, &of.name),
+                    file,
+                    view: view(of.for_tests),
+                    of,
+                }));
+        }
+        names
+    }
+}
+
+pub fn compare(before: &Revision, after: &Revision) -> Comparison {
+    let (old, new) = (Names::of(before), Names::of(after));
+    let mut found = Comparison::default();
+    pair(&old.functions, &new.functions, &mut found);
+    found.signals = long_functions(&found.functions);
+    found.signals.extend(long_files(before, after, &new));
+    found
+        .signals
+        .extend(wide_structs(&old.structs, &new.structs));
+    let twice = told_twice(&found.functions, &new.functions);
+    found.signals.extend(twice);
+    found.links = new_links(before, after, &found.functions);
+    for (file, source) in &after.files {
+        let same = (before.files.get(file)).is_some_and(|was| was.text == source.text);
+        // Of the files the change touches: the others are as unknown as they were.
+        for unknown in source.scan.unknown.iter().filter(|_| !same) {
+            let told = format!("{file}:{}: {}", unknown.line, unknown.what);
+            found.unknown.push(told);
+        }
+    }
+    found
+}
+
+fn measured(named: &Named<'_, Function>) -> Measured {
+    Measured {
+        id: named.id.clone(),
+        file: named.file.to_owned(),
+        line: named.of.first,
+        view: named.view,
+        test: named.of.test,
+        lines: named.of.lines(),
+        branches: named.of.branches,
+    }
+}
+
+/// Puts in `found` the functions that are not as they were.
+fn pair(before: &[Named<'_, Function>], after: &[Named<'_, Function>], found: &mut Comparison) {
+    // Several of one name: one for each system, or for each feature.
+    type Homonyms<'a, 'b> = [Vec<&'b Named<'a, Function>>; 2];
+    let mut names: BTreeMap<&str, Homonyms<'_, '_>> = BTreeMap::new();
+    for (side, functions) in [before, after].into_iter().enumerate() {
+        for function in functions {
+            names.entry(&function.id).or_default()[side].push(function);
+        }
+    }
+    let mut same = Vec::new();
+    let (mut gone, mut come) = (Vec::new(), Vec::new());
+    for (id, [old, new]) in names {
+        if old.is_empty() {
+            come.extend(new);
+        } else if new.is_empty() {
+            gone.extend(old);
+        } else if old.len() == new.len() {
+            same.extend(old.into_iter().zip(new));
+        } else {
+            let (old, new) = (old.len(), new.len());
+            let told =
+                format!("{id}: {old} functions of that name before and {new} after, not compared");
+            found.unknown.push(told);
+        }
+    }
+    for (old, new) in same {
+        let same_code = old.of.body == new.of.body;
+        // The name says the same: a line of comment more or less is a change of its own.
+        if !same_code || old.of.lines() != new.of.lines() {
+            found.functions.push(Changed {
+                before: Some(measured(old)),
+                after: Some(measured(new)),
+                known: Known::ByName,
+                same_code,
+            });
+        }
+    }
+    // One of a few lines is often written twice: its name must say the same.
+    let is_moved = |old: &Named<'_, Function>, new: &Named<'_, Function>| {
+        old.of.body == new.of.body
+            && (old.of.name == new.of.name || new.of.code.len() >= TOLD_TWICE)
+    };
+    take_pairs(&mut gone, &mut come, |old, new| {
+        // The one of the same name first.
+        is_moved(old, new).then(|| 1 + usize::from(old.of.name == new.of.name))
+    })
+    .into_iter()
+    .chain(take_pairs(&mut gone, &mut come, |old, new| {
+        let long = |of: &Function| of.code.len() >= COMPARED;
+        let common = (long(old.of) && long(new.of)).then(|| in_common(&old.of.code, &new.of.code));
+        common.filter(|&common| common >= LIKELY)
+    }))
+    .for_each(|(old, new)| {
+        let same_code = old.of.body == new.of.body;
+        found.functions.push(Changed {
+            before: Some(measured(old)),
+            after: Some(measured(new)),
+            known: if same_code {
+                Known::ByCode
+            } else {
+                Known::Likely
+            },
+            same_code,
+        });
+    });
+    let alone = |before: Option<Measured>, after: Option<Measured>| Changed {
+        before,
+        after,
+        known: Known::ByName,
+        same_code: false,
+    };
+    (found.functions).extend(come.into_iter().map(|new| alone(None, Some(measured(new)))));
+    (found.functions).extend(gone.into_iter().map(|old| alone(Some(measured(old)), None)));
+}
+
+/// Takes out of both lists each of `come` with the one of `gone` it is most like, by what `like` says.
+fn take_pairs<T: Copy>(
+    gone: &mut Vec<T>,
+    come: &mut Vec<T>,
+    like: impl Fn(T, T) -> Option<usize>,
+) -> Vec<(T, T)> {
+    let mut pairs = Vec::new();
+    come.retain(|&new| {
+        let likeness = (gone.iter().enumerate())
+            .filter_map(|(place, &old)| Some((like(old, new)?, std::cmp::Reverse(place))))
+            .max();
+        let Some((_, std::cmp::Reverse(place))) = likeness else {
+            return true;
+        };
+        pairs.push((gone.remove(place), new));
+        false
+    });
+    pairs
+}
+
+/// The lines that both have, in a hundred of the longer.
+fn in_common(a: &[u64], b: &[u64]) -> usize {
+    let mut left: BTreeMap<u64, usize> = BTreeMap::new();
+    for &line in a {
+        *left.entry(line).or_default() += 1;
+    }
+    let common = (b.iter())
+        .filter(|&line| match left.get_mut(line) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                true
+            }
+            _ => false,
+        })
+        .count();
+    common * 100 / a.len().max(b.len()).max(1)
+}
+
+fn long_functions(functions: &[Changed]) -> Vec<Signal> {
+    let told = |changed: &Changed| {
+        let now = changed.after.as_ref()?;
+        if now.view != View::Shipped || now.lines <= LONG_FUNCTION {
+            return None;
+        }
+        let (id, lines) = (&now.id, now.lines);
+        let what = match &changed.before {
+            None => format!("`{id}` is new, and {lines} lines"),
+            Some(was) => {
+                let before = was.lines;
+                let name = if was.id == *id {
+                    format!("`{id}`")
+                } else {
+                    format!("`{id}`, which was `{}`,", was.id)
+                };
+                let branches = match (changed.same_code, was.branches, now.branches) {
+                    (true, ..) => "its code did not change".to_owned(),
+                    (false, was, now) => format!("branches {was} -> {now}"),
+                };
+                if before <= LONG_FUNCTION {
+                    format!(
+                        "{name} goes past {LONG_FUNCTION} lines: {before} -> {lines}, {branches}"
+                    )
+                } else if lines >= before + GROWS_BY {
+                    format!("{name} was long and grows: {before} -> {lines} lines, {branches}")
+                } else if changed.known != Known::ByName {
+                    format!("{name} is still long: {before} -> {lines} lines, {branches}")
+                } else {
+                    return None;
+                }
+            }
+        };
+        Some(Signal {
+            kind: "long function",
+            at: format!("{}:{}", now.file, now.line),
+            what,
+            sure: changed.known != Known::Likely,
+        })
+    };
+    functions.iter().filter_map(told).collect()
+}
+
+fn long_files(before: &Revision, after: &Revision, names: &Names<'_>) -> Vec<Signal> {
+    let mut signals = Vec::new();
+    for (file, source) in &after.files {
+        let lines = source.text.lines().count();
+        let was = before.files.get(file).map(|was| was.text.lines().count());
+        let grew = was.is_none_or(|was| lines > was);
+        let shipped = names.views.get(file.as_str()) == Some(&View::Shipped);
+        if !shipped || lines <= LONG_FILE || !grew {
+            continue;
+        }
+        let of_file = names.functions.iter().filter(|named| named.file == file);
+        let longest = (of_file.clone())
+            .filter(|named| named.view == View::Shipped)
+            .max_by_key(|named| named.of.lines());
+        let longest = longest.map_or_else(
+            || "no function".to_owned(),
+            |named| format!("longest function `{}`, {}", named.of.name, named.of.lines()),
+        );
+        let tests: usize = of_file
+            .filter(|named| named.of.test)
+            .map(|named| named.of.lines())
+            .sum();
+        let was = was.map_or_else(|| "new".to_owned(), |was| was.to_string());
+        signals.push(Signal {
+            kind: "long file",
+            at: file.clone(),
+            what: format!("{was} -> {lines} lines, {tests} of them tests; {longest}"),
+            sure: true,
+        });
+    }
+    signals
+}
+
+/// Everything moved into one value would leave short functions behind: its fields tell it.
+fn wide_structs(before: &[Named<'_, Struct>], after: &[Named<'_, Struct>]) -> Vec<Signal> {
+    let known: BTreeMap<&str, usize> = (before.iter())
+        .map(|named| (named.id.as_str(), named.of.fields))
+        .collect();
+    let mut signals = Vec::new();
+    for named in after.iter().filter(|named| named.view == View::Shipped) {
+        let (id, fields) = (&named.id, named.of.fields);
+        let was = known.get(id.as_str()).copied();
+        if fields < WIDE_STRUCT || was.is_some_and(|was| fields <= was) {
+            continue;
+        }
+        let what = match was {
+            Some(was) => format!("`{id}` has more fields: {was} -> {fields}"),
+            None => format!("`{id}` is new under that name, with {fields} fields"),
+        };
+        signals.push(Signal {
+            kind: "wide struct",
+            at: format!("{}:{}", named.file, named.of.first),
+            what,
+            sure: true,
+        });
+    }
+    signals
+}
+
+/// The functions the change wrote whose code is another's too.
+fn told_twice(functions: &[Changed], after: &[Named<'_, Function>]) -> Vec<Signal> {
+    let written: BTreeSet<(&str, usize)> = (functions.iter())
+        .filter(|changed| !changed.same_code)
+        .filter_map(|changed| changed.after.as_ref())
+        .map(|now| (now.file.as_str(), now.line))
+        .collect();
+    let mut by_code: BTreeMap<u64, Vec<&Named<'_, Function>>> = BTreeMap::new();
+    for named in after {
+        if named.view == View::Shipped && named.of.code.len() >= TOLD_TWICE {
+            by_code.entry(named.of.body).or_default().push(named);
+        }
+    }
+    let is_written =
+        |named: &&&Named<'_, Function>| written.contains(&(named.file, named.of.first));
+    let mut signals = Vec::new();
+    for same in by_code.values().filter(|same| same.len() > 1) {
+        let Some(new) = same.iter().find(is_written) else {
+            continue;
+        };
+        let others: Vec<String> = (same.iter())
+            .filter(|other| (other.file, other.of.first) != (new.file, new.of.first))
+            .map(|other| format!("`{}` ({}:{})", other.id, other.file, other.of.first))
+            .collect();
+        signals.push(Signal {
+            kind: "same code twice",
+            at: format!("{}:{}", new.file, new.of.first),
+            what: format!("`{}` is, word for word, {}", new.id, others.join(", ")),
+            sure: true,
+        });
+    }
+    signals
+}
+
+fn new_links(before: &Revision, after: &Revision, functions: &[Changed]) -> Vec<NewLink> {
+    let known = domains::links(&before.map);
+    let mut links = Vec::new();
+    for link in domains::links(&after.map) {
+        if known.contains(&link) {
+            continue;
+        }
+        let (krate, from, to) = link;
+        let is = |module: &Module, domain: &str| {
+            domains::domain(module) == Some((krate.as_str(), domain))
+        };
+        let mut modules = Vec::new();
+        let mut files = BTreeSet::new();
+        for &(one, other) in after.map.edges.keys() {
+            let ends = (after.map.modules.get(one)).zip(after.map.modules.get(other));
+            if let Some((one, other)) = ends
+                && is(one, &from)
+                && is(other, &to)
+            {
+                modules.push(format!("{} -> {}", one.name(), other.name()));
+                files.insert(one.file.as_str());
+            }
+        }
+        let grown = (functions.iter())
+            .filter_map(|changed| {
+                let now = changed.after.as_ref()?;
+                let was = changed.before.as_ref().map_or(0, |was| was.branches);
+                let grew = now.branches > was && now.view == View::Shipped;
+                (grew && files.contains(now.file.as_str()))
+                    .then(|| format!("{}, branches {was} -> {}", now.id, now.branches))
+            })
+            .collect();
+        links.push(NewLink {
+            krate,
+            from,
+            to,
+            modules,
+            grown,
+        });
+    }
+    links
+}
+
+#[cfg(test)]
+mod tests;
