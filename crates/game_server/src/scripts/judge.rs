@@ -319,7 +319,7 @@ impl ChangesGives for ScriptJudge {
 fn lend(
     view: &mut View,
     world: &mut VoxelWorld,
-    mut creatures: Option<&mut Creatures>,
+    creatures: Option<&mut Creatures>,
 ) -> Option<Looked> {
     let blocks = view.blocks.clone()?;
     let creature_kinds = if creatures.is_some() {
@@ -332,7 +332,7 @@ fn lend(
         // messages, and the rest answers nothing.
         lent: Lent {
             world: std::mem::take(world),
-            creatures: (creatures.as_deref_mut()).map_or_else(Creatures::default, std::mem::take),
+            creatures: creatures.map_or_else(Creatures::default, std::mem::take),
             ..Lent::default()
         },
         blocks,
