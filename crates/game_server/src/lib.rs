@@ -45,6 +45,7 @@ mod loot;
 mod lying;
 mod mechanisms;
 mod metrics;
+mod mode_switch;
 mod pack_files;
 mod player_interest;
 mod protected;

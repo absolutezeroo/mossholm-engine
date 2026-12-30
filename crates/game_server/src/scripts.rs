@@ -58,10 +58,11 @@ use crate::inventory::{ContainerUsed, RestedStacks, WornChanged, WornHeard, Worn
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
+use crate::mode_switch::ModeChanged;
 use crate::protected::Areas;
 use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenDid, ScreenUsed};
-use crate::session::{ModeChanged, SessionPlayer};
+use crate::session::SessionPlayer;
 
 use judge::{Judged, ScriptJudge};
 use world::Looked;

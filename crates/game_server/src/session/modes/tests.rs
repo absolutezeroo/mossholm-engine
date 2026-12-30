@@ -4,12 +4,15 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use bevy::ecs::system::RunSystemOnce;
 use game_content::modes::Flight;
+use game_net::{Act, PlayerAction};
 use game_persistence::{ItemOp, ItemOwner, PlayerSession, StoredAside, StoredStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId};
-use game_sim::{Items, Tick};
+use game_sim::{GameModes, Items, PlayerMode, Tick};
 
 use super::*;
 use crate::inventory::{InventoryLimits, ItemIds};
+use crate::mode_switch::{ModeChanged, ModeChanger, NotChanged};
+use crate::screens::ScreenSession;
 
 /// `a:free` (blocks are free, its own set), `a:guest` (blocks are free, the set without a name), `a:plain` (the
 /// first) and `b:other` (its own set).

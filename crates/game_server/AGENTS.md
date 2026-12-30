@@ -205,7 +205,7 @@ the value as an argument, or move what is needed to the lower one.
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
 | Players that strike, how far back a body is put, whether players harm one another (ADR 0101) | `src/striking.rs`, `src/striking/`, `src/trail.rs`, `src/between_players.rs`, `src/commands/pvp.rs` | Sessions and players, "Striking" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
-| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/session/modes.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
+| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/session/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
 | What a player wears: put on, put back in its slot, worn by harms (ADR 0100). `Inventory::iter` is what is carried, `all` everything | `src/inventory/worn.rs` | "What is worn" |
 | Items taken from the catalogue, stacks discarded (ADR 0099) | `src/inventory/actions/catalogue.rs` | Sessions and players, "Modes" |
 | What harms a player, death and coming back, `/harm` (ADR 0086) | `src/gauges/`, `src/mechanisms/touch.rs`, `src/commands/harm.rs` | Sessions and players, "Harm and death" |

@@ -9,9 +9,10 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult, Rights};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::mode_switch::{ModeChanger, NotChanged};
 use crate::roles::MODE;
 use crate::roles::rules::{Actor, Target, may_act_on};
-use crate::session::{LinkIdentity, ModeChanger, NotChanged, SessionPlayer, Sessions};
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(

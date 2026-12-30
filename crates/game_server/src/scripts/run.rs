@@ -46,11 +46,10 @@ use crate::gauges::{BodyRules, Dead, GaugeRules, Moment, PlayerGauges, boxes_of_
 use crate::inventory::{Changes, ItemSystem, SelectedSlot, WornItems};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
+use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{Lists, OnScreen, PackScreens, ScreenSession};
-use crate::session::{
-    ModeSwitch, NotChanged, Placing, SessionPlayer, Sessions, Teleported, any_in_world,
-};
+use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
 use crate::world::{LoadedChunks, WorldClock, WorldLimits};
 
 mod together;
