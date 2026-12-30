@@ -203,7 +203,10 @@ fn measure_the_arranging_of_the_longest_list() {
         let item = u16::try_from(mixed % 3).unwrap();
         let price = i32::try_from(mixed).unwrap();
         let seller = format!("Seller {}", mixed % 200);
-        row(number, (Some(item), price, &seller, mixed % 2 == 0))
+        row(
+            number,
+            (Some(item), price, &seller, mixed.is_multiple_of(2)),
+        )
     };
     let empty = || {
         let mut rows = offers();
