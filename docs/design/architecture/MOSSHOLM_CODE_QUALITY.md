@@ -24,7 +24,9 @@ The earlier column comes from the previous review of [51aab77](https://github.co
 
 ## Carried out on 30 December 2026
 
-Fifteen responsibilities were taken out, each in its own commit with the problem it answers, after a test of what it did where none said it. No gameplay, byte or limit was meant to change. **They were written without being compiled or tested**: this section stands only once `cargo xtask ci` has passed.
+Fifteen responsibilities were taken out, each in its own commit with the problem it answers, after a test of what it did where none said it. No gameplay, byte or limit was meant to change. They were compiled and tested by the owner once written.
+
+`cargo xtask quality diff` finds no new cycle and no new dependency between crates. Its two signals are wide structs, both meant: `ServerRules` has the fields it had, in a file of its own, and `PackRules` has one for each folder of a pack that is read.
 
 | Proposal | What has an owner now | Where |
 |---|---|---|
