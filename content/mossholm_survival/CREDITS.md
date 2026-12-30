@@ -296,6 +296,16 @@ game alone: generated with ChatGPT (OpenAI) at the project owner's request, then
 `cockcrow_*`, `yap_*`, `yowl_*`, `neigh_*`, `snort_*`, `bray_*`, `whistle_*`, `squeak_*`, `chitter_*`, `hoot_*`, `caw_*`, `croak_*`, `scream_*`,
 `drum_*`, `pik_*`, `twitter_*`, `buzz_*`, `flap_*`, `quack_*`, `arf_*`, `chirp_*` and `slap_*` are ours: computed by `tools/sounds/creatures.py`, from no recording.
 
+## Plants
+
+Our own, no third-party pixels: the sheets the plants of the land share, painted by `tools/plants/to_pack.py` from the
+models of `tools/plants/flora.py`:
+`plants_01.png`, `plants_02.png`, `plants_03.png`, `plants_04.png`, `plants_05.png`, `plants_06.png`,
+`plants_07.png`, `plants_08.png`, `plants_09.png`, `plants_10.png`, `plants_11.png`, `plants_12.png`,
+`plants_13.png`, `plants_14.png`, `plants_15.png`, `plants_16.png`, `plants_17.png`, `plants_18.png`,
+`plants_19.png`, `plants_20.png`, `plants_21.png`, `plants_22.png`, `plants_23.png`, `plants_24.png`,
+`plants_25.png`, `plants_26.png`, `plants_27.png`, `plants_28.png`, `plants_29.png`, `plants_30.png`.
+
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by
