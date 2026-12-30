@@ -3,7 +3,7 @@ painted on one texture, legs of one piece that bend, and its clips; and beside i
 the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
 their coats in `target/creature_models/`.
 
-What each is made of is in `beasts.py` and `wilds.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
+What each is made of is in `beasts.py`, `wilds.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
 
 Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
 """
@@ -22,6 +22,8 @@ import render as R  # noqa: E402
 from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
 from blows import blows  # noqa: E402
 from families import all_families  # noqa: E402
+from fliers import all_fliers  # noqa: E402
+from flight import flights, perched  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
 from wilds import all_wilds  # noqa: E402
@@ -252,7 +254,9 @@ def clips(beast):
         for side, sign in (("r", 1), ("l", -1)):
             rest[f"pinch_{side}"] = {"rotation": wave(4.0, lambda a, s=sign: (0, -s * 14 * max(0.0, math.sin(2 * a + s)), 0))}
     out.insert(0, ("idle", 4.0, True, rest))
-    if "wing_r" in names:
+    if g.get("flight"):
+        out += flights(beast, wave)
+    elif "wing_r" in names:
         flap = {}
         for side, sign in (("r", 1), ("l", -1)):
             flap[f"wing_{side}"] = {"rotation": wave(0.3, lambda a, s=sign: (0, 0, s * (55 + 45 * math.sin(a))))}
@@ -352,6 +356,9 @@ def acts(beast, joint):
         # Its head and its legs in: only its back is left.
         ball = {"body": breath(0.06), nod: {"rotation": still((-14, 0, 0)), "position": still((0, 0.7, 3.9))}, **legs}
         own.append(("curl", 4.0, True, ball))
+    if beast.gait.get("flight"):
+        ways = {name: (length, tracks) for name, length, _, tracks in (graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps))}
+        return [(name, length, True, tracks) for name, (length, tracks) in {**ways, **perched(beast, wave)}.items()]
     return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod)]
 
 
@@ -465,7 +472,7 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
@@ -498,7 +505,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters()]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))
