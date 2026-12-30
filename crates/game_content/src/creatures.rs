@@ -101,6 +101,8 @@ pub const DEEP_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 /// How far from the middle one goes round in the air, and how high above the ground, in blocks.
 pub const CIRCLE_RADIUS_RANGE: RangeInclusive<f32> = 3.0..=32.0;
 pub const CIRCLE_HIGH_RANGE: RangeInclusive<f32> = 1.0..=48.0;
+/// How high above the ground one holds on to a block, in blocks.
+pub const CLINGS_UP_RANGE: RangeInclusive<f32> = 1.0..=24.0;
 /// How long a step, or the rest after a deed, may last, in seconds.
 pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 /// How long ago a harm may be asked about, in seconds.
@@ -626,6 +628,8 @@ pub enum CreatureTest {
     On(Vec<String>),
     /// Its body is in a fluid.
     InFluid,
+    /// It holds on to a block, by its side or under it.
+    HoldsOn,
     /// They are so many in its group at least, itself counted: alone is `not(group_of(2))`.
     GroupOf(u8),
     /// The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
@@ -725,7 +729,8 @@ pub enum Worth {
 pub enum Step {
     /// Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
     /// drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none; in a fluid,
-    /// to a place of it that nothing stands before, as deep as its `ways.deep` says.
+    /// to a place of it that nothing stands before, as deep as its `ways.deep` says. With the pace `climb`, up, down or along the
+    /// block it holds on to, and from a side to what is over it and back; it cannot when it holds on to none.
     Wander {
         /// How far at most, in blocks: 1 to 64.
         within: f32,
@@ -821,6 +826,15 @@ pub enum Step {
         /// something that stands.
         #[serde(default)]
         beside: bool,
+        /// It holds on to one there, in place of standing: to its `side`, up from the ground, or `under` it. On foot it goes to the
+        /// foot of one and climbs, on its side alone; with the pace `fly`, straight there. Done at once if it holds on to one. It
+        /// stays there for as long as what it does next is done in place. For a body that can (`can.cling`).
+        #[serde(default)]
+        clings: Option<Clings>,
+        /// How high above the ground it holds on, in blocks: a number, or the least and the most, 1 to 24; 2 to 6 without
+        /// it. No higher than its blocks go.
+        #[serde(default)]
+        up: Option<Between>,
         /// How it goes: `walk`, unless it says another pace.
         #[serde(default)]
         pace: Pace,
@@ -874,11 +888,22 @@ pub enum Step {
     },
 }
 
+/// Where a creature holds on to a block.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Clings {
+    /// To one of its four sides.
+    Side,
+    /// Under it.
+    Under,
+}
+
 /// How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
 /// what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
 /// first, on dry ground. `swim` and `swim_fast` ask for a body that can swim (`can.swim`): it goes straight through the fluid
 /// it is in, up and down too, over or beside what stands in its way, and never out of it. It cannot when it is in none.
-/// They are not for `to_cover`, `circle`, nor `go_to` with `beside`.
+/// They are not for `to_cover`, `circle`, nor `go_to` with `beside` or `clings`. `climb` is for `wander` alone, and asks for a body
+/// that holds on to blocks (`can.cling`). One that holds on while what it does is done on the ground comes down first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pace {
@@ -895,6 +920,8 @@ pub enum Pace {
     Swim,
     /// In a fluid, at its body's share of the speed one sprints at in it (`swim.sprint`).
     SwimFast,
+    /// Over the block it holds on to, at its body's `cling.speed`.
+    Climb,
 }
 
 impl Pace {

@@ -14,6 +14,7 @@ use super::super::senses::trust_in;
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 
+mod clings;
 mod flight;
 mod strokes;
 

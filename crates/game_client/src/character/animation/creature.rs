@@ -383,6 +383,8 @@ pub fn animate_creatures(
             .flatten()
             .map(|contact| InFluid::new(&contact, body, lying));
         let gait = Gait::of(body);
+        // The slow ones walk at a speed at which a player stands still.
+        own.idle_max_speed = settings.idle_max_speed.min(gait.walk / 4.0);
         let mut motion = Motion {
             lying,
             ..Motion::from_sim(SimVel(state.vel), state.movement, gait, fluid)
@@ -394,11 +396,27 @@ pub fn animate_creatures(
             motion.gliding = (animator.wings).go_on(glides, time.delta_secs(), motion, climbs);
             motion.flying = !motion.gliding;
         }
-        // The slow ones walk at a speed at which a player stands still.
-        own.idle_max_speed = settings.idle_max_speed.min(gait.walk / 4.0);
+        if state.movement.clinging() {
+            motion = over_a_block(motion, own.idle_max_speed);
+        }
         let does = (act.as_ref(), *faces);
         animator.advance(time.delta_secs(), motion, does, &own);
         hold(&animator.bones, &animator.pose, &mut bones);
+    }
+}
+
+/// `motion` of one that holds on to a block: any way it goes over it, it climbs; under the speed `still` it stands there, and
+/// does what it does at rest.
+fn over_a_block(motion: Motion, still: f32) -> Motion {
+    let speed = motion.speed.hypot(motion.vertical);
+    Motion {
+        speed,
+        vertical: 0.0,
+        on_ground: speed < still,
+        sneaking: false,
+        climbing: true,
+        fluid: None,
+        ..motion
     }
 }
 

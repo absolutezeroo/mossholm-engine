@@ -1,0 +1,18 @@
+// Wherever there are trunks enough, and soon back. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "squirrel",
+    with_land: (one_in: 16, group: (1, 2)),
+    // Some come back where they were hunted, slowly.
+    over_time: (every_s: 900, most_near: 2),
+    hours: (5, 20),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:snowy_taiga",
+        ],
+        on: ["#pasture", "#soil"],
+    ),
+)

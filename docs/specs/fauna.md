@@ -58,7 +58,7 @@ their credit when there are some, computed otherwise.
 - The files of these thirteen (the owner saw their picture on 2026-12-28): each is based on the grown one it is of. The young follow their mother, drink from her
   but for chicks and pups, run for nothing, and grow in 12 to 33 minutes. A chick grows into a hen, a calf into a cow: males come with the land alone, until breeding (the rest of V7c).
 - A young one leaves nothing where it dies (`without: ["gives"]`); males leave what the females do.
-- The place shared by biome: `creature_groups_per_100_pieces` of `server.ron`, 50 to begin with. The files there are ask for 34 at most: nothing is thinned yet.
+- The place shared by biome: `creature_groups_per_100_pieces` of `server.ron`, 50 to begin with (60 since F7). The files there are ask for 34 at most: nothing is thinned yet.
 - The light life is no kind of its own but two fields any creature may have, and one its `world/spawns/` file has: `senses: (every_s: ..)`, how seldom it looks about it at most;
   `ways: (straight: true)`, it gives up before a wall in place of having a way looked for; `leaves`, it is not saved. No animal there is has them: the first are those of F2.
 
@@ -243,8 +243,44 @@ What the engine gained, for any pack; the simulation and the network did not cha
 
 **Left of F4:** they rest at the height of the box one aims at, in the middle of the cell, not on the very petals: a plant is drawn a little aside.
 
-**Left of F5:** what they cost, by `creature-lab`, the owner asked first. With F7: the bat under a roof (its clip `sleep` hangs head down already; it sleeps on the ground until then),
-the woodpecker on the trunk itself.
+**Left of F5:** what they cost, by `creature-lab`, the owner asked first. The bat under a roof and the woodpecker on the trunk itself came with F7.
+
+## What F7's climbing is
+
+**Written 2026-12-30, neither compiled nor tested.** The owner saw the drawings of the squirrel and the spider before they went in; not yet the bat's and the woodpecker's
+new clips (`target/creature_models/holding_on.png`).
+
+What the engine gained, for any pack:
+
+| Where | What |
+|---|---|
+| `bodies/` | `can: (cling: true)`: the body holds on to solid blocks, their sides and what is over it. No body does unless its file says so, the player's neither. `cling: (speed: 1.3, sprint: 2)`: blocks per second there, and how many times faster in haste |
+| `creatures/`, `go_to` | `clings: side` or `clings: under`, with `up: (1.5, 5)`: to the side of one of its blocks, or under one, so many blocks above the ground. On foot it goes up from the foot; with a pace that flies, straight there |
+| `creatures/`, `wander` | The pace `climb`: over what it holds on to, from a wall to the roof and down the next wall |
+| `creatures/`, a test | `holds_on` |
+| The wire (protocol 78) | One bit of `MoveInput` for holding on; two of `MoveState` say that a body does, and whether it is under what it holds |
+| The client | It lies along the side with its nose the way it goes, or upside down under a roof; the look's `climb` plays in any direction |
+
+| Animal | Where | What it does |
+|---|---|---|
+| Squirrel | Woods and taigas | Eats on the ground; up the nearest trunk when it is afraid, scolds from there and does not come down to who waits; sleeps high; eats seeds and fruit from the hand |
+| Spider | In the dark under something | Goes over walls and roofs, waits, comes down on its thread; lifts its front legs and hisses before it bites; hunts what is small |
+| Bat | Caves | By day it sleeps head down under a roof; on the ground when there is none within 14 blocks |
+| Woodpecker | Woods | Drums on the trunk itself, hops up it, drums again |
+
+| Case | What happens |
+|---|---|
+| What it holds on to is taken away | It falls; taking hold again ends the fall without harm |
+| It wants something on the ground | It comes down the side first; under a roof it lets go, or flies |
+| It comes to the end of a side | It stops there and does something else |
+| The top of a wall | It goes over the edge, and stands on it |
+| A block that lets bodies through | Nothing to hold on to: a plant or a fluid holds nobody |
+| Its place is reached by another way, or shut | After 4 seconds no nearer, it gives up |
+| The land is not loaded beside it | It stays where it is |
+| It is chased up a trunk | Who chases it does not climb after it: no way is looked for over walls |
+| The world is saved while it holds on | It falls as it comes back, and climbs again when it wants to |
+
+**Left of F7:** young ones, for none is drawn; what the spider leaves; a leg of the golden trajectory for holding on, whose value only a run gives; what they cost, by `creature-lab`, the owner asked first.
 
 ## Cases
 

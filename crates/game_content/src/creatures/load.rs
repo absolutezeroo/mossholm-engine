@@ -7,16 +7,17 @@ use game_voxel::light::MAX_LIGHT_LEVEL;
 use serde::de::DeserializeOwned;
 
 use super::{
-    CIRCLE_HIGH_RANGE, CIRCLE_RADIUS_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
-    Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureHome, CreatureSenses,
-    CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest, CreatureWays, DEED_S_RANGE,
-    DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE,
-    GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
-    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
-    MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS,
-    MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS,
-    Pace, PackCreatures, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes,
-    TakesGauge, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
+    CIRCLE_HIGH_RANGE, CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE,
+    CREATURE_REACH_RANGE, Clings, Creature, CreatureCall, CreatureFile, CreatureGroup,
+    CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest,
+    CreatureWays, DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling,
+    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
+    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
+    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
+    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
+    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
+    SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE,
+    Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -43,8 +44,8 @@ struct Written<'a> {
 struct Known<'a> {
     loaded: &'a LoadedPacks,
     items: &'a ItemTags,
-    /// Every body, and whether it can fly, and swim.
-    bodies: BTreeMap<&'a str, (bool, bool)>,
+    /// Every body, and whether it can fly, swim, and hold on to blocks.
+    bodies: BTreeMap<&'a str, [bool; 3]>,
     /// Every creature with a file, one that is not read too: what names it is not at fault.
     kinds: BTreeSet<String>,
     /// The creatures of each group, both by their whole names.
@@ -69,11 +70,12 @@ pub fn load_creatures<S: AsRef<str>>(
     let mut known = Known {
         loaded,
         items,
-        // The engine's own body can both.
+        // The engine's own body flies and swims, and does not hold on.
         bodies: (loaded.bodies.iter())
             .map(|(name, body)| {
                 let can = |way: Option<bool>| way.unwrap_or(true);
-                (name, (can(body.can.fly), can(body.can.swim)))
+                let clings = body.can.cling == Some(true);
+                (name, [can(body.can.fly), can(body.can.swim), clings])
             })
             .collect(),
         kinds: BTreeSet::new(),
@@ -386,7 +388,7 @@ impl Checks<'_> {
             return None;
         };
         let body = self.name("body", body)?;
-        let Some(&(can_fly, can_swim)) = known.bodies.get(body.as_str()) else {
+        let Some(&[can_fly, can_swim, can_cling]) = known.bodies.get(body.as_str()) else {
             self.refuse(format!("`body`: no pack has the body `{body}`"));
             return None;
         };
@@ -401,6 +403,23 @@ impl Checks<'_> {
         if !can_swim && let Some(deed) = does.iter().find(swims) {
             self.refuse(format!(
                 "`does.{}`: it swims, and its body `{body}` cannot (`can.swim`)",
+                deed.name
+            ));
+        }
+        let holds_on = |step: &Step| {
+            step.pace() == Some(Pace::Climb)
+                || matches!(
+                    step,
+                    Step::GoTo {
+                        clings: Some(_),
+                        ..
+                    }
+                )
+        };
+        let clings = does.iter().find(|deed| deed.steps().any(holds_on));
+        if !can_cling && let Some(deed) = clings {
+            self.refuse(format!(
+                "`does.{}`: it holds on to blocks, and its body `{body}` does not (`can.cling`)",
                 deed.name
             ));
         }
@@ -1023,7 +1042,7 @@ impl Checks<'_> {
                 }
             }
             CreatureTest::On(blocks) => self.blocks_of(at, blocks, known),
-            CreatureTest::InFluid | CreatureTest::UnderSky => {}
+            CreatureTest::InFluid | CreatureTest::HoldsOn | CreatureTest::UnderSky => {}
             CreatureTest::HarmedWithin(s) => {
                 self.within(at, *s, HARMED_S_RANGE);
             }
@@ -1136,6 +1155,9 @@ impl Checks<'_> {
         let lasts = |checks: &mut Self, s: Between| {
             checks.span(&format!("{at}.s"), s, DEED_S_RANGE);
         };
+        if step.pace() == Some(Pace::Climb) && !matches!(step, Step::Wander { .. }) {
+            self.refuse(format!("`{at}.pace`: `climb` is for `wander` alone"));
+        }
         match step {
             Step::Wander { within, pace: _ } => {
                 self.within(&format!("{at}.within"), *within, WITHIN_RANGE);
@@ -1214,12 +1236,28 @@ impl Checks<'_> {
                 blocks,
                 within,
                 beside,
+                clings,
+                up,
                 pace,
             } => {
                 self.blocks_of(&format!("{at}.blocks"), blocks, known);
                 self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
-                if *beside {
+                if *beside || clings.is_some() {
                     self.not_in_a_fluid(at, *pace);
+                }
+                if *beside && clings.is_some() {
+                    self.refuse(format!("`{at}`: either `beside` or `clings`, not both"));
+                }
+                if *clings == Some(Clings::Under) && !pace.flies() {
+                    self.refuse(format!(
+                        "`{at}.clings`: `under` is reached by one that flies; on foot, to a `side`, then `wander` with the pace `climb`"
+                    ));
+                }
+                if let Some(up) = up {
+                    if clings.is_none() {
+                        self.refuse(format!("`{at}.up`: it is for one that `clings`"));
+                    }
+                    self.span(&format!("{at}.up"), *up, CLINGS_UP_RANGE);
                 }
             }
             Step::Circle {

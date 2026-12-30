@@ -8,5 +8,7 @@
     air: (half_life_ms: 80),
     jump: (height: 1.1),
     fly: (speed: 4.4, sprint: 1.4, vertical: 4.0, half_life_ms: 70),
-    can: (climb: false, noclip: false),
+    // It hangs from what is over it.
+    can: (climb: false, noclip: false, cling: true),
+    cling: (speed: 0.6),
 )

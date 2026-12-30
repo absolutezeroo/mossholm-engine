@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v78 — 2026-12-30
+
+- Bodies that hold on to solid blocks: up their sides, along them, and under them (ADR 0097, `docs/specs/fauna.md`). `MoveInput::modes` has a second bit, `CLING`, 2, honoured only for a body whose file lets it. `MoveState::prev_modes` keeps it while the body did hold on, with a bit no input can set, 64, for what holds on to what is over it. No byte is added, but both sides must step such a body alike; every other one moves as it did.
+- In the registry snapshot, what each body can ends with `cling`, an option of one raw byte, 0 or 1, and each body with how it does it: two options of varints of 16 bits, its speed and the share its sprint reaches, in thousandths. `CONTENT_HASH_VERSION` 41.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `29`); `PROTOCOL_VERSION` 78: the LAN token request's and announcement's version byte becomes `4e` (`tests/lan_golden.rs`).
+
 ## v77 — 2026-12-30
 
 - The tags of blocks that a server sends with its packs' files (ADR 0012) are `<pack>/tags/blocks/<name>.ron` in the list, no more `<pack>/block_tags/<name>.ron` (ADR 0011, amendment of 2026-12-30): a client of an earlier version refuses that path, and this one the former. No byte of a message changes, nor the registry snapshot.

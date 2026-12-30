@@ -33,7 +33,10 @@
             do: flee(from: cause("fear"), to: 12, pace: fly_fast)),
         // Startled, by whom it does not know: a turn under the roof.
         (name: "startle", rank: 12, when: gauge(name: "fear", at_least: 35), do: wander(within: 8, pace: fly_fast), again_s: (2, 6)),
-        (name: "sleep", rank: 5, when: hours(from: 6, to: 19), do: sleep(s: (60, 200))),
+        // Head down under a roof, wherever there is one near; where it is when there is none.
+        (name: "hang", rank: 5, when: hours(from: 6, to: 19), do: go_to(blocks: ["#rock", "#soil", "#logs", "#planks", "#leaves"], within: 14,
+            clings: under, up: (2, 16), pace: fly), then: [sleep(s: (60, 200))], again_s: (20, 60)),
+        (name: "sleep", rank: 4, when: hours(from: 6, to: 19), do: sleep(s: (60, 200))),
         // Round after what flies too, and its fill of it.
         (name: "hawk", weight: 6, by: [low("hunger")], do: circle(radius: 3.5, high: (1.5, 4), s: (6, 18)), then: [
             adds(gauge: "hunger", amount: 9),

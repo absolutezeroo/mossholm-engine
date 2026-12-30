@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use game_content::bodies::{
-    BodyAir, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyGlide, BodyJump, BodyPostures, BodySwim,
-    BodyWalk, EdgeGuard,
+    BodyAir, BodyClimb, BodyCling, BodyFall, BodyFeels, BodyFly, BodyGlide, BodyJump, BodyPostures,
+    BodySwim, BodyWalk, EdgeGuard,
 };
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
@@ -490,7 +490,9 @@ fn any_body() -> impl Strategy<Value = Body> {
             fall,
             half_life_ms,
         });
-    let blocks = (climb, feels, glide);
+    let cling = (option::of(200..=8000_u16), option::of(1000..=3000_u16))
+        .prop_map(|(speed, sprint)| BodyCling { speed, sprint });
+    let blocks = (climb, feels, glide, cling);
     (shape, postures, walk, air, jump, fall, swim, fly, blocks).prop_map(
         |(
             (half_width, height, eyes, reach),
@@ -501,7 +503,7 @@ fn any_body() -> impl Strategy<Value = Body> {
             fall,
             swim,
             fly,
-            (climb, feels, glide),
+            (climb, feels, glide, cling),
         )| Body {
             half_width,
             height,
@@ -519,6 +521,7 @@ fn any_body() -> impl Strategy<Value = Body> {
             feels,
             // Asked of each mode by `player/tests/modes.rs`: the others here ask for speeds.
             can: BodyCan::default(),
+            cling,
         },
     )
 }
@@ -741,6 +744,32 @@ fn a_glide_does_what_it_says() {
         field: "glide.speed",
     };
     assert_eq!(errors(&crawls), [slow]);
+}
+
+/// Holding on is asked for by the body's file alone, and goes at the speed it says.
+#[test]
+fn only_a_body_that_says_so_holds_on() {
+    let can = |cling| Body {
+        can: BodyCan {
+            cling,
+            ..BodyCan::default()
+        },
+        cling: BodyCling {
+            speed: Some(3000),
+            sprint: Some(2000),
+        },
+        ..Body::default()
+    };
+    for (said, holds) in [(None, false), (Some(false), false), (Some(true), true)] {
+        let derived = BodyMotion::of(&can(said)).unwrap();
+        assert_eq!(derived.can.has(Modes::CLING), holds, "{said:?}");
+        // The others stay.
+        assert!(derived.can.has(Modes::WALK) && derived.can.has(Modes::GLIDE));
+        assert_eq!(
+            (derived.cling.speed, derived.cling.sprint),
+            (per_tick(3000), 2 * per_tick(3000))
+        );
+    }
 }
 
 /// The two halves of the flight's rule: the slowest level still flies, for the engine's body too.

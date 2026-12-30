@@ -1,0 +1,37 @@
+// What the squirrel looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "assets/models/creatures/squirrel.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.32),
+        run: (clip: "run", stride: 0.47),
+        // Up a trunk, down it head first, and round it.
+        climb: (clip: "climb", stride: 0.5),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "graze": (clip: "graze"),
+        // What it found, in its hands.
+        "nibble": (clip: "nibble", fade_ms: 300, sounds: [(sound: "mossholm_survival:chews", from: "head", at_s: 0.4, every_s: 1.6)]),
+        "rear": (clip: "rear", fade_ms: 300),
+        "flick": (clip: "flick"),
+        // Flat against the bark.
+        "cling": (clip: "cling", fade_ms: 250),
+        // Its tail over it.
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "chatter": [(sound: "mossholm_survival:chatters", from: "head")],
+    },
+    steps: (loud: 0.2, pitch: 1.8, each: 0.4),
+    coats: [
+        (weight: 6),
+        (weight: 3, skin: "assets/models/creatures/squirrel_grey.png"),
+        (weight: 1, skin: "assets/models/creatures/squirrel_dark.png"),
+    ],
+    sizes: (0.88, 1.08),
+)

@@ -879,6 +879,8 @@ fn every_value_of_a_body_moves_it() {
                 carries: _,
                 lift: _,
             },
+        // The engine's body does not: tested where one does (`player/tests/cling.rs`).
+        cling: _,
         // One bit each, below.
         can: _,
         // The engine's body is lent none: tested where it is (`player/tests/glide.rs`).

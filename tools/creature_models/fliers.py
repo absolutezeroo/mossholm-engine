@@ -346,7 +346,7 @@ def bat():
     wings(a, (1.8, 4.4, -0.4), (4.6, 3.8), (5, 3.6), skin, lean=74, shown=0.0, thin=0.6, fingers=(0.9, 0.5, 0.2))
     a.leg("leg", 0.9, 0.6, 1.4, 0.7, lambda t: ("bone", 0.5), w=1, d=1)
     a.gait = dict(walk=20, run=30, bob=0.2, biped=True, hops=True, dips=-20,
-                  flight=dict(level=52, up=52, down=46, beat=0.22, lift=0.4, bob=0.5, held=12, trails=True, hangs=5.2, rise=0.5))
+                  flight=dict(level=52, up=52, down=46, beat=0.22, lift=0.4, bob=0.5, held=12, trails=True, hangs=True, rise=0.5))
     return a
 
 

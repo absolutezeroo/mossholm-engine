@@ -9,6 +9,7 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::attack::Attack;
+use super::clings::{Crawl, Perch};
 use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
 use super::strokes::has_swum;
@@ -92,6 +93,14 @@ pub(super) enum Act {
         left: bool,
         pace: Pace,
     },
+    /// To where it holds on to a block, from its foot.
+    Perches {
+        perch: Perch,
+        foot: SubBlockPos,
+        pace: Pace,
+    },
+    /// Over the block it holds on to.
+    Crawls(Crawl),
     /// Until that one is dead.
     Attacks(Attack),
 }
@@ -104,7 +113,9 @@ impl Act {
             Self::Goes { pace, .. }
             | Self::Flees { pace, .. }
             | Self::Approaches { pace, .. }
-            | Self::Circles { pace, .. } => Some(*pace),
+            | Self::Circles { pace, .. }
+            | Self::Perches { pace, .. } => Some(*pace),
+            Self::Crawls(_) => Some(Pace::Climb),
             Self::Follows { pace, keeps, .. } => (*keeps != Keeps::Stands).then_some(*pace),
             Self::Attacks(attack) => Some(attack.pace),
         }
@@ -118,6 +129,11 @@ impl Act {
     /// Whether its body flies for it.
     pub fn flies(&self) -> bool {
         self.pace().is_some_and(Pace::flies)
+    }
+
+    /// Whether it says by itself how its body holds on to blocks.
+    pub fn holds_on(&self) -> bool {
+        matches!(self, Self::Perches { .. } | Self::Crawls(_))
     }
 
     /// Whether its body swims for it, up and down too.
@@ -258,8 +274,12 @@ impl Mind {
                 | Act::LooksAt { .. }
                 | Act::Flees { .. }
                 | Act::Circles { .. }
+                | Act::Crawls(_)
                 | Act::Follows { .. } => Goes::Done,
-                Act::Goes { .. } | Act::Approaches { .. } | Act::Attacks(_) => Goes::Failed,
+                Act::Goes { .. }
+                | Act::Approaches { .. }
+                | Act::Perches { .. }
+                | Act::Attacks(_) => Goes::Failed,
             }
         } else {
             self.go_on_at(&mut doing.act, ask, input)
@@ -359,6 +379,8 @@ impl Mind {
                 left,
                 pace,
             } => self.circle(ask, input, (*middle, *radius, *left), *pace),
+            Act::Perches { perch, foot, pace } => self.perch(ask, input, (*perch, *foot), *pace),
+            Act::Crawls(way) => self.crawl(ask, input, way),
             Act::Attacks(attack) => self.attack_on(attack, ask, input),
             Act::Follows {
                 who,
@@ -435,7 +457,7 @@ impl Mind {
                 Act::Stands | Act::Looks { .. } | Act::LooksAt { .. }
             )
         });
-        if !stands {
+        if !stands || ask.state.movement.clinging() {
             self.aside.from = None;
         } else if is_in_the_air(ask) {
             // It comes down first.
@@ -526,6 +548,10 @@ impl Mind {
                 });
                 self.begin_to(to, ask, input, *pace)
             }
+            Step::Wander {
+                within,
+                pace: Pace::Climb,
+            } => self.begin_crawl(ask, input, *within),
             Step::Wander { within, pace } if pace.swims() => {
                 let to = self.place_in(ask, (*within, false));
                 self.begin_to(to, ask, input, *pace)
@@ -548,8 +574,16 @@ impl Mind {
             Step::GoTo {
                 blocks,
                 within,
+                clings: Some(clings),
+                pace,
+                ..
+            } => self.begin_perch(ask, input, (blocks, *within), *clings, *pace),
+            Step::GoTo {
+                blocks,
+                within,
                 beside: true,
                 pace,
+                ..
             } => {
                 let is_dry = |feet: SubBlockPos| ask.around.wet(feet) == Some(Wet::Dry);
                 if let Some(yaw) = ask.around.beside(at, blocks).filter(|_| is_dry(at)) {
@@ -577,6 +611,7 @@ impl Mind {
                 within,
                 beside: false,
                 pace,
+                ..
             } => {
                 let is_in = ask.around.stands_in(at, blocks);
                 let is_out = ask.around.is_out_of(under(at), ask.wet);
@@ -743,7 +778,7 @@ impl Mind {
     /// The nearest it finds that `fits` on a block of `kinds`, or any without them, `within` blocks around it: the
     /// middle of its cell. One whose way is open where it begins goes before a nearer one to be gone round to. It
     /// looks at places drawn, not at all of them. One that flies comes down where it finds.
-    fn place_of(
+    pub(super) fn place_of(
         &mut self,
         ask: &Ask<'_>,
         kinds: Option<&BTreeSet<BlockType>>,
@@ -863,7 +898,7 @@ fn is_open(ask: &Ask<'_>, yaw: u16, (pace, far): (Pace, i32)) -> bool {
 
 /// The most ticks a way of `far` units takes at `pace`: twice what it should, and three times in a fluid; more in the
 /// air, for the way up and down. Past it, it is stuck.
-fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
+pub(super) fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
     let speed = ask.around.speed_of(ask.state.pos, pace).max(1);
     let slow = if ask.wet == Wet::Swims { 3 } else { 2 };
     let up = if pace.flies() { UP_AND_DOWN } else { 0 };
@@ -874,6 +909,8 @@ fn takes(ask: &Ask<'_>, far: i32, pace: Pace) -> u64 {
 pub(super) fn held_for(pace: Pace) -> u8 {
     match pace {
         Pace::Walk | Pace::Swim => MoveInput::FORWARD,
+        // Its keys are those of the way it goes over a block ([`super::clings`]).
+        Pace::Climb => 0,
         Pace::Run | Pace::SwimFast => MoveInput::FORWARD | MoveInput::SPRINT,
         Pace::Fly => MoveInput::FLY | MoveInput::FORWARD,
         Pace::FlyFast => MoveInput::FLY | MoveInput::FORWARD | MoveInput::SPRINT,
@@ -888,6 +925,7 @@ pub(in crate::creatures) fn pace_of(body: &BodyMotion, pace: Pace) -> i32 {
         Pace::Run | Pace::SwimFast => (body.walk.sprint_accel, body.walk.momentum),
         Pace::Fly => (body.fly.accel, body.fly.momentum),
         Pace::FlyFast => (body.fly.sprint_accel, body.fly.momentum),
+        Pace::Climb => return body.cling.speed,
     };
     top_speed(accel, momentum)
 }

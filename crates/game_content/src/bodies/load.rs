@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::{
-    Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyGlide, BodyJump,
-    BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
+    Body, BodyAir, BodyCan, BodyClimb, BodyCling, BodyFall, BodyFeels, BodyFly, BodyGlide,
+    BodyJump, BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -125,6 +125,7 @@ struct BodyFile {
     glide: BodyGlide,
     feels: BodyFeels,
     can: BodyCan,
+    cling: BodyCling,
 }
 
 /// `$over` where it says something, else `$under`: every field named, so a new one is not
@@ -272,11 +273,13 @@ impl Body {
                     swim,
                     fly,
                     noclip,
-                    glide
+                    glide,
+                    cling
                 },
                 self.can,
                 under.can
             ),
+            cling: over!(BodyCling { speed, sprint }, self.cling, under.cling),
         }
     }
 }
@@ -406,6 +409,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         glide,
         feels,
         can,
+        cling,
     } = parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
@@ -426,6 +430,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         glide,
         feels,
         can,
+        cling,
     };
     let ranges = body
         .out_of_range()

@@ -472,6 +472,7 @@ fn does_something_on(rules: &Rules, blocks: &BlockRegistry) -> Option<BlockId> {
             Step::GoTo {
                 blocks,
                 beside: false,
+                clings: None,
                 ..
             } => Some(blocks),
             _ => None,

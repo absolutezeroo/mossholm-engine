@@ -102,5 +102,7 @@ Gravity is authored directly and the time to the apex is only reported. Acceptin
 |---|---|---|---|---|
 | `feels.slip`, `feels.bounce`, `feels.drag`, `feels.carries`, `feels.lift` | share of the block's effect | 1 | 0 to 1 | 0: that block component does nothing to this body |
 | `can.walk`, `can.sprint`, `can.sneak`, `can.jump`, `can.climb`, `can.swim`, `can.fly`, `can.noclip`, `can.glide` | `bool` | `true` | – | a mode the body is capable of |
+| `can.cling` | `bool` | `false` | – | holds on to solid blocks (ADR 0097) |
+| `cling.speed`, `cling.sprint` | blocks/s, × | 2.5, 1.6 | 0.2 to 8, 1 to 3 | per tick |
 
 A switch says "cannot"; a zero stays an ordinary value. Roblox gives the same advice for jumping ([Humanoid](https://github.com/Roblox/creator-docs/blob/main/content/en-us/reference/engine/classes/Humanoid.yaml)). A body with `can.swim: false` still feels the fluid's sinking and current but cannot rise by itself; where it wades it walks. `can.sneak: false` closes sneaking on foot only: the same key still goes down in flight, in a fluid and on a climbable. `feels.slip` leaves a floor's `speed` and `jump` as they are.

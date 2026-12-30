@@ -1,0 +1,9 @@
+(
+    files: ["hiss_1", "hiss_2", "hiss_3"],
+    volume: (0.26, 0.32),
+    pitch: (0.92, 1.08),
+    heard_from: 12,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.hisses",
+)

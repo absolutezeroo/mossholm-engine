@@ -160,13 +160,20 @@ def perched(a, wave):
                              **{f"{name}_{side}": {"rotation": reach(48)} for name, *_ in a.legs for side in "rl"}})
     if g.get("drums"):
         def blow(u):
-            # Bursts: six blows, then it listens.
+            # Bursts: six blows into the wood under its feet, then it listens.
             n = u / (2 * math.pi) * 16
-            return (-16 if n < 7 and int(n * 2) % 2 else 4, 0, 0) if n < 7 else (4, 16 * math.sin((n - 7) / 9 * 2 * math.pi), 0)
-        up = 90 - g.get("rest", 45)
-        out["drum"] = (2.0, {"body": {"rotation": still((up, 0, 0), 2.0), "position": still((0, 3.6, 0), 2.0)}, "head": {"rotation": [(t, (r[0] - up, r[1], 0)) for t, r in wave(2.0, blow, 64)]},
-                             "tail": {"rotation": still((-14, 0, 0), 2.0)},
-                             **{f"{name}_{side}": {"rotation": still((-up + 48, 0, 0), 2.0)} for name, *_ in a.legs for side in "rl"}})
+            return (-80 if int(n * 2) % 2 else -62, 0, 0) if n < 7 else (-54, 16 * math.sin((n - 7) / 9 * 2 * math.pi), 0)
+        # Drawn along a trunk, which its feet are on: flat against it, held off by its tail.
+        flat = 16 - g.get("rest", 45)
+
+        def held(seconds, turn=0, hop=0):
+            legs = {f"{name}_{side}": {"rotation": wave(seconds, lambda u: (-flat + turn * math.sin(u), 0, 0))} for name, *_ in a.legs for side in "rl"}
+            return {"body": {"rotation": still((flat, 0, 0), seconds), "position": wave(seconds, lambda u: (0, hop * (1 - math.cos(u)) / 2, 0))},
+                    "head": {"rotation": still((-flat - 8, 0, 0), seconds)}, "tail": {"rotation": wave(seconds, lambda u: (10 - turn / 3 * math.sin(u), 0, 0))}, **legs}
+        out["drum"] = (2.0, {**held(2.0), "head": {"rotation": [(t, (r[0] - flat, r[1], 0)) for t, r in wave(2.0, blow, 64)]}})
+        looks = {"head": {"rotation": wave(4.0, lambda u: (-flat - 8 + 5 * math.sin(2 * u), 26 * math.sin(u), 0))}}
+        out["cling"] = (4.0, {**held(4.0), **looks})
+        out["climb"] = (0.4, held(0.4, 24, 0.7))
     if g.get("stabs"):
         def shoot(k):
             return [(0, (0, 0, 0)), (0.25, (0.35 * k * -1, 0, 0)), (0.36, (k, 0, 0)), (0.5, (k, 0, 0)), (1.0, (0, 0, 0)), (1.2, (0, 0, 0))]
@@ -175,11 +182,8 @@ def perched(a, wave):
         out["one_leg"] = (4.0, {"foot_r": {"rotation": still((-50, 0, 0))}, "leg_r": {"rotation": still((70, 0, 0))}, "leg_low_r": {"rotation": still((-128, 0, 0))}, "leg_bend_r": {"rotation": still((-64, 0, 0))},
                                 "body": {"position": wave(4.0, lambda u: (0, 0.06 * math.sin(u), 0))}, "neck": {"rotation": still((16, 0, 0))}, "head": {"rotation": still((-16, 0, 0))}})
     if g.get("hangs"):
-        # Head down under what it holds on to: its feet where its back was, its wings round it.
-        tall = g["hangs"]
-        hang = {"body": {"rotation": wave(4.0, lambda u: (180 + 2.5 * math.sin(u), 0, 0)), "position": still((0, tall, 0))},
-                "head": {"rotation": still((-22, 0, 0))}}
-        out["sleep"] = (4.0, hang)
+        # Straight on its feet, its wings round it: drawn upside down under what it holds on to, it hangs head down.
+        out["sleep"] = (4.0, {"body": {"rotation": wave(4.0, lambda u: (-16 + 2.5 * math.sin(u), 0, 0))}, "head": {"rotation": still((-22, 0, 0))}})
         out["lie"] = (4.0, {"body": {"rotation": still((-9, 0, 0)), "position": wave(4.0, lambda u: (0, -0.4 + 0.08 * math.sin(u), 0))},
                             "head": {"rotation": still((-12, 0, 0))}})
         out["graze"] = (1.4, {"head": {"rotation": wave(1.4, lambda u: (-24 + 14 * math.sin(3 * u), 0, 0))}})

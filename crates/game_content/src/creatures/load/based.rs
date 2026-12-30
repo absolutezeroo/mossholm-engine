@@ -426,6 +426,7 @@ fn of_test(test: &mut CreatureTest, pack: &str) {
         CreatureTest::Weather(names) => all_of(names, pack),
         CreatureTest::Hours { .. }
         | CreatureTest::InFluid
+        | CreatureTest::HoldsOn
         | CreatureTest::GroupOf(_)
         | CreatureTest::Lit { .. }
         | CreatureTest::HarmedWithin(_)

@@ -57,6 +57,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
             ("walker.ron", "()"),
             ("stayer.ron", "(can: (fly: false))"),
             ("sinker.ron", "(can: (swim: false))"),
+            ("clinger.ron", "(can: (cling: true))"),
         ],
         ..engine
     };
@@ -302,6 +303,70 @@ fn one_swims_whose_body_can() {
     let deep = with("ways: (deep: 60)");
     let errors = load(&[("a.ron", deep.as_str())]).unwrap_err();
     assert!(errors.contains("`ways.deep`"), "{errors}");
+}
+
+#[test]
+fn one_holds_on_to_blocks_whose_body_does() {
+    let file = with(
+        r#"does: [
+            (name: "up", do: go_to(blocks: ["hay"], within: 9, clings: side, up: (2, 8), pace: run)),
+            (name: "over", when: holds_on, do: wander(within: 9, pace: climb)),
+            (name: "hang", do: go_to(blocks: ["hay"], within: 9, clings: under, pace: fly)),
+        ]"#,
+    )
+    .replace("walker", "clinger");
+    let creatures = load(&[("a.ron", file.as_str())]).unwrap();
+    let does = &creatures.get("mymod:a").unwrap().does;
+    let ways: Vec<_> = (does.iter())
+        .map(|deed| match &deed.step {
+            Step::GoTo { clings, up, .. } => (*clings, *up),
+            step => {
+                assert_eq!(step.pace(), Some(Pace::Climb));
+                (None, None)
+            }
+        })
+        .collect();
+    let up = Some(Between::new(2.0, 8.0));
+    assert_eq!(
+        ways,
+        [
+            (Some(Clings::Side), up),
+            (None, None),
+            (Some(Clings::Under), None)
+        ]
+    );
+    assert_eq!(does[1].when, Some(CreatureTest::HoldsOn));
+
+    for (step, at) in [
+        (
+            r#"go_to(blocks: ["hay"], within: 9, clings: under)"#,
+            "a.do.clings",
+        ),
+        (
+            r#"go_to(blocks: ["hay"], within: 9, clings: side, beside: true)"#,
+            "not both",
+        ),
+        (
+            r#"go_to(blocks: ["hay"], within: 9, clings: side, pace: swim)"#,
+            "a.do.pace",
+        ),
+        (
+            r#"go_to(blocks: ["hay"], within: 9, clings: side, up: 60)"#,
+            "a.do.up",
+        ),
+        (r#"go_to(blocks: ["hay"], within: 9, up: 3)"#, "a.do.up"),
+        ("to_cover(within: 9, pace: climb)", "a.do.pace"),
+    ] {
+        let file = with(&format!(r#"does: [(name: "a", do: {step})]"#));
+        let file = file.replace("walker", "clinger");
+        let errors = load(&[("a.ron", file.as_str())]).unwrap_err();
+        assert!(errors.contains(at), "{step}: {errors}");
+    }
+
+    // A body does not unless its file says so.
+    let ground = file.replace("clinger", "walker");
+    let errors = load(&[("a.ron", ground.as_str())]).unwrap_err();
+    assert!(errors.contains("`does.up`: it holds on"), "{errors}");
 }
 
 /// Its group is its own kind unless it says others; `group` of what it heeds comes out as those kinds.

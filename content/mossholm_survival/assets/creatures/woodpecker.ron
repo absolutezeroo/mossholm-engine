@@ -8,13 +8,17 @@
         run: (clip: "run", stride: 0.38),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
+        // Up the bark, in hops.
+        climb: (clip: "climb", stride: 0.35),
         // It beats its wings as it leaps and comes down.
         fall: (clip: "fly"),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
         "graze": (clip: "graze"),
-        // Turned to the wood: a roll, it listens, another.
+        // Flat against the bark, its tail under it.
+        "cling": (clip: "cling", fade_ms: 250),
+        // The same: a roll, it listens, another.
         "drum": (clip: "drum", fade_ms: 250, sounds: [(sound: "mossholm_survival:drums", from: "head", every_s: 2)]),
         "preen": (clip: "preen"),
         "lie": (clip: "lie", fade_ms: 700),

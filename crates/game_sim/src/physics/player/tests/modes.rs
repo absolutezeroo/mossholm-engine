@@ -59,6 +59,7 @@ fn a_mode_taken_away_is_the_only_one() {
         Modes::FLY,
         Modes::NOCLIP,
         Modes::GLIDE,
+        Modes::CLING,
     ];
     for taken in every {
         let left = Modes::ALL.without(taken);

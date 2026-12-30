@@ -41,10 +41,11 @@ pub use gauges::{
 pub use mining::{MiningOutcome, mining_outcome};
 pub use modes::{GameModes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};
 pub use physics::body::{
-    AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
-    GlideMotion, JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures,
-    SwimMotion, WalkMotion,
+    AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, ClingMotion, FallMotion, Feels,
+    FlyMotion, GlideMotion, JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox,
+    Postures, SwimMotion, WalkMotion,
 };
+pub use physics::cling::{CLING_REACH, faced_side};
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
     rising_cells, shape_meets, step_up,

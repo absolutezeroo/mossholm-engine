@@ -55,6 +55,8 @@ pub struct Body {
     pub feels: BodyFeels,
     /// What it is capable of.
     pub can: BodyCan,
+    /// How it moves holding on to solid blocks, where `can` says it does.
+    pub cling: BodyCling,
 }
 
 /// The postures it has a box for; in the others it keeps the standing one.
@@ -242,7 +244,7 @@ pub struct BodyFeels {
     pub lift: Option<u16>,
 }
 
-/// The modes it is capable of, every one when left out. What a player may do is asked too: a body
+/// The modes it is capable of, every one but `cling` when left out. What a player may do is asked too: a body
 /// that can fly gives nobody the right to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -256,6 +258,9 @@ pub struct BodyCan {
     pub fly: Option<bool>,
     pub noclip: Option<bool>,
     pub glide: Option<bool>,
+    /// Holds on to any solid block: up its sides, along them, and under it. The only one that is no when
+    /// left out.
+    pub cling: Option<bool>,
 }
 
 /// Flying at the base speed level, which the others scale (ADR 0026).
@@ -289,6 +294,18 @@ pub struct BodyGlide {
     /// How long it takes to lose half of the difference with the speed it aims for: the longer, the
     /// wider it turns.
     pub half_life_ms: Option<u16>,
+}
+
+/// Holding on to solid blocks (ADR 0097): up their sides, along them, and under them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BodyCling {
+    /// How fast it goes, any way, in blocks per second.
+    #[serde(deserialize_with = "thousandths")]
+    pub speed: Option<u16>,
+    /// The share of `speed` its sprint reaches.
+    #[serde(deserialize_with = "thousandths")]
+    pub sprint: Option<u16>,
 }
 
 /// A value of a body outside what the engine takes, in the units of [`Body`]; shown in those of its
@@ -387,6 +404,7 @@ impl Body {
             fly,
             noclip,
             glide,
+            cling,
         } = self.can;
         let can = [
             ("can.walk", walk),
@@ -398,6 +416,7 @@ impl Body {
             ("can.fly", fly),
             ("can.noclip", noclip),
             ("can.glide", glide),
+            ("can.cling", cling),
         ]
         .into_iter()
         .filter_map(|(field, can)| Some((field.to_owned(), can?.to_string())));
@@ -430,6 +449,7 @@ impl Body {
             feels,
             // No number.
             can: _,
+            cling,
         } = *self;
         let standing = BodyPosture {
             half_width,
@@ -529,6 +549,8 @@ impl Body {
             ("glide.speed", number(glide.speed), 1000, 20_000),
             ("glide.fall", number(glide.fall), 100, 20_000),
             ("glide.half_life_ms", ms(glide.half_life_ms), 30, 2000),
+            ("cling.speed", number(cling.speed), 200, 8000),
+            ("cling.sprint", number(cling.sprint), 1000, 3000),
         ];
         boxes
             .chain(others)

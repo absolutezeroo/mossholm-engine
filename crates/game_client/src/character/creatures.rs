@@ -11,6 +11,7 @@
 //! loaded when a creature of its kind is first near, once for them all, and kept until the packs' files or the
 //! world's change.
 
+mod clings;
 mod coats;
 mod critters;
 pub(super) mod gives;
@@ -27,6 +28,7 @@ use bevy::world_serialization::WorldInstanceReady;
 use game_protocol::{CreatureId, CreatureName};
 use game_sim::{Bodies, BodyState, PlayerState, SimPos};
 
+use self::clings::Hold;
 use self::coats::{Coated, Paint, Wears, read_skin};
 use self::gives::Gives;
 use self::swarm::{Member, fly_about};
@@ -74,6 +76,8 @@ struct Shown {
     yaw: f32,
     /// How far its body leans up, in radians.
     lean: f32,
+    /// How it holds on to a block.
+    hold: Hold,
 }
 
 /// The creatures drawn, and the kits of their kinds.
@@ -325,9 +329,12 @@ fn draw(
             state: creature.state,
             body: creature.held(),
             act: creature.act.clone(),
-            faces: (creature.looks_at)
-                .and_then(|looked| eyes_of(looked, &workshop.bodies))
-                .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
+            // Along a side, or upside down, its neck would turn the wrong way.
+            faces: (creature
+                .looks_at
+                .filter(|_| !creature.state.movement.clinging()))
+            .and_then(|looked| eyes_of(looked, &workshop.bodies))
+            .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
             if before.kind == creature.kind {
@@ -335,11 +342,13 @@ fn draw(
                 let most =
                     (workshop.looks.0.get(creature.kind.as_str())).map_or(0.0, |look| look.leans);
                 before.lean += (leans(&creature.state, most) - before.lean) * turned;
+                let body = workshop.bodies.of(Some(&creature.held()));
+                (before.hold).go_on(&creature.state, &body, creature.input.yaw, turned);
                 // Not there yet in the frame after it is made.
                 if let Ok((mut place, mut moved)) = places.get_mut(before.root) {
-                    let body = workshop.bodies.of(Some(&creature.held()));
                     let middle = Vec3::Y * (to_blocks_f32(body.height) / 2.0);
-                    *place = leaning(feet, middle, (before.yaw, before.lean));
+                    let stands = leaning(feet, middle, (before.yaw, before.lean));
+                    *place = before.hold.over(feet, stands);
                     *moved = moves(before.yaw);
                 }
                 still.insert(id, before);
@@ -397,6 +406,7 @@ fn draw(
             kind: creature.kind.clone(),
             yaw: heads,
             lean: 0.0,
+            hold: Hold::default(),
         };
         still.insert(id, now);
     }
@@ -408,7 +418,7 @@ fn draw(
 /// How far a body leans up that moves as `state` says, `most` degrees at most, in radians: off the ground, as much as it rises.
 fn leans(state: &PlayerState, most: f32) -> f32 {
     let vel = state.vel;
-    if most <= 0.0 || state.movement.on_ground {
+    if most <= 0.0 || state.movement.on_ground || state.movement.clinging() {
         return 0.0;
     }
     let across = (vel.x as f32).hypot(vel.z as f32);

@@ -9,6 +9,7 @@
 //! worths cross never take turns.
 
 mod attack;
+mod clings;
 mod flight;
 mod route;
 mod says;
@@ -273,6 +274,7 @@ impl Ask<'_> {
             }),
             Test::On(kinds) => self.around.stands_on(self.state.pos, kinds),
             Test::InFluid => self.wet != Wet::Dry,
+            Test::HoldsOn => self.state.movement.clinging(),
             // Alone, it is one.
             Test::GroupOf(count) => inner.band.count.max(1) >= *count,
             Test::Lit { least, most } => {
@@ -456,6 +458,7 @@ impl Mind {
         }
         self.step_aside(ask, &mut input);
         self.comes_down(ask, &mut input, held);
+        self.keeps_hold(ask, &mut input, held);
         let deep = self.keeps_deep(ask, &mut input);
         self.speak_up(ask);
         // At the surface, unless it goes under it, or is at home there.
@@ -543,6 +546,8 @@ impl Mind {
                 | Act::Flees { .. }
                 | Act::Circles { .. }
                 | Act::Approaches { .. }
+                | Act::Perches { .. }
+                | Act::Crawls(_)
                 | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
             },
             None => now + IDLE,

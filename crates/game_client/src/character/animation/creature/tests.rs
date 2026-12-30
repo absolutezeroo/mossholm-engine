@@ -165,6 +165,43 @@ fn the_shipped_creatures_that_fly_beat_their_wings() {
     assert!(seen >= 10, "{seen}");
 }
 
+/// Those that hold on to blocks step as they go over them, any way, and stand there at rest.
+#[test]
+fn the_shipped_creatures_that_climb_step_over_what_they_hold() {
+    let looks = looks();
+    let climbers = looks
+        .iter()
+        .filter(|(_, look)| look.plays.contains_key(&BodySlot::Climb));
+    let mut seen = 0;
+    for (name, _) in climbers {
+        seen += 1;
+        let mut animator = animator(&looks, name);
+        let still = played(&mut animator, motion(0.0, true), 30);
+        for (speed, vertical) in [(0.0, 2.5), (0.0, -2.5), (2.5, 0.0)] {
+            let goes = Motion {
+                vertical,
+                sneaking: vertical < 0.0,
+                ..motion(speed, false)
+            };
+            let goes = over_a_block(goes, 0.5);
+            let mut stepped: f32 = 0.0;
+            for _ in 0..60 {
+                let now = played(&mut animator, goes, 1);
+                stepped = stepped.max(widest(&still, &now));
+            }
+            assert_eq!(animator.does(), BodySlot::Climb, "{name}");
+            assert!(stepped > 10.0, "{name}: {stepped}");
+            let rests = Motion {
+                vertical: 0.0,
+                ..motion(0.0, false)
+            };
+            played(&mut animator, over_a_block(rests, 0.5), 2);
+            assert_eq!(animator.does(), BodySlot::Idle, "{name}");
+        }
+    }
+    assert!(seen >= 2, "{seen}");
+}
+
 /// Every shipped critter beats its wings in the air, moves its legs as it crawls, and none jumps from one to the other.
 #[test]
 fn the_shipped_critters_move() {

@@ -322,6 +322,7 @@ impl Harmed {
         // Once it is held up, not as it opens: too low, that does not save it.
         let glides = at.movement.gliding() && before.y.saturating_sub(feet.y) <= at.body.glide.fall;
         let ends = at.movement.flying()
+            || at.movement.clinging()
             || glides
             || (at.fluid.and_then(|fluid| rules.flow.contact(fluid)))
                 .is_some_and(|contact| contact.resets_fall)

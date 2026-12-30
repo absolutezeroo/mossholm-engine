@@ -455,6 +455,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `duck 4`, `frog 4`, `beaver 2`, `otter 3`, `sea_turtle`, `seal 5`; `cave_fish 3` in a dark pool. They swim up and down, their body following; sardines turn as one shoal; none leaves the
     water but on purpose, none stays stuck at a bank. Ducks float at the right height, fly off when one runs at them and come down on water; the beaver slaps its tail, the otter lies on its back,
     the seal climbs on the ice, the turtle on the sand at night. Give bread to a duck and a raw fish to an otter. A fish on the ground throws itself about. In a **new world** they come by themselves.
+11zzq. **Up trunks, walls and roofs** (`docs/specs/fauna.md`, F7), neither built nor tested yet. By a tree, `/creature squirrel 3`: run at one, does it go up the trunk and scold, its feet on the
+    bark, its nose the way it goes? Does it turn over cleanly as it takes hold and lets go? Stand below: it stays up; walk away: it comes down. Give it seeds. By night it sleeps up there.
+    In a cave or a closed room of stone, `/creature spider 2`: over the walls, under the roof, down the next wall, without falling or shaking at the corners. Too near for too long: front legs up, a hiss, then a bite.
+    `/creature bat 5` by day under a roof: head down, wings folded. `/creature woodpecker 2` by a tree: on the trunk itself, its beak on the bark in time with the sound, hopping up between two rolls.
+    Heard, never listened to so far: the squirrel's chatter, the spider's hiss (computed). In a **new world** both come by themselves.
 
 ## The player (10 minutes)
 

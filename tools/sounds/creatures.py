@@ -421,6 +421,28 @@ def slap(turn):
     return crack / np.abs(crack).max() + 0.8 * thud + 0.16 * rain / np.abs(rain).max()
 
 
+def chatter(turn):
+    """A squirrel that scolds: hard short barks, faster and faster, and a long one to end."""
+    mouth = [(1500, 300, 1.0), (3100, 500, 0.7), (5200, 800, 0.3)]
+    parts, at = [], 0.0
+    for k in range(5 + 2 * turn):
+        x = voice(0.05, [(0, 620), (0.3, 900), (1, 480)], [(0, mouth), (1, mouth)], rough=0.7, breath=0.35, tilt=0.6)
+        parts.append((at, (0.7 + 0.06 * k) * shape(x, [(0, 0), (0.12, 1), (1, 0)])))
+        at += max(0.075, 0.15 - 0.014 * k) + 0.012 * DICE.random()
+    x = voice(0.24, [(0, 700), (0.25, 1050), (1, 560)], [(0, mouth), (1, mouth)], rough=0.8, breath=0.4, tilt=0.6)
+    return joined(*parts, (at + 0.04, shape(x, [(0, 0), (0.15, 1), (0.6, 0.6), (1, 0)])))
+
+
+def hiss(turn):
+    """A spider's: its legs drawn over its fangs, a dry rasp in two strokes."""
+    def one(seconds, loud):
+        count = int(seconds * RATE)
+        x = passed(DICE.standard_normal(count)[:, None], low=8200, high=2300 + 300 * turn)[:, 0]
+        teeth = 0.45 + 0.55 * np.maximum(0, np.sin(2 * np.pi * np.cumsum(along([(0, 70), (0.5, 105), (1, 62)], count)) / RATE)) ** 2
+        return loud * shape(x / np.abs(x).max() * teeth, [(0, 0), (0.25, 1), (0.7, 0.7), (1, 0)])
+    return joined((0, one(0.28 + 0.05 * turn, 0.8)), (0.34 + 0.05 * turn, one(0.42, 1.0)))
+
+
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
@@ -429,7 +451,7 @@ MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (sq
         "squeak": (squeak, 3), "chitter": (chitter, 3),
         "hoot": (hoot, 5), "caw": (caw, 3), "croak": (croak, 3), "scream": (scream, 3), "drum": (drum, 3), "pik": (pik, 3),
         "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3),
-        "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3)}
+        "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3), "chatter": (chatter, 3), "hiss": (hiss, 3)}
 
 
 def ready(name):

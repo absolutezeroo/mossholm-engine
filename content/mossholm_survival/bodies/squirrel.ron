@@ -1,0 +1,12 @@
+// The squirrel's body (ADR 0055). It runs up a trunk as fast as on the ground.
+(
+    width: 0.35,
+    height: 0.45,
+    eyes: 0.35,
+    reach: 1.5,
+    walk: (speed: 1.4, sprint: 2.8, sneak: 0.6, step_up: 0.4),
+    air: (half_life_ms: 100),
+    jump: (height: 1.2),
+    can: (climb: false, fly: false, noclip: false, cling: true),
+    cling: (speed: 2.4, sprint: 1.6),
+)

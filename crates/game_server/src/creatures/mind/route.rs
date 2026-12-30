@@ -84,7 +84,7 @@ impl Route {
     }
 
     /// Whether it came no nearer to `place` for too long, `far` units away now.
-    fn is_stuck(&mut self, place: SubBlockPos, far: i64, now: u64) -> bool {
+    pub fn is_stuck(&mut self, place: SubBlockPos, far: i64, now: u64) -> bool {
         match &mut self.nearest {
             Some((to, nearest, since)) if *to == place => {
                 if far + NEARER <= *nearest {

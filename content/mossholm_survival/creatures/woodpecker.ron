@@ -33,12 +33,15 @@
             act(name: "graze", s: (2, 5)),
             adds(gauge: "hunger", amount: 8),
         ]),
-        // To the foot of a trunk, turned to it: a roll, it listens, another. What is under the bark it eats.
-        (name: "drum", weight: 8, when: hours(from: 5, to: 20), do: go_to(blocks: ["#logs"], within: 18, beside: true, pace: fly), then: [
+        // Onto the side of a trunk: a roll, it listens, up a little, another. What is under the bark it eats.
+        (name: "drum", weight: 8, when: hours(from: 5, to: 20), do: go_to(blocks: ["#logs"], within: 18, clings: side, up: (1.5, 5), pace: fly), then: [
+            act(name: "cling", s: (0.6, 2)),
             act(name: "drum", s: (3.9, 9.9)),
             adds(gauge: "hunger", amount: 8),
-            stand(s: (1, 4)),
+            act(name: "cling", s: (1, 4)),
         ], again_s: (4, 20)),
+        (name: "hop_up", weight: 6, when: holds_on, do: wander(within: 2, pace: climb), then: [act(name: "drum", s: (1.9, 5.9)), adds(gauge: "hunger", amount: 5)],
+            again_s: (1, 4)),
         // The night comes: up into a tree, if there is one, and to sleep.
         (name: "roost", rank: 6, when: all([hours(from: 20, to: 5), not(on(["#leaves"]))]),
             do: go_to(blocks: ["#leaves"], within: 20, pace: fly), again_s: (30, 90)),

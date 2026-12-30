@@ -15,8 +15,8 @@
         // It washes, as a cat does.
         "graze": (clip: "graze"),
         "lie": (clip: "lie", fade_ms: 700),
-        // On the ground for now: its clip `sleep` hangs head down, for when it can hold on to a roof.
-        "sleep": (clip: "lie", fade_ms: 900),
+        // Its wings round it. Under a roof it is drawn upside down: head down, by its feet.
+        "sleep": (clip: "sleep", fade_ms: 900),
     },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.

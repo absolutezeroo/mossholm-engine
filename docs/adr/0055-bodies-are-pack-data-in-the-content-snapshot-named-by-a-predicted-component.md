@@ -70,6 +70,10 @@ Refused at load: values out of bounds, a speed so small that `damp` holds the bo
 - Client and server from the same snapshot bytes with another body give identical states.
 - Revisit if a body change costs more than one correction, or if the bench shows the cell limit does not bound the tick.
 
+### Amendment of 2026-12-30, awaiting the owner's approval
+
+A body has one part more, `cling` (`speed`, `sprint`), and one switch more, `can.cling`, the only one that is off when it is left out: a file that says nothing stays as it was, and so does the player (ADR 0097 has the rest).
+
 ## Pros and cons of the options
 
 ### 1. Beside the registry, named by a component (chosen)

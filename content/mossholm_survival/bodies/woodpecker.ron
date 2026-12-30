@@ -8,5 +8,7 @@
     air: (half_life_ms: 80),
     jump: (height: 1.1),
     fly: (speed: 4.6, sprint: 1.5, vertical: 4.0, half_life_ms: 110),
-    can: (climb: false, noclip: false),
+    // It hops up the side of a trunk.
+    can: (climb: false, noclip: false, cling: true),
+    cling: (speed: 0.9),
 )

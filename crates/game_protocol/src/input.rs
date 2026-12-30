@@ -36,7 +36,7 @@ pub struct MoveInput {
     /// Held **modes** (protocol v13, ADR 0031 "Noclip and spectator"), one bit each: see
     /// [`MoveInput::NOCLIP`]. Like [`MoveInput::FLY`], wishes the simulation honours only with
     /// the server-granted ability, and otherwise clears before reading anything. Bits outside
-    /// [`MoveInput::ALL_MODES`] are ignored: seven spare bits, a
+    /// [`MoveInput::ALL_MODES`] are ignored: six spare bits, a
     /// meaning given to one later is a protocol bump.
     pub modes: u8,
     /// How far up the camera looks (protocol v23, ADR 0074): `127` is straight up, `-127`
@@ -75,8 +75,12 @@ impl MoveInput {
     /// server-granted ability (`game_sim::MoveAbilities::noclip`): solid blocks then stop
     /// nothing, the world's border and unloaded chunks still do.
     pub const NOCLIP: u8 = 1 << 0;
+    /// Holds on to the solid block it faces, or to the one just over it (protocol v78, ADR 0097), in
+    /// [`MoveInput::modes`]: honoured only for a body whose file lets it, which is no player's unless a
+    /// pack gives them such a body.
+    pub const CLING: u8 = 1 << 1;
     /// Union of every defined mode bit.
-    pub const ALL_MODES: u8 = Self::NOCLIP;
+    pub const ALL_MODES: u8 = Self::NOCLIP | Self::CLING;
 
     /// Returns `true` if every bit of `button` is held (`button` is one of the constants above,
     /// or several of them OR-ed together).

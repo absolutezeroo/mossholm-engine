@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_content::creatures::{
-    self as files, Between, Creature, CreatureSenses, CreatureStrike, CreatureTest, CreatureWays,
-    Feeling, Pace, TakesGauge,
+    self as files, Between, Clings, Creature, CreatureSenses, CreatureStrike, CreatureTest,
+    CreatureWays, Feeling, Pace, TakesGauge,
 };
 use game_content::gauges::GaugeBounds;
 use game_content::items::ItemRegistry;
@@ -21,6 +21,8 @@ use super::{KindId, Perils};
 /// What one that sleeps plays, and one that hides.
 const SLEEPS: &str = "sleep";
 const HIDES: &str = "hide";
+/// How high above the ground one holds on to a block, in blocks, unless its file says.
+const CLINGS_UP: Between = Between::new(2.0, 6.0);
 
 /// Those a file speaks of.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -172,6 +174,7 @@ pub(super) enum Test {
     },
     On(BTreeSet<BlockType>),
     InFluid,
+    HoldsOn,
     /// So many in its group at least, itself counted.
     GroupOf(usize),
     Lit {
@@ -239,6 +242,8 @@ pub(super) enum Step {
         within: f32,
         /// On the ground beside one, not onto it.
         beside: bool,
+        /// It holds on to one there, this far above the ground, in blocks.
+        clings: Option<(Clings, Between)>,
         pace: Pace,
     },
     Adds {
@@ -533,6 +538,7 @@ impl Test {
             | Self::Knows { .. }
             | Self::On(_)
             | Self::InFluid
+            | Self::HoldsOn
             | Self::GroupOf(_)
             | Self::HarmedWithin(_)
             | Self::HomeWithin(_)
@@ -718,6 +724,7 @@ impl Maker<'_> {
             },
             CreatureTest::On(names) => Test::On(self.blocks(names)),
             CreatureTest::InFluid => Test::InFluid,
+            CreatureTest::HoldsOn => Test::HoldsOn,
             CreatureTest::GroupOf(count) => Test::GroupOf((*count).into()),
             CreatureTest::Lit { least, most } => Test::Lit {
                 least: *least,
@@ -834,11 +841,14 @@ impl Maker<'_> {
                 blocks,
                 within,
                 beside,
+                clings,
+                up,
                 pace,
             } => Step::GoTo {
                 blocks: self.blocks(blocks),
                 within: *within,
                 beside: *beside,
+                clings: clings.map(|clings| (clings, up.unwrap_or(CLINGS_UP))),
                 pace: *pace,
             },
             files::Step::Adds { gauge, amount } => Step::Adds {
@@ -898,6 +908,7 @@ fn matters(rules: &Rules) -> (Matters, bool) {
             | Test::Hours { .. }
             | Test::On(_)
             | Test::InFluid
+            | Test::HoldsOn
             | Test::GroupOf(_)
             | Test::Lit { .. }
             | Test::HarmedWithin(_)

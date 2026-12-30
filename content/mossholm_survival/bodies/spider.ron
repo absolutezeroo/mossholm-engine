@@ -1,0 +1,13 @@
+// The spider's body (ADR 0055). Walls and roofs are ground to it, and it comes down on its thread.
+(
+    width: 0.9,
+    height: 0.5,
+    eyes: 0.35,
+    reach: 1.5,
+    walk: (speed: 1.3, sprint: 2.4, sneak: 0.6, step_up: 0.45),
+    air: (half_life_ms: 100),
+    jump: (height: 1.1),
+    fall: (max_speed: 2),
+    can: (climb: false, fly: false, noclip: false, cling: true),
+    cling: (speed: 1.3, sprint: 2),
+)

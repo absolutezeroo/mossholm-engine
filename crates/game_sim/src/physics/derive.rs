@@ -18,9 +18,10 @@ use game_voxel::{
 
 use crate::TICK_HZ;
 use crate::physics::body::{
-    AirMotion, BodyMotion, ClimbMotion, FallMotion, Feels, FlyMotion, GlideMotion, JumpMotion,
-    Modes, PostureBox, Postures, SwimMotion, WalkMotion,
+    AirMotion, BodyMotion, ClimbMotion, ClingMotion, FallMotion, Feels, FlyMotion, GlideMotion,
+    JumpMotion, Modes, PostureBox, Postures, SwimMotion, WalkMotion,
 };
+use crate::physics::cling::CLING_REACH;
 use crate::physics::player::{
     FLY_SPEED_MAX, FLY_SPEED_MIN, INV_SQRT_2, TERMINAL_FALL_SPEED, VERTICAL_DRAG, damp,
     fly_speed_factor, mul_q16, share_of,
@@ -208,11 +209,13 @@ impl BodyMotion {
             .max(in_air)
             .max(stroke + swims(self.swim.current) + blocks);
         // Two lifts at right angles.
-        let sideways = in_flight.max(own + 2 * blocks);
+        let holding_on = self.cling.speed.max(self.cling.sprint) + CLING_REACH;
+        let sideways = in_flight.max(own + 2 * blocks).max(holding_on);
         let vertical = top(fastest(self.fly.vertical_accel), self.fly.momentum)
             .max(per_tick(MAX_DRAG_SPEED))
             .max(self.fall.max_speed)
-            .max(self.jump.velocity);
+            .max(self.jump.velocity)
+            .max(holding_on);
         let Postures {
             sneaking,
             swimming,
@@ -378,6 +381,14 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
         };
         (glide, speed)
     };
+    let cling = {
+        let speed = body.cling.speed.map_or(own.cling.speed, per_tick);
+        let (sprint, walk) = (own.cling.sprint, own.cling.speed);
+        ClingMotion {
+            speed,
+            sprint: share_of_speed(speed, body.cling.sprint, sprint, walk),
+        }
+    };
     let filled = |one: BodyPosture, standing: PostureBox| PostureBox {
         half_width: one.half_width.unwrap_or(standing.half_width),
         height: one.height.unwrap_or(standing.height),
@@ -422,6 +433,7 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
             sideways: body.climb.sideways.unwrap_or(own.climb.sideways),
             sneak_down: body.climb.sneak_down.unwrap_or(own.climb.sneak_down),
         },
+        cling,
         fly,
         glide,
         feels: Feels {
@@ -448,7 +460,7 @@ fn derive(body: &Body) -> (BodyMotion, Asked) {
     (derived, asked)
 }
 
-/// Every mode but those `can` says no to.
+/// Every mode but those `can` says no to, and [`Modes::CLING`] only if it says yes.
 fn modes(can: &BodyCan) -> Modes {
     let BodyCan {
         walk,
@@ -460,7 +472,13 @@ fn modes(can: &BodyCan) -> Modes {
         fly,
         noclip,
         glide,
+        cling,
     } = *can;
+    let every = if cling == Some(true) {
+        Modes::ALL
+    } else {
+        Modes::ALL.without(Modes::CLING)
+    };
     [
         (walk, Modes::WALK),
         (sprint, Modes::SPRINT),
@@ -474,7 +492,7 @@ fn modes(can: &BodyCan) -> Modes {
     ]
     .into_iter()
     .filter(|(answer, _)| *answer == Some(false))
-    .fold(Modes::ALL, |modes, (_, mode)| modes.without(mode))
+    .fold(every, |modes, (_, mode)| modes.without(mode))
 }
 
 /// `part` thousandths of `speed`; the engine's own share, `other` to `base`, when it is left

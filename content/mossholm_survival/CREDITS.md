@@ -294,12 +294,12 @@ The recordings of `assets/audio/` (`mhx_*`, `wild_*`, `grove_*`) came on 2026-12
 game alone: generated with ChatGPT (OpenAI) at the project owner's request, then edited and mixed. Licence: CC0 1.0 (public domain),
 <https://creativecommons.org/publicdomain/zero/1.0/>, chosen by the owner on 2026-12-29.
 `cockcrow_*`, `yap_*`, `yowl_*`, `neigh_*`, `snort_*`, `bray_*`, `whistle_*`, `squeak_*`, `chitter_*`, `hoot_*`, `caw_*`, `croak_*`, `scream_*`,
-`drum_*`, `pik_*`, `twitter_*`, `buzz_*`, `flap_*`, `quack_*`, `arf_*`, `chirp_*` and `slap_*` are ours: computed by `tools/sounds/creatures.py`, from no recording.
+`drum_*`, `pik_*`, `twitter_*`, `buzz_*`, `flap_*`, `quack_*`, `arf_*`, `chirp_*`, `slap_*`, `chatter_*` and `hiss_*` are ours: computed by `tools/sounds/creatures.py`, from no recording.
 
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by
-`tools/creature_models/creatures.py`, `insects.py` and `waters.py`.
+`tools/creature_models/creatures.py`, `insects.py`, `waters.py` and `climbers.py`.
 
 ## PrimitiveTools (purchased)
 

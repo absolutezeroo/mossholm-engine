@@ -152,7 +152,7 @@ impl Around<'_> {
     }
 
     /// The block, or the fluid, of `kinds` at `at`, if it is one.
-    fn is_of(&self, at: BlockPos, kinds: &BTreeSet<BlockType>) -> Option<BlockId> {
+    pub fn is_of(&self, at: BlockPos, kinds: &BTreeSet<BlockType>) -> Option<BlockId> {
         let cell = self.world.cell(at)?;
         let there = [cell.first, cell.second].into_iter();
         there.chain(self.fluid_in(at)).find(|&id| {
@@ -237,7 +237,7 @@ impl Around<'_> {
     }
 
     /// The solid block at `at`, if one is.
-    fn solid_at(&self, at: BlockPos) -> Option<BlockId> {
+    pub fn solid_at(&self, at: BlockPos) -> Option<BlockId> {
         let cell = self.world.cell(at)?;
         [cell.first, cell.second]
             .into_iter()

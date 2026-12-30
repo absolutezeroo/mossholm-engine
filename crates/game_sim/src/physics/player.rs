@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::body::{BodyMotion, Modes, Posture, WalkMotion};
+use crate::physics::cling::{Clung, cling};
 use crate::physics::collision::{
     Collide, MoveResult, climb, grade, move_aabb, overlaps_solid, step_up,
 };
@@ -258,8 +259,8 @@ pub struct MoveState {
     pub prev_buttons: u8,
     /// Modes in effect on the previous tick (protocol v13, ADR 0031): `MoveInput::NOCLIP`
     /// only if it was honoured ([`MoveState::noclipping`]). Drives the "stay inside" rule,
-    /// and tells the client and the save whether the player noclips. [`MoveState::GLIDING`] is the
-    /// simulation's own.
+    /// and tells the client and the save whether the player noclips. `MoveInput::CLING` only if the
+    /// body did hold on. [`MoveState::GLIDING`] and [`MoveState::UNDER`] are the simulation's own.
     pub prev_modes: u8,
     /// Rising from a jump that releasing JUMP cuts short (protocol v20, ADR 0055): only for a body
     /// whose `JumpMotion::release` is below its jump.
@@ -270,6 +271,21 @@ impl MoveState {
     /// The bit of [`MoveState::prev_modes`] of a body that glided. No input asks for it: those of
     /// `MoveInput::ALL_MODES` alone are read, and it is none of them.
     pub const GLIDING: u8 = 1 << 7;
+
+    /// The bit of [`MoveState::prev_modes`] of a body that holds on to what is over it. No input asks for
+    /// it either.
+    pub const UNDER: u8 = 1 << 6;
+
+    /// The last simulated tick held on to a solid block (`cling.rs`): the side of one, the way of the yaw of
+    /// that tick, or what is over it ([`Self::under`]). It is not on the ground, and does not fall.
+    pub const fn clinging(&self) -> bool {
+        self.prev_modes & MoveInput::CLING != 0
+    }
+
+    /// The last simulated tick held on to what is over it.
+    pub const fn under(&self) -> bool {
+        self.prev_modes & Self::UNDER != 0
+    }
 
     /// The last simulated tick glided (ADR 0086), and did not end on the ground. Its fall may still be
     /// faster than it glides: it is slowed over a few ticks.
@@ -332,8 +348,8 @@ pub(crate) struct Strokes {
     pub glides: bool,
 }
 
-// The bit of a glide is none a client may ask for.
-const _: () = assert!(MoveInput::ALL_MODES & MoveState::GLIDING == 0);
+// The simulation's own bits are none a client may ask for.
+const _: () = assert!(MoveInput::ALL_MODES & (MoveState::GLIDING | MoveState::UNDER) == 0);
 
 /// Advances `state`, of a player whose body is `body`, by one tick with `input`.
 ///
@@ -382,6 +398,8 @@ const _: () = assert!(MoveInput::ALL_MODES & MoveState::GLIDING == 0);
 ///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
 ///   a solid (or an unloaded cell) keeps flying and noclipping, whatever it holds, while its
 ///   abilities allow both (never entombed by releasing a key; ADR 0031);
+/// - `MoveInput::CLING` is cleared unless the body has [`Modes::CLING`], and while it flies; with it, a
+///   body beside a solid block or just under one holds on to it, before anything else it may do ([`cling`]);
 /// - the body takes the posture of what it does ([`BodyMotion::wanted`], ADR 0055) before it moves,
 ///   its feet where they are: at once when the new box is inside the one it has, else only if the
 ///   box is free ([`overlaps_solid`]; an unloaded cell is not). Otherwise it keeps its posture and
@@ -440,6 +458,9 @@ pub fn step_player(
     if !flying {
         modes &= !MoveInput::NOCLIP;
     }
+    // Kept in the state only by what holds on.
+    let clings = modes & MoveInput::CLING != 0 && !flying && body.can.has(Modes::CLING);
+    modes &= !MoveInput::CLING;
     let collide = if modes & MoveInput::NOCLIP != 0 {
         Collide::BorderOnly
     } else {
@@ -451,6 +472,20 @@ pub fn step_player(
         held(MoveInput::JUMP) && next.movement.prev_buttons & MoveInput::JUMP == 0;
     next.movement.prev_buttons = buttons;
     next.movement.prev_modes = modes;
+    if clings {
+        let asked = MoveInput { buttons, ..input };
+        match cling(state, next, whole, asked, world, registry) {
+            Clung::Nothing => {}
+            Clung::Frozen => {
+                state.vel = SubBlockPos::default();
+                return;
+            }
+            Clung::Moved(moved) => {
+                *state = moved;
+                return;
+            }
+        }
+    }
     let (wish_x, wish_z) = wish_direction(input.yaw, buttons);
     // What a walker stands on, or could still jump from.
     let surface = if !flying && (was_on_ground || next.movement.coyote_ticks > 0) {
@@ -499,14 +534,8 @@ pub fn step_player(
         _ => false,
     };
     let wanted = whole.wanted(flying, swims, sneaks);
-    let taken = &whole.held(wanted);
-    let inside = taken.half_width <= body.half_width && taken.height <= body.height;
-    let body = if inside || !overlaps_solid(world, registry, taken.aabb(next.pos)) {
-        next.posture = wanted;
-        taken
-    } else {
-        body
-    };
+    next.posture = in_posture(whole, state, wanted, world, registry);
+    let body = &whole.held(next.posture);
     let low = next.posture != wanted && next.posture != Posture::Standing;
     let start = body.aabb(next.pos);
     let mut effort = Effort::default();
@@ -770,6 +799,24 @@ pub fn step_player(
     *state = next;
 }
 
+/// The posture the body of `state` takes when it wants `wanted`: that one if its box is inside the one it
+/// has, or free; else the one it has.
+pub(super) fn in_posture(
+    whole: &BodyMotion,
+    state: &PlayerState,
+    wanted: Posture,
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+) -> Posture {
+    let (has, taken) = (whole.held(state.posture), whole.held(wanted));
+    let inside = taken.half_width <= has.half_width && taken.height <= has.height;
+    if inside || !overlaps_solid(world, registry, taken.aabb(state.pos)) {
+        wanted
+    } else {
+        state.posture
+    }
+}
+
 /// Whether the body `aabb` could go `sideways` from `reach` higher, out of any fluid.
 fn ledge_above(
     world: &VoxelWorld,
@@ -1009,7 +1056,7 @@ fn carries(carry: Carry, walking: bool, sneaking: bool) -> bool {
 
 /// Wish direction `(x, z)` in Q16 (length ≈ 1.0, or 0), from the movement buttons, turned by
 /// `yaw`. Yaw 0 faces −Z, a quarter turn faces −X (see `MoveInput::yaw`).
-fn wish_direction(yaw: u16, buttons: u8) -> (i32, i32) {
+pub(super) fn wish_direction(yaw: u16, buttons: u8) -> (i32, i32) {
     pace_direction(yaw, buttons, Q16_ONE, Q16_ONE)
 }
 

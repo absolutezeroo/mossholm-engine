@@ -1,0 +1,12 @@
+// Alone, in the dark under something: caves, and cellars too. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "spider",
+    // They come and go: none is kept with the world.
+    over_time: (every_s: 260, most_near: 2, away: (14, 40)),
+    leaves: (beyond: 56, after_s: 20),
+    where: (
+        on: ["#rock", "#soil"],
+        under_sky: false,
+        lit: (0, 4),
+    ),
+)

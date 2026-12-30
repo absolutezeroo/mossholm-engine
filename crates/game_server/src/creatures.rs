@@ -94,7 +94,7 @@ use way::{Around, Wet};
 pub(crate) const DEFAULT_CREATURES_MOST: u32 = 2000;
 pub(crate) const CREATURES_MOST_RANGE: RangeInclusive<u32> = 0..=20_000;
 /// Default and range of `creature_groups_per_100_pieces`.
-pub(crate) const DEFAULT_CREATURE_GROUPS: u32 = 50;
+pub(crate) const DEFAULT_CREATURE_GROUPS: u32 = 60;
 pub(crate) const CREATURE_GROUPS_RANGE: RangeInclusive<u32> = 0..=1000;
 /// Default and range of `creatures_moved_per_tick`.
 pub(crate) const DEFAULT_CREATURES_MOVED_PER_TICK: u32 = 1000;

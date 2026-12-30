@@ -601,7 +601,7 @@
     // where the packs' files for a biome ask for more in all, each gets less, in
     // proportion. Files that name no biome count apart. Land visited already keeps
     // what it was given. Range: 0 to 1000.
-    creature_groups_per_100_pieces: 50,
+    creature_groups_per_100_pieces: 60,
     // Creatures moved per tick, in all, and creatures that think: past it they do in
     // turn. One that stands still counts for none. Range: 16 to 16384.
     creatures_moved_per_tick: 1000,

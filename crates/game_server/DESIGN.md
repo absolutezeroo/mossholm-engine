@@ -705,6 +705,11 @@ by the ordinary paces, towards a bank for one. It is at a place in a fluid only 
 for `breathless`. Tests: `mind/tests/strokes.rs`. `Spawns` puts those of `where.in` at a depth of the fluid, outside what a biome's files share. In the
 lab, those that live in a fluid have half of the field under one.
 
+**Holding on** (`creatures/mind/clings.rs`). `go_to` with `clings` draws a place as any, but one that has a side of its blocks to go up (`Around::climbs_from`), or, for one that flies, a side
+or an underside it comes to in the air (`perch_in_the_air`). `Act::Perches` brings it to the foot by an ordinary way, then up by the keys of `game_sim`'s `cling`; `Act::Crawls`, the pace `climb`, goes over what it
+holds one way until it ends, looking ahead as far as it goes between two looks. `Mind::keeps_hold` comes after each thought: what is done in place is done where it holds on, for anything else it
+comes down first. No way is searched for. `gauges/harm.rs`: one that holds on ends its fall. The lab ignores `clings`: its field is flat. Tests: `mind/tests/clings.rs`.
+
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
 `Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for

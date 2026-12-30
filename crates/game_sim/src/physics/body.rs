@@ -12,6 +12,7 @@ use game_content::bodies::{EdgeGuard, PackBodies};
 use game_voxel::{Aabb, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
+use crate::physics::cling::{CLING_SPEED, CLING_SPRINT};
 use crate::physics::derive::BodyError;
 use crate::physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPRINT_ACCEL,
@@ -43,6 +44,7 @@ pub struct BodyMotion {
     pub fall: FallMotion,
     pub swim: SwimMotion,
     pub climb: ClimbMotion,
+    pub cling: ClingMotion,
     pub fly: FlyMotion,
     pub glide: GlideMotion,
     pub feels: Feels,
@@ -157,6 +159,13 @@ pub struct ClimbMotion {
     pub sneak_down: u16,
 }
 
+/// Holding on to a solid block (`cling.rs`): the speed it has at once, any way along it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ClingMotion {
+    pub speed: i32,
+    pub sprint: i32,
+}
+
 /// How much of what blocks do to it a body feels, in thousandths (`feels.rs`); 0: nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Feels {
@@ -194,6 +203,8 @@ impl Modes {
     pub const FLY: Self = Self(1 << 6);
     pub const NOCLIP: Self = Self(1 << 7);
     pub const GLIDE: Self = Self(1 << 8);
+    /// Holds on to any solid block: the one mode a body has only if its file says so.
+    pub const CLING: Self = Self(1 << 9);
 
     /// These, and `mode`.
     #[must_use]
@@ -291,6 +302,10 @@ impl BodyMotion {
             sideways: 1000,
             sneak_down: 1000,
         },
+        cling: ClingMotion {
+            speed: CLING_SPEED,
+            sprint: CLING_SPRINT,
+        },
         fly: FlyMotion {
             momentum: FLY_MOMENTUM,
             accel: FLY_ACCEL,
@@ -303,7 +318,8 @@ impl BodyMotion {
             fall: GLIDE_FALL,
         },
         feels: Feels::ALL,
-        can: Modes::ALL,
+        // Any wall would be a way up for a player.
+        can: Modes::ALL.without(Modes::CLING),
         lent: Modes::NONE,
     };
 

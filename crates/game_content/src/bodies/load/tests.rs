@@ -64,7 +64,8 @@ fn a_file_is_read_in_its_authors_units() {
             fall: (gravity: 27.7, falling: 1.5),
             swim: (sink: -0.25),
             feels: (slip: 0),
-            can: (fly: false),
+            can: (fly: false, cling: true),
+            cling: (speed: 2.5, sprint: 1.6),
         )"#,
     )])
     .unwrap();
@@ -113,7 +114,12 @@ fn a_file_is_read_in_its_authors_units() {
         },
         can: BodyCan {
             fly: Some(false),
+            cling: Some(true),
             ..BodyCan::default()
+        },
+        cling: BodyCling {
+            speed: Some(2500),
+            sprint: Some(1600),
         },
         ..Body::default()
     };
