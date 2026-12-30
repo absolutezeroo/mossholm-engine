@@ -35,8 +35,11 @@ def heart(x, y):
         return MOSS[0] if y < 12 else STONE[0]
     hangs = 9 + (0, 2, 1, 3, 1, 0, 2, 4, 1, 2)[x // 2 % 10]
     if y <= hangs:
-        return MOSS[2] if y < 8 and (x + y) % 5 else MOSS[1]
-    return STONE[3] if x < 9 or y == 20 else STONE[1] if x > 22 or y > 24 else STONE[1 + (x * 7 + y * 5) % 9 // 4]
+        return MOSS[2] if y < 8 else MOSS[1]
+    if y == 23 and 12 <= x <= 19:
+        # Its mouth.
+        return STONE[0]
+    return STONE[3] if x < 8 or y == 20 else STONE[1] if x > 23 or y > 25 else STONE[2]
 
 
 def bell(x, y):
