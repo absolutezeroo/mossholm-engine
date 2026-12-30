@@ -16,8 +16,8 @@ use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
 use super::block_data::{BlockData, LoadedData};
 use super::block_fluid::{BlockFluids, LoadedFluids};
 use super::block_work::{BlockWork, LoadedWork};
+use super::cylinder::cylinder;
 use super::generation::{GenerationError, save_arrival, world_blockers};
-use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves, DEFAULT_CHECKPOINT_EDITS,

@@ -22,24 +22,6 @@ fn open(worlds: &TempDir) -> (OpenedStore, WorldGenerator) {
     (store, generator)
 }
 
-#[test]
-fn the_cylinder_is_round_and_bounded() {
-    let centre = ChunkPos::new(0, 0, 0);
-    // Radius 2: the 13 columns within 2 (5 × 5 minus the 4 corners and the 8 at distance √5).
-    let flat = cylinder(centre, 2, 0);
-    assert_eq!(flat.len(), 13);
-    assert!(flat.contains(&ChunkPos::new(2, 0, 0)));
-    assert!(!flat.contains(&ChunkPos::new(2, 0, 1)));
-    assert_eq!(cylinder(centre, 2, 1).len(), 39);
-    // Out of the world: dropped. Chunks reach y = 15 (`WORLD_MAX_Y` 512 blocks): around
-    // y = 15, only the layers 14 and 15 stay.
-    let top = cylinder(ChunkPos::new(0, 15, 0), 2, 1);
-    assert_eq!(top.len(), 26);
-    assert!(top.iter().all(|pos| pos.is_in_world() && pos.y <= 15));
-    // Absurd sizes are clamped, never an overflow.
-    assert!(cylinder(centre, i32::MAX, i32::MAX).len() <= 2 * 64 * 64 * 4 * 65);
-}
-
 /// The cylinder is written as checkpoints that load back as exactly the generated chunks
 /// (no generator call), and a second prefill writes nothing: it never overwrites a save.
 #[test]

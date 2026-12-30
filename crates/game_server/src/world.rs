@@ -23,6 +23,7 @@ mod block_fluid;
 mod block_work;
 mod check;
 mod clock;
+mod cylinder;
 mod database;
 mod folder;
 mod generation;
@@ -71,6 +72,7 @@ pub use block_work::LoadedWork;
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use clock::AdvanceWorldClock;
 pub use clock::WorldClock;
+pub use cylinder::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
@@ -102,7 +104,7 @@ pub use missing_content::{
 };
 pub use new_land::{NewLand, NewLandError, accept_new_land, new_land};
 pub use places::WorkPlaces;
-pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
+pub use prefill::prefill_world;
 pub use preview::{MAX_PREVIEW_BYTES, PREVIEW_FILE, PreviewError, PreviewStamp, read_preview};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
