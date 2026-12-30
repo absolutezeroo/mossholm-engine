@@ -185,6 +185,7 @@ impl Modding<'_> {
                 waiting = stats.waiting,
                 oldest_ms = stats.oldest_ms,
                 dropped = stats.dropped,
+                failed = stats.failed,
                 refused = ?stats.refused,
                 // Quoted and escaped: a script's text starts no line of the log.
                 stopped = ?stats.stopped,
@@ -251,7 +252,7 @@ fn read(folders: &Folders) -> anyhow::Result<Vec<PackScript>> {
 }
 
 /// The new scripts take over once they are ready, between two runs.
-fn finish(
+pub(super) fn finish(
     mut reload: ResMut<'_, Reload>,
     scripts: ResMut<'_, Scripts>,
     mut mods: ResMut<'_, ModCommands>,

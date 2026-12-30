@@ -377,7 +377,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 ### Deciding an edit
 
-`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses, and stays stopped and refusing what it was asked about until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
+`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses that action; one that is stopped refuses everything until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
@@ -424,6 +424,8 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 **Transactions** (`transactions.open(tag, player?)`, `scripts/run.rs`): the atomic path of a call that writes data, asked for by name and answered. Every `blocks.set` of the call joins it: `FrameEdits::set_blocks` judges them all before it makes any, since a set is not undone. A second `open` refuses it. The script hears `transactions.on_ended` a tick later, `done` or not with why (the runtime holds it back, or a handler opening another would run again and again within one tick). The rest of the call is made only if the transaction is. What the handler wrote in `storage`, its timers and its messages follow it: the runtime keeps them, or takes them back, on the answer (`ScriptHost::settle`).
 
 **A pack's data version** (`pack.ron`'s `data_version`): the runtime keeps the version the pack's data was brought to under a key of the pack's own that no script can name (byte 31, then `data`; four bytes, the low one first). `ScriptHost::check_data`, at start once all is restored and loaded, and in `take_over` at a reload, queues `storage.on_upgrade` ahead of everything of its pack, or stops the pack: newer data, an unreadable version, a script left out, two handlers. The version is written inside the handler's call, so it stays or is undone with what the handler wrote.
+
+**A script that fails** (ADR 0104) loses the event it failed on. When its instance is lost (`game_script`'s `faults.rs`), `scripts/loading.rs` loads it again on the I/O pool, one at a time, and puts it in place between two ticks; a script that decides is stopped instead. The log names each failing script once an interval (`Trouble::fail`), a stopped one once (`say_stopped`), and the links that may run `/scripts` are shown a line (`tell::Lines::stopped`).
 
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
@@ -900,6 +902,10 @@ writes it at the player's turn, as `gaze` does the hand: a client that changes c
 often, and an inventory that does not change is not looked at (`WornToShow`). A broken item is still seen.
 
 ### What is made in a grid
+
+What a player made is told to whoever listens (`ItemsCrafted`), as what it threw or picked up is (`GroundUsed`, by the
+slot action that throws and by `lying::lie`): the scripts hear both. What a script asks goes by other ways, and is told
+to nobody.
 
 ADR 0092. A grid is slots of the **player**, from `FIRST_GRID_SLOT` on: its stacks move, are split and saved as the
 others, and are in no container. Only the slots of the open screen's grid may be aimed at; nothing given, picked up,

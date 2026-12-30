@@ -218,6 +218,7 @@ mod tests {
             name: CreatureName::new(name).unwrap(),
             body: BodyId(1),
             rules: Rules::default(),
+            tags: BTreeSet::new(),
             scripted: ScriptUses::default(),
         };
         let kinds = Kinds(vec![kind("a:grazer"), kind("b:grazer"), kind("b:hopper")]);

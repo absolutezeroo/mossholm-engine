@@ -240,7 +240,7 @@ impl Floor<'_> {
         self.stacks.entry(chunk).or_default()
     }
 
-    /// The stack an operation has just put in `at` flies as `body` says, thrown by `thrower`.
+    /// The stack an operation has just put in `at` flies as `body` says, thrown by `thrower`: what lies there now.
     pub(super) fn thrown(
         &mut self,
         (chunk, slot): (ChunkPos, u16),
@@ -248,27 +248,31 @@ impl Floor<'_> {
         thrower: PlayerId,
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
-    ) {
-        let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
-            return;
-        };
-        let lifetime = self.lifetime(&held.name, self.limits.lifetime);
-        self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves);
+    ) -> Option<Handled> {
+        let held = self.stacks.get(&chunk)?.get(slot)?;
+        let (item, count) = (held.name.clone(), held.quantity.get().into());
+        let lifetime = self.lifetime(&item, self.limits.lifetime);
+        let id = self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves)?;
+        let cell = body.cell();
+        Some(Handled {
+            id,
+            cell,
+            item,
+            count,
+        })
     }
 
     /// The stack an operation has just put in `at` moves as `body` says and goes after `lifetime` ticks, if it
-    /// goes; `thrower` waits longer than others to have it back.
+    /// goes; `thrower` waits longer than others to have it back. Its number.
     fn comes(
         &mut self,
         (chunk, slot): (ChunkPos, u16),
         (body, lifetime, thrower): (LyingBody, Option<u64>, Option<PlayerId>),
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
-    ) {
+    ) -> Option<LyingId> {
         let now = self.now;
-        let Some(held) = self.stacks.get(&chunk).and_then(|here| here.get(slot)) else {
-            return;
-        };
+        let held = self.stacks.get(&chunk)?.get(slot)?;
         let lies = Lies {
             at: (chunk, slot),
             item: held.item,
@@ -281,8 +285,9 @@ impl Floor<'_> {
             taken_from: now.saturating_add(TAKEN_AFTER),
             thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
         };
-        self.lying.put(lies, true);
+        let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
+        id
     }
 
     /// The ticks a stack of `item` lies before it goes, `otherwise` when its pack does not say.
@@ -653,24 +658,27 @@ fn picked_up(
 
 impl ItemSystem<'_, '_> {
     /// Gives `player`, whose middle is at `to` and who holds the slot `selected`, what fits of `id`, first into
-    /// its stacks that collect it: whether anything did.
-    fn pick_up(&mut self, player: Entity, id: LyingId, (selected, to): (u16, SubBlockPos)) -> bool {
-        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
-            return false;
-        };
+    /// its stacks that collect it: what did, `None` when nothing does.
+    fn pick_up(
+        &mut self,
+        player: Entity,
+        id: LyingId,
+        (selected, to): (u16, SubBlockPos),
+    ) -> Option<Handled> {
+        let (session, mut inventory) = self.players.get_mut(player).ok()?;
         let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
-            return false;
+            return None;
         };
         let owner = ItemOwner::Player(session.player);
-        let Some((lies, held)) = floor.held(id) else {
-            return false;
-        };
+        let (lies, held) = floor.held(id)?;
         // Its stacks come with it, within what the holders of one inventory hold.
         let inside = inventory.inside_total().saturating_add(held.inside_len());
         if held.holds_stacks() && inside > self.limits.inner_stacks {
-            return false;
+            return None;
         }
         let chunk = lies.at.0;
+        let there = held.quantity.get();
+        let (cell, item) = (lies.body.cell(), held.name.clone());
         let gathered = match (&self.holders, &mut self.ids) {
             (Some(holders), Some(ids)) => gather(
                 items,
@@ -700,7 +708,7 @@ impl ItemSystem<'_, '_> {
             )
         });
         if ops.is_empty() && !taken {
-            return false;
+            return None;
         }
         let mut sides = Sides {
             own: (owner, &mut inventory),
@@ -718,7 +726,12 @@ impl ItemSystem<'_, '_> {
         let left = floor.held(id).map_or(0, |(_, held)| held.quantity.get());
         floor.lying.take(id, to, left);
         floor.tidy(chunk);
-        true
+        Some(Handled {
+            id,
+            cell,
+            item,
+            count: there.saturating_sub(left).into(),
+        })
     }
 
     fn revision(&self, player: Entity) -> Option<u32> {
@@ -780,6 +793,26 @@ impl Reads {
     }
 }
 
+/// What of a stack that lies there a player threw or picked up.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Handled {
+    pub(crate) id: LyingId,
+    pub(crate) cell: BlockPos,
+    /// The item's name.
+    pub(crate) item: String,
+    pub(crate) count: u32,
+}
+
+/// The player `player` threw a stack or picked one up by itself, for whoever listens. Nothing of what a script, a
+/// death or a grid that closes does.
+#[derive(Event, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct GroundUsed {
+    pub(crate) player: Entity,
+    pub(crate) what: Handled,
+    /// Thrown, rather than picked up.
+    pub(crate) thrown: bool,
+}
+
 /// A player that may pick stacks up.
 type Picker = (
     Entity,
@@ -812,6 +845,7 @@ pub(crate) fn lie(
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
     mut reads: Local<'_, Reads>,
     mut not_taken: Local<'_, NotTaken>,
+    mut commands: Commands<'_, '_>,
 ) {
     let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
         return;
@@ -849,7 +883,21 @@ pub(crate) fn lie(
         };
         let known = (before.get(&player))
             .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
-        if known || !system.pick_up(player, id, (selected, to)) {
+        let picked = if known {
+            None
+        } else {
+            system.pick_up(player, id, (selected, to))
+        };
+        if let Some(what) = picked {
+            // Nothing is, once the saves refuse.
+            if what.count > 0 {
+                commands.trigger(GroundUsed {
+                    player,
+                    what,
+                    thrown: false,
+                });
+            }
+        } else {
             let (at, refused) = not_taken.entry(player).or_default();
             if *at != revision {
                 refused.clear();

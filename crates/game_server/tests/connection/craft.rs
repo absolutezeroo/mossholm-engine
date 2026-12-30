@@ -5,7 +5,10 @@
 
 use game_content::recipes::{RecipeSource, RecipeTable, load_recipes};
 use game_content::test_support as packs;
-use game_protocol::{ClientIntent, FIRST_GRID_SLOT, MoveInput, RecipeStop, SlotAction, UiToClient};
+use game_protocol::{
+    ClientIntent, FIRST_GRID_SLOT, MoveInput, RecipeStop, SlotAction, UiToClient, WorldToClient,
+};
+use game_server::{PackScript, insert_scripts};
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 use serde_json::json;
 
@@ -216,6 +219,47 @@ fn as_many_are_made_as_there_is_room_for() {
     settle(&mut pair);
     close(pair);
     check(&mut case, "opened and closed again", &expected);
+}
+
+/// A script hears what was made and how often, not how often it was asked.
+#[test]
+fn a_script_hears_how_often_a_recipe_was_made() {
+    let mut case = Case::new(
+        "craft::a_script_hears_how_often_a_recipe_was_made",
+        "CRAFT-01",
+        "recipe.heard",
+        json!({ "asked": 8, "room": 3 }),
+    );
+    let recipe = number(&packs::shipped_recipes(), PLANKS);
+    let expected = in_all([(LOG, 64 - 3), (PLANKS, item(PLANKS).0), (FILLER, SLOTS - 2)]);
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: r#"items.on_crafted(function(event)
+            players.tell(event.player, event.recipe .. " " .. event.times)
+        end)"#
+            .to_owned(),
+        data_version: 0,
+    };
+
+    let mut pair = Pair::open(&mut case, None, |net| {
+        insert_scripts(&mut net.server, &[script], &[]);
+        Vec::new()
+    });
+    nearly_full(&mut pair, recipe);
+    pair.case.stage(Stage::Play);
+    pair.send(Who::Host, craft(recipe, 8));
+    let heard = format!("{PLANKS} 3");
+    pair.until("the script tells what it heard", |pair| {
+        let received = pair.app(Who::Host).world().resource::<Received>();
+        (received.messages.iter()).any(
+            |message| matches!(message, WorldToClient::Notice { text, .. } if text.as_str() == heard),
+        )
+    });
+    close_inventory(&mut pair);
+    pair.until("the grid is given back", |pair| in_the_grid(pair) == 0);
+    settle(&mut pair);
+    close(pair);
+    check(&mut case, "once closed", &expected);
 }
 
 /// A chest over a hopper over a chest, from the lowest.

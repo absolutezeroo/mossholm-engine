@@ -4,7 +4,7 @@
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
-//! `Respawned`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
+//! `Respawned`, `Crafted`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
 //! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
@@ -32,10 +32,11 @@ use game_script::{
     Asked, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, InnerStack, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
+    ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
     TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
 use serde::Deserialize;
@@ -192,6 +193,33 @@ enum Step {
     Closed {
         player: u32,
         screen: String,
+    },
+    /// A player made a recipe, `pack:name`, in the grid of a screen.
+    Crafted {
+        player: u32,
+        recipe: String,
+        #[serde(default = "one")]
+        times: u32,
+    },
+    /// A player threw items: `id` is the stack that lies there now.
+    Threw {
+        player: u32,
+        at: (i32, i32, i32),
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default = "one")]
+        id: u32,
+    },
+    /// A player picked up a stack that lay there, or so many of it.
+    PickedUp {
+        player: u32,
+        at: (i32, i32, i32),
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default = "one")]
+        id: u32,
     },
     /// A player asked for an emote, as a script that decides them hears it.
     Emoted {
@@ -1406,6 +1434,50 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
             Step::Respawned(player) => {
                 world.players.insert(player);
                 host.push(Event::HarmsRespawned(HarmsRespawnedEvent { player }));
+            }
+            Step::Crafted {
+                player,
+                recipe,
+                times,
+            } => {
+                world.players.insert(player);
+                host.push(Event::ItemsCrafted(ItemsCraftedEvent {
+                    player,
+                    recipe,
+                    times,
+                }));
+            }
+            Step::Threw {
+                player,
+                at: cell,
+                item,
+                count,
+                id,
+            } => {
+                world.players.insert(player);
+                host.push(Event::GroundThrown(GroundThrownEvent {
+                    player,
+                    id,
+                    at: at(cell),
+                    item,
+                    count,
+                }));
+            }
+            Step::PickedUp {
+                player,
+                at: cell,
+                item,
+                count,
+                id,
+            } => {
+                world.players.insert(player);
+                host.push(Event::GroundPickedUp(GroundPickedUpEvent {
+                    player,
+                    id,
+                    at: at(cell),
+                    item,
+                    count,
+                }));
             }
             Step::Mode { player, mode } => {
                 world.players.insert(player);

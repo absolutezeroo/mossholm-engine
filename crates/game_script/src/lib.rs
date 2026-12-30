@@ -9,6 +9,7 @@
 
 mod bindings;
 mod event;
+mod faults;
 mod host;
 mod kept;
 mod limits;
@@ -26,17 +27,19 @@ pub use bindings::{
     CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
     CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent, CreaturesUsingEvent,
     EmotesAskedEvent, FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand, GaugesReachedEvent,
-    Given, GroundStack, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, Ingredient,
-    InnerStack, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent,
-    ItemsWearingEvent, ItemsWornEvent, LabelLine, ListsAllowCommand, ListsCreateCommand,
-    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModesChangedEvent,
-    ModsMessageEvent, ModsSendCommand, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    PlayersTellCommand, Pos, Recipe, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ScreensShowListCommand, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand,
-    WeatherChangedEvent, WornStack,
+    Given, GroundPickedUpEvent, GroundStack, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, Ingredient, InnerStack, ItemsConsumedEvent, ItemsCraftedEvent,
+    ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent,
+    LabelLine, ListsAllowCommand, ListsCreateCommand, ListsDropCommand, ListsForbidCommand,
+    ListsRemoveCommand, ListsSetCommand, ModesChangedEvent, ModsMessageEvent, ModsSendCommand,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, Recipe,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScreensShowListCommand,
+    ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent,
+    TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand, WeatherChangedEvent,
+    WornStack,
 };
 pub use event::Event;
+pub use faults::{LoadAgain, LoadedAgain};
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Stored, Tick};
 pub use kept::{
     NotRows, RowFields, rows as read_rows, scalar as read_scalar, value as stored_value,

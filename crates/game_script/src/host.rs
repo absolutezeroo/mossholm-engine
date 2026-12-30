@@ -15,9 +15,10 @@ use crate::bindings::{
     TimersFiredEvent,
 };
 use crate::event::Event;
+use crate::faults::{Faults, LoadAgain, LoadedAgain, decides};
 use crate::limits::{CLOCK_MS, Limits};
 use crate::mods::{Others, pack_of};
-use crate::script::{Script, ScriptWorld, link, opens, writes_data};
+use crate::script::{Fault, Script, ScriptWorld, link, opens, writes_data};
 use crate::storage::{Change, Pack, Space};
 use crate::timers::Timers;
 
@@ -35,11 +36,13 @@ pub enum LoadError {
     Script { name: String, why: String },
 }
 
-/// A script stopped by what it did.
+/// A script failed: the event is lost, or the script with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
     pub script: String,
     pub why: String,
+    /// Stopped until a reload. Otherwise it goes on, loaded again first if its instance is lost.
+    pub stopped: bool,
 }
 
 /// What parts a script's name from a timer's in the key a timer is saved under.
@@ -102,6 +105,8 @@ pub struct ScriptStats {
     pub oldest_ms: u64,
     /// Events lost because too many waited.
     pub dropped: u64,
+    /// Events lost because it failed on them.
+    pub failed: u64,
     /// Commands of its own that were not made, by name, the most refused first.
     pub refused: Vec<(String, u64)>,
     /// Why it is stopped, `None` while it runs.
@@ -115,6 +120,7 @@ struct Counts {
     events: u64,
     steps: u64,
     dropped: u64,
+    failed: u64,
     refused: BTreeMap<String, u64>,
 }
 
@@ -138,7 +144,7 @@ pub struct Tick {
     pub changes: Vec<Change>,
     /// Lines for the server's log, with who wrote them.
     pub lines: Vec<(String, String)>,
-    /// Scripts stopped in this tick.
+    /// Scripts that failed, those stopped by it included.
     pub failures: Vec<Failure>,
     /// Calls left for a later tick.
     pub waiting: usize,
@@ -160,6 +166,11 @@ struct After {
 /// A loaded script and what waits for it.
 struct Hearing<W: 'static> {
     script: Script<W>,
+    /// What it was loaded from.
+    source: Arc<str>,
+    /// Its instance is lost: it is loaded again at this tick of the world at the earliest, and runs nothing before.
+    again: Option<u64>,
+    faults: Faults,
     /// Its pack's place among [`ScriptHost::packs`].
     pack: usize,
     /// The events it hears that have not run, oldest first.
@@ -170,6 +181,52 @@ struct Hearing<W: 'static> {
     /// Why it is stopped.
     failure: Option<String>,
     timers: Timers,
+}
+
+impl<W: 'static> Hearing<W> {
+    /// Stops it until a reload.
+    fn stop(&mut self, others: &mut Arc<Others>, why: String) -> Failure {
+        self.script.stopped = true;
+        self.again = None;
+        self.queue.clear();
+        self.failure = Some(why.clone());
+        Arc::make_mut(others).running.remove(&self.script.name);
+        Failure {
+            script: self.script.name.clone(),
+            why,
+            stopped: true,
+        }
+    }
+
+    /// What becomes of it after `fault` at the tick `now`, `rate` of them making a second. One that decides stays
+    /// closed when its instance is lost: what it protects may rest on what it only held there.
+    fn failed(
+        &mut self,
+        others: &mut Arc<Others>,
+        limits: &Limits,
+        (now, rate): (u64, u32),
+        fault: Fault,
+    ) -> Failure {
+        self.counts.failed = self.counts.failed.saturating_add(1);
+        let too_many = self.faults.count(limits, now, rate);
+        let closed = fault.lost && self.script.hears.iter().copied().any(decides);
+        if too_many || closed {
+            return self.stop(others, fault.why);
+        }
+        if fault.lost {
+            self.again = Some(now.saturating_add(u64::from(rate)));
+        }
+        Failure {
+            script: self.script.name.clone(),
+            why: fault.why,
+            stopped: false,
+        }
+    }
+
+    /// Whether an event of its queue may run.
+    fn is_ready(&self) -> bool {
+        self.again.is_none() && !self.queue.is_empty()
+    }
 }
 
 /// The scripts of a server.
@@ -207,6 +264,9 @@ pub struct ScriptHost<W: 'static> {
     /// The same for those about creatures, counted apart: one blow asks about several, and must not leave
     /// the players' edits without a judge.
     deciding_creatures: u64,
+    /// The script being loaded again, if one is, and how many were: one at a time.
+    loading: Option<u64>,
+    loadings: u64,
 }
 
 /// Shows the other scripts the public keys `pack`, of the script or the pack `name`, changed.
@@ -319,6 +379,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             said: Tick::default(),
             deciding: 0,
             deciding_creatures: 0,
+            loading: None,
+            loadings: 0,
         })
     }
 
@@ -345,6 +407,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             .insert(name.to_owned());
         self.scripts.push(Hearing {
             script,
+            source: source.into(),
+            again: None,
+            faults: Faults::default(),
             pack,
             queue: VecDeque::new(),
             spent: 0,
@@ -422,16 +487,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             if hearing.pack != index || hearing.script.stopped {
                 continue;
             }
-            hearing.script.stopped = true;
-            hearing.queue.clear();
-            hearing.failure = Some(why.to_owned());
-            Arc::make_mut(&mut self.others)
-                .running
-                .remove(&hearing.script.name);
-            stopped.push(Failure {
-                script: hearing.script.name.clone(),
-                why: why.to_owned(),
-            });
+            stopped.push(hearing.stop(&mut self.others, why.to_owned()));
         }
         if let Some((_, pack)) = self.packs.get_mut(index) {
             pack.upgrading = false;
@@ -548,6 +604,58 @@ impl<W: ScriptWorld> ScriptHost<W> {
             pack.upgrading = false;
         }
         self.dropped = 0;
+        self.loading = None;
+    }
+
+    /// The next script whose instance is lost and whose time has come, to be loaded again off the tick, then given
+    /// to [`Self::loaded_again`]. One at a time: none while another is awaited.
+    pub fn to_load_again(&mut self) -> Option<LoadAgain<W>> {
+        if self.loading.is_some() {
+            return None;
+        }
+        let (_, hearing) = (self.scripts.iter())
+            .filter_map(|hearing| Some((hearing.again?, hearing)))
+            .min_by_key(|&(from, _)| from)
+            .filter(|&(from, _)| from <= self.now)?;
+        self.loadings = self.loadings.wrapping_add(1);
+        self.loading = Some(self.loadings);
+        Some(LoadAgain {
+            pre: self.pre.clone(),
+            limits: self.limits,
+            name: hearing.script.name.clone(),
+            source: Arc::clone(&hearing.source),
+            allowed: self.allowed.clone(),
+            number: self.loadings,
+        })
+    }
+
+    /// Puts a script loaded again in the place of the one that was lost: it hears what waited meanwhile. One that
+    /// does not load, or is not as it was, is stopped. Nothing is done if a reload came in between.
+    pub fn loaded_again(&mut self, done: LoadedAgain<W>) -> Option<Failure> {
+        if self.loading != Some(done.number) {
+            return None;
+        }
+        self.loading = None;
+        // Stopped meanwhile, with its pack: nothing waits for it.
+        let hearing = (self.scripts.iter_mut())
+            .find(|hearing| hearing.script.name == done.name && hearing.again.is_some())?;
+        let (script, lines) = match done.loaded {
+            Ok(loaded) => loaded,
+            Err(why) => return Some(hearing.stop(&mut self.others, why)),
+        };
+        // What it hears is what it answers for, and the server knows its commands and its uses by now.
+        let was = &hearing.script;
+        let same = (&script.hears, &script.commands, &script.uses)
+            == (&was.hears, &was.commands, &was.uses);
+        if !same {
+            let why = "loaded again, it does not hear or add what it did".to_owned();
+            return Some(hearing.stop(&mut self.others, why));
+        }
+        hearing.script = script;
+        hearing.again = None;
+        let name = done.name;
+        (self.said.lines).extend(lines.into_iter().map(|line| (name.clone(), line)));
+        None
     }
 
     /// Takes over from `old`, which a reload replaces: what the packs keep, the timers and, for
@@ -597,6 +705,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
         }
         self.pushed = old.pushed;
+        // One the old scripts still wait for is no answer to these.
+        self.loadings = old.loadings;
         (self.now, self.rate) = (old.now, old.rate);
         self.check_data()
     }
@@ -620,6 +730,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     waiting: hearing.queue.len(),
                     oldest_ms: oldest.saturating_mul(1000) / rate,
                     dropped: counts.dropped,
+                    failed: counts.failed,
                     refused,
                     stopped: hearing.failure.clone(),
                 }
@@ -700,11 +811,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// Asks every script that decides `event`, now and in load order, until one refuses. One
-    /// that failed, now or before, refuses; so does a tick whose decisions spent its steps.
+    /// that fails refuses, one that is stopped refuses everything; so does a tick whose decisions spent its steps.
     /// What else they ask is made by the next [`Self::run_each`]. `None` for the world only if
     /// a fault of the engine lost it.
     pub fn decide(&mut self, world: W, event: &Event) -> (Option<W>, Option<Refused>) {
         let hook = event.hook();
+        debug_assert!(decides(hook), "{hook:?} is not known to decide");
         let mut world = Some(world);
         let spent = match hook {
             Hook::CreaturesUsing | Hook::CreaturesHarming => &mut self.deciding_creatures,
@@ -721,7 +833,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
             };
             // A pack whose data is not brought up to date yet decides nothing.
             let upgrading = (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
-            if script.stopped || upgrading || *spent >= self.limits.tick_steps {
+            let closed = script.stopped || hearing.again.is_some();
+            if closed || upgrading || *spent >= self.limits.tick_steps {
                 return (world, Some(refused(String::new())));
             }
             let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
@@ -783,16 +896,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
                         return (world, Some(Refused { script, why }));
                     }
                 }
-                Err(why) => {
-                    hearing.failure = Some(why.clone());
-                    self.said.failures.push(Failure {
-                        script: name.clone(),
-                        why,
-                    });
-                    script.stopped = true;
-                    hearing.queue.clear();
-                    Arc::make_mut(&mut self.others).running.remove(&script.name);
-                    let script = script.name.clone();
+                Err(fault) => {
+                    let at = (self.now, self.rate);
+                    let failure = hearing.failed(&mut self.others, &self.limits, at, fault);
+                    let script = failure.script.clone();
+                    self.said.failures.push(failure);
                     let why = String::new();
                     return (world, Some(Refused { script, why }));
                 }
@@ -819,6 +927,14 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn creature_uses(&self) -> Vec<(Option<String>, Option<String>)> {
         (self.scripts.iter())
             .flat_map(|hearing| hearing.script.uses.iter().cloned())
+            .collect()
+    }
+
+    /// All that the scripts hear.
+    #[cfg(test)]
+    pub(crate) fn scripts_hear(&self) -> Vec<Hook> {
+        (self.scripts.iter())
+            .flat_map(|hearing| hearing.script.hears.iter().copied())
             .collect()
     }
 
@@ -1013,7 +1129,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn next(&self, share: u64) -> Option<usize> {
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
-                let front = hearing.queue.front()?;
+                let front = hearing.queue.front().filter(|_| hearing.is_ready())?;
                 let upgrading =
                     (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
                 if upgrading && !matches!(*front.event, Event::StorageUpgrade(_)) {
@@ -1070,7 +1186,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             hearing.timers.tick();
         }
         let waiting = (self.scripts.iter())
-            .filter(|hearing| !hearing.queue.is_empty())
+            .filter(|hearing| hearing.is_ready())
             .count();
         let share = self.limits.tick_steps / u64::try_from(waiting.max(1)).unwrap_or(u64::MAX);
         let mut world = Some(world);
@@ -1187,15 +1303,20 @@ impl<W: ScriptWorld> ScriptHost<W> {
                         }
                     }
                 }
-                Err(why) => {
-                    hearing.failure = Some(why.clone());
-                    tick.failures.push(Failure {
-                        script: name.clone(),
-                        why,
-                    });
-                    script.stopped = true;
-                    hearing.queue.clear();
-                    Arc::make_mut(&mut self.others).running.remove(&script.name);
+                // Half made, or not at all: its pack is stopped below, and it first, for what it did.
+                Err(fault) if upgrade.is_some() => {
+                    tick.failures
+                        .push(hearing.stop(&mut self.others, fault.why));
+                }
+                Err(fault) => {
+                    let at = (self.now, self.rate);
+                    let failure = hearing.failed(&mut self.others, &self.limits, at, fault);
+                    tick.failures.push(failure);
+                    // It is to be heard still, but not at once.
+                    if let Event::TimersFired(fired) = &*event {
+                        let from = self.now.saturating_add(u64::from(self.rate));
+                        hearing.timers.put_off(&fired.name, from);
+                    }
                 }
             }
             if let Some(version) = upgrade {

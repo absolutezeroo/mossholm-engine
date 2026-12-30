@@ -5,6 +5,7 @@ use std::num::NonZeroU16;
 
 use game_content::loot::PackLoot;
 use game_protocol::{ItemId, LyingEvent, MoveInput, Seen, SlotAction, WorldToClient};
+use game_server::{PackScript, insert_scripts};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
@@ -67,6 +68,35 @@ fn what_is_thrown_at_ones_feet_comes_back() {
             matches!(events.last(), Some(LyingEvent::Taken { left: 0, .. })),
             "{events:?}"
         );
+    });
+}
+
+/// The stack a script hears picked up is the one it heard thrown, and what it gives for it is heard by none.
+#[test]
+fn a_script_hears_what_is_thrown_then_picked_up() {
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: r#"local thrown
+            ground.on_thrown(function(event) thrown = event end)
+            ground.on_picked_up(function(event)
+                assert(event.id == thrown.id and event.item == thrown.item)
+                assert(event.player == thrown.player and event.count == thrown.count)
+                items.give(event.player, "mossholm_survival:amber_lamp", event.count)
+            end)"#
+            .to_owned(),
+        data_version: 0,
+    };
+    let temp = TempDir::new("thrown-heard");
+    let path = temp.path().join("world.sqlite");
+    run(&path, &mut |net| {
+        insert_scripts(&mut net.server, std::slice::from_ref(&script), &[]);
+        command(net, 1, "give amethyst_block 10");
+        net.step_until(|net| counts(net) == [(0, 10)]);
+        looks(net, -127);
+        throw(net, 4);
+        net.step_until(|net| counts(net) == [(0, 10), (1, 4)]);
+        net.steps(20);
+        assert_eq!(counts(net), [(0, 10), (1, 4)]);
     });
 }
 

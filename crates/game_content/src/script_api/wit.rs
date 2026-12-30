@@ -269,6 +269,11 @@ pub(super) fn write() -> String {
          import log: func(message: string);\n",
     );
     out.push_str(
+        "\n    /// The questions about the world that the event running may ask in all. Past them the host\n    \
+         /// ends the instance: the guest makes an error of the one too many first.\n    \
+         import questions: func() -> u32;\n",
+    );
+    out.push_str(
         "\n    /// Runs one script, which registers its handlers: what it hears. `name` is its own\n    \
          /// name in messages, `allowed` the modules it may use.\n",
     );

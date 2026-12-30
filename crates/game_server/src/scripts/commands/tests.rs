@@ -192,6 +192,8 @@ const COMMANDS: &[(&str, &str)] = &[
     (r#"creatures.harm(9, "ns:a", 2, p)"#, "player=7 name=ns:a"),
     ("creatures.set_data(9, 1)", ""),
     (r#"creatures.add(9, "ns:a", 2)"#, "name=ns:a"),
+    (r#"creatures.give_status(9, "ns:a", 2)"#, "name=ns:a"),
+    (r#"creatures.take_status(9, "ns:a")"#, "name=ns:a"),
     (r#"emotes.play(p, "ns:a")"#, "player=7 name=ns:a"),
     (r#"emotes.offer(p, { "ns:a" })"#, "player=7"),
     (

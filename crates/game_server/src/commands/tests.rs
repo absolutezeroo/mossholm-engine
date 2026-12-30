@@ -14,7 +14,8 @@ use crate::roles::{OWNER_RANK, PLAYER};
 
 fn app() -> App {
     let mut app = App::new();
-    app.add_plugins(plugin)
+    // The scripts register `/scripts` themselves.
+    app.add_plugins((plugin, crate::scripts::plugin))
         .add_command(
             CommandSpec {
                 name: "kick".to_owned(),

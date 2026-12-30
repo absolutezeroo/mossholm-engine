@@ -420,6 +420,8 @@ pub(crate) struct State<W> {
 }
 
 impl<W> State<W> {
+    /// Counts a question. The guest makes an error of the one too many before it asks it, which a script may go on
+    /// from: one that comes here all the same is not the guest's any more.
     fn read(&mut self) -> wasmtime::Result<&W> {
         self.reads += 1;
         if self.reads > self.limits.reads {
@@ -441,7 +443,7 @@ impl<W> State<W> {
     }
 }
 
-/// The questions reading a structure counts as.
+/// The questions reading a structure counts as. The guest counts the same (`MORE_FOR_A_STRUCTURE`).
 const STRUCTURE_QUESTIONS: u32 = 8;
 
 /// Whether `command` opens a transaction.
@@ -949,6 +951,10 @@ impl<W> storage::Host for State<W> {
 }
 
 impl<W> ModImports for State<W> {
+    fn questions(&mut self) -> wasmtime::Result<u32> {
+        Ok(self.limits.reads)
+    }
+
     fn log(&mut self, message: String) -> wasmtime::Result<()> {
         // The guest stops at the last line: one more means it is not the guest any more.
         if self.lines.len() >= MAX_LINES {
@@ -964,6 +970,14 @@ pub(crate) fn link<W: ScriptWorld>(linker: &mut Linker<State<W>>) -> wasmtime::R
     Mod::add_to_linker::<State<W>, wasmtime::component::HasSelf<State<W>>>(linker, |state| state)
 }
 
+/// Why a call failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Fault {
+    pub why: String,
+    /// Nothing runs in its instance any more: its local variables are gone.
+    pub lost: bool,
+}
+
 /// One loaded script.
 pub(crate) struct Script<W: 'static> {
     pub(crate) name: String,
@@ -972,7 +986,7 @@ pub(crate) struct Script<W: 'static> {
     pub(crate) commands: Vec<String>,
     /// The uses on creatures it added: a kind, or any, and an item, or an empty hand.
     pub(crate) uses: Vec<(Option<String>, Option<String>)>,
-    /// Stopped by a failure, until the next reload.
+    /// Stopped by what it did, until the next reload.
     pub(crate) stopped: bool,
     store: Store<State<W>>,
     exports: Mod,
@@ -1064,7 +1078,7 @@ impl<W: ScriptWorld> Script<W> {
         pack: &mut Pack,
         timers: &mut Timers,
         others: &Arc<Others>,
-    ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
+    ) -> (Result<Vec<Command>, Fault>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
         // Those of this call: an upgrade is held to others.
         state.limits = *limits;
@@ -1090,16 +1104,19 @@ impl<W: ScriptWorld> Script<W> {
         std::mem::swap(&mut state.pack, pack);
         std::mem::swap(&mut state.timers, timers);
         let lines = std::mem::take(&mut state.lines);
+        let fault = |why, lost| Err(Fault { why, lost });
         let answer = match answer {
             Ok(Ok(commands)) if commands.len() > MAX_COMMANDS => {
-                Err("more commands than one event may ask".to_owned())
+                fault("more commands than one event may ask".to_owned(), false)
             }
             Ok(Ok(commands)) if !commands.iter().all(bounded) => {
-                Err("a command past its bounds".to_owned())
+                fault("a command past its bounds".to_owned(), false)
             }
             Ok(Ok(commands)) => Ok(commands),
-            Ok(Err(error)) => Err(line(&error)),
-            Err(error) => Err(trapped(&error)),
+            // An error the script itself made: its instance is as sound as before.
+            Ok(Err(error)) => fault(line(&error), false),
+            // wasmtime enters no component of a store that trapped.
+            Err(error) => fault(trapped(&error), true),
         };
         match answer {
             // What a call that opens a transaction wrote follows it: its caller says.
@@ -1141,11 +1158,14 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksItemRested(event) => exports.call_blocks_item_rested(store, event),
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
+            Event::ItemsCrafted(event) => exports.call_items_crafted(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::ItemsWearing(event) => exports.call_items_wearing(store, event),
             Event::ItemsTakingOff(event) => exports.call_items_taking_off(store, event),
             Event::ItemsWorn(event) => exports.call_items_worn(store, event),
             Event::ItemsTakenOff(event) => exports.call_items_taken_off(store, event),
+            Event::GroundPickedUp(event) => exports.call_ground_picked_up(store, event),
+            Event::GroundThrown(event) => exports.call_ground_thrown(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),

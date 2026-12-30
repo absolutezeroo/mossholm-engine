@@ -520,7 +520,7 @@ any other step; once it is done it says so here, and leaves that page.
 | Hole | What is missing | Status |
 |---|---|---|
 | MS-01 | `items.on_block_gives`: a script changes what a block gives before it is made. Promised by ADR 0092 and L2 of `docs/specs/items-in-the-world.md`, never written | Open |
-| MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Open |
+| MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Written 2026-12-30, neither built nor tested: `items.on_crafted`, `ground.on_picked_up`, `ground.on_thrown` (script API 0.25.0) |
 | MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Open |
 | MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
 | MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |
@@ -530,6 +530,8 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-10 | Only a block has `aliases`: an item, a creature, a gauge, a status or a mode that is renamed is another one for the worlds there are | Open |
 | MS-09 | A key or a setting that a pack adds to the options reaches no script (step O-14 of `docs/specs/options-menu.md`) | Open |
 | MS-11 | No example pack has a gauge, a harm, a mode, a critter, a sky, a sound, a key or a piece of land of its own: nothing proves that a second pack can | Open |
+| MS-12 | `ground.on_picked_up` does not say where the stack came from (a block, a throw, a container, a death, a script): a script cannot tell what is gathered from what is picked up again. `Lies` knows only who threw it, and forgets it at a restart | Open |
+| MS-13 | No script is asked before a player makes a recipe, picks a stack up or throws one: no recipe behind a quest, no stack kept for its owner. `SlotActions::is_refused` is where the first and the last would go | Open |
 
 ## Later (measured need first)
 

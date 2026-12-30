@@ -232,19 +232,26 @@ What a script may spend (`game_script::Limits`):
 
 | Limit | Default | Past it |
 |---|---|---|
-| Memory of a script | 16 MiB | the script is stopped |
+| Memory of a script | 16 MiB | the event is lost, and the instance most often |
 | Steps to load | 200 million | it does not load |
-| Steps for one event | 2 million | the script is stopped |
+| Steps for one event | 2 million | the instance is lost |
 | Steps a tick starts events in | 10 million | the rest waits, in order |
-| Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the script is stopped |
-| Questions about the world, per event | 256 | the script is stopped |
-| Commands per event | 64 | the script is stopped |
-| Bytes of one answer | 64 KiB | the script is stopped |
+| Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the instance is lost |
+| Questions about the world, per event | 256 | an error of the script |
+| Commands per event | 64 | an error of the script |
+| Bytes of one answer | 64 KiB | the instance is lost |
+| Failures | in 10 different seconds of the last 60 | the script is stopped |
 | Events waiting, per script | 4096 | its newest are dropped and counted |
 | `print` | 16 lines an event, 1024 bytes each | ignored |
 
 The event's own limit does not shrink when the tick is busy: a script never fails because of
-another. A stopped script stays stopped until a reload; the others go on.
+another.
+
+**What a failure costs** (ADR 0104, [`script-faults.md`](script-faults.md)). An error of the script loses the event: what
+it asked and kept is taken back, and the next event is heard, with the script's local variables. A lost instance is loaded
+again a second later, off the tick, its local variables gone; what waited, its timers and what its pack keeps are still
+there. A script that decides is stopped at once instead: what it protects may rest on what is lost. A stopped script stays
+stopped until a reload, and refuses all it decides; who may run `/scripts` is told. The others go on.
 
 The cases, each a test of `src/tests.rs`: endless loop, loop catching its errors, one very long
 library call, memory bomb, deep recursion (Lua's and the C side's), endless questions, huge
@@ -695,6 +702,23 @@ Written 2026-12-27, neither built nor tested yet; API 0.13.0 (ADR 0099, [`modes.
 
 API 0.15.0 (ADR 0101). `harms.on_dealt` has `by`, the player whose blow it was, and `item`, what they held; `harms.on_died` has `by`. Its `source` is then `player`.
 
+### What a player makes, throws and picks up
+
+Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `docs/MODDING_SURFACE.md`). `items.on_crafted`,
+`ground.on_thrown` and `ground.on_picked_up`, heard after, for quests and progress. Cases, each settled:
+
+- **Made**: the recipe and how many times it was, which may be fewer than asked. Not what it gave by chance.
+- **A block that works by itself** made it for nobody: `containers.on_taken` says who takes it.
+- **A stack that fits in part**: as many as were taken, told once; the rest is not told again while it waits for room.
+- **Picked up again and again**: a stack that was thrown, that a broken container, a closed grid, a death or a block left,
+  is told each time it is picked up, and nothing says where it came from (hole MS-12). A script that adds up what is
+  picked up can be played: it asks `items.count` instead (`content/examples/scripts/gatherer.luau`).
+- **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
+  block throws or gathers.
+- **Nobody is asked before**, for now (hole MS-13): a mode says who throws and picks up, and nothing says who may make what.
+- **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
+  later while the player stands there: slow, and within its budget as anything else.
+
 ### What a player wears
 
 Written 2026-12-27, neither built nor tested yet; API 0.14.0 (ADR 0100). `items.on_wearing` and `items.on_taking_off`,
@@ -725,9 +749,8 @@ Written 2026-12-26, not yet built or tested.
 there refuses it. Areas stay the way to protect places: they cost no script and cover nothing
 more. Cases, each settled:
 
-- **A script that fails** (error, too long, past its steps): refuses, and keeps refusing what it
-  was asked about until `/scripts reload`. A bug so locks what it watched: nothing is opened by
-  failing.
+- **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing, is
+  stopped and refuses all it is asked about until `/scripts reload`: nothing is opened by failing (ADR 0104).
 - **One that does not load**: decides nothing; the log says so.
 - **Cost**: only for an edit the server's checks and cooldown would take, at most
   `script_tick_steps` of decisions a tick, past which edits are refused.

@@ -528,10 +528,10 @@ server_settings! {
                 scripts::LOAD_STEPS_RANGE.start(),
                 scripts::LOAD_STEPS_RANGE.end()
             );
-        /// Steps a script may take for one event, past which it is stopped.
+        /// Steps a script may take for one event, past which its instance is lost.
         script_event_steps: u64 = Limits::DEFAULT.event_steps, range(scripts::STEPS_RANGE),
             format!(
-                "Steps a script may take for one event; past them it is stopped.\n\
+                "Steps a script may take for one event; past them the event is lost, the script loaded again.\n\
                  Range: {} to {}.",
                 scripts::STEPS_RANGE.start(),
                 scripts::STEPS_RANGE.end()
@@ -608,6 +608,24 @@ server_settings! {
                  Range: {} to {}.",
                 scripts::TIMERS_RANGE.start(),
                 scripts::TIMERS_RANGE.end()
+            );
+        /// Seconds in which a script may fail before it is stopped.
+        script_failures: u32 = Limits::DEFAULT.failures, range(scripts::FAILURES_RANGE),
+            format!(
+                "Seconds in which a script may fail, among the last `script_failure_seconds`, before it is\n\
+                 stopped until `/scripts reload`; 1 stops it at its first failure.\n\
+                 Range: {} to {}.",
+                scripts::FAILURES_RANGE.start(),
+                scripts::FAILURES_RANGE.end()
+            );
+        /// How far back the failures of a script count.
+        script_failure_seconds: u32 = Limits::DEFAULT.failure_seconds,
+            range(scripts::FAILURE_SECONDS_RANGE),
+            format!(
+                "Seconds a failure of a script counts for (`script_failures`).\n\
+                 Range: {} to {}.",
+                scripts::FAILURE_SECONDS_RANGE.start(),
+                scripts::FAILURE_SECONDS_RANGE.end()
             );
         /// Areas one pack protects at once.
         script_areas: u32 = scripts::DEFAULT_AREAS, range(scripts::AREAS_RANGE),

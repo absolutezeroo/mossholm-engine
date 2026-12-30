@@ -78,6 +78,16 @@ pub(crate) struct ContainerUsed {
     pub(crate) put: bool,
 }
 
+/// The player `player` made a recipe `times` times in the grid of its screen, for whoever listens. Nothing of what a
+/// script makes.
+#[derive(Event, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct ItemsCrafted {
+    pub(crate) player: Entity,
+    /// The recipe's name.
+    pub(crate) recipe: String,
+    pub(crate) times: u16,
+}
+
 /// The rate of one player's slot actions and screen requests (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SlotActionLimits {
@@ -311,7 +321,7 @@ pub(super) fn apply_ui_requests(
                             selected.0 = slot;
                             true
                         }
-                        Ok(Acted::Moved | Acted::Made(_)) => true,
+                        Ok(Acted::Moved | Acted::Threw(_) | Acted::Made(_)) => true,
                         Err(why) => {
                             // Its client moved the stacks already: it is told them again.
                             stale |= matches!(why, Rejected::Stale | Rejected::Refused);

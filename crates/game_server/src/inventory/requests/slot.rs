@@ -1,5 +1,6 @@
 //! One action of a player on slots: its own, those of the block or the stack it has open. The mods are asked, then
-//! it is made or refused whole, then whoever listens is told what the container has more or less of.
+//! it is made or refused whole, then whoever listens is told what the container has more or less of, what was thrown
+//! and what was made.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -11,11 +12,12 @@ use game_voxel::BlockPos;
 
 use super::super::actions::{Made, OpenScreen, Rejected};
 use super::super::containers::Containers;
+use super::super::lying::GroundUsed;
 use super::super::moves;
 use super::super::opened::OpenedHolder;
 use super::super::system::{Acted, ItemSystem, OpenContainer, Shown};
 use super::super::worn::WornJudge;
-use super::{ContainerUsed, Standing, open_screen, thrown};
+use super::{ContainerUsed, ItemsCrafted, Standing, open_screen, thrown};
 use crate::edit::{EditJudge, Moving};
 use crate::mechanisms::BlockWorks;
 use crate::screens::{PackScreens, ScreenSession};
@@ -102,6 +104,26 @@ impl SlotActions<'_, '_> {
                     put,
                 });
             }
+        }
+        match (&done, action) {
+            (Ok(Acted::Threw(what)), _) => {
+                commands.trigger(GroundUsed {
+                    player,
+                    what: what.clone(),
+                    thrown: true,
+                });
+            }
+            (Ok(Acted::Made(made)), SlotAction::Craft { recipe, .. }) => {
+                let recipes = self.items.recipes.as_deref();
+                if let Some(recipe) = recipes.and_then(|recipes| recipes.0.get(*recipe)) {
+                    commands.trigger(ItemsCrafted {
+                        player,
+                        recipe: recipe.name.clone(),
+                        times: made.times,
+                    });
+                }
+            }
+            _ => {}
         }
         if let Some((recipe, made)) = told_of_recipe(action, &done) {
             session.tell_made(recipe, made.times, made.stop);
