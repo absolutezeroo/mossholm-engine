@@ -1,5 +1,5 @@
-"""The pictures of the two items of the pack `examples_creatures`, 32 x 32: a porter's heart, a mossy stone with two eyes that
-glow, and its bell.
+"""The pictures of the two items of the pack `examples_creatures`, 32 x 32: the saddle that makes a
+porter of a donkey, a blanket and two baskets, and the bell it listens to.
 
 Ours, drawn pixel by pixel from the rules below with a palette of our own; nothing is copied.
 Usage: python tools/item_pictures/porter.py
@@ -10,9 +10,9 @@ from PIL import Image
 
 OUT = Path(__file__).parents[2] / "content/examples_creatures/assets/textures/items"
 SIDE = 32
-STONE = ("#3b3a38", "#5f5e5a", "#807f79", "#a3a19a")
-MOSS = ("#46602a", "#668739", "#8bab4d")
-EYE, GLOW, GLINT = "#1f1a18", "#ffb53a", "#fff1b8"
+WICKER = ("#4f3719", "#7c5a33", "#a87f49", "#cda468")
+STRAW = ("#d9b85c", "#b9963f", "#ecd27f")
+WOOL, CREAM = ("#5c2a20", "#a5503c", "#bd6750"), "#e6d6b4"
 BRASS = ("#5a3c12", "#9a6b22", "#cd9a3b", "#f0cf7c")
 WOOD = ("#4a2f1b", "#8a5f38")
 
@@ -21,25 +21,26 @@ def color(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
 
 
-def heart(x, y):
-    """A stone with its corners off: 5 to 26 across, 5 to 27 down."""
-    left, up = min(x - 5, 26 - x), min(y - 5, 27 - y)
-    if left < 0 or up < 0 or left + up < 3:
-        return None
-    if 14 <= y <= 19 and 8 <= x <= 23:
-        from_eye = min(x - 10, 21 - x)
-        if 0 <= from_eye <= 2 and 15 <= y <= 18:
-            return GLINT if from_eye == 1 and y == 15 else GLOW
-        return EYE
-    if left == 0 or up == 0 or left + up == 3:
-        return MOSS[0] if y < 12 else STONE[0]
-    hangs = 9 + (0, 2, 1, 3, 1, 0, 2, 4, 1, 2)[x // 2 % 10]
-    if y <= hangs:
-        return MOSS[2] if y < 8 else MOSS[1]
-    if y == 23 and 12 <= x <= 19:
-        # Its mouth.
-        return STONE[0]
-    return STONE[3] if x < 8 or y == 20 else STONE[1] if x > 23 or y > 25 else STONE[2]
+def saddle(x, y):
+    """Two baskets seen from the front, under a blanket that joins them."""
+    off = abs(2 * x - 31)
+    if 14 <= y <= 27 and 11 <= off <= 27 - (y > 25) * 2:
+        edge = off in (11, 27) or y == 27 or y > 25 and off == 25
+        if y <= 15:
+            return WICKER[3] if (x + y) % 3 else WICKER[1]
+        if edge:
+            return WICKER[0]
+        return WICKER[1] if (x + 2 * (y // 2 % 2)) % 4 == 0 else WICKER[2 + (y % 2 == 0)]
+    if 12 <= y <= 13 and 13 <= off <= 25:
+        return STRAW[(x * 3 + y) % 3]
+    # The blanket: over the back, and down as far as the baskets.
+    if 5 <= y <= 11 and off <= 13 + 2 * min(y - 5, 2):
+        if y == 5 or off >= 13 + 2 * min(y - 5, 2) - 1:
+            return WOOL[0]
+        return CREAM if y in (8, 9) else WOOL[2 if y < 8 else 1]
+    if 12 <= y <= 19 and off <= 9:
+        return WOOL[0] if off == 9 else CREAM if y == 19 and x % 2 else WOOL[1] if y > 12 else WOOL[0]
+    return None
 
 
 def bell(x, y):
@@ -61,7 +62,7 @@ def bell(x, y):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, paint in (("porter_heart", heart), ("porter_bell", bell)):
+    for name, paint in (("pack_saddle", saddle), ("porter_bell", bell)):
         image = Image.new("RGBA", (SIDE, SIDE), (0, 0, 0, 0))
         for y in range(SIDE):
             for x in range(SIDE):

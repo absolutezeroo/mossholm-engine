@@ -1,4 +1,4 @@
--- A porter carries from one chest to another, a stack at a time, for whom woke it.
+-- A donkey under a pack saddle carries from one chest to another, a stack at a time, for whom saddled it.
 --
 -- Its file says how it goes and what it plays; this script says where, and waits to hear that it is there. It never
 -- thinks for it: while a deed is under way nothing runs here.
@@ -6,8 +6,9 @@
 -- What it carries stays in the first chest until it stands at the second: then it is taken from the one and put in the
 -- other at once or not at all (`transactions`). So a porter that dies, is cut off or forgotten loses nothing, and
 -- nothing is ever there twice.
-local PORTER = "examples_creatures:porter"
-local HEART = "examples_creatures:porter_heart"
+local PORTER = "examples_creatures:pack_donkey"
+local DONKEY = "mossholm_survival:donkey"
+local SADDLE = "examples_creatures:pack_saddle"
 local BELL = "examples_creatures:porter_bell"
 local CHEST = "mossholm_survival:chest"
 
@@ -19,6 +20,9 @@ local LOAD = 16
 -- How often the idle ones look for work, in seconds, and for how many times one may be at a deed.
 local ROUND = 5
 local PATIENCE = 24
+-- Under so much of it, it is left to graze.
+local HUNGER = "mossholm_survival:hunger"
+local HUNGRY = 25
 
 -- What each porter is at: { deed, item, rounds }. Lost with a reload, which only makes it begin again.
 local work = {}
@@ -26,6 +30,8 @@ local work = {}
 local stuck = {}
 -- The porter each player rang at, and the first chest they showed: { id, from }.
 local shown = {}
+-- The donkeys whose saddled self is on its way: two presses make one porter.
+local saddling = {}
 
 -- Every porter with a way is kept under its id. An id is another after a restart: `on_came` says it anew, and the round
 -- forgets those that lead nowhere.
@@ -67,7 +73,7 @@ end
 local function pick(id, way)
     local ready = true
     for _, at in { way.from, way.to } do
-        if containers.count(at, HEART) == nil then
+        if containers.count(at, SADDLE) == nil then
             containers.load(at)
             ready = false
         end
@@ -91,6 +97,9 @@ end
 local function begin(id, at)
     local way = creatures.data(id)
     if not (way and way.from and way.to) or not anybody_near(at) then
+        return
+    end
+    if (creatures.gauge(id, HUNGER) or 100) < HUNGRY then
         return
     end
     -- One that somebody took away: it waits for another to stand there.
@@ -182,8 +191,8 @@ transactions.on_ended(function(event)
         if event.done and porter then
             begin(id, porter.at)
         end
-    elseif kind == "wake" and not event.done then
-        -- Nobody paid for this one.
+    elseif kind == "saddle" and not event.done then
+        -- Nobody paid for this one, and the donkey it was to replace is still there.
         creatures.remove(id)
     end
 end)
@@ -195,29 +204,43 @@ creatures.on_died(function(event)
     end
 end)
 
--- A heart used on the ground: it is there first, then paid for. One for which there is no room costs nothing.
-items.on_used(function(event)
-    if event.item == HEART and event.at then
-        local over = { x = event.at.x, y = event.at.y + 1, z = event.at.z }
-        creatures.spawn(PORTER, over, "for/" .. event.player)
-    end
-end)
-
+-- A saddle used on a donkey: the one that bears it stands there first, then the saddle is paid for and the donkey goes, at once
+-- or not at all.
 creatures.on_made(function(event)
-    local player = tonumber(string.match(event.tag or "", "^for/(%d+)$") or "")
-    if not player then
+    local player, donkey = string.match(event.tag or "", "^(%d+)/(%d+)$")
+    player, donkey = tonumber(player or ""), tonumber(donkey or "")
+    if not player or not donkey then
         return
     end
-    transactions.open("wake/" .. event.id, player)
-    items.take(player, HEART, 1)
+    saddling[donkey] = nil
+    if not creatures.get(donkey) then
+        creatures.remove(event.id)
+        return
+    end
+    transactions.open("saddle/" .. event.id, player)
+    items.take(player, SADDLE, 1)
+    creatures.remove(donkey)
     creatures.set_data(event.id, { owner = player })
-    players.tell(player, "It stands up. Ring a bell at it, then at two chests.")
+    creatures.set_trust(event.id, player, 100)
+    players.tell(player, "It bears its load. Ring a bell at it, then at two chests.")
 end)
 
+-- No room for it there: the donkey may be saddled again.
+server.on_refused(function(event)
+    if event.command == "creatures.spawn" then
+        table.clear(saddling)
+    end
+end)
+
+creatures.add_use(DONKEY, SADDLE)
 creatures.add_use(PORTER, BELL)
 creatures.add_use(PORTER, nil)
 
 creatures.on_used(function(event)
+    if event.kind == DONKEY and event.item == SADDLE and not saddling[event.id] then
+        saddling[event.id] = true
+        creatures.spawn(PORTER, event.at, event.player .. "/" .. event.id)
+    end
     if event.kind ~= PORTER then
         return
     end
@@ -252,7 +275,7 @@ blocks.on_using(function(event)
     end
     local way = shown[event.player]
     if not way then
-        blocks.refuse("Ring at a porter first.")
+        blocks.refuse("Ring at a donkey with a pack saddle first.")
     elseif not way.from then
         way.from = event.at
         blocks.refuse("It takes from here. Now the chest it carries to.")

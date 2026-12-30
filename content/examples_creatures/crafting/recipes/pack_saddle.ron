@@ -1,0 +1,15 @@
+// The recipe `examples_creatures:pack_saddle` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "LLL",
+        "CHC",
+    ],
+    keys: {
+        "L": (item: "mossholm_survival:leather"),
+        "C": (item: "mossholm_survival:chest"),
+        "H": (item: "mossholm_survival:hay"),
+    },
+    gives: [(item: "examples_creatures:pack_saddle")],
+    group: "things",
+)

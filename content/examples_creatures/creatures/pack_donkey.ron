@@ -1,0 +1,17 @@
+// A donkey as the game's, which grazes, sleeps and strikes back as they do; and which goes where its script says. What each
+// field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "mossholm_survival:donkey",
+    // It stays where it was left, and not with the others.
+    without: ["does.rejoin"],
+    group: (within: 24, most: 6, of: ["pack_donkey", "mossholm_survival:donkey", "mossholm_survival:donkey_foal"]),
+    does: [
+        // Asked for by `scripts/porter.luau` alone, each at a chest; it hears when they are over. What it fears comes before.
+        (name: "fetch", rank: 12, asked: true, told: true, do: go_to_place(), then: [act(name: "load", s: 3)]),
+        (name: "deliver", rank: 12, asked: true, told: true, do: go_to_place(), then: [act(name: "load", s: 3)]),
+        // Somebody rang: it leaves what it was at, and waits to be shown the way.
+        (name: "heed", rank: 15, asked: true, told: true, do: look_at(who: player, s: (6, 8))),
+    ],
+    // With what it had on its back.
+    gives: "examples_creatures:pack_donkey",
+)

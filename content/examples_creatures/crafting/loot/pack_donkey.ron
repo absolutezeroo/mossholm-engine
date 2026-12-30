@@ -1,0 +1,7 @@
+// Loot table `examples_creatures:pack_donkey` (ADR 0092): what a donkey leaves, and its saddle.
+(
+    entries: [
+        (item: "mossholm_survival:leather", count: (1, 2)),
+        (item: "examples_creatures:pack_saddle"),
+    ],
+)

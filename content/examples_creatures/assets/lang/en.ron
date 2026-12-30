@@ -2,6 +2,6 @@
 (
     texts: {
         "examples_creatures.item.porter_bell": "Porter's bell",
-        "examples_creatures.item.porter_heart": "Porter's heart",
+        "examples_creatures.item.pack_saddle": "Pack saddle",
     },
 )
