@@ -18,7 +18,7 @@ use game_protocol::{
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
-    Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
+    Hook, Pos, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
 };
 use game_sim::{
     Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
@@ -27,9 +27,10 @@ use game_sim::{
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
+use super::commands::{About, Effect};
 use super::containers::ScriptContainers;
 use super::creatures::{Ground, ScriptCreatures};
-use super::items::{self, Hands, Written, label_bytes};
+use super::items::{Hands, Written, label_bytes};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::screens::{self, Shown};
@@ -513,7 +514,7 @@ pub(super) fn run_scripts(
             &mut creatures,
         );
         let touched: BTreeSet<u32> = (batch.iter())
-            .filter_map(|asked| items::touched_player(&asked.command))
+            .filter_map(|asked| About::of(&asked.command).touched_player())
             .collect();
         for player in &touched {
             if let Some(seen) = looked.players.get_mut(player)
@@ -543,7 +544,7 @@ pub(super) fn run_scripts(
             let (together, rest) = block_data::part(batch, transaction.is_some());
             batch = rest;
             made = (together.iter())
-                .map(|asked| items::cost(&asked.command))
+                .map(|asked| About::of(&asked.command).cost)
                 .fold(made, usize::saturating_add)
                 .saturating_add(usize::from(transaction.is_some()));
             let saving = inventories.saves().accepts_edits();
@@ -678,7 +679,8 @@ pub(super) fn run_scripts(
             }
         }
         for asked in batch {
-            made = made.saturating_add(items::cost(&asked.command));
+            let about = About::of(&asked.command);
+            made = made.saturating_add(about.cost);
             let refused: Option<String> = if made > settings.commands_per_tick {
                 Some("too many commands in this tick".to_owned())
             } else {
@@ -1050,10 +1052,10 @@ pub(super) fn run_scripts(
                     },
                 }
             };
-            if changes_sky(&asked.command) {
+            if about.effect == Effect::Sky {
                 looked.sky = sky.view(at_tick.0);
             }
-            if let Some(player) = changed_vitals(&asked.command)
+            if let Some(player) = about.changed_vitals()
                 && let Some(seen) = looked.players.get_mut(&player)
             {
                 present.read_again(seen, at_tick);
@@ -1117,287 +1119,12 @@ pub(super) fn run_scripts(
 /// `asked` was not made: told to its script and counted for the log.
 fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: &mut Trouble) {
     debug!(script = %asked.script, "command refused: {why}");
-    let heard = refusal(&asked.command, why.clone());
+    let heard = About::of(&asked.command).refused(why.clone());
     trouble.refuse(asked.script.clone(), heard.command.clone(), why);
     // A handler of refusals is told of none of its own, or it could loop for ever.
     if !asked.of_a_refusal {
         told.push((asked.script.clone(), Event::ServerRefused(heard)));
     }
-}
-
-/// What the script that asked `command` is told of its refusal.
-fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
-    let mut told = ServerRefusedEvent {
-        command: String::new(),
-        why,
-        player: None,
-        at: None,
-        name: None,
-        count: None,
-    };
-    let what = match command {
-        Command::BlocksRefuse(_) => "blocks.refuse",
-        Command::BlocksSet(set) => {
-            (told.at, told.name) = (Some(set.at), Some(set.block.clone()));
-            "blocks.set"
-        }
-        Command::TransactionsOpen(open) => {
-            (told.player, told.name) = (open.player, Some(open.tag.clone()));
-            "transactions.open"
-        }
-        Command::ModsSend(send) => {
-            told.name = Some(send.to.clone());
-            "mods.send"
-        }
-        Command::BlocksSetData(set) => {
-            told.at = Some(set.at);
-            "blocks.set_data"
-        }
-        Command::PlayersTeleport(to) => {
-            (told.player, told.at) = (Some(to.player), Some(to.at));
-            "players.teleport"
-        }
-        Command::PlayersTell(tell) => {
-            told.player = Some(tell.player);
-            "players.tell"
-        }
-        Command::ScreensOpen(open) => {
-            (told.player, told.name) = (Some(open.player), Some(open.screen.clone()));
-            "screens.open"
-        }
-        Command::ScreensClose(close) => {
-            (told.player, told.name) = (Some(close.player), Some(close.screen.clone()));
-            "screens.close"
-        }
-        Command::ScreensSetNumber(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.set_number"
-        }
-        Command::ScreensSetFlag(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.set_flag"
-        }
-        Command::ScreensSetText(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.set_text"
-        }
-        Command::ScreensSetItem(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.set_item"
-        }
-        Command::ScreensSetInput(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.set_input"
-        }
-        Command::ScreensRefuseOption(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.refuse_option"
-        }
-        Command::ScreensAllowOption(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
-            "screens.allow_option"
-        }
-        Command::ContainersRefuse(_) => "containers.refuse",
-        Command::ItemsRefuse(_) => "items.refuse",
-        Command::ContainersLoad(load) => {
-            told.at = Some(load.at);
-            "containers.load"
-        }
-        Command::ContainersGive(give) => {
-            (told.at, told.count) = (Some(give.at), Some(give.count));
-            told.name = Some(give.item.clone());
-            "containers.give"
-        }
-        Command::ContainersTake(take) => {
-            (told.at, told.count) = (Some(take.at), Some(take.count));
-            told.name = Some(take.item.clone());
-            "containers.take"
-        }
-        Command::ContainersDeposit(moved) => {
-            (told.player, told.at) = (Some(moved.player), Some(moved.at));
-            (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
-            "containers.deposit"
-        }
-        Command::ContainersWithdraw(moved) => {
-            (told.player, told.at) = (Some(moved.player), Some(moved.at));
-            (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
-            "containers.withdraw"
-        }
-        Command::FluidsPut(put) => {
-            (told.at, told.count) = (Some(put.at), Some(put.amount));
-            told.name = Some(put.fluid.clone());
-            "fluids.put"
-        }
-        Command::FluidsTake(take) => {
-            (told.at, told.count) = (Some(take.at), Some(take.amount));
-            told.name = Some(take.fluid.clone());
-            "fluids.take"
-        }
-        Command::FluidsMove(moved) => {
-            (told.at, told.count) = (Some(moved.at), Some(moved.amount));
-            "fluids.move"
-        }
-        Command::TimeSet(_) => "time.set",
-        Command::TimeSetRate(_) => "time.set_rate",
-        Command::WeatherSet(set) => {
-            told.name = Some(set.weather.clone());
-            "weather.set"
-        }
-        Command::WeatherFree => "weather.free",
-        Command::GaugesAdd(add) => {
-            (told.player, told.name) = (Some(add.player), Some(add.gauge.clone()));
-            "gauges.add"
-        }
-        Command::GaugesSet(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.gauge.clone()));
-            "gauges.set"
-        }
-        Command::StatusesGive(give) => {
-            (told.player, told.name) = (Some(give.player), Some(give.status.clone()));
-            "statuses.give"
-        }
-        Command::StatusesTake(take) => {
-            (told.player, told.name) = (Some(take.player), Some(take.status.clone()));
-            "statuses.take"
-        }
-        Command::HarmsDeal(deal) => {
-            (told.player, told.name) = (Some(deal.player), Some(deal.harm.clone()));
-            "harms.deal"
-        }
-        Command::AreasProtect(area) => {
-            told.name = Some(area.name.clone());
-            "areas.protect"
-        }
-        Command::AreasRelease(area) => {
-            told.name = Some(area.name.clone());
-            "areas.release"
-        }
-        Command::ItemsGive(give) => {
-            (told.player, told.count) = (Some(give.player), Some(give.count));
-            told.name = Some(give.item.clone());
-            "items.give"
-        }
-        Command::ItemsTake(take) => {
-            (told.player, told.count) = (Some(take.player), Some(take.count));
-            told.name = Some(take.item.clone());
-            "items.take"
-        }
-        Command::ItemsTakeSlot(take) => {
-            (told.player, told.count) = (Some(take.player), Some(take.count));
-            "items.take_slot"
-        }
-        Command::ItemsSetData(set) => {
-            told.player = Some(set.player);
-            "items.set_data"
-        }
-        Command::BlocksSetLabel(set) => {
-            told.at = Some(set.at);
-            "blocks.set_label"
-        }
-        Command::ItemsSetLabel(set) => {
-            told.player = Some(set.player);
-            "items.set_label"
-        }
-        Command::ContainersSetLabel(set) => {
-            told.at = Some(set.at);
-            "containers.set_label"
-        }
-        Command::ContainersTakeSlot(take) => {
-            (told.at, told.count) = (Some(take.at), Some(take.count));
-            "containers.take_slot"
-        }
-        Command::ContainersSetData(set) => {
-            told.at = Some(set.at);
-            "containers.set_data"
-        }
-        Command::ItemsPutInside(put) => {
-            (told.player, told.count) = (Some(put.player), Some(put.count));
-            "items.put_inside"
-        }
-        Command::ItemsTakeInside(take) => {
-            (told.player, told.count) = (Some(take.player), Some(take.count));
-            "items.take_inside"
-        }
-        Command::ContainersPutInside(put) => {
-            (told.at, told.count) = (Some(put.at), Some(put.count));
-            "containers.put_inside"
-        }
-        Command::ContainersTakeInside(take) => {
-            (told.at, told.count) = (Some(take.at), Some(take.count));
-            "containers.take_inside"
-        }
-        Command::ItemsCraft(craft) => {
-            (told.player, told.count) = (Some(craft.player), Some(craft.times));
-            told.name = Some(craft.recipe.clone());
-            "items.craft"
-        }
-        Command::ContainersCraft(craft) => {
-            (told.at, told.count) = (Some(craft.at), Some(craft.times));
-            told.name = Some(craft.recipe.clone());
-            "containers.craft"
-        }
-        Command::GroundDrop(drop) => {
-            (told.at, told.count) = (Some(drop.at), Some(drop.count));
-            told.name = Some(drop.item.clone());
-            "ground.drop"
-        }
-        Command::GroundTake(take) => {
-            told.count = Some(take.count);
-            "ground.take"
-        }
-        Command::GroundStore(store) => {
-            (told.at, told.count) = (Some(store.at), Some(store.count));
-            "ground.store"
-        }
-        Command::GroundGive(give) => {
-            (told.player, told.count) = (Some(give.player), Some(give.count));
-            "ground.give"
-        }
-        Command::GroundEjectContainer(eject) => {
-            (told.at, told.count) = (Some(eject.at), Some(eject.count));
-            "ground.eject_container"
-        }
-        Command::GroundEjectPlayer(eject) => {
-            (told.player, told.count) = (Some(eject.player), Some(eject.count));
-            "ground.eject_player"
-        }
-        Command::CreaturesSpawn(spawn) => {
-            (told.at, told.name) = (Some(spawn.at), Some(spawn.kind.clone()));
-            "creatures.spawn"
-        }
-        Command::CreaturesRemove(_) => "creatures.remove",
-        Command::CreaturesSetData(_) => "creatures.set_data",
-        Command::CreaturesAdd(add) => {
-            told.name = Some(add.gauge.clone());
-            "creatures.add"
-        }
-        Command::CreaturesHarm(harm) => {
-            (told.player, told.name) = (harm.by, Some(harm.harm.clone()));
-            "creatures.harm"
-        }
-        Command::ParticlesEmit(emit) => {
-            (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
-            "particles.emit"
-        }
-        Command::SoundsPlay(play) => {
-            (told.at, told.name) = (Some(play.at), Some(play.sound.clone()));
-            "sounds.play"
-        }
-        Command::ModesSet(set) => {
-            (told.player, told.name) = (Some(set.player), Some(set.mode.clone()));
-            "modes.set"
-        }
-        Command::EmotesPlay(play) => {
-            (told.player, told.name) = (Some(play.player), Some(play.emote.clone()));
-            "emotes.play"
-        }
-        Command::EmotesOffer(offer) => {
-            told.player = Some(offer.player);
-            "emotes.offer"
-        }
-    };
-    what.clone_into(&mut told.command);
-    told
 }
 
 /// Puts what the tick's scripts said in the server's log, `lines` of them at most.
@@ -1424,28 +1151,6 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
-}
-
-fn changes_sky(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::TimeSet(_)
-            | Command::TimeSetRate(_)
-            | Command::WeatherSet(_)
-            | Command::WeatherFree
-    )
-}
-
-/// The player whose gauges or statuses `command` changes, its own handlers reading them after.
-fn changed_vitals(command: &Command) -> Option<u32> {
-    match command {
-        Command::GaugesAdd(add) => Some(add.player),
-        Command::GaugesSet(set) => Some(set.player),
-        Command::StatusesGive(give) => Some(give.player),
-        Command::StatusesTake(take) => Some(take.player),
-        Command::HarmsDeal(deal) => Some(deal.player),
-        _ => None,
-    }
 }
 
 /// The number of the status of that full name.
@@ -1602,6 +1307,3 @@ fn event(registry: &BlockRegistry, deed: Deed) -> Option<Event> {
         }),
     })
 }
-
-#[cfg(test)]
-mod tests;

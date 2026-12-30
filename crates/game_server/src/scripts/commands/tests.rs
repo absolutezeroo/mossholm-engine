@@ -1,10 +1,18 @@
 //! Every command a script may ask, with what the run of a tick knows of it before and after it is made.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
 use game_content::script_api::API;
-use game_script::{Guest, Limits, ModsSendCommand, PlayersJoinedEvent, ScriptHost};
+use game_script::{
+    Event, Guest, Limits, ModsSendCommand, PlayersJoinedEvent, ScriptHost, made_together,
+};
 
 use super::super::sky::SkyView;
+use super::super::world::{Lent, Looked};
 use super::*;
+use crate::mechanisms::BlockScripts;
+use crate::mechanisms::networks::Networks;
 
 /// Each call, and what is known of what it asks: what its refusal tells, what it costs when not 1, whether it
 /// changes stacks, whose inventory or gauges it changes, whether it changes the sky, and whether its call is
@@ -177,7 +185,8 @@ const COMMANDS: &[(&str, &str)] = &[
 ];
 
 fn told_of(command: &Command) -> String {
-    let refused = refusal(command, "why".to_owned());
+    let about = About::of(command);
+    let refused = about.refused("why".to_owned());
     assert_eq!(refused.why, "why");
     let mut told = refused.command;
     let mut say = |what: &str, value: Option<String>| {
@@ -190,21 +199,20 @@ fn told_of(command: &Command) -> String {
     say("at", at);
     say("name", refused.name);
     say("count", refused.count.map(|count| count.to_string()));
-    let cost = items::cost(command);
-    say("cost", (cost != 1).then(|| cost.to_string()));
-    if items::is_about_items(command) {
+    say("cost", (about.cost != 1).then(|| about.cost.to_string()));
+    if about.effect == Effect::Stacks {
         told.push_str(" stacks");
     }
     for (what, player) in [
-        ("holds", items::touched_player(command)),
-        ("vitals", changed_vitals(command)),
+        ("holds", about.touched_player()),
+        ("vitals", about.changed_vitals()),
     ] {
         if let Some(player) = player {
             told = format!("{told} {what}={player}");
         }
     }
     for (what, is) in [
-        (" sky", changes_sky(command)),
+        (" sky", about.effect == Effect::Sky),
         (" together", made_together(command)),
     ] {
         if is {

@@ -15,7 +15,8 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
 use self::fluids::Poured;
-use super::items::{Written, is_about_items};
+use super::commands::{About, Effect};
+use super::items::Written;
 use crate::edit::FrameEdits;
 use crate::inventory::StackData;
 use crate::mechanisms::{BlockUpdates, BlocksKeeping, ReservoirRules};
@@ -78,7 +79,7 @@ pub(super) fn part(batch: Vec<Asked>, transaction: bool) -> (Vec<Asked>, Vec<Ask
                 Command::BlocksSet(set) => {
                     transaction || written_later.contains(&(set.at.x, set.at.y, set.at.z))
                 }
-                command => is_about_items(command),
+                command => About::of(command).effect == Effect::Stacks,
             }
         })
         .collect();

@@ -6,6 +6,7 @@
 //! Nothing here exists when no pack has a script.
 
 mod block_data;
+mod commands;
 mod containers;
 mod creatures;
 mod hear;
