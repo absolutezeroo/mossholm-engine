@@ -1,8 +1,8 @@
-// Mossholm | crosshair
+// Mossholm | Clairière • crosshair
 (
     root: (
         kind: Panel,
         layout: (center: true),
-        children: [(kind: Image(texture: "gr_cross"), layout: (width: Px(24), height: Px(24)))],
+        children: [(kind: Image(texture: "gr_cross"), layout: (width: Px(22), height: Px(22)))],
     ),
 )

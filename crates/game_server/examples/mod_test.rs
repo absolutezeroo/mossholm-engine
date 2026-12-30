@@ -886,6 +886,7 @@ fn name(command: &Command) -> &'static str {
         Command::BlocksRefuse(_) => "blocks.refuse",
         Command::ContainersRefuse(_) => "containers.refuse",
         Command::ItemsRefuse(_) => "items.refuse",
+        Command::CreaturesRefuse(_) => "creatures.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",

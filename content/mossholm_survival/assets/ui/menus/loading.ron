@@ -1,4 +1,4 @@
-// Mossholm | loading
+// Mossholm | Clairière • loading
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -11,19 +11,19 @@
             ),
             (
                 kind: Panel,
-                frame: (background: "10121796", radius: 0),
+                frame: (background: "08151d9a", radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(704), padding: 32),
+                layout: (direction: Column, gap: 15, center: true, width: Percent(90), max_width: Px(606), padding: 26),
                 image: "mh_shell",
                 slice: 12,
                 children: [
                     (kind: Image(texture: "mh_sprout"), layout: (width: Px(42), height: Px(42))),
                     (kind: GameName()),
                     (kind: Status(size: 24)),
-                    (kind: Progress(color: "bcdf83", back: "364643"), layout: (width: Px(468), height: Px(10))),
+                    (kind: Progress(color: "bfea88", back: "0a171c"), layout: (width: Px(452), height: Px(8))),
                     (
                         style: "soft",
                         kind: Button(on_click: [Do("cancel-loading")]),

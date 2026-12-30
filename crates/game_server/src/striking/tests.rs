@@ -17,6 +17,7 @@ use std::num::NonZeroU16;
 
 use super::*;
 use crate::between_players::PlayersHarmPlayers;
+use crate::creatures::LetsTouch;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and, went};
 use crate::gauges::{GaugeRules, Lasting, Moment, PlayerGauges};
 use crate::inventory::{Inventory, InventoryLimits, ItemIds};
@@ -472,6 +473,31 @@ fn one_that_dies_first_strikes_nobody() {
         .insert(Dead::default());
     game.ticks(10);
     assert_eq!((game.done(), game.took()), ((1, 0, 0), vec![0]));
+}
+
+/// What the mods' scripts refuse: the harm of one creature.
+struct Spares(CreatureId);
+
+impl LetsTouch for Spares {
+    fn lets_touch(&mut self, _: &mut VoxelWorld, _: &mut Creatures, to: &Touching<'_>) -> bool {
+        assert!(to.harm.is_some(), "a blow names its harm");
+        to.id != self.0
+    }
+}
+
+/// One that is spared loses nothing, and is not pushed: the blow that met it alone wears nothing.
+#[test]
+fn a_creature_a_script_spares_is_not_harmed() {
+    let mut game = Game::new(&[NEAR]);
+    let spares = Spares(game.creatures[0]);
+    game.app
+        .insert_resource(CreatureJudge(Some(Box::new(spares))));
+    game.press(0);
+    game.ticks(10);
+    assert_eq!((game.done().2, game.took()), (0, vec![0]));
+    let all = game.app.world().resource::<Creatures>();
+    let vel = all.get(game.creatures[0]).unwrap().state.vel;
+    assert_eq!(vel, Default::default());
 }
 
 #[test]

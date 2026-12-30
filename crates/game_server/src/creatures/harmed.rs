@@ -86,6 +86,17 @@ impl Creatures {
         self.all.get(&id).map(|creature| creature.state.pos)
     }
 
+    /// Whether `harm` would take from `id`: it is there, not dying, and its kind has the gauge the harm names.
+    pub(crate) fn takes_harm(&self, id: CreatureId, harm: &HarmKind, kinds: &Kinds) -> bool {
+        !self.dying.contains_key(&id)
+            && (self.all.get(&id))
+                .and_then(|creature| kinds.get(creature.kind))
+                .is_some_and(|kind| {
+                    let named = |(name, _): &(Box<str>, _)| **name == *harm.takes_from;
+                    kind.rules.measures.iter().any(named)
+                })
+    }
+
     /// `by` does `amount` thousandths of the harm `harm` to `id`: whether that struck it, which one that is dying
     /// of another is too. It takes from the gauge of its kind that the harm names, and nothing from a kind without it.
     pub(crate) fn harm(

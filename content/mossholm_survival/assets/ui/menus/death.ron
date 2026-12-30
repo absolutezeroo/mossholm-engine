@@ -1,6 +1,6 @@
-// Mossholm | death
+// Mossholm | Clairière • death
 (
-    backdrop: "260e20cb",
+    backdrop: "250f1ac4",
     least_room: (width: 800, height: 450),
     root: (
         kind: Panel,
@@ -8,10 +8,10 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, padding: 24, width: Percent(90), max_width: Px(620)),
+                layout: (direction: Column, gap: 10, center: true, padding: 22, width: Percent(90), max_width: Px(564)),
                 children: [
-                    (kind: Image(texture: "mh_skull"), layout: (width: Px(32), height: Px(32))),
-                    (kind: Text(text: "mossholm.death.title", size: 38, color: "ffad8e")),
+                    (kind: Image(texture: "mh_skull"), layout: (width: Px(40), height: Px(40))),
+                    (kind: Text(text: "mossholm.death.title", size: 38, color: "ffaa91")),
                     (kind: Text(value: "words", size: 20), layout: (margin: (bottom: 14))),
                     (
                         style: "action",
@@ -45,4 +45,5 @@
             ),
         ],
     ),
+    appears: (ms: 125, from: (x: 0, y: 5)),
 )
