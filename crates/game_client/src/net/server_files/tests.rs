@@ -35,11 +35,12 @@ impl Drop for Folder {
     }
 }
 
+/// In the order of their paths, as a manifest numbers them.
 const SERVER: [(&str, &str); 4] = [
     ("ns/assets/lang/en.ron", "words"),
+    ("ns/pack.ron", "pack"),
     ("ns/tags/blocks/a.ron", "same"),
     ("ns/tags/blocks/b.ron", "same"),
-    ("ns/pack.ron", "pack"),
 ];
 
 fn manifest() -> AssetManifest {
@@ -76,10 +77,10 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
     let store = Store::new(cache.0.clone());
     let mut fetch = Fetch::new(manifest(), &content.0, Some(&store));
     // The language file differs, and `same` is asked once for its two paths.
-    assert_eq!(fetch.request(), Some(AssetSet::of([0, 1])));
+    assert_eq!(fetch.request(), Some(AssetSet::of([0, 2])));
     assert_eq!(fetch.progress(), (0, 9));
     assert!(fetch.part(0, 0, b"wor").unwrap().is_none());
-    for (file, offset, bytes) in [(0, 3, &b"ds"[..]), (1, 0, b"same")] {
+    for (file, offset, bytes) in [(0, 3, &b"ds"[..]), (2, 0, b"same")] {
         let (entry, contents) = fetch.part(file, offset, bytes).unwrap().unwrap();
         store.keep(entry, &contents);
     }
@@ -120,7 +121,7 @@ fn a_part_that_was_not_asked_or_does_not_hold_is_refused_and_nothing_is_kept() {
     let store = Store::new(cache.0.clone());
     let fresh = || Fetch::new(manifest(), &content.0, Some(&store));
     for (file, offset, bytes) in [
-        (1, 0, &b"same"[..]),
+        (1, 0, &b"pack"[..]),
         (0, 1, b"ords"),
         (0, 0, b"words and more"),
         (0, 0, b""),
@@ -141,7 +142,7 @@ fn the_folder_is_built_of_what_came_even_when_nothing_is_cached() {
     let cache = Folder::new();
     let store = Store::new(cache.0.clone());
     let mut fetch = Fetch::new(manifest(), &content.0, Some(&store));
-    for (file, bytes) in [(0, &b"words"[..]), (1, b"same"), (3, b"pack")] {
+    for (file, bytes) in [(0, &b"words"[..]), (1, b"pack"), (2, b"same")] {
         fetch.part(file, 0, bytes).unwrap().unwrap();
     }
     let folder = fetch
@@ -164,9 +165,9 @@ fn a_damaged_file_of_the_cache_is_asked_again() {
     let entry = AssetEntry::of(b"words").unwrap();
     store.put(entry, b"words").unwrap();
     let asked = || Fetch::new(manifest(), &content.0, Some(&store)).request();
-    assert_eq!(asked(), Some(AssetSet::of([1, 3])));
+    assert_eq!(asked(), Some(AssetSet::of([1, 2])));
     fs::write(store.file(entry), "wordz").unwrap();
-    assert_eq!(asked(), Some(AssetSet::of([0, 1, 3])));
+    assert_eq!(asked(), Some(AssetSet::of([0, 1, 2])));
 }
 
 #[test]
