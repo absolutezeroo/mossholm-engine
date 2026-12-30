@@ -75,6 +75,10 @@ fn attach_local_player(
     ));
 }
 
+/// Whether players may harm one another in this world, as the server says: not until it does.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct PlayersHarmPlayers(pub bool);
+
 #[cfg(test)]
 mod tests {
     use game_voxel::SubBlockPos;

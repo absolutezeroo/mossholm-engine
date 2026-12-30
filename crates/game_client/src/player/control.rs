@@ -25,9 +25,9 @@ use game_protocol::MoveInput;
 use game_sim::{Blocks, PrevSimPos, SimPos, Tick};
 use lightyear::prelude::{PredictionSystems, is_in_rollback};
 
-use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
 use crate::input::{Actions, action};
+use crate::net::command_answers::CommandReplied;
 use crate::player::PlayerControlSystems;
 use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
@@ -50,7 +50,6 @@ pub use hotbar::HotbarSlot;
 use hotbar::{fill_hotbar, tell_selected};
 pub use mining::{Mining, UnderWay};
 pub(crate) use mode::OwnMode;
-pub(crate) use striking::PlayersHarmPlayers;
 pub use striking::Striking;
 
 /// The locally controlled player.

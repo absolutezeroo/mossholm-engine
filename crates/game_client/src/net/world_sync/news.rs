@@ -6,7 +6,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::DayTime;
 
-use crate::console::{CommandNamesArrived, CommandReplied};
+use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
 use crate::session::{ModNotices, SavesStopped};
 use crate::terrain::fall::StructureFell;
 

@@ -30,13 +30,13 @@ use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
-use crate::console::{CommandNamesArrived, CommandReplied};
+use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
 use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::emotes::OfferedEmotes;
+use crate::net::players::PlayersHarmPlayers;
 use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
-use crate::player::control::PlayersHarmPlayers;
 use crate::session::{Died, ToldGauges};
 use crate::skies::biomes::BiomeMaps;
 use crate::skies::cover::SkyAbove;

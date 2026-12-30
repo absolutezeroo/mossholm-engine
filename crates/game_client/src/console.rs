@@ -66,6 +66,7 @@ use crate::debug_options::chord::ChordState;
 use crate::input::trigger::Trigger;
 use crate::input::{Keymap, action};
 use crate::looks::{self, Facts, MenuValue, Menus, Parts, Widget};
+use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
 use crate::player::input_gate::PlayerControls;
 use crate::session::reset_on_leave;
 use crate::texts::Texts;
@@ -94,22 +95,6 @@ pub enum Console {
     Closed,
     /// The field has the keyboard: the player's controls are off.
     Open,
-}
-
-/// A server's answer to a command, forwarded by `net::world_sync` (which reads the server's
-/// messages) to the console.
-#[derive(Message, Clone, PartialEq, Eq, Debug)]
-pub struct CommandReplied {
-    pub request_id: u32,
-    pub outcome: CommandOutcome,
-}
-
-/// A part of the server's list of the commands the player may run, forwarded
-/// by `net::world_sync`: `first` starts a new list.
-#[derive(Message, Clone, PartialEq, Eq, Debug)]
-pub struct CommandNamesArrived {
-    pub first: bool,
-    pub names: Vec<String>,
 }
 
 /// The most command names kept for completion: a server sending more is cut there (the list

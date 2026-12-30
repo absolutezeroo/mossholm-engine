@@ -8,8 +8,8 @@ use game_protocol::CommandOutcome;
 use game_sim::{MoveAbilities, MoveState, Statuses, Tick, fly_speed_level};
 
 use super::LocalPlayer;
-use crate::console::CommandReplied;
 use crate::input::{Actions, action};
+use crate::net::command_answers::CommandReplied;
 
 /// The local "wants to fly" toggle (ADR 0026), sent as `MoveInput::FLY` at every tick while
 /// on. Only a wish: the simulation flies only where [`may_fly`], so the toggle works only then, and is

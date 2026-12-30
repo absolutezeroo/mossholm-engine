@@ -8,7 +8,7 @@
 //! waits for the other (`try_lock`): what finds the place taken is written at the next turn. Against a
 //! remote server there are none, and nothing is asked: `/why` answers whoever has the right.
 //!
-//! The report is the client's own type, as `super::edit_decisions`'.
+//! The report is the client's own type, as `crate::net::edit_decisions`'.
 
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
@@ -118,8 +118,22 @@ impl BlockReports {
     }
 }
 
-/// Asks about the block aimed at while the overlay shows it (registered by `net::plugin`; runs
-/// while the feed exists).
+/// Runs while a session has the mailboxes, which end with it: the `game` binary makes others for the next.
+pub fn plugin(app: &mut App) {
+    app.add_systems(
+        OnExit(crate::app_state::AppState::Session),
+        (|mut commands: Commands<'_, '_>| commands.remove_resource::<BlockReports>())
+            .in_set(crate::session::SessionReset),
+    )
+    .add_systems(
+        Update,
+        ask_about_the_target
+            .in_set(crate::schedule::ClientSet::Receive)
+            .run_if(resource_exists::<BlockReports>),
+    );
+}
+
+/// Asks about the block aimed at while the overlay shows it.
 pub fn ask_about_the_target(
     mut reports: ResMut<'_, BlockReports>,
     targeted: Option<Res<'_, TargetedBlock>>,

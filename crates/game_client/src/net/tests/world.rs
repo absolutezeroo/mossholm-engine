@@ -597,8 +597,8 @@ fn a_world_that_no_longer_saves_is_known_until_the_session_ends() {
 #[test]
 fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
     use crate::net::emotes::OfferedEmotes;
+    use crate::net::players::PlayersHarmPlayers;
     use crate::net::{BreaksTold, LyingTold, ParticlesTold, SoundsTold};
-    use crate::player::control::PlayersHarmPlayers;
     use crate::session::{Died, ModNotices, ToldGauges};
     use game_protocol::{
         BoundedList, BoundedText, EffectName, EmoteName, GaugeNow, GaugesNow, ItemBroke,

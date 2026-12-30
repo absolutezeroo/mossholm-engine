@@ -14,8 +14,9 @@ use game_sim::{Bodies, BodyState, SimPos, Tick};
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::game::Game;
+use crate::net::players::PlayersHarmPlayers as Told;
 use crate::net::players::smoothing::{DrawnClock, OtherPlayer};
-use crate::player::control::{LocalPlayer, PlayersHarmPlayers as Told};
+use crate::player::control::LocalPlayer;
 
 const U: i32 = SUB_BLOCK_UNITS;
 

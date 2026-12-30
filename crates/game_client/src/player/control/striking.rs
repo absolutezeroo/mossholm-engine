@@ -26,6 +26,7 @@ use super::editing::Senders;
 use super::hotbar::Hotbar;
 use super::mining::UnderWay;
 use crate::creatures::Creatures;
+use crate::net::players::PlayersHarmPlayers;
 use crate::net::players::smoothing::{DrawnClock, OtherPlayer};
 use crate::player::camera::OrbitCamera;
 use crate::units::to_blocks_f32;
@@ -157,10 +158,6 @@ impl Striking {
         self.begun.wrapping_sub(on_its_way)
     }
 }
-
-/// Whether players may harm one another in this world, as the server says: not until it does.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub(crate) struct PlayersHarmPlayers(pub bool);
 
 /// The players that a blow of this client's may strike, as they are drawn.
 #[derive(SystemParam)]

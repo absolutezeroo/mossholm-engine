@@ -3,10 +3,12 @@
 //! through game_net's bridges (`NetClientPlugin`).
 
 pub mod appearance;
+pub mod command_answers;
 pub mod connection;
 mod creatures;
 pub(crate) mod death;
 pub mod discovery;
+pub mod edit_decisions;
 pub mod edit_trace;
 pub mod edits;
 pub(crate) mod emotes;
@@ -56,8 +58,7 @@ pub fn plugin(app: &mut App) {
                 // A session's decisions never reach the next one's edits (their `seq`s start
                 // again at 0): the `game` binary inserts a new feed with each session.
                 |mut commands: Commands<'_, '_>| {
-                    commands.remove_resource::<crate::debug::edit_decisions::EditDecisionFeed>();
-                    commands.remove_resource::<crate::debug::block_reports::BlockReports>();
+                    commands.remove_resource::<crate::net::edit_decisions::EditDecisionFeed>();
                 },
             )
                 .in_set(crate::session::SessionReset),
@@ -66,15 +67,8 @@ pub fn plugin(app: &mut App) {
         // `game` binary inserts with each session.
         .add_systems(
             PreUpdate,
-            crate::debug::edit_decisions::read_edit_decisions
-                .run_if(resource_exists::<crate::debug::edit_decisions::EditDecisionFeed>),
-        )
-        // And what it says of the block aimed at.
-        .add_systems(
-            Update,
-            crate::debug::block_reports::ask_about_the_target
-                .in_set(crate::schedule::ClientSet::Receive)
-                .run_if(resource_exists::<crate::debug::block_reports::BlockReports>),
+            crate::net::edit_decisions::read_edit_decisions
+                .run_if(resource_exists::<crate::net::edit_decisions::EditDecisionFeed>),
         );
     app.add_plugins((
         connection::plugin,

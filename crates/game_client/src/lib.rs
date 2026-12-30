@@ -63,9 +63,6 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 pub use app_state::AppState;
 /// Why the block aimed at did what it did, for the same inspector: the `game` binary publishes it.
 pub use debug::block_reports;
-/// The integrated server's decisions on the host's edits, for the block inspector (single
-/// player): the `game` binary publishes them.
-pub use debug::edit_decisions;
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
 /// methods with `debug_remote::add_method`.
 #[cfg(feature = "debug_remote")]
@@ -90,6 +87,9 @@ pub use messages::{PlayerMessage, Tell};
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 pub use net::discovery::LanWorlds;
+/// The integrated server's decisions on the host's edits, for the block inspector (single
+/// player): the `game` binary publishes them.
+pub use net::edit_decisions;
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;

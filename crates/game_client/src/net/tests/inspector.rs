@@ -12,8 +12,8 @@ use game_voxel::{BlockPos, Cell};
 
 use super::edits::Game;
 use crate::debug::block_reports::{BlockReport, BlockReports, block_reports_feed};
-use crate::debug::edit_decisions::{ObservedCell, ServerEditDecision, edit_decisions_feed};
 use crate::debug::inspector::InspectorStatus;
+use crate::net::edit_decisions::{ObservedCell, ServerEditDecision, edit_decisions_feed};
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 
 /// About 2 blocks from the spawn eye.
@@ -175,6 +175,7 @@ fn the_host_sees_why_the_block_it_aims_at_changed() {
         world.resource::<BlockReports>().lines(NEAR).to_vec()
     };
     let client = &mut game.clients[0].0;
+    client.add_plugins(crate::debug::block_reports::plugin);
     client.insert_resource(reports);
     client.insert_resource(TargetedBlock(Some(game_voxel::spatial::RayHit {
         block: NEAR,

@@ -412,7 +412,7 @@ mod tests {
     use game_voxel::{ChunkPos, ChunkStorage};
 
     use super::*;
-    use crate::debug::edit_decisions::{ObservedCell, ServerEditDecision};
+    use crate::net::edit_decisions::{ObservedCell, ServerEditDecision};
 
     fn registry() -> BlockRegistry {
         crate::content::load_shipped_registry().expect("shipped content loads")

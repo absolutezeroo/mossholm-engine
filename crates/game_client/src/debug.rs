@@ -7,7 +7,6 @@
 pub mod block_reports;
 pub mod capture;
 pub mod diagnostics;
-pub mod edit_decisions;
 pub mod free_camera;
 pub mod graph;
 pub mod inspector;
@@ -95,6 +94,7 @@ pub fn plugin(app: &mut App) {
         sounds::plugin,
         particles::plugin,
         interface::plugin,
+        block_reports::plugin,
     ));
     // The local agent channel (ADR 0027), dev builds only.
     #[cfg(feature = "debug_remote")]

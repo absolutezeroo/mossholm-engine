@@ -32,7 +32,7 @@ const INDIFFERENT_TO_THE_LIBRARY: [&str; 14] = [
     "game_client::console::open_console",
     "game_client::console::swallow_keys",
     "game_client::debug_options::chord::read_chords",
-    "game_client::debug::edit_decisions::read_edit_decisions",
+    "game_client::net::edit_decisions::read_edit_decisions",
     "game_client::input::label::learn_labels",
     "game_client::menu::escape::press_back",
     "game_client::menu::options::keys::capture_key",
