@@ -33,7 +33,7 @@ fn start(worlds: &TempDir, consent: Option<&ConsentToken>) -> anyhow::Result<Ser
             regenerate: consent,
             ..StartConsents::default()
         };
-        crate::generate_world(&config, world, consents)
+        Ok(crate::generate_world(&config, world, consents)?.spawn)
     })
 }
 

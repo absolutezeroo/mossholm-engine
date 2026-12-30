@@ -430,10 +430,6 @@ impl ServerWorld {
         }
         // Nobody holds a chunk yet: nothing to tell.
         sky.take_changes();
-        // The far view's tile builds, when the generator carries them (ADR 0046).
-        if let Some(tiles) = self.generator.tiles() {
-            app.insert_resource(tiles.clone());
-        }
         app.insert_resource(sky)
             .insert_resource(self.voxels)
             .insert_resource(messages)

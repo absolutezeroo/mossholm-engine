@@ -127,8 +127,8 @@ pub use skies::{WorldDay, WorldWeather};
 #[cfg(test)]
 pub(crate) use startup::follow_content_change;
 pub use startup::{
-    StartConsents, add_server_plugins, generate_world, insert_content_rules, insert_creatures,
-    insert_default_role_flight, insert_initial_admins, insert_loot, insert_world,
+    GeneratedWorld, StartConsents, add_server_plugins, generate_world, insert_content_rules,
+    insert_creatures, insert_default_role_flight, insert_initial_admins, insert_loot, insert_world,
     insert_world_rules, installed_modes, installed_packs, load_content, load_player_looks,
     log_packs, log_world, packs_to_load, start_netcode,
 };

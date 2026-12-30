@@ -63,7 +63,6 @@ up session inventory # a player enters with its stacks, and a change of mode exc
 up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another
 up world creatures # an opened world holds them; they come and go with its chunks
-up world far # its generator carries the one of the far view
 up world inventory # an opened world holds the item ids and what blocks still owe
 up world session # an opened world holds the player ids
 up world skies # an opened world holds its hour and its weather

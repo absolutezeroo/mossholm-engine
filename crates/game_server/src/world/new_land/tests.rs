@@ -35,7 +35,7 @@ fn start(worlds: &TempDir, consent: Option<&ConsentToken>) -> anyhow::Result<(Se
         ..StartConsents::default()
     };
     with_world(worlds, |world| {
-        let spawn = crate::generate_world(&config, world, consents)?;
+        let spawn = crate::generate_world(&config, world, consents)?.spawn;
         let mut app = App::new();
         let blocks = SavedBlocks::of(std::sync::Arc::new(world.registry.clone()));
         app.insert_resource(WorldBlocks(blocks));

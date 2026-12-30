@@ -32,6 +32,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use crate::cheats::CheatMark;
 use crate::creatures::{Kinds, Perils, Spawns, what_hurts};
 use crate::emotes::EmoteRules;
+use crate::far::TileGenerator;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::pack_files::{folder_entries, read_block_files};
@@ -517,6 +518,13 @@ pub fn load_player_looks(
     Ok(Some(crate::appearance::PlayerLooks(def)))
 }
 
+/// What [`generate_world`] makes of an opened world, for [`insert_world`].
+pub struct GeneratedWorld {
+    pub spawn: ServerWorld,
+    /// The far view's tile builds (ADR 0046): a generator of its own, whose caches never evict those of the chunks'.
+    pub tiles: TileGenerator,
+}
+
 /// The tokens a person gave for what a world does not do unasked as it starts.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct StartConsents<'a> {
@@ -541,7 +549,7 @@ pub fn generate_world(
     config: &ServerConfig,
     world: &mut LoadedWorld,
     consents: StartConsents<'_>,
-) -> anyhow::Result<ServerWorld> {
+) -> anyhow::Result<GeneratedWorld> {
     let StartConsents {
         regenerate,
         new_land,
@@ -567,12 +575,9 @@ pub fn generate_world(
             opened
         }
     };
-    let mut spawn = opened
+    let spawn = opened
         .context("loading or generating the spawn area")?
         .with_biome_numbers(biome_numbers(world));
-    spawn.generator = spawn
-        .generator
-        .with_tiles(crate::far::TileGenerator::new(Arc::new(tiles)));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -583,7 +588,10 @@ pub fn generate_world(
         loaded = spawn.on_disk.len(),
         "spawn area ready"
     );
-    Ok(spawn)
+    Ok(GeneratedWorld {
+        spawn,
+        tiles: TileGenerator::new(Arc::new(tiles)),
+    })
 }
 
 /// The number on the wire of each biome of the world's land (ADR 0019), by its index in the
@@ -640,7 +648,7 @@ pub fn insert_world(
     app: &mut App,
     config: &ServerConfig,
     world: LoadedWorld,
-    spawn: ServerWorld,
+    GeneratedWorld { spawn, tiles }: GeneratedWorld,
 ) -> anyhow::Result<()> {
     insert_world_rules(app, world.rules());
     let LoadedWorld {
@@ -713,6 +721,7 @@ pub fn insert_world(
         .insert_resource(owed)
         .insert_resource(creatures_there);
     // Last: its chunks owe something by the rules, and bring what lies and lives in them.
+    app.insert_resource(tiles);
     spawn.insert_into(app);
     Ok(())
 }

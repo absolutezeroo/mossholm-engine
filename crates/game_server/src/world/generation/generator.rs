@@ -33,9 +33,6 @@ pub struct ChunkGenerator {
     /// By that index, the biome's number on the wire (`SkyRules::biome_number`); empty: a world
     /// whose sky names none.
     numbers: Arc<[u8]>,
-    /// The far view's tile builds (ADR 0046), carried to the app by `ServerWorld::insert_into`
-    /// (a generator of its own: its caches never evict this one's); `None`: no far view.
-    tiles: Option<crate::far::TileGenerator>,
 }
 
 /// The biomes of a block, by their indices in the world's settings.
@@ -74,7 +71,6 @@ impl ChunkGenerator {
             })),
             columns: Some(Arc::new(move |x, z| columns.column_biomes(x, z))),
             numbers: Arc::default(),
-            tiles: None,
         }
     }
 
@@ -87,7 +83,6 @@ impl ChunkGenerator {
             biomes: None,
             columns: None,
             numbers: Arc::default(),
-            tiles: None,
         }
     }
 
@@ -144,19 +139,6 @@ impl ChunkGenerator {
             *number = self.numbers.get(usize::from(biome.0)).copied().unwrap_or(0);
         }
         *biomes = ChunkBiomes::of(&numbers);
-    }
-
-    /// This generator carrying the far view's tile builds (`generate_world`: a
-    /// `WorldGenerator` of their own, built from the same seed, settings and registry).
-    #[must_use]
-    pub fn with_tiles(mut self, tiles: crate::far::TileGenerator) -> Self {
-        self.tiles = Some(tiles);
-        self
-    }
-
-    /// The far view's tile builds this generator carries.
-    pub(crate) fn tiles(&self) -> Option<&crate::far::TileGenerator> {
-        self.tiles.as_ref()
     }
 
     /// Chunk `pos`, generated on the calling thread.
