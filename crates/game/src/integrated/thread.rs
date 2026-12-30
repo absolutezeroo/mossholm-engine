@@ -188,12 +188,11 @@ fn run_world(
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
     let spawn = game_server::generate_world(&config, &mut world, consents)?;
-    let rules = world.rules();
 
     let mut app = App::new();
     // The host is the owner (its link is marked `HostLink`): it flies at every speed level
     // whatever `allow_flight` and `max_fly_speed` say, in a world that allows cheats (ADR 0026
-    // folded into ADR 0031's roles; `insert_world_rules` below).
+    // folded into ADR 0031's roles; `insert_world` below).
     game_server::add_server_plugins(&mut app, &config)
         // The player's view distance is capped by the code ceiling, not by the default
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
@@ -206,23 +205,10 @@ fn run_world(
         .insert_resource(config.integrated_world_limits())
         // And one count of what runs at once for both (ADR 0089).
         .insert_resource(game_server::WorkPlaces(links.places.0))
-        .insert_resource(world.database)
-        .insert_resource(world.clock)
-        .insert_resource(world.day)
-        .insert_resource(world.weather)
-        .insert_resource(world.players_harm)
-        .insert_resource(world.loads)
-        .insert_resource(world.player_loads)
-        .insert_resource(world.player_ids)
-        .insert_resource(world.item_ids)
-        .insert_resource(world.lying)
-        .insert_resource(world.owed)
-        .insert_resource(world.creatures_there)
         // Guests are the devices their tokens name: every token of this server
         // comes from its own token service, signed with the per-session key. Never on a
         // dedicated server, whose tokens anyone with the dev key mints.
         .insert_resource(game_server::LanIdentities);
-    game_server::insert_world_rules(&mut app, rules);
     // The player character looks are resolved against (ADR 0043 amendment): the world's game.
     if let Some(looks) = game_server::load_player_looks(
         &config.content_dir.value,
@@ -236,32 +222,8 @@ fn run_world(
     if !config.initial_admins().is_empty() {
         bevy::log::warn!("admins in server.ron is for a dedicated server: ignored here");
     }
-    game_server::insert_world_registry(
-        &mut app,
-        world.registry,
-        world.items,
-        &world.bodies,
-        world.screens,
-        world.skies,
-        &world.gauges,
-        world.recipes,
-        world.modes,
-        &world.packs,
-    )
-    .context("building the registry snapshot the client receives")?;
-    app.insert_resource(
-        game_server::ServedAssets::read(&config.content_dir.value, &world.packs)
-            .context("reading the packs' files clients receive")?,
-    );
-    game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(&mut app, world.content_rules);
-    game_server::insert_emotes(&mut app, world.emotes);
-    game_server::insert_creatures(&mut app, &world.creatures);
-    game_server::insert_spawns(&mut app, &world.creatures, &world.worldgen, world.meta.seed);
-    game_server::insert_loot(&mut app, &world.loot, &world.worldgen);
-    game_server::insert_scripts(&mut app, &world.scripts, &world.mod_data);
-    game_server::watch_scripts(&mut app, &config.content_dir.value, &world.packs);
     let biome_names = BiomeNames::new(&world.worldgen);
+    game_server::insert_world(&mut app, &config, world, spawn)?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot, &biome_names));
@@ -281,7 +243,6 @@ fn run_world(
         move || block_wanted.read(),
         move |report| block_reports.publish(block_report(report)),
     );
-    spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();
     let server = game_server::start_netcode(

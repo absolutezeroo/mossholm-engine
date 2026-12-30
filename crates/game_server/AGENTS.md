@@ -146,8 +146,9 @@ targeted `pub use` in `lib.rs`.
 ## Shared with the `game` binary (ADR 0018, INV-11)
 
 - Both binaries start through the same functions of `startup.rs` (`add_server_plugins`,
-  `load_content`, `open_world`, `open_world_store`, `generate_world`, `start_netcode`...), so
-  the integrated server runs the dedicated server's code.
+  `load_content`, `open_world`, `open_world_store`, `generate_world`, `insert_world`,
+  `start_netcode`...), so the integrated server runs the dedicated server's code. What an opened world
+  keeps goes in the app through `insert_world` alone, never from a binary.
 - Only `main.rs` starts the operator console, the metrics file and `insert_initial_admins`.
 - Never depend on `game_client`; no rendering dependency, Bevy without default features
   (`cargo xtask deps-check`).

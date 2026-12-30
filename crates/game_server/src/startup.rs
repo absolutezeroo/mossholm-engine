@@ -1,6 +1,6 @@
 //! Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the
-//! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the
-//! started netcode server entity. The world folder (`world.ron`, `world.lock`) and its
+//! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, the opened
+//! world put in the app ([`insert_world`]), and the started netcode server entity. The world folder (`world.ron`, `world.lock`) and its
 //! database (`world.sqlite`) are opened in between, by [`open_world`](crate::world::open_world)
 //! then [`open_world_database`](crate::world::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
@@ -38,6 +38,7 @@ use crate::emotes::EmoteRules;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
+use crate::scripts::{insert_scripts, watch_scripts};
 use crate::session::WorldMode;
 use crate::world::{BlockData, BlockFluids, BlockWork};
 use crate::world::{
@@ -933,8 +934,7 @@ pub struct StartConsents<'a> {
 /// makes the spawn area ready (see [`ServerWorld::open`]: each chunk loaded from the world
 /// database, else generated), synchronously, and logs how long it took. The rest of the world
 /// is acquired on demand once the app runs. The seed is logged
-/// at `debug` only: it reveals the whole world. The caller then inserts the world's registry
-/// and database into the app.
+/// at `debug` only: it reveals the whole world. Then [`insert_world`].
 ///
 /// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
 /// the consent token of exactly those chunks: the world is then backed up and they are
@@ -1032,10 +1032,89 @@ fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
     !report.fluid_as_made || report.land_version != report.made_by
 }
 
-/// The emotes players may play (ADR 0074), which only the server knows the rules of. Call it after
-/// [`add_server_plugins`].
-pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
+/// Puts the opened world `world` in the app, with its spawn area `spawn` ([`generate_world`]): what it
+/// keeps, its content and the rules of both. In both binaries, after [`add_server_plugins`] and before
+/// `finish()`; what is the caller's own (its links, its console, its metrics) stays with it.
+///
+/// Most of what a world keeps has an empty form in an app that nobody gave a world: a server that
+/// started without one of them would lose it, and say nothing. So `world` is taken apart here without
+/// `..`: a field more does not compile until it goes in, or is said to be of no use to the app.
+pub fn insert_world(
+    app: &mut App,
+    config: &ServerConfig,
+    world: LoadedWorld,
+    spawn: ServerWorld,
+) -> anyhow::Result<()> {
+    insert_world_rules(app, world.rules());
+    let LoadedWorld {
+        meta,
+        worldgen,
+        registry,
+        database,
+        clock,
+        day,
+        weather,
+        players_harm,
+        loads,
+        player_loads,
+        player_ids,
+        item_ids,
+        lying,
+        owed,
+        creatures_there,
+        report,
+        content_rules,
+        items,
+        bodies,
+        emotes,
+        creatures,
+        loot,
+        recipes,
+        modes,
+        scripts,
+        mod_data,
+        screens,
+        skies,
+        gauges,
+        packs,
+        // Said in the log (`log_world`).
+        dir: _,
+        created: _,
+        // In the generator, which `spawn` has.
+        fluids: _,
+    } = world;
+    let content_dir = &config.content_dir.value;
+    crate::insert_world_registry(
+        app, registry, items, &bodies, screens, skies, &gauges, recipes, modes, &packs,
+    )
+    .context("building the registry snapshot clients receive")?;
+    app.insert_resource(
+        crate::ServedAssets::read(content_dir, &packs)
+            .context("reading the packs' files clients receive")?,
+    );
+    follow_content_change(app, &report);
+    insert_content_rules(app, content_rules);
     app.insert_resource(EmoteRules(emotes));
+    insert_creatures(app, &creatures);
+    insert_spawns(app, &creatures, &worldgen, meta.seed);
+    insert_loot(app, &loot, &worldgen);
+    insert_scripts(app, &scripts, &mod_data);
+    watch_scripts(app, content_dir, &packs);
+    app.insert_resource(database)
+        .insert_resource(clock)
+        .insert_resource(day)
+        .insert_resource(weather)
+        .insert_resource(players_harm)
+        .insert_resource(loads)
+        .insert_resource(player_loads)
+        .insert_resource(player_ids)
+        .insert_resource(item_ids)
+        .insert_resource(lying)
+        .insert_resource(owed)
+        .insert_resource(creatures_there);
+    // Last: its chunks owe something by the rules, and bring what lies and lives in them.
+    spawn.insert_into(app);
+    Ok(())
 }
 
 /// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after
@@ -1056,7 +1135,7 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
 
 /// Where the creatures of the packs come from (ADR 0096), in a world whose biomes are those of `worldgen` and
 /// whose seed is `seed`. Call it after [`insert_creatures`].
-pub fn insert_spawns(
+fn insert_spawns(
     app: &mut App,
     creatures: &PackCreatures,
     worldgen: &game_content::worldgen::WorldgenSettings,
@@ -1092,8 +1171,8 @@ pub fn insert_loot(
 }
 
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
-/// is judged with, and what the changes of the frames follow. In both binaries, after
-/// [`insert_world_registry`] and [`follow_content_change`] (what that says of the generated chunks is
+/// is judged with, and what the changes of the frames follow. After
+/// [`insert_world_registry`](crate::insert_world_registry) and [`follow_content_change`] (what that says of the generated chunks is
 /// handed on here) and before the spawn area enters the app, whose chunks may owe
 /// something by them.
 pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
@@ -1130,7 +1209,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
         .follow(&rules, distrusts);
 }
 
-/// After [`insert_world_registry`], in both binaries: when the world's content changed since
+/// After [`insert_world_registry`](crate::insert_world_registry): when the world's content changed since
 /// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
 /// may have narrowed a rule the generator's blocks follow), and their fluid looked at when what it
 /// rests on changed (ADR 0047).

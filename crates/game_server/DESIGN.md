@@ -931,7 +931,7 @@ away, with the way it went and, for a break, who did it and the tool said to be 
 rule or time makes another, which gives only if that says so. A block of several cells gives by its first part. A new
 way of taking blocks away calls one of the two.
 
-`LootRules` (`src/loot.rs`, inserted by `insert_loot` in both binaries) is the packs' `drops` and tables on the world's
+`LootRules` (`src/loot.rs`, inserted by `insert_loot`, which `insert_world` calls) is the packs' `drops` and tables on the world's
 ids. `draw` is pure: it is given the block, the way, the tool, the biomes (worked out only if asked) and the numbers.
 The block's own item is given as many times as it was placed (`game_sim::placements_in`: two halves that fill a cell).
 The choices of a `one_of` are a list of their own, after those of the tables: `choose` leaves out those whose `when` is
@@ -960,7 +960,7 @@ What is owed at the end of the tick, piles and containers that did not spill yet
 (`ChunkSaves::record_owed`, the chunk's whole list) in the batch of the change of the block, and again, shorter, in the
 batch of the stacks made of it: a stop between the two loses nothing and gives nothing twice, and nothing is drawn
 again. What is made in its own tick is never written. The next run reads all of it at the opening
-(`OwedGives::saved`, inserted by both binaries); a chunk out of memory keeps its list until it comes.
+(`OwedGives::saved`, put in the app by `insert_world`); a chunk out of memory keeps its list until it comes.
 Cut short by a panic, stacks and lists would no longer agree: the saves stop (`stop_if_cut_short`). An item of a type the content lost stays in the list.
 
 Tests: `src/edit/gone/tests.rs` (each way), `src/loot/tests.rs`, `src/inventory/lying/gives/tests.rs`,

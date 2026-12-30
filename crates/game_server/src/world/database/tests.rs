@@ -116,6 +116,49 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     closer.close().unwrap();
 }
 
+/// What a world keeps is in the app of whoever runs it, as it was opened: most of it has an empty form in
+/// an app that was given none, which nothing would tell from it.
+#[test]
+fn an_opened_world_goes_whole_into_its_app() {
+    let worlds = TempDir::new("world-db", "insert");
+    let (registry, _) = shipped_content();
+    let OpenedStore { mut world, closer } = open(&worlds, &registry);
+    let mut config = worlds_config(&worlds.0);
+    config.spawn_pregen_radius.value = 1;
+    let consents = crate::StartConsents::default();
+    let spawn = crate::generate_world(&config, &mut world, consents).unwrap();
+    // As one that ran, and says no more what an app without a world says.
+    world.clock = WorldClock::at(1_234);
+    world.players_harm = PlayersHarmPlayers(!PlayersHarmPlayers::default().0);
+    let (harm, day, blocks) = (world.players_harm, world.day.clone(), world.registry.len());
+    let (weather, next) = (world.weather.clone(), world.player_ids.next());
+
+    let mut app = App::new();
+    crate::add_server_plugins(&mut app, &config);
+    crate::insert_world(&mut app, &config, world, spawn).unwrap();
+
+    let kept = app.world();
+    assert_eq!(kept.resource::<WorldClock>().ticks(), 1_234);
+    assert_eq!(*kept.resource::<PlayersHarmPlayers>(), harm);
+    assert_eq!(*kept.resource::<WorldDay>(), day);
+    assert_eq!(*kept.resource::<WorldWeather>(), weather);
+    assert_eq!(kept.resource::<PlayerIds>().next(), next);
+    assert_eq!(kept.resource::<game_sim::Blocks>().0.len(), blocks);
+    // Without these a server runs, and loads or saves nothing.
+    assert!(kept.contains_resource::<WorldDatabase>());
+    assert!(kept.contains_resource::<WorldLoads>());
+    assert!(kept.contains_resource::<WorldPlayerLoads>());
+    assert!(kept.contains_resource::<ItemIds>());
+    // And the content only the server knows.
+    assert!(kept.contains_resource::<crate::emotes::EmoteRules>());
+    assert!(kept.contains_resource::<crate::creatures::Kinds>());
+    assert!(kept.contains_resource::<crate::creatures::Spawns>());
+    assert!(kept.contains_resource::<crate::loot::LootRules>());
+    assert!(kept.contains_resource::<crate::ServedAssets>());
+    drop(app);
+    closer.close().unwrap();
+}
+
 /// Whether a chunk generated in `world` has its interior judged, and whether its fluid is looked at,
 /// as both binaries set it up.
 fn distrusts(world: &LoadedWorld) -> (bool, bool) {

@@ -110,7 +110,7 @@ pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use roles::DefaultRoleFlight;
 pub use schedule::ServerSet;
 pub use screens::{ListLimits, PackScreens};
-pub use scripts::{PackScript, ScriptSettings, insert_scripts, watch_scripts};
+pub use scripts::{PackScript, ScriptSettings, insert_scripts};
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
@@ -120,11 +120,13 @@ pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use skies::{WorldDay, WorldWeather};
+#[cfg(test)]
+pub(crate) use startup::follow_content_change;
 pub use startup::{
-    StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
-    insert_creatures, insert_default_role_flight, insert_emotes, insert_initial_admins,
-    insert_loot, insert_spawns, insert_world_rules, installed_modes, installed_packs, load_content,
-    load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
+    StartConsents, add_server_plugins, generate_world, insert_content_rules, insert_creatures,
+    insert_default_role_flight, insert_initial_admins, insert_loot, insert_world,
+    insert_world_rules, installed_modes, installed_packs, load_content, load_player_looks,
+    log_packs, log_world, packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,

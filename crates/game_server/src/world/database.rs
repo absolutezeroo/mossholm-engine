@@ -69,7 +69,7 @@ pub struct WorldLoads(pub ChunkLoads);
 #[derive(Resource, Clone, Debug)]
 pub struct WorldPlayerLoads(pub PlayerLoads);
 
-/// An opened world, ready to generate and run.
+/// An opened world, ready to generate and run: [`crate::insert_world`] puts it in the app.
 #[derive(Debug)]
 pub struct LoadedWorld {
     /// `worlds_dir/world_name`.
@@ -83,31 +83,29 @@ pub struct LoadedWorld {
     /// The world's blocks, by the ids of its name table: the registry of the server **and**
     /// of the single player's client (ADR 0009).
     pub registry: BlockRegistry,
-    /// Insert it in the server app.
     pub database: WorldDatabase,
-    /// The world's clock where it was left: insert it with the database. Without it the
+    /// The world's clock where it was left. Without it the
     /// clock would start again at 0, and the first tick saved would stop the saves
     /// (`DbError::ClockBack`).
     pub clock: WorldClock,
-    /// What the hour is computed from (ADR 0080): insert it with the clock.
+    /// What the hour is computed from (ADR 0080).
     pub day: WorldDay,
-    /// What the weather is computed from (ADR 0081): insert it with the clock.
+    /// What the weather is computed from (ADR 0081).
     pub weather: WorldWeather,
-    /// Whether players may harm one another (ADR 0101): insert it with the clock.
+    /// Whether players may harm one another (ADR 0101).
     pub players_harm: PlayersHarmPlayers,
-    /// The chunk load queue: insert it in the server app too.
+    /// The chunk load queue.
     pub loads: WorldLoads,
-    /// The player loads and the `PlayerId` allocator, from the database's floor: insert both in the
-    /// server app too.
+    /// The player loads and the `PlayerId` allocator, from the database's floor.
     pub player_loads: WorldPlayerLoads,
     pub player_ids: PlayerIds,
-    /// The ids of new item stacks, from a block the database reserved: insert it too.
+    /// The ids of new item stacks, from a block the database reserved.
     pub item_ids: ItemIds,
-    /// The chunks with stacks lying in them (ADR 0091): insert it before the spawn area goes in.
+    /// The chunks with stacks lying in them (ADR 0091).
     pub lying: crate::lying::Lying,
-    /// What the blocks that went are to leave still (ADR 0092): insert it with [`Self::lying`].
+    /// What the blocks that went are to leave still (ADR 0092).
     pub owed: crate::inventory::OwedGives,
-    /// The chunks with creatures in them (ADR 0096), and the land that was given its own: likewise.
+    /// The chunks with creatures in them (ADR 0096), and the land that was given its own.
     pub creatures_there: crate::creatures::Creatures,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
@@ -117,7 +115,7 @@ pub struct LoadedWorld {
     pub items: ItemRegistry,
     /// The content's bodies (ADR 0055), as `items`.
     pub bodies: PackBodies,
-    /// The content's emotes (ADR 0074): [`crate::insert_emotes`].
+    /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
     /// The content's creatures (ADR 0096): [`crate::insert_creatures`].
     pub creatures: game_content::creatures::PackCreatures,

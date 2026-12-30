@@ -167,7 +167,6 @@ fn main() -> anyhow::Result<()> {
             consent.as_ref(),
         )?;
     game_server::log_world(&world);
-    game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());
     #[cfg(feature = "load_test")]
     if let Some((count, spacing, first_client)) = scatter {
@@ -179,44 +178,7 @@ fn main() -> anyhow::Result<()> {
         new_land: new_land.as_ref(),
     };
     let spawn = game_server::generate_world(&config, &mut world, consents)?;
-    game_server::insert_world_registry(
-        &mut app,
-        world.registry,
-        world.items,
-        &world.bodies,
-        world.screens,
-        world.skies,
-        &world.gauges,
-        world.recipes,
-        world.modes,
-        &world.packs,
-    )
-    .context("building the registry snapshot clients receive")?;
-    app.insert_resource(
-        game_server::ServedAssets::read(&config.content_dir.value, &world.packs)
-            .context("reading the packs' files clients receive")?,
-    );
-    game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(&mut app, world.content_rules);
-    game_server::insert_emotes(&mut app, world.emotes);
-    game_server::insert_creatures(&mut app, &world.creatures);
-    game_server::insert_spawns(&mut app, &world.creatures, &world.worldgen, world.meta.seed);
-    game_server::insert_loot(&mut app, &world.loot, &world.worldgen);
-    game_server::insert_scripts(&mut app, &world.scripts, &world.mod_data);
-    game_server::watch_scripts(&mut app, &config.content_dir.value, &world.packs);
-    app.insert_resource(world.database)
-        .insert_resource(world.clock)
-        .insert_resource(world.day)
-        .insert_resource(world.weather)
-        .insert_resource(world.players_harm)
-        .insert_resource(world.loads)
-        .insert_resource(world.player_loads)
-        .insert_resource(world.player_ids)
-        .insert_resource(world.item_ids)
-        .insert_resource(world.lying)
-        .insert_resource(world.owed)
-        .insert_resource(world.creatures_there);
-    spawn.insert_into(&mut app);
+    game_server::insert_world(&mut app, &config, world, spawn)?;
     app.finish();
     app.cleanup();
 
