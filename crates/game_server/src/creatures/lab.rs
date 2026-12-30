@@ -274,7 +274,9 @@ fn live(
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);
         // One that others kill leaves. None does by itself: how one lives is what is looked at.
-        creatures.dying.retain(|_, of| *of == DiesOf::Hunted);
+        creatures
+            .dying
+            .retain(|_, of| matches!(of, DiesOf::Hunted(_)));
         for id in creatures.dying.keys() {
             if let Some(lived) = lived.get_mut(id) {
                 lived.killed = true;

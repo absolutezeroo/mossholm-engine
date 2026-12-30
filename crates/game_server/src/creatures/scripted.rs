@@ -40,6 +40,8 @@ pub(crate) struct CreatureDied {
     pub by: Option<PlayerId>,
     /// With what.
     pub with: Option<ItemTypeId>,
+    /// The creature whose blow it was, when one's.
+    pub by_creature: Option<CreatureId>,
     /// What mods kept on it.
     pub data: Option<StackData>,
 }
@@ -54,6 +56,8 @@ pub(crate) struct CreatureDeed {
     pub phase: Phase,
     /// The player its steps were about, if one.
     pub player: Option<PlayerId>,
+    /// The other creature they were about, if one.
+    pub other: Option<CreatureId>,
 }
 
 /// What a deed that a script asks for is about.
@@ -61,16 +65,8 @@ pub(crate) struct CreatureDeed {
 pub(crate) enum DeedAbout {
     Player(PlayerId),
     /// Another creature: a step whose `who` names its kind is about that one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the script API gives a player alone yet")
-    )]
     Creature(CreatureId),
     /// Where a step `go_to_place` goes.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the script API gives a player alone yet")
-    )]
     Place(BlockPos),
 }
 
@@ -84,6 +80,8 @@ pub(crate) struct CreatureHarmed {
     pub harm: String,
     /// Who struck it, when a player did.
     pub by: Option<PlayerId>,
+    /// The creature that struck it, when one did.
+    pub by_creature: Option<CreatureId>,
 }
 
 /// How one appeared.
@@ -123,6 +121,7 @@ impl CreatureDeed {
             deed: deed.name.to_string(),
             phase: news.phase,
             player: news.about.and_then(Other::player),
+            other: news.about.and_then(Other::creature),
         })
     }
 }
@@ -276,6 +275,13 @@ impl Creatures {
             self.write_by(id, self.now);
         }
         Ok(())
+    }
+
+    /// The name of the deed `id` is at, told or not.
+    pub(crate) fn deed_of<'a>(&self, id: CreatureId, kinds: &'a Kinds) -> Option<&'a str> {
+        let creature = self.all.get(&id)?;
+        let deeds = &kinds.get(creature.kind)?.rules.does;
+        Some(&*deeds.get(creature.mind.current_deed()?)?.name)
     }
 
     /// Has `id` do the deed `name` of its kind, about `about` if it says so.

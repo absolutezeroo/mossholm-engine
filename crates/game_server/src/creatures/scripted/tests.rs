@@ -2,7 +2,7 @@
 
 use game_voxel::ChunkPos;
 
-use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
+use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
 use super::*;
 use crate::mechanisms::HarmKind;
 
@@ -221,6 +221,18 @@ fn arrivals(creatures: &mut Creatures) -> Vec<(CreatureId, Came)> {
         .collect()
 }
 
+/// A kind is in the groups its file names, and in no other.
+#[test]
+fn a_kind_is_in_its_groups() {
+    let kinds = shipped().kinds;
+    for tag in ["mossholm_survival:hunters", "#mossholm_survival:hunters"] {
+        assert!(kinds.is_in("mossholm_survival:wolf", tag), "{tag}");
+    }
+    assert!(!kinds.is_in("mossholm_survival:wolf", "mossholm_survival:fishers"));
+    assert!(!kinds.is_in("mossholm_survival:none", "mossholm_survival:hunters"));
+    assert!(!kinds.is_in("mossholm_survival:wolf", "mossholm_survival:none"));
+}
+
 #[test]
 fn one_that_is_made_is_told_as_it_appears() {
     let (there, mut creatures) = (kinds(), Creatures::default());
@@ -319,8 +331,16 @@ fn a_deed_is_about_the_creature_a_script_says() {
     let about = |id| Some(DeedAbout::Creature(id));
     let itself = asks(&mut creatures, &there, id, ("join", about(id)));
     assert!(itself.is_err(), "a creature does nothing about itself");
+    assert_eq!(creatures.deed_of(id, &there.kinds), Some("idle"));
+    told(&mut creatures);
     asks(&mut creatures, &there, id, ("join", about(far))).unwrap();
     ticks(&mut creatures, &there, 6 * 30);
+    assert_eq!(creatures.deed_of(id, &there.kinds), Some("join"));
+    let began = (creatures.news.iter()).find_map(|news| match news {
+        CreatureNews::Deed(told) => Some((told.phase, told.other)),
+        CreatureNews::Harmed(_) | CreatureNews::Came(_) => None,
+    });
+    assert_eq!(began, Some((Phase::Began, Some(far))));
     let to = |creatures: &Creatures, other| {
         apart(creatures.feet(id).unwrap(), creatures.feet(other).unwrap())
     };

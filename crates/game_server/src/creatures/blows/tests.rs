@@ -186,7 +186,7 @@ impl Fight {
                 });
             self.struck.extend(struck);
             let dying = self.creatures.dying.iter();
-            let hunted = dying.filter(|(_, of)| **of == DiesOf::Hunted);
+            let hunted = dying.filter(|(_, of)| matches!(of, DiesOf::Hunted(_)));
             self.hunted.extend(hunted.map(|(id, _)| *id));
             self.creatures.bury(kinds);
         }
@@ -301,6 +301,27 @@ fn a_blow_is_missed_from_too_far_and_through_a_wall() {
     assert_eq!(fight.has(near, LIFE), Some(4000));
 }
 
+/// What a creature struck is told of the harm, and which one did it.
+#[test]
+fn a_harm_of_another_creature_says_which_struck() {
+    let mut fight = Fight::new();
+    let striker = fight.put("striker", 0, 0);
+    let prey = fight.put("prey", 3, 0);
+    fight.creatures.news.clear();
+    fight.land(&[(striker, prey)]);
+    let told: Vec<_> = (fight.creatures.news.iter())
+        .filter_map(|news| match news {
+            crate::creatures::CreatureNews::Harmed(told) => {
+                Some((told.id, told.by, told.by_creature))
+            }
+            crate::creatures::CreatureNews::Deed(_) | crate::creatures::CreatureNews::Came(_) => {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(told, [(prey, None, Some(striker))]);
+}
+
 /// Neither thought first: both blows land.
 #[test]
 fn two_may_kill_each_other() {
@@ -313,7 +334,7 @@ fn two_may_kill_each_other() {
             .creatures
             .dying
             .values()
-            .all(|of| *of == DiesOf::Hunted)
+            .all(|of| matches!(of, DiesOf::Hunted(_)))
     );
 }
 

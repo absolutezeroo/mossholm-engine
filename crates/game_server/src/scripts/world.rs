@@ -407,6 +407,15 @@ impl ScriptWorld for Looked {
         self.lent.creatures.status_of(CreatureId(id), status)
     }
 
+    fn creature_kind_is(&self, kind: &str, tag: &str) -> bool {
+        self.creature_kinds.is_in(kind, tag)
+    }
+
+    fn creature_deed(&self, id: u32) -> Option<String> {
+        let deed = (self.lent.creatures).deed_of(CreatureId(id), &self.creature_kinds);
+        deed.map(str::to_owned)
+    }
+
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
         let held = (self.lent.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
         held.map(units)

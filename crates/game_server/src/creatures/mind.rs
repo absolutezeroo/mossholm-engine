@@ -589,6 +589,11 @@ impl Mind {
         }
     }
 
+    /// The deed it is at, among those of its kind.
+    pub(super) fn current_deed(&self) -> Option<usize> {
+        Some(self.doing?.deed)
+    }
+
     /// What is to be told if the deed it is at is left now.
     pub(super) fn cut_short(&self, rules: &Rules) -> Option<DeedNews> {
         let doing = self.doing?;

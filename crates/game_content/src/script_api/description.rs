@@ -1761,6 +1761,11 @@ pub const API: &[Module] = &[
                         of: Type::Optional(Kind::Item),
                         doc: "What that player struck with, nothing for an empty hand.",
                     },
+                    Field {
+                        name: "by_creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The creature whose blow killed it, when one did.",
+                    },
                 ],
             },
             Event {
@@ -2151,6 +2156,11 @@ pub const API: &[Module] = &[
                         of: Type::Optional(Kind::Player),
                         doc: "The player whose harm it was, when one did.",
                     },
+                    Field {
+                        name: "by_creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The creature that struck it, when one did.",
+                    },
                 ],
             },
             Event {
@@ -2176,6 +2186,11 @@ pub const API: &[Module] = &[
                         name: "player",
                         of: Type::Optional(Kind::Player),
                         doc: "The player its steps are about, when one is.",
+                    },
+                    Field {
+                        name: "other",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The other creature its steps are about, when one is.",
                     },
                 ],
             },
@@ -2312,6 +2327,27 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Seconds),
             },
             Read {
+                name: "kind_is",
+                doc: "Whether a kind of creatures is in a group of creatures (`tags/creatures/`); \
+                      `false` for a kind or a group no pack has.",
+                takes: &[
+                    field("kind", Kind::Text, "The kind, `pack:name`."),
+                    field(
+                        "tag",
+                        Kind::Text,
+                        "The group, `pack:name`, `#` before it or not.",
+                    ),
+                ],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "deed",
+                doc: "The name of the deed a creature is at, nothing between two and for one that is \
+                      gone.",
+                takes: &[CREATURE],
+                gives: Type::Optional(Kind::Text),
+            },
+            Read {
                 name: "data",
                 doc: "What this mod keeps on a creature, nothing for none. In `died` it still reads \
                       what the one that died kept. A table is a copy. After `set_data` in the same \
@@ -2363,7 +2399,8 @@ pub const API: &[Module] = &[
                 name: "request_deed",
                 doc: "Asks a creature for a deed of its kind's file, at its next thought: it cuts \
                       what it is at, unless that is of a higher rank. Refused for one no player is \
-                      near, which does not move, and about a player who is not there.",
+                      near, which does not move, and about one who is not there. It is about one thing \
+                      at most: a player, another creature, or a place.",
                 takes: &[
                     CREATURE,
                     field("deed", Kind::Text, "The name of the deed."),
@@ -2371,6 +2408,16 @@ pub const API: &[Module] = &[
                         name: "player",
                         of: Type::Optional(Kind::Player),
                         doc: "The player the steps that name `player` are about.",
+                    },
+                    Field {
+                        name: "creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The other creature the steps that name its kind are about.",
+                    },
+                    Field {
+                        name: "at",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "Where the step `go_to_place` goes: 48 blocks from it at most.",
                     },
                 ],
             },

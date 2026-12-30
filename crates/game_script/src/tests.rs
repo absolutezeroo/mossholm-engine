@@ -70,6 +70,14 @@ impl ScriptWorld for Flat {
         player == 7 && status == "ns:status"
     }
 
+    fn creature_kind_is(&self, kind: &str, tag: &str) -> bool {
+        kind == "ns:beast" && tag == "ns:group"
+    }
+
+    fn creature_deed(&self, id: u32) -> Option<String> {
+        (id == 5).then(|| "sit".to_owned())
+    }
+
     fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
         (at.1 == 2).then(|| "ns:fluid".to_owned())
     }
@@ -2006,6 +2014,7 @@ fn a_script_reads_creatures_asks_about_them_and_hears_of_them() {
         at,
         by: Some(7),
         item: None,
+        by_creature: None,
     }));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
@@ -2049,6 +2058,7 @@ fn a_script_asks_a_creature_for_a_deed_and_hears_what_becomes_of_it() {
         deed: "sit".to_owned(),
         phase: "done".to_owned(),
         player: None,
+        other: None,
     }));
     host.push(Event::CreaturesHarmed(CreaturesHarmedEvent {
         id: 5,
@@ -2056,6 +2066,7 @@ fn a_script_asks_a_creature_for_a_deed_and_hears_what_becomes_of_it() {
         at,
         harm: "ns:blow".to_owned(),
         by: Some(7),
+        by_creature: None,
     }));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
@@ -2106,6 +2117,7 @@ fn the_deaths_no_script_has_heard_yet_are_named() {
             at: Pos { x: 0, y: 0, z: 0 },
             by: None,
             item: None,
+            by_creature: None,
         }));
     }
     assert_eq!(
@@ -2153,6 +2165,63 @@ fn a_script_that_spawns_at_each_arrival_is_stopped() {
     assert_eq!(tick.failures.len(), 1, "{:?}", tick.failures);
     assert!(tick.commands.is_empty());
     assert!(!host.hears(Hook::CreaturesCame));
+}
+
+/// A deed is asked about one thing, and a script hears of the other creature.
+#[test]
+fn a_script_asks_about_a_creature_or_a_place_and_hears_who_did_it() {
+    let mut host = loaded(
+        r#"creatures.on_harmed(function(e)
+            print(e.by_creature, creatures.kind_is("ns:beast", "ns:group"), creatures.kind_is("ns:beast", "ns:other"))
+            print(creatures.deed(e.id), creatures.deed(e.id + 1))
+            creatures.request_deed(e.id, "sit", { creature = e.by_creature })
+            creatures.request_deed(e.id, "sit", { at = e.at })
+            creatures.request_deed(e.id, "sit", { player = 7 })
+        end)"#,
+    );
+    host.push(Event::CreaturesHarmed(CreaturesHarmedEvent {
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at: Pos { x: 1, y: 2, z: 3 },
+        harm: "ns:blow".to_owned(),
+        by: None,
+        by_creature: Some(9),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["9\ttrue\tfalse", "sit\tnil"]);
+    let asked: Vec<_> = (tick.commands.iter())
+        .filter_map(|one| match &one.command {
+            Command::CreaturesRequestDeed(of) => {
+                Some((of.player, of.creature, of.at.map(|at| (at.x, at.y, at.z))))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            (None, Some(9), None),
+            (None, None, Some((1, 2, 3))),
+            (Some(7), None, None),
+        ]
+    );
+}
+
+#[test]
+fn a_deed_about_two_things_or_none_stops_the_script() {
+    for source in [
+        "creatures.request_deed(5, 'sit', {})",
+        "creatures.request_deed(5, 'sit', { x = 1, y = 2, z = 3 })",
+        "creatures.request_deed(5, 'sit', { player = 7, creature = 9 })",
+        "creatures.request_deed(5, 'sit', { creature = -1 })",
+        "creatures.request_deed(5, 'sit', { at = 3 })",
+        "creatures.request_deed(5, 'sit', 'there')",
+        "creatures.kind_is(string.rep('x', 70000), 'ns:group')",
+        "for _ = 1, 10000 do creatures.deed(5) end",
+    ] {
+        failure_of(source);
+    }
 }
 
 /// A handler that decides an action reads no creature: what it would keep on one is dropped.
