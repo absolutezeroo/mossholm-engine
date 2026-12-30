@@ -253,6 +253,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `storage`, `timers`, `mods`, `server`
 - **Shown**: its name, in the list of packs of a new world.
 - **Kept**: its data stays in the save and comes back with it; `storage.on_upgrade` brings old data to the new version.
-- **Server**: a bound on each thing a script takes (`script_event_steps`, `script_storage_kib`...), the list `packs`.
+- **Server**: a bound on each thing a script takes (`script_event_steps`, `script_storage_kib`...), and on how often it may fail
+  before it is stopped (`script_failures`); the list `packs`.
 - **Example**: `content/examples/scripts/visits.luau`, `content/examples_bank/scripts/bank.luau`, `content/examples_bank/tests/bank.ron`
 - **Holes**: none known

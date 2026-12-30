@@ -22,7 +22,8 @@ pub const RULES: [&str; 10] = [
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
      `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_wearing` and \
      `on_taking_off`, `creatures.on_using` and `on_harming`: they are asked before, \
-     and the module's `refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.",
+     and the module's `refuse` there refuses. A script that fails as it decides refuses that one; \
+     one that is stopped refuses everything it would be asked about, until a reload.",
     "A command is asked, not done: the server makes the commands once the tick's handlers have \
      run, in the order asked, so a handler's own reads do not see them. It judges each; one it \
      refuses is logged, the others run.",
@@ -36,7 +37,11 @@ pub const RULES: [&str; 10] = [
     "When the server is busy, a handler runs on a later tick. Each script hears events in the \
      order they happened.",
     "Every script hearing an event gets it, the first loaded first while the server keeps up.",
-    "A script that fails, or takes too long, is stopped until the next reload. The server goes on.",
+    "A script that fails loses that event: nothing it asked is made, nothing it kept stays, and it \
+     hears the next one. One that ran too long or out of memory is loaded again, its local \
+     variables lost: what matters is kept in `storage`. If it decides, it is stopped at once \
+     instead, as what it protects may rest on them. One that goes on failing is stopped until the \
+     next reload.",
     "`print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.",
 ];
 

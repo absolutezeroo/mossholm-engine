@@ -182,7 +182,8 @@ fn id(raw: u32) -> PlayerId {
 /// A server app with an operator console: what it prints, and the sender standing for stdin.
 fn app() -> (App, Printed, Sender<ConsoleInput>) {
     let mut app = App::new();
-    app.add_plugins(plugin)
+    // The scripts register `/scripts` themselves.
+    app.add_plugins((plugin, crate::scripts::plugin))
         .init_resource::<ChunkSaves>()
         .init_resource::<Sessions>();
     let printed = Printed::default();

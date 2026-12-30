@@ -10,8 +10,8 @@ use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{BoundedText, ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{
-    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings, TouchRules,
-    insert_scripts,
+    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings, ServerRights,
+    TouchRules, insert_scripts,
 };
 use game_sim::{Items, Tick};
 use game_voxel::{BlockId, BlockPos, ItemTypeId};
@@ -1003,6 +1003,58 @@ fn a_script_refuses_a_break_before_it_is_made() {
     assert_eq!(told(&net, first), Vec::<BlockId>::new());
     send_break(&mut net, 1, second);
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
+}
+
+/// Whether the client was shown a line that holds `part`.
+fn is_told(net: &Net, part: &str) -> bool {
+    let received = net.client.world().resource::<Received>();
+    (received.messages.iter()).any(|message| {
+        matches!(message, WorldToClient::Notice { text, .. } if text.as_str().contains(part))
+    })
+}
+
+/// The first break makes the script run for ever: it is loaded again behind the game, and puts back the second.
+#[test]
+fn a_script_that_ran_too_long_is_loaded_again() {
+    let (mut net, [first, second]) = with_script(
+        r#"blocks.on_broken(function(event)
+            if event.at.x > players.position(event.player).x then while true do end end
+            blocks.set(event.at, event.block)
+        end)"#,
+    );
+    let before = server_block(&net, second).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told(net, first) == [BlockId::AIR]);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    net.step_until(|net| told(net, second) == [BlockId::AIR, before]);
+    assert!(!is_told(&net, "stopped"));
+}
+
+/// A script that decides runs for ever: nothing it is asked about is done from then on, and who may load the scripts
+/// again is told so.
+#[test]
+fn a_script_that_decides_and_runs_too_long_stays_closed_and_an_admin_is_told() {
+    let (mut net, [first, second]) =
+        with_script("blocks.on_breaking(function() while true do end end)");
+    let owner = (net.server.world().resource::<ServerRights>())
+        .rights_of(game_persistence::IdentityProvider::LocalHost);
+    net.server.world_mut().entity_mut(net.link).insert(owner);
+    let before = [first, second].map(|cell| server_block(&net, cell));
+    send_break(&mut net, 0, first);
+    net.step_until(|net| is_told(net, "The script ns:test is stopped"));
+    for _ in 0..60 {
+        net.step();
+    }
+    send_break(&mut net, 1, second);
+    for _ in 0..30 {
+        net.step();
+    }
+    let after = [first, second].map(|cell| server_block(&net, cell));
+    assert_eq!(after, before);
 }
 
 /// The first break gives what a recipe takes, has it made, and drops two of what it took away from

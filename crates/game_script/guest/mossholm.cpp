@@ -48,6 +48,9 @@ std::map<std::string, std::string> set_here;
 bool loading = false;
 bool in_event = false;
 int lines = 0;
+// The questions the event running may still ask, once the host said how many: at the first one.
+uint32_t questions = 0;
+bool questions_known = false;
 
 // ---- Memory and text ----------------------------------------------------------------------
 
@@ -181,9 +184,22 @@ int on(lua_State* L) {
     return 0;
 }
 
+// Counts what is about to be asked of the host as `cost` questions, as the host does. Past what an event may ask it is
+// an error the script may go on from: the host would end the instance for it, and with it all that the script holds.
+void question(lua_State* L, uint32_t cost = 1) {
+    if (!questions_known) {
+        questions = mod_questions();
+        questions_known = true;
+    }
+    if (questions < cost)
+        luaL_error(L, "more questions than one event may ask: `script_reads` in server.ron");
+    questions -= cost;
+}
+
 void reading(lua_State* L) {
     if (!in_event)
         luaL_error(L, "the world is read from a handler");
+    question(L);
 }
 
 int blocks_get(lua_State* L) {
@@ -474,6 +490,7 @@ bool decode(lua_State* L, Reader& in, int depth) {
 void keeping(lua_State* L) {
     if (!in_event)
         luaL_error(L, "storage and timers are used from a handler");
+    question(L);
 }
 
 // A name the host only reads: it points into the script's string, which stays at `index`.
@@ -669,8 +686,12 @@ int blocks_origin(lua_State* L) {
     return 1;
 }
 
+// The questions a structure counts as beside its own: `STRUCTURE_QUESTIONS` of the host's `script.rs`, less one.
+constexpr uint32_t MORE_FOR_A_STRUCTURE = 7;
+
 int blocks_structure(lua_State* L) {
     reading(L);
+    question(L, MORE_FOR_A_STRUCTURE);
     mossholm_script_api_blocks_pos_t at = position(L, 1);
     bool only = !lua_isnoneornil(L, 2);
     mod_string_t letter = only ? borrowed(L, 2) : mod_string_t{};
@@ -2817,6 +2838,7 @@ bool run(int hook, mod_list_command_t* ret, mod_string_t* err) {
     in_event = true;
     set_here.clear();
     lines = 0;
+    questions_known = false;
     for (int handler : handlers[hook]) {
         lua_getref(script, handler);
         lua_pushvalue(script, event);

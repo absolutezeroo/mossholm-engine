@@ -1811,11 +1811,6 @@ pub const API: &[Module] = &[
                         of: Type::Optional(Kind::Item),
                         doc: "What that player struck with, nothing for an empty hand.",
                     },
-                    Field {
-                        name: "by_creature",
-                        of: Type::Optional(Kind::Count),
-                        doc: "The creature whose blow killed it, when one did.",
-                    },
                 ],
             },
             Event {
@@ -2283,6 +2278,11 @@ pub const API: &[Module] = &[
                         name: "item",
                         of: Type::Optional(Kind::Item),
                         doc: "What that player struck with, nothing for an empty hand.",
+                    },
+                    Field {
+                        name: "by_creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The creature whose blow killed it, when one did.",
                     },
                 ],
             },

@@ -6,10 +6,16 @@ use game_content::blocks::ScriptParam;
 
 use super::*;
 
+mod faults;
 mod storage;
 
 /// Compiled once a test process: it takes seconds.
 static GUEST: LazyLock<Guest> = LazyLock::new(|| Guest::compile().expect("the guest compiles"));
+
+thread_local! {
+    /// The tick of [`Flat`]'s clock, for a test that lets time pass.
+    static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(1234 * 30) };
+}
 
 /// A world with one block and one player.
 #[derive(Default)]
@@ -304,7 +310,7 @@ impl ScriptWorld for Flat {
     }
 
     fn ticks(&self) -> u64 {
-        1234 * 30
+        NOW.get()
     }
 
     fn tick_rate(&self) -> u32 {
@@ -318,6 +324,21 @@ fn host(limits: Limits) -> ScriptHost<Flat> {
 
 fn loaded(source: &str) -> ScriptHost<Flat> {
     let mut host = host(Limits::default());
+    host.load("ns:test", source).expect("the script loads");
+    host
+}
+
+/// Limits under which the first failure of a script stops it.
+fn strict() -> Limits {
+    Limits {
+        failures: 1,
+        ..Limits::default()
+    }
+}
+
+/// As [`loaded`], by a server that stops a script at its first failure.
+fn loaded_strict(source: &str) -> ScriptHost<Flat> {
+    let mut host = host(strict());
     host.load("ns:test", source).expect("the script loads");
     host
 }
@@ -342,7 +363,7 @@ fn run(host: &mut ScriptHost<Flat>) -> Tick {
 
 /// The one failure of `source`'s handler of a broken block.
 fn failure_of(source: &str) -> String {
-    let mut host = loaded(&format!("blocks.on_broken(function(event) {source} end)"));
+    let mut host = loaded_strict(&format!("blocks.on_broken(function(event) {source} end)"));
     host.push(broken(7));
     let tick = run(&mut host);
     assert_eq!(tick.failures.len(), 1, "{:?}", tick.failures);
@@ -729,7 +750,8 @@ fn what_is_published_is_still_read_after_new_scripts_take_over() {
 
 #[test]
 fn what_a_script_loses_is_counted_and_asking_of_one_leaves_the_others() {
-    let mut host = two(
+    let mut host = two_within(
+        strict(),
         r#"blocks.on_broken(function() mods.send("ns:nobody", "x") end)"#,
         r#"blocks.on_broken(function() error("no") end)"#,
     );
@@ -998,7 +1020,7 @@ fn a_costly_script_does_not_take_the_others_turn() {
 
 #[test]
 fn a_failed_script_leaves_the_others_running() {
-    let mut host = loaded("players.on_left(function() error('boom') end)");
+    let mut host = loaded_strict("players.on_left(function() error('boom') end)");
     host.load("ns:other", "players.on_left(function() print('here') end)")
         .expect("loads");
     host.push(Event::PlayersLeft(PlayersLeftEvent { player: 1 }));
@@ -1072,7 +1094,7 @@ fn a_stopped_script_leaves_the_queue() {
     let mut host = host(Limits {
         waiting: 4,
         tick_steps: 1,
-        ..Limits::default()
+        ..strict()
     });
     host.load("ns:bad", "players.on_joined(function() error('boom') end)")
         .expect("loads");
@@ -1322,7 +1344,7 @@ fn an_event_queued_for_a_timer_started_again_is_not_heard() {
 
 #[test]
 fn a_script_adds_its_commands_as_it_loads_and_tells_players() {
-    let mut host = loaded(
+    let mut host = loaded_strict(
         r#"
         commands.add("hello")
         commands.add("hello")
@@ -1588,7 +1610,7 @@ fn a_decision_that_writes_data_asks_nothing_but_its_refusal() {
 fn a_script_that_decides_and_fails_refuses_until_it_is_loaded_again() {
     let source =
         "blocks.on_breaking(function(event) if event.player == 7 then error('no') end end)";
-    let mut host = loaded(source);
+    let mut host = loaded_strict(source);
     let (world, refused) = host.decide(Flat, &breaking(7));
     assert!(world.is_some());
     assert_eq!(refused.expect("refused").why, "");
@@ -2151,7 +2173,7 @@ fn a_creature_status_or_a_structure_out_of_bounds_stops_the_script() {
 /// One that answers each arrival with another has no more commands than any handler.
 #[test]
 fn a_script_that_spawns_at_each_arrival_is_stopped() {
-    let mut host = loaded(
+    let mut host = loaded_strict(
         "creatures.on_came(function(e) for _ = 1, 65 do creatures.spawn(e.kind, e.at) end end)",
     );
     host.push(Event::CreaturesCame(CreaturesCameEvent {
@@ -2423,7 +2445,7 @@ fn what_deciding_about_creatures_costs_is_not_taken_from_the_edits() {
 /// makes nothing but its refusal. One whose reason is past the bound stops the script, which refuses from then on.
 #[test]
 fn a_decision_about_a_creature_writes_nothing_on_it_and_its_reason_is_bounded() {
-    let mut host = loaded(
+    let mut host = loaded_strict(
         r#"creatures.on_using(function(e)
             creatures.set_data(e.id, 1)
             creatures.remove(e.id)
@@ -2442,7 +2464,8 @@ fn a_decision_about_a_creature_writes_nothing_on_it_and_its_reason_is_bounded() 
 
 #[test]
 fn a_script_that_fails_deciding_what_is_taken_off_refuses_from_then_on() {
-    let mut host = loaded(r#"items.on_taking_off(function() items.refuse(("x"):rep(300)) end)"#);
+    let mut host =
+        loaded_strict(r#"items.on_taking_off(function() items.refuse(("x"):rep(300)) end)"#);
     let off = Event::ItemsTakingOff(ItemsTakingOffEvent {
         player: 7,
         item: "ns:ring".to_owned(),
@@ -2498,7 +2521,7 @@ fn a_script_hears_what_is_worn_and_reads_it() {
 #[test]
 fn a_script_that_fails_deciding_a_container_refuses_from_then_on() {
     let mut host =
-        loaded(r#"containers.on_putting(function() containers.refuse(("x"):rep(300)) end)"#);
+        loaded_strict(r#"containers.on_putting(function() containers.refuse(("x"):rep(300)) end)"#);
     let (world, refused) = host.decide(Flat, &putting(1));
     assert_eq!(refused.expect("refused").why, "");
     let (_, refused) = host.decide(world.expect("given back"), &putting(1));
@@ -3087,7 +3110,11 @@ fn a_move_inside_that_cannot_be_asked_stops_the_script() {
 
 /// Two scripts of two packs, `ns:asker` and `other:machine`.
 fn two(asker: &str, machine: &str) -> ScriptHost<Flat> {
-    let mut host = host(Limits::default());
+    two_within(Limits::default(), asker, machine)
+}
+
+fn two_within(limits: Limits, asker: &str, machine: &str) -> ScriptHost<Flat> {
+    let mut host = host(limits);
     host.load("ns:asker", asker).expect("the script loads");
     host.load("other:machine", machine)
         .expect("the script loads");
@@ -3184,7 +3211,8 @@ fn a_public_key_is_read_by_another_pack_and_no_other_key() {
 /// What an event that fails published is not.
 #[test]
 fn a_failed_event_publishes_nothing() {
-    let mut host = two(
+    let mut host = two_within(
+        strict(),
         r#"blocks.on_broken(function()
                storage.set("public:rate", 3)
                error("no")

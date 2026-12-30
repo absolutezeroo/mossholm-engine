@@ -1089,8 +1089,6 @@ interface types {
         by: option<player>,
         /// What that player struck with, nothing for an empty hand.
         item: option<item-name>,
-        /// The creature whose blow killed it, when one did.
-        by-creature: option<u32>,
     }
     /// A player died.
     record harms-died-event {
@@ -1289,6 +1287,8 @@ interface types {
         by: option<player>,
         /// What that player struck with, nothing for an empty hand.
         item: option<item-name>,
+        /// The creature whose blow killed it, when one did.
+        by-creature: option<u32>,
     }
     /// A creature this script asked for is there. Heard at the next tick, by the script that asked alone.
     record creatures-made-event {
@@ -1823,6 +1823,10 @@ world mod {
 
     /// A line of the server's log: what `print` writes.
     import log: func(message: string);
+
+    /// The questions about the world that the event running may ask in all. Past them the host
+    /// ends the instance: the guest makes an error of the one too many first.
+    import questions: func() -> u32;
 
     /// Runs one script, which registers its handlers: what it hears. `name` is its own
     /// name in messages, `allowed` the modules it may use.
