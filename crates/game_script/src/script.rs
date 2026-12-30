@@ -201,6 +201,10 @@ pub trait ScriptWorld: 'static {
     fn creature_data(&self, _pack: &str, _id: u32) -> Option<Vec<u8>> {
         None
     }
+    /// How much the creature `id` trusts a player, from 0 to 100.
+    fn creature_trust(&self, _id: u32, _player: u32) -> Option<f64> {
+        None
+    }
     /// What the creature `id` has of the gauge `gauge` of its kind.
     fn creature_gauge(&self, _id: u32, _gauge: &str) -> Option<f64> {
         None
@@ -341,7 +345,8 @@ fn bounded(command: &Command) -> bool {
         Command::CreaturesSpawn(spawn) => name(&spawn.kind) && spawn.tag.as_ref().is_none_or(name),
         Command::CreaturesHarm(harm) => name(&harm.harm),
         Command::CreaturesAdd(add) => name(&add.gauge),
-        Command::CreaturesRemove(_) => true,
+        Command::CreaturesRemove(_) | Command::CreaturesSetTrust(_) => true,
+        Command::CreaturesRequestDeed(request) => name(&request.deed),
         Command::CreaturesSetData(set) => value(&set.value),
         // Ids, slots and counts are the server's to judge.
         Command::GroundTake(_)
@@ -442,10 +447,14 @@ pub fn made_together(command: &Command) -> bool {
     }
 }
 
-/// Whether `command` writes what mods keep, on a stack, a block or a creature: none is made of an
+/// Whether `command` writes over what was read, on a stack, a block or a creature: none is made of an
 /// action being decided, where what it was read from may have changed, or was not there to read.
 pub(crate) fn writes_data(command: &Command) -> bool {
-    made_together(command) || matches!(command, Command::CreaturesSetData(_))
+    made_together(command)
+        || matches!(
+            command,
+            Command::CreaturesSetData(_) | Command::CreaturesSetTrust(_)
+        )
 }
 
 impl<W> types::Host for State<W> {}
@@ -718,6 +727,10 @@ impl<W: ScriptWorld> creatures::Host for State<W> {
 
     fn gauge(&mut self, id: u32, gauge: String) -> wasmtime::Result<Option<f64>> {
         Ok(self.read()?.creature_gauge(id, &gauge))
+    }
+
+    fn trust(&mut self, id: u32, player: u32) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.creature_trust(id, player))
     }
 
     fn add_use(&mut self, kind: Option<String>, item: Option<String>) -> wasmtime::Result<bool> {
@@ -1105,6 +1118,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::CreaturesUsed(event) => exports.call_creatures_used(store, event),
             Event::CreaturesDied(event) => exports.call_creatures_died(store, event),
             Event::CreaturesMade(event) => exports.call_creatures_made(store, event),
+            Event::CreaturesHarmed(event) => exports.call_creatures_harmed(store, event),
+            Event::CreaturesDeed(event) => exports.call_creatures_deed(store, event),
         }
     }
 }

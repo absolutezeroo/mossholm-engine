@@ -876,6 +876,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn push(&mut self, event: Event) {
         let hook = event.hook();
         let event = Arc::new(event);
+        // Many creatures leave room for what a script cannot miss.
+        let room = if matches!(hook, Hook::CreaturesDeed | Hook::CreaturesHarmed) {
+            self.limits.waiting / 2
+        } else {
+            self.limits.waiting
+        };
         let place = self.pushed;
         self.pushed = self.pushed.wrapping_add(1);
         for hearing in &mut self.scripts {
@@ -883,7 +889,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 continue;
             }
             hearing.counts.received = hearing.counts.received.saturating_add(1);
-            if hearing.queue.len() >= self.limits.waiting {
+            if hearing.queue.len() >= room {
                 hearing.counts.dropped = hearing.counts.dropped.saturating_add(1);
                 self.dropped += 1;
                 continue;

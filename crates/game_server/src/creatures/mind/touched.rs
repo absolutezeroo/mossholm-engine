@@ -6,7 +6,7 @@ use game_protocol::{MoveInput, PlayerId};
 use game_voxel::{ItemTypeId, SubBlockPos};
 
 use super::steps::Goes;
-use super::{Ask, Mind};
+use super::{Ask, Mind, Phase};
 use crate::creatures::rules::{Rules, Takes};
 use crate::creatures::senses::{Met, Other, trust_in};
 
@@ -60,8 +60,36 @@ impl Mind {
             self.inner.learn(met, now);
         }
         if let Some(deed) = rule.does {
-            self.wanted = Some((deed, Other::Player(player)));
+            self.wanted = Some((deed, Some(Other::Player(player))));
         }
+    }
+
+    /// Has it do the deed of this number, about `about`, met as `met` if it is: at its next thought. One that is at
+    /// it already goes on.
+    pub(in crate::creatures) fn request(
+        &mut self,
+        deed: usize,
+        (about, met): (Option<Other>, Option<Met>),
+        now: u64,
+    ) {
+        let at_it = |doing: super::Doing| {
+            doing.deed == deed && about.is_none_or(|about| doing.about == Some(about))
+        };
+        if self.doing.is_some_and(at_it) {
+            // The last asked wins: one noted before it is forgotten.
+            self.wanted = None;
+            return;
+        }
+        if let Some(met) = met {
+            self.inner.learn(met, now);
+        }
+        self.wanted = Some((deed, about));
+    }
+
+    /// From now on it trusts `player` by `value`, at the time `clock` of the world.
+    pub(in crate::creatures) fn set_trust(&mut self, player: PlayerId, value: i32, clock: u64) {
+        let by = value.saturating_sub(trust_in(self.trusts(), player));
+        self.inner.trust(player, by, clock);
     }
 
     /// Begins the deed that was asked for, unless it is at one of a higher rank: it flees rather than eats.
@@ -75,7 +103,9 @@ impl Mind {
         };
         let before = self.doing;
         let rank = |at: usize| does.get(at).map(|deed| deed.rank);
+        let ends = self.news.len();
         if before.is_some_and(|doing| rank(doing.deed) > Some(deed.rank)) {
+            self.tell(ask.rules, ends, (index, Phase::Refused, about));
             return;
         }
         let mut begun = MoveInput {
@@ -83,12 +113,17 @@ impl Mind {
             ..*input
         };
         let route = std::mem::take(&mut self.route);
-        if self.begin((index, deed), Some(about), ask, &mut begun) != Goes::On {
+        let goes = self.begin((index, deed), about, ask, &mut begun);
+        if goes != Goes::On {
             self.route = route;
+            if goes == Goes::Failed {
+                self.tell(ask.rules, ends, (index, Phase::Refused, about));
+            }
             return;
         }
         *input = begun;
         if let Some(before) = before {
+            self.tell(ask.rules, ends, (before.deed, Phase::Cut, before.about));
             self.rest(ask.rules, before.deed, Goes::Done, ask.now);
         }
     }

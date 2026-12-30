@@ -74,11 +74,16 @@ use harmed::DiesOf;
 pub(crate) use judged::{CreatureJudge, LetsTouch, Touching};
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, what_hurts};
+use mind::DeedNews;
+pub(crate) use mind::Phase;
 use mind::{About, Ask, Asked, Mind, Shown, Thought};
 use over::Lights;
 pub(crate) use over::{Above, Over};
 use paths::{Found, search};
-pub(crate) use scripted::{CreatureDied, CreatureUsed, Remains, SeenCreature};
+use scripted::CreatureNews;
+pub(crate) use scripted::{
+    CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, Remains, SeenCreature,
+};
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
 pub(crate) use tell::KnownCreatures;
@@ -317,6 +322,9 @@ pub struct Creatures {
     called: Vec<(CreatureId, ActName)>,
     /// The harms that took something, each by its kind.
     hurt: Vec<(CreatureId, ContentName)>,
+    /// What scripts have yet to hear, in the order it happened: what became of the told deeds, and who was
+    /// harmed and lived.
+    news: Vec<CreatureNews>,
     gone: Vec<CreatureId>,
     /// Those of them that died.
     died: BTreeSet<CreatureId>,
@@ -983,7 +991,13 @@ impl Creatures {
             calls: call,
             deals: blow,
             next,
+            told,
         } = creature.mind.think(&ask, creature.input, moves, about);
+        for news in told {
+            let cell = creature.state.pos.block();
+            let deed = CreatureDeed::of(news, (id, cell), kind);
+            self.news.extend(deed.map(CreatureNews::Deed));
+        }
         if let Some(asked) = asks {
             self.asks.insert((now, id), asked);
         }
@@ -1149,7 +1163,12 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
         // From where the players are once they moved.
-        (step_creatures, ways::look_for_ways, spawns::make_spawns)
+        (
+            step_creatures,
+            scripted::report_to_scripts,
+            ways::look_for_ways,
+            spawns::make_spawns,
+        )
             .chain()
             .after(SimSet::Movement)
             .run_if(resource_exists::<Blocks>)

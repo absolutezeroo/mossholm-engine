@@ -2029,6 +2029,46 @@ fn a_script_reads_creatures_asks_about_them_and_hears_of_them() {
 }
 
 #[test]
+fn a_script_asks_a_creature_for_a_deed_and_hears_what_becomes_of_it() {
+    let mut host = loaded(
+        r#"creatures.on_deed(function(e)
+            print(e.id, e.deed, e.phase, e.player)
+            creatures.request_deed(e.id, "sit")
+            creatures.request_deed(e.id, "follow", 7)
+        end)
+        creatures.on_harmed(function(e)
+            print(e.id, e.harm, e.by, creatures.trust(e.id, 7))
+            creatures.set_trust(e.id, 7, 40)
+        end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    host.push(Event::CreaturesDeed(CreaturesDeedEvent {
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at,
+        deed: "sit".to_owned(),
+        phase: "done".to_owned(),
+        player: None,
+    }));
+    host.push(Event::CreaturesHarmed(CreaturesHarmedEvent {
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at,
+        harm: "ns:blow".to_owned(),
+        by: Some(7),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(printed(&tick), ["5\tsit\tdone\tnil", "5\tns:blow\t7\tnil"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::CreaturesRequestDeed(of) if of.player.is_none()));
+    assert!(matches!(asked[1], Command::CreaturesRequestDeed(of) if of.player == Some(7)));
+    assert!(
+        matches!(asked[2], Command::CreaturesSetTrust(of) if of.player == 7 && of.value == 40.0)
+    );
+}
+
+#[test]
 fn what_a_handler_keeps_on_a_creature_it_reads_back() {
     let mut host = loaded(
         r#"creatures.on_used(function(e)

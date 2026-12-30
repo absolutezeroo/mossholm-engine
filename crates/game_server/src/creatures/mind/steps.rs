@@ -11,7 +11,7 @@ use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 use super::attack::Attack;
 use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
-use super::{Ask, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind};
+use super::{Ask, DeedNews, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind, Phase};
 use crate::creatures::paths::{Goal, aside};
 use crate::creatures::rules::{Deed, Step};
 use crate::creatures::senses::{Other, apart};
@@ -154,7 +154,8 @@ pub(super) enum Begun {
 }
 
 impl Mind {
-    /// Begins the deed `deed`, of the number `index`, about the one `about` says if it does; `On`: it is at it.
+    /// Begins the deed `deed`, of the number `index`, about the one `about` says if it does; `On`: it is at it,
+    /// `Done`: it was over as it began.
     pub(super) fn begin(
         &mut self,
         (index, deed): (usize, &Deed),
@@ -171,8 +172,21 @@ impl Mind {
             act: Act::Stands,
         };
         let goes = self.next_step(&mut doing, deed, ask, input);
+        if goes == Goes::Failed {
+            return goes;
+        }
+        let news = |phase| DeedNews {
+            deed: index,
+            phase,
+            about: doing.about,
+        };
+        if deed.told {
+            self.news.push(news(Phase::Began));
+        }
         if goes == Goes::On {
             self.doing = Some(doing);
+        } else if deed.told {
+            self.news.push(news(Phase::Done));
         }
         goes
     }

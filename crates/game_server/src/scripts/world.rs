@@ -10,7 +10,7 @@ use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
 use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
-use game_protocol::CreatureId;
+use game_protocol::{CreatureId, PlayerId};
 use game_script::{
     Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack, WornStack,
 };
@@ -390,6 +390,12 @@ impl ScriptWorld for Looked {
         let at = BlockPos::new(x, y, z);
         let seen = (self.lent.creatures).seen_around(at, within, asked, &self.creature_kinds);
         seen.into_iter().map(creature).collect()
+    }
+
+    fn creature_trust(&self, id: u32, player: u32) -> Option<f64> {
+        let player = PlayerId::new(player)?;
+        let held = self.lent.creatures.trust_of(CreatureId(id), player);
+        held.map(units)
     }
 
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {

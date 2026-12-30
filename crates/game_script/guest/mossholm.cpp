@@ -2163,6 +2163,38 @@ int creatures_set_data(lua_State* L) {
     return 0;
 }
 
+int creatures_trust(lua_State* L) {
+    reading(L);
+    uint32_t id = creature_id(L, 1);
+    double held = 0;
+    if (mossholm_script_api_creatures_trust(id, player(L, 2), &held))
+        lua_pushnumber(L, held);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int creatures_set_trust(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_SET_TRUST);
+    out.val.creatures_set_trust.id = creature_id(L, 1);
+    out.val.creatures_set_trust.value = amount(L, 3);
+    out.val.creatures_set_trust.player = player(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int creatures_request_deed(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REQUEST_DEED);
+    out.val.creatures_request_deed.id = creature_id(L, 1);
+    bool about = !lua_isnoneornil(L, 3);
+    out.val.creatures_request_deed.player.is_some = about;
+    if (about)
+        out.val.creatures_request_deed.player.val = player(L, 3);
+    out.val.creatures_request_deed.deed = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
 int creatures_add_use(lua_State* L) {
     if (!loading)
         luaL_error(L, "uses on creatures are added as the script loads");
@@ -2573,7 +2605,9 @@ const std::vector<Module>& modules() {
           {"on_harming", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMING},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USED},
           {"on_died", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED},
-          {"on_made", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE}},
+          {"on_made", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE},
+          {"on_harmed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMED},
+          {"on_deed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DEED}},
          {{"get", creatures_get},
           {"around", creatures_around},
           {"gauge", creatures_gauge},
@@ -2584,7 +2618,10 @@ const std::vector<Module>& modules() {
           {"harm", creatures_harm},
           {"add", creatures_add},
           {"set_data", creatures_set_data},
-          {"refuse", creatures_refuse}}},
+          {"refuse", creatures_refuse},
+          {"trust", creatures_trust},
+          {"set_trust", creatures_set_trust},
+          {"request_deed", creatures_request_deed}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -3210,6 +3247,31 @@ extern "C" bool exports_mod_creatures_harming(mod_creatures_harming_event_t* e,
     word("harm", e->harm);
     mossholm_script_api_types_creatures_harming_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMING, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_harmed(mod_creatures_harmed_event_t* e,
+                                             mod_list_command_t* ret, mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    if (e->by.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by.val));
+        lua_setfield(script, -2, "by");
+    }
+    word("harm", e->harm);
+    mossholm_script_api_types_creatures_harmed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMED, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_deed(mod_creatures_deed_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    word("deed", e->deed);
+    word("phase", e->phase);
+    mossholm_script_api_types_creatures_deed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DEED, ret, err);
 }
 
 extern "C" bool exports_mod_creatures_used(mod_creatures_used_event_t* e, mod_list_command_t* ret,

@@ -6,14 +6,18 @@ use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_protocol::CreatureId;
-use game_script::{Command, CreaturesDiedEvent, CreaturesMadeEvent, CreaturesUsedEvent, Event};
+use game_protocol::{CreatureId, PlayerId};
+use game_script::{
+    Command, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent, CreaturesMadeEvent,
+    CreaturesUsedEvent, Event,
+};
 use game_sim::{Blocks, Bodies, Items, VoxelWorld};
 use game_voxel::ItemTypeId;
 
 use crate::creatures::harmed::Attacker;
 use crate::creatures::{
-    CreatureDied, CreatureLimits, CreatureUsed, Creatures, Kinds, Land, Remains,
+    CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed, Creatures, Kinds,
+    Land, Remains,
 };
 use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
@@ -125,6 +129,18 @@ impl ScriptCreatures<'_, '_> {
                 creatures.set_data(CreatureId(set.id), kept)?;
                 Ok(None)
             }
+            Command::CreaturesRequestDeed(request) => {
+                let about = request.player.map(player_named).transpose()?;
+                let asked = (request.deed.as_str(), about);
+                creatures.request_deed(CreatureId(request.id), asked, kinds)?;
+                Ok(None)
+            }
+            Command::CreaturesSetTrust(set) => {
+                let value = thousandths(set.value).ok_or("the trust is no number")?;
+                let trusts = (player_named(set.player)?, value);
+                creatures.set_trust(CreatureId(set.id), trusts)?;
+                Ok(None)
+            }
             Command::CreaturesRemove(remove) => {
                 creatures.take_away(CreatureId(remove.id))?;
                 Ok(None)
@@ -156,6 +172,50 @@ impl ScriptCreatures<'_, '_> {
     }
 }
 
+/// The player a script names by its number.
+fn player_named(player: u32) -> Result<PlayerId, String> {
+    PlayerId::new(player).ok_or_else(|| "no player has that number".to_owned())
+}
+
+/// One was harmed and lives, told after what happened before.
+pub(super) fn creature_harmed(
+    harmed: On<'_, '_, CreatureHarmed>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let event = Event::CreaturesHarmed(CreaturesHarmedEvent {
+        id: harmed.id.0,
+        kind: harmed.kind.clone(),
+        at: script_pos(harmed.cell),
+        harm: harmed.harm.clone(),
+        by: harmed.by.map(PlayerId::get),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// One began a told deed, or what became of it.
+pub(super) fn creature_deed(
+    deed: On<'_, '_, CreatureDeed>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let event = Event::CreaturesDeed(CreaturesDeedEvent {
+        id: deed.id.0,
+        kind: deed.kind.clone(),
+        at: script_pos(deed.cell),
+        deed: deed.deed.clone(),
+        phase: deed.phase.name().to_owned(),
+        player: deed.player.map(PlayerId::get),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
 /// One died, told after what happened before.
 pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
@@ -170,7 +230,7 @@ pub(super) fn creature_died(
         id: died.id.0,
         kind: died.kind.clone(),
         at: script_pos(died.cell),
-        by: died.by.map(game_protocol::PlayerId::get),
+        by: died.by.map(PlayerId::get),
         item: item_name(items.as_deref(), died.with),
     });
     if let Some(mut frame) = frame {

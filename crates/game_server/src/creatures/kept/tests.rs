@@ -1,5 +1,7 @@
 //! What is written of creatures and when, and how they come back.
 
+use game_protocol::PlayerId;
+
 use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
 use super::*;
 use crate::creatures::senses::Other;
@@ -423,4 +425,27 @@ fn a_group_across_two_chunks_is_the_same_after_a_restart() {
         let three = BTreeMap::from([(2, None), (3, Some(2)), (4, Some(2))]);
         assert_eq!(led(&mut again, &shipped, &world), three, "{order:?}");
     }
+}
+
+/// Whom one trusts by a script's word is written at once, and it trusts them still when it comes back.
+#[test]
+fn a_trust_a_mod_sets_goes_with_its_row() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    let id = shipped.put(&mut creatures, &world, "hen", 0, 0);
+    written(&mut creatures, &shipped);
+    let player = PlayerId::new(1).unwrap();
+    creatures.set_trust(id, (player, 40_000)).unwrap();
+    let rows = written(&mut creatures, &shipped);
+    assert_eq!(rows.len(), 1);
+
+    let mut again = opened(&rows, 0);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        &shipped.kinds,
+        shipped.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    assert_eq!(again.trust_of(back, player), Some(40_000));
 }

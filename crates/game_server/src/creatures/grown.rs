@@ -8,7 +8,7 @@ use game_protocol::CreatureId;
 use game_sim::overlaps_solid;
 
 use super::mind::Draws;
-use super::{Comes, Creatures, Kinds, Land};
+use super::{Comes, CreatureDeed, CreatureNews, Creatures, Kinds, Land};
 
 impl Creatures {
     /// `id` becomes what its kind grows into, if its time has come and its new body has room. Asked at each of its
@@ -55,9 +55,13 @@ impl Creatures {
         let home = creature.mind.home();
         let data = creature.data.clone();
         let (chunk, kind) = (creature.chunk, creature.kind);
+        let cell = feet.block();
+        let left = (creature.mind.cut_short(&from.rules))
+            .and_then(|news| CreatureDeed::of(news, (id, cell), from));
         let Some(grown) = self.put((grows.into, needs), comes) else {
             return;
         };
+        self.news.extend(left.map(CreatureNews::Deed));
         if let Some(creature) = self.all.get_mut(&grown) {
             creature.mind.remembers(trusts, home);
             creature.data = data;

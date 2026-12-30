@@ -50,6 +50,15 @@ pub(crate) enum Other {
     Creature(CreatureId),
 }
 
+impl Other {
+    pub(crate) fn player(self) -> Option<PlayerId> {
+        match self {
+            Self::Player(player) => Some(player),
+            Self::Creature(_) => None,
+        }
+    }
+}
+
 /// One as it is now, for those that may sense it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Met {

@@ -1314,7 +1314,7 @@ fn a_handler_reads_all_that_the_one_before_it_changed() {
     crate::items::close(net, writer, player);
 }
 
-/// A script makes a creature, reads it, harms it to death and hears of it.
+/// A script makes a creature, reads it, has it trust a player, harms it, then to death, and hears of both.
 #[test]
 fn a_script_makes_a_creature_and_harms_it_to_death() {
     let temp = TempDir::new("script-creatures");
@@ -1336,9 +1336,10 @@ fn a_script_makes_a_creature_and_harms_it_to_death() {
                 ..ContentRules::default()
             }),
         );
-        let source = r#"local hen, cell = "mossholm_survival:hen", nil
+        let source = r#"local hen, cell, who = "mossholm_survival:hen", nil, nil
             commands.add("go")
             commands.on_typed(function(event)
+                who = event.player
                 local feet = players.position(event.player)
                 cell = { x = feet.x + 1, y = feet.y - 1, z = feet.z }
                 creatures.spawn(hen, { x = feet.x + 2, y = feet.y + 2, z = feet.z }, "prey")
@@ -1349,6 +1350,12 @@ fn a_script_makes_a_creature_and_harms_it_to_death() {
                 assert(creatures.around(event.at, 4, hen)[1].id == event.id)
                 assert(creatures.gauge(event.id, "mossholm_survival:life") == 4)
                 creatures.set_data(event.id, { name = "one" })
+                creatures.set_trust(event.id, who, 40)
+                creatures.harm(event.id, "mossholm_survival:fall", 1)
+            end)
+            creatures.on_harmed(function(event)
+                assert(event.harm == "mossholm_survival:fall" and event.by == nil)
+                assert(creatures.trust(event.id, who) == 40)
                 creatures.harm(event.id, "mossholm_survival:fall", 100)
             end)
             creatures.on_died(function(event)

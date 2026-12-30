@@ -795,6 +795,10 @@ asked about. It reads the players as `judge::look` copied them: `look` also runs
 next tick, in `Update` and in `FixedLast`. Decisions about creatures have their own steps, apart from those about edits. Harms of creatures
 and of scripts are not asked.
 
+**Asked and told** (`creatures.request_deed`, `on_deed`, `on_harmed`). A request is noted on the mind as the deed a use asks for is,
+and begun at its next thought. The mind notes when a deed marked `told` begins and how it ends; `Creatures` keeps that and the harms one
+lived through, in the order they happened, until `report_to_scripts`, at the creatures' turn of the next fixed tick, whatever did them.
+
 **Data kept on a creature** (`creatures.set_data`). One compartment for each pack, in the bytes of a stack's data (`inventory::StackData`), on
 the creature and in its row (`creature.data`, written with the rest of it, hence the small cap `MAX_CREATURE_DATA_LEN`). It goes to what it
 grows into. One that only passes keeps none. A death hands it to `Remains`, kept until no

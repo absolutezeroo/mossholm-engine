@@ -2117,6 +2117,48 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "harmed",
+                doc: "A harm took from a creature, and it lives: one that dies of it is told by \
+                      `died` alone. Whoever did it, a script too.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    HARM,
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose harm it was, when one did.",
+                    },
+                ],
+            },
+            Event {
+                name: "deed",
+                doc: "A creature began a deed its file marks `told`, or it is over. One that \
+                      dies, is taken away or leaves the memory says no end.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    field(
+                        "deed",
+                        Kind::Text,
+                        "The name of the deed in its kind's file.",
+                    ),
+                    field(
+                        "phase",
+                        Kind::Text,
+                        "`began`; `done`, `failed` or `cut` by another as it ends; `refused` for \
+                         one asked for and not begun.",
+                    ),
+                    Field {
+                        name: "player",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player its steps are about, when one is.",
+                    },
+                ],
+            },
+            Event {
                 name: "used",
                 doc: "A player used an item, or an empty hand, on a creature, and nothing kept \
                       it from doing so. Heard for what its kind's file takes and for what a \
@@ -2207,6 +2249,13 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Amount),
             },
             Read {
+                name: "trust",
+                doc: "How much a creature trusts a player, from 0, a stranger, to 100; nothing once \
+                      the creature is gone.",
+                takes: &[CREATURE, PLAYER],
+                gives: Type::Optional(Kind::Amount),
+            },
+            Read {
                 name: "data",
                 doc: "What this mod keeps on a creature, nothing for none. In `died` it still reads \
                       what the one that died kept. A table is a copy. After `set_data` in the same \
@@ -2253,6 +2302,27 @@ pub const API: &[Module] = &[
                 name: "remove",
                 doc: "Takes a creature out of the world. It leaves nothing.",
                 takes: &[CREATURE],
+            },
+            Command {
+                name: "request_deed",
+                doc: "Asks a creature for a deed of its kind's file, at its next thought: it cuts \
+                      what it is at, unless that is of a higher rank. Refused for one no player is \
+                      near, which does not move, and about a player who is not there.",
+                takes: &[
+                    CREATURE,
+                    field("deed", Kind::Text, "The name of the deed."),
+                    Field {
+                        name: "player",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player the steps that name `player` are about.",
+                    },
+                ],
+            },
+            Command {
+                name: "set_trust",
+                doc: "Sets how much a creature trusts a player, kept with it: 0 to 100, 0 for a \
+                      stranger again. A handler that decides may not: nothing it asked is made.",
+                takes: &[CREATURE, PLAYER, field("value", Kind::Amount, "The trust.")],
             },
             Command {
                 name: "harm",

@@ -14,7 +14,7 @@ use game_sim::{Blocks, Bodies, Tick, push_away};
 use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::senses::{Met, Other};
-use super::{CreatureDied, Creatures, Kinds, NEAR_A_BLOCK, corners};
+use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
 use crate::inventory::OwedGives;
 use crate::inventory::StackData;
 use crate::loot::{Asked, Drawn, LootRules};
@@ -162,6 +162,14 @@ impl Creatures {
         if dies {
             self.dying.insert(id, of);
         } else {
+            // One that dies of it is told as dead alone.
+            self.news.push(CreatureNews::Harmed(CreatureHarmed {
+                id,
+                kind: kind.name.as_str().to_owned(),
+                cell: creature.state.pos.block(),
+                harm: harm.name.to_string(),
+                by: by.and_then(|met| met.who.player()),
+            }));
             self.thinks_soon(id);
             self.write_by(id, now);
         }

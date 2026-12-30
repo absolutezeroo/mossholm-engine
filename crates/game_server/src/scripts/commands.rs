@@ -303,6 +303,11 @@ impl<'a> About<'a> {
             },
             Command::CreaturesSetData(_) => Self::new("creatures.set_data"),
             Command::CreaturesAdd(add) => Self::new("creatures.add").named(&add.gauge),
+            Command::CreaturesRequestDeed(request) => Self {
+                player: request.player,
+                ..Self::new("creatures.request_deed").named(&request.deed)
+            },
+            Command::CreaturesSetTrust(set) => Self::new("creatures.set_trust").player(set.player),
             Command::EmotesPlay(play) => Self::new("emotes.play")
                 .player(play.player)
                 .named(&play.emote),

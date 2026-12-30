@@ -249,6 +249,8 @@ fn live(
     let ticks = ((f64::from(lab.days) * f64::from(day_ticks)).ceil() as u64).max(1);
     for tick in 0..ticks {
         creatures.tick(kinds, land, Over::at(day.hour(tick)), usize::MAX);
+        // No script hears of it.
+        creatures.news.clear();
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);

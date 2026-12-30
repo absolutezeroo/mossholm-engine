@@ -734,7 +734,9 @@ pub(super) fn run_scripts(
                     | Command::CreaturesRemove(_)
                     | Command::CreaturesAdd(_)
                     | Command::CreaturesHarm(_)
-                    | Command::CreaturesSetData(_)) => {
+                    | Command::CreaturesSetData(_)
+                    | Command::CreaturesRequestDeed(_)
+                    | Command::CreaturesSetTrust(_)) => {
                         let by = match command {
                             Command::CreaturesHarm(harm) => {
                                 harm.by.map(|player| present.attacker(player)).transpose()

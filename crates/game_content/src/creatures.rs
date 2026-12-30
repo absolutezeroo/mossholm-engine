@@ -676,6 +676,9 @@ pub struct Deed {
     /// It is never drawn: it begins only when a rule of `takes` asks for it, whatever `when` and `by` say.
     #[serde(default)]
     pub asked: bool,
+    /// Mods' scripts hear when it begins and how it ends (`creatures.on_deed`).
+    #[serde(default)]
+    pub told: bool,
 }
 
 /// What a deed is worth now, from 0 to 1.

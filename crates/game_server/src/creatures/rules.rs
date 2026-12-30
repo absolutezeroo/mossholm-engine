@@ -338,8 +338,10 @@ pub(super) struct Deed {
     pub when: Option<Test>,
     pub lasts: Option<Test>,
     pub again_s: Option<Between>,
-    /// Only one of its `takes` begins it.
+    /// Only one of its `takes`, or a script, begins it.
     pub asked: bool,
+    /// Scripts hear when it begins and how it ends.
+    pub told: bool,
 }
 
 /// Whom a kind's file speaks of: the others are not looked for.
@@ -761,6 +763,7 @@ impl Maker<'_> {
             lasts: self.maybe(deed.lasts.as_ref())?,
             again_s: deed.again_s,
             asked: deed.asked,
+            told: deed.told,
         })
     }
 

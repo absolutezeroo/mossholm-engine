@@ -209,10 +209,11 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.19.0)
+### What is there (written 2026-12-30; API 0.20.0)
 
-`creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_died`, `on_made`; `get`, `around`,
-`gauge`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
+`creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_harmed`, `on_deed`, `on_died`,
+`on_made`; `get`, `around`, `gauge`, `trust`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
+`request_deed`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
 |---|---|
@@ -255,11 +256,31 @@ the character is: nothing is taken from another game. **The first picture is sho
 | A script that decides and has failed | Every use and blow of a player on a creature is refused, until a reload |
 | `set_data` in `on_using` or `on_harming` | As for any decision: nothing that handler asked is made; keep it from `on_used` |
 | A mod that only protects | The first that refuses is the one heard; the others are not asked |
+| `request_deed` of a deed its kind's file has not, of one gone or dying | Refused (`server.on_refused`) |
+| `request_deed` of one no player is near | Refused: it does not move |
+| `request_deed` about a player who is not in the world | Refused, or it would be about whoever is nearest |
+| `request_deed` about a player a step's `who` does not name | That step takes whom it would without the request |
+| `request_deed` while it is at a deed of a higher rank, or one that cannot be begun | Not begun: `refused`, if the deed is told |
+| `request_deed` of the deed it is at, about the same one | It goes on |
+| Two requests before it thinks | The last one, a use's deed included |
+| `request_deed` of a deed with a `when` or a rest | Neither holds it back; its `while` still ends it |
+| What is asked and not yet begun, and the creature leaves the memory | Forgotten |
+| `on_deed` | Only of deeds marked `told: true`, whoever began them; every script hears it |
+| `failed` | A step that could not be done, or no way to where it was going |
+| A told deed over as it begins (`adds`, `call`) | `began` then `done`, at once; what it was at goes on |
+| It grows while at a told deed | `cut`, under the id it had |
+| It dies, is taken away or leaves the memory while at a told deed | No end is told (`died` for a death): a script that keeps something for each asks `creatures.get` |
+| `set_trust` | 0 to 100; 0 makes a stranger of them again. It remembers 8 players: past them the least trusted is forgotten. Kept with it if it is kept |
+| `set_trust` in `on_using` or `on_harming` | As `set_data`: nothing that handler asked is made, or it would write over what the use or the blow changed |
+| `on_harmed` of the blow it dies of | Not told: `died` says who and with what |
+| A script harming in `on_harmed` | Heard again at the next tick, and the creature's life ends it |
+| `on_deed` and `on_harmed` of one tick | Heard in the order they happened |
+| More of them than a script keeps up with | They fill half of its queue at most; the rest are dropped and counted |
 | What a script reads of the players while it decides | As they were before the frame's requests: an item spent or moved a moment before may still be seen |
 | What deciding about creatures costs | Counted apart from that of the edits (`script_tick_steps` each): a blow into a herd never leaves blocks without a judge |
 | One blow refused for several creatures | The player is told why once |
 
-Left for later: a creature's deeds asked for (`request_deed`), statuses, trust, `on_harmed`, `on_born`.
+Left for later: statuses, `on_born`, being told of one that came with its land, a creature's name.
 
 ### The whole of it
 

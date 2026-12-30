@@ -123,6 +123,41 @@ fn ticks(s: f32) -> u64 {
     (s * TICK_HZ as f32).round() as u64
 }
 
+/// What became of a deed that is told (`told` in its file).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Phase {
+    Began,
+    /// To its end, or for as long as its `while` held.
+    Done,
+    Failed,
+    /// Another took its place.
+    Cut,
+    /// Asked for, and not begun.
+    Refused,
+}
+
+impl Phase {
+    /// As scripts read it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Began => "began",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Cut => "cut",
+            Self::Refused => "refused",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct DeedNews {
+    /// Among the deeds of its kind.
+    pub deed: usize,
+    pub phase: Phase,
+    /// The one its steps were about, if any.
+    pub about: Option<Other>,
+}
+
 /// What it is doing.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Doing {
@@ -164,8 +199,10 @@ pub(super) struct Mind {
     astray: u8,
     /// The blow that lands at this thought: among the strikes of its kind, and on whom.
     deals: Option<(usize, Other)>,
-    /// A deed that somebody's use of something on it asks for, and who.
-    wanted: Option<(usize, Other)>,
+    /// A deed that somebody's use of something on it, or a script, asks for, and whom it is about.
+    wanted: Option<(usize, Option<Other>)>,
+    /// What became of the told deeds since the last thought.
+    news: Vec<DeedNews>,
 }
 
 /// Who is near a creature, gathered as it is to look about it.
@@ -200,6 +237,8 @@ pub(super) struct Thought {
     pub deals: Option<(usize, Other)>,
     /// When it is to think again, unless something wakes it before.
     pub next: u64,
+    /// What became of its told deeds.
+    pub told: Vec<DeedNews>,
 }
 
 /// What a mind is asked with: its rules, its body and the world around it at one tick.
@@ -313,6 +352,7 @@ impl Mind {
             astray: 0,
             deals: None,
             wanted: None,
+            news: Vec::new(),
         }
     }
 
@@ -387,15 +427,23 @@ impl Mind {
             let lasts = |deed: &&Deed| {
                 (deed.lasts.as_ref()).is_none_or(|lasts| ask.holds(lasts, &self.inner))
             };
-            let goes = match rules.does.get(doing.deed).filter(lasts) {
-                None => Goes::Done,
+            let before_others = self.news.len();
+            let (goes, phase) = match rules.does.get(doing.deed).filter(lasts) {
+                None => (Goes::Done, Phase::Done),
                 // One of a higher rank cuts it once it is begun: one that cannot be costs it nothing.
-                Some(deed) if self.begin_one(ask, Some(deed.rank), &mut input) => Goes::Done,
-                Some(deed) => self.go_on(&mut doing, deed, ask, &mut input),
+                Some(deed) if self.begin_one(ask, Some(deed.rank), &mut input) => {
+                    (Goes::Done, Phase::Cut)
+                }
+                Some(deed) => match self.go_on(&mut doing, deed, ask, &mut input) {
+                    Goes::Failed => (Goes::Failed, Phase::Failed),
+                    goes => (goes, Phase::Done),
+                },
             };
             if goes == Goes::On {
                 self.doing = Some(doing);
             } else {
+                // Its end before the beginning of what takes its place.
+                self.tell(rules, before_others, (doing.deed, phase, doing.about));
                 self.rest(rules, doing.deed, goes, now);
             }
         }
@@ -425,6 +473,20 @@ impl Mind {
             calls: self.says.now.take(),
             deals: self.deals.take(),
             next: next.max(now + 1),
+            told: std::mem::take(&mut self.news),
+        }
+    }
+
+    /// Notes at `at` among the news what became of the deed of this number, if it is told.
+    fn tell(
+        &mut self,
+        rules: &Rules,
+        at: usize,
+        (deed, phase, about): (usize, Phase, Option<Other>),
+    ) {
+        if rules.does.get(deed).is_some_and(|rules| rules.told) {
+            let news = DeedNews { deed, phase, about };
+            self.news.insert(at.min(self.news.len()), news);
         }
     }
 
@@ -497,6 +559,16 @@ impl Mind {
         } else {
             next
         }
+    }
+
+    /// What is to be told if the deed it is at is left now.
+    pub(super) fn cut_short(&self, rules: &Rules) -> Option<DeedNews> {
+        let doing = self.doing?;
+        rules.does.get(doing.deed)?.told.then_some(DeedNews {
+            deed: doing.deed,
+            phase: Phase::Cut,
+            about: doing.about,
+        })
     }
 
     /// The deed it is at, among those of its kind, and the tick it began it.

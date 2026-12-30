@@ -3,14 +3,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::{Event, Resource};
-use game_persistence::MAX_CREATURE_DATA_LEN;
+use bevy::prelude::{Commands, DetectChangesMut, Event, ResMut, Resource};
+use game_persistence::{MAX_CREATURE_DATA_LEN, MAX_TRUST};
 use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::harmed::DiesOf;
-use super::senses::apart;
-use super::{Creatures, Kinds, Land, NotMade, corners};
+use super::senses::{Met, Other, apart, trust_in};
+use super::{Creatures, DeedNews, Kind, Kinds, Land, NotMade, Phase, corners};
 use crate::inventory::StackData;
 
 /// The most one look around gives, and the farthest it looks, in blocks.
@@ -40,6 +40,71 @@ pub(crate) struct CreatureDied {
     pub with: Option<ItemTypeId>,
     /// What mods kept on it.
     pub data: Option<StackData>,
+}
+
+/// One began a told deed, or what became of it.
+#[derive(Event, Clone, PartialEq, Debug)]
+pub(crate) struct CreatureDeed {
+    pub id: CreatureId,
+    pub kind: String,
+    pub cell: BlockPos,
+    pub deed: String,
+    pub phase: Phase,
+    /// The player its steps were about, if one.
+    pub player: Option<PlayerId>,
+}
+
+/// A harm took from one, and it lives.
+#[derive(Event, Clone, PartialEq, Debug)]
+pub(crate) struct CreatureHarmed {
+    pub id: CreatureId,
+    pub kind: String,
+    pub cell: BlockPos,
+    /// `pack:name`.
+    pub harm: String,
+    /// Who struck it, when a player did.
+    pub by: Option<PlayerId>,
+}
+
+impl CreatureDeed {
+    /// `news` of the creature `id` of the kind `kind`, that stands in `cell`.
+    pub(super) fn of(
+        news: DeedNews,
+        (id, cell): (CreatureId, BlockPos),
+        kind: &Kind,
+    ) -> Option<Self> {
+        let deed = kind.rules.does.get(news.deed)?;
+        Some(Self {
+            id,
+            kind: kind.name.as_str().to_owned(),
+            cell,
+            deed: deed.name.to_string(),
+            phase: news.phase,
+            player: news.about.and_then(Other::player),
+        })
+    }
+}
+
+/// One thing the scripts have yet to hear of a creature.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) enum CreatureNews {
+    Deed(CreatureDeed),
+    Harmed(CreatureHarmed),
+}
+
+/// Has the scripts hear what became of the told deeds and who was harmed, whenever it was: at the tick's turn of
+/// the creatures.
+pub(super) fn report_to_scripts(
+    mut creatures: ResMut<'_, Creatures>,
+    mut commands: Commands<'_, '_>,
+) {
+    let creatures = creatures.bypass_change_detection();
+    for news in creatures.news.drain(..) {
+        match news {
+            CreatureNews::Deed(deed) => commands.trigger(deed),
+            CreatureNews::Harmed(harmed) => commands.trigger(harmed),
+        }
+    }
 }
 
 /// What the creatures that died kept for their mods, until the scripts have heard of the death: read by
@@ -156,6 +221,65 @@ impl Creatures {
         Ok(())
     }
 
+    /// Has `id` do the deed `name` of its kind, about the player `about` if it says one.
+    pub(crate) fn request_deed(
+        &mut self,
+        id: CreatureId,
+        (name, about): (&str, Option<PlayerId>),
+        kinds: &Kinds,
+    ) -> Result<(), &'static str> {
+        if self.dying.contains_key(&id) {
+            return Err("the creature is dying");
+        }
+        let now = self.now;
+        let met = about.and_then(|player| {
+            let is = |met: &&Met| met.who == Other::Player(player);
+            self.players.iter().find(is).copied()
+        });
+        if about.is_some() && met.is_none() {
+            // Or the deed would be about whoever is nearest.
+            return Err("no such player is there");
+        }
+        let creature = self.all.get_mut(&id).ok_or(GONE)?;
+        if creature.thinks.is_none() {
+            return Err("no player is near: it does not move");
+        }
+        let kind = kinds.get(creature.kind).ok_or(GONE)?;
+        let deed = (kind.rules.does.iter())
+            .position(|deed| *deed.name == *name)
+            .ok_or("its kind has no such deed")?;
+        (creature.mind).request(deed, (about.map(Other::Player), met), now);
+        self.thinks_soon(id);
+        Ok(())
+    }
+
+    /// How much `id` trusts `player`, in thousandths: 0 for one it takes for a stranger.
+    pub(crate) fn trust_of(&self, id: CreatureId, player: PlayerId) -> Option<i32> {
+        let creature = self.all.get(&id)?;
+        Some(trust_in(creature.mind.trusts(), player))
+    }
+
+    /// From now on `id` trusts `player` by `value` thousandths, kept with it if it is kept.
+    pub(crate) fn set_trust(
+        &mut self,
+        id: CreatureId,
+        (player, value): (PlayerId, i32),
+    ) -> Result<(), &'static str> {
+        if self.dying.contains_key(&id) {
+            return Err("the creature is dying");
+        }
+        if !(0..=MAX_TRUST).contains(&value) {
+            return Err("a trust is from 0 to 100");
+        }
+        let (now, clock) = (self.now, self.clock);
+        let creature = self.all.get_mut(&id).ok_or(GONE)?;
+        if trust_in(creature.mind.trusts(), player) != value {
+            creature.mind.set_trust(player, value, clock);
+            self.write_by(id, now);
+        }
+        Ok(())
+    }
+
     /// One more of the kind `kind`, standing in the cell `at`, `most` in all.
     pub(crate) fn spawn(
         &mut self,
@@ -213,3 +337,6 @@ impl Creatures {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
