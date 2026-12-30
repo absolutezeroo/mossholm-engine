@@ -15,7 +15,7 @@
 //!   joined: blocked on stdin, it would hold the exit; the process ends it.
 //! - The tick side is [`OperatorConsole`], a resource drained by `dispatch_commands` after the
 //!   players' lines (so only while the server runs, never while it stops: that system is
-//!   `run_if(shutdown::running)`), at most [`CONSOLE_LINES_PER_TICK`] lines per tick, each run
+//!   `run_if(schedule::running)`), at most [`CONSOLE_LINES_PER_TICK`] lines per tick, each run
 //!   with the owner's rights (`ServerRights::rights_of(LocalHost)`). No rate limit: the
 //!   operator is local and trusted, only the lines per tick are bounded.
 //! - Answers go to the operator's output (stdout in the binary) as the engine's English
