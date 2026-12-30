@@ -390,6 +390,61 @@ fn a_transaction_is_made_whole_or_not_at_all_and_answered() {
     assert_eq!(holds(&mut net, &tool), 0);
 }
 
+/// A transaction opened twice, then one with a write that cannot be made: nothing of either is done, what is
+/// no part of a transaction included, the end says why, and the refusal names the command at fault. One that
+/// can be made is followed by the rest of its call.
+#[test]
+fn a_transaction_that_fails_takes_the_rest_of_its_call_with_it() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = shipped.items.iter().next().expect("the game has items");
+    let source = format!(
+        r#"local item, start, up = "{item}", nil, nil
+        local refused = {{}}
+        local broken
+        local function ask(p)
+            items.give(p, item, 1)
+            players.teleport(p, up)
+        end
+        local function is_untouched(p)
+            return items.count(p, item) == 0 and players.position(p).y == start.y
+        end
+        blocks.on_broken(function(event)
+            broken = event
+            start = players.position(event.player)
+            up = {{ x = start.x, y = start.y + 3, z = start.z }}
+            transactions.open("two", event.player)
+            transactions.open("again", event.player)
+            ask(event.player)
+        end)
+        server.on_refused(function(event)
+            table.insert(refused, event.command)
+        end)
+        transactions.on_ended(function(e)
+            local p = e.player
+            if e.tag == "two" then
+                assert(not e.done and e.why == "a call opens one transaction" and is_untouched(p))
+                transactions.open("data", p)
+                ask(p)
+                blocks.set_data({{ x = start.x, y = start.y - 1, z = start.z }}, {{ n = 1 }})
+            elseif e.tag == "data" then
+                assert(not e.done and e.why == "blocks keep no data here" and is_untouched(p))
+                transactions.open("whole", p)
+                ask(p)
+            else
+                assert(e.tag == "whole" and e.done and e.why == nil)
+                assert(items.count(p, item) == 1 and players.position(p).y > start.y)
+                assert(table.concat(refused, " ") == "transactions.open blocks.set_data")
+                blocks.set(broken.at, broken.block)
+            end
+        end)"#,
+        item = kind.name
+    );
+    let (mut net, [first, _]) = with_script(&source);
+    let before = server_block(&net, first).expect("loaded");
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told(net, first) == [BlockId::AIR, before]);
+}
+
 /// Blocks are set all or none, each cell once, and nothing is paid for one that is refused.
 #[test]
 fn a_transaction_sets_all_its_blocks_or_none() {
