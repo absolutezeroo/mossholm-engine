@@ -4,6 +4,7 @@
 //! classes, budget and rules; and a headless app saving to a real world database, read back.
 
 mod halts;
+mod kinds;
 mod layers;
 mod scheduler;
 
