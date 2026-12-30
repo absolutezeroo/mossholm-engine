@@ -36,8 +36,7 @@ use game_voxel::ChunkPos;
 
 use super::interest::MAX_BELOW;
 use super::order::ViewTables;
-use super::{Availability, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
-use crate::world::ChunkBytes;
+use super::{Availability, ChunkBytes, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
 
 pub use limits::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,

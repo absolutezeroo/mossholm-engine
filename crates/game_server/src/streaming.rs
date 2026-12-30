@@ -24,12 +24,14 @@
 //! not hold yet is waited for ([`Availability::Pending`]), the send queue of each client tells
 //! the generator what to generate next, and its retained cylinder what to keep loaded.
 
+mod bytes;
 mod client_state;
 mod holders;
 mod interest;
 mod order;
 mod stream;
 
+pub(crate) use bytes::ChunkBytes;
 #[cfg(test)]
 pub(crate) use client_state::ChunkState;
 pub use client_state::{Availability, ClientChunks, DEFAULT_WINDOW, GenerationScan, MAX_WINDOW};

@@ -128,7 +128,7 @@ pub use spawn::{
 };
 pub use spawn_repair::{DamagedSpawn, SpawnRepairError, damaged_spawn};
 pub(crate) use spawn_repair::{repair_spawn, spawn_is_readable};
-pub(crate) use stale::{ChunkBytes, CurrentBytes, StaleChunks};
+pub(crate) use stale::{CurrentBytes, StaleChunks};
 #[cfg(test)]
 pub(crate) use stale::{MAX_ENCODES_PER_TICK, refresh_cached_payload};
 pub use started::STARTED_FILE;

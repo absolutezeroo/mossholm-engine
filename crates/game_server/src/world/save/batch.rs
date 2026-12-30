@@ -15,7 +15,7 @@ use super::players::batch_players;
 use super::record::{creature_chunks, item_chunks};
 use super::rows::TickRows;
 use super::schedule::SaveSchedule;
-use crate::world::ChunkBytes;
+use crate::streaming::ChunkBytes;
 
 impl ChunkSaves {
     /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
