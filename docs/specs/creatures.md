@@ -209,11 +209,11 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.21.0)
+### What is there (written 2026-12-30; API 0.23.0)
 
 `creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_harmed`, `on_deed`, `on_died`,
-`on_made`, `on_came`; `get`, `around`, `gauge`, `trust`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
-`request_deed`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
+`on_made`, `on_came`; `get`, `around`, `gauge`, `trust`, `data`, `kind_is`, `deed`, `has_status`, `status_left`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
+`request_deed`, `give_status`, `take_status`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
 |---|---|
@@ -288,6 +288,11 @@ the character is: nothing is taken from another game. **The first picture is sho
 | What a script reads of the players while it decides | As they were before the frame's requests: an item spent or moved a moment before may still be seen |
 | What deciding about creatures costs | Counted apart from that of the edits (`script_tick_steps` each): a blow into a herd never leaves blocks without a judge |
 | One blow refused for several creatures | The player is told why once |
+| `request_deed(id, deed, about)` | `about`: a player's number, or a table with one of `player`, `creature`, `at` (API 0.23.0). Two of them, or none in the table: the script's error |
+| `on_died`, `on_harmed` of what another creature did | `by_creature` says which; `by` is a player alone. It may be gone when the event is heard |
+| `on_deed` of a deed about another creature | `other` says which |
+| `kind_is(kind, tag)` | Whether the kind is in the group of creatures `tag` (`#` before it or not); `false` for a kind or a group no pack has |
+| `deed(id)` | The name of the deed it is at, told or not; nothing between two, or for one that is gone |
 
 Left for later: a creature's name, and `on_born`: no creature breeds yet (V7c).
 

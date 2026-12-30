@@ -2227,6 +2227,24 @@ int creatures_status_left(lua_State* L) {
     return 1;
 }
 
+int creatures_kind_is(lua_State* L) {
+    reading(L);
+    mod_string_t kind = borrowed(L, 1);
+    mod_string_t tag = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_creatures_kind_is(&kind, &tag));
+    return 1;
+}
+
+int creatures_deed(lua_State* L) {
+    reading(L);
+    mod_string_t deed = {};
+    if (mossholm_script_api_creatures_deed(creature_id(L, 1), &deed))
+        push_name(L, &deed);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 int creatures_give_status(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_GIVE_STATUS);
     bool timed = !lua_isnoneornil(L, 3);
@@ -2250,11 +2268,41 @@ int creatures_take_status(lua_State* L) {
 int creatures_request_deed(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REQUEST_DEED);
     out.val.creatures_request_deed.id = creature_id(L, 1);
-    bool about = !lua_isnoneornil(L, 3);
-    out.val.creatures_request_deed.player.is_some = about;
-    if (about)
-        out.val.creatures_request_deed.player.val = player(L, 3);
-    out.val.creatures_request_deed.deed = name(L, 2);
+    auto& asked_of = out.val.creatures_request_deed;
+    asked_of.player.is_some = false;
+    asked_of.creature.is_some = false;
+    asked_of.at.is_some = false;
+    // What it is about: a player's number, or a table that names one thing.
+    if (lua_type(L, 3) == LUA_TNUMBER) {
+        asked_of.player.is_some = true;
+        asked_of.player.val = player(L, 3);
+    } else if (lua_type(L, 3) == LUA_TTABLE) {
+        int named = 0;
+        lua_rawgetfield(L, 3, "player");
+        if (!lua_isnil(L, -1)) {
+            named++;
+            asked_of.player.is_some = true;
+            asked_of.player.val = player(L, -1);
+        }
+        lua_rawgetfield(L, 3, "creature");
+        if (!lua_isnil(L, -1)) {
+            named++;
+            asked_of.creature.is_some = true;
+            asked_of.creature.val = creature_id(L, -1);
+        }
+        lua_rawgetfield(L, 3, "at");
+        if (!lua_isnil(L, -1)) {
+            named++;
+            asked_of.at.is_some = true;
+            asked_of.at.val = position(L, -1);
+        }
+        lua_pop(L, 3);
+        if (named != 1)
+            luaL_error(L, "a deed is about one of player, creature, at");
+    } else if (!lua_isnoneornil(L, 3)) {
+        luaL_error(L, "what a deed is about is a player or a table");
+    }
+    asked_of.deed = name(L, 2);
     asked.push_back(out);
     return 0;
 }
@@ -2686,6 +2734,8 @@ const std::vector<Module>& modules() {
           {"set_data", creatures_set_data},
           {"refuse", creatures_refuse},
           {"trust", creatures_trust},
+          {"kind_is", creatures_kind_is},
+          {"deed", creatures_deed},
           {"set_trust", creatures_set_trust},
           {"request_deed", creatures_request_deed},
           {"has_status", creatures_has_status},
@@ -3326,6 +3376,10 @@ extern "C" bool exports_mod_creatures_harmed(mod_creatures_harmed_event_t* e,
         lua_pushnumber(script, static_cast<double>(e->by.val));
         lua_setfield(script, -2, "by");
     }
+    if (e->by_creature.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by_creature.val));
+        lua_setfield(script, -2, "by_creature");
+    }
     word("harm", e->harm);
     mossholm_script_api_types_creatures_harmed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMED, ret, err);
@@ -3337,6 +3391,10 @@ extern "C" bool exports_mod_creatures_deed(mod_creatures_deed_event_t* e, mod_li
     if (e->player.is_some) {
         lua_pushnumber(script, static_cast<double>(e->player.val));
         lua_setfield(script, -2, "player");
+    }
+    if (e->other.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->other.val));
+        lua_setfield(script, -2, "other");
     }
     word("deed", e->deed);
     word("phase", e->phase);
@@ -3366,6 +3424,10 @@ extern "C" bool exports_mod_creatures_died(mod_creatures_died_event_t* e, mod_li
     }
     if (e->item.is_some)
         word("item", e->item.val);
+    if (e->by_creature.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->by_creature.val));
+        lua_setfield(script, -2, "by_creature");
+    }
     mossholm_script_api_types_creatures_died_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED, ret, err);
 }

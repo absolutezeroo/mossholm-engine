@@ -6,7 +6,7 @@
 //! the name, the body and the act of each one near it; what it looks like is an entry of `assets/creatures/`
 //! ([`crate::creature_looks`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use serde::Deserialize;
@@ -1071,6 +1071,8 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
 pub struct PackCreatures {
     creatures: BTreeMap<String, Creature>,
     spawns: BTreeMap<String, SpawnFile>,
+    /// The creatures of each group of `tags/creatures/`, both by their whole names.
+    tags: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl PackCreatures {
@@ -1081,6 +1083,13 @@ impl PackCreatures {
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &Creature)> {
         (self.creatures.iter()).map(|(name, creature)| (name.as_str(), creature))
+    }
+
+    /// The groups the creature `name` is in, by their whole names.
+    pub fn tags_of<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        (self.tags.iter())
+            .filter(move |(_, members)| members.contains(name))
+            .map(|(tag, _)| tag.as_str())
     }
 
     /// The `world/spawns/` files, by name (`pack:name`): what they name is there, by its whole name.

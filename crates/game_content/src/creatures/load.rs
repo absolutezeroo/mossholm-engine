@@ -197,7 +197,11 @@ pub fn load_creatures<S: AsRef<str>>(
         errors.push(problem("spawns", message));
     }
     if errors.is_empty() {
-        Ok(PackCreatures { creatures, spawns })
+        Ok(PackCreatures {
+            creatures,
+            spawns,
+            tags: known.tags,
+        })
     } else {
         Err(LoadError::Invalid(errors))
     }

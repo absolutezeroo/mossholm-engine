@@ -51,6 +51,13 @@ pub(crate) enum Other {
 }
 
 impl Other {
+    pub(crate) fn creature(self) -> Option<CreatureId> {
+        match self {
+            Self::Creature(creature) => Some(creature),
+            Self::Player(_) => None,
+        }
+    }
+
     pub(crate) fn player(self) -> Option<PlayerId> {
         match self {
             Self::Player(player) => Some(player),
