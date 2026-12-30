@@ -6,6 +6,7 @@ use game_voxel::{BlockId, BlockPos};
 
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
+use crate::creatures::CreatureNews;
 use crate::world::WorldClock;
 
 /// A young one, half grown after ten seconds and grown after ten more.
@@ -57,6 +58,11 @@ fn one_grows_in_its_time_and_stays_itself() {
     let (&half, creature) = creatures.all.first_key_value().unwrap();
     assert_ne!(half, young, "another, for the clients");
     assert!(creatures.gone.contains(&young) && creatures.changed.contains(&half));
+    let grown = |news: &CreatureNews| matches!(news, CreatureNews::Came(came) if (came.id, came.how) == (half, Came::Grown(young)));
+    assert!(
+        creatures.news.iter().any(grown),
+        "the scripts know which it was"
+    );
     assert_eq!(creature.state.pos, feet(3, 0, 4));
     assert_eq!(creature.mind.trusts(), trusts);
     let kept = creature.data.as_ref().unwrap();

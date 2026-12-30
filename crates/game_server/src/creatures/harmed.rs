@@ -148,6 +148,7 @@ impl Creatures {
         let Some(kind) = kinds.get(creature.kind) else {
             return false;
         };
+        let amount = creature.lasts.resisted(&harm.name, amount);
         let rules = &kind.rules;
         let named = |(name, _): &(Box<str>, _)| **name == *harm.takes_from;
         let Some(gauge) = rules.measures.iter().position(named) else {
@@ -202,11 +203,12 @@ impl Creatures {
         };
         let resists = (kinds.get(creature.kind)).map_or(100, |kind| kind.rules.resists_push);
         let felt = u32::from(speed) * u32::from(100_u8.saturating_sub(resists)) / 100;
+        let felt = u16::try_from(felt).unwrap_or(speed);
+        let felt = creature.lasts.fights.feels(felt);
         // One that no player is near to does not move.
         if felt == 0 || creature.thinks.is_none() || self.dying.contains_key(&id) {
             return;
         }
-        let felt = u16::try_from(felt).unwrap_or(speed);
         push_away(&mut creature.state, (from, yaw), felt);
         creature.told = now;
         self.changed.insert(id);

@@ -83,7 +83,7 @@ impl Pack {
     }
 
     /// The keys and bytes of the scripts' own: the version is the engine's.
-    fn own(&self) -> (usize, usize) {
+    pub(crate) fn own(&self) -> (usize, usize) {
         let version = self.entries.get(DATA_VERSION);
         let bytes = version.map_or(0, |value| DATA_VERSION.len() + value.len());
         (
@@ -123,6 +123,27 @@ impl Pack {
             .take(KEYS_AT_ONCE)
             .cloned()
             .collect()
+    }
+
+    /// Forgets every key of the scripts' own, not the version of the data: how many. No event undoes it.
+    pub(crate) fn clear(&mut self) -> usize {
+        let keys = self.entries.keys();
+        let own = keys.filter(|key| !key.starts_with(RESERVED)).cloned();
+        let own: Vec<String> = own.collect();
+        let cleared = own.len();
+        for key in own {
+            self.put(&key, None);
+            if key.starts_with(PUBLIC) {
+                self.unpublished.insert(key.clone());
+            }
+            self.changed.insert(key);
+        }
+        cleared
+    }
+
+    /// Whether some change waits to be handed to the server.
+    pub(crate) fn has_changes(&self) -> bool {
+        !self.changed.is_empty()
     }
 
     /// A new tick: it may set as many bytes again.

@@ -209,10 +209,10 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
-### What is there (written 2026-12-30; API 0.20.0)
+### What is there (written 2026-12-30; API 0.21.0)
 
 `creatures.on_using`, `on_harming` (asked before, and `refuse` there refuses), `on_used`, `on_harmed`, `on_deed`, `on_died`,
-`on_made`; `get`, `around`, `gauge`, `trust`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
+`on_made`, `on_came`; `get`, `around`, `gauge`, `trust`, `data`, `add_use`; `spawn`, `remove`, `harm`, `add`, `set_data`, `set_trust`,
 `request_deed`, `refuse`. An `id` is that of the run: it is another once the creature's land left the memory and came back. Cases, each settled:
 
 | Case | What happens |
@@ -275,12 +275,46 @@ the character is: nothing is taken from another game. **The first picture is sho
 | `on_harmed` of the blow it dies of | Not told: `died` says who and with what |
 | A script harming in `on_harmed` | Heard again at the next tick, and the creature's life ends it |
 | `on_deed` and `on_harmed` of one tick | Heard in the order they happened |
+| `on_came` | Every creature that appears, every script hears it, with `how`: `wild` (the spawn rules brought it), `spawned` (a script or a command made it), `back` (it came back with its land), `grown` (it took the place of one, `was` says which) |
+| One a script asked for | Its script hears `made` first, with its tag, then `came` |
+| One that comes back | Another `id`; what a mod kept on it is there to read, which is how a script knows it again |
+| One that grows | `came` with `was`, the id that is no more; no `died` for that one |
+| One whose row stays asleep (no pack has its kind, no room) | No `came` until it comes back |
+| One that is gone again when the event is heard | Reads give nothing |
 | More of them than a script keeps up with | They fill half of its queue at most; the rest are dropped and counted |
 | What a script reads of the players while it decides | As they were before the frame's requests: an item spent or moved a moment before may still be seen |
 | What deciding about creatures costs | Counted apart from that of the edits (`script_tick_steps` each): a blow into a herd never leaves blocks without a judge |
 | One blow refused for several creatures | The player is told why once |
 
-Left for later: statuses, `on_born`, being told of one that came with its land, a creature's name.
+Left for later: a creature's name, and `on_born`: no creature breeds yet (V7c).
+
+### Statuses
+
+A script gives a creature the players' statuses (`rules/statuses/`): `creatures.give_status(id, status, seconds?)`,
+`take_status`, `has_status`, `status_left` (API 0.22.0). Of a status a creature takes what has a meaning for it:
+the gauges of the same names (`each_s`, `once`, `max`), the body (walk, sprint, jump, gravity, climb, swim,
+`cannot`), `resists`, how hard it strikes and is pushed (`hands.strike`, `resists_push`), `again`, the length and
+`then`. What concerns a player's hands on blocks does nothing.
+
+| Case | What happens |
+|---|---|
+| A status no pack has, or a creature that is gone or dying | Refused |
+| Given again | As its file says: `ignore` is refused, `replace`, `extend`, `stack` |
+| 32 statuses held already | Refused |
+| A gauge the creature's kind has not | That part does nothing |
+| `once` that takes and names a harm | A harm: resisted, told (`on_harmed`), and it may kill |
+| Where nothing harms (an area, the spawn) | A status is not stopped: the script that gives it chooses |
+| Its time is over | It ends, and `then` follows; nothing is told |
+| No player is near | Its time goes on; what its gauges came to is seen when it thinks again |
+| It grows into another kind | It keeps them, counted again for that kind at the next tick |
+| It leaves the memory, or the server stops | Saved with its row: name, how often it counts, ticks left |
+| It comes back after a time away | That time is taken from what is left, 20 minutes at most, as for its gauges; what a status does to them is not caught up |
+| Its time ran out while it was away | It ends at the first tick, and `then` follows then, whole |
+| Its pack was taken away | It does nothing and keeps its name; its time runs, and nothing follows it |
+| A gauge it had over the plain highest, by a status | It comes back with what it had |
+| One that passes (never saved) | Its statuses go with it |
+| A slowed one on its way somewhere | The way is planned as for its own body: it may give up (`failed`) |
+| What the clients see | Its movement and its gauges' effects; no icon, tint or particle of the status |
 
 ### The whole of it
 

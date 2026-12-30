@@ -173,7 +173,9 @@ is never read while a write of it waits. Whom one trusts (ADR 0102, migration `2
 `creature_trust`, 8 players at most, written whole with its row: a player the world does not have is left out, so that no
 such row stops a commit. Its parent, by number, and when it became what it is are two columns of `creature` (migration
 `20261228210000_creature_ages`); its home, three more, all there or none (`20261229120000_creature_home`); what mods keep on it, one blob
-of 4096 bytes at most that the server alone reads (`20261230120000_creature_data`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
+of 4096 bytes at most that the server alone reads (`20261230120000_creature_data`). What lasts on it is in
+`creature_status`, 64 statuses at most, written whole with its row, by name, each with how often it counts and the ticks it
+had left at the row's `saved` (`20261231120000_creature_statuses`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
 this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
 file of `world/spawns/`, in the transaction of the creatures themselves. Tests: `writer/load/tests.rs`, and the kill test's workload,
 where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.

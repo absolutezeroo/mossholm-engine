@@ -291,6 +291,7 @@ fn ask_scripts(
         // Nor these.
         reservoirs: Arc::default(),
         networks: view.networks.clone(),
+        matches: Arc::default(),
         creature_kinds,
         remains: BTreeMap::new(),
         recipes: Arc::default(),

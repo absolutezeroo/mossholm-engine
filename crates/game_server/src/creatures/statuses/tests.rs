@@ -1,0 +1,146 @@
+//! What a status does to a creature, how long, and what follows it.
+
+use game_content::harms::{HarmSource, load_harms};
+use game_content::statuses::{StatusSource, load_statuses};
+use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID};
+use game_sim::GaugeNames;
+
+use super::super::tests::{MORNING, Shipped, field, shipped_and};
+use super::*;
+use crate::mechanisms::{FlowRules, TouchRules};
+
+const LIFE: &str = "mossholm_survival:life";
+pub(in crate::creatures) const SECOND: u32 = TICK_HZ;
+
+/// Statuses of the test's own, one for each thing tried.
+const STATUSES: [(&str, &str); 6] = [
+    (
+        "big.ron",
+        r#"(gauges: [(gauge: "mossholm_survival:life", max: 5)])"#,
+    ),
+    (
+        "slow.ron",
+        r#"(lasts_s: 1, body: (walk: -30), then: "mossholm_survival:tired")"#,
+    ),
+    ("tired.ron", "(lasts_s: 1, body: (walk: -10))"),
+    (
+        "quick.ron",
+        "(lasts_s: 10, again: stack(3), body: (walk: 20))",
+    ),
+    (
+        "rot.ron",
+        r#"(lasts_s: 10, gauges: [(gauge: "mossholm_survival:life", once: -1, each_s: -1)])"#,
+    ),
+    ("ward.ron", r#"(resists: {"mossholm_survival:burn": 100})"#),
+];
+
+/// One creature of a kind that lives by its life alone, with the statuses above.
+pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureId) {
+    let there = shipped_and(&[(
+        "one.ron",
+        r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)},
+            does: [(name: "idle", do: stand(s: 1000))])"#,
+    )]);
+    let loaded = game_content::test_support::shipped();
+    let manifest = loaded.manifest(GAME_PACK_ID).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let statuses = StatusSource {
+        dir: GAME_DIR,
+        manifest,
+        files: &STATUSES,
+    };
+    let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
+    let names = GaugeNames(loaded.gauges.table());
+    let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
+    let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
+        .with_statuses(&statuses, &names);
+    let mut creatures = Creatures::default();
+    let id = there.put(&mut creatures, &field(), "one", 0, 0);
+    (there, bodies, creatures, id)
+}
+
+pub(in crate::creatures) fn ticks(
+    creatures: &mut Creatures,
+    (there, bodies): (&Shipped, &BodyRules),
+    count: u32,
+) {
+    let world = field();
+    for _ in 0..count {
+        creatures.tick(&there.kinds, there.land(&world), MORNING, 100);
+        creatures.end_due_statuses(bodies, &there.kinds);
+    }
+}
+
+fn walk(creatures: &Creatures, id: CreatureId) -> i16 {
+    creatures.all[&id].lasts.body.walk
+}
+
+#[test]
+fn a_status_changes_the_body_for_its_time_and_the_next_follows() {
+    let (there, bodies, mut creatures, id) = there();
+    let with = (&bodies, &there.kinds);
+    let slow = "mossholm_survival:slow";
+    creatures.give_status(id, (slow, None), with).unwrap();
+    assert_eq!(walk(&creatures, id), -30);
+    assert_eq!(creatures.status_of(id, slow), Some(Some(1.0)));
+    ticks(&mut creatures, (&there, &bodies), SECOND + 1);
+    assert_eq!(creatures.status_of(id, slow), None);
+    assert_eq!(walk(&creatures, id), -10, "what follows it");
+    ticks(&mut creatures, (&there, &bodies), SECOND + 1);
+    assert_eq!(walk(&creatures, id), 0);
+    assert!(creatures.ends.is_empty());
+}
+
+#[test]
+fn a_status_stacks_as_its_file_says_and_is_taken_off() {
+    let (there, bodies, mut creatures, id) = there();
+    let with = (&bodies, &there.kinds);
+    let quick = "mossholm_survival:quick";
+    for walked in [20, 40, 60, 60] {
+        creatures.give_status(id, (quick, None), with).unwrap();
+        assert_eq!(walk(&creatures, id), walked);
+    }
+    assert_eq!(creatures.ends.len(), 1, "one end noted for each creature");
+    creatures.take_status(id, quick, with).unwrap();
+    assert_eq!(walk(&creatures, id), 0);
+    assert!(creatures.ends.is_empty());
+    assert!(creatures.take_status(id, quick, with).is_err());
+    let none = creatures.give_status(id, ("mossholm_survival:none", None), with);
+    assert!(none.is_err());
+    creatures.take_away(id).unwrap();
+    assert!(creatures.give_status(id, (quick, None), with).is_err());
+}
+
+#[test]
+fn a_status_moves_a_gauge_at_once_and_as_time_passes() {
+    let (there, bodies, mut creatures, id) = there();
+    let life = |creatures: &Creatures| creatures.gauge_of(id, LIFE, &there.kinds).unwrap();
+    assert_eq!(life(&creatures), 10_000);
+    let rot = ("mossholm_survival:rot", None);
+    creatures
+        .give_status(id, rot, (&bodies, &there.kinds))
+        .unwrap();
+    assert_eq!(life(&creatures), 9_000);
+    ticks(&mut creatures, (&there, &bodies), 2 * SECOND);
+    let after = life(&creatures);
+    assert!((6_900..=7_100).contains(&after), "{after}");
+}
+
+#[test]
+fn a_status_keeps_a_harm_off() {
+    let (there, bodies, mut creatures, id) = there();
+    let burn = bodies.touch.kind("mossholm_survival:burn").unwrap();
+    let burn = bodies.kind(burn).unwrap();
+    let ward = ("mossholm_survival:ward", None);
+    creatures
+        .give_status(id, ward, (&bodies, &there.kinds))
+        .unwrap();
+    assert_eq!(creatures.status_of(id, ward.0), Some(None));
+    let harmed = creatures.harm_asked(id, (burn, 4000), None, &there.kinds);
+    assert!(harmed.is_err(), "it takes nothing from it");
+}

@@ -1,6 +1,7 @@
 //! Creatures as the database keeps them (ADR 0096, migration `20261228150000_creatures`): one row each, in the
-//! chunk it stands in, with what it had of its gauges and whom it trusts (ADR 0102, migration
-//! `20261228190000_creature_trust`); and the pieces of land that were given theirs. Written by a
+//! chunk it stands in, with what it had of its gauges, whom it trusts (ADR 0102, migration
+//! `20261228190000_creature_trust`) and what lasts on it (`20261231120000_creature_statuses`); and the
+//! pieces of land that were given theirs. Written by a
 //! tick ([`CreatureWrite`] and [`LandGiven`] in [`crate::TickBatch`]), read with a chunk
 //! ([`crate::ChunkLoads::try_load_creatures`]).
 //!
@@ -11,7 +12,7 @@ use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
 use crate::player::{MAX_GAUGE_NAME_LEN, valid_name};
-use crate::{ChunkKey, ColumnKey, DbError, StoredGauge};
+use crate::{ChunkKey, ColumnKey, DbError, StoredGauge, StoredStatus};
 
 /// The longest name of a creature's kind, or of the file that says where some come, in bytes.
 pub const MAX_CREATURE_NAME_LEN: usize = MAX_GAUGE_NAME_LEN;
@@ -19,6 +20,9 @@ pub const MAX_CREATURE_NAME_LEN: usize = MAX_GAUGE_NAME_LEN;
 pub const MAX_CHUNK_CREATURES: usize = 4096;
 /// The most gauges one creature is saved with.
 pub const MAX_CREATURE_SAVED_GAUGES: usize = 64;
+
+/// The most statuses one creature is saved with.
+pub const MAX_CREATURE_SAVED_STATUSES: usize = 64;
 
 /// The most bytes of what mods keep on one creature, all of them together: its row is written again and again.
 pub const MAX_CREATURE_DATA_LEN: usize = 4096;
@@ -93,6 +97,8 @@ pub struct CreatureRecord {
     pub gauges: Vec<StoredGauge>,
     /// The players it trusts, each once: all of them, one that is not there is forgotten.
     pub trusts: Vec<StoredTrust>,
+    /// What lasted on it at `saved`, each once, in the order of their names: all of them.
+    pub statuses: Vec<StoredStatus>,
     /// What mods keep on it, as the server writes it: whole, `None` for nothing.
     pub data: Option<Vec<u8>>,
 }
@@ -148,6 +154,10 @@ impl CreatureWrite {
             Some("too many players trusted")
         } else if !record.trusts.iter().all(StoredTrust::valid) {
             Some("a trust that is none")
+        } else if record.statuses.len() > MAX_CREATURE_SAVED_STATUSES {
+            Some("too many statuses")
+        } else if !record.statuses.iter().all(StoredStatus::valid) {
+            Some("a status that is none")
         } else if record
             .data
             .as_ref()
@@ -217,6 +227,7 @@ pub(crate) fn creature_from_db(
         home: place_from_db((home_x, home_y, home_z)),
         gauges: Vec::new(),
         trusts: Vec::new(),
+        statuses: Vec::new(),
         data,
     };
     Some((CreatureKey::new(key)?, record))

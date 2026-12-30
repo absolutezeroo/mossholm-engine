@@ -72,6 +72,20 @@ pub struct Refused {
     pub why: String,
 }
 
+/// What one pack keeps for its scripts' `storage`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Stored {
+    pub pack: String,
+    pub keys: usize,
+    /// Those of the keys and of their values.
+    pub bytes: usize,
+    /// The first of its keys, in their order, 64 at most.
+    pub first: Vec<String>,
+}
+
+/// The keys of a pack that [`Stored`] names.
+const KEYS_NAMED: usize = 64;
+
 /// What one script cost and lost since it was last asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ScriptStats {
@@ -613,6 +627,42 @@ impl<W: ScriptWorld> ScriptHost<W> {
             .collect()
     }
 
+    /// What each pack keeps for `storage`, by name, or `only` that one. One that keeps nothing is not said.
+    #[must_use]
+    pub fn stored(&self, only: Option<&str>) -> Vec<Stored> {
+        let asked = (self.packs.iter()).filter(|(name, _)| only.is_none_or(|only| name == only));
+        let mut all: Vec<Stored> = asked
+            .filter_map(|(name, pack)| {
+                let (keys, bytes) = pack.own();
+                let mut first = pack.keys("", None);
+                first.truncate(KEYS_NAMED);
+                (keys > 0).then(|| Stored {
+                    pack: name.clone(),
+                    keys,
+                    bytes,
+                    first,
+                })
+            })
+            .collect();
+        all.sort_by(|a, b| a.pack.cmp(&b.pack));
+        all
+    }
+
+    /// Forgets every key the scripts of the pack `name` set: how many. `None`: it keeps none. To be saved as
+    /// any change, by the next run.
+    pub fn clear_storage(&mut self, name: &str) -> Option<usize> {
+        let (name, pack) = self.packs.iter_mut().find(|(pack, _)| pack == name)?;
+        let cleared = pack.clear();
+        publish(&mut self.others, name, pack);
+        (cleared > 0).then_some(cleared)
+    }
+
+    /// Whether something the packs keep changed and waits for a run to hand it over.
+    #[must_use]
+    pub fn has_unsaved(&self) -> bool {
+        self.packs.iter().any(|(_, pack)| pack.has_changes())
+    }
+
     /// Whether a script hears `hook`: the server need not describe an event none does.
     #[must_use]
     pub fn hears(&self, hook: Hook) -> bool {
@@ -877,7 +927,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let hook = event.hook();
         let event = Arc::new(event);
         // Many creatures leave room for what a script cannot miss.
-        let room = if matches!(hook, Hook::CreaturesDeed | Hook::CreaturesHarmed) {
+        let room = if matches!(
+            hook,
+            Hook::CreaturesDeed | Hook::CreaturesHarmed | Hook::CreaturesCame
+        ) {
             self.limits.waiting / 2
         } else {
             self.limits.waiting

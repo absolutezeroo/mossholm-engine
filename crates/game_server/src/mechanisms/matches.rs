@@ -376,6 +376,46 @@ impl MatchRules {
         self.cores.get(usize::from(at))
     }
 
+    /// The cells of the structure that stands around the core at `pos`, the core first, then from the lowest
+    /// layer up: those of `letter` or all, those after `after`, `most` at most. `None`: there is no core, its
+    /// block does not say so, or a cell is wrong or not loaded as the world is now.
+    pub(crate) fn cells_standing(
+        &self,
+        world: &VoxelWorld,
+        pos: BlockPos,
+        (letter, after): (Option<&str>, Option<BlockPos>),
+        most: usize,
+    ) -> Option<Vec<BlockPos>> {
+        if self.is_empty() || !pos.is_in_world() {
+            return None;
+        }
+        let cell = world.cell(pos)?;
+        let core = self.core(cell.first).filter(|core| core.shown)?;
+        let plan = &core.plan;
+        let is_right = |&(cell, want): &([i16; 3], u16)| {
+            plan.is_right(world, want, away(pos, cell)) == Some(true)
+        };
+        let form = plan
+            .forms
+            .iter()
+            .find(|form| form.cells.iter().all(is_right))?;
+        // A letter is one character: any other text names none.
+        let is_asked = |want: u16| {
+            letter.is_none_or(|letter| {
+                let own = plan.want(want).map(|want| want.letter);
+                own.is_some_and(|own| letter.chars().eq([own]))
+            })
+        };
+        let mut cells = (form.cells.iter())
+            .filter(|&&(_, want)| is_asked(want))
+            .map(|&(cell, _)| away(pos, cell));
+        if let Some(after) = after {
+            // Past it; past the end if it is none of them.
+            cells.find(|&cell| cell == after);
+        }
+        Some(cells.take(most).collect())
+    }
+
     /// The cells of a chunk that comes whose blocks are cores.
     pub(crate) fn scan(&self, blocks: &ChunkStorage) -> Vec<LocalPos> {
         let is_core = |id: BlockId| self.core(id).is_some();

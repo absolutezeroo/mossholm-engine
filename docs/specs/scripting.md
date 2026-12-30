@@ -367,8 +367,25 @@ All of it is read at start-up; nothing is read from the database while the world
 
 ### Left for later
 
-Listing the keys of a pack, telling a script its command was refused, a tool to see or clear
-what a pack keeps.
+Nothing of this step: `storage.keys` lists a pack's keys and `server.on_refused` tells a script
+its command was refused; `/scripts storage` and `/scripts clear` below are the operator's side.
+
+### What an operator sees and clears
+
+**Written 2026-12-30, not built nor run yet.** `/scripts storage` says how much the packs keep,
+`/scripts storage <pack>` how much one does, its first keys in the server's log;
+`/scripts clear <pack>` forgets every key its scripts set. Capability `mossholm.scripts`.
+
+| Case | What happens |
+|---|---|
+| A pack that keeps nothing, or no pack of that name | said so |
+| A pack taken out of the world's content | listed and cleared as the others: its values are still there |
+| `clear` with no pack | refused: nothing is cleared all at once |
+| The version of the pack's data | kept: no `on_upgrade` follows a clear |
+| Its timers, the data on stacks, blocks and creatures | not touched |
+| A script that holds a copy and writes it again | it is kept again: reload the scripts first when that matters |
+| Public keys | the other scripts read nothing from then on |
+| Saved | with the next tick's batch; while the world does not save, forgotten for this run only |
 
 ## The rest of the engine
 

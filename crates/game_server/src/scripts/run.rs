@@ -57,7 +57,7 @@ mod together;
 mod vitals;
 
 use together::Together;
-pub(super) use vitals::thousandths;
+pub(super) use vitals::{duration, thousandths};
 
 /// The players of the world, as scripts see them and as blocks would close on them.
 #[derive(SystemParam)]
@@ -396,7 +396,9 @@ pub(super) fn run_scripts(
         .scripts_decide(host.hears(Hook::EmotesAsked));
     // Every death of this run is queued by now.
     creatures.forget_remains(|| host.unheard_deaths());
-    if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
+    // What an operator cleared is handed over by a run, events or none.
+    let idle = host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided();
+    if idle && !host.has_unsaved() {
         return;
     }
 
@@ -437,6 +439,7 @@ pub(super) fn run_scripts(
             data: writes.shared(),
             reservoirs: writes.reservoirs(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
+            matches: writes.matches(),
             creature_kinds: creatures.kinds(),
             remains: creatures.remains(),
             recipes: recipe_index.clone().unwrap_or_default(),
@@ -736,7 +739,9 @@ pub(super) fn run_scripts(
                     | Command::CreaturesHarm(_)
                     | Command::CreaturesSetData(_)
                     | Command::CreaturesRequestDeed(_)
-                    | Command::CreaturesSetTrust(_)) => {
+                    | Command::CreaturesSetTrust(_)
+                    | Command::CreaturesGiveStatus(_)
+                    | Command::CreaturesTakeStatus(_)) => {
                         let by = match command {
                             Command::CreaturesHarm(harm) => {
                                 harm.by.map(|player| present.attacker(player)).transpose()

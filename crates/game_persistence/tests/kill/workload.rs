@@ -9,8 +9,8 @@ use game_persistence::{
     ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer, PermissionActor, PermissionChange,
     PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite,
     Stack, StoredAside, StoredCapability, StoredGauge, StoredGrants, StoredMode, StoredPlayer,
-    StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord, TimedRelease,
-    TimedWrite,
+    StoredStack, StoredStatus, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord,
+    TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -329,6 +329,16 @@ impl Workload {
                 })
                 .into(),
             trusts: Vec::new(),
+            // In the order of their names, as they are read back.
+            statuses: ["ns:slow", "ns:wet"]
+                .into_iter()
+                .skip(self.creatures_rng.below(3) as usize)
+                .map(|status| StoredStatus {
+                    status: status.to_owned(),
+                    times: 1 + self.creatures_rng.below(3) as u8,
+                    left: (self.creatures_rng.below(2) == 0).then_some(90),
+                })
+                .collect(),
             data: (self.creatures_rng.below(2) == 0)
                 .then(|| vec![7; self.creatures_rng.below(64) as usize]),
         }

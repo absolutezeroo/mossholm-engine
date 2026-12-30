@@ -2116,6 +2116,45 @@ fn the_deaths_no_script_has_heard_yet_are_named() {
     assert!(host.unheard_deaths().is_empty());
 }
 
+/// What a script hands in for the statuses of creatures and the cells of structures is held to the bounds.
+#[test]
+fn a_creature_status_or_a_structure_out_of_bounds_stops_the_script() {
+    for source in [
+        "creatures.has_status(5, string.rep('x', 300))",
+        "creatures.status_left(-1, 'ns:status')",
+        "creatures.give_status(5, string.rep('x', 300))",
+        "creatures.give_status(-1, 'ns:status')",
+        "creatures.take_status(5, string.rep('x', 300))",
+        "for _ = 1, 65 do creatures.give_status(5, 'ns:status') end",
+        "blocks.structure({ x = 0.5, y = 0, z = 0 })",
+        "blocks.structure(event.at, nil, { x = 1e10, y = 0, z = 0 })",
+    ] {
+        failure_of(source);
+    }
+    // Each reading is several questions: an event asks a few dozen of them at most.
+    let why = failure_of("for _ = 1, 40 do blocks.structure(event.at) end");
+    assert!(why.contains("questions"), "{why}");
+}
+
+/// One that answers each arrival with another has no more commands than any handler.
+#[test]
+fn a_script_that_spawns_at_each_arrival_is_stopped() {
+    let mut host = loaded(
+        "creatures.on_came(function(e) for _ = 1, 65 do creatures.spawn(e.kind, e.at) end end)",
+    );
+    host.push(Event::CreaturesCame(CreaturesCameEvent {
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at: Pos { x: 0, y: 0, z: 0 },
+        how: "spawned".to_owned(),
+        was: None,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures.len(), 1, "{:?}", tick.failures);
+    assert!(tick.commands.is_empty());
+    assert!(!host.hears(Hook::CreaturesCame));
+}
+
 /// A handler that decides an action reads no creature: what it would keep on one is dropped.
 #[test]
 fn a_decision_keeps_nothing_on_a_creature() {
@@ -3253,6 +3292,37 @@ fn keys_are_listed_in_order_and_those_of_the_engine_neither_read_nor_written() {
     assert_eq!(tick.failures, []);
     assert_eq!(printed(&tick), ["256 a/001 44 a/300", "false nil", "0 0"]);
     assert!(failure_of(r#"storage.keys(string.rep("a", 300))"#).contains("256 bytes"));
+}
+
+#[test]
+fn an_operator_sees_what_a_pack_keeps_and_clears_it_all_but_its_version() {
+    let mut host = host(Limits::default());
+    host.restore("ns", "\u{1f}data", 4u32.to_le_bytes().to_vec());
+    host.restore("ns", "b", vec![1; 3]);
+    host.restore("ns", "a", vec![1; 5]);
+    host.restore("other", "a", vec![1]);
+    let ns = Stored {
+        pack: "ns".to_owned(),
+        keys: 2,
+        bytes: 10,
+        first: vec!["a".to_owned(), "b".to_owned()],
+    };
+    assert_eq!(host.stored(Some("ns")), [ns]);
+    assert_eq!(host.stored(None).len(), 2);
+    assert!(!host.has_unsaved());
+
+    assert_eq!(host.clear_storage("nobody"), None);
+    assert_eq!(host.clear_storage("ns"), Some(2));
+    assert!(host.has_unsaved());
+    assert_eq!(host.stored(Some("ns")), []);
+    assert_eq!(host.clear_storage("ns"), None, "nothing left");
+    // Handed over by a run that has no event, the version kept.
+    let tick = run(&mut host);
+    let forgotten: Vec<_> = (tick.changes.iter())
+        .map(|change| (&*change.pack, &*change.key, change.value.as_deref()))
+        .collect();
+    assert_eq!(forgotten, [("ns", "a", None), ("ns", "b", None)]);
+    assert!(!host.has_unsaved());
 }
 
 #[test]

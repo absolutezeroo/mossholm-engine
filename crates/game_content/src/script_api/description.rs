@@ -335,6 +335,27 @@ pub const API: &[Module] = &[
                 takes: &[field("block", Kind::Block, "The block.")],
                 gives: Type::Optional(Kind::Value),
             },
+            Read {
+                name: "structure",
+                doc: "Where the cells of the structure that stands around the core at `at` are, the core \
+                      first, then from the lowest layer up, 256 at a time. Nothing where no core says its \
+                      structure stands, where a cell of it is not loaded, nor while an action is decided. \
+                      Counts as 8 questions.",
+                takes: &[
+                    AT,
+                    Field {
+                        name: "letter",
+                        of: Type::Optional(Kind::Text),
+                        doc: "The cells of this letter of the drawing alone.",
+                    },
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "Those after this one alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::OptionalList(Kind::Pos),
+            },
         ],
         commands: &[
             Command {
@@ -2215,6 +2236,28 @@ pub const API: &[Module] = &[
                     },
                 ],
             },
+            Event {
+                name: "came",
+                doc: "A creature appeared, whoever or whatever made it; every script hears it. \
+                      One that comes back with its land has another id: what was kept on it says \
+                      which it is.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    field(
+                        "how",
+                        Kind::Text,
+                        "`wild` (the spawn rules brought it), `spawned` (a script or a command \
+                         made it), `back` (with its land) or `grown` (it took the place of one).",
+                    ),
+                    Field {
+                        name: "was",
+                        of: Type::Optional(Kind::Count),
+                        doc: "For one that grew, the id that is no more.",
+                    },
+                ],
+            },
         ],
         reads: &[
             Read {
@@ -2254,6 +2297,19 @@ pub const API: &[Module] = &[
                       the creature is gone.",
                 takes: &[CREATURE, PLAYER],
                 gives: Type::Optional(Kind::Amount),
+            },
+            Read {
+                name: "has_status",
+                doc: "Whether a creature has a status; `false` for one that is gone.",
+                takes: &[CREATURE, STATUS],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "status_left",
+                doc: "Seconds before a creature's status ends, nothing for one it does not have or \
+                      one that does not end.",
+                takes: &[CREATURE, STATUS],
+                gives: Type::Optional(Kind::Seconds),
             },
             Read {
                 name: "data",
@@ -2323,6 +2379,27 @@ pub const API: &[Module] = &[
                 doc: "Sets how much a creature trusts a player, kept with it: 0 to 100, 0 for a \
                       stranger again. A handler that decides may not: nothing it asked is made.",
                 takes: &[CREATURE, PLAYER, field("value", Kind::Amount, "The trust.")],
+            },
+            Command {
+                name: "give_status",
+                doc: "Gives a creature a status of the players', as its file says it is given again: it \
+                      moves the gauges of the same names, changes its body and its blows. Saved with \
+                      the creature; its time runs while the creature is away. Refused when that \
+                      changes nothing.",
+                takes: &[
+                    CREATURE,
+                    STATUS,
+                    Field {
+                        name: "seconds",
+                        of: Type::Optional(Kind::Seconds),
+                        doc: "How long it lasts, more than 0; as long as its file says without it.",
+                    },
+                ],
+            },
+            Command {
+                name: "take_status",
+                doc: "Takes a status off a creature. Refused when it does not have it.",
+                takes: &[CREATURE, STATUS],
             },
             Command {
                 name: "harm",

@@ -5,7 +5,9 @@ use game_protocol::PlayerId;
 use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
 use super::*;
 use crate::creatures::senses::Other;
-use crate::creatures::{Creature, NotMade};
+use crate::creatures::statuses::tests::{SECOND, there as with_statuses, ticks};
+use crate::creatures::{Came, Creature, CreatureNews, NotMade};
+use crate::gauges::StatusKinds;
 
 const DAY: u64 = AWAY_AT_MOST;
 
@@ -98,7 +100,12 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
         );
         again.arrived(*chunk);
         assert_eq!(again.kept.wanted.len(), 1);
-        again.come_back(*chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+        again.come_back(
+            *chunk,
+            stored(&rows),
+            (&shipped.kinds, &StatusKinds::default()),
+            shipped.land(&world),
+        );
         assert!(again.kept.wanted.is_empty() && again.kept.stored.is_empty());
         let (&back, creature) = again.all.first_key_value().unwrap();
         assert_eq!(
@@ -115,7 +122,12 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     // Away for a year, it is as after a day.
     let after = |away| {
         let mut again = opened(&rows, 5000 + away);
-        again.come_back(*chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+        again.come_back(
+            *chunk,
+            stored(&rows),
+            (&shipped.kinds, &StatusKinds::default()),
+            shipped.land(&world),
+        );
         let (&back, _) = again.all.first_key_value().unwrap();
         hunger(&again, &shipped, back)
     };
@@ -203,7 +215,7 @@ fn one_that_is_here_is_not_read_again() {
     creatures.come_back(
         rows[0].1,
         stored(&rows),
-        &shipped.kinds,
+        (&shipped.kinds, &StatusKinds::default()),
         shipped.land(&world),
     );
     assert_eq!(creatures.counts().0, 1);
@@ -222,7 +234,7 @@ fn one_whose_place_is_taken_stands_beside_it() {
     again.come_back(
         rows[0].1,
         stored(&rows),
-        &shipped.kinds,
+        (&shipped.kinds, &StatusKinds::default()),
         shipped.land(&world),
     );
     let (_, creature) = again.all.first_key_value().unwrap();
@@ -247,7 +259,12 @@ fn one_whose_kind_is_gone_stays_in_its_row() {
     let mut again = opened(&rows, 0);
     let chunk = rows[0].1;
     again.arrived(chunk);
-    again.come_back(chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+    again.come_back(
+        chunk,
+        stored(&rows),
+        (&shipped.kinds, &StatusKinds::default()),
+        shipped.land(&world),
+    );
     assert_eq!(again.counts().0, 0);
     assert_eq!(written(&mut again, &shipped), []);
     assert!(again.kept.stored.contains(&chunk) && again.kept.wanted.is_empty());
@@ -268,7 +285,7 @@ fn as_many_as_there_were_come_back() {
     again.come_back(
         rows[0].1,
         stored(&rows),
-        &shipped.kinds,
+        (&shipped.kinds, &StatusKinds::default()),
         shipped.land(&world),
     );
     assert_eq!(again.counts().0, 3);
@@ -353,7 +370,7 @@ fn what_mods_keep_on_one_goes_with_its_row() {
     again.come_back(
         rows[0].1,
         stored(&rows),
-        &shipped.kinds,
+        (&shipped.kinds, &StatusKinds::default()),
         shipped.land(&world),
     );
     let back = again.kept.id_of(rows[0].0).unwrap();
@@ -410,7 +427,12 @@ fn a_group_across_two_chunks_is_the_same_after_a_restart() {
                 .cloned()
                 .collect();
             assert_eq!(there.len(), 2);
-            again.come_back(chunk, stored(&there), &shipped.kinds, shipped.land(&world));
+            again.come_back(
+                chunk,
+                stored(&there),
+                (&shipped.kinds, &StatusKinds::default()),
+                shipped.land(&world),
+            );
         }
         assert_eq!(led(&mut again, &shipped, &world), together, "{order:?}");
 
@@ -443,9 +465,125 @@ fn a_trust_a_mod_sets_goes_with_its_row() {
     again.come_back(
         rows[0].1,
         stored(&rows),
-        &shipped.kinds,
+        (&shipped.kinds, &StatusKinds::default()),
         shipped.land(&world),
     );
     let back = again.kept.id_of(rows[0].0).unwrap();
     assert_eq!(again.trust_of(back, player), Some(40_000));
+}
+
+/// One that comes back with its land is told to the scripts again, under the id it has now.
+#[test]
+fn one_that_comes_back_is_told_as_such() {
+    let (shipped, world) = (shipped(), field());
+    let mut creatures = opened(&[], 0);
+    shipped.put(&mut creatures, &world, "hen", 0, 0);
+    let rows = written(&mut creatures, &shipped);
+    let mut again = opened(&rows, 0);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        (&shipped.kinds, &StatusKinds::default()),
+        shipped.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    let told: Vec<_> = (again.news.iter())
+        .filter_map(|news| match news {
+            CreatureNews::Came(came) => Some((came.id, came.how)),
+            CreatureNews::Deed(_) | CreatureNews::Harmed(_) => None,
+        })
+        .collect();
+    assert_eq!(told, [(back, Came::Back)]);
+}
+
+/// What lasts on one goes with its row, and the time it was away is taken from what is left.
+#[test]
+fn what_lasts_on_one_is_kept_and_its_time_runs_while_it_is_away() {
+    let (there, bodies, mut creatures, id) = with_statuses();
+    let world = field();
+    let rules = (&bodies, &there.kinds);
+    let [quick, slow, tired] =
+        ["quick", "slow", "tired"].map(|it| format!("mossholm_survival:{it}"));
+    for name in [&quick, &quick, &slow] {
+        creatures.give_status(id, (name, None), rules).unwrap();
+    }
+    let rows = written(&mut creatures, &there);
+    let kept = |name: &str, times, seconds: u32| game_persistence::StoredStatus {
+        status: name.to_owned(),
+        times,
+        left: Some(seconds * SECOND),
+    };
+    assert_eq!(rows[0].2.statuses, [kept(&quick, 2, 10), kept(&slow, 1, 1)]);
+
+    let away = u64::from(3 * SECOND);
+    let mut again = opened(&rows, creatures.clock + away);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        (&there.kinds, &bodies.statuses),
+        there.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    ticks(&mut again, (&there, &bodies), 1);
+    assert_eq!(again.status_of(back, &slow), None, "its time ran out");
+    assert!(again.status_of(back, &tired).is_some(), "what follows it");
+    let left = again.status_of(back, &quick).unwrap().unwrap();
+    assert!((6.9..=7.0).contains(&left), "{left}");
+    // Twice quick, once tired.
+    assert_eq!(again.all[&back].lasts.body.walk, 2 * 20 - 10);
+}
+
+/// A gauge over its plain highest value, by what lasts on it, keeps what it had.
+#[test]
+fn a_gauge_a_status_raises_comes_back_as_high() {
+    let (there, bodies, mut creatures, id) = with_statuses();
+    let world = field();
+    let life = "mossholm_survival:life";
+    let big = ("mossholm_survival:big", None);
+    creatures
+        .give_status(id, big, (&bodies, &there.kinds))
+        .unwrap();
+    creatures
+        .add_to_gauge(id, (life, 5000), &there.kinds)
+        .unwrap();
+    assert_eq!(creatures.gauge_of(id, life, &there.kinds), Some(15_000));
+    let rows = written(&mut creatures, &there);
+
+    let mut again = opened(&rows, creatures.clock);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        (&there.kinds, &bodies.statuses),
+        there.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    ticks(&mut again, (&there, &bodies), 1);
+    assert_eq!(again.gauge_of(back, life, &there.kinds), Some(15_000));
+}
+
+/// A status of a pack taken away keeps its name until its time runs out.
+#[test]
+fn a_status_no_pack_has_stays_in_the_row_for_its_time() {
+    let (there, bodies, mut creatures, id) = with_statuses();
+    let world = field();
+    let mut rows = written(&mut creatures, &there);
+    assert_eq!(rows.len(), 1, "{id:?}");
+    rows[0].2.statuses = vec![game_persistence::StoredStatus {
+        status: "gone:away".to_owned(),
+        times: 1,
+        left: Some(2 * SECOND),
+    }];
+    let mut again = opened(&rows, creatures.clock);
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        (&there.kinds, &bodies.statuses),
+        there.land(&world),
+    );
+    let back = again.kept.id_of(rows[0].0).unwrap();
+    ticks(&mut again, (&there, &bodies), 1);
+    let again_rows = written(&mut again, &there);
+    assert_eq!(again_rows[0].2.statuses[0].status, "gone:away");
+    ticks(&mut again, (&there, &bodies), 2 * SECOND);
+    assert_eq!(again.status_of(back, "gone:away"), None);
 }

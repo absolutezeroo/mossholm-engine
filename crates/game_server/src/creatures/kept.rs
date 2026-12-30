@@ -1,6 +1,6 @@
 //! What of the creatures the world's database holds (ADR 0096): one row each, in the chunk it stands in. The
 //! server knows from the opening which chunks have some; it reads those of a chunk once that is loaded, and
-//! brings each back where it stood, with its gauges as time left them.
+//! brings each back where it stood, with its gauges and what lasts on it as time left them.
 //!
 //! A row is written when its creature comes to be, goes into another chunk, is left behind by the players or
 //! leaves the memory, and every `creature_save_interval_ticks` while it lives: one that waits costs nothing. A
@@ -17,9 +17,12 @@ use game_protocol::CreatureId;
 use game_sim::{Blocks, Bodies, Doing, TICK_HZ, VoxelWorld, overlaps_solid};
 use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 
+use super::statuses::Lasts;
 use super::{
-    Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land, floor_near,
+    Came, Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land,
+    floor_near,
 };
+use crate::gauges::{BodyRules, StatusKinds};
 use crate::inventory::StackData;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
@@ -247,6 +250,7 @@ impl Creatures {
             home: creature.mind.home(),
             gauges,
             trusts: creature.mind.trusts().to_vec(),
+            statuses: creature.lasts.rows(now),
             data: creature.data.as_ref().map(|data| data.bytes().to_vec()),
         };
         let from = row.chunk.replace(chunk);
@@ -302,7 +306,7 @@ impl Creatures {
         &mut self,
         chunk: ChunkPos,
         found: StoredCreatures,
-        kinds: &Kinds,
+        (kinds, statuses): (&Kinds, &StatusKinds),
         land: Land<'_>,
     ) {
         let StoredCreatures {
@@ -314,7 +318,8 @@ impl Creatures {
             if self.kept.here.contains_key(&key) {
                 continue;
             }
-            if self.comes_back(chunk, key, &record, kinds, land).is_none() {
+            let came = self.comes_back(chunk, key, &record, (kinds, statuses), land);
+            if came.is_none() {
                 left += 1;
             }
         }
@@ -335,7 +340,7 @@ impl Creatures {
         chunk: ChunkPos,
         key: CreatureKey,
         record: &CreatureRecord,
-        kinds: &Kinds,
+        (kinds, statuses): (&Kinds, &StatusKinds),
         land: Land<'_>,
     ) -> Option<()> {
         let id = kinds.named(&record.kind)?;
@@ -348,6 +353,12 @@ impl Creatures {
             let gauge = (record.gauges.iter()).find(|stored| *stored.gauge == **name)?;
             Some(gauge.value)
         });
+        let lasts = Lasts::stored(&record.statuses, self.now, away);
+        // What raises a highest value counts from the first, or what is over the plain one is lost.
+        if !lasts.is_empty() {
+            let raises = lasts.raises(&kind.rules, statuses);
+            kind.rules.gauges.set_sway(&mut held, raises, left);
+        }
         // They went on since, as for one that stands still.
         kind.rules.gauges.step(&mut held, Doing::STILL, left);
         let comes = Comes {
@@ -369,10 +380,12 @@ impl Creatures {
                 due: None,
             });
         }
+        self.takes_up(number, lasts);
         // Until a player is near, its row says how it is: time does the rest at the next load too.
         if feet != record.at {
             self.write_by(number, self.now);
         }
+        self.came(number, kind, Came::Back);
         Some(())
     }
 }
@@ -412,7 +425,7 @@ pub(super) enum Reading {
 /// Brings back the creatures of the chunks that came, and records what is to be written.
 pub(super) fn keep_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
-    (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
+    (kinds, limits, rules): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, BodyRules>),
     loads: Option<Res<'_, WorldLoads>>,
     mut creatures: ResMut<'_, Creatures>,
     mut saves: ResMut<'_, ChunkSaves>,
@@ -435,7 +448,7 @@ pub(super) fn keep_creatures(
             Some(Reading::Waits(pending)) => match pending.try_answer() {
                 Err(pending) => Some(Reading::Waits(pending)),
                 Ok(Ok(found)) => {
-                    creatures.come_back(chunk, found, &kinds, land);
+                    creatures.come_back(chunk, found, (&kinds, &rules.statuses), land);
                     None
                 }
                 Ok(Err(error @ DbError::Corrupt { .. })) => {
@@ -452,7 +465,8 @@ pub(super) fn keep_creatures(
                 }
                 // No world database: nothing was ever kept.
                 _ => {
-                    creatures.come_back(chunk, StoredCreatures::default(), &kinds, land);
+                    let none = StoredCreatures::default();
+                    creatures.come_back(chunk, none, (&kinds, &rules.statuses), land);
                     None
                 }
             },

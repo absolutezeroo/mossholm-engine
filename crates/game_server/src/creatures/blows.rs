@@ -84,9 +84,11 @@ impl Creatures {
             else {
                 continue;
             };
-            let Some(state) = self.all.get(&id).map(|creature| creature.state) else {
+            let attacking = self.all.get(&id);
+            let Some((state, fights)) = attacking.map(|it| (it.state, it.lasts.fights)) else {
                 continue;
             };
+            let amount = fights.strikes(strike.amount);
             let body = land.bodies.of(Some(&kind.body_in(state.posture)));
             let far = between(&body, state.pos, &met);
             if far > strike.reach + REACH_SLACK || !is_in_sight(land, &attacker, &met) {
@@ -101,7 +103,7 @@ impl Creatures {
                     players.push(StruckPlayer {
                         player,
                         harm: number,
-                        amount: strike.amount,
+                        amount,
                         from,
                         push: strike.push,
                     });
@@ -110,7 +112,7 @@ impl Creatures {
                 Other::Creature(target) => {
                     harms.kinds().get(usize::from(number)).is_some_and(|harm| {
                         let by = (Some(attacker), DiesOf::Hunted);
-                        let strikes = self.harm_by(target, (harm, strike.amount), by, kinds);
+                        let strikes = self.harm_by(target, (harm, amount), by, kinds);
                         if strikes {
                             self.push_from(target, from, strike.push, kinds);
                         }

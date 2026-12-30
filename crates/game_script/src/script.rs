@@ -28,6 +28,16 @@ pub trait ScriptWorld: 'static {
     fn block(&self, at: (i32, i32, i32)) -> Option<String>;
     /// The first cell of the block of a cell, `None` as [`Self::block`].
     fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)>;
+    /// The cells of the structure that stands around the core at `at`, those of `letter` or all, after `after`:
+    /// 256 at most. `None` where none stands.
+    fn structure(
+        &self,
+        _at: (i32, i32, i32),
+        _letter: Option<&str>,
+        _after: Option<(i32, i32, i32)>,
+    ) -> Option<Vec<(i32, i32, i32)>> {
+        None
+    }
     /// The number of a cell's chunk, one more at each of its changes.
     fn revision(&self, at: (i32, i32, i32)) -> Option<u32>;
     /// The properties of the state named `block`, a map of them; `None` for no block's name.
@@ -205,6 +215,11 @@ pub trait ScriptWorld: 'static {
     fn creature_trust(&self, _id: u32, _player: u32) -> Option<f64> {
         None
     }
+    /// Whether the creature `id` has the status `status`, and if it does the seconds left of it, if it ends by
+    /// itself.
+    fn creature_status(&self, _id: u32, _status: &str) -> Option<Option<f64>> {
+        None
+    }
     /// What the creature `id` has of the gauge `gauge` of its kind.
     fn creature_gauge(&self, _id: u32, _gauge: &str) -> Option<f64> {
         None
@@ -347,6 +362,8 @@ fn bounded(command: &Command) -> bool {
         Command::CreaturesAdd(add) => name(&add.gauge),
         Command::CreaturesRemove(_) | Command::CreaturesSetTrust(_) => true,
         Command::CreaturesRequestDeed(request) => name(&request.deed),
+        Command::CreaturesGiveStatus(give) => name(&give.status),
+        Command::CreaturesTakeStatus(take) => name(&take.status),
         Command::CreaturesSetData(set) => value(&set.value),
         // Ids, slots and counts are the server's to judge.
         Command::GroundTake(_)
@@ -415,6 +432,9 @@ impl<W> State<W> {
         Ok((world, pack))
     }
 }
+
+/// The questions reading a structure counts as.
+const STRUCTURE_QUESTIONS: u32 = 8;
 
 /// Whether `command` opens a transaction.
 pub(crate) fn opens(command: &Command) -> bool {
@@ -513,6 +533,22 @@ impl<W: ScriptWorld> blocks::Host for State<W> {
 
     fn revision(&mut self, at: Pos) -> wasmtime::Result<Option<u32>> {
         Ok(self.read()?.revision((at.x, at.y, at.z)))
+    }
+
+    fn structure(
+        &mut self,
+        at: Pos,
+        letter: Option<String>,
+        after: Option<Pos>,
+    ) -> wasmtime::Result<Option<Vec<Pos>>> {
+        // It looks at every cell of the structure: more than one question.
+        self.reads = self.reads.saturating_add(STRUCTURE_QUESTIONS - 1);
+        let after = after.map(|at| (at.x, at.y, at.z));
+        let found = self
+            .read()?
+            .structure((at.x, at.y, at.z), letter.as_deref(), after);
+        let cell = |(x, y, z)| Pos { x, y, z };
+        Ok(found.map(|cells| cells.into_iter().map(cell).collect()))
     }
 
     fn properties(&mut self, block: String) -> wasmtime::Result<Option<Vec<u8>>> {
@@ -731,6 +767,14 @@ impl<W: ScriptWorld> creatures::Host for State<W> {
 
     fn trust(&mut self, id: u32, player: u32) -> wasmtime::Result<Option<f64>> {
         Ok(self.read()?.creature_trust(id, player))
+    }
+
+    fn has_status(&mut self, id: u32, status: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.creature_status(id, &status).is_some())
+    }
+
+    fn status_left(&mut self, id: u32, status: String) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.creature_status(id, &status).flatten())
     }
 
     fn add_use(&mut self, kind: Option<String>, item: Option<String>) -> wasmtime::Result<bool> {
@@ -1118,6 +1162,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::CreaturesUsed(event) => exports.call_creatures_used(store, event),
             Event::CreaturesDied(event) => exports.call_creatures_died(store, event),
             Event::CreaturesMade(event) => exports.call_creatures_made(store, event),
+            Event::CreaturesCame(event) => exports.call_creatures_came(store, event),
             Event::CreaturesHarmed(event) => exports.call_creatures_harmed(store, event),
             Event::CreaturesDeed(event) => exports.call_creatures_deed(store, event),
         }

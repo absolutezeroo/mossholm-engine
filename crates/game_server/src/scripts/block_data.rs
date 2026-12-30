@@ -19,7 +19,7 @@ use super::commands::{About, Effect};
 use super::items::Written;
 use crate::edit::FrameEdits;
 use crate::inventory::StackData;
-use crate::mechanisms::{BlockUpdates, BlocksKeeping, ReservoirRules};
+use crate::mechanisms::{BlockUpdates, BlocksKeeping, MatchRules, ReservoirRules};
 use crate::world::{BlockData, BlockDataLimits, BlockFluids, ChunkSaves};
 
 mod fluids;
@@ -214,6 +214,12 @@ impl BlockWrites<'_> {
     }
 
     /// Which blocks keep a fluid, and how.
+    /// The structures blocks are the cores of.
+    pub(super) fn matches(&self) -> Arc<MatchRules> {
+        let updates = self.updates.as_deref();
+        updates.map_or_else(Arc::default, |updates| Arc::clone(&updates.matches.rules))
+    }
+
     pub(super) fn reservoirs(&self) -> Arc<ReservoirRules> {
         let updates = self.updates.as_deref();
         updates.map_or_else(Arc::default, |updates| {
