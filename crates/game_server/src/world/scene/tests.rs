@@ -212,7 +212,7 @@ fn the_items_go_round_for_ever() {
     let (scene, game) = one_copy("items", 1);
     let (_, pack) = shipped_content();
     let stacks = scene
-        .stacks_of(&pack.items, ChunkPos::new(0, 0, 0))
+        .stacks_of(&pack.content.items, ChunkPos::new(0, 0, 0))
         .unwrap();
     let step = |body: &LyingBody| step_lying(&game.world, &game.registry, body).unwrap();
     let (mut round, mut resting) = (0, 0);
@@ -257,7 +257,7 @@ fn the_shipped_scenes_are_laid() {
         let edge = scene.centre.1 + scene.size;
         assert!(scene.size == 0 || (-3..0).contains(&edge), "{name}: {edge}");
         let origin = ChunkPos::new(0, 0, 0);
-        let stacks = scene.stacks_of(&pack.items, origin).unwrap();
+        let stacks = scene.stacks_of(&pack.content.items, origin).unwrap();
         // Room is left for those that go from one chunk to the next.
         let most = stacks.values().map(Vec::len).max().unwrap_or(0);
         assert!(most < crate::lying::DEFAULT_LYING_PER_CHUNK as usize);
@@ -297,7 +297,7 @@ fn a_stack_that_cannot_lie_is_refused() {
     let origin = ChunkPos::new(0, 0, 0);
     let good = one_stack();
     // It lies in the middle of its cell, where no block is.
-    let stacks = good.stacks_of(&pack.items, origin).unwrap();
+    let stacks = good.stacks_of(&pack.content.items, origin).unwrap();
     let half = SUB_BLOCK_UNITS / 2;
     let at = SubBlockPos::new(3 * half, 0, half);
     assert_eq!(stacks[&origin], [(at, &good.stacks[&'A'])]);
@@ -305,7 +305,7 @@ fn a_stack_that_cannot_lie_is_refused() {
     let refused = |change: fn(&mut Scene)| {
         let mut scene = good.clone();
         change(&mut scene);
-        let error = scene.stacks_of(&pack.items, origin).unwrap_err();
+        let error = scene.stacks_of(&pack.content.items, origin).unwrap_err();
         format!("{error:#}")
     };
     assert!(

@@ -571,11 +571,8 @@ fn what_becomes_of_the_stacks_of_the_dead_is_chosen_once() {
 #[test]
 fn the_mode_players_start_in_is_chosen_once() {
     let temp = TempDir::new("world", "mode");
-    let (registry, _) = shipped_content();
-    let pack = PackWorldgen {
-        modes: modes(),
-        ..shipped_content().1
-    };
+    let (registry, mut pack) = shipped_content();
+    pack.content.modes = modes();
     let open = |name, cheats, mode: Option<&str>, origin| {
         open_or_create(&WorldRequest {
             worlds_dir: &temp.0,

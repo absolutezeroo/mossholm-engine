@@ -195,7 +195,7 @@ impl LoadedWorld {
         WorldRules {
             allow_cheats: self.meta.allow_cheats,
             on_death: self.meta.on_death,
-            mode: self.meta.mode_among(&self.modes),
+            mode: self.meta.mode_among(&self.content.modes),
             cheats_used: self.report.cheats_used.is_some(),
             next_player: self.player_ids.next(),
         }
