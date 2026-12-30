@@ -11,9 +11,10 @@ use game_content::screens::{Curve, Element, ElementKind, Offset, Opening};
 
 use super::*;
 use crate::ClientPhase;
+use crate::fields::{FieldValue, SettingKey};
 use crate::input::action::ActionList;
 use crate::looks::Menus;
-use crate::settings::{FieldValue, PackOptions, Save, SettingKey, change_setting, store_for_tests};
+use crate::settings::{PackOptions, Save, change_setting, store_for_tests};
 use crate::ui::appear::Appearing;
 use crate::ui::button::UiButton;
 use crate::ui::recall::Step;

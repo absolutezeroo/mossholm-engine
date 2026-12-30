@@ -23,12 +23,12 @@ use bevy::app::OnAppExitSystems;
 use bevy::prelude::*;
 
 use super::edit::{Save, SettingError};
-use super::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
 use super::layer::{ClientSettingsLayer, write_file};
 use super::packs::PackSetting;
 use super::top_level;
 use super::view::ViewDistance;
 use super::writer::{SettingsWriter, WriteFn};
+use crate::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
 use crate::messages::{PlayerMessage, Tell};
 use crate::schedule::ClientSet;
 

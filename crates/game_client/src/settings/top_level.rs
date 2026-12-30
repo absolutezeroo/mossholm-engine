@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 
 use super::DEFAULT_CONNECT_ADDR;
-use super::fields::{
-    Apply, FieldMeta, FieldType, FieldValue, Level, Page, SettingKey, checked, kind_of,
-};
 use super::layer::ClientSettingsLayer;
-use super::read::Any;
 use super::view::ViewDistance;
 use crate::content::default_content_dir;
+use crate::fields::read::Any;
+use crate::fields::{
+    Apply, FieldMeta, FieldType, FieldValue, Level, Page, SettingKey, checked, kind_of,
+};
 
 pub(crate) const CONNECT_ADDR: SettingKey = SettingKey::new("", "connect_addr");
 pub(crate) const VIEW_DISTANCE: SettingKey = SettingKey::new("", "view_distance");
@@ -77,7 +77,7 @@ pub(super) fn value_of(layer: &ClientSettingsLayer, field: &str) -> Option<Field
     }
 }
 
-/// Like [`Section::set_field`](super::read::Section::set_field).
+/// Like [`Section::set_field`](crate::fields::read::Section::set_field).
 pub(super) fn set_field(
     layer: &mut ClientSettingsLayer,
     field: &str,

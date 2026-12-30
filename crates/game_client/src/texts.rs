@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use crate::content;
 use crate::content::ContentDir;
 use crate::debug_options::DebugAction;
+use crate::fields::{FieldKind, FieldType, FieldValue, choices};
 use crate::schedule::ClientSet;
-use crate::settings::fields::{FieldKind, FieldType, FieldValue, choices};
 
 /// The engine's own English, for an app that read no file (the tests').
 static BUILT_IN: LazyLock<Arc<Languages>> =

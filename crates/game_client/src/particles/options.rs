@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use game_content::particles::{Effect, Matters};
 
 use super::pool::MOST;
-use crate::settings::fields::choices;
+use crate::fields::choices;
 
 choices! {
     /// How many particles are shown.

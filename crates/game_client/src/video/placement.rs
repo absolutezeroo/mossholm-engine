@@ -13,8 +13,9 @@ use bevy::window::{Monitor, MonitorSelection, PrimaryWindow, WindowMode, WindowP
 use bevy::winit::WINIT_WINDOWS;
 use serde::{Deserialize, Serialize};
 
-use crate::settings::fields::{FieldKind, FieldType, FieldValue};
-use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
+use crate::fields::SettingKey;
+use crate::fields::{FieldKind, FieldType, FieldValue};
+use crate::settings::{Save, SettingsStore, change_setting};
 
 /// The window's top-left corner in the desktop's pixels, or the system's choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

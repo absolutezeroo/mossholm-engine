@@ -8,11 +8,11 @@
 use bevy::prelude::*;
 
 #[cfg(test)]
-use super::fields::FieldMeta;
-use super::fields::{Apply, FieldValue, SettingKey};
-#[cfg(test)]
 use super::layer::ClientSettingsLayer;
 use super::store::SettingsStore;
+#[cfg(test)]
+use crate::fields::FieldMeta;
+use crate::fields::{Apply, FieldValue, SettingKey};
 
 /// Whether a change is written to the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

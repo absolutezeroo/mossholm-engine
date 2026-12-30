@@ -15,8 +15,8 @@ use game_content::config::{ConfigError, ConfigOrigin, Template};
 use ron::Value;
 use serde::de::DeserializeOwned;
 
-use super::fields::{FieldMeta, FieldValue};
-use super::locate::key_position;
+use crate::fields::locate::key_position;
+use crate::fields::{FieldMeta, FieldValue};
 
 /// What a value read from the file must satisfy, besides its type.
 pub trait Rule<T> {
@@ -302,7 +302,7 @@ macro_rules! section {
             )*
         }
 
-        impl $crate::settings::read::Section for $layer {
+        impl $crate::fields::read::Section for $layer {
             type Resource = $resource;
             const NAME: &'static str = $name;
 
@@ -314,7 +314,7 @@ macro_rules! section {
                 &mut self,
                 key: &str,
                 value: ron::Value,
-                reader: &mut $crate::settings::read::Reader<'_>,
+                reader: &mut $crate::fields::read::Reader<'_>,
             ) -> bool {
                 $(
                     if key == stringify!($field) {
@@ -342,7 +342,7 @@ macro_rules! section {
                 $(
                     .optional_field(
                         stringify!($field),
-                        &$crate::settings::read::doc::<$ty, _>(&[$($doc),*], &$rule),
+                        &$crate::fields::read::doc::<$ty, _>(&[$($doc),*], &$rule),
                         self.$field.as_ref(),
                         &defaults.$field,
                     )
@@ -359,18 +359,18 @@ macro_rules! section {
                 values
             }
 
-            fn fields() -> Vec<$crate::settings::fields::FieldMeta> {
+            fn fields() -> Vec<$crate::fields::FieldMeta> {
                 vec![
                     $(
-                        $crate::settings::fields::FieldMeta {
+                        $crate::fields::FieldMeta {
                             $($($meta: $meta_value,)*)?
-                            ..$crate::settings::fields::FieldMeta::new(
-                                $crate::settings::fields::SettingKey::new(
+                            ..$crate::fields::FieldMeta::new(
+                                $crate::fields::SettingKey::new(
                                     $name,
                                     stringify!($field),
                                 ),
                                 &[$($doc),*],
-                                $crate::settings::fields::kind_of::<$ty, _>(&$rule),
+                                $crate::fields::kind_of::<$ty, _>(&$rule),
                             )
                         },
                     )*
@@ -380,10 +380,10 @@ macro_rules! section {
             fn value_of(
                 resource: &$resource,
                 field: &str,
-            ) -> Option<$crate::settings::fields::FieldValue> {
+            ) -> Option<$crate::fields::FieldValue> {
                 $(
                     if field == stringify!($field) {
-                        return Some($crate::settings::fields::FieldType::to_value(
+                        return Some($crate::fields::FieldType::to_value(
                             &resource.$field,
                         ));
                     }
@@ -394,12 +394,12 @@ macro_rules! section {
             fn set_field(
                 &mut self,
                 field: &str,
-                value: Option<$crate::settings::fields::FieldValue>,
+                value: Option<$crate::fields::FieldValue>,
             ) -> Option<Result<(), String>> {
                 $(
                     if field == stringify!($field) {
                         return Some(
-                            $crate::settings::fields::checked::<$ty, _>(value, &$rule)
+                            $crate::fields::checked::<$ty, _>(value, &$rule)
                                 .map(|value| self.$field = value),
                         );
                     }

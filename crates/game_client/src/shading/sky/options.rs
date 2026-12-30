@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::settings::fields::choices;
+use crate::fields::choices;
 
 choices! {
     /// How clouds are drawn.

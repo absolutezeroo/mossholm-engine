@@ -17,6 +17,7 @@ mod critters;
 mod debug;
 mod debug_options;
 mod emotes;
+mod fields;
 mod happened;
 mod hud;
 mod input;

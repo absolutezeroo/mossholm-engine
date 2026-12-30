@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use game_content::sounds::Category;
 
 use super::acoustics::echo::Quality;
-use crate::settings::fields::choices;
+use crate::fields::choices;
 
 choices! {
     /// How well what a place gives back of a sound is worked out.

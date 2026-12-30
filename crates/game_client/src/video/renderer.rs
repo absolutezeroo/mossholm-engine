@@ -18,7 +18,7 @@ use bevy::render::settings::{Backends, InstanceFlags, MemoryHints, WgpuFeatures,
 use bevy::tasks::block_on;
 
 use super::VideoSettings;
-use crate::settings::fields::choices;
+use crate::fields::choices;
 
 choices! {
     /// The graphics API.

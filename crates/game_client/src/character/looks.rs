@@ -28,8 +28,8 @@ use super::parts::Worn;
 use super::skin::LookRow;
 use super::skin_material::{SkinLooks, looks_bytes};
 use super::{Character, PlayerSkins};
+use crate::fields::read::Rule;
 use crate::net::appearance::DeclaredAppearance;
-use crate::settings::read::Rule;
 
 /// Rows the looks buffer is made for at first; it doubles when a new look needs more.
 const FIRST_CAPACITY: usize = 64;

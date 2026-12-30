@@ -10,10 +10,6 @@ use game_content::config::Template;
 use ron::Value;
 use serde::Deserialize;
 
-use super::fields::{
-    Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
-};
-use super::read::{Any, Reader, Section, doc, section};
 use crate::character::AnimationSettings;
 use crate::character::looks::{
     AppearanceSettings, ColorChoices, LayerChoices, PartNames, ShapeName,
@@ -22,6 +18,10 @@ use crate::creatures::CreatureSettings;
 use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
+use crate::fields::read::{Any, Reader, Section, doc, section};
+use crate::fields::{
+    Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
+};
 use crate::input::{KeyBindings, KeyNames};
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;

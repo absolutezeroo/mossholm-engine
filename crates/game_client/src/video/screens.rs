@@ -11,7 +11,7 @@ use bevy::window::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::settings::fields::{FieldKind, FieldType, FieldValue};
+use crate::fields::{FieldKind, FieldType, FieldValue};
 
 /// The size of exclusive fullscreen in pixels, or the screen's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

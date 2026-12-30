@@ -66,6 +66,7 @@ crate game_client
 
 domain coords
 domain debug_options
+domain fields
 domain app_state
 domain turns
 domain units
@@ -106,7 +107,6 @@ domain settings
 domain menu
 domain debug
 
-up character settings # what its settings are read by
 up content settings # a pack's options, beside the settings
 up content terrain # the textures it reads are those the terrain draws
 up happened particles # how often a step is one is set with the particles
@@ -115,7 +115,6 @@ up net character # the other players are drawn as they are placed, and a server'
 up net player # which one is the local player, and where its camera looks from
 up net screens # a session drawn from a server's files says where the screens read theirs
 up net settings # the view distance asked for
-up particles settings # its section, as every settings resource
 up player console # nobody walks while they type
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
@@ -127,11 +126,9 @@ up shading player # the light an item gives in the hand
 up shading settings # the fog follows the view distance; its section
 up shading video # what of the picture the machine can take
 up sounds menu # what is heard stops as the game is paused
-up sounds settings # its section, as every settings resource
 up terrain character # the poses follow the ground that falls
 up terrain net # the far view follows what the server grants
 up terrain player # what is near the player is meshed first
 up terrain shading # its materials hold the light of the frame
 up terrain video # the textures' filter is one of the options of the picture
-up texts settings # the names of the settings are texts
 up video settings # its section, and the window's place is written there

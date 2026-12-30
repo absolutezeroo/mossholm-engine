@@ -29,15 +29,14 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
 use super::{MenuScreen, Pause};
+use crate::fields::{FieldValue, Level, Page, SettingKey};
 use crate::input::Keymap;
 use crate::input::action::ActionList;
 use crate::input::label::KeyLabels;
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;
-use crate::settings::{
-    FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
-};
+use crate::settings::{Save, SettingError, SettingsStore, change_setting};
 use crate::texts::Texts;
 use crate::ui::choice;
 use crate::ui::focus::RowNavigation;

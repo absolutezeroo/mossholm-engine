@@ -10,9 +10,7 @@ use ron::Value;
 use serde::Deserialize;
 
 use super::DEFAULT_CONNECT_ADDR;
-use super::fields::{FieldMeta, FieldValue, SettingKey};
-use super::packs::{MODS, ModValues, read_mods};
-use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
+use super::packs::{ModValues, read_mods};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, FallLayer,
     FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer,
@@ -27,6 +25,9 @@ use crate::creatures::CreatureSettings;
 use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
+use crate::fields::MODS;
+use crate::fields::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
+use crate::fields::{FieldMeta, FieldValue, SettingKey};
 use crate::input::KeyBindings;
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;

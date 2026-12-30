@@ -1,6 +1,7 @@
 //! The client settings: precedence, recovery of a faulty file, unknown fields, version,
 //! environment overrides and the deprecated alias, the template, the disk side.
 
+mod fields;
 mod files;
 mod precedence;
 mod repair;

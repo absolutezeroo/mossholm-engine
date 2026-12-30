@@ -1,7 +1,7 @@
-use super::super::layer::{ClientSettingsLayer, read_file, write_file};
-use super::super::tests::uncomment_defaults;
-use super::super::{ClientSettings, setting_fields};
-use super::*;
+use crate::fields::*;
+use crate::settings::layer::{ClientSettingsLayer, read_file, write_file};
+use crate::settings::tests::uncomment_defaults;
+use crate::settings::{ClientSettings, setting_fields};
 
 const PATH: &str = "client.ron";
 

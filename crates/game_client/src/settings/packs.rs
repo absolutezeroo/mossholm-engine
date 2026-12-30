@@ -18,14 +18,11 @@ use game_content::{
 };
 use ron::Value;
 
-use super::fields::{FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
-use super::read::{Any, Reader, unwrap_option};
+use crate::fields::MODS;
+use crate::fields::read::{Any, Reader, unwrap_option};
+use crate::fields::{FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
 use crate::input::action::{ACTIONS, ActionMeta};
 use crate::input::trigger::{RESERVED, Trigger};
-
-/// The map's name in `client.ron`; `mods.<pack id>` is the section of a pack's [`SettingKey`]s.
-/// No section of the game has a dot in its name.
-pub(super) const MODS: &str = "mods";
 
 /// The `mods` map: pack id, setting name, value.
 pub(crate) type ModValues = BTreeMap<String, BTreeMap<String, FieldValue>>;

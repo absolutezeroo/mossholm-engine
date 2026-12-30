@@ -3,7 +3,8 @@
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::settings::{FieldValue, SettingsStore, WrittenFiles, store_for_tests};
+use crate::fields::FieldValue;
+use crate::settings::{SettingsStore, WrittenFiles, store_for_tests};
 use crate::ui::test_support::{add_widgets, named};
 
 /// The files the store wrote.

@@ -26,6 +26,7 @@ use super::MenuScreen;
 use super::create::NAME_CHARS;
 use super::escape::EscapePresses;
 use super::search::{self, SearchField};
+use crate::fields::{FieldValue, SettingKey};
 use crate::looks::actions::{ItemActions, Opening};
 use crate::looks::{
     self, DrawAgain, DrawnAgain, Facts, Item, LongItems, MenuScroll, MenuValue, Menus, Parts,
@@ -33,7 +34,7 @@ use crate::looks::{
 };
 use crate::messages::{PlayerMessage, Tell};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
-use crate::settings::{FieldValue, Save, SettingKey, SettingsStore, change_setting};
+use crate::settings::{Save, SettingsStore, change_setting};
 use crate::texts::{InterfaceSettings, Said, Texts, WorldOrder};
 use crate::ui::long::{KnownHeights, LongList, LongLists, RowKey};
 use crate::ui::recall::{Arranges, SafeAnswer, Step};

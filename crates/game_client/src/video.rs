@@ -34,8 +34,8 @@ use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 use self::placement::WindowSettings;
 use self::renderer::Renderer;
 use self::screens::{ScreenSize, Screens};
+use crate::fields::choices;
 use crate::schedule::ClientSet;
-use crate::settings::fields::choices;
 
 choices! {
     /// How the window covers the screen.

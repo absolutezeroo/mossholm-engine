@@ -6,6 +6,9 @@
 //! and range come from the file reader's own rule, so the menu cannot offer what the file
 //! would refuse. A field without metadata is a developer setting applied live.
 
+mod locate;
+pub(crate) mod read;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::SocketAddr;
@@ -15,8 +18,11 @@ use game_content::pack::ENGINE_PACK_ID;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::packs::MODS;
-use super::read::Rule;
+use crate::fields::read::Rule;
+
+/// The map's name in `client.ron`; `mods.<pack id>` is the section of a pack's [`SettingKey`]s.
+/// No section of the game has a dot in its name.
+pub(crate) const MODS: &str = "mods";
 
 /// Names one setting of `client.ron`: its section (empty for a top-level value) and its field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -144,7 +150,7 @@ pub struct FieldMeta {
     /// A change is applied, but goes to the file only once [`SettingsStore::confirm`] is called:
     /// a value that may leave the player unable to use the game never outlives it unseen.
     ///
-    /// [`SettingsStore::confirm`]: super::SettingsStore::confirm
+    /// [`SettingsStore::confirm`]: crate::settings::SettingsStore::confirm
     pub confirm: bool,
     /// Shown as a percentage of its default.
     pub percent: bool,
@@ -406,22 +412,22 @@ macro_rules! choices {
             }
         }
 
-        impl $crate::settings::fields::FieldType for $choice {
-            fn to_value(&self) -> $crate::settings::fields::FieldValue {
-                $crate::settings::fields::FieldValue::Text(self.name().to_owned())
+        impl $crate::fields::FieldType for $choice {
+            fn to_value(&self) -> $crate::fields::FieldValue {
+                $crate::fields::FieldValue::Text(self.name().to_owned())
             }
 
             fn from_value(
-                value: $crate::settings::fields::FieldValue,
+                value: $crate::fields::FieldValue,
             ) -> Result<Self, String> {
                 match value {
-                    $crate::settings::fields::FieldValue::Text(name) => Self::named(&name),
+                    $crate::fields::FieldValue::Text(name) => Self::named(&name),
                     _ => Err("expected a name".to_owned()),
                 }
             }
 
-            fn kind(_: Option<(Self, Self)>) -> $crate::settings::fields::FieldKind {
-                $crate::settings::fields::FieldKind::Choice {
+            fn kind(_: Option<(Self, Self)>) -> $crate::fields::FieldKind {
+                $crate::fields::FieldKind::Choice {
                     options: Self::OPTIONS,
                 }
             }
@@ -430,6 +436,3 @@ macro_rules! choices {
 }
 
 pub(crate) use choices;
-
-#[cfg(test)]
-mod tests;

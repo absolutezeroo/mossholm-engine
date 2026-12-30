@@ -217,7 +217,7 @@ fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
 #[test]
 fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
     let (mut app, _) = advanced(Vec::new());
-    let keys = |keep: &dyn Fn(&crate::settings::FieldMeta) -> bool| {
+    let keys = |keep: &dyn Fn(&crate::fields::FieldMeta) -> bool| {
         let mut keys: Vec<String> = setting_fields()
             .iter()
             .filter(|meta| keep(meta))

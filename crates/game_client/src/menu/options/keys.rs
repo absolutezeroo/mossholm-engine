@@ -18,14 +18,15 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::{OptionsOpen, OptionsScreen, change, say_line};
+use crate::fields::SettingKey;
+use crate::fields::{FieldType as _, Page};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
 use crate::input::trigger::{RESERVED, Trigger};
 use crate::input::{KeyBindings, Keymap};
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
 use crate::schedule::ClientSet;
-use crate::settings::fields::{FieldType as _, Page};
-use crate::settings::{Save, SettingKey};
+use crate::settings::Save;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
