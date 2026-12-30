@@ -57,7 +57,6 @@ up creatures commands # what a player may do to a creature goes by its rights
 up edit commands # an edit goes by the rights of its player
 up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
 up edit session # an edit is the one of the player of a link, and waits for its cooldowns
-up effects skies # told after the weather, which it names
 up failures metrics # counts at the end of a tick, a schedule of the metrics
 up far session # milliseconds in ticks
 up gauges between_players # told after whether players harm one another, which it names

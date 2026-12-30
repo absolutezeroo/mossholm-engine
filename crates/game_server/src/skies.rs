@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 
 mod day;
 pub(crate) mod told;
@@ -20,7 +20,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             // Before the chunks: a client that enters knows the hour and the weather before it draws
             // any. The senders of this stage on the world channel come one after the other.
-            (told::tell_day, told::tell_weather)
+            (told::tell_day, told::tell_weather.in_set(Step::TellWeather))
                 .chain()
                 .in_set(ServerSet::Send)
                 .after(crate::world::send_sky_changes)

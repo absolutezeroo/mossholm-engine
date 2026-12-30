@@ -9,7 +9,7 @@ use game_persistence::MetaKey;
 use game_protocol::WorldToClient;
 use lightyear::prelude::MessageSender;
 
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
 
@@ -54,7 +54,7 @@ pub(crate) fn plugin(app: &mut App) {
         Update,
         // One after the other with the senders of this channel.
         tell.in_set(ServerSet::Send)
-            .after(crate::skies::told::tell_weather)
+            .after(Step::TellWeather)
             .run_if(crate::shutdown::running),
     );
 }

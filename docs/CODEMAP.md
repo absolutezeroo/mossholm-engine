@@ -2818,7 +2818,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim`, `game_sim::appearance`, `game_net::protocol`, `schedule`, `shutdown`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `session::join`, `session::join::steps`, `startup`
 - **`between_players`** `crates/game_server/src/between_players.rs`: Whether players may harm one another in this world (ADR 0101): no, unless an operator said so (`/pvp`).
-  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `schedule`, `shutdown`, `skies::told`, `streaming::stream`, `world::save`
+  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `schedule`, `shutdown`, `streaming::stream`, `world::save`
   - used by: `(crate root)`, `commands::pvp`, `gauges`, `striking::players`, `world::database`
 - **`cheats`** `crates/game_server/src/cheats.rs`: Recording that a cheat was used in this world (ADR 0031): the first use is written once in the world database (`world_meta` `cheats_used`, with its UTC date), which the world list shows.
   - uses: `game_content::modes`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::request`, `game_sim::modes`, `game_sim::physics::player`, `session::join`, `shutdown`, `world::database`, `world::folder::meta`, `world::save`
@@ -3110,7 +3110,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_profiler::measure`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `game_net::protocol`, `game_net::seen`, `commands`, `creatures`, `creatures::kinds`, `edit`, `edit::check`, `edit::decisions`, `edit::frame::flow`, `edit::frame::reservoirs`, `edit::frame::senses`, `edit::held`, `edit::holds`, `edit::judge`, `edit::limiter`, `edit::means`, `edit::stock`, `effects`, `far::surface`, `gauges::death`, `lying`, `mechanisms`, `mechanisms::collapse`, `mechanisms::limits`, `mechanisms::responses`, `mechanisms::trace`, `mechanisms::updates`, `protected`, `schedule`, `session::identity`, `session::join`, `shutdown`, `streaming::holders`, `streaming::stream`, `world::block_data`, `world::block_fluid`, `world::block_work`, `world::clock`, `world::limits`, `world::save`, `world::sky`, `world::stale`, `world::unload`
   - used by: `edit`, `inventory`, `item_use`, `scripts`, `scripts::reload`
 - **`effects`** `crates/game_server/src/effects.rs`: What the server has those near a place see and hear: the effects of particles (ADR 0083) and the sounds (ADR 0084) a block's rule or a command asks for, and the items that break.
-  - uses: `game_voxel::spatial::coords`, `game_protocol::world`, `game_net::protocol`, `schedule`, `shutdown`, `skies::told`, `streaming::interest`, `streaming::stream`, `streaming::stream::systems`
+  - uses: `game_voxel::spatial::coords`, `game_protocol::world`, `game_net::protocol`, `schedule`, `shutdown`, `streaming::interest`, `streaming::stream`, `streaming::stream::systems`
   - used by: `(crate root)`, `commands::particle`, `commands::sound`, `edit::systems`, `gauges`, `inventory`, `inventory::broken`, `lying`, `scripts::run`
 - **`emotes`** `crates/game_server/src/emotes.rs`: The emotes players play for the others to see (ADR 0074): the packs' rules (`EmoteRules`), what each player's client asked last (`AskedEmote`, `ClientIntent::Emote`), and the one played, a state replicated to those who see the player (`PlayerEmote`).
   - uses: `game_content::emotes`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `game_net::seen`, `consuming`, `edit::held`, `gauges::death`, `item_use`, `streaming::stream`
@@ -3602,7 +3602,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `commands::time`, `creatures`, `creatures::lab`, `creatures::over`, `creatures::spawns`, `scripts::judge`, `scripts::sky`, `skies::told`, `world::database`
 - **`skies::told`** `crates/game_server/src/skies/told.rs`: The hour and the weather told to the clients.
   - uses: `game_protocol::world`, `game_sim`, `game_sim::world`, `game_net::protocol`, `session::join`, `session::presence`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
-  - used by: `between_players`, `effects`, `skies`
+  - used by: `skies`
 - **`skies::weather`** `crates/game_server/src/skies/weather.rs`: What weather it is (`WorldWeather`, ADR 0081), at any date of the world's clock: the one a person asked for then, else the one the world's own secret draws (`walk`).
   - uses: `game_content::skies::rules`, `game_protocol::world`, `game_persistence::meta`, `skies::weather::walk`, `world::save`
   - used by: `commands::weather`, `creatures::over`, `scripts::judge`, `scripts::sky`, `skies::told`, `skies::weather::walk`, `world::database`

@@ -61,6 +61,8 @@ pub(crate) enum Step {
     ReadIntents,
     /// The commands run (stage [`ServerSet::Commands`]).
     RunCommands,
+    /// The clients are told the weather (stage [`ServerSet::Send`]).
+    TellWeather,
 }
 
 pub(crate) fn plugin(app: &mut App) {

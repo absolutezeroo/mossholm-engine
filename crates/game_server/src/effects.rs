@@ -9,7 +9,7 @@ use game_protocol::{ItemBroke, ParticlesStarted, SoundStarted, StartsAt, WorldTo
 use game_voxel::ChunkPos;
 use lightyear::prelude::MessageSender;
 
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// The most effects asked for in a tick, and the most sounds.
@@ -109,7 +109,7 @@ pub(crate) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(ServerSet::Send)
-                .after(crate::skies::told::tell_weather)
+                .after(Step::TellWeather)
                 .before(crate::streaming::stream_chunks)
                 .run_if(crate::shutdown::running),
         );
