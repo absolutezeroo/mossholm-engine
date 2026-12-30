@@ -84,7 +84,7 @@ the value as an argument, or move what is needed to the lower one.
   `Join`, `Intents`, `Commands`, `Send`, `Generate`, `Unload`, chained once in
   `src/schedule.rs`): what runs in another stage is ordered by the stage alone, never by naming
   its systems. Inside a stage, two of our systems touching the same data are ordered (naming
-  another module's system of that stage when needed), or `ambiguous_with` with the reason. `tests/schedule.rs` fails on an unstaged system or an unordered pair. A new heavy
+  another module's system of that stage when needed, or its `schedule::Step` when that module is above), or `ambiguous_with` with the reason. `tests/schedule.rs` fails on an unstaged system or an unordered pair. A new heavy
   system goes in a phase the slow-tick log names (`metrics`).
 - `mechanisms` never names `world` nor `edit` outside its tests: what it needs of them is given to it
   (ADR 0078). The order of the mechanisms in a tick is `edit::systems::settle_edits`, by hand.

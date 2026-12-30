@@ -59,7 +59,7 @@ use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::protected::Areas;
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenDid, ScreenUsed};
 use crate::session::{ModeChanged, SessionPlayer};
 
@@ -256,7 +256,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             Update,
             judge::look
                 // Every request of the frame read and queued first.
-                .after(crate::intents::read_intents)
+                .after(Step::ReadIntents)
                 .before(apply_edit_requests)
                 .in_set(ServerSet::Intents)
                 .run_if(crate::shutdown::running),

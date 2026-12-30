@@ -4,7 +4,8 @@
 //!
 //! Inside a stage, systems that touch the same data are still ordered (`chain`, `before`,
 //! `after`) by the module that adds them, naming another module's system of the same stage when
-//! needed; `tests/schedule.rs` fails on any pair left to the executor. A test app that adds a
+//! needed, or by its [`Step`] when that module is above it; `tests/schedule.rs` fails on any pair left to the
+//! executor. A test app that adds a
 //! single plugin adds [`plugin`] too, or its stages run in no order. The other schedules (`PreUpdate`, `PostUpdate`, `FinalSave`, the metrics' marks)
 //! keep their own explicit orders.
 
@@ -50,6 +51,14 @@ impl ServerSet {
         Self::Generate,
         Self::Unload,
     ];
+}
+
+/// What a stage does that systems of other domains come after or before. Each is one system, put in it by the
+/// domain that has it: who only needs the order names the step, not that domain.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Step {
+    /// The intents of every link with a player are read (stage [`ServerSet::Intents`]).
+    ReadIntents,
 }
 
 pub(crate) fn plugin(app: &mut App) {

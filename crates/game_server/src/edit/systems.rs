@@ -35,7 +35,7 @@ use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
 use crate::protected::Areas;
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
@@ -66,7 +66,7 @@ pub(super) fn plugin(app: &mut App) {
             .chain()
             .in_set(ServerSet::Intents)
             // Every request of the frame read and queued first.
-            .after(crate::intents::read_intents)
+            .after(Step::ReadIntents)
             // Off while stopping: the world being saved stops changing.
             .run_if(crate::shutdown::running),
         );

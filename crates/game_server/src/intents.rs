@@ -23,6 +23,7 @@ use crate::gauges::Dead;
 use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
 use crate::item_use::UsingItem;
+use crate::schedule::{ServerSet, Step};
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
 use crate::striking::{Behind, Striking};
@@ -56,12 +57,12 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            read_intents,
+            read_intents.in_set(Step::ReadIntents),
             // After: a player spawned this frame (its limiter inserted before `read_intents`)
             // has its intents read there, not dropped here.
             read_intents_without_player.after(read_intents),
         )
-            .in_set(crate::schedule::ServerSet::Intents)
+            .in_set(ServerSet::Intents)
             .run_if(crate::shutdown::running),
     );
 }
