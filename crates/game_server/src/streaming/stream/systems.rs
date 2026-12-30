@@ -10,6 +10,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::limits::StreamingLimits;
 use super::{BELOW_STEP, ChunkStream};
+use crate::schedule::{ServerSet, Step};
 use crate::streaming::interest::MAX_BELOW;
 use crate::streaming::order::{Order, ViewTables};
 use crate::streaming::{ChunkHolders, Interest};
@@ -28,7 +29,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             stream_chunks
-                .in_set(crate::schedule::ServerSet::Send)
+                .in_set(ServerSet::Send)
+                .in_set(Step::SendChunks)
                 .run_if(crate::schedule::running),
         );
 }
@@ -84,7 +86,7 @@ pub(super) fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
 /// not generated yet. A link cut off ([`ChunkStream::cut_off`]) is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
-pub(crate) fn stream_chunks(
+fn stream_chunks(
     mut links: Query<
         '_,
         '_,

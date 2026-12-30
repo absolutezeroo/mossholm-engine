@@ -39,6 +39,7 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, MessageSender};
 
 use super::ChunkMessages;
+use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 
 /// The generator's top solid block of each column of a chunk column, indexed `x + 32 z`.
@@ -553,8 +554,8 @@ pub(super) fn plugin(app: &mut App) {
         // After the tick's arrivals and edits, the dispatcher (which may edit too) and the
         // command names (both send on the world channel), before the chunk sends.
         send_sky_changes
-            .in_set(crate::schedule::ServerSet::Send)
-            .before(crate::streaming::stream_chunks)
+            .in_set(ServerSet::Send)
+            .before(Step::SendChunks)
             .run_if(crate::schedule::running),
     );
 }

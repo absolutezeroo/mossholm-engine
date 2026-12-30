@@ -38,7 +38,7 @@ use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, 
 use game_protocol::{FIRST_WORN_SLOT, ItemId};
 
 use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolStock, UseStock};
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenSession};
 
 pub(crate) use aside::{AsideSets, NotExchanged};
@@ -455,7 +455,7 @@ pub(crate) fn plugin(app: &mut App) {
         sync::send_inventories
             .in_set(ServerSet::Send)
             .before(crate::lying::tell_lying)
-            .before(crate::streaming::stream_chunks)
+            .before(Step::SendChunks)
             .run_if(crate::schedule::running),
     );
     app.add_systems(

@@ -66,6 +66,8 @@ pub(crate) enum Step {
     TellWeather,
     /// They are told whether players harm one another (stage [`ServerSet::Send`]).
     TellPlayersHarm,
+    /// The chunks are sent, last on their channel (stage [`ServerSet::Send`]).
+    SendChunks,
 }
 
 /// Runs last in every server tick, after `Last`: the metrics put it there, and measure the tick in it
