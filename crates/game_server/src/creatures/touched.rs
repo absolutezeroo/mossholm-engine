@@ -27,7 +27,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
-use super::{Above, CreatureUsed, Creatures, Kinds, Land, Over};
+use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, Touching};
 use crate::commands::{Rights, ServerRights};
 use crate::edit::{edit_rights, is_ahead};
 use crate::gauges::Dead;
@@ -58,7 +58,8 @@ impl TouchesCreature {
         self.pending = Some((tick, item, creature));
     }
 
-    fn is_due(&self, now: Tick) -> bool {
+    /// Whether one waits that may be answered at `now`.
+    pub(crate) fn is_due(&self, now: Tick) -> bool {
         self.pending.is_some_and(|(tick, ..)| {
             let soon = (self.answered)
                 .is_some_and(|answered| now.0.wrapping_sub(answered.0) < BETWEEN_TOUCHES);
@@ -185,7 +186,7 @@ type Toucher = (
 pub(crate) fn answer_touches(
     tick: Res<'_, Tick>,
     (world, blocks, bodies): (
-        Option<Res<'_, VoxelWorld>>,
+        Option<ResMut<'_, VoxelWorld>>,
         Option<Res<'_, Blocks>>,
         Res<'_, Bodies>,
     ),
@@ -198,21 +199,21 @@ pub(crate) fn answer_touches(
     ),
     (rights, told): (Query<'_, '_, &Rights>, Query<'_, '_, &KnownCreatures>),
     mut players: Query<'_, '_, Toucher, Without<Placing>>,
-    creatures: Option<ResMut<'_, Creatures>>,
+    (creatures, mut judge): (
+        Option<ResMut<'_, Creatures>>,
+        Option<ResMut<'_, CreatureJudge>>,
+    ),
     mut items: ItemSystem<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(world), Some(blocks), Some(kinds), Some(mut creatures)) =
+    let (Some(mut world), Some(blocks), Some(kinds), Some(mut creatures)) =
         (world, blocks, kinds, creatures)
     else {
         return;
     };
     let now = *tick;
-    let land = Land {
-        world: &world,
-        blocks: &blocks,
-        bodies: &bodies,
-    };
+    // Lent to who is asked, and given back as it was: nothing of it changes.
+    let world = world.bypass_change_detection();
     let creatures = creatures.bypass_change_detection();
     for (
         player,
@@ -234,6 +235,11 @@ pub(crate) fn answer_touches(
         };
         asks.answered = Some(now);
         let rules = modes.rules(mode);
+        let land = Land {
+            world,
+            blocks: &blocks,
+            bodies: &bodies,
+        };
         let done = (|| {
             if dead {
                 return Err("its player is dead");
@@ -268,7 +274,7 @@ pub(crate) fn answer_touches(
                     if kind.is_worn_out(held.wear) {
                         return Err("it is worn out");
                     }
-                    Some(((slot, held.item), kind))
+                    Some(((slot, held.item), kind, held.quantity))
                 }
             };
             let by = (session.player, item);
@@ -280,8 +286,11 @@ pub(crate) fn answer_touches(
                 .map_or(0, |rule| rule.takes);
             let pays = match (stack.filter(|_| !rules.free_items), NonZeroU16::new(count)) {
                 (None, _) => Pays::Nothing,
-                (Some((stack, _)), Some(count)) => Pays::Count(stack, count),
-                (Some((stack, kind)), None) => {
+                (Some((_, _, held)), Some(count)) if held < count => {
+                    return Err("it holds too few");
+                }
+                (Some((stack, ..)), Some(count)) => Pays::Count(stack, count),
+                (Some((stack, kind, _)), None) => {
                     let uses = (kind.durability.as_ref()).map_or(0, |wears| wears.costs.told);
                     match uses {
                         0 => Pays::Nothing,
@@ -291,14 +300,30 @@ pub(crate) fn answer_touches(
             };
             Ok(Some((rule, pays)))
         })();
+        // Who decides is asked once nothing else refuses, and only of what would be told of.
+        let done = done.and_then(|done| {
+            if done.is_some() && !items.saves().accepts_edits() {
+                return Err("what comes of it could not be saved");
+            }
+            let is_told = done.is_some()
+                || (creatures.get(id))
+                    .and_then(|creature| kinds.get(creature.kind))
+                    .is_some_and(|kind| kind.is_used_with(item));
+            let touching = Touching {
+                player: session.player,
+                id,
+                item,
+                harm: None,
+            };
+            let lets = !is_told
+                || (judge.as_mut()).is_none_or(|judge| judge.lets(world, creatures, &touching));
+            lets.then_some(done).ok_or("a script refuses it")
+        });
         // What it costs first: refused, nothing is done to the creature.
         let done = done.and_then(|done| {
             let Some((rule, pays)) = done else {
                 return Ok((false, session.player));
             };
-            if !items.saves().accepts_edits() {
-                return Err("what comes of it could not be saved");
-            }
             match pays {
                 Pays::Nothing => {}
                 Pays::Count(stack, count) => items.spend(player, stack, Some(count), None)?,

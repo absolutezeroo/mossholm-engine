@@ -27,6 +27,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
     steps: (loud: 1.4, pitch: 0.8),
     coats: [(weight: 6), (tint: (150, 110, 80)), (skin: "textures/creatures/walker_dark.png")],
     sizes: (0.9, 1.1),
+    glides: (for_s: (2, 5), beats_s: (0.8, 1.6)),
 )
 ```
 
@@ -43,6 +44,8 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `steps` | [CreatureSteps](#creaturesteps) | allowed | The sound of its steps, on what each ground says a step sounds like. |
 | `coats` | list of [Coat](#coat) | allowed | The colours its kind comes in, 16 at most, each drawn by its weight: the same one for a creature as long as it lives. As its model is painted without any. |
 | `sizes` | `(…)` of number, number | allowed | How large it is drawn, as shares of its model: the least and the most, 0.8 to 1.25, one between the two for each creature. Its body stays that of its file in `bodies/`. As its model is without it. |
+| `glides` | [Glides](#glides) | allowed | How it holds its wings out between two flights of beats; without it, they beat as long as it flies. |
+| `swarm` | [Swarm](#swarm) | allowed | Those drawn around it, each as it is: one creature that is many, as far as the eye goes. What strikes the one strikes them all. |
 
 ## ActClip
 
@@ -118,3 +121,22 @@ A colour that a kind of creature comes in: as its model is painted, unless it sa
 | `weight` | number | `1.0` | How often it comes, beside the others: above 0, to 1000. |
 | `tint` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | allowed | What the colours of its model are multiplied by, `(red, green, blue)`, each 0 to 255; white changes nothing. |
 | `skin` | text | allowed | The picture its model is painted with in place of its own, a `.png` file from the pack's folder, laid out as its own is. |
+
+## Glides
+
+A creature in the air plays `fly` while it climbs or hangs in one place, `glide` while it goes down, and one after the
+other while it goes on at one height.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `for_s` | [Between](creatures.md#between) | refused | How long it glides at a time, in seconds: a number, or the least and the most, 0.2 to 60. |
+| `beats_s` | [Between](creatures.md#between) | refused | How long its wings beat between two glides, in seconds, the same way. |
+
+## Swarm
+
+Those drawn with a creature that is many.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | refused | How many beside it, the least and the most, 1 to 24: as many for one creature as long as it lives. |
+| `within` | number | refused | How far from it they fly, in blocks: 0.2 to 4. |

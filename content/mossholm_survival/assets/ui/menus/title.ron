@@ -1,7 +1,7 @@
-// Mossholm | title
+// Mossholm | Clairière • title
 (
     least_room: (width: 800, height: 450),
-    appears: (ms: 220, veil: "152125", from: (x: 0, y: 8)),
+    appears: (ms: 185, veil: "10242a", from: (x: 0, y: 6)),
     root: (
         kind: Panel,
         layout: (direction: Column, gap: 12),
@@ -10,10 +10,14 @@
                 kind: Image(texture: "mh_lake", fit: Cover),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
             ),
-            // The light of the evening, from the side the sun is on, that comes and goes.
             (
                 kind: Panel,
-                frame: (gradient: (toward: Right, colors: ["ffc98000", "ffc98008", "ffc9802a"]), radius: 0),
+                frame: (gradient: (toward: Right, colors: ["08141bcc", "09182080", "0a192100", "0a192100"]), radius: 0),
+                layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
+            ),
+            (
+                kind: Panel,
+                frame: (gradient: (toward: Right, colors: ["ffc98000", "ffc98003", "ffc9801a"]), radius: 0),
                 layout: (at: (x: 0, y: 0), width: Percent(100), height: Percent(100)),
                 breathes: (ms: 8000, least: 25),
             ),
@@ -25,9 +29,9 @@
                         kind: Panel,
                         layout: (
                             direction: Column,
-                            gap: 12,
+                            gap: 11,
                             height: Percent(100),
-                            margin: (left: 60),
+                            margin: (left: 56),
                             responsive: [(when: (max_height: 520), gap: 6)],
                         ),
                         children: [
@@ -35,18 +39,18 @@
                             (
                                 kind: Image(texture: "mh_logo"),
                                 layout: (
-                                    width: Px(549),
-                                    height: Px(117),
-                                    margin: (bottom: 0),
-                                    responsive: [(when: (max_height: 520), width: Px(366), height: Px(78))],
+                                    width: Px(488),
+                                    height: Px(104),
+                                    margin: (bottom: 4),
+                                    responsive: [(when: (max_height: 530), width: Px(366), height: Px(78))],
                                 ),
                             ),
-                            (kind: Image(texture: "mh_flourish"), layout: (width: Px(396), height: Px(19))),
+                            (kind: Image(texture: "mh_flourish"), layout: (width: Px(420), height: Px(19))),
                             (
                                 style: "hero",
                                 kind: Button(on_click: [Do("solo")]),
                                 visible_if: "solo",
-                                layout: (width: Px(396), height: Px(62), gap: 15),
+                                layout: (width: Px(420), height: Px(62), gap: 15),
                                 children: [
                                     (kind: Image(texture: "mh_solo"), layout: (width: Px(32), height: Px(32), at: (x: 16, y: 14))),
                                     (kind: Text(text: "mossholm.menu.solo")),
@@ -55,12 +59,13 @@
                             (
                                 style: "soft",
                                 kind: Button(on_click: [Do("multiplayer")]),
-                                layout: (width: Px(396), height: Px(62), gap: 15),
+                                layout: (width: Px(420), height: Px(62), gap: 15),
                                 children: [
                                     (kind: Image(texture: "mh_multi"), layout: (width: Px(32), height: Px(32), at: (x: 16, y: 14))),
                                     (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16), at: (x: 18, y: 23), from: TopRight)),
                                     (kind: Text(text: "mossholm.menu.multiplayer")),
                                 ],
+                                set: (text: (size: 22)),
                             ),
                             (
                                 kind: Panel,
@@ -69,7 +74,7 @@
                                     (
                                         style: "soft",
                                         kind: Button(on_click: [Do("options")]),
-                                        layout: (width: Px(192), height: Px(50), gap: 15),
+                                        layout: (width: Px(204), height: Px(50), gap: 15),
                                         children: [
                                             (kind: Image(texture: "mh_options"), layout: (width: Px(28), height: Px(28), at: (x: 10, y: 10))),
                                             (kind: Text(text: "mossholm.menu.options")),
@@ -78,7 +83,7 @@
                                     (
                                         style: "soft",
                                         kind: Button(on_click: [Do("quit")]),
-                                        layout: (width: Px(192), height: Px(50), gap: 15),
+                                        layout: (width: Px(204), height: Px(50), gap: 15),
                                         children: [
                                             (kind: Image(texture: "mh_quit"), layout: (width: Px(28), height: Px(28), at: (x: 10, y: 10))),
                                             (kind: Text(color: "ffc3b5", text: "mossholm.menu.quit")),
@@ -88,15 +93,21 @@
                             ),
                             (
                                 kind: Notice(size: 17, color: "ffd5c8"),
-                                layout: (max_width: Px(560), margin: (bottom: 14), padding: 10),
-                                frame: (background: "39262a", border: "bf745d", border_width: 1, radius: 0, shadow: (color: "00000090", at: (x: 0, y: 4), blur: 12)),
+                                layout: (max_width: Px(452), margin: (bottom: 0), padding: 8),
+                                frame: (
+                                    background: "41272c",
+                                    border: "ab6156",
+                                    border_width: 1,
+                                    radius: 0,
+                                    shadow: (color: "00000090", at: (x: 0, y: 4), blur: 12),
+                                ),
                             ),
                             (kind: Panel, layout: (grow: true)),
                         ],
                     ),
                 ],
             ),
-            (kind: Version(), layout: (at: (x: 14, y: 14), from: BottomRight)),
+            (kind: Version(), layout: (at: (x: 18, y: 18), from: BottomRight)),
         ],
     ),
 )

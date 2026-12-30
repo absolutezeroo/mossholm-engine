@@ -30,7 +30,7 @@ One element and those inside it.
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
 | `frame` | [Frame](#frame) | allowed | The box painted behind it. Not on a button nor a slot, which have their own. |
-| `visible_if` | text | allowed | Shown only while this flag is true. |
+| `visible_if` | text | allowed | Shown only while this flag is true. In a row of a mod's list, a column that is a flag too, and what holds of the row: `chosen` or `other`, `allowed` or `refused`. Anywhere in the screen, `offers.loading` while the rows of the list `offers` still come, `offers.empty` once it has none. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `tip` | [Tip](#tip) | allowed | A menu's only: what is said of the element beside it, while the pointer rests on it or the keyboard is on it. Drawn as `menus/tips.ron` says. Nothing a player has to know is there alone. |
 | `breathes` | [Breathing](#breathing) | allowed | A menu's Image or Panel only, that holds nothing, out of its lists and its `Scroll`, four in a menu: its picture and its box fade and come back, again and again. |
@@ -47,8 +47,9 @@ Holds its children, nothing else.
 
 ### `Scroll`
 
-A column that scrolls when its children do not fit, which the game fills again as what it
-shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+A column that scrolls when its children do not fit. One in a menu, which the game fills again as what it shows
+changes; its `width` is the least width of the column. In a mod's screen, as many as it likes, none in another, each
+with a `height` or `grow: true`.
 
 ### `TextField`
 
@@ -111,11 +112,14 @@ the item and the Menu key open it too.
 
 ### `List`
 
-Its children, once for each item the game lists under the name `of`. A menu's only.
+Its children, once for each item the game lists under the name `of`. In a mod's screen, once for each row of one of its
+`lists`, in a `Scroll`, one under the other without a `direction`: only the rows near what is in sight are then built,
+however many there are. With `direction: Row` they are side by side, on as many lines as it takes, and all of them are
+built, as they are in a list with a `height` or `grow`: that is for some tens of them.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `of` | text | refused | The name of what is listed, among those the menu has. |
+| `of` | text | refused | The name of what is listed, among those the menu has, or of one of the `lists` of the screen. |
 
 ### `Text`
 
@@ -124,7 +128,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
-| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
+| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a row of a mod's list, a column too, `ware.name` for the name of the item in the column `ware`, and `why`, the reason it is refused. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. In a menu, a Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`. |
 | `shadow` | [WordShadow](styles.md#wordshadow) | allowed | The shadow under the words. |
@@ -143,12 +147,13 @@ A texture, the whole of it or the part a number reveals.
 
 ### `Icon`
 
-The picture of the item of the `List` it is in, where the game gives its items one. In a menu
-only; it needs a width and a height.
+The picture of the item of the `List` it is in, where the game gives its items one; in a row of a mod's list, that of
+the item in one of its columns. It needs a width and a height.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `blinks_s` | whole number, 0 to 65535 | allowed | Over the last of its item's time, this many seconds, it comes and goes; steady without. |
+| `of` | text | allowed | In a row of a mod's list, and there only: the column whose item it shows, one of the kind `Item`. |
+| `blinks_s` | whole number, 0 to 65535 | allowed | Over the last of its item's time, this many seconds, it comes and goes; steady without. Not in a mod's screen. |
 
 ### `Preview`
 
@@ -463,7 +468,8 @@ Written `Toggle(…)`, with text.
 
 Written `Do(…)`, with text.
 
-Something the engine does, in a menu only (`super::MenuSpec::actions`).
+Something the engine does: in a menu, one of its actions; in a row of a mod's list, `choose`, which gives the row
+to the input that is one of that list.
 
 ## ButtonTextures
 

@@ -722,6 +722,8 @@ more. Cases, each settled:
   falls, collapses, flows or is pushed, and what scripts set.
 - **The client** predicts the edit and takes it back, as for any refusal; `why` reaches it as a
   `players.tell` line.
+- **Creatures**: `creatures.on_using` and `on_harming` with `creatures.refuse` follow the same rules (API 0.19.0); their
+  cases are in `creatures.md`, "Scripts".
 
 ### S7: for the modder
 

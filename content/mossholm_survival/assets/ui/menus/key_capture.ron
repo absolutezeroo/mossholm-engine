@@ -1,4 +1,4 @@
-// Mossholm | key_capture
+// Mossholm | Clairière • key_capture
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -7,17 +7,17 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(680), padding: 24),
+                layout: (direction: Column, gap: 10, center: true, width: Percent(90), max_width: Px(680), padding: 22),
                 image: "mh_shell",
                 slice: 12,
                 children: [
                     (kind: Text(value: "asked", size: 28, color: "ffe2ae"), layout: (max_width: Percent(100))),
                     (kind: Image(texture: "gv_key"), layout: (width: Px(42), height: Px(42))),
                     (kind: Text(text: "mossholm.options.keys.press_help", size: 18, color: "faint_text")),
-                    (kind: Text(value: "refused", size: 18, color: "ffad8e"), layout: (max_width: Percent(100))),
+                    (kind: Text(value: "refused", size: 18, color: "ffaa91"), layout: (max_width: Percent(100))),
                 ],
             ),
         ],
     ),
-    appears: (ms: 110, from: (x: 0, y: 5)),
+    appears: (ms: 125, from: (x: 0, y: 5)),
 )

@@ -190,6 +190,9 @@ pub struct ScriptHost<W: 'static> {
     said: Tick,
     /// Steps the decisions spent since the last run.
     deciding: u64,
+    /// The same for those about creatures, counted apart: one blow asks about several, and must not leave
+    /// the players' edits without a judge.
+    deciding_creatures: u64,
 }
 
 /// Shows the other scripts the public keys `pack`, of the script or the pack `name`, changed.
@@ -301,6 +304,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             deferred: Vec::new(),
             said: Tick::default(),
             deciding: 0,
+            deciding_creatures: 0,
         })
     }
 
@@ -626,11 +630,22 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// Whether [`Self::run_each`] has something to do for the decisions made since it last ran.
     #[must_use]
     pub fn decided(&self) -> bool {
-        self.deciding > 0 || !self.deferred.is_empty()
+        self.deciding > 0 || self.deciding_creatures > 0 || !self.deferred.is_empty()
     }
 
-    /// Has `asked` made by the next run, before any event.
+    /// Has `asked` made by the next run, before any event. A player is told the same of a refusal once: one
+    /// blow may be refused for each it meets.
     pub fn defer(&mut self, asked: Asked) {
+        if asked.of_a_refusal
+            && let Command::PlayersTell(told) = &asked.command
+            && self.deferred.iter().any(|other| {
+                other.of_a_refusal
+                    && matches!(&other.command, Command::PlayersTell(was)
+                        if was.player == told.player && was.text == told.text)
+            })
+        {
+            return;
+        }
         self.deferred.push(asked);
     }
 
@@ -641,6 +656,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn decide(&mut self, world: W, event: &Event) -> (Option<W>, Option<Refused>) {
         let hook = event.hook();
         let mut world = Some(world);
+        let spent = match hook {
+            Hook::CreaturesUsing | Hook::CreaturesHarming => &mut self.deciding_creatures,
+            _ => &mut self.deciding,
+        };
         for hearing in &mut self.scripts {
             let script = &mut hearing.script;
             if !script.hears.contains(&hook) {
@@ -652,7 +671,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             };
             // A pack whose data is not brought up to date yet decides nothing.
             let upgrading = (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
-            if script.stopped || upgrading || self.deciding >= self.limits.tick_steps {
+            if script.stopped || upgrading || *spent >= self.limits.tick_steps {
                 return (world, Some(refused(String::new())));
             }
             let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
@@ -672,7 +691,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
             publish(&mut self.others, &script.name, pack);
             // At least one: a decision is work the next run answers for.
-            self.deciding = self.deciding.saturating_add(steps.max(1));
+            *spent = spent.saturating_add(steps.max(1));
             hearing.counts.events = hearing.counts.events.saturating_add(1);
             hearing.counts.steps = hearing.counts.steps.saturating_add(steps);
             let name = &script.name;
@@ -698,6 +717,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                             Command::BlocksRefuse(refuse) => why = Some(refuse.why),
                             Command::ContainersRefuse(refuse) => why = Some(refuse.why),
                             Command::ItemsRefuse(refuse) => why = Some(refuse.why),
+                            Command::CreaturesRefuse(refuse) => why = Some(refuse.why),
                             _ if writes => {}
                             command => self.deferred.push(Asked {
                                 script: name.clone(),
@@ -980,6 +1000,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let mut tick = std::mem::take(&mut self.said);
         tick.dropped = std::mem::take(&mut self.dropped);
         self.deciding = 0;
+        self.deciding_creatures = 0;
         for hearing in &mut self.scripts {
             hearing.spent = 0;
         }

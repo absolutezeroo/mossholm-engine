@@ -329,11 +329,13 @@ fn rows_of(app: &App, of: u8) -> BTreeMap<u64, (Option<u8>, Vec<i32>)> {
             UiToClient::ListShown { list, .. } if *list == of => held.clear(),
             UiToClient::ListRows { list, rows, .. } if *list == of => {
                 for row in rows.read().unwrap() {
-                    let numbers = row.says.columns.as_slice().iter().map(|value| match value {
-                        ScreenValue::Number(number) => *number,
-                        other => panic!("{other:?}"),
+                    let columns = row.says.columns.as_slice().iter();
+                    let numbers = columns.map(|value| match value {
+                        ScreenValue::Number(number) => Some(*number),
+                        _ => None,
                     });
-                    held.insert(row.number.0, (row.says.refused, numbers.collect()));
+                    let numbers = numbers.collect::<Option<_>>().unwrap();
+                    held.insert(row.number.0, (row.says.refused, numbers));
                 }
             }
             UiToClient::ListGone { list, rows, .. } if *list == of => {

@@ -1,4 +1,4 @@
-// Mossholm | notices
+// Mossholm | Clairière • notices
 (
     root: (
         kind: Panel,
@@ -10,7 +10,7 @@
                 children: [
                     (
                         kind: Panel,
-                        layout: (padding: 12, max_width: Percent(64), gap: 10, center: true),
+                        layout: (padding: 14, max_width: Percent(64), gap: 12, center: true),
                         children: [
                             (kind: Image(texture: "gv_info"), layout: (width: Px(22), height: Px(22))),
                             (kind: Text(value: "notice", size: 17, color: "e2f5eb"), layout: (max_width: Percent(88))),

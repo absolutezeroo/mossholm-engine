@@ -1252,6 +1252,18 @@ int items_refuse(lua_State* L) {
     return 0;
 }
 
+// `creatures.refuse(why?)`, as `blocks.refuse`.
+int creatures_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.creatures_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 // `blocks.refuse(why?)`: heard by the host from a handler that decides alone.
 int blocks_refuse(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_REFUSE);
@@ -2557,7 +2569,9 @@ const std::vector<Module>& modules() {
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED}},
          {{"of", modes_of}, {"rule", modes_rule}, {"all", modes_all}, {"set", modes_set}}},
         {"creatures",
-         {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USED},
+         {{"on_using", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USING},
+          {"on_harming", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMING},
+          {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USED},
           {"on_died", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_DIED},
           {"on_made", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_MADE}},
          {{"get", creatures_get},
@@ -2569,7 +2583,8 @@ const std::vector<Module>& modules() {
           {"remove", creatures_remove},
           {"harm", creatures_harm},
           {"add", creatures_add},
-          {"set_data", creatures_set_data}}},
+          {"set_data", creatures_set_data},
+          {"refuse", creatures_refuse}}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -3172,6 +3187,29 @@ void creature(uint32_t id, const mod_string_t& kind, const mossholm_script_api_t
     word("kind", kind);
     push_position(script, at);
     lua_setfield(script, -2, "at");
+}
+
+extern "C" bool exports_mod_creatures_using(mod_creatures_using_event_t* e, mod_list_command_t* ret,
+                                            mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    lua_pushnumber(script, static_cast<double>(e->player));
+    lua_setfield(script, -2, "player");
+    if (e->item.is_some)
+        word("item", e->item.val);
+    mossholm_script_api_types_creatures_using_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_USING, ret, err);
+}
+
+extern "C" bool exports_mod_creatures_harming(mod_creatures_harming_event_t* e,
+                                              mod_list_command_t* ret, mod_string_t* err) {
+    creature(e->id, e->kind, e->at);
+    lua_pushnumber(script, static_cast<double>(e->player));
+    lua_setfield(script, -2, "player");
+    if (e->item.is_some)
+        word("item", e->item.val);
+    word("harm", e->harm);
+    mossholm_script_api_types_creatures_harming_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CREATURES_HARMING, ret, err);
 }
 
 extern "C" bool exports_mod_creatures_used(mod_creatures_used_event_t* e, mod_list_command_t* ret,

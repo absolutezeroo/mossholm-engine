@@ -1,4 +1,4 @@
-// Mossholm | keep_display
+// Mossholm | Clairière • keep_display
 (
     least_room: (width: 800, height: 450),
     root: (
@@ -7,7 +7,7 @@
         children: [
             (
                 kind: Panel,
-                layout: (direction: Column, gap: 12, center: true, width: Percent(90), max_width: Px(680), padding: 24),
+                layout: (direction: Column, gap: 10, center: true, width: Percent(90), max_width: Px(680), padding: 22),
                 image: "mh_shell",
                 slice: 12,
                 children: [
@@ -15,7 +15,7 @@
                     (kind: Image(texture: "gv_clock"), layout: (width: Px(34), height: Px(34))),
                     (
                         kind: Status(color: "ffdb99", size: 18),
-                        frame: (background: "392f26", border: "bb9057", border_width: 1, radius: 0),
+                        frame: (background: "352e25", border: "bb9057", border_width: 1, radius: 0),
                         layout: (padding: 9, max_width: Percent(100)),
                     ),
                     (
@@ -50,5 +50,5 @@
             ),
         ],
     ),
-    appears: (ms: 110, from: (x: 0, y: 5)),
+    appears: (ms: 125, from: (x: 0, y: 5)),
 )

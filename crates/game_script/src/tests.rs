@@ -2209,6 +2209,89 @@ fn a_script_refuses_what_a_player_is_about_to_put_on() {
     assert_eq!(refused.expect("refused").why, "");
 }
 
+fn using(item: Option<&str>) -> Event {
+    Event::CreaturesUsing(CreaturesUsingEvent {
+        player: 7,
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at: Pos { x: 1, y: 2, z: 3 },
+        item: item.map(str::to_owned),
+    })
+}
+
+fn harming() -> Event {
+    Event::CreaturesHarming(CreaturesHarmingEvent {
+        player: 7,
+        id: 5,
+        kind: "ns:beast".to_owned(),
+        at: Pos { x: 1, y: 2, z: 3 },
+        item: None,
+        harm: "ns:blow".to_owned(),
+    })
+}
+
+#[test]
+fn a_script_refuses_what_a_player_is_about_to_do_to_a_creature() {
+    let mut host = loaded(
+        r#"creatures.on_using(function(e)
+            assert(e.player == 7 and e.id == 5 and e.kind == "ns:beast" and e.at.z == 3)
+            assert(creatures.get(e.id).kind == "ns:beast")
+            if e.item == nil then creatures.refuse("not by hand") end
+        end)
+        creatures.on_harming(function(e)
+            assert(e.harm == "ns:blow" and e.item == nil)
+            creatures.refuse()
+        end)"#,
+    );
+    assert!(host.decides(Hook::CreaturesUsing));
+    assert!(host.decides(Hook::CreaturesHarming));
+    let (world, refused) = host.decide(Flat, &using(Some("ns:item")));
+    assert!(refused.is_none());
+    let (world, refused) = host.decide(world.expect("given back"), &using(None));
+    assert_eq!(refused.expect("refused").why, "not by hand");
+    let (_, refused) = host.decide(world.expect("given back"), &harming());
+    assert_eq!(refused.expect("refused").why, "");
+}
+
+/// One blow asks about each creature it meets: however much that costs, the players' edits are still judged.
+#[test]
+fn what_deciding_about_creatures_costs_is_not_taken_from_the_edits() {
+    let mut host = host(Limits {
+        tick_steps: 1,
+        ..Limits::default()
+    });
+    let source = "creatures.on_harming(function() end)
+        blocks.on_breaking(function() end)";
+    host.load("ns:test", source).expect("loads");
+    let (world, refused) = host.decide(Flat, &harming());
+    assert!(refused.is_none());
+    let (world, refused) = host.decide(world.expect("given back"), &harming());
+    assert!(refused.is_some(), "its own steps are spent");
+    let (_, refused) = host.decide(world.expect("given back"), &breaking(7));
+    assert!(refused.is_none(), "not those of the edits");
+}
+
+/// What is read before the use may have changed when it is written: a decision that writes on a creature
+/// makes nothing but its refusal. One whose reason is past the bound stops the script, which refuses from then on.
+#[test]
+fn a_decision_about_a_creature_writes_nothing_on_it_and_its_reason_is_bounded() {
+    let mut host = loaded(
+        r#"creatures.on_using(function(e)
+            creatures.set_data(e.id, 1)
+            creatures.remove(e.id)
+        end)
+        creatures.on_harming(function() creatures.refuse(("x"):rep(300)) end)"#,
+    );
+    let (world, refused) = host.decide(Flat, &using(None));
+    assert!(refused.is_none());
+    let tick = run(&mut host);
+    assert!(tick.commands.is_empty());
+    let (world, refused) = host.decide(world.expect("given back"), &harming());
+    assert_eq!(refused.expect("refused").why, "");
+    let (_, refused) = host.decide(world.expect("given back"), &using(None));
+    assert!(refused.is_some());
+}
+
 #[test]
 fn a_script_that_fails_deciding_what_is_taken_off_refuses_from_then_on() {
     let mut host = loaded(r#"items.on_taking_off(function() items.refuse(("x"):rep(300)) end)"#);

@@ -1,4 +1,4 @@
-// Mossholm | row
+// Mossholm | Clairière • row
 (
     parts: ["words", "controls"],
     root: (
@@ -6,11 +6,11 @@
         image: "mh_page",
         slice: 8,
         layout: (
-            gap: 12,
+            gap: 10,
             center: true,
-            padding: 12,
+            padding: 10,
             width: Percent(100),
-            responsive: [(when: (max_width: 760), direction: Column)],
+            responsive: [(when: (max_width: 868), direction: Column)],
         ),
         children: [
             (
@@ -18,7 +18,7 @@
                 layout: (direction: Column, width: Percent(100), grow: true),
                 children: [(kind: Part(of: "words"))],
             ),
-            (kind: Panel, layout: (gap: 12, center: true), children: [(kind: Part(of: "controls"))]),
+            (kind: Panel, layout: (gap: 8, center: true), children: [(kind: Part(of: "controls"))]),
         ],
     ),
 )

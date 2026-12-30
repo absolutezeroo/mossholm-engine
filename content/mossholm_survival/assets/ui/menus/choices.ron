@@ -1,4 +1,4 @@
-// Mossholm | choices: how a Dropdown, a Radio and the settings with many choices are drawn.
+// Mossholm | Clairière • choices
 (
     root: (
         kind: Panel,
@@ -14,14 +14,14 @@
                         layout: (width: Percent(100), height: Px(40), gap: 10),
                         children: [
                             (kind: Text(value: "choice", size: 16)),
-                            (kind: Image(texture: "mh_next"), layout: (width: Px(16), height: Px(16))),
+                            (kind: Image(texture: "gv_down"), layout: (width: Px(16), height: Px(16))),
                         ],
                     ),
                     (
                         kind: Popup,
                         image: "mh_page",
                         slice: 8,
-                        layout: (gap: 4, padding: 10, height: Px(320)),
+                        layout: (gap: 4, padding: 8, height: Px(268)),
                         children: [
                             (
                                 visible_if: "other",

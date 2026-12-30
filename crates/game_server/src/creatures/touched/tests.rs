@@ -1,9 +1,13 @@
 //! What players use on creatures, in a headless app: what comes of it, what it costs, and what a client may not do.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack, StoredTrust};
 use game_voxel::BlockPos;
 use lightyear::prelude::Lifetime;
 
+use super::super::LetsTouch;
 use super::super::senses::Met;
 use super::super::tests::{self, MORNING, Shipped, feet, field, shipped};
 use super::*;
@@ -326,6 +330,38 @@ fn what_a_client_may_not_do_is_refused() {
     let mut game = Game::new(Some(HAY));
     game.press(None, game.sheep);
     assert_eq!(game.refused(), 1);
+}
+
+/// What a script refuses is not done: nothing is spent, nothing of it is heard, and it counts as refused. It is
+/// asked only of what would be told of.
+#[test]
+fn what_a_script_refuses_costs_nothing() {
+    #[derive(Resource, Default)]
+    struct Heard(u32);
+    struct Refuses(Arc<AtomicU32>);
+    impl LetsTouch for Refuses {
+        fn lets_touch(&mut self, _: &mut VoxelWorld, _: &mut Creatures, to: &Touching<'_>) -> bool {
+            assert!(to.harm.is_none(), "a use harms nothing");
+            self.0.fetch_add(1, Ordering::Relaxed);
+            false
+        }
+    }
+    let asked = Arc::new(AtomicU32::new(0));
+    let apple = "mossholm_survival:apple";
+    for (holds, times) in [(HAY, 1), (apple, 0)] {
+        asked.store(0, Ordering::Relaxed);
+        let mut game = Game::new(Some(holds));
+        let hear = |_: On<'_, '_, CreatureUsed>, mut heard: ResMut<'_, Heard>| heard.0 += 1;
+        game.app.init_resource::<Heard>().add_observer(hear);
+        let judge = Refuses(Arc::clone(&asked));
+        game.app
+            .insert_resource(CreatureJudge(Some(Box::new(judge))));
+        game.press(game.item(holds), game.sheep);
+        assert_eq!(asked.load(Ordering::Relaxed), times, "{holds}");
+        assert_eq!((game.left(), game.refused()), (10, times), "{holds}");
+        assert_eq!(game.trusts(), [], "{holds}");
+        assert_eq!(game.app.world().resource::<Heard>().0, 0, "{holds}");
+    }
 }
 
 /// What no rule names does nothing, and costs nothing.

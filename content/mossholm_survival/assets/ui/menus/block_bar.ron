@@ -1,19 +1,19 @@
-// Mossholm | block_bar
+// Mossholm | Clairière • block_bar
 (
     slot: (
         side: 48,
         background: "172325fa",
         border: "3c504b",
-        border_width: 3,
-        picked: "ffda83",
-        item_inset: 6,
-        count_size: 14,
+        border_width: 2,
+        picked: "ffda80",
+        item_inset: 5,
+        count_size: 15,
         count_at: (x: 3, y: 28),
         name_chars: 5,
         wear_height: 3,
         count_color: "f7f5eb",
-        wear_color: "bce37b",
-        cooldown_color: "f2b95c70",
+        wear_color: "b8e889",
+        cooldown_color: "86e3f380",
         image: "gr_basic",
     ),
     root: (

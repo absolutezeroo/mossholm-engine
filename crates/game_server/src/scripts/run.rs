@@ -518,7 +518,10 @@ pub(super) fn run_scripts(
                     // A decision takes its own before they come here.
                     Command::BlocksRefuse(_)
                     | Command::ContainersRefuse(_)
-                    | Command::ItemsRefuse(_) => Some("only while an action is decided".to_owned()),
+                    | Command::ItemsRefuse(_)
+                    | Command::CreaturesRefuse(_) => {
+                        Some("only while an action is decided".to_owned())
+                    }
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
                     Command::TransactionsOpen(_) => None,
