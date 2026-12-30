@@ -40,7 +40,7 @@ use crate::scripts::{insert_scripts, watch_scripts};
 use crate::session::WorldMode;
 use crate::world::{BlockData, BlockFluids, BlockWork};
 use crate::world::{
-    LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
+    LoadedWorld, PackWorldgen, SpawnAreaError, WorldContent, WorldPacks, WorldRules, log_database,
 };
 use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
@@ -408,7 +408,6 @@ pub fn load_content(
     let worldgen = PackWorldgen {
         pack: game,
         on_death,
-        modes: loaded.modes,
         packs: WorldPacks {
             add_ons: chosen.add_ons,
             absent: chosen.absent,
@@ -429,19 +428,22 @@ pub fn load_content(
         text,
         settings,
         rules: loaded.rules,
-        items: loaded.items,
-        bodies: loaded.bodies,
-        emotes: settled.emotes,
-        creatures: settled.creatures,
-        loot: settled.loot,
-        recipes: settled.recipes,
-        scripts: settled.scripts,
-        screens: PackScreens {
-            defs: loaded.screens,
-            inventory: inventory_screen,
+        content: WorldContent {
+            items: loaded.items,
+            bodies: loaded.bodies,
+            emotes: settled.emotes,
+            creatures: settled.creatures,
+            loot: settled.loot,
+            recipes: settled.recipes,
+            modes: loaded.modes,
+            scripts: settled.scripts,
+            screens: PackScreens {
+                defs: loaded.screens,
+                inventory: inventory_screen,
+            },
+            skies: loaded.skies,
+            gauges: loaded.gauges,
         },
-        skies: loaded.skies,
-        gauges: loaded.gauges,
         fragments,
         merged,
     };
@@ -614,7 +616,7 @@ pub fn generate_world(
 /// The number on the wire of each biome of the world's land (ADR 0019), by its index in the
 /// settings the world keeps, which may not have those the packs name today.
 fn biome_numbers(world: &LoadedWorld) -> Vec<u8> {
-    let sky = world.skies.world().map(|(_, rules)| rules);
+    let sky = world.content.skies.world().map(|(_, rules)| rules);
     let biomes = world.worldgen.biomes.iter();
     biomes
         .map(|biome| sky.map_or(0, |sky| sky.biome_number(&biome.name)))
@@ -686,6 +688,16 @@ pub fn insert_world(
         creatures_there,
         report,
         content_rules,
+        content,
+        mod_data,
+        packs,
+        // Said in the log (`log_world`).
+        dir: _,
+        created: _,
+        // In the generator, which `spawn` has.
+        fluids: _,
+    } = world;
+    let WorldContent {
         items,
         bodies,
         emotes,
@@ -694,17 +706,10 @@ pub fn insert_world(
         recipes,
         modes,
         scripts,
-        mod_data,
         screens,
         skies,
         gauges,
-        packs,
-        // Said in the log (`log_world`).
-        dir: _,
-        created: _,
-        // In the generator, which `spawn` has.
-        fluids: _,
-    } = world;
+    } = content;
     let content_dir = &config.content_dir.value;
     crate::insert_world_registry(
         app, registry, items, &bodies, screens, skies, &gauges, recipes, modes, &packs,
@@ -878,9 +883,12 @@ pub fn log_world(world: &LoadedWorld) {
         }
     );
     if let Some(mode) = &world.meta.mode
-        && world.modes.number(mode).is_none()
+        && world.content.modes.number(mode).is_none()
     {
-        let instead = world.rules().mode.and_then(|mode| world.modes.get(mode));
+        let instead = world
+            .rules()
+            .mode
+            .and_then(|mode| world.content.modes.get(mode));
         warn!(
             mode,
             instead = instead.map_or("none", |(name, _)| name),
@@ -1181,7 +1189,7 @@ mod tests {
 
         let (plain, worldgen) = load_content(&content, &game(GAME)).unwrap();
         assert!(plain.id_of("lamps:lamp").is_none());
-        assert!(worldgen.items.id_of("lamps:wick").is_none());
+        assert!(worldgen.content.items.id_of("lamps:wick").is_none());
         // The repository's own add-on packs are in the folder too, and no world here chose them.
         let left = |worldgen: &PackWorldgen| -> Vec<String> {
             let ids = worldgen.packs.left_out.iter();
@@ -1202,8 +1210,8 @@ mod tests {
         assert!(with.id_of("lamps:lamp").is_some());
         assert!(with.id_of("wires:wire").is_some());
         // Its items too: its own, and the one that places its block.
-        assert!(worldgen.items.id_of("lamps:wick").is_some());
-        assert!(worldgen.items.id_of("lamps:lamp").is_some());
+        assert!(worldgen.content.items.id_of("lamps:wick").is_some());
+        assert!(worldgen.content.items.id_of("lamps:lamp").is_some());
         assert_eq!(
             left(&worldgen),
             ["examples", "examples_bank", "examples_worn"]

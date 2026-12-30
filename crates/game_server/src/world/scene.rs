@@ -307,7 +307,7 @@ pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid>
     );
     let origin = (spawn_feet(&generator).block().chunk()).offset(along, 0, across);
     let (chunks, blocks) = scene.chunks(&world.registry, origin)?;
-    let stacks = scene.stacks_of(&world.items, origin)?;
+    let stacks = scene.stacks_of(&world.content.items, origin)?;
     if let Some((chunk, _)) = stacks.iter().find(|&(&chunk, _)| !world.lying.ready(chunk)) {
         bail!("stacks lie in {chunk:?} already");
     }

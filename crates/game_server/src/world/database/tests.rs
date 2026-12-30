@@ -52,13 +52,13 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
         world.report.content_hash,
         game_content::content_hash(
             &core,
-            &shipped_content().1.items,
-            &shipped_content().1.bodies,
-            &shipped_content().1.screens.defs,
-            &shipped_content().1.skies,
-            &shipped_content().1.gauges.table(),
-            &shipped_content().1.recipes,
-            &shipped_content().1.modes,
+            &shipped_content().1.content.items,
+            &shipped_content().1.content.bodies,
+            &shipped_content().1.content.screens.defs,
+            &shipped_content().1.content.skies,
+            &shipped_content().1.content.gauges.table(),
+            &shipped_content().1.content.recipes,
+            &shipped_content().1.content.modes,
         )
     );
     assert!(closer.lock_path().ends_with("world.lock"));
@@ -280,7 +280,7 @@ fn a_change_of_the_items_alone_does_not_judge_what_is_generated() {
         assert!(!judges_generated(&world), "{change}");
         drop(world);
         closer.close().unwrap();
-        pack.items = game_content::items::ItemRegistry::default();
+        pack.content.items = game_content::items::ItemRegistry::default();
     }
 }
 

@@ -112,6 +112,35 @@ pub struct WorldPacks {
     pub left_out: Vec<(String, String)>,
 }
 
+/// What the loaded packs bring a world beside its land and the rules of its blocks. None of it goes by the ids
+/// of blocks, so opening a world changes nothing of it: one value from [`crate::load_content`] to
+/// [`crate::insert_world`], which alone takes it apart.
+#[derive(Clone, Default, Debug)]
+pub struct WorldContent {
+    /// The item types (ADR 0023): they name blocks, so no id of the world's moves them.
+    pub items: game_content::items::ItemRegistry,
+    /// ADR 0055.
+    pub bodies: game_content::bodies::PackBodies,
+    /// ADR 0074.
+    pub emotes: game_content::emotes::PackEmotes,
+    /// ADR 0096.
+    pub creatures: game_content::creatures::PackCreatures,
+    /// What the blocks give when they go (ADR 0092).
+    pub loot: game_content::loot::PackLoot,
+    /// ADR 0092.
+    pub recipes: game_content::recipes::RecipeTable,
+    /// The first is the one a new world has (ADR 0099).
+    pub modes: game_content::modes::ModeTable,
+    /// What only the server runs (ADR 0050).
+    pub scripts: Vec<game_content::scripts::PackScript>,
+    /// ADR 0071.
+    pub screens: PackScreens,
+    /// ADR 0080.
+    pub skies: game_content::skies::PackSkies,
+    /// ADR 0086.
+    pub gauges: game_content::gauges::PackGauges,
+}
+
 /// The game pack's `worldgen.ron`, as read by `load_content`: what a new world snapshots, and
 /// what an existing world's snapshot is compared with.
 #[derive(Clone, Debug)]
@@ -122,8 +151,6 @@ pub struct PackWorldgen {
     pub packs: WorldPacks,
     /// What it proposes for the stacks of who dies in a new world (ADR 0091).
     pub on_death: OnDeath,
-    /// The loaded packs' modes (ADR 0099), as `items`; the first is the one a new world has.
-    pub modes: game_content::modes::ModeTable,
     /// Where it was read, for messages.
     pub path: PathBuf,
     /// The file as read: a new world stores it verbatim.
@@ -133,27 +160,8 @@ pub struct PackWorldgen {
     /// What the loaded packs' blocks do on their own, by block type name, on its way to the world's
     /// ids ([`super::LoadedWorld::content_rules`]).
     pub rules: ServerRules,
-    /// The loaded packs' item types (ADR 0023): they name blocks, so no id of the world's
-    /// moves them.
-    pub items: game_content::items::ItemRegistry,
-    /// The loaded packs' bodies (ADR 0055), as `items`.
-    pub bodies: game_content::bodies::PackBodies,
-    /// The content's emotes (ADR 0074).
-    pub emotes: game_content::emotes::PackEmotes,
-    /// The content's creatures (ADR 0096).
-    pub creatures: game_content::creatures::PackCreatures,
-    /// What the content's blocks give when they go (ADR 0092).
-    pub loot: game_content::loot::PackLoot,
-    /// The content's recipes (ADR 0092), as `items`.
-    pub recipes: game_content::recipes::RecipeTable,
-    /// The content's scripts (ADR 0050), which only the server runs.
-    pub scripts: Vec<game_content::scripts::PackScript>,
-    /// The loaded packs' screens (ADR 0071), as `items`.
-    pub screens: PackScreens,
-    /// The loaded packs' skies (ADR 0080), as `items`.
-    pub skies: game_content::skies::PackSkies,
-    /// The loaded packs' gauges (ADR 0086).
-    pub gauges: game_content::gauges::PackGauges,
+    /// The rest of what the loaded packs hold.
+    pub content: WorldContent,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -216,28 +224,8 @@ pub struct OpenedWorld {
     pub lock: WorldLock,
     /// What the content's blocks do on their own ([`PackWorldgen::rules`]).
     pub rules: ServerRules,
-    /// The loaded packs' item types (ADR 0023).
-    pub items: game_content::items::ItemRegistry,
-    /// Their bodies (ADR 0055).
-    pub bodies: game_content::bodies::PackBodies,
-    /// The content's emotes (ADR 0074).
-    pub emotes: game_content::emotes::PackEmotes,
-    /// The content's creatures (ADR 0096).
-    pub creatures: game_content::creatures::PackCreatures,
-    /// What the content's blocks give when they go (ADR 0092).
-    pub loot: game_content::loot::PackLoot,
-    /// The content's recipes (ADR 0092), as `items`.
-    pub recipes: game_content::recipes::RecipeTable,
-    /// The loaded packs' modes (ADR 0099).
-    pub modes: game_content::modes::ModeTable,
-    /// Their scripts (ADR 0050).
-    pub scripts: Vec<game_content::scripts::PackScript>,
-    /// Their screens (ADR 0071).
-    pub screens: PackScreens,
-    /// Their skies (ADR 0080).
-    pub skies: game_content::skies::PackSkies,
-    /// The loaded packs' gauges (ADR 0086).
-    pub gauges: game_content::gauges::PackGauges,
+    /// The rest of what the content's packs hold ([`PackWorldgen::content`]).
+    pub content: WorldContent,
     /// Their ids ([`WorldPacks::ids`]).
     pub packs: Vec<String>,
 }
@@ -433,7 +421,7 @@ pub fn open_existing_world(
 /// The name of the mode the players of the world to make start in: the one asked for, else the one its packs
 /// propose, if they do.
 fn mode_of_a_new_world(request: &WorldRequest<'_>) -> Result<Option<String>, WorldFolderError> {
-    let modes = &request.pack.modes;
+    let modes = &request.pack.content.modes;
     let number = match &request.mode.value {
         Some(mode) => Some(modes.named(mode).ok_or_else(|| {
             let modes = modes.iter().map(|(name, _)| name.to_owned()).collect();
@@ -524,17 +512,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 created: false,
                 lock,
                 rules: request.pack.rules.clone(),
-                items: request.pack.items.clone(),
-                bodies: request.pack.bodies.clone(),
-                emotes: request.pack.emotes.clone(),
-                creatures: request.pack.creatures.clone(),
-                loot: request.pack.loot.clone(),
-                recipes: request.pack.recipes.clone(),
-                modes: request.pack.modes.clone(),
-                scripts: request.pack.scripts.clone(),
-                screens: request.pack.screens.clone(),
-                skies: request.pack.skies.clone(),
-                gauges: request.pack.gauges.clone(),
+                content: request.pack.content.clone(),
                 packs: request.pack.packs.ids.clone(),
             })
         }
@@ -579,17 +557,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 created: true,
                 lock,
                 rules: request.pack.rules.clone(),
-                items: request.pack.items.clone(),
-                bodies: request.pack.bodies.clone(),
-                emotes: request.pack.emotes.clone(),
-                creatures: request.pack.creatures.clone(),
-                loot: request.pack.loot.clone(),
-                recipes: request.pack.recipes.clone(),
-                modes: request.pack.modes.clone(),
-                scripts: request.pack.scripts.clone(),
-                screens: request.pack.screens.clone(),
-                skies: request.pack.skies.clone(),
-                gauges: request.pack.gauges.clone(),
+                content: request.pack.content.clone(),
                 packs: request.pack.packs.ids.clone(),
             })
         }

@@ -26,7 +26,7 @@ use game_content::{
     ContentHash,
     blocks::{BlockTableError, FluidRule, HowResolved, Resolution},
     bodies::PackBodies,
-    gauges::{GaugeTable, PackGauges},
+    gauges::GaugeTable,
     items::ItemRegistry,
     modes::ModeTable,
     pack::OnDeath,
@@ -43,10 +43,8 @@ use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
-use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{
-    ItemIds, PackScreens, PlayerIds, PlayersHarmPlayers, ServerConfig, WorldDay, WorldWeather,
-};
+use super::{OpenedWorld, WorldClock, WorldContent, WorldLock, WorldMeta};
+use crate::{ItemIds, PlayerIds, PlayersHarmPlayers, ServerConfig, WorldDay, WorldWeather};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -111,31 +109,11 @@ pub struct LoadedWorld {
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
     pub content_rules: Arc<crate::mechanisms::ContentRules>,
-    /// The content's item types (ADR 0023): sent to clients with the registry.
-    pub items: ItemRegistry,
-    /// The content's bodies (ADR 0055), as `items`.
-    pub bodies: PackBodies,
-    /// The content's emotes (ADR 0074).
-    pub emotes: game_content::emotes::PackEmotes,
-    /// The content's creatures (ADR 0096): [`crate::insert_creatures`].
-    pub creatures: game_content::creatures::PackCreatures,
-    /// What the content's blocks give when they go (ADR 0092): [`crate::insert_loot`].
-    pub loot: game_content::loot::PackLoot,
-    /// The content's recipes (ADR 0092), as `items`.
-    pub recipes: RecipeTable,
-    /// The content's modes (ADR 0099), as `items`.
-    pub modes: ModeTable,
-    /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
-    pub scripts: Vec<game_content::scripts::PackScript>,
+    /// The rest of what the content's packs hold: none of it goes by the world's ids.
+    pub content: WorldContent,
     /// What the scripts' packs keep in this world, for [`crate::insert_scripts`].
     pub mod_data: Vec<game_persistence::ModEntry>,
-    /// The content's screens (ADR 0071), as `items`.
-    pub screens: PackScreens,
-    /// The content's skies (ADR 0080), as `items`.
-    pub skies: PackSkies,
-    /// The content's gauges (ADR 0086), as `items`.
-    pub gauges: PackGauges,
-    /// The ids of the packs it was loaded from ([`crate::WorldPacks::ids`]), as `items`.
+    /// The ids of the packs it was loaded from ([`crate::WorldPacks::ids`]).
     pub packs: Vec<String>,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
@@ -332,17 +310,7 @@ pub fn open_world_database(
         created,
         lock,
         rules,
-        items,
-        bodies,
-        emotes,
-        creatures,
-        loot,
-        recipes,
-        modes,
-        scripts,
-        screens,
-        skies,
-        gauges,
+        content: carried,
         packs,
     } = world;
     refuse_lost_database(&dir)?;
@@ -379,13 +347,13 @@ pub fn open_world_database(
     }
     let content_hash = game_content::content_hash(
         &blocks.registry,
-        &items,
-        &bodies,
-        &screens.defs,
-        &skies,
-        &gauges.table(),
-        &recipes,
-        &modes,
+        &carried.items,
+        &carried.bodies,
+        &carried.screens.defs,
+        &carried.skies,
+        &carried.gauges.table(),
+        &carried.recipes,
+        &carried.modes,
     );
     let hash_text = content_hash.to_string();
     let content_change = match client
@@ -465,7 +433,7 @@ pub fn open_world_database(
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
     let kept = client.meta_blocking(MetaKey::DayAnchor).map_err(request)?;
-    let sky = skies.world().map(|(_, rules)| rules);
+    let sky = carried.skies.world().map(|(_, rules)| rules);
     let (day, day_unread) = WorldDay::opened(kept.as_deref(), sky, clock.ticks());
     // Kept from the first opening: a pack that changes its day later moves no hour.
     if let Ok(record) = day.record()
@@ -497,7 +465,7 @@ pub fn open_world_database(
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
-    let owed = crate::inventory::OwedGives::saved(&mut client, &items).map_err(request)?;
+    let owed = crate::inventory::OwedGives::saved(&mut client, &carried.items).map_err(request)?;
     let creatures_there =
         crate::creatures::Creatures::saved(&mut client, clock).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;
@@ -520,18 +488,8 @@ pub fn open_world_database(
             worldgen,
             created,
             content_rules: Arc::new(content_rules),
-            items,
-            bodies,
-            emotes,
-            creatures,
-            loot,
-            recipes,
-            modes,
-            scripts,
+            content: carried,
             mod_data,
-            screens,
-            skies,
-            gauges,
             packs,
             registry: blocks.registry,
             database: WorldDatabase(client),

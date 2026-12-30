@@ -869,11 +869,11 @@ fn settle(
 }
 
 fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> anyhow::Result<()> {
-    let mut host = load(guest, &pack.scripts)?;
+    let mut host = load(guest, &pack.content.scripts)?;
     let mut world = Played {
         scripted: pack.rules.scripted.clone(),
-        modes: pack.modes.clone(),
-        screen_defs: pack.screens.defs.clone(),
+        modes: pack.content.modes.clone(),
+        screen_defs: pack.content.screens.defs.clone(),
         ..Played::default()
     };
     let mut asked = Vec::new();
@@ -1323,15 +1323,15 @@ fn main() -> anyhow::Result<()> {
         bail!("no pack `{id}` in {}", content_dir.display());
     }
     let guest = Guest::compile().map_err(|error| anyhow!("the guest: {error}"))?;
-    let host = load(&guest, &pack.scripts)?;
-    for script in &pack.scripts {
+    let host = load(&guest, &pack.content.scripts)?;
+    for script in &pack.content.scripts {
         println!("{}: loaded", script.name);
     }
     for (script, command) in host.commands() {
         println!("{script}: adds /{command}");
     }
     for (block, scripted) in &pack.rules.scripted {
-        if !(pack.scripts.iter()).any(|script| script.name == scripted.script) {
+        if !(pack.content.scripts.iter()).any(|script| script.name == scripted.script) {
             bail!("{block} names {}, which no pack has", scripted.script);
         }
     }

@@ -63,29 +63,31 @@ impl Contents {
         };
         let (_, fresh) = game_server::load_content(&self.dir, choice)?;
         // A pack taken away since: its blocks are still known here, so is the rest of it.
+        let (now, had) = (fresh.content, &kept.1.content);
         // Recipes name items by their numbers: theirs, or none of them.
-        let recipes = fresh.items == kept.1.items;
+        let recipes = now.items == had.items;
         // Modes name screens.
-        let modes = fresh.screens == kept.1.screens;
-        let same = fresh.bodies == kept.1.bodies
-            && (!recipes || fresh.recipes == kept.1.recipes)
-            && fresh.emotes == kept.1.emotes
-            && fresh.creatures == kept.1.creatures
-            && fresh.loot == kept.1.loot
-            && (!modes || fresh.modes == kept.1.modes);
+        let modes = now.screens == had.screens;
+        let same = now.bodies == had.bodies
+            && (!recipes || now.recipes == had.recipes)
+            && now.emotes == had.emotes
+            && now.creatures == had.creatures
+            && now.loot == had.loot
+            && (!modes || now.modes == had.modes);
         if !fresh.packs.absent.is_empty() || same {
             return Ok(kept);
         }
         let (registry, mut worldgen) = Content::clone(&kept);
-        worldgen.bodies = fresh.bodies;
-        worldgen.emotes = fresh.emotes;
-        worldgen.creatures = fresh.creatures;
-        worldgen.loot = fresh.loot;
+        let plays = &mut worldgen.content;
+        plays.bodies = now.bodies;
+        plays.emotes = now.emotes;
+        plays.creatures = now.creatures;
+        plays.loot = now.loot;
         if recipes {
-            worldgen.recipes = fresh.recipes;
+            plays.recipes = now.recipes;
         }
         if modes {
-            worldgen.modes = fresh.modes;
+            plays.modes = now.modes;
         }
         let content = Arc::new((registry, worldgen));
         loaded.insert(choice.clone(), Arc::clone(&content));

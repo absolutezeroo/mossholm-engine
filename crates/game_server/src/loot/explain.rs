@@ -63,11 +63,16 @@ pub fn explain(
     question: &Question,
 ) -> Result<String, String> {
     let land = content.merged.as_ref().unwrap_or(&content.settings);
-    let rules = LootRules::new(&content.loot, registry, &content.items, land);
+    let rules = LootRules::new(
+        &content.content.loot,
+        registry,
+        &content.content.items,
+        land,
+    );
     Told {
         rules: &rules,
         registry,
-        items: &content.items,
+        items: &content.content.items,
         land,
     }
     .explain(question)

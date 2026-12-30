@@ -80,7 +80,7 @@ pub use database::{
 pub(crate) use folder::utc_now;
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, OpenedWorld,
-    PackWorldgen, WORLD_FILE, WorldFolderError, WorldLock, WorldMeta, WorldPacks,
+    PackWorldgen, WORLD_FILE, WorldContent, WorldFolderError, WorldLock, WorldMeta, WorldPacks,
     WorldgenFragmentText, open_existing_world, open_world, packs_of_world, validate_world_name,
 };
 #[cfg(test)]

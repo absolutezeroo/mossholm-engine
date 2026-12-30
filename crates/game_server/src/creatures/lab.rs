@@ -126,19 +126,19 @@ fn read(
     blocks: &BlockRegistry,
     content: &PackWorldgen,
 ) -> Result<(Kinds, Bodies, WorldDay, TouchRules), CreatureLabError> {
-    let bodies = Bodies::of_packs(&content.bodies)
+    let bodies = Bodies::of_packs(&content.content.bodies)
         .map_err(|error| CreatureLabError::Bodies(error.to_string()))?;
     let rules = &content.rules;
     let touch = TouchRules::new(&rules.touch, &rules.harms, blocks);
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
     let hurts = what_hurts(blocks, (&flow, &touch));
     let kinds = Kinds::new(
-        &content.creatures,
+        &content.content.creatures,
         Some(&bodies),
-        (Some(blocks), Some(&content.items)),
+        (Some(blocks), Some(&content.content.items)),
         &hurts,
     );
-    let day = WorldDay::first(content.skies.world().map(|(_, rules)| rules), 0);
+    let day = WorldDay::first(content.content.skies.world().map(|(_, rules)| rules), 0);
     Ok((kinds, bodies, day, touch))
 }
 

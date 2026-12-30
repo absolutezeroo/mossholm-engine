@@ -25,7 +25,6 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         packs: WorldPacks::default(),
         on_death: OnDeath::Drop,
-        modes: modes(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
@@ -34,16 +33,10 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
             fluids: game_content::test_support::shipped_fluids(),
             ..Default::default()
         },
-        items: game_content::items::ItemRegistry::default(),
-        bodies: game_content::bodies::PackBodies::default(),
-        scripts: Vec::new(),
-        emotes: game_content::emotes::PackEmotes::default(),
-        creatures: Default::default(),
-        loot: Default::default(),
-        recipes: Default::default(),
-        screens: Default::default(),
-        skies: Default::default(),
-        gauges: Default::default(),
+        content: WorldContent {
+            modes: modes(),
+            ..WorldContent::default()
+        },
         fragments: Vec::new(),
     }
 }

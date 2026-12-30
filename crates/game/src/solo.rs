@@ -361,7 +361,7 @@ fn listed(
             let mode = match (&content, world.mode) {
                 (Some(content), Some(mode)) => Some(content.1.packs.former.renamed(&mode)),
                 (Some(content), None) => {
-                    let modes = &content.1.modes;
+                    let modes = &content.1.content.modes;
                     (modes.of_unnamed_world(world.allow_cheats))
                         .and_then(|number| modes.get(number))
                         .map(|(name, _)| name.to_owned())
