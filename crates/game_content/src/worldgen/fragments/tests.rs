@@ -228,9 +228,20 @@ fn a_biome_and_a_kind_are_replaced_by_name() {
 fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
     let base = base();
     let off = |names: &str| format!("(disable: [{names}])");
-    let whole = off(
-        r#""core:cherry_grove", "mossholm_survival:cherry_trees", "mossholm_survival:cherry", "mossholm_survival:sea_gravel""#,
-    );
+    // With all that names the grove: its trees, and what is scattered in it among others.
+    let scattered = (base.features.scatters.iter())
+        .filter(|one| one.biomes.iter().any(|biome| biome == "core:cherry_grove"))
+        .map(|one| one.salt.as_str());
+    let gone = [
+        "core:cherry_grove",
+        "mossholm_survival:cherry_trees",
+        "mossholm_survival:cherry",
+        "mossholm_survival:sea_gravel",
+    ];
+    let named: Vec<String> = (gone.into_iter().chain(scattered))
+        .map(|name| format!("{name:?}"))
+        .collect();
+    let whole = off(&named.join(", "));
     let merged = merge_worldgen(
         &base,
         &[source("mymod", "mymod/worldgen/no_cherry.ron", &whole)],

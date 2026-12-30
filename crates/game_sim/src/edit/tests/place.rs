@@ -128,7 +128,8 @@ fn place_a_fluid_rejected_whatever_its_flags() {
             color,
         })
         .collect();
-    let registry = BlockRegistry::with_types(blocks, shipped.type_defs()).unwrap();
+    let tags = shipped.tag_defs().to_vec();
+    let registry = BlockRegistry::with_types_and_tags(blocks, shipped.type_defs(), tags).unwrap();
     assert!(registry.is(water, BlockFlags::PLACEABLE));
     let mut world = world();
     let before = world.clone();

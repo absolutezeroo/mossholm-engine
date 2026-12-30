@@ -928,12 +928,13 @@ mod tests {
                 })
                 .collect()
         };
-        let types = registry.type_defs();
+        // The content's own blocks name some.
+        let (types, tags) = (registry.type_defs(), registry.tag_defs().to_vec());
         let changed = |change: &dyn Fn(&mut Vec<BlockDef>, &mut Vec<BlockTypeDef>)| {
             let (mut list, mut types) = (defs(&registry), types.clone());
             change(&mut list, &mut types);
             content_hash(
-                &BlockRegistry::with_types(list, types).unwrap(),
+                &BlockRegistry::with_types_and_tags(list, types, tags.clone()).unwrap(),
                 &ItemRegistry::default(),
                 &PackBodies::default(),
                 &ScreenDefs::default(),
