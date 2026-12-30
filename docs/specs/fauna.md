@@ -205,7 +205,7 @@ What the engine gained, for any pack; the simulation and the network did not cha
 | `creatures/`, `ways` | `fluids: lives`: at home in a fluid, where it rests, eats and sleeps; `deep: (0.6, 5)`: how far its feet are under the surface |
 | `creatures/`, `go_to` | A block under the fluid with the pace `swim`: down to it. The fluid itself with that pace: up to its surface. Without it, from the ground: into it |
 | `creatures/`, gauges | `breathless`, as for players: a creature may have a breath |
-| `spawns/`, `where` | `in: ["water"]`: it comes in that fluid. Those with the land come beside the others of the biome, and take none of their share |
+| `world/spawns/`, `where` | `in: ["water"]`: it comes in that fluid. Those with the land come beside the others of the biome, and take none of their share |
 | `assets/creatures/` | `leans: 45`: its body follows the way it goes up and down. A `swarm` in a fluid is a shoal: all turn with the one that the server has |
 
 | Animal | Where | What it does |
