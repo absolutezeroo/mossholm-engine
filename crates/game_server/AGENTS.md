@@ -210,7 +210,7 @@ the value as an argument, or move what is needed to the lower one.
 | Items taken from the catalogue, stacks discarded (ADR 0099) | `src/inventory/actions/catalogue.rs` | Sessions and players, "Modes" |
 | What harms a player, death and coming back, `/harm` (ADR 0086) | `src/gauges/`, `src/mechanisms/touch.rs`, `src/commands/harm.rs` | Sessions and players, "Harm and death" |
 | The hour, `/time` | `src/skies.rs`, `src/skies/`, `src/commands/time.rs` | The world in memory, "The hour" |
-| Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
+| Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/rights.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |
 | Far view: rings, tile streams, surface, builds, edited tops | `src/far.rs`, `src/far/` | Far view |
 | Start-up, tick loop, final save, signals, schedule, metrics, log writer | `src/startup.rs`, `src/pack_files.rs` (the packs' folders read), `src/schedule.rs`, `src/shutdown.rs`, `src/signals.rs`, `src/metrics/`, `src/log_writer.rs` | Tick, shutdown and metrics |
