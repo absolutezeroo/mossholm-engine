@@ -2,6 +2,9 @@
 //! (those where it writes, without a transaction), is made before the rest of the call, or nothing it asked
 //! is (`docs/specs/mod-data.md`). All of it is worked out on copies first ([`Together::plan`]), then made in an order
 //! where only what comes first can still be refused ([`Plan::make`]).
+//!
+//! The blocks are what comes first. A transaction has all of its own set or none; without one they are set one by one,
+//! so that when one is refused, those set before it stay, and nothing else the call asked is made.
 
 use game_script::{Asked, Command, Event, TransactionsEndedEvent, made_together};
 use game_voxel::{Aabb, BlockRegistry};
