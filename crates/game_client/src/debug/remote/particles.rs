@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{add_method, invalid_params, parse_params, to_result};
+use crate::particle_options::ParticleSettings;
 use crate::particles::looks::Looks;
-use crate::particles::options::ParticleSettings;
 use crate::particles::pool::{Only, Pool, There};
 
 pub const METHOD: &str = "game/particles";

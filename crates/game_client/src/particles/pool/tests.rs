@@ -1,5 +1,5 @@
 use super::*;
-use crate::particles::options::Amount;
+use crate::particle_options::Amount;
 use crate::particles::tests::effects;
 
 /// Solid under a height, a fluid under another, lit alike everywhere.

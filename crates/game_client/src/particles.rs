@@ -4,7 +4,7 @@
 //! give some off by themselves ([`given`]), the air around the camera ([`air`]), and the characters
 //! (`character::particles`). [`play`] starts them in the [`pool`], which moves them, says what is
 //! drawn (`shading::particles`), and counts what each effect comes to ([`tally`]). All of it is only seen: nothing here changes the world, and nothing is
-//! sent; the server only tells what a rule or a command has start. What the player lets show is [`ParticleSettings`](options::ParticleSettings).
+//! sent; the server only tells what a rule or a command has start. What the player lets show is [`ParticleSettings`](crate::particle_options::ParticleSettings).
 
 pub(crate) mod air;
 mod dice;
@@ -12,7 +12,6 @@ pub(crate) mod events;
 pub(crate) mod given;
 mod lately;
 pub(crate) mod looks;
-pub mod options;
 pub(crate) mod paint;
 pub(crate) mod pool;
 pub(crate) mod tally;
@@ -30,12 +29,12 @@ use game_voxel::appearance::BlockAppearances;
 pub(crate) use dice::Dice;
 
 use self::looks::Looks;
-use self::options::ParticleSettings;
 use self::paint::Paint;
 use self::pool::{Around, Land, Pool, Start};
 use crate::block_textures::BlockPixels;
 use crate::happened::Watches;
 use crate::net::ParticlesTold;
+use crate::particle_options::ParticleSettings;
 use crate::schedule::ClientSet;
 use crate::shading::particles::ShownParticles;
 use crate::terrain::chunks::Appearances;

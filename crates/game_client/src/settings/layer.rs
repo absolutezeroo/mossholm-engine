@@ -31,7 +31,7 @@ use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::net::view_wanted::ViewDistance;
-use crate::particles::options::ParticleSettings;
+use crate::particle_options::ParticleSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;

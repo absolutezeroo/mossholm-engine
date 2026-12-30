@@ -3,8 +3,11 @@
 use bevy::prelude::*;
 use game_content::particles::{Effect, Matters};
 
-use super::pool::MOST;
 use crate::fields::choices;
+use crate::shading::particles::MAX_DRAWN;
+
+/// The most particles at once.
+pub(crate) const MOST: usize = MAX_DRAWN;
 
 choices! {
     /// How many particles are shown.

@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::time::Real;
 
 use crate::debug_options::{DebugAction, DebugSettings};
-use crate::particles::options::ParticleSettings;
+use crate::particle_options::ParticleSettings;
 use crate::particles::pool::{Only, Pool};
 
 use lines::{ParticleReport, report_lines};

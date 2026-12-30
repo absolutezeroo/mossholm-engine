@@ -18,8 +18,8 @@ use crate::happened::Happened;
 use crate::happened::blocks::BlockDid;
 use crate::happened::players::{Did, PlayerDid};
 use crate::net::SoundsTold;
+use crate::particle_options::ParticleSettings;
 use crate::particles::events::space_of;
-use crate::particles::options::ParticleSettings;
 use crate::terrain::fall::columns::drop_time;
 use crate::terrain::fall::{FallSettings, StructureFell};
 

@@ -11,7 +11,7 @@ use super::players::Followed;
 use crate::creatures::Creatures;
 use crate::creatures::looks::Looks;
 use crate::net::players::smoothing::Body;
-use crate::particles::options::ParticleSettings;
+use crate::particle_options::ParticleSettings;
 
 /// How far from the camera a creature is looked at, in blocks.
 const CREATURES_WITHIN: f32 = 32.0;

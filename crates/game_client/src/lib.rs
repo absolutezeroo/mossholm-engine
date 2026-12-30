@@ -29,6 +29,7 @@ mod lying;
 mod menu;
 mod messages;
 mod net;
+mod particle_options;
 mod particles;
 mod player;
 mod previews;

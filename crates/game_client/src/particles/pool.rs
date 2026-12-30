@@ -17,16 +17,13 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 use super::dice::Dice;
 use super::lately::Lately;
 use super::looks::Looks;
-use super::options::ParticleSettings;
-use super::options::Shine;
 use super::paint::{Means, Paint, linear};
 use super::tally::{Lap, Row, Tally, Why};
 use crate::coords::{block_at, block_min};
-use crate::shading::particles::{MAX_DRAWN, Piece, Shown, Sprite};
+use crate::particle_options::{MOST, ParticleSettings, Shine};
+use crate::shading::particles::{Piece, Shown, Sprite};
 use crate::terrain::light::{TerrainLight, pack_light};
 
-/// The most particles at once.
-pub(crate) const MOST: usize = MAX_DRAWN;
 /// The most emitters that wait or go on.
 const MOST_SOURCES: usize = 1024;
 /// The most effects contacts and ends start in a frame.

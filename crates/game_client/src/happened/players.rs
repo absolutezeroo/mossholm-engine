@@ -13,7 +13,7 @@ use super::Happened;
 use crate::coords::{block_at, block_min, sub_block_to_vec3};
 use crate::local_player::LocalPlayer;
 use crate::net::players::smoothing::{Body, OtherPlayer};
-use crate::particles::options::ParticleSettings;
+use crate::particle_options::ParticleSettings;
 use crate::player::aim::TargetedBlock;
 use crate::player::control::Mining;
 use crate::terrain::chunks::ray_cell;

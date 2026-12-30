@@ -31,7 +31,7 @@ pub struct Watches;
 pub fn plugin(app: &mut App) {
     app.init_resource::<Happened>()
         .init_resource::<BlocksWritten>()
-        .init_resource::<crate::particles::options::ParticleSettings>()
+        .init_resource::<crate::particle_options::ParticleSettings>()
         .add_systems(
             Update,
             (

@@ -10,13 +10,13 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
 use super::Starts;
 use super::looks::Looks;
-use super::options::ParticleSettings;
 use super::pool::{Place, Start};
 use crate::coords::{block_min, sub_block_to_vec3};
 use crate::happened::Happened;
 use crate::happened::blocks::BlockDid;
 use crate::happened::players::Did;
 use crate::net::ParticlesTold;
+use crate::particle_options::ParticleSettings;
 
 /// The space `block` fills when it stands at `pos`: around its boxes, its whole cell without any.
 pub(crate) fn space_of(blocks: &BlockRegistry, block: BlockId, pos: BlockPos) -> (Vec3, Vec3) {
