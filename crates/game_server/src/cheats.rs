@@ -76,7 +76,7 @@ pub(crate) fn plugin(app: &mut App) {
     )
     // A use in the last ticks, its queue full then: one more chance before the barrier.
     .add_systems(
-        crate::shutdown::FinalSave,
+        crate::schedule::FinalSave,
         send_cheat_mark.after(crate::world::commit_chunk_saves),
     );
 }

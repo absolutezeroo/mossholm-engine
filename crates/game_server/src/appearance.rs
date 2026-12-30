@@ -87,7 +87,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Commands)
             // A command may despawn or change players: the looks after it, in the same frame.
             .after(Step::RunCommands)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }
 

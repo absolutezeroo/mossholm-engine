@@ -68,7 +68,7 @@ pub(super) fn plugin(app: &mut App) {
             // Every request of the frame read and queued first.
             .after(Step::ReadIntents)
             // Off while stopping: the world being saved stops changing.
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
         );
     app.add_systems(
         Update,
@@ -78,12 +78,12 @@ pub(super) fn plugin(app: &mut App) {
             .after(settle_edits)
             .before(send_edit_results)
             .run_if(resource_exists::<Creatures>)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         FixedLast,
         apply_edit_requests
-            .run_if(crate::shutdown::running)
+            .run_if(crate::schedule::running)
             .run_if(another_tick_follows),
     );
 }

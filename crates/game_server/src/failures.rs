@@ -155,7 +155,7 @@ pub(crate) fn install(app: &mut App, settings: FailureSettings) {
         .insert_resource(settings)
         .add_systems(
             TickEnd,
-            stop_when_a_system_keeps_failing.run_if(crate::shutdown::running),
+            stop_when_a_system_keeps_failing.run_if(crate::schedule::running),
         );
 }
 

@@ -73,6 +73,29 @@ pub(crate) enum Step {
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct TickEnd;
 
+/// Present from the stop request on: the server is saving and closing.
+#[derive(Resource, Debug)]
+pub struct Stopping;
+
+/// Present once the final save is answered: the time left goes to the explored chunks that still
+/// wait for their first save (`shutdown::save_explored`).
+#[derive(Resource, Debug)]
+pub(crate) struct SavingExplored;
+
+/// Run condition of everything that changes the world or lets players in: false while
+/// [`Stopping`].
+pub fn running(stopping: Option<Res<'_, Stopping>>) -> bool {
+    stopping.is_none()
+}
+
+/// Run once when the server stops, after the last tick, with full `World` access: each
+/// persistence owner adds a system that queues what it still holds (`try_send` on
+/// `WorldDatabase`). The barrier is queued after it. The players are already gone then
+/// (lightyear despawned them with their links in the first stopping frame): their state is
+/// queued on `Disconnected`, or in `stop_server` before the `Stop`.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FinalSave;
+
 pub(crate) fn plugin(app: &mut App) {
     app.configure_sets(
         Update,

@@ -107,7 +107,7 @@ pub(super) fn plugin(app: &mut App) {
                 // For what the streams want once they have sent (stage `Send`).
                 spawn_generation.in_set(ServerSet::Generate),
             )
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }
 

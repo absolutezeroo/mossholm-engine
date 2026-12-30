@@ -673,7 +673,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Send)
             .after(crate::effects::tell::<game_protocol::ItemBroke>)
             .before(crate::streaming::stream_chunks)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }
 

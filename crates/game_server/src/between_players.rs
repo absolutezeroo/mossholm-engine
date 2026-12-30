@@ -56,7 +56,7 @@ pub(crate) fn plugin(app: &mut App) {
         tell.in_set(ServerSet::Send)
             .in_set(Step::TellPlayersHarm)
             .after(Step::TellWeather)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }
 

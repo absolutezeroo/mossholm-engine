@@ -109,7 +109,7 @@ pub use metrics::{
 };
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use roles::DefaultRoleFlight;
-pub use schedule::ServerSet;
+pub use schedule::{FinalSave, ServerSet, Stopping, running};
 pub use screens::{ListLimits, PackScreens};
 pub use scripts::{PackScript, ScriptSettings, insert_scripts};
 pub use session::{
@@ -117,9 +117,7 @@ pub use session::{
     LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
     SessionPlayer, Sessions, WorldContentError, WorldMode, insert_world_registry,
 };
-pub use shutdown::{
-    FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
-};
+pub use shutdown::{FinalSaveReport, RunOutcome, ShutdownSettings, run};
 pub use skies::{WorldDay, WorldWeather};
 #[cfg(test)]
 pub(crate) use startup::follow_content_change;

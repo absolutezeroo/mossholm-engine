@@ -78,7 +78,7 @@ the value as an argument, or move what is needed to the lower one.
   itself, whose bytes may be old. Never sort a send
   order on the tick outside `streaming::order::ViewTables` (capped), and never materialise a
   per-client queue.
-- A system that changes the world or lets players in runs with `run_if(shutdown::running)`; an
+- A system that changes the world or lets players in runs with `run_if(schedule::running)`; an
   owner of unsaved state adds a system to the `FinalSave` schedule.
 - Every `Update` system goes in a stage of the tick, `schedule::ServerSet` (`Stop`, `Arrive`,
   `Join`, `Intents`, `Commands`, `Send`, `Generate`, `Unload`, chained once in

@@ -128,7 +128,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(Consumes)
                 .before(crate::creatures::harmed::Dies)
                 .before(LyingTurn)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -139,7 +139,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(PaysUses)
                 .after(take_placed)
                 .before(settle_edits)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_observer(take_owed_by_who_leaves);
 }

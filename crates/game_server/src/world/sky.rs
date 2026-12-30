@@ -555,7 +555,7 @@ pub(super) fn plugin(app: &mut App) {
         send_sky_changes
             .in_set(crate::schedule::ServerSet::Send)
             .before(crate::streaming::stream_chunks)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }
 

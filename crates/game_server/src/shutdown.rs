@@ -8,7 +8,7 @@
 //! packets leave in that frame's `PostUpdate`; triggered between frames, the next
 //! `PreUpdate` would drop the links first and clients would only time out after 3 s) and
 //! generation is cancelled; the second starts by closing the server (`close_servers`); in both, edits, streaming, generation, unloading and new players
-//! are off ([`running`]), so the state being saved stops moving. Then the final save: the [`FinalSave`] schedule
+//! are off ([`running`](crate::schedule::running)), so the state being saved stops moving. Then the final save: the [`FinalSave`] schedule
 //! (where each persistence owner queues what it still holds), a barrier request
 //! (`Request::Flush`, served after everything queued before it), and a poll of the replies
 //! until the barrier answers or the deadline of `shutdown_save_timeout_ms` minus
@@ -28,11 +28,10 @@ use std::time::{Duration, Instant};
 
 use bevy::app::PluginsState;
 use bevy::ecs::message::MessageUpdateSystems;
-use bevy::ecs::schedule::ScheduleLabel;
 use bevy::log::{error, info, warn};
 use bevy::prelude::{
-    App, AppExit, Commands, Entity, First, IntoScheduleConfigs as _, Query, Res, ResMut, Resource,
-    Update, With, World, resource_added, resource_exists,
+    App, AppExit, Commands, Entity, First, IntoScheduleConfigs as _, Query, ResMut, Update, With,
+    World, resource_added, resource_exists,
 };
 use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
@@ -40,6 +39,7 @@ use lightyear::connection::server::Stopping as ServerStopping;
 use lightyear::prelude::server::{NetcodeServer, Stop, Stopped};
 use lightyear::prelude::{Unlink, UnlinkReason};
 
+use crate::schedule::{FinalSave, SavingExplored, ServerSet, Stopping};
 use crate::world::{ChunkGeneration, ChunkSaves, WorldDatabase};
 
 /// Default `shutdown_save_timeout_ms`: under Windows' 5 s console close, Docker's 10 s and
@@ -81,26 +81,11 @@ impl Default for ShutdownSettings {
     }
 }
 
-/// Present from the stop request on: the server is saving and closing.
-#[derive(Resource, Debug)]
-pub struct Stopping;
-
-/// Present once the final save is answered: the time left goes to the explored chunks that still
-/// wait for their first save ([`save_explored`]).
-#[derive(Resource, Debug)]
-pub(crate) struct SavingExplored;
-
-/// Run condition of everything that changes the world or lets players in: false while
-/// [`Stopping`].
-pub fn running(stopping: Option<Res<'_, Stopping>>) -> bool {
-    stopping.is_none()
-}
-
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         stop_server
-            .in_set(crate::schedule::ServerSet::Stop)
+            .in_set(ServerSet::Stop)
             .run_if(resource_added::<Stopping>),
     );
     app.add_systems(
@@ -148,14 +133,6 @@ fn close_servers(
         commands.entity(server).insert(Stopped);
     }
 }
-
-/// Run once when the server stops, after the last tick, with full `World` access: each
-/// persistence owner adds a system that queues what it still holds (`try_send` on
-/// `WorldDatabase`). The barrier is queued after it. The players are already gone then
-/// (lightyear despawned them with their links in the first stopping frame): their state is
-/// queued on `Disconnected`, or in `stop_server` before the `Stop`.
-#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FinalSave;
 
 /// How [`run`] ended.
 #[derive(Debug, PartialEq, Eq)]

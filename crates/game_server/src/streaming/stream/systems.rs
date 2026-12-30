@@ -29,7 +29,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             stream_chunks
                 .in_set(crate::schedule::ServerSet::Send)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }
 

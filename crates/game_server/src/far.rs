@@ -186,6 +186,6 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(crate::schedule::ServerSet::Generate)
                 .after(crate::world::spawn_generation)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }

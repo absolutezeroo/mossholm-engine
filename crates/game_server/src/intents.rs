@@ -63,7 +63,7 @@ pub(crate) fn plugin(app: &mut App) {
             read_intents_without_player.after(read_intents),
         )
             .in_set(ServerSet::Intents)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }
 

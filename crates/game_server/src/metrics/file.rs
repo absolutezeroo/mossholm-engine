@@ -142,7 +142,7 @@ fn install(
             TickEnd,
             write_interval
                 .after(end_tick)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
     Ok(())
 }

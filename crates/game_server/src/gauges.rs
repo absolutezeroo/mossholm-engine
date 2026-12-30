@@ -284,7 +284,7 @@ pub(crate) fn plugin(app: &mut App) {
             // One after the other with the senders of this channel.
             .after(Step::TellPlayersHarm)
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
         );
     app.init_resource::<BodyRules>()
         .init_resource::<BodiesStruck>()

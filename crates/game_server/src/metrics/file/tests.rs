@@ -402,7 +402,7 @@ fn no_interval_row_is_written_while_the_server_stops() {
     app.update();
     write_end(app.world_mut());
     // The stopping frames run after the `end` row.
-    app.insert_resource(crate::shutdown::Stopping);
+    app.insert_resource(crate::schedule::Stopping);
     app.update();
     app.update();
     drop(app);

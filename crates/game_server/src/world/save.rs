@@ -51,8 +51,7 @@ use game_sim::{Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
-use crate::schedule::ServerSet;
-use crate::shutdown::{FinalSave, SavingExplored, Stopping};
+use crate::schedule::{FinalSave, SavingExplored, ServerSet, Stopping};
 
 mod batch;
 mod clock;

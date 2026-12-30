@@ -68,7 +68,7 @@ pub(crate) fn plugin(app: &mut App) {
             saves::save_players_on_interval.before(crate::world::commit_chunk_saves),
         )
         .add_systems(
-            crate::shutdown::FinalSave,
+            crate::schedule::FinalSave,
             saves::save_players_on_stop.before(crate::world::commit_chunk_saves),
         )
         .add_systems(
@@ -91,13 +91,13 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(ServerSet::Join)
                 // A chunk acquired this tick (stage `Arrive`) is in the world for its joins.
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
             placement::place_players
                 .in_set(ServerSet::Join)
-                .run_if(crate::shutdown::running)
+                .run_if(crate::schedule::running)
                 // The joins of this tick spawned, its chunks integrated; before anything reads
                 // the players' positions (and before the next simulation step).
                 .after(join::advance_joins),
@@ -113,7 +113,7 @@ pub(crate) fn plugin(app: &mut App) {
             // The dead that come back are put at the spawn point first, their abilities then worked
             // out with the others'.
             (
-                crate::gauges::death::come_back.run_if(crate::shutdown::running),
+                crate::gauges::death::come_back.run_if(crate::schedule::running),
                 follow_rights,
             )
                 .chain()

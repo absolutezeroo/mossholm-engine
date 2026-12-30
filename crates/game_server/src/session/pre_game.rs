@@ -235,12 +235,12 @@ pub(crate) fn await_content(
     trigger: On<'_, '_, Add<Connected>>,
     links: Query<'_, '_, (), With<ClientOf>>,
     tick: Res<'_, Tick>,
-    stopping: Option<Res<'_, crate::shutdown::Stopping>>,
+    stopping: Option<Res<'_, crate::schedule::Stopping>>,
     mut commands: Commands<'_, '_>,
 ) {
     // The server is closing: lightyear's `Stop` disconnects this link in the same frame. An
     // observer has no `run_if`: the same condition as the systems, called by hand.
-    if !crate::shutdown::running(stopping) {
+    if !crate::schedule::running(stopping) {
         return;
     }
     let link = trigger.entity;
@@ -300,7 +300,7 @@ pub(crate) fn run_pre_game(
         (With<ClientOf>, Without<LinkPhase>),
     >,
     content: Option<Res<'_, ContentSnapshot>>,
-    stopping: Option<Res<'_, crate::shutdown::Stopping>>,
+    stopping: Option<Res<'_, crate::schedule::Stopping>>,
     limits: Res<'_, JoinLimits>,
     tick: Res<'_, Tick>,
     mut join: JoinContext<'_>,
@@ -317,7 +317,7 @@ pub(crate) fn run_pre_game(
             );
         }
     }
-    let running = crate::shutdown::running(stopping);
+    let running = crate::schedule::running(stopping);
     let Some(content) = content else {
         if !*no_content_logged {
             // Never: both binaries insert it with the registry (`insert_world_registry`).

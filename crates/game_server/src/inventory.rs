@@ -294,7 +294,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(ServerSet::Commands)
                 .after(worn::tell_worn)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -304,14 +304,14 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Send)
                 .after(containers::send_containers)
                 .before(sync::send_inventories)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
             broken::tell_broken
                 .in_set(ServerSet::Send)
                 .before(crate::effects::tell::<game_protocol::ItemBroke>)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -319,7 +319,7 @@ pub(crate) fn plugin(app: &mut App) {
             containers::follow_content
                 .in_set(ServerSet::Intents)
                 .before(crate::edit::apply_edit_requests)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -328,7 +328,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::send_edit_results)
                 .before(requests::apply_ui_requests)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -337,7 +337,7 @@ pub(crate) fn plugin(app: &mut App) {
             requests::apply_ui_requests
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::send_edit_results)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -351,7 +351,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Commands)
                 // Where the dead that come back stand, and after every command.
                 .after(crate::session::follow_rights)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -361,7 +361,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::settle_edits)
                 .before(crate::edit::send_edit_results)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -370,13 +370,13 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::apply_edit_requests)
                 .before(crate::edit::settle_edits)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             FixedLast,
             system::take_placed
                 .after(crate::edit::apply_edit_requests)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
     app.add_systems(
         Update,
@@ -387,7 +387,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Send)
             .after(crate::effects::tell::<game_protocol::ItemBroke>)
             .before(sync::send_inventories)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         Update,
@@ -396,7 +396,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Send)
             .after(crate::screens::send_screens)
             .before(sync::send_inventories)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(PostUpdate, system::count_stocks)
         .add_systems(
@@ -404,7 +404,7 @@ pub(crate) fn plugin(app: &mut App) {
             // What was in hand while the tick went is what counts in it.
             given::count_given
                 .before(crate::gauges::GaugeStep::Goes)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             FixedPostUpdate,
@@ -420,7 +420,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(crate::lying::LyingTurn)
                 .after(crate::gauges::GaugeStep::Told)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             FixedPostUpdate,
@@ -435,7 +435,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::edit::settle_edits)
                 .after(crate::edit::wake_creatures)
                 .before(system::wear_tools)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             Update,
@@ -446,7 +446,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .in_set(ServerSet::Intents)
                 .after(lying::wake)
                 .before(system::wear_tools)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
     app.add_systems(
         Update,
@@ -456,7 +456,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Send)
             .before(crate::lying::tell_lying)
             .before(crate::streaming::stream_chunks)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         PostUpdate,
@@ -464,6 +464,6 @@ pub(crate) fn plugin(app: &mut App) {
         // no id is given then.
         ids::refill_item_ids
             .before(crate::world::commit_chunk_saves)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
 }

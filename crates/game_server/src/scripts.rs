@@ -259,13 +259,13 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .after(Step::ReadIntents)
                 .before(apply_edit_requests)
                 .in_set(ServerSet::Intents)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .add_systems(
             FixedLast,
             judge::look
                 .before(apply_edit_requests)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
     // Only where scripts run is it noted which stacks come to rest.
     app.init_resource::<RestedStacks>();
@@ -288,7 +288,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .after(crate::inventory::wear_tools)
                 .before(send_edit_results)
                 .in_set(ServerSet::Intents)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         .insert_resource(Scripts(host))
         .init_resource::<Heard>()
@@ -319,7 +319,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .before(settle_edits)
                 .in_set(ServerSet::Intents)
                 // A world being saved stops changing.
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }
 

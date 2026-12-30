@@ -19,7 +19,6 @@ domain trail
 domain pack_files
 domain schedule
 domain mechanisms
-domain shutdown
 domain failures
 domain streaming
 domain screens
@@ -49,6 +48,7 @@ domain emotes
 domain striking
 domain intents
 domain scripts
+domain shutdown
 domain config
 domain startup
 
@@ -65,8 +65,6 @@ up session commands # rights are given at a join, and movement follows them
 up session consuming # a change of mode ends what is consumed
 up session emotes # a player spawns with what its client asks of its emote
 up session inventory # a player enters with its stacks, and a change of mode exchanges them
-up shutdown metrics # the last line of the metrics, before the stopping frames
-up shutdown world # the final save
 up streaming world # sends the chunks of the world
 up world between_players # an opened world holds whether players harm one another
 up world config # opened by the settings

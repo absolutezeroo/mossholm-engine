@@ -444,7 +444,7 @@ fn stopping_cancels_generation_and_loads_nothing_more() {
     assert!(running > 0);
     let cancelled = app.world().resource::<ChunkGeneration>().cancelled;
 
-    app.insert_resource(crate::shutdown::Stopping);
+    app.insert_resource(crate::schedule::Stopping);
     tick(&mut app);
     assert_eq!(in_progress(&app), 0);
     assert_eq!(

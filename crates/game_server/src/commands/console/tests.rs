@@ -17,8 +17,8 @@ use crate::commands::{
     CommandLimiter, CommandLimits, Rights, StoredRights, dispatch_commands, plugin,
 };
 use crate::roles::{ADMIN, MODERATOR};
+use crate::schedule::Stopping;
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
-use crate::shutdown::Stopping;
 use crate::world::ChunkSaves;
 
 // --- The reader ---

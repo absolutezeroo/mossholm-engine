@@ -444,7 +444,7 @@ pub(crate) fn plugin(app: &mut App) {
             dispatch_commands
                 .in_set(ServerSet::Commands)
                 .in_set(Step::RunCommands)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         )
         // Stage `Join`, once the players are placed: the intents (edit rights), the dispatcher
         // and `follow_rights` all see rights whose ended grants are gone (fail closed).

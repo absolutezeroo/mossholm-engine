@@ -141,7 +141,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(Consumes)
             .after(GaugeStep::Goes)
             .before(GaugeStep::Told)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     )
     .configure_sets(FixedPostUpdate, LyingTurn.after(Consumes))
     // An item may place a block too: the edits of the same frame are paid with what is left, and with

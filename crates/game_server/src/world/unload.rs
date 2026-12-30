@@ -240,7 +240,7 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             unload_idle_chunks
                 .in_set(crate::schedule::ServerSet::Unload)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }
 

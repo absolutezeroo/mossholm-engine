@@ -231,7 +231,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .before(Dies)
                 // What it did to players is told with the rest.
                 .before(GaugeStep::Told)
-                .run_if(crate::shutdown::running),
+                .run_if(crate::schedule::running),
         );
 }
 

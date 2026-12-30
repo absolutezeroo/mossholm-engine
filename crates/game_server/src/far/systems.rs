@@ -25,11 +25,11 @@ pub(crate) fn give_tile_stream(
     links: Query<'_, '_, (), With<ClientOf>>,
     limits: Option<Res<'_, FarLimits>>,
     streaming: Option<Res<'_, StreamingLimits>>,
-    stopping: Option<Res<'_, crate::shutdown::Stopping>>,
+    stopping: Option<Res<'_, crate::schedule::Stopping>>,
     mut commands: Commands<'_, '_>,
 ) {
     // An observer has no `run_if`: the systems' condition, called by hand.
-    if !crate::shutdown::running(stopping) {
+    if !crate::schedule::running(stopping) {
         return;
     }
     let link = trigger.entity;

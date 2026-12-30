@@ -1190,7 +1190,7 @@ pub(crate) fn plugin(app: &mut App) {
             .chain()
             .after(SimSet::Movement)
             .run_if(resource_exists::<Blocks>)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         FixedPostUpdate,
@@ -1198,7 +1198,7 @@ pub(crate) fn plugin(app: &mut App) {
         harmed::die
             .in_set(harmed::Dies)
             .before(crate::lying::LyingTurn)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         Update,
@@ -1207,7 +1207,7 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Send)
             .after(crate::lying::tell_lying)
             .before(crate::streaming::stream_chunks)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
         Update,
@@ -1215,10 +1215,10 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ServerSet::Unload)
             .before(crate::world::unload_idle_chunks)
             .run_if(resource_exists::<Blocks>)
-            .run_if(crate::shutdown::running),
+            .run_if(crate::schedule::running),
     );
     app.add_systems(
-        crate::shutdown::FinalSave,
+        crate::schedule::FinalSave,
         kept::keep_creatures_on_stop
             .before(crate::session::save_players_on_stop)
             .before(crate::world::commit_chunk_saves),
