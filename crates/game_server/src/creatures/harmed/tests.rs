@@ -22,6 +22,10 @@ fn kinds() -> Shipped {
         ("heavy.ron", r#"(body: "cow", resists_push: 50)"#),
         ("rock.ron", r#"(body: "cow", resists_push: 100)"#),
         (
+            "clinger.ron",
+            r#"(body: "squirrel", does: [(name: "wait", do: stand(s: 1000))])"#,
+        ),
+        (
             "shy.ron",
             r#"(
                 body: "cow",
@@ -167,6 +171,41 @@ fn a_push_moves_one_by_what_it_does_not_resist() {
     let less = goes("heavy").0;
     assert!((1..far * 2 / 3).contains(&less), "{less} of {far}");
     assert_eq!(goes("rock"), (0, 0));
+}
+
+/// Struck off what it held on to, it falls.
+#[test]
+fn a_push_makes_one_let_go() {
+    let (shipped, mut world) = (kinds(), field());
+    for y in 0..6 {
+        world.set_block(game_voxel::BlockPos::new(1, y, 0), shipped.stone());
+    }
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "clinger", 0, 0);
+    let half = {
+        let kind = shipped.kinds.get(creatures.get(id).unwrap().kind);
+        let body = kind.unwrap().body_in(Default::default());
+        shipped.bodies.of(Some(&body)).half_width
+    };
+    let creature = creatures.all.get_mut(&id).unwrap();
+    (creature.state.pos.x, creature.state.pos.y) = (SUB_BLOCK_UNITS - half, 3 * SUB_BLOCK_UNITS);
+    creature.state.movement.on_ground = false;
+    creature.state.movement.prev_modes = MoveInput::CLING;
+    (creature.input.modes, creature.input.yaw) = (MoveInput::CLING, 3 << 14);
+    let tick = |creatures: &mut Creatures| {
+        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+    };
+    for _ in 0..30 {
+        tick(&mut creatures);
+    }
+    assert!(creatures.get(id).unwrap().state.movement.clinging());
+    let by = attacker(feet(0, 3, 2), None);
+    creatures.push(id, (by, 0), 3000, &shipped.kinds);
+    assert!(!creatures.get(id).unwrap().state.movement.clinging());
+    for _ in 0..60 {
+        tick(&mut creatures);
+    }
+    assert_eq!(creatures.feet(id).unwrap().y, 0);
 }
 
 /// Far from every player nothing steps it: it would keep its speed until one came.

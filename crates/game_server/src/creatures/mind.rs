@@ -464,6 +464,10 @@ impl Mind {
         // At the surface, unless it goes under it, or is at home there.
         let dives = ask.around.lives_in(ask.wet) || self.doing.is_some_and(|it| it.act.swims());
         if ask.wet == Wet::Swims && !dives && input.buttons & MoveInput::FLY == 0 {
+            if input.modes & MoveInput::CLING != 0 {
+                // Up its side: with both keys it would stay where it is.
+                input.buttons &= !MoveInput::SNEAK;
+            }
             input.buttons |= MoveInput::JUMP;
         }
         let aloft = is_aloft(ask);

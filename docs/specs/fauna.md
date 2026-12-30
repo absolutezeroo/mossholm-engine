@@ -278,7 +278,9 @@ What the engine gained, for any pack:
 | Its place is reached by another way, or shut | After 4 seconds no nearer, it gives up |
 | The land is not loaded beside it | It stays where it is |
 | It is chased up a trunk | Who chases it does not climb after it: no way is looked for over walls |
-| The world is saved while it holds on | It falls as it comes back, and climbs again when it wants to |
+| The world is saved while it holds on | It still does as it comes back, by what is before it or over it |
+| It is struck | It lets go and falls |
+| Its wall stands in deep water | It lets go and swims |
 
 **Left of F7:** young ones, for none is drawn; what the spider leaves; a leg of the golden trajectory for holding on, whose value only a run gives; what they cost, by `creature-lab`, the owner asked first.
 

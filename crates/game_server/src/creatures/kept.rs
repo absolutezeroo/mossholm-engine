@@ -13,8 +13,11 @@ use game_persistence::{
     ChunkKey, CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
     LandGiven, PendingCreatureLoad, StoredCreatures, StoredGauge,
 };
-use game_protocol::CreatureId;
-use game_sim::{Blocks, Bodies, Doing, TICK_HZ, VoxelWorld, overlaps_solid};
+use game_protocol::{CreatureId, MoveInput};
+use game_sim::{
+    Blocks, Bodies, CLING_REACH, Collide, Doing, Modes, MoveState, TICK_HZ, VoxelWorld, faced_side,
+    move_aabb, overlaps_solid,
+};
 use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 
 use super::{
@@ -358,6 +361,9 @@ impl Creatures {
         let number = self.put((id, held), comes)?;
         self.kept.here.insert(key, number);
         if let Some(creature) = self.all.get_mut(&number) {
+            let holds = holds_again(land, kind, (feet, record.yaw));
+            creature.state.movement.prev_modes = holds;
+            creature.input.modes = holds & MoveInput::CLING;
             creature.mind.remembers(record.trusts.clone(), record.home);
             creature.data = record.data.clone().map(StackData::new);
             creature.row = Some(Row {
@@ -399,6 +405,36 @@ fn place_again(land: Land<'_>, kind: &Kind, at: SubBlockPos) -> Option<SubBlockP
         let near = BlockPos::new(cell.x.checked_add(x)?, cell.y, cell.z.checked_add(z)?);
         floor_near(land, kind, near)
     })
+}
+
+/// What one whose feet are at `feet` and that looks by `yaw` holds on to as it comes back, as its `prev_modes` say it: nothing
+/// on the ground, else the side before it, else what is over it. Its row does not say that it held on.
+fn holds_again(land: Land<'_>, kind: &Kind, (feet, yaw): (SubBlockPos, u16)) -> u8 {
+    let body = land.bodies.of(Some(&kind.body_in(Default::default())));
+    if !body.can.has(Modes::CLING) {
+        return 0;
+    }
+    let is_there = |x: i32, y: i32, z: i32| {
+        let by = SubBlockPos::new(x * CLING_REACH, y * CLING_REACH, z * CLING_REACH);
+        let went = move_aabb(
+            land.world,
+            land.blocks,
+            body.aabb(feet),
+            by,
+            Collide::Blocks,
+        );
+        went.hit_x || went.hit_y || went.hit_z
+    };
+    let (x, z) = faced_side(yaw);
+    if is_there(0, -1, 0) {
+        0
+    } else if is_there(x, 0, z) {
+        MoveInput::CLING
+    } else if is_there(0, 1, 0) {
+        MoveInput::CLING | MoveState::UNDER
+    } else {
+        0
+    }
 }
 
 /// How a read of a chunk's rows goes.

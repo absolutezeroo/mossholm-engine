@@ -122,6 +122,51 @@ fn one_comes_back_where_it_was_with_what_time_did_to_it() {
     assert_eq!(after(DAY), after(400 * DAY));
 }
 
+/// Its row does not say that it held on: what is beside it, or over it, does.
+#[test]
+fn one_that_held_on_to_a_block_still_does() {
+    let (shipped, mut world) = (shipped(), field());
+    for y in 0..4 {
+        world.set_block(BlockPos::new(6, y, 5), shipped.stone());
+    }
+    let box_of = |name: &str| {
+        let kind = shipped.kinds.get(shipped.kinds.named(name).unwrap());
+        let body = kind.unwrap().body_in(Default::default());
+        let body = shipped.bodies.of(Some(&body));
+        (body.half_width, body.height)
+    };
+    let u = game_voxel::SUB_BLOCK_UNITS;
+    let (wide, _) = box_of("squirrel");
+    let (_, tall) = box_of("bat");
+    let mut up = feet(5, 1, 5);
+    up.x = 6 * u - wide;
+    world.set_block(BlockPos::new(20, 5, 5), shipped.stone());
+    let mut under = feet(20, 0, 5);
+    under.y = 5 * u - tall;
+    let clings = MoveInput::CLING;
+    for (name, at, holds) in [
+        ("squirrel", up, clings),
+        ("bat", under, clings | MoveState::UNDER),
+        // On the ground beside the wall; and one whose body holds on to nothing.
+        ("squirrel", SubBlockPos { y: 0, ..up }, 0),
+        ("hen", feet(4, 1, 5), 0),
+    ] {
+        let mut creatures = opened(&[], 0);
+        let id = shipped.put(&mut creatures, &world, name, 0, 0);
+        let creature = creatures.all.get_mut(&id).unwrap();
+        // To the east.
+        (creature.state.pos, creature.input.yaw) = (at, 3 << 14);
+        let rows = written(&mut creatures, &shipped);
+        let mut again = opened(&rows, 0);
+        let chunk = rows[0].1;
+        again.come_back(chunk, stored(&rows), &shipped.kinds, shipped.land(&world));
+        let (_, creature) = again.all.first_key_value().unwrap();
+        assert_eq!(creature.state.pos, at, "{name}");
+        assert_eq!(creature.state.movement.prev_modes, holds, "{name}");
+        assert_eq!(creature.input.modes, holds & clings, "{name}");
+    }
+}
+
 /// A number is never given again, even that of one that is no more.
 #[test]
 fn a_new_one_has_a_number_of_its_own() {

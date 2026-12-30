@@ -9,8 +9,8 @@ use std::hash::{BuildHasher as _, RandomState};
 
 use bevy::prelude::*;
 use game_content::blocks::Way;
-use game_protocol::{ContentName, CreatureId, PlayerId};
-use game_sim::{Blocks, Bodies, Tick, push_away};
+use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
+use game_sim::{Blocks, Bodies, MoveState, Tick, push_away};
 use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::senses::{Met, Other};
@@ -207,6 +207,9 @@ impl Creatures {
             return;
         }
         let felt = u16::try_from(felt).unwrap_or(speed);
+        // It lets go of what it held on to.
+        creature.input.modes &= !MoveInput::CLING;
+        creature.state.movement.prev_modes &= !(MoveInput::CLING | MoveState::UNDER);
         push_away(&mut creature.state, (from, yaw), felt);
         creature.told = now;
         self.changed.insert(id);

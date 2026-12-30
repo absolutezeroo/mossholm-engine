@@ -197,6 +197,32 @@ fn one_goes_from_a_wall_to_the_roof_and_to_the_next_wall() {
     assert!(game.state.pos.z > 3 * U, "{:?}", game.state);
 }
 
+/// In a fluid it lets go and swims: the key that brings it down and the one that brings it up would hold it there.
+#[test]
+fn one_on_a_wall_that_stands_in_water_swims_off() {
+    let shipped = holder("squirrel", r#"(name: "off", do: wander(within: 4))"#);
+    let mut world = walled(&shipped);
+    let water = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
+    let water = shipped.blocks.id_of(water).unwrap();
+    for (x, z) in (-10..6).flat_map(|x| (-20..20).map(move |z| (x, z))) {
+        for y in 0..2 {
+            world.set_fluid(BlockPos::new(x, y, z), water);
+        }
+    }
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    let half = game.body().half_width;
+    game.state.pos = game_voxel::SubBlockPos::new(6 * U - half, U / 2, U / 2);
+    game.state.movement.on_ground = false;
+    game.state.movement.prev_modes = MoveInput::CLING;
+    game.input.modes = MoveInput::CLING;
+    game.input.yaw = 3 << 14;
+    for _ in 0..2 * TICK_HZ {
+        game.tick();
+    }
+    assert!(!game.state.movement.clinging(), "{:?}", game.state);
+    assert!(game.state.pos.y > U / 2, "{:?}", game.state);
+}
+
 /// What held it is gone: it falls, and does what it does on the ground.
 #[test]
 fn one_whose_wall_is_taken_away_falls() {

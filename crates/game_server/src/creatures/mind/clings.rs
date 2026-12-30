@@ -321,7 +321,10 @@ impl Mind {
         }
         let leaps = is_in_the_air(ask) && aside(at, perch.feet) <= LEAPS;
         let level = foot.y.abs_diff(at.y) <= NEAR_UP;
-        if !leaps && !(aside(at, foot) <= FOOT && level) {
+        let is_at_foot = aside(at, foot) <= FOOT && level;
+        if !leaps && !is_at_foot {
+            // One that missed its leap takes hold of no step on its way back.
+            input.modes &= !MoveInput::CLING;
             let near = SUB_BLOCK_UNITS / 4;
             return self.head(ask, input, (Goal::Near { at: foot, near }, foot), pace);
         }
@@ -477,18 +480,20 @@ impl Mind {
     }
 
     /// One that holds on goes on doing so while what it does is done in place, turned to the side it holds as `held` was.
-    /// For anything else it comes down first: down the side, or, under a block, by letting go. One that flies lets go too.
+    /// For anything else it comes down first: down the side, or, under a block or in a fluid, by letting go. One that flies lets
+    /// go too.
     pub(super) fn keeps_hold(&mut self, ask: &Ask<'_>, input: &mut MoveInput, held: u16) {
         let act = self.doing.map(|doing| doing.act);
         if act.is_some_and(|act| act.holds_on()) {
             return;
         }
         let movement = &ask.state.movement;
-        if !movement.clinging() || act.is_some_and(|act| act.flies()) {
+        let stays = act.is_some_and(|act| !act.moves());
+        let swims_off = ask.wet == Wet::Swims && !stays;
+        if !movement.clinging() || swims_off || act.is_some_and(|act| act.flies()) {
             input.modes &= !MoveInput::CLING;
             return;
         }
-        let stays = act.is_some_and(|act| !act.moves());
         if movement.under() && !stays {
             input.modes &= !MoveInput::CLING;
             let flies = ask.around.body.can.has(Modes::FLY);

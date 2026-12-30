@@ -255,7 +255,8 @@ impl Mind {
     ) -> Goes {
         if let Act::Goes {
             seeks: true, pace, ..
-        } = doing.act
+        }
+        | Act::Perches { pace, .. } = doing.act
         {
             if self.route.waits() {
                 // The wait is not its own time.
