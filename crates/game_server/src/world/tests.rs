@@ -82,13 +82,19 @@ fn counting() -> (ChunkGenerator, Arc<Mutex<Vec<ChunkPos>>>) {
 
 fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
     let mut app = App::new();
-    // The stages: `unload_idle_chunks` after `spawn_generation`, as on the server.
-    app.add_plugins((MinimalPlugins, crate::schedule::plugin, plugin))
-        .insert_resource(limits)
-        .insert_resource(generator)
-        .init_resource::<VoxelWorld>()
-        .init_resource::<ChunkMessages>()
-        .init_resource::<Tick>();
+    // The stages: `unload_idle_chunks` after `spawn_generation`, as on the server. And what drains the
+    // replies of the database, without which no save is ever confirmed.
+    app.add_plugins((
+        MinimalPlugins,
+        crate::schedule::plugin,
+        plugin,
+        crate::opening::plugin,
+    ))
+    .insert_resource(limits)
+    .insert_resource(generator)
+    .init_resource::<VoxelWorld>()
+    .init_resource::<ChunkMessages>()
+    .init_resource::<Tick>();
     app
 }
 

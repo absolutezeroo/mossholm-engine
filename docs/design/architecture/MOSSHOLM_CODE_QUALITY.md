@@ -33,7 +33,7 @@ Fifteen responsibilities were taken out, each in its own commit with the problem
 | CQ-02 | What is known of each script command, what is asked of a body, calls made whole or not at all, the world lent to a handler | `game_server/src/scripts/commands.rs`, `scripts/run/vitals.rs`, `scripts/run/together.rs`, `scripts/world.rs` (`Lent`) |
 | CQ-04 | The rules packs make together, a pack's texts, what the server follows of the packs | `game_content/src/pack_rules.rs`, `blocks/packs.rs` (`PackTexts`), `blocks/packs/rules.rs` |
 | CQ-06 | Whose boxes keep a block back (settling and paying are as they were) | `game_server/src/gauges/death.rs` |
-| CQ-07 | What an opened world puts in the app, whether it has its first content, the rows of a tick | `game_server/src/startup.rs` (`insert_world`), `world/database/origin.rs`, `world/save/rows.rs` |
+| CQ-07 | What an opened world puts in the app, whether it has its first content, the rows of a tick | `game_server/src/startup.rs` (`insert_world`), `opening/database/origin.rs`, `world/save/rows.rs` |
 | Not foreseen | Block types of a hostile snapshot with their shared bounds, news of the server for the client, one player's action on slots, each counter written once | `game_content/src/snapshot/decode/types.rs`, `game_client/src/net/world_sync/news.rs`, `game_server/src/inventory/requests/slot.rs`, `metrics.rs` |
 
 | Function | Lines, before → after |

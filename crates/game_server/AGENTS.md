@@ -181,7 +181,7 @@ the value as an argument, or move what is needed to the lower one.
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `new_land.rs`, `check.rs` | Worlds on disk |
+| World folder, store, handles of the database | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs` | Worlds on disk |
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/`, `src/sending.rs` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Opening a world: its database, missing content, new land, spawn repair, `world-check` | `src/opening.rs`, `src/opening/` | Worlds on disk |
