@@ -1275,7 +1275,8 @@ mod tests {
             ),
             (
                 "blocks/vat.ron",
-                r#"(color: (1, 1, 1), components: [reservoir(holds: 1, accepts: ["odd:gone"])])"#,
+                r#"(color: (1, 1, 1), components: [
+                    push(reaction: stays), reservoir(holds: 1, accepts: ["odd:gone"])])"#,
                 "loading the fluids that the packs' blocks keep",
             ),
             ("recipes/x.ron", NOT_RON, "loading the packs' recipes"),
