@@ -111,14 +111,12 @@ domain video
 domain menu
 domain debug
 
-up input console # what is typed in the console moves nobody
 up net character # the other players are drawn as they are placed, and a server's files change their looks
 up net player # which one is the local player, and where its camera looks from
 up net screens # a session drawn from a server's files says where the screens read theirs
 up player console # nobody walks while they type
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
-up screens menu # their lists are searched as the menus' are, and Escape closes one thing at a time
 up session world_picture # a session's end takes the picture of its world
 up shading character # the materials of the characters are lit with the others
 up shading net # the fog ends where the view does

@@ -10,12 +10,12 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
-use super::escape::EscapePresses;
 use crate::fields::{FieldType as _, SettingKey};
 use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::{Save, SettingsStore, change_setting};
 use crate::texts::Texts;
+use crate::ui::escape::EscapePresses;
 use crate::ui::recall::{self, SafeAnswer};
 use crate::ui::theme::UiTheme;
 use crate::video_options::{DisplayMode, ScreenSize, VideoSettings};

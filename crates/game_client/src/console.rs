@@ -230,7 +230,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Menus>()
         .add_systems(
             PreUpdate,
-            (open_console, swallow_keys)
+            (open_console, swallow_keys.in_set(crate::input::TakesKeys))
                 .chain()
                 .after(InputSystems)
                 // F3+key is a chord: its key is swallowed first.

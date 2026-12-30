@@ -20,6 +20,8 @@
 //!   taller than its rows.
 //! - `long`: a list of which only the rows near what is in sight are built; `window` says which.
 //! - `focus`: Up and Down between rows, and the outline of the focused widget.
+//! - `search`: the field that searches a list, and what empties it.
+//! - `escape`: Escape presses the Back or Cancel of the screen shown.
 //! - `recall`: the focus of a menu come back to, of a question, of a list filled again.
 
 pub(crate) mod appear;
@@ -27,6 +29,7 @@ pub(crate) mod breathing;
 pub mod button;
 pub(crate) mod choice;
 pub mod cycler;
+pub(crate) mod escape;
 pub mod fit;
 pub mod focus;
 pub mod font;
@@ -38,6 +41,7 @@ pub(crate) mod recall;
 pub mod responsive;
 pub mod scale;
 pub mod scroll;
+pub(crate) mod search;
 pub mod slider;
 pub mod switch;
 pub mod tabs;

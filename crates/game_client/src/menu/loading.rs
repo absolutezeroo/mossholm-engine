@@ -14,10 +14,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::SimPos;
 
-use super::escape::EscapePresses;
 use crate::ClientPhase;
 use crate::looks::{self, Facts, Item, MenuProgress, MenuProgressFill, Menus, Parts, Status};
 use crate::net::Downloading;
+use crate::ui::escape::EscapePresses;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 

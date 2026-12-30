@@ -152,7 +152,7 @@ pub fn plugin(app: &mut App) {
             Update,
             (
                 // Before a screen built again takes its rows; once what is typed is known.
-                lists::arrange.after(crate::menu::search::tell),
+                lists::arrange.after(crate::ui::search::tell),
                 view::rescale,
                 lists::follow.before(LongLists::Plan),
                 lists::build.in_set(LongLists::Build),

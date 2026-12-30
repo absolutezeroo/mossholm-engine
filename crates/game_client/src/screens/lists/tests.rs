@@ -16,7 +16,6 @@ use game_protocol::{
 };
 
 use super::*;
-use crate::menu::search::SearchField;
 use crate::schedule::ClientSet;
 use crate::screens::inputs::{ScreenChoice, choose, look_for, reach};
 use crate::screens::state::ScreenOp;
@@ -24,6 +23,7 @@ use crate::screens::view::{click, open, sync};
 use crate::screens::{ScreenAction, state};
 use crate::ui::button::UiButton;
 use crate::ui::long::LongLists;
+use crate::ui::search::SearchField;
 use crate::ui::test_support::{add_layout, bounds, focus_on, focused, named, tap};
 use crate::ui::text_field::replace;
 
@@ -95,7 +95,7 @@ fn market(look: &str) -> App {
             crate::ui::focus::plugin,
             crate::ui::recall::plugin,
             crate::ui::cycler::plugin,
-            crate::menu::search::plugin,
+            crate::ui::search::plugin,
             long::plugin,
         ))
         .init_resource::<Texts>()
@@ -108,7 +108,7 @@ fn market(look: &str) -> App {
         .add_systems(
             Update,
             (
-                arrange.after(crate::menu::search::tell),
+                arrange.after(crate::ui::search::tell),
                 follow.before(LongLists::Plan),
                 build.in_set(LongLists::Build),
                 (sync.after(LongLists::Place), draw_icons, reach).chain(),

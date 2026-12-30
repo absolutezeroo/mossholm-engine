@@ -20,7 +20,7 @@ use crate::ui::popup::{self, Over};
 pub(crate) enum EscapePresses {
     /// The screen's Back or Cancel.
     Screen,
-    /// The search of its list, while something is typed there (`super::search`): emptied first.
+    /// The search of its list, while something is typed there (`crate::ui::search`): emptied first.
     Search,
     /// The Cancel of what the screen asks.
     Question,
@@ -28,7 +28,7 @@ pub(crate) enum EscapePresses {
     Overlay,
 }
 
-pub(super) fn plugin(app: &mut App) {
+pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         PreUpdate,
         press_back
@@ -36,7 +36,7 @@ pub(super) fn plugin(app: &mut App) {
             .after(InputSystems)
             // They hide the keys that are theirs.
             .after(crate::debug_options::chord::read_chords)
-            .after(crate::console::swallow_keys)
+            .after(crate::input::TakesKeys)
             // It hides Escape from every other reader.
             .before(EnhancedInputSystems::Prepare)
             .before(InputFocusSystems::Dispatch),
@@ -50,7 +50,7 @@ fn anything_to_leave(
     !buttons.is_empty() || !popups.is_empty()
 }
 
-pub(super) fn press_back(
+pub(crate) fn press_back(
     mut keys: ResMut<'_, ButtonInput<KeyCode>>,
     buttons: Query<'_, '_, (Entity, &EscapePresses)>,
     popups: Query<'_, '_, (), With<Over>>,
@@ -73,6 +73,3 @@ pub(super) fn press_back(
     keys.clear_just_pressed(KeyCode::Escape);
     commands.trigger(Activate { entity: button });
 }
-
-#[cfg(test)]
-mod tests;

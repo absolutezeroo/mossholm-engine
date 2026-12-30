@@ -1,6 +1,8 @@
 //! The keyboard through the menus, with real keys: back where it was in the menu before, held by a
 //! question, on the next row when its own is gone. Then how the menus open, on a clock of the test's.
 
+mod escape;
+
 use std::sync::Arc;
 
 use bevy::input_focus::InputFocus;
@@ -370,7 +372,7 @@ fn less_motion_opens_menus_at_once() {
 /// The field of the search, where `text` is typed.
 fn look_for(app: &mut App, text: &str) -> Entity {
     let world = app.world_mut();
-    let mut fields = world.query_filtered::<Entity, With<search::SearchField>>();
+    let mut fields = world.query_filtered::<Entity, With<crate::ui::search::SearchField>>();
     let field = fields.single(world).unwrap();
     replace(&mut world.get_mut::<EditableText>(field).unwrap(), text);
     app.update();

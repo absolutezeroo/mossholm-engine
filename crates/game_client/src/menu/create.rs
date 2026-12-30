@@ -23,12 +23,12 @@ use bevy::ui_widgets::Activate;
 use game_content::pack::OnDeath;
 
 use super::MenuScreen;
-use super::escape::EscapePresses;
 use super::solo::SoloRequest;
 use crate::looks::{
     self, DrawAgain, DrawnAgain, Facts, Item, MenuValue, Menus, Parts, Widget, show_value,
 };
 use crate::texts::{Said, Texts};
+use crate::ui::escape::EscapePresses;
 use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 use packs::{GameChooser, PackSwitch};

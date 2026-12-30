@@ -255,6 +255,11 @@ fn rebind(
     keymap.set_if_neq(changed);
 }
 
+/// What takes the keys as they go down, and hides them from the actions and the menus: the console,
+/// while it is open.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct TakesKeys;
+
 /// The keys without the actions: for each plugin whose systems read [`Keymap`] or
 /// [`label::KeyLabels`] only.
 pub fn ensure_keymap(app: &mut App) {
@@ -273,7 +278,7 @@ pub fn ensure_keymap(app: &mut App) {
                 .after(InputSystems)
                 // Which takes its letter from a key pressed with F3.
                 .before(crate::debug_options::chord::read_chords)
-                .before(crate::console::swallow_keys)
+                .before(TakesKeys)
                 .before(InputFocusSystems::Dispatch),
         )
         .add_systems(Last, rebind.run_if(resource_changed::<KeyBindings>));
@@ -295,7 +300,7 @@ fn plugin(app: &mut App) {
             PreUpdate,
             EnhancedInputSystems::Prepare
                 .after(crate::debug_options::chord::read_chords)
-                .after(crate::console::swallow_keys),
+                .after(TakesKeys),
         )
         .add_systems(Startup, spawn_actions);
 }

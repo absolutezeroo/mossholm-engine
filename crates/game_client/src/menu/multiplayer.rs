@@ -37,7 +37,6 @@ use lightyear::prelude::Authentication;
 
 use super::MenuScreen;
 use super::create::UiField;
-use super::escape::EscapePresses;
 use crate::app_state::AppState;
 use crate::looks::{
     self, DrawAgain, DrawnAgain, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget,
@@ -49,6 +48,7 @@ use crate::net::connection::{
 use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
 use crate::texts::{Said, Texts};
+use crate::ui::escape::EscapePresses;
 use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 

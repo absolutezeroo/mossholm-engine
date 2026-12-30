@@ -20,7 +20,6 @@
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `death`: what the player died of, Come back, and quitting (ADR 0086).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
-//! - `escape`: Escape presses the Back or Cancel of the screen shown.
 //! - `notices`: in game, what lasts and the player must know: the world no longer saves, the
 //!   server does not answer.
 //! - `options`: the settings, opened from the title and from the pause.
@@ -30,7 +29,6 @@ mod block_bar;
 mod create;
 mod crosshair;
 mod death;
-mod escape;
 mod keep_display;
 mod loading;
 mod multiplayer;
@@ -38,15 +36,12 @@ mod notices;
 mod options;
 mod pause;
 mod saving;
-pub(crate) mod search;
 mod solo;
 mod title;
 
 pub use create::{AddOnChoice, GameChoice, InstalledGames, ModeChoice, UiField, read_form};
 /// While either is up the player's controls are off (`crate::player::input_gate`).
 pub(crate) use death::DeathScreen;
-/// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
-pub(crate) use escape::EscapePresses;
 pub(crate) use loading::LoadingScreen;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
@@ -82,10 +77,10 @@ pub fn plugin(app: &mut App) {
         .add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
-        .add_plugins((pause::plugin, notices::plugin, escape::plugin))
+        .add_plugins((pause::plugin, notices::plugin, crate::ui::escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin))
-        .add_plugins((crosshair::plugin, death::plugin, search::plugin))
+        .add_plugins((crosshair::plugin, death::plugin, crate::ui::search::plugin))
         .add_plugins((crate::previews::plugin, crate::ui::long::plugin))
         .add_plugins((crate::ui::popup::plugin, crate::ui::choice::plugin))
         .add_plugins((crate::looks::choices::plugin, crate::looks::tips::plugin, crate::looks::actions::plugin))

@@ -1,5 +1,5 @@
 //! The search of a list: a field of its look, typed in while the list below changes. For any menu, and for the screens of
-//! mods: [`searches`] marks the look's field (a menu's by [`field`]) and [`clears`] a button, and whoever shows the list is
+//! mods: [`searches`] marks the look's field and [`clears`] a button, and whoever shows the list is
 //! told each change of what is typed ([`ValueChange<String>`](ValueChange), from the field). What is found is its own affair
 //! (`crate::search`). Where there are several lists, each has a number, which its node says too ([`Searched`]).
 //!
@@ -16,14 +16,9 @@ use bevy::text::EditableText;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
 
-use super::escape::EscapePresses;
-use crate::looks::Widget;
-use crate::search::MAX_SEARCH_CHARS;
+use crate::ui::escape::EscapePresses;
 use crate::ui::recall::Arranges;
 use crate::ui::text_field::replace;
-
-/// The number of the list of a menu, which has one.
-pub(super) const ONLY: u8 = 0;
 
 /// The field of a search.
 #[derive(Component)]
@@ -53,15 +48,6 @@ pub(crate) fn searches(entity: &mut EntityCommands<'_>, of: u8, typed: &str) {
     });
     if !typed.is_empty() {
         entity.insert(EscapePresses::Search);
-    }
-}
-
-/// Makes `entity`, a field of a menu's look, its search, where `typed` is typed already.
-pub(super) fn field(entity: &mut EntityCommands<'_>, typed: &str) -> Widget {
-    searches(entity, ONLY, typed);
-    Widget::TextField {
-        initial: typed.to_owned(),
-        max: MAX_SEARCH_CHARS,
     }
 }
 

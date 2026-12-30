@@ -19,12 +19,12 @@ use super::slots::{ItemIcons, WantedIcons};
 use super::state::ScreenState;
 use super::tip::item_name;
 use super::view::Skin;
-use crate::menu::search::Searched;
 use crate::texts::Texts;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, KnownHeights, LongList};
 use crate::ui::look::picture;
 use crate::ui::scroll::{Anchor, RowOf, place_of};
+use crate::ui::search::Searched;
 use crate::ui::theme::UiTheme;
 
 /// On the node of a list.

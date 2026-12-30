@@ -29,10 +29,10 @@ use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
 use super::tip::item_name;
 use super::{PictureSource, ScreenAction, ScreenRoot};
-use crate::menu::{EscapePresses, search};
 use crate::texts::Texts;
 use crate::ui::button::{ButtonPictures, UiButton};
 use crate::ui::cycler::cycler;
+use crate::ui::escape::EscapePresses;
 use crate::ui::fit::Covering;
 use crate::ui::look::{
     colour, framed, image, length, node, of_words, opened, picture, revealed, text_colour,
@@ -40,6 +40,7 @@ use crate::ui::look::{
 };
 use crate::ui::origin;
 use crate::ui::scroll;
+use crate::ui::search;
 use crate::ui::text_field::FieldHint;
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
@@ -1117,7 +1118,7 @@ pub(super) fn click(
             Click::Show(name) => ScreenOp::Show(name.clone()),
             Click::Hide(name) => ScreenOp::Hide(name.clone()),
             Click::Toggle(name) => ScreenOp::Toggle(name.clone()),
-            // In a row, it chooses it. Elsewhere, how a list is seen: `menu::search` empties what is typed.
+            // In a row, it chooses it. Elsewhere, how a list is seen: `ui::search` empties what is typed.
             Click::Do(does) => {
                 if let Some(row) = button.row {
                     state.choose_row(row);
@@ -1133,7 +1134,7 @@ pub(super) fn click(
     }
 }
 
-/// Escape presses the screen's root (`menu::escape`): it closes.
+/// Escape presses the screen's root (`ui::escape`): it closes.
 pub(super) fn close(
     activate: On<'_, '_, Activate>,
     screens: Query<'_, '_, (), With<ScreenRoot>>,
