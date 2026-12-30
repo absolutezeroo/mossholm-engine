@@ -9,9 +9,7 @@ use bevy::prelude::*;
 use bevy::window::{
     Monitor, OnMonitor, PrimaryMonitor, PrimaryWindow, VideoMode, VideoModeSelection,
 };
-use serde::{Deserialize, Serialize};
 
-use crate::fields::{FieldKind, FieldType, FieldValue};
 use crate::video_options::ScreenSize;
 
 /// The screen the game is on, and the own mode of every screen seen.

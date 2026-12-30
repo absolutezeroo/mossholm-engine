@@ -11,12 +11,10 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{Monitor, MonitorSelection, PrimaryWindow, WindowMode, WindowPosition};
 use bevy::winit::WINIT_WINDOWS;
-use serde::{Deserialize, Serialize};
 
-use crate::fields::SettingKey;
-use crate::fields::{FieldKind, FieldType, FieldValue};
+use crate::fields::{FieldType, FieldValue, SettingKey};
 use crate::settings::{Save, SettingsStore, change_setting};
-use crate::video_options::WindowSettings;
+use crate::video_options::{WindowPlace, WindowSettings};
 
 impl WindowSettings {
     /// Gives `window` its remembered size and place.

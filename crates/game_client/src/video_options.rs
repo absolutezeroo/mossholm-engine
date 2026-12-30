@@ -1,5 +1,5 @@
-//! What the player chose of the picture: the `video` and `window` sections of `client.ron`. `video` applies
-//! them, above; the terrain and the light read theirs.
+//! What the player chose of the picture: the `video` and `window` sections of `client.ron`.
+//! `video` applies them, above; the terrain and the light read theirs.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -102,12 +102,13 @@ impl Default for VideoSettings {
     }
 }
 
+/// How `client.ron` writes "the system's choice" of a size or of a place.
+const AUTO: &str = "auto";
+
 /// The size of exclusive fullscreen in pixels, or the screen's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ScreenSize(pub Option<UVec2>);
-
-const AUTO: &str = "auto";
 
 impl From<ScreenSize> for String {
     fn from(size: ScreenSize) -> Self {
@@ -153,8 +154,6 @@ impl FieldType for ScreenSize {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct WindowPlace(pub Option<IVec2>);
-
-const AUTO: &str = "auto";
 
 impl From<WindowPlace> for String {
     fn from(place: WindowPlace) -> Self {

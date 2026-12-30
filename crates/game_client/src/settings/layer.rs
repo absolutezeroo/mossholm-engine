@@ -24,9 +24,8 @@ use crate::creatures::CreatureSettings;
 use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
-use crate::fields::MODS;
 use crate::fields::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
-use crate::fields::{FieldMeta, FieldValue, SettingKey};
+use crate::fields::{FieldMeta, FieldValue, MODS, SettingKey};
 use crate::input::KeyBindings;
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
@@ -44,8 +43,7 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::texts::InterfaceSettings;
-use crate::video_options::VideoSettings;
-use crate::video_options::WindowSettings;
+use crate::video_options::{VideoSettings, WindowSettings};
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
 /// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one

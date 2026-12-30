@@ -18,8 +18,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::{OptionsOpen, OptionsScreen, change, say_line};
-use crate::fields::SettingKey;
-use crate::fields::{FieldType as _, Page};
+use crate::fields::{FieldType as _, Page, SettingKey};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
 use crate::input::trigger::{RESERVED, Trigger};

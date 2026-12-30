@@ -11,16 +11,14 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::escape::EscapePresses;
-use crate::fields::FieldType as _;
-use crate::fields::SettingKey;
+use crate::fields::{FieldType as _, SettingKey};
 use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::{Save, SettingsStore, change_setting};
 use crate::texts::Texts;
 use crate::ui::recall::{self, SafeAnswer};
 use crate::ui::theme::UiTheme;
-use crate::video_options::ScreenSize;
-use crate::video_options::{DisplayMode, VideoSettings};
+use crate::video_options::{DisplayMode, ScreenSize, VideoSettings};
 
 const DISPLAY_MODE: SettingKey = SettingKey::new("video", "display_mode");
 const EXCLUSIVE_SIZE: SettingKey = SettingKey::new("video", "exclusive_size");

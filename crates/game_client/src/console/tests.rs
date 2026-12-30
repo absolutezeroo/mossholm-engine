@@ -26,11 +26,10 @@ use bevy::ui::UiScale;
 use bevy::ui_widgets::TextInputPlugin;
 use bevy::window::{Ime, PrimaryWindow, Window};
 
-use crate::debug_options::DebugSettings;
+use crate::debug_options::{DebugAction, DebugSettings};
 
 use super::*;
 use crate::AppState;
-use crate::debug_options::DebugAction;
 use crate::menu::Pause;
 use crate::player::input_gate::player_controls_active;
 

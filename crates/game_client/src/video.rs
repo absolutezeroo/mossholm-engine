@@ -32,11 +32,7 @@ use bevy::window::{Monitor, MonitorSelection, PresentMode, PrimaryWindow, Window
 use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 
 use self::screens::Screens;
-use crate::fields::choices;
 use crate::schedule::ClientSet;
-use crate::video_options::Renderer;
-use crate::video_options::ScreenSize;
-use crate::video_options::WindowSettings;
 use crate::video_options::{AntiAliasing, DisplayMode, FrameCap, VideoSettings, WindowSettings};
 
 impl AntiAliasing {

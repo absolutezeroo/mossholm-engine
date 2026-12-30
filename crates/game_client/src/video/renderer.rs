@@ -17,9 +17,7 @@ use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::settings::{Backends, InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings};
 use bevy::tasks::block_on;
 
-use crate::fields::choices;
-use crate::video_options::Renderer;
-use crate::video_options::VideoSettings;
+use crate::video_options::{Renderer, VideoSettings};
 
 impl Renderer {
     /// `None`: whichever suits the machine best.

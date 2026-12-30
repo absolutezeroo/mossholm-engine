@@ -18,9 +18,8 @@ use game_content::{
 };
 use ron::Value;
 
-use crate::fields::MODS;
 use crate::fields::read::{Any, Reader, unwrap_option};
-use crate::fields::{FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
+use crate::fields::{FieldKind, FieldMeta, FieldValue, Level, MODS, Page, Scale, SettingKey};
 use crate::input::action::{ACTIONS, ActionMeta};
 use crate::input::trigger::{RESERVED, Trigger};
 
