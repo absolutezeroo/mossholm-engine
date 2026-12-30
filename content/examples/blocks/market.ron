@@ -1,0 +1,8 @@
+// Forty offers in rows, to look through and to buy: see `scripts/market.luau`.
+(
+    color: (70, 140, 110),
+    components: [
+        interact(action: use),
+        script(id: "examples:market", params: { "screen": "examples:market" }),
+    ],
+)

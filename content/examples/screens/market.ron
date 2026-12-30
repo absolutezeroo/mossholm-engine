@@ -1,0 +1,42 @@
+// The offers of the market, what the player bought there and what the club's members did, each a list that
+// `scripts/market.luau` fills. Its look is `assets/screens/market.ron`.
+(
+    values: [
+        // The player is of the club, or is not: a look has no way to say "not".
+        (name: "member", kind: Flag),
+        (name: "guest", kind: Flag),
+    ],
+    lists: [
+        (
+            name: "offers",
+            columns: [
+                (name: "ware", kind: Item),
+                (name: "seller", kind: Text(max_length: 24)),
+                (name: "price", kind: Number(min: 0, max: 9999)),
+                (name: "left", kind: Number(min: 0, max: 9999)),
+            ],
+            reasons: ["sold_out"],
+            // What is typed is looked for in these, in the player's own language for the wares.
+            search: ["ware", "seller"],
+            orders: ["price", "ware", "left"],
+        ),
+        (
+            name: "bought",
+            columns: [
+                (name: "ware", kind: Item),
+                (name: "count", kind: Number(min: 0, max: 9999)),
+            ],
+        ),
+        (
+            name: "club",
+            columns: [
+                (name: "who", kind: Text(max_length: 24)),
+                (name: "ware", kind: Item),
+            ],
+        ),
+    ],
+    inputs: [(name: "offer", kind: Row(of: "offers"))],
+    actions: ["buy", "join", "leave"],
+    // Pressed once, and only for the row as the player reads it: its price, what is left.
+    confirms: [(action: "buy", of: ["offer"])],
+)
