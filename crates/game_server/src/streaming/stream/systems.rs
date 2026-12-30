@@ -121,7 +121,7 @@ fn stream_chunks(
                 updates = unconfirmed.updates(),
                 "a client does not confirm what it is sent: it is sent nothing more, and refused"
             );
-            holders.release(stream.chunks.held());
+            holders.release(stream.chunks().held());
         }
         let Some(change) = stream.apply_view_request() else {
             continue;
@@ -134,7 +134,7 @@ fn stream_chunks(
             ?link,
             view_distance = change.chunks,
             unloaded = change.unload.len(),
-            queue = ?stream.chunks.queue_cursor(),
+            queue = ?stream.chunks().queue_cursor(),
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
@@ -150,7 +150,7 @@ fn stream_chunks(
         {
             debug!(
                 ?link,
-                sector = stream.chunks.heading_sector(),
+                sector = stream.chunks().heading_sector(),
                 "send order follows the heading"
             );
         }
@@ -159,21 +159,21 @@ fn stream_chunks(
             .as_ref()
             .and_then(|sky| sky.ground_near(centre.x, centre.z));
         let (moved, below) = (
-            stream.chunks.centre() != Some(centre),
-            stream.chunks.interest().below(),
+            stream.chunks().centre() != Some(centre),
+            stream.chunks().interest().below(),
         );
         let unload = stream.follow_player(centre, ground);
         if stream.cut_off() {
             continue;
         }
-        if moved || below != stream.chunks.interest().below() {
+        if moved || below != stream.chunks().interest().below() {
             debug!(
                 ?link,
                 ?centre,
                 ?ground,
-                below = stream.chunks.interest().below(),
+                below = stream.chunks().interest().below(),
                 unloaded = unload.len(),
-                queue = ?stream.chunks.queue_cursor(),
+                queue = ?stream.chunks().queue_cursor(),
                 "player changed chunk or the cylinder followed the ground"
             );
         }
@@ -205,8 +205,8 @@ fn stream_chunks(
             sent,
             total_sent = stream.sent,
             total_acked = stream.acked,
-            in_flight = stream.chunks.in_flight_len(),
-            queue = ?stream.chunks.queue_cursor(),
+            in_flight = stream.chunks().in_flight_len(),
+            queue = ?stream.chunks().queue_cursor(),
             budget = stream.budget,
             unconfirmed = stream.unconfirmed,
             "chunks streamed"

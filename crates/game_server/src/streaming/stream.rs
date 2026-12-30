@@ -148,10 +148,10 @@ pub struct ChunkStream {
     ack_abuse_threshold: u32,
     /// Bytes the link may still be sent; may go below zero by at most one message (a chunk
     /// is never split), which the next refills pay back.
-    budget: i64,
+    pub(crate) budget: i64,
     /// Bytes the client's packets have not acknowledged: this tick's count
     /// ([`Self::follow_unconfirmed`]), then what was sent since.
-    unconfirmed: i64,
+    pub(crate) unconfirmed: i64,
     cut_off: bool,
     throttled: bool,
     /// The last [`Self::follow_unconfirmed`]'s span.
@@ -161,7 +161,7 @@ pub struct ChunkStream {
     /// all of them.
     leaving: VecDeque<ChunkPos>,
     /// The view distance to answer, after this tick's unloads.
-    view_answer: Option<u8>,
+    pub(crate) view_answer: Option<u8>,
     /// `ChunkData` sent so far.
     pub sent: u32,
     /// Bytes of `ChunkData` sent so far, as counted by [`message_cost`].
@@ -370,7 +370,7 @@ impl ChunkStream {
     }
 
     /// `chunks` left the stream: the client is to be told ([`Self::next_unloads`]).
-    fn leave(&mut self, chunks: Vec<ChunkPos>) {
+    pub(crate) fn leave(&mut self, chunks: Vec<ChunkPos>) {
         if !self.cut_off {
             self.leaving.extend(chunks);
         }
@@ -380,7 +380,7 @@ impl ChunkStream {
     /// of [`MAX_UNCONFIRMED_SPAN`]. A client may hold more chunks than that whole span, and one
     /// teleport unloads them all: sent at once, they cut an honest link off. The other half is
     /// left to what cannot wait (changes, answers).
-    fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
+    pub(crate) fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
         let room = (MAX_UNCONFIRMED_SPAN / 2).saturating_sub(self.unconfirmed_span);
         self.leaving.drain(..room.min(self.leaving.len()))
     }
