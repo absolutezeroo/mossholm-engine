@@ -170,10 +170,6 @@ impl ScreenSession {
 
     /// Shows the source `source`, a pack and a name, to `player`, whose session this is, in the list of that place of the
     /// open screen, until it is closed or that list is shown another. One it shows already goes on as it was.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the scripts that show lists are to come")
-    )]
     pub(crate) fn show_list(
         &mut self,
         lists: &Lists,

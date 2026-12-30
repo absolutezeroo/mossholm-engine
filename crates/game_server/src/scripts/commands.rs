@@ -6,7 +6,7 @@
 
 use game_script::{Command, Pos, ServerRefusedEvent};
 
-/// The commands a tick counts for one that copies or reads many stacks, or tries a body in the land.
+/// The commands a tick counts for one that copies or reads many stacks or rows, or tries a body in the land.
 const HEAVY: usize = 16;
 
 /// What a command changes of what the next handler reads, beside the world itself.
@@ -245,6 +245,20 @@ impl<'a> About<'a> {
             Command::ScreensAllowOption(set) => Self::new("screens.allow_option")
                 .player(set.player)
                 .named(&set.name),
+            Command::ScreensShowList(show) => Self::new("screens.show_list")
+                .player(show.player)
+                .named(&show.list),
+            Command::ListsCreate(create) => Self::new("lists.create").named(&create.source),
+            Command::ListsAllow(allow) => Self::new("lists.allow")
+                .player(allow.player)
+                .named(&allow.source),
+            Command::ListsForbid(forbid) => Self::new("lists.forbid")
+                .player(forbid.player)
+                .named(&forbid.source),
+            // Each may hold some hundred rows, read, written and compared.
+            Command::ListsSet(set) => Self::new("lists.set").named(&set.source).heavy(),
+            Command::ListsRemove(remove) => Self::new("lists.remove").named(&remove.source).heavy(),
+            Command::ListsDrop(drop) => Self::new("lists.drop").named(&drop.source),
             Command::GaugesAdd(add) => Self::new("gauges.add")
                 .player(add.player)
                 .named(&add.gauge)

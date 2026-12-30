@@ -1,7 +1,6 @@
 use std::sync::LazyLock;
 
 use game_content::screens::{ListDef, ValueDef, ValueKind};
-use game_protocol::RowNumber;
 
 use super::*;
 
@@ -104,7 +103,8 @@ const fn choice(option: u8) -> InputValue {
 #[test]
 fn an_input_is_judged_held_and_answered() {
     let (screen, mut session) = opened();
-    assert_eq!(session.inputs(&screen), [choice(1)], "what it starts on");
+    assert_eq!(session.input(&screen, WAY), Some(choice(1)), "its start");
+    assert_eq!(session.inputs(on(&screen)), [Held::Choice(1)]);
     assert_eq!(session.give(on(&screen), WAY, &choice(2)), Taken::New);
     assert_eq!(session.give(on(&screen), WAY, &choice(2)), Taken::Same);
     assert_eq!(session.give(on(&screen), WAY, &choice(3)), Taken::No);
@@ -264,7 +264,8 @@ fn a_row_there_is_not_is_neither_taken_nor_committed_to() {
     let none = InputValue::Row(None);
     let mut session = ScreenSession::default();
     session.open(4);
-    assert_eq!(session.inputs(&screen), std::slice::from_ref(&none));
+    assert_eq!(session.input(&screen, 0).as_ref(), Some(&none));
+    assert_eq!(session.inputs(on(&screen)), [Held::Row(None)]);
     for wrong in [InputValue::Row(Some(RowNumber(1))), choice(0)] {
         assert_eq!(session.give(on(&screen), 0, &wrong), Taken::No);
         assert!(!session.set_input(on(&screen), 0, &wrong));

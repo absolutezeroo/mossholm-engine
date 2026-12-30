@@ -76,7 +76,7 @@ A script fills a **source**, by a name of its own, then shows it to players. New
 |---|---|
 | `lists.create(source, screen, list, players)` | An empty source, with the columns of that list. Without `players` it is for everyone; with them, for those alone. One of that name is dropped first |
 | `lists.allow(source, player)`, `lists.forbid(source, player)` | One more, one less, of a source that is not for everyone |
-| `lists.set(source, rows)` | Adds rows, or replaces those of the same `id`: `{ id = "bread", ware = .., price = 3, left = 10 }`. With `refused = "sold_out"`, nobody can choose it |
+| `lists.set(source, rows)` | Adds rows, or replaces those of the same `id`: `{ { id = "bread", ware = .., price = 3, left = 10 } }`. With `refused = "sold_out"`, nobody can choose it; `false` is as nothing, for `left == 0 and "sold_out"` |
 | `lists.remove(source, ids)` | |
 | `lists.drop(source)` | The source goes. Screens that show it are left with an empty list |
 | `screens.show_list(player, screen, list, source)` | What that player's open screen shows, until it is closed or shown another |
@@ -85,10 +85,12 @@ A script fills a **source**, by a name of its own, then shows it to players. New
 - **The server holds who may see a source**, and checks it when it is shown and when a row is chosen. A script that shows it to another by mistake is refused. One who
   is forbidden while looking has, in that tick, an empty list, no row chosen and no offer. Nothing of a source goes to a client before it is shown to it.
 - **One change is one command, however many look**: the server tells each player who has the list open, in the same tick.
-- A source is not saved: a script fills it as it loads, from its `storage`. A reload of the scripts drops those of each script; the players it allowed go with it.
+- A source is not saved: a script fills it from its `storage`, in a handler, for none runs as the scripts load: the first time it is to be shown, which a variable of the script tells. A reload of the
+  scripts drops those of each script, the players it allowed go with it, and so does the variable: who had a list open sees it empty until the screen is opened again.
 - A source belongs to its pack; no other fills it nor shows it.
 - Rows stand in the order they were first given. Another order is the look's, by a column.
-- `on_entered` tells the row's `id`, as `input` does, which gives nothing while none is chosen.
+- `on_entered` tells the row's `id`, as `input` and the `inputs` of `on_pressed` do: nothing while none is chosen. `screens.set_input` chooses one by its `id`, and none with `nil`.
+- A row gives every column, but an item left out: nothing is shown there. A name that is no column is refused, for it is a mistake.
 
 ## 3. A row chosen, then confirmed
 
@@ -119,7 +121,7 @@ began. The loading is the first pass: everything is new to it.
 - **After the loading only what changed goes**: a row changed several times in a tick is sent once, as it is at the end of it. One changed during a long pass may be sent twice, never as it was before.
 - **A pass always ends**, for it follows the rows and not the changes: when more changes at each tick than can be sent, every row is still told in its turn. Going by the last changes would send the
   first rows again and again, and the last never.
-- A removed row leaves its number, told once to those who may have it. The last 5,000 are kept: a player who was that late starts again from nothing.
+- A removed row leaves its number, told once to those who may have it. The last 1,000 are kept, or as many as the source has rows if that is more: a player who was that late starts again from nothing.
 - **A row is encoded once, as it is set**, and those bytes go to all who look.
 - A player costs a few numbers, not a queue: a slow client costs no more than another. Nothing changed is one comparison a player.
 - What is sent is bounded for each player and **for the whole server**, for 500 loadings at once would be 70 MB a second. Three quarters are for changes, the rest and what they leave for loadings; both are
@@ -141,8 +143,9 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 | | |
 |---|---|
 | Lists in a screen; columns of one | 4; 8 |
-| Rows of a source | 5,000 |
-| A row on the wire; a text column | 256 bytes; 64 characters |
+| Rows of a source; of all those of a pack | 5,000; 100,000, for the smallest row takes some hundred bytes of the server's memory |
+| A row on the wire; a text column; its `id` | 256 bytes; 64 characters; 64 bytes |
+| Rows in one command; in all that one event asks | 16 KiB as the script writes them, about 150; 64 KiB (`script_answer_kib`) |
 | Bytes of a source; of all those of a pack | 1 MiB; 8 MiB |
 | Rows a pack sets and removes in a tick | 1,000 |
 | Sources of a pack; players a source is for, if not everyone | 1,024; 1,024 |
@@ -151,7 +154,8 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 
 The last two are settings of `server.ron` (INV-22), `screen_list_bytes_per_player` and `screen_list_bytes_per_tick`; what is sent is also taken from what each link may be sent, as its chunks are. The rows
 do not wait for the chunks: they take half of what a tick gives a link at most, and stop only when a slow link has too much on its way. The others are of the format: a script can count on them. Past one, the command is refused whole and the script told; nothing is
-cut in silence. A source of more than 1,000 rows is thus filled in several ticks, with a timer; the first ones can be shown meanwhile.
+cut in silence. What does not fit in a command or an event stops the script, as for all it asks. A source of more than some hundred rows is thus filled in several events, with a timer; the first ones can
+be shown meanwhile.
 
 ## 6. What the plan has that is left out, and the room kept for it
 
@@ -210,8 +214,9 @@ Microseconds of a tick, the rows set included, 5,000 rows in the list: median, 9
 
 Step 1 is written and measured: `crates/game_server/src/screens/lists.rs`. Step 2 is written on 2026-12-29, not compiled nor tested yet: a definition takes lists and inputs that are a row of one, and
 goes to the clients (protocol 72, content hash 39), with `InputValue::Row`. Step 3 is written on 2026-12-30, not compiled nor tested
-yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. No script can fill a list before step 5, so only tests do. Step 4 is written on 2026-12-30, not compiled nor tested yet: `ui/long/kept.rs`, `screens/rows.rs` and
-`screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists.
+yet: `screens/shown.rs`, `screens/inputs.rs`, protocol 75. Step 4 is written on 2026-12-30, not compiled nor tested yet: `ui/long/kept.rs`, `screens/rows.rs` and
+`screens/lists.rs` of the client; F3+U shows a screen with 40 rows made up in each of its lists. Step 5 is written on 2026-12-30, not compiled nor tested yet: `scripts/lists.rs`, `game_script::read_rows`,
+script API 0.18.0. `cargo xtask mod-test` plays the rows too, without looking at their columns.
 
 1. Sources on the server, without network nor script: rows, numbers, passes, budgets, who may see, and their measure. First, for it changes no format.
 2. Definition, and the kind `Row` of an input: content, checks, snapshot.

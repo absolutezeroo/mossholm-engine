@@ -32,6 +32,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
         Kind::Creature => "Creature",
+        Kind::Rows => "{ Row }",
         Kind::Amount => "number",
     }
 }
@@ -43,6 +44,7 @@ pub(super) fn of(of: Type) -> String {
         // A script may leave a tooltip's lines out.
         Type::List(Kind::LabelLine) => format!("{{ {} }}?", kind(Kind::LabelLine)),
         Type::List(one) => format!("{{ {} }}", kind(one)),
+        Type::OptionalList(one) => format!("{{ {} }}?", kind(one)),
     }
 }
 
@@ -110,6 +112,8 @@ pub(super) fn write() -> String {
          wear: number }\n\
          --- A creature of the world; its `id` is good while it is there.\n\
          export type Creature = { id: number, kind: string, at: Pos }\n\
+         --- A row of a list of a screen: its `id`, 1 to 64 bytes, why nobody may choose it, and each column of the list.\n\
+         export type Row = { id: string, refused: (string | false)?, [string]: any }\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | { [any]: any }\n",
     );

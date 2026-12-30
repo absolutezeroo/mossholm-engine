@@ -18,6 +18,7 @@ use super::world::Looked;
 use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
 use crate::creatures::{Kinds, KnownCreatures};
 use crate::edit::FrameEdits;
+use crate::screens::Lists;
 
 /// Where the scripts are read from: the content folder and the packs loaded, in load order.
 #[derive(Clone)]
@@ -224,6 +225,7 @@ fn finish(
     mut mods: ResMut<'_, ModCommands>,
     settings: Res<'_, ScriptSettings>,
     (kinds, items): (Option<ResMut<'_, Kinds>>, Option<Res<'_, Items>>),
+    mut lists: ResMut<'_, Lists>,
     mut told: Query<'_, '_, &mut KnownCreatures>,
 ) {
     // Polled without marking the resource changed, and waited for by nobody.
@@ -257,6 +259,10 @@ fn finish(
         warn!(script = %failure.script, "script stopped: {}", failure.why);
     }
     mods.0 = host.commands();
+    // Who filled them knows of them no more: a source that stayed would show what nothing keeps true.
+    for pack in &reload.folders.packs {
+        lists.drop_pack(pack);
+    }
     // Known again to who was told before: a use taken away is kept by a client until it joins again.
     if let Some(mut kinds) = kinds {
         kinds.set_uses(&host.creature_uses(), items.as_ref().map(|items| &items.0));

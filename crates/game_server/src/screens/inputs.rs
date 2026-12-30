@@ -13,10 +13,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::screens::{ConfirmDef, InputDef, InputKind, ScreenDef};
-use game_protocol::{InputAnswer, InputValue, ScreenValue, UiToClient};
+use game_protocol::{InputAnswer, InputValue, RowNumber, ScreenValue, UiToClient};
 
 use super::lists::{Lists, Looking};
-use super::{MAX_UNTOLD, ScreenSession};
+use super::{Held, MAX_UNTOLD, ScreenSession};
 
 /// The definition of a player's open screen, and the lists its rows are looked up in.
 #[derive(Clone, Copy)]
@@ -138,16 +138,40 @@ impl ScreenSession {
         Some(self.given.holds(input, asked))
     }
 
-    /// What every input of `definition`, the open screen's, holds, in its order.
-    pub(crate) fn inputs(&self, definition: &ScreenDef) -> Vec<InputValue> {
+    /// What every input of the open screen, that of `on`, holds, in its order.
+    pub(crate) fn inputs(&self, on: OnScreen<'_>) -> Vec<Held> {
         (0..)
-            .zip(&definition.inputs)
-            .map(|(place, input)| self.given.holds(place, input))
+            .zip(&on.definition.inputs)
+            .map(|(place, input)| self.held(on, input, &self.given.holds(place, input)))
             .collect()
     }
 
+    /// `value`, which `input` holds or takes, as scripts go by it.
+    pub(crate) fn held(&self, on: OnScreen<'_>, input: &InputDef, value: &InputValue) -> Held {
+        match value {
+            InputValue::Choice(option) => Held::Choice(*option),
+            InputValue::Row(None) => Held::Row(None),
+            InputValue::Row(Some(row)) => {
+                let looking = self.rows_of(on.definition, input);
+                let id = looking.and_then(|looking| on.lists.row(looking, row.0));
+                Held::Row(id.map(str::to_owned))
+            }
+        }
+    }
+
+    /// The row of the id `id` in the list that `input` is a row of, if the player may see it.
+    pub(crate) fn row_named(
+        &self,
+        on: OnScreen<'_>,
+        input: &InputDef,
+        id: &str,
+    ) -> Option<RowNumber> {
+        let looking = self.rows_of(on.definition, input)?;
+        on.lists.number(looking, id).map(RowNumber)
+    }
+
     /// The list that `input` is a row of, as the player looks at it.
-    fn rows_of(&self, definition: &ScreenDef, input: &InputDef) -> Option<&Looking> {
+    pub(crate) fn rows_of(&self, definition: &ScreenDef, input: &InputDef) -> Option<&Looking> {
         match &input.kind {
             InputKind::Row { of } => self.looking(definition, of),
             InputKind::Choice { .. } => None,

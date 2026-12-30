@@ -153,5 +153,5 @@ A list whose rows a script gives and changes, each one shown the same way.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | What the look and the scripts call it: 1 to 32 of `[a-z0-9_]`, once among the lists, the inputs and the values of the screen. |
-| `columns` | list of [ValueDef](#valuedef) | refused | What each row holds, 1 to 8 of the kinds of `values`; a text there has a `max_length` of 1 to 64. A row gives them all. None is called `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides. |
+| `columns` | list of [ValueDef](#valuedef) | refused | What each row holds, 1 to 8 of the kinds of `values`; a text there has a `max_length` of 1 to 64. A row gives them all. None is called `id`, `choice`, `why`, `chosen`, `other`, `allowed` nor `refused`, which a row has besides. |
 | `reasons` | list of text | allowed | Why a script may refuse that a row be chosen, at most 16 keys. Their words are texts of the language files, `<pack>.screen.<screen>.<list>.<key>`. |

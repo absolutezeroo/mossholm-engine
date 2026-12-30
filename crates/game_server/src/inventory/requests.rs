@@ -23,7 +23,7 @@ use super::{Inventory, Takes};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
-use crate::screens::{Lists, PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
+use crate::screens::{Lists, OnScreen, PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
 use crate::session::Placing;
 
 mod slot;
@@ -235,12 +235,10 @@ fn thrown(
 fn press(
     commands: &mut Commands<'_, '_>,
     (player, session, screen): (Entity, &ScreenSession, u16),
-    screens: &PackScreens,
+    on: OnScreen<'_>,
     action: u8,
 ) {
-    let inputs = (screens.defs.get(screen))
-        .map(|(_, definition)| session.inputs(definition))
-        .unwrap_or_default();
+    let inputs = session.inputs(on);
     commands.trigger(ScreenUsed {
         player,
         screen,
@@ -337,18 +335,17 @@ pub(super) fn apply_ui_requests(
                     session: number,
                     action,
                 } => {
-                    let listed = session.screen(number).filter(|&screen| {
-                        screens.defs.get(screen).is_some_and(|(_, screen)| {
-                            // One that commits the player says to what.
-                            usize::from(action) < screen.actions.len() && !screen.confirms(action)
-                        })
+                    let open = session.screen(number);
+                    let found = open.and_then(|open| Some((open, screens.on(open, &lists)?)));
+                    let listed = found.filter(|(_, on)| {
+                        // One that commits the player says to what.
+                        usize::from(action) < on.definition.actions.len()
+                            && !on.definition.confirms(action)
                     });
-                    if let Some(screen) = listed {
+                    if let Some((screen, on)) = listed {
                         // What it held a moment ago may be gone since.
-                        if let Some(on) = screens.on(screen, &lists) {
-                            session.see_rows(on);
-                        }
-                        press(&mut commands, (player, &*session, screen), &screens, action);
+                        session.see_rows(on);
+                        press(&mut commands, (player, &*session, screen), on, action);
                     }
                     listed.is_some()
                 }
@@ -361,7 +358,10 @@ pub(super) fn apply_ui_requests(
                     let found = open.and_then(|open| Some((open, screens.on(open, &lists)?)));
                     let taken = found.map_or(Taken::No, |(screen, on)| {
                         let taken = session.give(on, input, &value);
-                        if taken == Taken::New {
+                        if taken == Taken::New
+                            && let Some(asked) = on.definition.inputs.get(usize::from(input))
+                        {
+                            let value = session.held(on, asked, &value);
                             commands.trigger(ScreenUsed {
                                 player,
                                 screen,
@@ -380,8 +380,8 @@ pub(super) fn apply_ui_requests(
                     let open = session.screen(number);
                     let found = open.and_then(|open| Some((open, screens.on(open, &lists)?)));
                     let stood = found.filter(|&(_, on)| session.confirm(on, action, offer));
-                    if let Some((screen, _)) = stood {
-                        press(&mut commands, (player, &*session, screen), &screens, action);
+                    if let Some((screen, on)) = stood {
+                        press(&mut commands, (player, &*session, screen), on, action);
                     }
                     stood.is_some()
                 }
@@ -564,7 +564,7 @@ mod tests {
 
     use super::super::{Containers, Inventory, InventoryLimits, ItemIds};
     use super::*;
-    use crate::screens::OnScreen;
+    use crate::screens::Held;
     use crate::session::SessionPlayer;
     use crate::world::ChunkSaves;
 
@@ -751,11 +751,11 @@ mod tests {
         app.update();
         let pressed = |option| ScreenDid::Pressed {
             action: 0,
-            inputs: vec![InputValue::Choice(option)],
+            inputs: vec![Held::Choice(option)],
         };
         let entered = ScreenDid::Entered {
             input: 0,
-            value: InputValue::Choice(1),
+            value: Held::Choice(1),
         };
         let did = &app.world().resource::<Did>().0;
         assert_eq!(*did, [pressed(0), entered, pressed(1)]);
