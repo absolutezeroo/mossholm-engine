@@ -1,23 +1,20 @@
 //! Decodes a snapshot's payload, the bytes of a possibly hostile server, into the block and item
 //! registries: every length is checked before its list is allocated.
 
+mod types;
+
 use game_voxel::{
     BlockFlags, BlockRegistry,
-    fluid::FluidMotion,
-    light::{Dampening, Emission},
-    motion::{Carry, Drag, Field, Lift, Motion},
     registry::{
-        BlockDef, BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_BLOCK_NAME_LEN, MAX_JOINS,
-        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState, SignalShape,
+        BlockDef, BlockTagDef, BlockType, BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_STATES_PER_BLOCK,
+        RowState,
     },
-    shape::CONNECTION_VARIANTS,
-    surface::{Climb, Surface},
 };
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 
 use super::shapes::read_shape_tables;
-use super::{ClimbTuple, Definitions, MAX_BLOCKS, MotionTuple, SnapshotError};
+use super::{Definitions, MAX_BLOCKS, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
 use game_voxel::mining::Tool;
 
@@ -45,42 +42,7 @@ use crate::skies::{
     Precipitation, SkyRules, WeatherRules,
 };
 
-fn motion_from((drag, carry, lift, field): MotionTuple) -> Motion {
-    Motion {
-        drag: drag.map(|(speed, fall, rise, jump, sprint, sneaking)| Drag {
-            speed,
-            fall,
-            rise,
-            jump,
-            sprint,
-            sneaking,
-        }),
-        carry: carry.map(|(toward, speed, walking, sneaking)| Carry {
-            toward,
-            speed,
-            walking,
-            sneaking,
-        }),
-        lift: lift.map(
-            |(toward, speed, time_ms, reach, fades, floats, sneaking)| Lift {
-                toward,
-                speed,
-                time_ms,
-                reach,
-                fades,
-                floats,
-                sneaking,
-            },
-        ),
-        field: field.map(|(repels, reach, strength, fades, max_speed)| Field {
-            repels,
-            reach,
-            strength,
-            fades,
-            max_speed,
-        }),
-    }
-}
+use types::ReadTypes;
 
 /// The registries a preimage describes: the version byte, a bounded decode with nothing left,
 /// the registries' rules, then the canonical re-encoding.
@@ -90,541 +52,27 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         return Err(SnapshotError::UnsupportedContentVersion(version));
     }
     let mut reader = Reader(body);
-    let count = reader.len("blocks", MAX_BLOCKS)?;
-    let mut defs = Vec::with_capacity(count);
-    for _ in 0..count {
-        defs.push(BlockDef {
+    let defs = reader.list("blocks", MAX_BLOCKS, |reader| {
+        Ok(BlockDef {
             name: reader.take()?,
             flags: BlockFlags(reader.take()?),
             color: reader.take()?,
-        });
-    }
-    // A type has a state at least, a state an id: at most one type per id. The values of a
-    // type never outnumber its states (two values or more per property), its states are ids
-    // of their own: the values of all types together are at most the ids.
-    let type_count = reader.len("block types", count)?;
-    let mut types = Vec::with_capacity(type_count);
-    let mut type_sets: Vec<Vec<u16>> = Vec::with_capacity(type_count);
-    let mut type_corners: Vec<Vec<[[u16; 2]; 4]>> = Vec::with_capacity(type_count);
-    let mut corners_left = count;
-    let mut type_connections: Vec<Vec<[[u16; 2]; CONNECTION_VARIANTS]>> =
-        Vec::with_capacity(type_count);
-    let mut connections_left = count;
-    // The shapes the tables may hold (review of the connected blocks: a fixed multiple of the
-    // ids would refuse a pack of many connected geometries): every set's two, every variant's
-    // two, plus the empty and full ones, counted from what the types declared.
-    let mut shape_refs: usize = 2;
-    let mut values_left = count;
-    // Declared shape sets are one per state, a state an id: all of them together are at most
-    // the ids (review of B3-1a: a bound per type alone let 64 sets per type through, about
-    // 1.3 GB from a 4 MiB preimage).
-    let mut sets_left = count;
-    let mut on_left = count;
-    for _ in 0..type_count {
-        let name = reader.text()?;
-        let property_count = reader.len("properties of a block type", MAX_PROPERTIES)?;
-        let mut states: usize = 1;
-        let mut properties = Vec::with_capacity(property_count);
-        for _ in 0..property_count {
-            let name = reader.text()?;
-            let value_count = reader.len("values of a property", MAX_STATES_PER_BLOCK)?;
-            // The bound below holds only with two values or more (the registry's rule).
-            if value_count < 2 {
-                return Err(SnapshotError::TooFewValues(value_count));
-            }
-            values_left = values_left
-                .checked_sub(value_count)
-                .ok_or(SnapshotError::TooMany {
-                    what: "property values",
-                    max: count,
-                })?;
-            states = states
-                .checked_mul(value_count)
-                .filter(|states| *states <= MAX_STATES_PER_BLOCK)
-                .ok_or(SnapshotError::TooMany {
-                    what: "states of a block type",
-                    max: MAX_STATES_PER_BLOCK,
-                })?;
-            let mut values = Vec::with_capacity(value_count);
-            for _ in 0..value_count {
-                values.push(reader.text()?);
-            }
-            properties.push(PropertyDef { name, values });
-        }
-        let default_count = reader.len("default values of a block type", MAX_PROPERTIES)?;
-        let mut default = Vec::with_capacity(default_count);
-        for _ in 0..default_count {
-            default.push(reader.take()?);
-        }
-        let connects = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(reader.text()?),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // The types it may stand on, at most one per type and, all types
-        // together, one per id (each names a type: at most the types, which are at most the
-        // ids); the registry checks the names.
-        let on_count = reader.len("blocks a type stands on", type_count)?;
-        on_left = on_left
-            .checked_sub(on_count)
-            .ok_or(SnapshotError::TooMany {
-                what: "blocks types stand on",
-                max: count,
-            })?;
-        let mut support_on = Vec::with_capacity(on_count);
-        for _ in 0..on_count {
-            support_on.push(reader.text()?);
-        }
-        let set_count = reader.len("shape sets of a block type", states)?;
-        if set_count != 0 && set_count != states {
-            return Err(SnapshotError::ShapeSetCount {
-                sets: set_count,
-                states,
-            });
-        }
-        sets_left = sets_left
-            .checked_sub(set_count)
-            .ok_or(SnapshotError::TooMany {
-                what: "shape sets of block types",
-                max: count,
-            })?;
-        let mut sets = Vec::with_capacity(set_count);
-        for _ in 0..set_count {
-            sets.push(reader.take::<u16>()?);
-        }
-        type_sets.push(sets);
-        // Its corner variants, none or one per state, all types together at most
-        // one per id.
-        let corner_count = reader.len("corner variants of a block type", states)?;
-        if corner_count != 0 && corner_count != states {
-            return Err(SnapshotError::CornerCount {
-                corners: corner_count,
-                states,
-            });
-        }
-        corners_left = corners_left
-            .checked_sub(corner_count)
-            .ok_or(SnapshotError::TooMany {
-                what: "corner variants of block types",
-                max: count,
-            })?;
-        let mut corners = Vec::with_capacity(corner_count);
-        for _ in 0..corner_count {
-            corners.push(reader.take::<[[u16; 2]; 4]>()?);
-        }
-        type_corners.push(corners);
-        // ADR 0034 amendment of 2026-12-19: its connected variants, none or one set per
-        // state, all types together at most one per id, then its full-faces flag.
-        let connection_count = reader.len("connected variants of a block type", states)?;
-        if connection_count != 0 && connection_count != states {
-            return Err(SnapshotError::ConnectionCount {
-                connections: connection_count,
-                states,
-            });
-        }
-        // A connected type has a group and no corners (`TypeError::BadConnections`), refused
-        // here before its variants are allocated (review of C1-C4).
-        if connection_count != 0 && (connects.is_none() || corner_count != 0) {
-            return Err(
-                RegistryError::Type(game_voxel::registry::TypeError::BadConnections(name)).into(),
-            );
-        }
-        connections_left =
-            connections_left
-                .checked_sub(connection_count)
-                .ok_or(SnapshotError::TooMany {
-                    what: "connected variants of block types",
-                    max: count,
-                })?;
-        let mut connections = Vec::with_capacity(connection_count);
-        for _ in 0..connection_count {
-            connections.push(reader.take::<[[u16; 2]; CONNECTION_VARIANTS]>()?);
-        }
-        type_connections.push(connections);
-        // Bit 0 full faces, bit 1 vertical; nothing else.
-        let flags = reader.take::<u8>()?;
-        if flags > 0b11 {
-            return Err(SnapshotError::BadOption(flags));
-        }
-        let (connects_full_faces, connects_vertically) = (flags & 1 != 0, flags & 2 != 0);
-        // ADR 0041: the property an interact swings (the registry checks it).
-        let swing = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(reader.take::<u8>()?),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0041: the groups its sides join, at most `MAX_JOINS` (the registry checks them).
-        let join_count = reader.len("groups a block type joins", MAX_JOINS)?;
-        let mut joins = Vec::with_capacity(join_count);
-        for _ in 0..join_count {
-            joins.push(reader.text()?);
-        }
-        // ADR 0042: each state's light, none or one per state, each level at most 15.
-        let light_count = reader.len("light of a block type's states", states)?;
-        if light_count != 0 && light_count != states {
-            return Err(SnapshotError::LightCount {
-                lights: light_count,
-                states,
-            });
-        }
-        let mut light = Vec::with_capacity(light_count);
-        for _ in 0..light_count {
-            let [red, green, blue] = reader.take::<[u8; 3]>()?;
-            light.push(
-                Emission::new(red, green, blue)
-                    .ok_or(SnapshotError::BadLight([red, green, blue]))?,
-            );
-        }
-        // ADR 0042 amendment of 2026-12-20: its sky cap (the registry checks its level).
-        let sky_cap = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(reader.take::<u8>()?),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // Its branching, one radius per state (the registry checks their
-        // values, `solid_from` and the count).
-        let branching = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let solid_from = reader.take::<u8>()?;
-                let radius_count = reader.len("radii of a branching type's states", states)?;
-                let mut radii = Vec::with_capacity(radius_count);
-                for _ in 0..radius_count {
-                    radii.push(reader.take::<u8>()?);
-                }
-                Some(Branching { radii, solid_from })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0047: its fluid motion (the registry checks its ranges and properties).
-        let fluid = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(FluidMotion {
-                half_life_ms: reader.take::<u16>()?,
-                sprint_half_life_ms: reader.take::<u16>()?,
-                swim: reader.take::<u16>()?,
-                sprint: reader.take::<u16>()?,
-                rise: reader.take::<u16>()?,
-                sink: reader.take::<u16>()?,
-                current: reader.take::<u16>()?,
-            }),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0047's pair rule (the registry refuses it on a fluid).
-        let holds_fluid = match reader.take::<u8>()? {
-            0 => false,
-            1 => true,
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0051: each state's movement surface, none or one per state (the registry
-        // checks the count and the ranges).
-        let surface_count = reader.len("surfaces of a block type's states", states)?;
-        let mut surface = Vec::with_capacity(surface_count);
-        for _ in 0..surface_count {
-            surface.push(Surface {
-                slip: reader.take::<u16>()?,
-                speed: reader.take::<u16>()?,
-                jump: reader.take::<u16>()?,
-                bounce: reader.take::<u8>()?,
-                sneak_bounce: reader.take::<u8>()?,
-                bounce_max: reader.take::<u16>()?,
-                sprint: reader.take::<bool>()?,
-            });
-        }
-        // ADR 0051: how each state is climbed, none or one entry per state (the registry checks
-        // the count and the ranges).
-        let climb_count = reader.len("climbs of a block type's states", states)?;
-        let mut climb = Vec::with_capacity(climb_count);
-        for _ in 0..climb_count {
-            let written: Option<ClimbTuple> = reader.take()?;
-            climb.push(
-                written.map(|(up, down, sideways, sneak_down, push, jump)| Climb {
-                    up,
-                    down,
-                    sideways,
-                    sneak_down,
-                    push,
-                    jump,
-                }),
-            );
-        }
-        // ADR 0051: what each state does to a body's motion, none or one entry per state (the
-        // registry checks the count and the ranges).
-        let motion_count = reader.len("motions of a block type's states", states)?;
-        let mut motion = Vec::with_capacity(motion_count);
-        for _ in 0..motion_count {
-            motion.push(motion_from(reader.take()?));
-        }
-        // ADR 0041: what a press does (the registry checks its property, values and faces).
-        let interact = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let property = reader.take::<u8>()?;
-                let next_count = reader.len(
-                    "values a press goes from",
-                    game_voxel::registry::MAX_STATES_PER_BLOCK,
-                )?;
-                let mut next = Vec::with_capacity(next_count);
-                for _ in 0..next_count {
-                    next.push(reader.take::<Option<u8>>()?);
-                }
-                let face_count = reader.len("pressed faces of a block type's states", states)?;
-                let mut faces = Vec::with_capacity(face_count);
-                for _ in 0..face_count {
-                    faces.push(reader.take::<u8>()?);
-                }
-                let sneaking = reader.take::<u8>()?;
-                Some(game_voxel::interact::Interact {
-                    property,
-                    next,
-                    faces,
-                    sneaking: game_voxel::interact::SneakPress::from_byte(sneaking)
-                        .ok_or(SnapshotError::BadOption(sneaking))?,
-                })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0042: what each state takes from block light, none or one entry per state (the
-        // registry checks the count), each level at most 15.
-        let dampens_count = reader.len("dampening of a block type's states", states)?;
-        let mut dampens = Vec::with_capacity(dampens_count);
-        for _ in 0..dampens_count {
-            let [red, green, blue] = reader.take::<[u8; 3]>()?;
-            dampens.push(
-                Dampening::new(red, green, blue)
-                    .ok_or(SnapshotError::BadLight([red, green, blue]))?,
-            );
-        }
-        // ADR 0033: what it leaves in its place (the registry checks the names, once every type
-        // is known).
-        let remains = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let mut left = [None, None, None];
-                for name in &mut left {
-                    *name = match reader.take::<u8>()? {
-                        0 => None,
-                        1 => Some(reader.text()?),
-                        tag => return Err(SnapshotError::BadOption(tag)),
-                    };
-                }
-                Some(game_voxel::registry::Remains {
-                    left,
-                    keeps: reader.take()?,
-                })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0056: where the cells of its blocks lie, one per state (the registry checks the
-        // count, and that they make one block).
-        let multi_cell = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let cell_count = reader.len("cells of a block type's states", states)?;
-                let mut cells = Vec::with_capacity(cell_count);
-                for _ in 0..cell_count {
-                    cells.push(reader.take::<[i8; 3]>()?);
-                }
-                let anchor_count = reader.len(
-                    "parts a block type is placed by",
-                    game_voxel::registry::MAX_PARTS,
-                )?;
-                let mut anchors = Vec::with_capacity(anchor_count);
-                for _ in 0..anchor_count {
-                    anchors.push(reader.take::<u8>()?);
-                }
-                Some(game_voxel::registry::MultiCell {
-                    cells,
-                    anchors,
-                    replaces: reader.take()?,
-                })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0021: what mining it takes (the registry checks its bounds).
-        let mining = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(game_voxel::mining::Mining {
-                ticks: reader.take()?,
-                tool: match reader.take::<u8>()? {
-                    0 => None,
-                    1 => Some(reader.text()?),
-                    tag => return Err(SnapshotError::BadOption(tag)),
-                },
-                tier: reader.take()?,
-                requires_tool: reader.take()?,
-                wrong_tool: reader.take()?,
-            }),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        // ADR 0075: what it shows of signals (the registry checks the sides, one set per state).
-        let signal = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let count = reader.len("states of a signal", MAX_STATES_PER_BLOCK)?;
-                let mut joins = Vec::with_capacity(count);
-                for _ in 0..count {
-                    joins.push(reader.take()?);
-                }
-                let [conducts, points, climbs] = reader.take()?;
-                let count = reader.len("sides a signal lies on", MAX_STATES_PER_BLOCK)?;
-                let mut lies = Vec::with_capacity(count);
-                for _ in 0..count {
-                    let side: u8 = reader.take()?;
-                    let face = game_voxel::Face::ALL.get(usize::from(side)).copied();
-                    lies.push(face.ok_or(SnapshotError::BadSide(side))?);
-                }
-                Some(SignalShape {
-                    joins,
-                    conducts,
-                    points,
-                    climbs,
-                    lies,
-                })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
-        shape_refs = shape_refs
-            .saturating_add(set_count.saturating_mul(2))
-            .saturating_add(corner_count.saturating_mul(8))
-            .saturating_add(connection_count.saturating_mul(2 * CONNECTION_VARIANTS));
-        types.push(BlockTypeDef {
-            name,
-            properties,
-            default,
-            connects,
-            support_on,
-            connects_full_faces,
-            connects_vertically,
-            swing,
-            joins,
-            light,
-            sky_cap,
-            branching,
-            fluid,
-            holds_fluid,
-            surface,
-            climb,
-            motion,
-            interact,
-            dampens,
-            remains,
-            multi_cell,
-            mining,
-            signal,
-            ..BlockTypeDef::default()
-        });
-    }
-    let row_count = reader.len("rows", count)?;
-    let mut rows = Vec::with_capacity(row_count);
-    for _ in 0..row_count {
+        })
+    })?;
+    let ids = defs.len();
+    let types = ReadTypes::read(&mut reader, ids)?;
+    let rows = reader.list("rows", ids, |reader| {
         let row: Option<(u16, u16)> = reader.take()?;
-        rows.push(row.map(|(block, index)| RowState {
+        Ok(row.map(|(block, index)| RowState {
             block: BlockType(block),
             index,
-        }));
-    }
-    // The flags' sets of ids without a type add two shapes each at most.
-    let shape_refs = shape_refs.saturating_add(count.saturating_mul(2));
-    let tables = read_shape_tables(&mut reader, count, shape_refs)?;
-    for (((def, sets), corners), connections) in types
-        .iter_mut()
-        .zip(type_sets)
-        .zip(type_corners)
-        .zip(type_connections)
-    {
-        def.shapes = sets
-            .into_iter()
-            .map(|set| tables.state_shapes(set))
-            .collect::<Result<_, _>>()?;
-        def.corners = corners
-            .into_iter()
-            .map(|state| tables.corner_shapes(state))
-            .collect::<Result<_, _>>()?;
-        def.connections = connections
-            .into_iter()
-            .map(|state| tables.variant_shapes(state))
-            .collect::<Result<_, _>>()?;
-    }
-    // ADR 0040: the block tags shared code reads, at most one per id, their members all
-    // together at most one per id (the loader keeps the same bound), each a type of the
-    // snapshot; the registry checks names and order.
-    let tag_count = reader.len("block tags", count)?;
-    let mut members_left = count;
-    let mut tags = Vec::with_capacity(tag_count);
-    for _ in 0..tag_count {
-        let name = reader.text()?;
-        let member_count = reader.len("members of a block tag", types.len())?;
-        members_left = members_left
-            .checked_sub(member_count)
-            .ok_or(SnapshotError::TooMany {
-                what: "block tag members",
-                max: count,
-            })?;
-        let mut members = Vec::with_capacity(member_count);
-        for _ in 0..member_count {
-            let number: u16 = reader.take()?;
-            let member = types
-                .get(usize::from(number))
-                .ok_or(SnapshotError::BadTagMember(number))?;
-            members.push(member.name.clone());
-        }
-        tags.push(BlockTagDef { name, members });
-    }
-    let item_count = reader.len("item types", MAX_ITEM_TYPES)?;
-    // Not reserved ahead: each entry takes bytes of the preimage, so the list only grows with
-    // what was really sent.
-    let mut items = Vec::new();
-    for _ in 0..item_count {
-        items.push(ItemType {
-            name: reader.text()?,
-            max_stack: reader.take()?,
-            durability: reader.take::<Option<u16>>()?.map(Durability::of),
-            places: match reader.take::<u8>()? {
-                0 => None,
-                1 => Some(reader.text()?),
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-            tool: match reader.take::<u8>()? {
-                0 => None,
-                1 => Some(Tool {
-                    class: reader.text()?,
-                    tier: reader.take()?,
-                    speed: reader.take()?,
-                }),
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-            consumed: match reader.take::<u8>()? {
-                0 => None,
-                1 => Some(decode_consumed(&mut reader)?),
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-            cooldown: match reader.take::<u8>()? {
-                0 => None,
-                1 => Some(Cooldown {
-                    lasts_ms: reader.take()?,
-                    group: reader.text()?,
-                }),
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-            holds: None,
-            spares_blocks: match reader.take::<u8>()? {
-                0 => false,
-                1 => true,
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-            strikes: match reader.take::<u8>()? {
-                0 => None,
-                1 => Some(decode_strikes(&mut reader)?),
-                tag => return Err(SnapshotError::BadOption(tag)),
-            },
-        });
-    }
-    let hand = match reader.take::<u8>()? {
-        0 => None,
-        1 => Some(decode_strikes(&mut reader)?),
-        tag => return Err(SnapshotError::BadOption(tag)),
-    };
+        }))
+    })?;
+    let tables = read_shape_tables(&mut reader, ids, types.most_shapes(ids))?;
+    let types = types.with_shapes(&tables)?;
+    let tags = decode_tags(&mut reader, ids, &types)?;
+    let items = decode_items(&mut reader)?;
+    let hand = reader.option(decode_strikes)?;
     let body_count = reader.len("bodies", MAX_BODIES)?;
     // Not reserved ahead, as the items.
     let mut bodies = Vec::new();
@@ -660,6 +108,64 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     Ok((
         registry, items, bodies, screens, skies, gauges, recipes, modes,
     ))
+}
+
+/// The block tags shared code reads (ADR 0040) in a snapshot of `ids` block ids: at most one per id, their members all
+/// together at most one per id (the loader keeps the same bound), each one of `types`. The registry checks names and
+/// order.
+fn decode_tags(
+    reader: &mut Reader<'_>,
+    ids: usize,
+    types: &[BlockTypeDef],
+) -> Result<Vec<BlockTagDef>, SnapshotError> {
+    let mut left = Budget::of("block tag members", ids);
+    reader.list("block tags", ids, |reader| {
+        let name = reader.text()?;
+        let members = reader.len("members of a block tag", types.len())?;
+        left.spend(members)?;
+        let members = reader.many(members, |reader| {
+            let number: u16 = reader.take()?;
+            let member = types.get(usize::from(number));
+            let member = member.ok_or(SnapshotError::BadTagMember(number))?;
+            Ok(member.name.clone())
+        })?;
+        Ok(BlockTagDef { name, members })
+    })
+}
+
+/// The item types; [`ItemRegistry::new`] holds them to the loader's rules.
+fn decode_items(reader: &mut Reader<'_>) -> Result<Vec<ItemType>, SnapshotError> {
+    let count = reader.len("item types", MAX_ITEM_TYPES)?;
+    // Not reserved ahead: each entry takes bytes of the preimage, so the list only grows with
+    // what was really sent.
+    let mut items = Vec::new();
+    for _ in 0..count {
+        // Fields are read in the order they are written here, which is the order of the bytes.
+        items.push(ItemType {
+            name: reader.text()?,
+            max_stack: reader.take()?,
+            durability: reader.take::<Option<u16>>()?.map(Durability::of),
+            places: reader.option(Reader::text)?,
+            tool: reader.option(|reader| {
+                Ok(Tool {
+                    class: reader.text()?,
+                    tier: reader.take()?,
+                    speed: reader.take()?,
+                })
+            })?,
+            consumed: reader.option(decode_consumed)?,
+            cooldown: reader.option(|reader| {
+                Ok(Cooldown {
+                    lasts_ms: reader.take()?,
+                    group: reader.text()?,
+                })
+            })?,
+            holds: None,
+            spares_blocks: reader.flag()?,
+            strikes: reader.option(decode_strikes)?,
+        });
+    }
+    Ok(items)
 }
 
 /// How an item is consumed; [`ItemRegistry::new`] holds it to the loader's rules.
@@ -825,32 +331,18 @@ fn decode_recipes(
                 mends: reader.take()?,
             });
         }
-        let shape = match reader.take::<u8>()? {
-            0 => None,
-            1 => {
-                let columns = reader.take()?;
-                let mut places = Vec::new();
-                for _ in 0..reader.len("places of a shape", MAX_INGREDIENTS)? {
-                    places.push(reader.take()?);
-                }
-                let mirrored = reader.take()?;
-                Some(RecipeShape {
-                    columns,
-                    places,
-                    mirrored,
-                })
-            }
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
+        let shape = reader.option(|reader| {
+            Ok(RecipeShape {
+                columns: reader.take()?,
+                places: reader.list("places of a shape", MAX_INGREDIENTS, Reader::take)?,
+                mirrored: reader.take()?,
+            })
+        })?;
         let mut gives = Vec::new();
         for _ in 0..reader.len("stacks a recipe gives", MAX_GIVEN)? {
             gives.push(reader.take()?);
         }
-        let group = match reader.take::<u8>()? {
-            0 => None,
-            1 => Some(reader.text()?),
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
+        let group = reader.option(Reader::text)?;
         recipes.push(Recipe {
             name,
             at,
@@ -1103,6 +595,75 @@ impl<'a> Reader<'a> {
             .ok()
             .filter(|len| *len <= max)
             .ok_or(SnapshotError::TooMany { what, max })
+    }
+
+    /// `count` values, each read by `read`. Room is made for them all at once: `count` comes from [`Self::len`].
+    fn many<T>(
+        &mut self,
+        count: usize,
+        mut read: impl FnMut(&mut Self) -> Result<T, SnapshotError>,
+    ) -> Result<Vec<T>, SnapshotError> {
+        let mut values = Vec::with_capacity(count);
+        for _ in 0..count {
+            values.push(read(self)?);
+        }
+        Ok(values)
+    }
+
+    /// A list of at most `max` values, each read by `read`.
+    fn list<T>(
+        &mut self,
+        what: &'static str,
+        max: usize,
+        read: impl FnMut(&mut Self) -> Result<T, SnapshotError>,
+    ) -> Result<Vec<T>, SnapshotError> {
+        let count = self.len(what, max)?;
+        self.many(count, read)
+    }
+
+    /// What `read` reads, if the byte before it says it is there.
+    fn option<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, SnapshotError>,
+    ) -> Result<Option<T>, SnapshotError> {
+        Ok(if self.flag()? {
+            Some(read(self)?)
+        } else {
+            None
+        })
+    }
+
+    /// A byte that is 0 or 1.
+    fn flag(&mut self) -> Result<bool, SnapshotError> {
+        match self.take::<u8>()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            tag => Err(SnapshotError::BadOption(tag)),
+        }
+    }
+}
+
+/// What the lists of one kind may still hold, all of them together: a bound on each alone lets many of them through.
+struct Budget {
+    what: &'static str,
+    left: usize,
+    max: usize,
+}
+
+impl Budget {
+    fn of(what: &'static str, max: usize) -> Self {
+        Self {
+            what,
+            left: max,
+            max,
+        }
+    }
+
+    /// Takes `count` from what is left, before a list of that length is allocated.
+    fn spend(&mut self, count: usize) -> Result<(), SnapshotError> {
+        let (what, max) = (self.what, self.max);
+        self.left = (self.left.checked_sub(count)).ok_or(SnapshotError::TooMany { what, max })?;
+        Ok(())
     }
 }
 

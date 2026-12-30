@@ -42,6 +42,7 @@ const WIRE_SOURCES: &[&str] = &[
     "crates/game_content/src/snapshot.rs",
     // Reads it back.
     "crates/game_content/src/snapshot/decode.rs",
+    "crates/game_content/src/snapshot/decode/types.rs",
     "crates/game_content/src/snapshot/shapes.rs",
     "crates/game_voxel/src/registry.rs",
     // The chunk and the far tile.
