@@ -139,6 +139,77 @@ fn the_block_counters_are_the_rows_own() {
     }
 }
 
+/// A reader finds a column by its name, in files written by other builds: a name never changes nor goes, and a new
+/// one is added here.
+#[test]
+fn an_interval_row_has_these_columns() {
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    app.update();
+    drop(app);
+    let rows = out.rows();
+    let blocks = serde_json::to_value(BlockCounters::default()).expect("numbers");
+    let blocks = blocks.as_object().expect("a struct");
+    let mut columns: Vec<&str> = (rows[1].as_object().expect("a row").keys())
+        .map(String::as_str)
+        .filter(|name| !blocks.contains_key(*name))
+        .collect();
+    columns.sort_unstable();
+    let expected = [
+        "acks_dropped",
+        "bytes_sent",
+        "chunk_bytes_per_link",
+        "chunk_loads_failed",
+        "chunks_generated",
+        "chunks_generating",
+        "chunks_in_flight",
+        "chunks_loaded",
+        "chunks_quarantined",
+        "chunks_read",
+        "chunks_sent",
+        "clients",
+        "collapses_cells",
+        "collapses_made",
+        "creatures",
+        "creatures_moving",
+        "db_full_sends",
+        "db_pending",
+        "dropped_rows",
+        "edit_requests_dropped",
+        "edits_accepted",
+        "edits_rejected",
+        "far_builds",
+        "far_tile_bytes",
+        "far_tiles_built",
+        "far_tiles_cached",
+        "far_tiles_sent",
+        "inputs_rejected",
+        "interest_hidden",
+        "interest_queued",
+        "interest_received",
+        "interest_shown",
+        "joins_refused",
+        "kind",
+        "lying",
+        "lying_moving",
+        "memory",
+        "packet_bytes_per_link",
+        "phases",
+        "players_joining",
+        "players_online",
+        "slow_ticks",
+        "system_failures",
+        "t_ms",
+        "throttled_links",
+        "tick",
+        "ticks",
+        "view_missing_per_link",
+        "visible_pairs",
+        "world_clock",
+    ];
+    assert_eq!(columns, expected);
+}
+
 #[test]
 fn a_stalled_writer_never_holds_the_tick_up() {
     let (release, wait): (Sender<()>, _) = std::sync::mpsc::channel();
