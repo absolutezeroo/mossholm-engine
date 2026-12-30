@@ -109,7 +109,7 @@ impl CommandCall {
 /// A handler's answer: what to show (`Ok`), or why it refused (`Err`).
 pub type CommandResult = Result<ReplyText, ReplyText>;
 
-type Handler = SystemId<In<CommandCall>, CommandResult>;
+pub(crate) type Handler = SystemId<In<CommandCall>, CommandResult>;
 
 /// Every command of this run: specs and their handlers.
 #[derive(Resource, Default)]
@@ -121,6 +121,25 @@ pub struct CommandRegistry {
 impl CommandRegistry {
     pub fn specs(&self) -> &CommandSpecs {
         &self.specs
+    }
+
+    /// Registers `spec`, whose handler `handler` makes once it is known to be accepted.
+    pub(crate) fn add(
+        &mut self,
+        spec: CommandSpec,
+        handler: impl FnOnce() -> Handler,
+    ) -> Result<Handler, SpecError> {
+        let name = spec.name.clone();
+        self.specs.register(spec)?;
+        let handler = handler();
+        self.handlers.insert(name, handler);
+        Ok(handler)
+    }
+
+    /// Takes the command `name` away; its handler is the caller's to unregister.
+    pub(crate) fn remove(&mut self, name: &str) {
+        self.specs.remove(name);
+        self.handlers.remove(name);
     }
 }
 

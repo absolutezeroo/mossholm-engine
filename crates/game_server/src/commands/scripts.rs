@@ -75,8 +75,7 @@ fn register_mod_commands(
         return;
     };
     for (name, handler) in registered.drain(..) {
-        registry.specs.remove(&name);
-        registry.handlers.remove(&name);
+        registry.remove(&name);
         commands.unregister_system(handler);
     }
     for (script, name) in &mods.0 {
@@ -86,48 +85,43 @@ fn register_mod_commands(
             capability: BASIC.to_owned(),
             args: vec![ArgSpec::optional("args", ArgKind::Rest)],
         };
-        if let Err(error) = registry.specs.register(spec) {
-            warn!(script = %script, "command left out: {error}");
-            continue;
-        }
-        let (script, name) = (script.clone(), name.clone());
-        let typed_name = name.clone();
-        let handler = commands.register_system(
-            move |In(call): In<CommandCall>,
-                  server: Res<'_, ServerRights>,
-                  sessions: Res<'_, Sessions>,
-                  identities: Query<'_, '_, &LinkIdentity>,
-                  controlled: Query<'_, '_, &ControlledBy>,
-                  players: Query<'_, '_, &SessionPlayer>,
-                  mut modding: Modding<'_>|
-                  -> CommandResult {
-                let player = call
-                    .link()
-                    .and_then(|link| {
-                        sessions.player_of_link(link, identities.get(link).ok(), |entity| {
-                            controlled.get(entity).ok().map(|by| by.owner)
-                        })
+        let (to, typed_name) = (script.clone(), name.clone());
+        let typed = move |In(call): In<CommandCall>,
+                          server: Res<'_, ServerRights>,
+                          sessions: Res<'_, Sessions>,
+                          identities: Query<'_, '_, &LinkIdentity>,
+                          controlled: Query<'_, '_, &ControlledBy>,
+                          players: Query<'_, '_, &SessionPlayer>,
+                          mut modding: Modding<'_>|
+              -> CommandResult {
+            let player = call
+                .link()
+                .and_then(|link| {
+                    sessions.player_of_link(link, identities.get(link).ok(), |entity| {
+                        controlled.get(entity).ok().map(|by| by.owner)
                     })
-                    .and_then(|entity| players.get(entity).ok())
-                    .ok_or_else(|| ReplyText::new("mossholm.scripts.no_player", &[]))?;
-                let args = match call.args.first() {
-                    Some(ArgValue::Rest(args)) => args.clone(),
-                    _ => String::new(),
-                };
-                let admin = (server.capabilities.id(SCRIPTS))
-                    .is_some_and(|id| call.rights.capabilities.contains(id));
-                let typed = CommandsTypedEvent {
-                    player: player.player.get(),
-                    name: typed_name.clone(),
-                    args,
-                    admin,
-                };
-                modding.typed(&script, typed).map_err(refused)?;
-                Ok(ReplyText::new("mossholm.scripts.sent", &[&typed_name]))
-            },
-        );
-        registry.handlers.insert(name.clone(), handler);
-        registered.push((name, handler));
+                })
+                .and_then(|entity| players.get(entity).ok())
+                .ok_or_else(|| ReplyText::new("mossholm.scripts.no_player", &[]))?;
+            let args = match call.args.first() {
+                Some(ArgValue::Rest(args)) => args.clone(),
+                _ => String::new(),
+            };
+            let admin = (server.capabilities.id(SCRIPTS))
+                .is_some_and(|id| call.rights.capabilities.contains(id));
+            let event = CommandsTypedEvent {
+                player: player.player.get(),
+                name: typed_name.clone(),
+                args,
+                admin,
+            };
+            modding.typed(&to, event).map_err(refused)?;
+            Ok(ReplyText::new("mossholm.scripts.sent", &[&typed_name]))
+        };
+        match registry.add(spec, || commands.register_system(typed)) {
+            Ok(handler) => registered.push((name.clone(), handler)),
+            Err(error) => warn!(script = %script, "command left out: {error}"),
+        }
     }
     // Their completion lists follow their rights: said again with the new names.
     for mut rights in &mut links {
