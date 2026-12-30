@@ -1602,3 +1602,6 @@ fn event(registry: &BlockRegistry, deed: Deed) -> Option<Event> {
         }),
     })
 }
+
+#[cfg(test)]
+mod tests;
