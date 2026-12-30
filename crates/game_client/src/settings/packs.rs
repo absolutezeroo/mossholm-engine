@@ -10,7 +10,9 @@
 //! in the pack's language files, like the game's (ADR 0073).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use anyhow::Context as _;
 use game_content::{
     ContentError,
     client_options::{ClientAction, ClientSetting, OptionLevel, OptionPage, SettingKind},
@@ -18,6 +20,7 @@ use game_content::{
 };
 use ron::Value;
 
+use crate::content::{pack_folders, read_file};
 use crate::fields::read::{Any, Reader, unwrap_option};
 use crate::fields::{FieldKind, FieldMeta, FieldValue, Level, MODS, Page, Scale, SettingKey};
 use crate::input::action::{ACTIONS, ActionMeta};
@@ -31,6 +34,56 @@ pub(crate) type ModValues = BTreeMap<String, BTreeMap<String, FieldValue>>;
 pub struct PackOptions {
     pub(crate) settings: Vec<PackSetting>,
     pub(crate) actions: Vec<ActionMeta>,
+}
+
+/// The settings and actions the packs of `content_dir` add to the options (stage O-13):
+/// `<pack>/client_settings.ron` and `<pack>/client_actions.ron`, both optional.
+pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
+    let mut options = PackOptions::default();
+    for id in pack_folders(content_dir)? {
+        let dir = content_dir.join(&id);
+        let settings = dir.join("client_settings.ron");
+        let actions = dir.join("client_actions.ron");
+        let settings = if settings.is_file() {
+            game_content::client_options::load_client_settings(
+                &settings.display().to_string(),
+                &read_file(&settings)?,
+            )?
+        } else {
+            Vec::new()
+        };
+        let actions = if actions.is_file() {
+            game_content::client_options::load_client_actions(
+                &actions.display().to_string(),
+                &read_file(&actions)?,
+            )?
+        } else {
+            Vec::new()
+        };
+        let path = dir.join("pack.ron");
+        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+        let mut errors = Vec::new();
+        manifest.check(&mut errors);
+        // Folder names are unique, so no pack can take another's settings and actions.
+        if manifest.id != id {
+            errors.push(game_content::ContentError::PackFolder {
+                dir: dir.display().to_string(),
+                id: manifest.id.clone(),
+            });
+        }
+        if errors.is_empty() {
+            errors = options
+                .add(&manifest, settings, actions)
+                .err()
+                .unwrap_or_default();
+        }
+        if !errors.is_empty() {
+            return Err(game_content::LoadError::Invalid(errors))
+                .with_context(|| format!("loading the options of {}", dir.display()));
+        }
+    }
+    Ok(options)
 }
 
 /// A pack's setting: what the menu shows, and the rule its values follow.

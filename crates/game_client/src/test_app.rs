@@ -75,7 +75,7 @@ pub(crate) fn whole_client(render_creation: RenderCreation) -> App {
         ClientSettings::from_env(&|_| None).unwrap(),
         content::load_block_textures(&content_dir).unwrap(),
         content::load_player_characters(&content_dir).unwrap(),
-        content::load_pack_options(&content_dir).unwrap(),
+        settings::load_pack_options(&content_dir).unwrap(),
         platform,
         // The `game` binary's way, which adds a system of ours.
         crate::stop::StopRequests::Flag(std::sync::Arc::default()),

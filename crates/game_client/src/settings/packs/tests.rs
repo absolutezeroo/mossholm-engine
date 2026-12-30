@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::content::default_content_dir;
 use crate::settings::layer::{read_file, write_file};
 use crate::settings::{ClientSettingsLayer, Save, SettingError, SettingsStore, store_for_tests};
 
@@ -158,4 +159,66 @@ fn an_actions_keys_are_keys_the_player_could_choose() {
     let named = my_mod().actions;
     assert_eq!(named[0].name, "my_mod.map");
     assert_eq!(named[0].pack, "My mod");
+}
+
+/// Stage O-13 from the disk: the shipped packs load, a pack's files are read, and an error
+/// names its file.
+#[test]
+fn the_packs_options_are_read_from_their_folders() {
+    load_pack_options(&default_content_dir()).unwrap();
+
+    let root = std::env::temp_dir().join(format!("pack-options-{}", std::process::id()));
+    let dir = root.join("my_mod");
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write(
+        "pack.ron",
+        r#"(id: "my_mod", version: "1.0.0", api_version: 1, title: "Big Mod")"#,
+    );
+    assert!(load_pack_options(&root).unwrap().settings.is_empty());
+    write(
+        "client_settings.ron",
+        r#"(settings: [(name: "on", kind: Switch(default: true))])"#,
+    );
+    write(
+        "client_actions.ron",
+        r#"(actions: [(name: "map", keys: ["KeyM"])])"#,
+    );
+    let options = load_pack_options(&root).unwrap();
+    assert_eq!(options.settings[0].meta.pack, "Big Mod");
+    assert_eq!(options.actions[0].name, "my_mod.map");
+    write(
+        "client_actions.ron",
+        r#"(actions: [(name: "map", keys: ["Nope"])])"#,
+    );
+    let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+    assert!(
+        error.contains("my_mod") && error.contains("Nope"),
+        "{error}"
+    );
+    write("client_settings.ron", "(settings: 3)");
+    let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+    assert!(error.contains("client_settings.ron:1:"), "{error}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A pack that gives itself another's id would share its settings and its keys.
+#[test]
+fn a_pack_named_as_another_adds_no_options() {
+    let root = std::env::temp_dir().join(format!("pack-spoof-{}", std::process::id()));
+    for folder in ["my_mod", "other"] {
+        let dir = root.join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("pack.ron"),
+            r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#,
+        )
+        .unwrap();
+    }
+    let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(
+        error.contains("other") && error.contains("must be named"),
+        "{error}"
+    );
 }

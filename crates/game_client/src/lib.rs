@@ -190,7 +190,7 @@ fn log_layers(app: &mut App) -> Option<BoxedLayer> {
 /// models) is rooted there, so blocks and models always come from the same packs.
 /// `textures` ([`content::load_block_textures`]): the local pack's textures and appearance
 /// files, resolved against the server's registry when the handshake installs it.
-/// `pack_options` ([`content::load_pack_options`]): the settings and actions the packs add.
+/// `pack_options` ([`settings::load_pack_options`]): the settings and actions the packs add.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]). `log_layer` is another output for the log (`|_| None`: none).

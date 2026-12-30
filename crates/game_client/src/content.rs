@@ -42,7 +42,6 @@ use game_voxel::BlockRegistry;
 
 use crate::block_textures::look_files::{LookFiles, PackLookFiles};
 use crate::block_textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
-use crate::settings::PackOptions;
 
 /// The content folder the client read, where what is read again is read from.
 #[derive(bevy::prelude::Resource, Clone, Debug)]
@@ -833,56 +832,6 @@ fn load_animations(
     Ok(animations)
 }
 
-/// The settings and actions the packs of `content_dir` add to the options (stage O-13):
-/// `<pack>/client_settings.ron` and `<pack>/client_actions.ron`, both optional.
-pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
-    let mut options = PackOptions::default();
-    for id in pack_folders(content_dir)? {
-        let dir = content_dir.join(&id);
-        let settings = dir.join("client_settings.ron");
-        let actions = dir.join("client_actions.ron");
-        let settings = if settings.is_file() {
-            game_content::client_options::load_client_settings(
-                &settings.display().to_string(),
-                &read_file(&settings)?,
-            )?
-        } else {
-            Vec::new()
-        };
-        let actions = if actions.is_file() {
-            game_content::client_options::load_client_actions(
-                &actions.display().to_string(),
-                &read_file(&actions)?,
-            )?
-        } else {
-            Vec::new()
-        };
-        let path = dir.join("pack.ron");
-        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
-            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-        let mut errors = Vec::new();
-        manifest.check(&mut errors);
-        // Folder names are unique, so no pack can take another's settings and actions.
-        if manifest.id != id {
-            errors.push(game_content::ContentError::PackFolder {
-                dir: dir.display().to_string(),
-                id: manifest.id.clone(),
-            });
-        }
-        if errors.is_empty() {
-            errors = options
-                .add(&manifest, settings, actions)
-                .err()
-                .unwrap_or_default();
-        }
-        if !errors.is_empty() {
-            return Err(game_content::LoadError::Invalid(errors))
-                .with_context(|| format!("loading the options of {}", dir.display()));
-        }
-    }
-    Ok(options)
-}
-
 /// The words of every pack of `content_dir` (`<pack>/assets/lang/`, ADR 0073), and why a file is
 /// left out: a translation never stops the game.
 pub(crate) fn load_languages(content_dir: &Path) -> (Languages, Vec<String>) {
@@ -1640,47 +1589,6 @@ mod tests {
         assert!(client.id_of("mossholm_survival:stone").is_some());
     }
 
-    /// Stage O-13 from the disk: the shipped packs load, a pack's files are read, and an error
-    /// names its file.
-    #[test]
-    fn the_packs_options_are_read_from_their_folders() {
-        load_pack_options(&default_content_dir()).unwrap();
-
-        let root = std::env::temp_dir().join(format!("pack-options-{}", std::process::id()));
-        let dir = root.join("my_mod");
-        std::fs::create_dir_all(&dir).unwrap();
-        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
-        write(
-            "pack.ron",
-            r#"(id: "my_mod", version: "1.0.0", api_version: 1, title: "Big Mod")"#,
-        );
-        assert!(load_pack_options(&root).unwrap().settings.is_empty());
-        write(
-            "client_settings.ron",
-            r#"(settings: [(name: "on", kind: Switch(default: true))])"#,
-        );
-        write(
-            "client_actions.ron",
-            r#"(actions: [(name: "map", keys: ["KeyM"])])"#,
-        );
-        let options = load_pack_options(&root).unwrap();
-        assert_eq!(options.settings[0].meta.pack, "Big Mod");
-        assert_eq!(options.actions[0].name, "my_mod.map");
-        write(
-            "client_actions.ron",
-            r#"(actions: [(name: "map", keys: ["Nope"])])"#,
-        );
-        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
-        assert!(
-            error.contains("my_mod") && error.contains("Nope"),
-            "{error}"
-        );
-        write("client_settings.ron", "(settings: 3)");
-        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
-        assert!(error.contains("client_settings.ron:1:"), "{error}");
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
     /// A language file that does not hold is told and left out; the others give their words.
     #[test]
     fn a_faulty_language_file_never_takes_the_others_away() {
@@ -1704,26 +1612,5 @@ mod tests {
             assert_eq!(named, 1, "{file}: {errors:?}");
         }
         assert_eq!(errors.len(), 4, "{errors:?}");
-    }
-
-    /// A pack that gives itself another's id would share its settings and its keys.
-    #[test]
-    fn a_pack_named_as_another_adds_no_options() {
-        let root = std::env::temp_dir().join(format!("pack-spoof-{}", std::process::id()));
-        for folder in ["my_mod", "other"] {
-            let dir = root.join(folder);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(
-                dir.join("pack.ron"),
-                r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#,
-            )
-            .unwrap();
-        }
-        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
-        std::fs::remove_dir_all(&root).unwrap();
-        assert!(
-            error.contains("other") && error.contains("must be named"),
-            "{error}"
-        );
     }
 }

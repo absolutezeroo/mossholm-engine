@@ -55,7 +55,7 @@ pub use disk::{
 pub(crate) use edit::setting_fields;
 pub use edit::{Save, SettingError, change_setting};
 pub use layer::{ClientSettingsLayer, Reset, SETTINGS_VERSION};
-pub use packs::PackOptions;
+pub use packs::{PackOptions, load_pack_options};
 pub use player_folder::{TakenOver, data_dir, take_over_old_folders};
 pub use store::{SaveStatus, SettingsStore};
 

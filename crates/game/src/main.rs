@@ -101,7 +101,7 @@ fn run(
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;
     let player_characters = game_client::content::load_player_characters(&content_dir)?;
-    let pack_options = game_client::content::load_pack_options(&content_dir)?;
+    let pack_options = game_client::settings::load_pack_options(&content_dir)?;
     let mut client = game_client::build_app(
         client_settings.settings,
         textures,
