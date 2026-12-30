@@ -22,7 +22,7 @@ use crate::screens::{PackScreens, ScreenSession};
 
 /// What an action on slots reads and changes.
 #[derive(SystemParam)]
-pub(super) struct SlotActions<'w, 's> {
+pub(in crate::inventory) struct SlotActions<'w, 's> {
     items: ItemSystem<'w, 's>,
     containers: ResMut<'w, Containers>,
     /// Who else is asked before a container changes...
