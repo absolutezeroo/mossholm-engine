@@ -209,6 +209,42 @@ the character is: nothing is taken from another game. **The first picture is sho
 
 ## Scripts
 
+### What is there (written 2026-12-30: it compiles, its tests were not run; API 0.16.0)
+
+`creatures.on_used`, `on_died`, `on_made`; `get`, `around`, `gauge`, `add_use`; `spawn`, `remove`, `harm`, `add`. An `id` is that of the run: it
+is another once the creature's land left the memory and came back. Cases, each settled:
+
+| Case | What happens |
+|---|---|
+| Asking about one that is gone | A read gives nothing; a command is refused (`server.on_refused`) |
+| `spawn` where its body is not free, or in land that is not loaded | Refused |
+| `spawn` past `creatures_most`, of a kind no pack has, past the world's edge | Refused |
+| A handler of `made` that asks for another | Heard at the next tick each time, and `creatures_most` ends it |
+| `harm` of a kind without the gauge the harm names | Refused |
+| `harm` in an area where nothing harms, or in the safe place around the spawn | Refused, as for players |
+| Two harms that kill in one tick | It dies once; the first is its death |
+| `harm` with `by` naming a player who left or is dead | Refused |
+| Killed by a script without `by` | Gives what one that dies of itself gives (`changed`) |
+| `add` that empties a gauge that kills | A death |
+| `remove` | No `died`, nothing given |
+| `get` in `on_died` | Nothing: it is gone |
+| While the world does not save | Every command is refused |
+| While an edit is being decided | Reads give nothing |
+| A use refused (reach, hidden, area, not holding it) | No `used` |
+| A use of what the kind takes, that no rule answers now | `used` with `taken` false; the item is not spent |
+| A use a client sends of what neither the kind nor a script asked for | No `used` |
+| A use on one that is dying | Refused: nothing is spent |
+| `add_use` of a kind or an item no pack has | A line in the log, left out |
+| More than 256 items on one kind | The rest are left out |
+| A use added by a reload | Told again to whoever knew the kind |
+| A use taken away by a reload | A client keeps it until it joins again: a press does nothing |
+| `add_use` for every kind | An item used on any creature is for it, so it is no use elsewhere near one |
+
+Left for later: a creature's deeds asked for (`request_deed`), what a script keeps on one (`set_data`, which a saved row must carry), statuses,
+trust, `on_harmed`, `on_born`, being asked before a use or a harm.
+
+### The whole of it
+
 | Module `creatures` | |
 |---|---|
 | Events | `on_came`, `on_harmed`, `on_died` (by whom, of what), `on_used` (a player used an item on it), `on_deed` (one that says `told: true`), `on_born` |
@@ -335,7 +371,7 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
   higher rank: it goes on fleeing.
 - No `every_s`: a rest by player would be forgotten with a restart. A gauge does it (`company` in the game's files), saved as the others.
 - One that is not hungry looks away by a last rule for the same items, without a `when`, that takes nothing and asks for `turn_away`: a pack's choice, not the engine's.
-- Once a press is answered, 6 ticks go by before the next; the last one asked in between waits. No cooldown is started and no script is told.
+- Once a press is answered, 6 ticks go by before the next; the last one asked in between waits. No cooldown is started; scripts hear it (`creatures.on_used`).
 - A creature may be 1.5 blocks farther than the player reaches, for it is drawn late and may run. A block hides it when neither its eyes nor its middle are in sight.
 - The client is told what a kind takes (`Takes`) before the first of that kind, once for each link. An older world's creatures trust nobody yet.
 - The game's: `hay` and `seeds` from grass cut with a hoe; the tags of items `fodder`, `grains`, `fruits`. Cow, sheep, pig, hen and rabbit are fed, and stroked once they

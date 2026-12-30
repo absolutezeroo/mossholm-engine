@@ -24,6 +24,7 @@ use super::Scripts;
 use super::screens::Shown;
 use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
+use crate::creatures::Creatures;
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{
@@ -229,6 +230,8 @@ fn ask_scripts(
         reservoirs: Arc::default(),
         networks: view.networks.clone(),
         ground: GroundView::default(),
+        creatures: Creatures::default(),
+        creature_kinds: Arc::default(),
         recipes: Arc::default(),
         modes: Arc::clone(&view.modes),
     };

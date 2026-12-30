@@ -21,13 +21,14 @@ use game_script::{
     Hook, Pos, ServerRefusedEvent, Space, Tick, TransactionsEndedEvent, made_together, read_scalar,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PlayerMode, PrevSimPos, Recipes,
-    SimPos, SimVel, Statuses, VoxelWorld, status_ticks,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
+    Recipes, SimPos, SimVel, Statuses, VoxelWorld, status_ticks,
 };
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::block_data::{self, BlockWrites, Planned};
 use super::containers::ScriptContainers;
+use super::creatures::{Ground, ScriptCreatures};
 use super::items::{self, Hands, Written, label_bytes};
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
@@ -36,6 +37,7 @@ use super::sky::Sky;
 use super::tell::Lines;
 use super::world::{Looked, RecipeIndex, Seen, Vitals, place_in_block};
 use super::{Happened, Heard, ScriptSettings, Scripts, hear, pack_of};
+use crate::creatures::harmed::Attacker;
 use crate::edit::{Deed, Did, FlowContext, FrameEdits, NotSet};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
@@ -76,6 +78,7 @@ pub(super) struct Present<'w, 's> {
     gauge_rules: Option<Res<'w, GaugeRules>>,
     gauge_names: Option<Res<'w, GaugeNames>>,
     body_rules: Option<Res<'w, BodyRules>>,
+    modes: PlayModes<'w>,
 }
 
 impl Present<'_, '_> {
@@ -128,6 +131,20 @@ impl Present<'_, '_> {
         let (_, _, at, ..) = self.players.get(entity).ok()?;
         let SubBlockPos { x, y, z } = at.0;
         Some(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
+    }
+
+    /// The player `player` as one whose blow a creature takes.
+    fn attacker(&self, player: u32) -> Result<Attacker, &'static str> {
+        let entity = self.living(player)?;
+        let found = self.players.get(entity).map_err(|_| "the player left")?;
+        let (_, session, at, body, .., mode) = found;
+        Ok(Attacker {
+            player: session.player,
+            feet: at.0,
+            eyes: self.bodies.of(body).eyes,
+            sensed: self.modes.rules(mode).sensed,
+            with: None,
+        })
     }
 
     pub(super) fn entity(&self, player: u32) -> Option<Entity> {
@@ -356,7 +373,7 @@ pub(super) fn run_scripts(
     ),
     (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
     mut sky: Sky<'_, '_>,
-    mut containers: ScriptContainers<'_, '_>,
+    (mut containers, mut creatures): (ScriptContainers<'_, '_>, ScriptCreatures<'_, '_>),
     // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
     (
         mut registry,
@@ -460,6 +477,8 @@ pub(super) fn run_scripts(
             fluids: writes.lend(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
             ground: inventories.lend_ground(),
+            creature_kinds: creatures.kinds(),
+            creatures: creatures.lend(),
             recipes: recipe_index.clone().unwrap_or_default(),
             modes: Arc::clone(mode_table.get_or_insert_with(|| {
                 Arc::new(asked_of.4.p1().modes().cloned().unwrap_or_default())
@@ -470,6 +489,8 @@ pub(super) fn run_scripts(
             })),
         };
     let boxes = present.boxes();
+    // What scripts are told of the creatures they asked for, heard at the next run.
+    let mut creatures_made = Vec::new();
     let mut made = 0_usize;
     let mut written = (Written::default(), settings.limits.storage_tick_bytes);
     // What the handlers of one event ask is made before the next runs: none decides on an
@@ -481,6 +502,7 @@ pub(super) fn run_scripts(
         containers.give_back(std::mem::take(&mut looked.containers));
         writes.give_back(std::mem::take(&mut looked.fluids));
         inventories.give_back_ground(std::mem::take(&mut looked.ground));
+        creatures.give_back(std::mem::take(&mut looked.creatures));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| items::touched_player(&asked.command))
             .collect();
@@ -842,6 +864,35 @@ pub(super) fn run_scripts(
                         }
                         done.err()
                     }
+                    command @ (Command::CreaturesSpawn(_)
+                    | Command::CreaturesRemove(_)
+                    | Command::CreaturesAdd(_)
+                    | Command::CreaturesHarm(_)) => {
+                        let by = match command {
+                            Command::CreaturesHarm(harm) => {
+                                harm.by.map(|player| present.attacker(player)).transpose()
+                            }
+                            _ => Ok(None),
+                        };
+                        let ground = Ground {
+                            world: ctx.world,
+                            blocks: &blocks,
+                            bodies: &present.bodies,
+                            areas: &asked_of.1,
+                            saving: inventories.saves().accepts_edits(),
+                        };
+                        let done = by
+                            .map_err(str::to_owned)
+                            .and_then(|by| creatures.ask(command, &ground, by));
+                        match done {
+                            Ok(event) => {
+                                let told = |event| Happened::Told(asked.script.clone(), event);
+                                creatures_made.extend(event.map(told));
+                                None
+                            }
+                            Err(why) => Some(why),
+                        }
+                    }
                     Command::TimeSet(set) => {
                         sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
                     }
@@ -1004,6 +1055,7 @@ pub(super) fn run_scripts(
         looked.containers = containers.lend();
         looked.fluids = writes.lend();
         looked.ground = inventories.lend_ground();
+        looked.creatures = creatures.lend();
         (looked, told)
     });
     host.count_refused(trouble.take_refused());
@@ -1017,6 +1069,8 @@ pub(super) fn run_scripts(
     containers.give_back(looked.containers);
     writes.give_back(looked.fluids);
     inventories.give_back_ground(looked.ground);
+    creatures.give_back(looked.creatures);
+    heard.0.extend(creatures_made);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -1285,6 +1339,19 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.count) = (Some(eject.player), Some(eject.count));
             "ground.eject_player"
         }
+        Command::CreaturesSpawn(spawn) => {
+            (told.at, told.name) = (Some(spawn.at), Some(spawn.kind.clone()));
+            "creatures.spawn"
+        }
+        Command::CreaturesRemove(_) => "creatures.remove",
+        Command::CreaturesAdd(add) => {
+            told.name = Some(add.gauge.clone());
+            "creatures.add"
+        }
+        Command::CreaturesHarm(harm) => {
+            (told.player, told.name) = (harm.by, Some(harm.harm.clone()));
+            "creatures.harm"
+        }
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
             "particles.emit"
@@ -1365,7 +1432,7 @@ fn status_of(bodies: &BodyRules, name: &str) -> Result<u16, String> {
 
 /// `amount` of a gauge in thousandths, `None` for one that is no number or past
 /// [`MAX_GAUGE_VALUE`].
-fn thousandths(amount: f64) -> Option<i32> {
+pub(super) fn thousandths(amount: f64) -> Option<i32> {
     let parts = (amount * 1000.0).round();
     // Within an `i32` once checked, so the cast keeps it.
     (parts.abs() <= f64::from(MAX_GAUGE_VALUE)).then_some(parts as i32)
@@ -1420,7 +1487,7 @@ fn feet_of(cell: BlockPos) -> SubBlockPos {
     SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
 }
 
-fn block_pos(at: Pos) -> BlockPos {
+pub(super) fn block_pos(at: Pos) -> BlockPos {
     BlockPos::new(at.x, at.y, at.z)
 }
 

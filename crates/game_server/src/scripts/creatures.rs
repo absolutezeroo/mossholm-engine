@@ -1,0 +1,176 @@
+//! What scripts ask of the creatures, and what they hear of them. The creatures are lent to the scripts'
+//! reads for the length of a run, and come back before a command is made.
+
+use std::sync::Arc;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_protocol::CreatureId;
+use game_script::{Command, CreaturesDiedEvent, CreaturesMadeEvent, CreaturesUsedEvent, Event};
+use game_sim::{Blocks, Bodies, Items, VoxelWorld};
+use game_voxel::ItemTypeId;
+
+use crate::creatures::harmed::Attacker;
+use crate::creatures::{CreatureDied, CreatureLimits, CreatureUsed, Creatures, Kinds, Land};
+use crate::edit::FrameEdits;
+use crate::gauges::BodyRules;
+use crate::protected::{Areas, NearSpawn};
+
+use super::run::{block_pos, script_pos, thousandths};
+use super::{Happened, Heard};
+
+/// The creatures of a world that has them.
+#[derive(SystemParam)]
+pub(super) struct ScriptCreatures<'w, 's> {
+    creatures: Option<ResMut<'w, Creatures>>,
+    kinds: Option<Res<'w, Kinds>>,
+    limits: Option<Res<'w, CreatureLimits>>,
+    harms: Option<Res<'w, BodyRules>>,
+    near_spawn: NearSpawn<'w>,
+    /// The kinds the reads look at: copied once, their names and rules never change.
+    read: Local<'s, Option<Arc<Kinds>>>,
+}
+
+/// What a command about a creature is judged in.
+pub(super) struct Ground<'a> {
+    pub world: &'a VoxelWorld,
+    pub blocks: &'a Blocks,
+    pub bodies: &'a Bodies,
+    pub areas: &'a Areas,
+    /// Whether what comes of it can be saved.
+    pub saving: bool,
+}
+
+impl ScriptCreatures<'_, '_> {
+    /// Moved out for the scripts to read: none in a world without creatures.
+    pub(super) fn lend(&mut self) -> Creatures {
+        (self.creatures.as_mut()).map_or_else(Creatures::default, |creatures| {
+            std::mem::take(creatures.bypass_change_detection())
+        })
+    }
+
+    pub(super) fn give_back(&mut self, lent: Creatures) {
+        if let Some(creatures) = &mut self.creatures {
+            *creatures.bypass_change_detection() = lent;
+        }
+    }
+
+    /// The kinds there are, for the reads.
+    pub(super) fn kinds(&mut self) -> Arc<Kinds> {
+        let kinds = &self.kinds;
+        let copied = || Arc::new(kinds.as_deref().cloned().unwrap_or_default());
+        Arc::clone(self.read.get_or_insert_with(copied))
+    }
+
+    /// Makes what `command` asks of a creature, `by` being the player it is the blow of. The event is what
+    /// its script hears of one it asked for.
+    pub(super) fn ask(
+        &mut self,
+        command: &Command,
+        ground: &Ground<'_>,
+        by: Option<Attacker>,
+    ) -> Result<Option<Event>, String> {
+        if !ground.saving {
+            return Err("what comes of it could not be saved".to_owned());
+        }
+        let (Some(creatures), Some(kinds)) = (&mut self.creatures, &self.kinds) else {
+            return Err("this world has no creatures".to_owned());
+        };
+        let creatures = creatures.bypass_change_detection();
+        let amount =
+            |amount| thousandths(amount).ok_or("the amount is no number or past a million");
+        match command {
+            Command::CreaturesSpawn(spawn) => {
+                let most = self.limits.as_ref().map_or(0, |limits| limits.most);
+                let land = Land {
+                    world: ground.world,
+                    blocks: &ground.blocks.0,
+                    bodies: ground.bodies,
+                };
+                let at = block_pos(spawn.at);
+                let id = creatures.spawn(&spawn.kind, at, (kinds, land), most)?;
+                let made = creatures.seen(id, kinds).map(|seen| {
+                    Event::CreaturesMade(CreaturesMadeEvent {
+                        id: id.0,
+                        kind: seen.kind.to_owned(),
+                        at: script_pos(seen.cell),
+                        tag: spawn.tag.clone(),
+                    })
+                });
+                Ok(made)
+            }
+            Command::CreaturesRemove(remove) => {
+                creatures.take_away(CreatureId(remove.id))?;
+                Ok(None)
+            }
+            Command::CreaturesAdd(add) => {
+                let gauge = (add.gauge.as_str(), amount(add.amount)?);
+                creatures.add_to_gauge(CreatureId(add.id), gauge, kinds)?;
+                Ok(None)
+            }
+            Command::CreaturesHarm(harm) => {
+                let amount = amount(harm.amount)?;
+                if amount <= 0 {
+                    return Err("a harm takes more than 0".to_owned());
+                }
+                let kind = (self.harms.as_ref())
+                    .and_then(|harms| harms.kind(harms.touch.kind(&harm.harm)?))
+                    .ok_or_else(|| format!("no harm {:?}", harm.harm))?;
+                let id = CreatureId(harm.id);
+                let seen = creatures.seen(id, kinds);
+                let safe = |cell| self.near_spawn.holds(cell) || ground.areas.harmless(cell);
+                if seen.is_some_and(|seen| safe(seen.cell)) {
+                    return Err("nothing harms where it is".to_owned());
+                }
+                creatures.harm_asked(id, (kind, amount), by, kinds)?;
+                Ok(None)
+            }
+            _ => Err("not about creatures".to_owned()),
+        }
+    }
+}
+
+/// One died, told after what happened before.
+pub(super) fn creature_died(
+    died: On<'_, '_, CreatureDied>,
+    items: Option<Res<'_, Items>>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let event = Event::CreaturesDied(CreaturesDiedEvent {
+        id: died.id.0,
+        kind: died.kind.clone(),
+        at: script_pos(died.cell),
+        by: died.by.map(game_protocol::PlayerId::get),
+        item: item_name(items.as_deref(), died.with),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player used something on one, told after what it did before.
+pub(super) fn creature_used(
+    used: On<'_, '_, CreatureUsed>,
+    items: Option<Res<'_, Items>>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let event = Event::CreaturesUsed(CreaturesUsedEvent {
+        player: used.player.get(),
+        id: used.id.0,
+        kind: used.kind.clone(),
+        at: script_pos(used.cell),
+        item: item_name(items.as_deref(), used.item),
+        taken: used.taken,
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+fn item_name(items: Option<&Items>, item: Option<ItemTypeId>) -> Option<String> {
+    Some(items?.get(item?)?.name.clone())
+}

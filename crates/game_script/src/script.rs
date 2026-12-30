@@ -8,12 +8,12 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, fluids, gauges, ground, items, modes, mods, networks, players,
-    recipes, screens, statuses, storage, time, timers, types, weather,
+    blocks, commands, containers, creatures, fluids, gauges, ground, items, modes, mods, networks,
+    players, recipes, screens, statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{
-    Command, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos, Recipe, Stack,
-    WornStack,
+    Command, Creature, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos,
+    Recipe, Stack, WornStack,
 };
 use crate::event::Event;
 use crate::kept;
@@ -182,6 +182,25 @@ pub trait ScriptWorld: 'static {
     fn ground_data(&self, _pack: &str, _id: u32) -> Option<Vec<u8>> {
         None
     }
+    /// The creature `id`.
+    fn creature(&self, _id: u32) -> Option<Creature> {
+        None
+    }
+    /// Those within `within` blocks of a cell, of the kind `kind` or of any, by id: 64 at most,
+    /// those after `after`.
+    fn creatures_around(
+        &self,
+        _at: (i32, i32, i32),
+        _within: u32,
+        _kind: Option<&str>,
+        _after: Option<u32>,
+    ) -> Vec<Creature> {
+        Vec::new()
+    }
+    /// What the creature `id` has of the gauge `gauge` of its kind.
+    fn creature_gauge(&self, _id: u32, _gauge: &str) -> Option<f64> {
+        None
+    }
 }
 
 /// What the guest holds to itself and the host holds it to: it trusts nothing of it.
@@ -202,6 +221,8 @@ const MAX_TOLD: usize = 256;
 /// The `/name` commands one script may add, and the bytes of each name.
 const MAX_OWN_COMMANDS: usize = 16;
 const MAX_COMMAND_NAME: usize = 32;
+/// The uses on creatures one script may add.
+const MAX_OWN_USES: usize = 32;
 
 /// `text` as a line of the server's log: short, and nothing of it starts a line of its own or
 /// drives a terminal.
@@ -294,6 +315,10 @@ fn bounded(command: &Command) -> bool {
         Command::ItemsCraft(craft) => name(&craft.recipe),
         Command::ContainersCraft(craft) => name(&craft.recipe),
         Command::GroundDrop(drop) => name(&drop.item) && value(&drop.data) && label(&drop.lines),
+        Command::CreaturesSpawn(spawn) => name(&spawn.kind) && spawn.tag.as_ref().is_none_or(name),
+        Command::CreaturesHarm(harm) => name(&harm.harm),
+        Command::CreaturesAdd(add) => name(&add.gauge),
+        Command::CreaturesRemove(_) => true,
         // Ids, slots and counts are the server's to judge.
         Command::GroundTake(_)
         | Command::GroundStore(_)
@@ -336,6 +361,8 @@ pub(crate) struct State<W> {
     name: String,
     /// The `/name` commands added as it loaded.
     commands: Vec<String>,
+    /// The uses on creatures added as it loaded.
+    uses: Vec<(Option<String>, Option<String>)>,
 }
 
 impl<W> State<W> {
@@ -638,6 +665,47 @@ impl<W: ScriptWorld> ground::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> creatures::Host for State<W> {
+    fn get(&mut self, id: u32) -> wasmtime::Result<Option<Creature>> {
+        Ok(self.read()?.creature(id))
+    }
+
+    fn around(
+        &mut self,
+        at: Pos,
+        within: u32,
+        kind: Option<String>,
+        after: Option<u32>,
+    ) -> wasmtime::Result<Vec<Creature>> {
+        let at = (at.x, at.y, at.z);
+        Ok((self.read()?).creatures_around(at, within, kind.as_deref(), after))
+    }
+
+    fn gauge(&mut self, id: u32, gauge: String) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.creature_gauge(id, &gauge))
+    }
+
+    fn add_use(&mut self, kind: Option<String>, item: Option<String>) -> wasmtime::Result<bool> {
+        // As `commands.add`: the world is lent to handlers alone.
+        if self.world.is_some() {
+            return Err(wasmtime::Error::msg(
+                "uses on creatures are added as the script loads",
+            ));
+        }
+        let fits = |name: &Option<String>| name.as_ref().is_none_or(|name| name.len() <= MAX_NAME);
+        if !fits(&kind) || !fits(&item) || self.uses.len() >= MAX_OWN_USES {
+            return Err(wasmtime::Error::msg(
+                "a script adds 32 uses on creatures at most, of names of 256 bytes",
+            ));
+        }
+        let added = (kind, item);
+        if !self.uses.contains(&added) {
+            self.uses.push(added);
+        }
+        Ok(true)
+    }
+}
+
 impl<W: ScriptWorld> weather::Host for State<W> {
     fn current(&mut self) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.weather())
@@ -794,6 +862,8 @@ pub(crate) struct Script<W: 'static> {
     pub(crate) hears: Vec<Hook>,
     /// The `/name` commands it added.
     pub(crate) commands: Vec<String>,
+    /// The uses on creatures it added: a kind, or any, and an item, or an empty hand.
+    pub(crate) uses: Vec<(Option<String>, Option<String>)>,
     /// Stopped by a failure, until the next reload.
     pub(crate) stopped: bool,
     store: Store<State<W>>,
@@ -837,6 +907,7 @@ impl<W: ScriptWorld> Script<W> {
             lines: Vec::new(),
             name: name.to_owned(),
             commands: Vec::new(),
+            uses: Vec::new(),
         };
         let mut store = Store::new(pre.engine(), state);
         store.limiter(|state| &mut state.memory);
@@ -861,10 +932,12 @@ impl<W: ScriptWorld> Script<W> {
         }
         let lines = std::mem::take(&mut store.data_mut().lines);
         let commands = std::mem::take(&mut store.data_mut().commands);
+        let uses = std::mem::take(&mut store.data_mut().uses);
         let script = Self {
             name: name.to_owned(),
             hears,
             commands,
+            uses,
             stopped: false,
             store,
             exports,
@@ -992,6 +1065,9 @@ impl<W: ScriptWorld> Script<W> {
             Event::ContainersTaking(event) => exports.call_containers_taking(store, event),
             Event::ContainersPut(event) => exports.call_containers_put(store, event),
             Event::ContainersTaken(event) => exports.call_containers_taken(store, event),
+            Event::CreaturesUsed(event) => exports.call_creatures_used(store, event),
+            Event::CreaturesDied(event) => exports.call_creatures_died(store, event),
+            Event::CreaturesMade(event) => exports.call_creatures_made(store, event),
         }
     }
 }

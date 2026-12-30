@@ -109,7 +109,7 @@ impl Creatures {
                 }
                 Other::Creature(target) => {
                     harms.kinds().get(usize::from(number)).is_some_and(|harm| {
-                        let by = (attacker, DiesOf::Hunted);
+                        let by = (Some(attacker), DiesOf::Hunted);
                         let strikes = self.harm_by(target, (harm, strike.amount), by, kinds);
                         if strikes {
                             self.push_from(target, from, strike.push, kinds);

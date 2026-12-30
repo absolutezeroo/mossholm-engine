@@ -201,7 +201,7 @@ impl Areas {
     }
 
     /// Whether nothing harms a player whose feet are in the cell `at`.
-    fn harmless(&self, at: BlockPos) -> bool {
+    pub(crate) fn harmless(&self, at: BlockPos) -> bool {
         self.0.values().any(|area| area.harmless && area.holds(at))
     }
 }
@@ -234,21 +234,33 @@ impl SafeSpawn {
     }
 }
 
+/// The place around the spawn point where nothing harms, by the server's settings.
+#[derive(SystemParam)]
+pub(crate) struct NearSpawn<'w> {
+    around: Option<Res<'w, SafeSpawn>>,
+    spawn: Option<Res<'w, SpawnPoint>>,
+}
+
+impl NearSpawn<'_> {
+    /// Whether `at` is in it.
+    pub fn holds(&self, at: BlockPos) -> bool {
+        (self.around.as_ref().zip(self.spawn.as_ref()))
+            .is_some_and(|(safe, spawn)| safe.holds(spawn.0.block(), at))
+    }
+}
+
 /// Where nothing harms a player.
 #[derive(SystemParam)]
 pub(crate) struct SafePlaces<'w> {
     areas: Option<Res<'w, Areas>>,
-    around_spawn: Option<Res<'w, SafeSpawn>>,
-    spawn: Option<Res<'w, SpawnPoint>>,
+    near_spawn: NearSpawn<'w>,
 }
 
 impl SafePlaces<'_> {
     /// Whether nothing harms a player whose feet are at `feet`.
     pub fn hold(&self, feet: SubBlockPos) -> bool {
         let at = feet.block();
-        let near_spawn = (self.around_spawn.as_ref().zip(self.spawn.as_ref()))
-            .is_some_and(|(safe, spawn)| safe.holds(spawn.0.block(), at));
-        near_spawn || (self.areas.as_ref()).is_some_and(|areas| areas.harmless(at))
+        self.near_spawn.holds(at) || (self.areas.as_ref()).is_some_and(|areas| areas.harmless(at))
     }
 }
 

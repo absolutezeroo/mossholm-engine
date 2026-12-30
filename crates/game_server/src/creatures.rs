@@ -10,7 +10,8 @@
 //! What a creature does is worked out from its number, the ticks and what is around it, in the order of the
 //! numbers. One that senses others looks for them in the chunks around it, among the kinds its file speaks of
 //! alone, and now and then for those of its group ([`herd`]). What one says is heard by those that heed it, at the
-//! next tick ([`calls`]). What players use on one is judged by its kind's file ([`touched`]). One that something stops asks for a way round it, which is looked for on
+//! next tick ([`calls`]). What players use on one is judged by its kind's file ([`touched`]), and mods' scripts read
+//! them, act on them and hear of them ([`scripted`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
 //! One that is young becomes another kind as its time comes ([`grown`]).
@@ -34,6 +35,7 @@ mod mind;
 mod over;
 mod paths;
 mod rules;
+mod scripted;
 mod senses;
 mod spawns;
 mod tell;
@@ -73,8 +75,10 @@ use mind::{About, Ask, Asked, Mind, Shown, Thought};
 use over::Lights;
 pub(crate) use over::{Above, Over};
 use paths::{Found, search};
+pub(crate) use scripted::{CreatureDied, CreatureUsed, SeenCreature};
 use senses::{Met, Other, apart, keep_nearest, loudness, reach};
 pub(crate) use spawns::Spawns;
+pub(crate) use tell::KnownCreatures;
 pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
 

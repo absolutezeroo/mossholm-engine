@@ -797,6 +797,10 @@ fn name(command: &Command) -> &'static str {
         Command::StatusesGive(_) => "statuses.give",
         Command::StatusesTake(_) => "statuses.take",
         Command::HarmsDeal(_) => "harms.deal",
+        Command::CreaturesSpawn(_) => "creatures.spawn",
+        Command::CreaturesRemove(_) => "creatures.remove",
+        Command::CreaturesHarm(_) => "creatures.harm",
+        Command::CreaturesAdd(_) => "creatures.add",
     }
 }
 

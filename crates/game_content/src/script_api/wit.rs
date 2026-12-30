@@ -93,6 +93,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::LabelLine => "label-line",
         Kind::Recipe => "recipe",
         Kind::GroundStack => "ground-stack",
+        Kind::Creature => "creature",
     }
 }
 
@@ -181,6 +182,10 @@ pub(super) fn write() -> String {
          \x20   record ground-stack {{\n        /// Good while it lies there.\n        id: u32,\n        \
          /// The cell its middle is in.\n        at: pos,\n        item: item-name,\n        \
          count: u32,\n        wear: u32,\n    }}\n\
+         \x20   /// A creature of the world.\n\
+         \x20   record creature {{\n        /// Good while it is there.\n        id: u32,\n        \
+         /// Its kind, `pack:name`.\n        kind: string,\n        \
+         /// The cell its feet are in.\n        at: pos,\n    }}\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

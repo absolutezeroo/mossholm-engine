@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.15.0";
+pub const VERSION: &str = "0.16.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -82,6 +82,8 @@ pub enum Kind {
     Recipe,
     /// A stack that lies in the world.
     GroundStack,
+    /// A creature of the world.
+    Creature,
 }
 
 /// A value's type.

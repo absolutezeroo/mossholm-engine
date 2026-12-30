@@ -5,13 +5,14 @@ use crate::bindings::{
     BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
     BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
     ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
-    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
-    ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
-    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
-    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
-    TransactionsEndedEvent, WeatherChangedEvent,
+    ContainersTakingEvent, CreaturesDiedEvent, CreaturesMadeEvent, CreaturesUsedEvent,
+    EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
+    Hook, ItemsConsumedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent,
+    ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
+    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
+    WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -83,6 +84,10 @@ pub enum Event {
     ContainersTaking(ContainersTakingEvent),
     ContainersPut(ContainersPutEvent),
     ContainersTaken(ContainersTakenEvent),
+    CreaturesUsed(CreaturesUsedEvent),
+    CreaturesDied(CreaturesDiedEvent),
+    /// For the script that asked for the creature alone.
+    CreaturesMade(CreaturesMadeEvent),
 }
 
 impl Event {
@@ -133,6 +138,9 @@ impl Event {
             Self::ContainersTaking(_) => Hook::ContainersTaking,
             Self::ContainersPut(_) => Hook::ContainersPut,
             Self::ContainersTaken(_) => Hook::ContainersTaken,
+            Self::CreaturesUsed(_) => Hook::CreaturesUsed,
+            Self::CreaturesDied(_) => Hook::CreaturesDied,
+            Self::CreaturesMade(_) => Hook::CreaturesMade,
         }
     }
 }

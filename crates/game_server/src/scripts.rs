@@ -7,6 +7,7 @@
 
 mod block_data;
 mod containers;
+mod creatures;
 mod hear;
 mod items;
 mod judge;
@@ -45,6 +46,7 @@ use game_script::{
 use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
+use crate::creatures::Kinds;
 use crate::edit::{
     Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
 };
@@ -237,6 +239,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         warn!(script = %failure.script, "script stopped: {}", failure.why);
     }
     let commands = host.commands();
+    use_on_creatures(app, &host.creature_uses());
     let host = Arc::new(Mutex::new(host));
     let judged = Judged::default();
     let judge = ScriptJudge {
@@ -293,6 +296,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(changed_mode)
         .add_observer(became)
         .add_observer(used_container)
+        .add_observer(creatures::creature_died)
+        .add_observer(creatures::creature_used)
         .add_observer(consumed)
         .add_observer(used_item)
         .add_observer(worn_otherwise)
@@ -309,6 +314,14 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 // A world being saved stops changing.
                 .run_if(crate::shutdown::running),
         );
+}
+
+/// Has the creatures' kinds take what `uses` name, before any client is told of one.
+fn use_on_creatures(app: &mut App, uses: &[(Option<String>, Option<String>)]) {
+    let items = app.world().get_resource::<Items>().cloned();
+    if let Some(mut kinds) = app.world_mut().get_resource_mut::<Kinds>() {
+        kinds.set_uses(uses, items.as_ref().map(|items| &items.0));
+    }
 }
 
 /// The scripts that blocks name hear what changed their blocks this frame, the signals that did,

@@ -117,6 +117,10 @@ const PLACE_SLOT: Field = field(
 const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
 const STATUS: Field = field("status", Kind::Status, "The status, `pack:name`.");
 const HARM: Field = field("harm", Kind::Harm, "The kind of harm, `pack:name`.");
+const CREATURE: Field = field("id", Kind::Count, "The creature.");
+const CREATURE_KIND: Field = field("kind", Kind::Text, "Its kind, `pack:name`.");
+const CREATURE_AT: Field = field("at", Kind::Pos, "The cell its feet are in.");
+const CREATURE_GAUGE: Field = field("gauge", Kind::Gauge, "A gauge of its kind, `pack:name`.");
 
 /// Every module, in the order the files list them.
 pub const API: &[Module] = &[
@@ -1980,6 +1984,174 @@ pub const API: &[Module] = &[
                 field("mode", Kind::Mode, "Its whole name, `pack:name`."),
             ],
         }],
+    },
+    Module {
+        name: "creatures",
+        doc: "The creatures of the world (`creatures/<name>.ron`). Each has an `id`, good while \
+              it is there and never to be kept: once its land leaves the memory and comes back, \
+              or the server restarts, it has another. Nothing answers while an edit is decided.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "used",
+                doc: "A player used an item, or an empty hand, on a creature, and nothing kept \
+                      it from doing so. Heard for what its kind's file takes and for what a \
+                      script asked with `add_use`, at the next tick.",
+                fields: &[
+                    PLAYER,
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What was in hand, nothing for an empty one.",
+                    },
+                    field(
+                        "taken",
+                        Kind::Flag,
+                        "Whether a rule of its kind's file took it, and the item its cost.",
+                    ),
+                ],
+            },
+            Event {
+                name: "died",
+                doc: "A creature died. It is in the world no more. One a script or a command \
+                      removed did not die.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose blow killed it, when one did.",
+                    },
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What that player struck with, nothing for an empty hand.",
+                    },
+                ],
+            },
+            Event {
+                name: "made",
+                doc: "A creature this script asked for is there. Heard at the next tick, by \
+                      the script that asked alone.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "tag",
+                        of: Type::Optional(Kind::Text),
+                        doc: "What the script gave to know it by.",
+                    },
+                ],
+            },
+        ],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "The creature an id names, nothing once it is gone.",
+                takes: &[CREATURE],
+                gives: Type::Optional(Kind::Creature),
+            },
+            Read {
+                name: "around",
+                doc: "The creatures within some blocks of a cell, 32 at most: 64 at most, by id.",
+                takes: &[
+                    AT,
+                    field("within", Kind::Count, "How far, in blocks."),
+                    Field {
+                        name: "kind",
+                        of: Type::Optional(Kind::Text),
+                        doc: "Those of this kind alone.",
+                    },
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Count),
+                        doc: "Those after this id alone: the last of those given before.",
+                    },
+                ],
+                gives: Type::List(Kind::Creature),
+            },
+            Read {
+                name: "gauge",
+                doc: "What a creature has of a gauge, nothing for one its kind has not.",
+                takes: &[CREATURE, CREATURE_GAUGE],
+                gives: Type::Optional(Kind::Amount),
+            },
+            Read {
+                name: "add_use",
+                doc: "Has presses with an item, or an empty hand, be for the creatures of a kind, \
+                      beside what its file takes: `used` tells of them. Called as the script \
+                      loads, 32 times at most.",
+                takes: &[
+                    Field {
+                        name: "kind",
+                        of: Type::Optional(Kind::Text),
+                        doc: "The kind, `pack:name`; every kind without one.",
+                    },
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "The item; an empty hand without one.",
+                    },
+                ],
+                gives: Type::One(Kind::Flag),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "spawn",
+                doc: "Makes a creature stand in a cell, which stays with the world as any other. \
+                      Refused where its body is not free, and past what the server allows.",
+                takes: &[
+                    field("kind", Kind::Text, "Its kind, `pack:name`."),
+                    AT,
+                    Field {
+                        name: "tag",
+                        of: Type::Optional(Kind::Text),
+                        doc: "Given back by `made`, to know which this one is.",
+                    },
+                ],
+            },
+            Command {
+                name: "remove",
+                doc: "Takes a creature out of the world. It leaves nothing.",
+                takes: &[CREATURE],
+            },
+            Command {
+                name: "harm",
+                doc: "Harms a creature, by the gauge of its kind that the harm names. One in an \
+                      area where nothing harms is spared.",
+                takes: &[
+                    CREATURE,
+                    HARM,
+                    field(
+                        "amount",
+                        Kind::Amount,
+                        "How much, more than 0 and a million at most.",
+                    ),
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player it is the blow of, whom the creature blames.",
+                    },
+                ],
+            },
+            Command {
+                name: "add",
+                doc: "Adds to a gauge of a creature, or takes from it: one that kills and is \
+                      emptied so is a death.",
+                takes: &[
+                    CREATURE,
+                    CREATURE_GAUGE,
+                    field("amount", Kind::Amount, "How much, fewer than 0 to take."),
+                ],
+            },
+        ],
     },
     Module {
         name: "emotes",

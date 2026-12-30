@@ -14,7 +14,7 @@ use game_sim::{Blocks, Bodies, Tick, push_away};
 use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::senses::{Met, Other};
-use super::{Creatures, Kinds, NEAR_A_BLOCK, corners};
+use super::{CreatureDied, Creatures, Kinds, NEAR_A_BLOCK, corners};
 use crate::inventory::OwedGives;
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::mechanisms::HarmKind;
@@ -94,15 +94,36 @@ impl Creatures {
         by: Attacker,
         kinds: &Kinds,
     ) -> bool {
-        self.harm_by(id, (harm, amount), (by.met(), DiesOf::Blow(by.with)), kinds)
+        let of = DiesOf::Blow(by.with, Some(by.player));
+        self.harm_by(id, (harm, amount), (Some(by.met()), of), kinds)
     }
 
-    /// The same by whoever `by` is; `of` is what it dies of if it does.
+    /// The same as a script asks it: by a player, or by nobody.
+    pub(crate) fn harm_asked(
+        &mut self,
+        id: CreatureId,
+        harm: (&HarmKind, i32),
+        by: Option<Attacker>,
+        kinds: &Kinds,
+    ) -> Result<(), &'static str> {
+        if !self.all.contains_key(&id) {
+            return Err("the creature is gone");
+        }
+        let struck = match by {
+            Some(by) => self.harm(id, harm, by, kinds),
+            None => self.harm_by(id, harm, (None, DiesOf::Itself), kinds),
+        };
+        struck
+            .then_some(())
+            .ok_or("the harm takes nothing from its kind")
+    }
+
+    /// The same by whoever `by` is, if anybody; `of` is what it dies of if it does.
     pub(super) fn harm_by(
         &mut self,
         id: CreatureId,
         (harm, amount): (&HarmKind, i32),
-        (by, of): (Met, DiesOf),
+        (by, of): (Option<Met>, DiesOf),
         kinds: &Kinds,
     ) -> bool {
         if self.dying.contains_key(&id) {
@@ -120,10 +141,7 @@ impl Creatures {
         let Some(gauge) = rules.measures.iter().position(named) else {
             return false;
         };
-        if !creature
-            .mind
-            .harm(rules, (gauge, amount), Some(by), (now, clock))
-        {
+        if !creature.mind.harm(rules, (gauge, amount), by, (now, clock)) {
             return false;
         }
         let dies = creature.mind.is_dead(rules, now);
@@ -184,6 +202,8 @@ impl Creatures {
             };
             let kind = kinds.get(creature.kind);
             buried.push(Buried {
+                id,
+                kind: kind.map_or_else(String::new, |kind| kind.name.as_str().to_owned()),
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
                 of,
@@ -207,14 +227,16 @@ pub(crate) struct Dies;
 pub(super) enum DiesOf {
     /// What its own gauges do as time passes.
     Itself,
-    /// A blow, with an item of this type.
-    Blow(Option<ItemTypeId>),
+    /// A blow, with an item of this type, by this player when one struck it.
+    Blow(Option<ItemTypeId>, Option<PlayerId>),
     /// A blow of another creature.
     Hunted,
 }
 
 /// One that died.
 pub(super) struct Buried {
+    id: CreatureId,
+    kind: String,
     feet: SubBlockPos,
     /// A table of the packs' loot.
     gives: Option<Box<str>>,
@@ -230,6 +252,7 @@ pub(super) fn die(
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
     chances: Local<'_, RandomState>,
+    mut commands: Commands<'_, '_>,
 ) {
     // Read first: a write would mark it changed at every tick. Without saves to tell, they wait.
     if creatures.dying.is_empty() || saves.is_some_and(|saves| !saves.accepts_edits()) {
@@ -242,7 +265,25 @@ pub(super) fn die(
         let drawn = chances.hash_one((tick.0, calls)) % u64::from(under.max(1));
         u32::try_from(drawn).unwrap_or(0)
     };
-    for Buried { feet, gives, of } in creatures.bury(&kinds) {
+    for buried in creatures.bury(&kinds) {
+        let Buried {
+            id,
+            kind,
+            feet,
+            gives,
+            of,
+        } = buried;
+        let (by, with) = match of {
+            DiesOf::Blow(with, by) => (by, with),
+            DiesOf::Itself | DiesOf::Hunted => (None, None),
+        };
+        commands.trigger(CreatureDied {
+            id,
+            kind,
+            cell: feet.block(),
+            by,
+            with,
+        });
         let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) else {
             continue;
         };
@@ -255,7 +296,7 @@ pub(super) fn die(
             })
         };
         let (way, tool) = match of {
-            DiesOf::Blow(with) => (Way::Broken, with),
+            DiesOf::Blow(with, _) => (Way::Broken, with),
             DiesOf::Itself => (Way::Changed, None),
             DiesOf::Hunted => (Way::Hunted, None),
         };

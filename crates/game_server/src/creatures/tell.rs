@@ -39,6 +39,11 @@ pub(crate) struct KnownCreatures {
 
 impl KnownCreatures {
     /// Whether the client was told of `id`, and not since that it is gone.
+    /// What may be used on the kinds it knows is to be told again: scripts were loaded anew.
+    pub(crate) fn retell(&mut self) {
+        self.new_kinds = self.kinds.iter().copied().collect();
+    }
+
     pub(super) fn knows(&self, id: CreatureId) -> bool {
         self.known.contains(&id)
     }

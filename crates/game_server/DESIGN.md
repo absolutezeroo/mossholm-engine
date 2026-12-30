@@ -773,6 +773,11 @@ for `Row::mother`, which `parent_of` finds by its number, if it is loaded and ne
 
 `Creatures::remove` is the end of one, its row with it.
 
+**Scripts** (ADR 0050, `creatures/scripted.rs`, `scripts/creatures.rs`). `Creatures` is moved into the world lent to the scripts for the length
+of their calls and given back before each command is made, as the containers are. A look around costs what is in the chunks around, 64 given at
+most. A spawn, a removal, a harm and a change of a gauge go through the same functions as the engine's own. A death and a use are events the
+observers of `scripts` queue. What scripts use on creatures (`creatures.add_use`) is added to what `Takes` tells a client (`Kinds::set_uses`).
+
 ### Stacks lying in the world
 
 ADR 0091. `Lying` (`src/lying.rs`) knows where every stack lies that is in a loaded chunk: by chunk and slot

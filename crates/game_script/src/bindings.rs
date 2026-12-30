@@ -12,7 +12,7 @@ wasmtime::component::bindgen!({
 // stack only what a read gives, a tooltip's line only a part of a command, and the server makes
 // one command of its own, a line to a player.
 pub use mossholm_script::api::types::{
-    BlocksSetCommand, BlocksSetDataCommand, FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand,
-    Given, GroundStack, Ingredient, InnerStack, LabelLine, ModsSendCommand, PlayersTellCommand,
-    Pos, Recipe, Stack, TransactionsOpenCommand, WornStack,
+    BlocksSetCommand, BlocksSetDataCommand, Creature, FluidsMoveCommand, FluidsPutCommand,
+    FluidsTakeCommand, Given, GroundStack, Ingredient, InnerStack, LabelLine, ModsSendCommand,
+    PlayersTellCommand, Pos, Recipe, Stack, TransactionsOpenCommand, WornStack,
 };

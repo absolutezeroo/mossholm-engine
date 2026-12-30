@@ -10,7 +10,7 @@ use game_net::IntentChannel;
 use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{BoundedText, ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{
-    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings,
+    ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings, TouchRules,
     insert_scripts,
 };
 use game_sim::{Items, Tick};
@@ -1041,4 +1041,60 @@ fn what_cannot_be_crafted_or_moved_is_refused_and_nothing_lies() {
     let (mut net, [first, _]) = with_script(&source);
     send_break(&mut net, 0, first);
     net.step_until(|net| holds(net, &item) == 1);
+}
+
+/// A script makes a creature, reads it, harms it to death and hears of it.
+#[test]
+fn a_script_makes_a_creature_and_harms_it_to_death() {
+    let temp = TempDir::new("script-creatures");
+    crate::items::run(&temp.path().join("world.sqlite"), &mut |net| {
+        let shipped = game_content::test_support::shipped();
+        let manifest =
+            game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
+        let harms = game_content::harms::HarmSource {
+            dir: game_content::test_support::GAME_DIR,
+            manifest: &manifest.unwrap(),
+            files: &game_content::test_support::GAME_HARM_FILES,
+        };
+        let harms = game_content::harms::load_harms(&[harms], &shipped).unwrap();
+        let touch = TouchRules::new(&shipped.rules.touch, &harms, &shipped.registry);
+        game_server::insert_content_rules(
+            &mut net.server,
+            std::sync::Arc::new(ContentRules {
+                touch: touch.into(),
+                ..ContentRules::default()
+            }),
+        );
+        let source = r#"local hen, cell = "mossholm_survival:hen", nil
+            commands.add("go")
+            commands.on_typed(function(event)
+                local feet = players.position(event.player)
+                cell = { x = feet.x + 1, y = feet.y - 1, z = feet.z }
+                creatures.spawn(hen, { x = feet.x + 2, y = feet.y + 2, z = feet.z }, "prey")
+            end)
+            creatures.on_made(function(event)
+                assert(event.tag == "prey" and event.kind == hen)
+                assert(creatures.get(event.id).kind == hen)
+                assert(creatures.around(event.at, 4, hen)[1].id == event.id)
+                assert(creatures.gauge(event.id, "mossholm_survival:life") == 4)
+                creatures.harm(event.id, "mossholm_survival:fall", 100)
+            end)
+            creatures.on_died(function(event)
+                assert(event.kind == hen and event.by == nil)
+                assert(creatures.get(event.id) == nil)
+                blocks.set(cell, "mossholm:air")
+            end)"#;
+        let script = PackScript {
+            name: "ns:test".to_owned(),
+            source: source.to_owned(),
+            data_version: 0,
+        };
+        insert_scripts(&mut net.server, &[script], &[]);
+        let (_, feet) = net.server_players()[0];
+        let under = feet.0.block();
+        let cell = BlockPos::new(under.x + 1, under.y - 1, under.z);
+        net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
+        send_command(net, 1, "go");
+        net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+    });
 }

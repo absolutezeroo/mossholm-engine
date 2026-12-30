@@ -258,7 +258,13 @@ fn two_presses_at_once_are_one() {
 #[test]
 fn what_a_client_may_not_do_is_refused() {
     type Change = fn(&mut Game);
-    let changes: [(&str, Change); 9] = [
+    let changes: [(&str, Change); 10] = [
+        ("dying", |game| {
+            let (sheep, kinds) = (game.sheep, game.shipped.kinds.clone());
+            let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+            let life = ("mossholm_survival:life", -1_000_000);
+            creatures.add_to_gauge(sheep, life, &kinds).unwrap();
+        }),
         ("dead", |game| {
             let dead = Dead::default();
             game.app.world_mut().entity_mut(game.player).insert(dead);
@@ -332,4 +338,26 @@ fn it_takes_nothing_that_its_file_does_not_say() {
         (game.left(), game.trusts().len(), game.refused()),
         (10, 0, 0)
     );
+}
+
+/// What a script hears of a press: what its kind's file takes and what a script asked for, never what a
+/// client sends besides.
+#[test]
+fn a_use_that_nothing_asked_for_is_not_heard() {
+    #[derive(Resource, Default)]
+    struct Heard(u32);
+    let apple = "mossholm_survival:apple";
+    let mut game = Game::new(Some(apple));
+    let hear = |_: On<'_, '_, CreatureUsed>, mut heard: ResMut<'_, Heard>| heard.0 += 1;
+    game.app.init_resource::<Heard>().add_observer(hear);
+    game.press(game.item(apple), game.sheep);
+    assert_eq!(game.app.world().resource::<Heard>().0, 0);
+
+    let uses = [(None, Some(apple.to_owned()))];
+    game.shipped
+        .kinds
+        .set_uses(&uses, Some(&game.shipped.items));
+    game.app.insert_resource(game.shipped.kinds.clone());
+    game.press(game.item(apple), game.sheep);
+    assert_eq!(game.app.world().resource::<Heard>().0, 1);
 }
