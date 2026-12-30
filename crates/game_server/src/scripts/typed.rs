@@ -46,7 +46,7 @@ pub(super) fn register(app: &mut App) {
         // the rights it marks.
         register_mod_commands
             .before(Step::RunCommands)
-            .before(crate::session::follow_rights)
+            .before(crate::joining::follow_rights)
             .in_set(ServerSet::Commands),
     );
 }

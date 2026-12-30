@@ -33,13 +33,13 @@ use crate::cheats::CheatMark;
 use crate::creatures::{Kinds, Perils, Spawns, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::far::TileGenerator;
+use crate::joining::WorldMode;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::pack_files::{folder_entries, read_block_files};
 use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
-use crate::session::WorldMode;
 use crate::world::{BlockData, BlockFluids, BlockWork};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldContent, WorldPacks, WorldRules, log_database,

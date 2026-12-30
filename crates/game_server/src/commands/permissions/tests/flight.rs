@@ -10,7 +10,7 @@ use crate::session::Sessions;
 
 /// ADR 0031: a change applies at once: `/grant` of `mossholm.fly` to an online player
 /// in a world that allows cheats makes it fly at the next update, at its role's quota, and
-/// `/revoke` takes the flight away as fast (`session::follow_rights`, which runs after the
+/// `/revoke` takes the flight away as fast (`joining::follow_rights`, which runs after the
 /// dispatcher). Fails if the abilities are set at spawn only.
 #[test]
 fn a_fly_grant_and_its_revoke_reach_the_player_at_once() {
@@ -21,7 +21,7 @@ fn a_fly_grant_and_its_revoke_reach_the_player_at_once() {
     app.world_mut()
         .resource_mut::<ServerRights>()
         .cheats_allowed = true;
-    app.add_systems(Update, crate::session::follow_rights);
+    app.add_systems(Update, crate::joining::follow_rights);
     let host = online(
         &mut app,
         1,
@@ -88,7 +88,7 @@ fn an_ended_fly_grant_stops_the_flight_without_any_command() {
         .cheats_allowed = true;
     app.add_systems(
         Update,
-        crate::session::follow_rights
+        crate::joining::follow_rights
             .in_set(crate::schedule::ServerSet::Commands)
             .after(crate::commands::dispatch_commands),
     );
@@ -156,7 +156,7 @@ fn an_ended_session_fly_grant_stops_the_flight() {
     );
     app.add_systems(
         Update,
-        crate::session::follow_rights
+        crate::joining::follow_rights
             .in_set(crate::schedule::ServerSet::Commands)
             .after(crate::commands::dispatch_commands),
     );

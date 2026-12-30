@@ -255,7 +255,7 @@ pub fn now_ms() -> i64 {
 }
 
 /// A link's rights: its role, rank, effective capabilities and quotas. Its player's movement
-/// abilities follow them whenever they change (`session::follow_rights`).
+/// abilities follow them whenever they change (`joining::follow_rights`).
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Rights {
     pub role: String,
@@ -266,7 +266,7 @@ pub struct Rights {
     /// D5-5b2: a grant must stop counting at its end, not at the next login).
     pub until_ms: Option<i64>,
     /// The fastest fly speed level it allows: its role's quota, every level for
-    /// the owner. Counts only while `mossholm.fly` is held (`session::move_abilities`).
+    /// the owner. Counts only while `mossholm.fly` is held (`joining::move_abilities`).
     pub max_fly_speed: i8,
 }
 

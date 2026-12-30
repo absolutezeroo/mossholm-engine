@@ -54,13 +54,14 @@ use lightyear::prelude::{
 };
 
 use super::assets::{AssetDownload, ServedAssets};
-use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
 use super::join::{JoinContext, Joining};
-use super::limits::JoinLimits;
-use super::sessions::{JoinRefusal, SessionPlayer};
 use crate::edit::EditLimiter;
 use crate::gauges::GaugeRules;
 use crate::screens::PackScreens;
+use crate::session::identity::{self, Guest};
+use crate::session::{
+    HostLink, JoinLimits, JoinRefusal, LanIdentities, LinkIdentity, SessionPlayer,
+};
 use crate::streaming::ChunkStream;
 
 /// The world's registry as clients receive it: its content hash and its snapshot, built once

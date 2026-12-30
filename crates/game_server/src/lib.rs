@@ -39,6 +39,7 @@ mod gaze;
 mod intents;
 mod inventory;
 mod item_use;
+mod joining;
 mod lan;
 pub mod log_writer;
 mod loot;
@@ -99,6 +100,10 @@ pub use inventory::{
     DEFAULT_SLOT_ACTION_REFILL_TICKS, HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits,
     OwedGives, SelectedSlot, SlotActionLimits, StackData, WorksLimits,
 };
+pub use joining::{
+    ContentSnapshot, LastSaved, LinkPhase, PreGameViolations, ServedAssets, ServedAssetsError,
+    WorldContentError, WorldMode, insert_world_registry,
+};
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
@@ -119,9 +124,8 @@ pub use schedule::{FinalSave, ServerSet, Stopping, running};
 pub use screens::{ListLimits, PackScreens};
 pub use scripts::{PackScript, ScriptSettings, insert_scripts};
 pub use session::{
-    ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
-    LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
-    SessionPlayer, Sessions, WorldContentError, WorldMode, insert_world_registry,
+    HostLink, JoinLimits, JoinRefusal, LanIdentities, LinkIdentity, Placing, PlayerIds,
+    SessionPlayer, Sessions,
 };
 pub use shutdown::{FinalSaveReport, RunOutcome, ShutdownSettings, run};
 pub use skies::{WorldDay, WorldWeather};
@@ -226,7 +230,7 @@ impl Plugin for ServerPlugin {
             // The stages of the tick in `Update`, which every plugin below puts its systems in.
             .add_plugins(schedule::plugin)
             .add_plugins((
-                session::plugin,
+                (session::plugin, joining::plugin),
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,

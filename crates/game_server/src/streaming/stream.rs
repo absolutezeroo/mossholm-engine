@@ -386,7 +386,7 @@ impl ChunkStream {
     }
 
     /// Whether the link was cut off for what it never confirmed: it is sent nothing more on the
-    /// world and far channels, and the next tick refuses it (`session::pre_game::run_pre_game`),
+    /// world and far channels, and the next tick refuses it (`joining::pre_game::run_pre_game`),
     /// which takes this stream with it. Every sender on these channels asks here (or
     /// [`Self::holds`]): it may run in between. The chunks stop long before, so only the changes around a
     /// client that confirms nothing and the answers to what it asks lead here, and dropping some

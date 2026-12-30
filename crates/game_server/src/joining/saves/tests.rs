@@ -9,7 +9,7 @@ use game_sim::{MoveState, PlayerInput, SimPos};
 use game_voxel::SubBlockPos;
 
 use super::*;
-use crate::session::placement::Placing;
+use crate::session::Placing;
 
 const INTERVAL: u32 = 4;
 

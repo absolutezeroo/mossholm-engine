@@ -30,12 +30,11 @@ use game_sim::{
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
-use super::SessionPlayer;
-use super::limits::JoinLimits;
-use super::placement::{Placing, Settle, place, posture_at, settle};
 use crate::gauges::PlayerGauges;
 use crate::rights::{Rights, ServerRights};
 use crate::roles::{BODY, FLY, NOCLIP};
+use crate::session::placement::{Settle, place, settle};
+use crate::session::{JoinLimits, Placing, SessionPlayer, posture_at};
 use crate::trail::PlayerTrail;
 use crate::world::{ChunkGeneration, SpawnPoint};
 

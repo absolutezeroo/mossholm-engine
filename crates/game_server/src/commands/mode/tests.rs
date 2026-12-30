@@ -11,7 +11,8 @@ use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
 use crate::inventory::{Inventory, InventoryLimits};
-use crate::session::{KeptMode, LinkIdentity, SessionPlayer, Sessions};
+use crate::joining::KeptMode;
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 use crate::world::ChunkSaves;
 
 /// A server app with the modes `a:free`, `a:plain`, `b:free`; `cheats` is the world's `allow_cheats`.

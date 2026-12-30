@@ -2,7 +2,7 @@
 //!
 //! - Each link gets a [`CommandLimiter`] (a token bucket in ticks) when its identity is
 //!   resolved (`LinkIdentity`), and its [`Rights`] when its player spawns
-//!   (`session::join`): the host is the owner (every capability), anyone else its
+//!   (`joining::join`): the host is the owner (every capability), anyone else its
 //!   stored role and grants ([`ServerRights::rights_for`], with its number: a configured admin
 //!   of a dedicated server is at least admin; what the database holds is kept on the link as
 //!   [`StoredRights`]), else the default role (`player`).
@@ -224,7 +224,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             names::send_command_names
                 .in_set(ServerSet::Commands)
-                .after(crate::session::follow_rights),
+                .after(crate::joining::follow_rights),
         );
     builtin::register(app);
     permissions::register(app);
@@ -248,7 +248,7 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player
-/// (`session::join`), which knows its stored grants.
+/// (`joining::join`), which knows its stored grants.
 fn grant_rights(
     add: On<'_, '_, Add<LinkIdentity>>,
     limits: Option<Res<'_, CommandLimits>>,
@@ -352,7 +352,7 @@ pub(crate) fn dispatch_commands(world: &mut World) {
 /// of D5-5d): an ended `mossholm.fly` grant must stop the flight at its end, not at the player's
 /// next command. The wall clock is read only when some link's rights have an end; only links
 /// past theirs are computed (their players found by `ControlledBy`), so the cost follows the
-/// grants that end (INV-30). `session::follow_rights` then applies the change to the player.
+/// grants that end (INV-30). `joining::follow_rights` then applies the change to the player.
 pub(crate) fn end_grants(
     mut links: Query<
         '_,

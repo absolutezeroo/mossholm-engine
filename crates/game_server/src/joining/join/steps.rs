@@ -20,12 +20,11 @@ use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::edit::EditLimiter;
 use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering, with_given};
 use crate::inventory::{Inventory, given_by, settle_worn};
+use crate::joining::modes::KeptMode;
+use crate::joining::move_abilities;
+use crate::joining::saves::LastSaved;
 use crate::rights::{SessionGrants, StoredRights};
-use crate::session::cooldowns::Cooldowns;
-use crate::session::modes::KeptMode;
-use crate::session::move_abilities;
-use crate::session::placement::{Placing, any_in_world};
-use crate::session::saves::LastSaved;
+use crate::session::{Cooldowns, Placing, any_in_world};
 use crate::streaming::ChunkStream;
 
 /// What a load's answer leads to: a step, or another load after the back-off.
@@ -517,7 +516,7 @@ impl JoinContext<'_> {
             ReplicationSender,
         ));
         // Its rights, and what the world database holds of it kept on the link for the
-        // commands that change it (`session::follow_rights` keeps the abilities in step).
+        // commands that change it (`joining::follow_rights` keeps the abilities in step).
         if let Some(rights) = rights {
             commands.entity(link).insert(rights);
         }

@@ -36,15 +36,13 @@ use game_sim::{Bodies, GaugeNames, Items, PlayModes, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::MessageSender;
 
-use super::ids::PlayerIds;
-use super::limits::JoinLimits;
 use super::modes::{KeptMode, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
-use super::sessions::{JoinRefusal, SessionPlayer, Sessions};
 use crate::edit::EditLimits;
 use crate::gauges::{BodyRules, GaugeRules};
 use crate::inventory::{Inventory, InventoryLimits, WornItems};
 use crate::rights::ServerRights;
+use crate::session::{JoinLimits, JoinRefusal, PlayerIds, SessionPlayer, Sessions};
 use crate::streaming::StreamingLimits;
 use crate::world::{
     ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,

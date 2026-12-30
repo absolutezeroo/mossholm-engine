@@ -2,7 +2,7 @@
 //! of the packs' bodies, or the players' own again without a name. Taken only where it fits, at the
 //! same feet: nothing is pushed or lifted, and a box enlarged into a wall could walk through it
 //! (`game_sim::move_aabb` ignores what the box already overlaps). It goes with the right
-//! (`session::follow_rights`). Not saved: a player that comes back has the players' body, lifted
+//! (`joining::follow_rights`). Not saved: a player that comes back has the players' body, lifted
 //! if it only fitted there in a smaller one.
 
 use bevy::prelude::*;

@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::{ModeSave, StoredMode};
 
-use super::sessions::SessionPlayer;
 use crate::inventory::{AsideSets, Inventory};
+use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
 #[cfg(test)]

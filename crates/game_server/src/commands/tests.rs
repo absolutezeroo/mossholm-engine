@@ -337,7 +337,7 @@ fn a_world_without_cheats_grants_no_flight() {
     );
     let abilities = |app: &App, provider| {
         let server = app.world().resource::<ServerRights>();
-        crate::session::move_abilities(server, &server.rights_of(provider))
+        crate::joining::move_abilities(server, &server.rights_of(provider))
     };
     crate::insert_world_rules(&mut app, meta(true));
     assert_eq!(
