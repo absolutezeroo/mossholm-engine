@@ -52,11 +52,8 @@ fn the_three_files_hold_every_entry() {
             assert!(wit.contains(&format!("export {name}:")), "{name}");
         }
         for read in module.reads {
-            assert!(
-                wit.contains(&format!("{}: func(", read.name)),
-                "{}",
-                read.name
-            );
+            let name = read.name.replace('_', "-");
+            assert!(wit.contains(&format!("{name}: func(")), "{name}");
         }
         for command in module.commands {
             let case = format!("{}-{}", module.name, command.name.replace('_', "-"));
