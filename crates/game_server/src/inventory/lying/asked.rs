@@ -51,6 +51,12 @@ impl<'a> Asking<'a> {
         }
     }
 
+    /// Whether `player` was refused the stack `id` too lately to ask again.
+    pub(super) fn is_refused(&self, player: Entity, id: LyingId) -> bool {
+        let until = self.refusals.0.get(&(player, id));
+        self.judge.is_some() && until.is_some_and(|&until| until > self.now)
+    }
+
     /// Whether `player`, who walks over the stack `id` and holds the slot `selected`, may pick it up in this tick. One
     /// none of which has room is let through, for its caller to find that out.
     pub(super) fn lets(
@@ -60,13 +66,13 @@ impl<'a> Asking<'a> {
         players: &Query<'_, '_, PlayerParts>,
         (player, id, selected): (Entity, LyingId, u16),
     ) -> bool {
+        if self.is_refused(player, id) {
+            return false;
+        }
         let Some(judge) = self.judge.as_mut() else {
             return true;
         };
         let refused = self.refusals.0.get(&(player, id)).copied();
-        if refused.is_some_and(|until| until > self.now) {
-            return false;
-        }
         let Some(what) = system.would_pick_up(player, id, selected) else {
             return true;
         };

@@ -93,7 +93,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Fluid
 
-**Fluid** (ADR 0047, water step W1, `components/fluid.rs` `type_fluid`, `type_fluid_rule`, `fluid_problems`): `fluid(spread: (..), motion: (..), contact: (..))` is a **trait** (per type, root list) generating the reserved `fluid_level` (`int(0, 7)`, 0 a source, default 0) and `fluid_falling` (`bool`, default `false`): 16 states, every one `LIQUID` (`BlockEntry::state_defs`), never solid nor opaque (the file's `solid` or `opaque` set is an error). `spread` (`FluidSpread`: `delay_ms` and `drain_delay_ms` 1 to `MAX_FLUID_DELAY_MS` (60,000), `drop_off` 1 to 7 levels per cell, `slope_search` 0 to 8 cells, `renewable: Some((sources: 2..=4, needs_support))` or none) and `contact` (`FluidContact`: `breathable`, `damage` 0 to 100 a second of its `harm`, the statuses it `gives` and `ends`, `resets_fall`) are server data: `load_packs` collects them into `ServerRules::fluids` (type name to `FluidRule`), never the registry, its snapshot or its hash. `motion` (`FluidMotionSpec`: `half_life_ms` and `sprint_half_life_ms` 1 to 10,000, terminal speeds `swim`, `sprint`, `rise`, `sink`, `current` 0 to 20 blocks a second) compiles into `game_voxel::fluid::FluidMotion` (speeds in thousandths, rounded) on `BlockTypeDef::fluid`, carried by the snapshot and the hash after the branching (`CONTENT_HASH_VERSION` 5: an option of seven `u16` varints, `content_hash::fluid_values`' order), counted by the report's bytes, printed per type (`fluid: half-life ..`, `TypeReport::fluid`, `REPORT_FORMAT` 8) and compared as a note (`Change::FluidChanged`). Never with another trait, a shape component, `connects`, `joins`, `swing`, `replaceable` or `collapse` (root list or permutation: an error each); every out-of-range value an error at the component's line, all at once. The survival pack's `water` (250 ms steps, fast draining, renewable, sky cap 12, Minecraft's speeds) and `lava` (1.5 s steps, two levels a cell, not renewable, light 15), not placeable until buckets. Tests `blocks/components/tests/fluids.rs` `a_fluid_generates_its_levels_and_is_liquid`, `a_fluid_is_refused_where_it_cannot_flow`; the preimage pin (`snapshot/tests.rs`).
+**Fluid** (ADR 0047, water step W1, `components/fluid.rs` `type_fluid`, `type_fluid_rule`, `fluid_problems`): `fluid(spread: (..), motion: (..), contact: (..))` is a **trait** (per type, root list) generating the reserved `fluid_level` (`int(0, 7)`, 0 a source, default 0) and `fluid_falling` (`bool`, default `false`): 16 states, every one `LIQUID` (`BlockEntry::state_defs`), never solid nor opaque (the file's `solid` or `opaque` set is an error). `spread` (`FluidSpread`: `delay_ms` and `drain_delay_ms` 1 to `MAX_FLUID_DELAY_MS` (60,000), `drop_off` 1 to 7 levels per cell, `slope_search` 0 to 8 cells, `renewable: Some((sources: 2..=4, needs_support))` or none) and `contact` (`FluidContact`: `breathable`, `damage` 0 to 100 a second of its `harm`, taken every `every_ms`, 100 to 600,000 (500), the statuses it `gives` and `ends`, `resets_fall`) are server data: `load_packs` collects them into `ServerRules::fluids` (type name to `FluidRule`), never the registry, its snapshot or its hash. `motion` (`FluidMotionSpec`: `half_life_ms` and `sprint_half_life_ms` 1 to 10,000, terminal speeds `swim`, `sprint`, `rise`, `sink`, `current` 0 to 20 blocks a second) compiles into `game_voxel::fluid::FluidMotion` (speeds in thousandths, rounded) on `BlockTypeDef::fluid`, carried by the snapshot and the hash after the branching (`CONTENT_HASH_VERSION` 5: an option of seven `u16` varints, `content_hash::fluid_values`' order), counted by the report's bytes, printed per type (`fluid: half-life ..`, `TypeReport::fluid`, `REPORT_FORMAT` 8) and compared as a note (`Change::FluidChanged`). Never with another trait, a shape component, `connects`, `joins`, `swing`, `replaceable` or `collapse` (root list or permutation: an error each); every out-of-range value an error at the component's line, all at once. The survival pack's `water` (250 ms steps, fast draining, renewable, sky cap 12, Minecraft's speeds) and `lava` (1.5 s steps, two levels a cell, not renewable, light 15), not placeable until buckets. Tests `blocks/components/tests/fluids.rs` `a_fluid_generates_its_levels_and_is_liquid`, `a_fluid_is_refused_where_it_cannot_flow`; the preimage pin (`snapshot/tests.rs`).
 
 ### Holds fluid
 
@@ -273,10 +273,14 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 
 `PackBodies::new` asks the same of any list (order, names, ranges, `MAX_BODIES`), so the snapshot, which ends with the bodies (`CONTENT_HASH_VERSION` 18), brings nothing a pack could not say. What the ranges do not tell (eyes over the head, a speed that never builds up, a box reading too many cells) is `game_sim`'s: `Bodies::of_packs` refuses it: the server's `load_content` tells every such body at its file, before a world is made of the content, `insert_world_registry` asks again, and a client that installs a snapshot disconnects, nothing installed. `cargo xtask content-report` cannot tell it (this crate knows no simulation), and says so. The report writes each body with what it says, in its author's units (`Body::said`, digits enough to read back the same integer), and compares two reports value by value.
 
+**The noise of a body** (`BodyNoise`, the section `noise` of the same file): how far creatures hear its steps, its runs and its work. The server's
+alone, so it is no field of `Body`, which is hashed and sent: `load_bodies` gives it beside the bodies (`LoadedBodies`), through the same `based_on` and the
+same `body_changes` (`Says` holds the two that one file says), and it goes in `ServerRules::noises`.
+
 `body_changes/<name>.ron` (`src/bodies/load/changes.rs`) says what a pack changes of the bodies of those it depends on, `bodies` and `changes`,
 the latter a `BodyFile` without `based_on`. `Changes` holds every such file, a pack after those it depends on whatever the order they
 are given in; `resolved` lays them over the body's own file at each level of `based_on`, so that what is based on a changed body has the change
-and still says otherwise. Two files clash when a field, as `Body::said` writes it, is not said alike by both: refused, unless one's pack
+and still says otherwise. Two files clash when a field, as `Says::said` writes it (`Body::said`, then the noise), is not said alike by both: refused, unless one's pack
 depends on the other's. All of it happens in `load_bodies`, before `PackBodies`, which holds the bodies as they come out and nothing of who
 changed them: the snapshot and the hash keep their layout, and packs without changes their bytes. `LoadedPacks::body_changes` has the files
 that made each changed body, for the server to name when `game_sim` refuses it. Tests: `src/bodies/load/tests/changes.rs`.
@@ -482,6 +486,10 @@ weather that no other says it comes `after` gives way to the first weather (`Sky
 an add-on adds a weather without a word in the game's file. Every weather must be reached from the
 first.
 
+**The light by the hour** (`Daylight`, the entry `daylight` of the same file, a slot of its own) is for the server's creatures alone. So it is no
+field of `SkyRules`, which is hashed and sent: `load_skies` gives that of the worlds' sky beside the skies, and it goes in
+`ServerRules::daylight`. What is drawn is the look's.
+
 **`secret_draw`** (`draw.rs`): the keyed hash the server draws its weather with, which tells nothing of the
 secret it is given, unlike the mixing used for the land.
 
@@ -533,14 +541,14 @@ goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Te
 `src/pack_rules/harms/tests.rs`, `components/tests/combinations.rs`.
 
 `destroys_items` (ADR 0091), beside them, names the harm by which a block destroys the stacks that lie against it, a
-fluid included; an item's `lies` (`src/items/lying.rs`, `ServerRules::lying`) names those it survives, and how long it lies.
-The server's alone too. Tests: `src/items/tests/lying.rs`.
+fluid included; an item's `lies` (`src/items/lying.rs`, `ServerRules::lying`) names those it survives, how long it lies, and when and from how
+far it is picked up (`taken_after_s`, `thrower_waits_s`, `taken_within`). The server's alone too. Tests: `src/items/tests/lying.rs`.
 
 ## Creatures
 
 `load_creatures` (`src/creatures.rs` the types, `src/creatures/load.rs` the checks, ADR 0096 and 0097) reads each pack's
 `creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `rules/gauges/` (`Creature::gauges` is
-a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
+a `PackGauges`); senses, with what a wall, sleep, sneaking and the dark leave of them and how long it remembers; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
 over, avoids or likes, fluids, how deep it drops, whether it only goes straight); and the deeds, each with a rank, a weight, tests, a rest and steps.
 `tags/creatures/<name>.ron` are groups a creature joins from its own file or by a change; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step

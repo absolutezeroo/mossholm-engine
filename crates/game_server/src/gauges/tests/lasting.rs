@@ -371,6 +371,7 @@ fn a_fluid_gives_a_status_and_another_ends_it() {
         ends: ends.iter().map(|&name| name.to_owned()).collect(),
         resets_fall: false,
         harm: None,
+        every_ms: 500,
     };
     let burns = contact(Some("m:fire"), &[]);
     game.act(|lasting| lasting.step(Some(&burns)));

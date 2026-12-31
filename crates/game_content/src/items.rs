@@ -37,7 +37,10 @@ pub use held::{HeldItems, HeldRules, MAX_GIVEN};
 pub(crate) use holders::Taken;
 pub use holders::{HolderItems, MAX_HOLDER_NAMES};
 pub(crate) use load::{ItemBlock, ItemPack, ItemRules, LoadedItems, load_hand, load_items};
-pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
+pub use lying::{
+    LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED, MAX_TAKEN_WITHIN, TAKEN_AFTER_MS,
+    TAKEN_WITHIN, THROWER_WAITS_MS,
+};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{
     BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_PUSH, MAX_STRUCK, STRIKE_REACH,

@@ -37,6 +37,41 @@ fn an_item_says_how_long_it_lies_and_what_it_survives() {
     harms(&[("burn.ron", r#"(takes_from: "mymod:life")"#)]).unwrap();
 }
 
+/// The times in milliseconds, the distance in 1/4096 of a block; what is left out is the reader's to decide.
+#[test]
+fn an_item_says_when_and_from_how_far_it_is_picked_up() {
+    let loaded = with_items(&[
+        (
+            "spark.ron",
+            "(lies: (taken_after_s: 0, thrower_waits_s: 5, taken_within: 2.5))",
+        ),
+        (
+            "far.ron",
+            "(lies: (taken_after_s: 60, thrower_waits_s: 60, taken_within: 4))",
+        ),
+        ("leaf.ron", "(lies: ())"),
+    ])
+    .unwrap();
+    let says: Vec<_> = (loaded.rules.lying.iter())
+        .map(|(name, rules)| {
+            let times = (rules.taken_after_s, rules.thrower_waits_s);
+            (name, times, rules.taken_within)
+        })
+        .collect();
+    assert_eq!(
+        says,
+        [
+            (
+                "mymod:far",
+                (Some(60_000), Some(60_000)),
+                Some(MAX_TAKEN_WITHIN)
+            ),
+            ("mymod:leaf", (None, None), None),
+            ("mymod:spark", (Some(0), Some(5000)), Some(10_240)),
+        ]
+    );
+}
+
 #[test]
 fn what_cannot_be_is_told_with_its_file() {
     for (section, expected) in [
@@ -44,6 +79,14 @@ fn what_cannot_be_is_told_with_its_file() {
         ("lasts: S(86401)", "expected 1 to 86400"),
         (r#"survives: ["burn"]"#, "`burn` is no name of a harm"),
         ("for_ever: true", "for_ever"),
+        ("taken_after_s: 60.1", "60.1 is not from 0 to 60 seconds"),
+        ("taken_after_s: -1", "-1 is not from 0 to 60 seconds"),
+        ("thrower_waits_s: 61", "61 is not from 0 to 60 seconds"),
+        ("taken_within: 4.5", "`taken_within: 4.5`, expected 0 to 4"),
+        (
+            "taken_within: -0.5",
+            "`taken_within: -0.5`, expected 0 to 4",
+        ),
     ] {
         let file = format!("(lies: ({section}))");
         let told = problems(&[("thing.ron", &file)]);

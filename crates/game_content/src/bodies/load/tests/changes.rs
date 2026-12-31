@@ -134,6 +134,45 @@ fn what_is_based_on_a_changed_body_has_the_change_unless_it_says_otherwise() {
     );
 }
 
+/// How far a body is heard is changed as its other fields are, one at a time, by a file that says nothing else too; what
+/// both sides hold of it is not moved by it. Two files that say it otherwise clash.
+#[test]
+fn the_noise_of_a_body_is_changed_as_the_rest_of_it() {
+    let horse = r#"(bodies: ["game:horse"], changes: (noise: (step: 2, run: 30)))"#;
+    let foal = r#"(bodies: ["game:foal"], changes: (noise: (run: 4.5)))"#;
+    let its = [("foal.ron", foal), ("horse.ron", horse)];
+    let loud = changing("loud", &its);
+    let loaded = load_mods(&[GAME, loud]).unwrap();
+    let noise = |step, run| BodyNoise {
+        step: Some(step),
+        run: Some(run),
+        work: None,
+    };
+    let expected = [
+        ("game:foal".to_owned(), noise(2 * U, 4 * U + U / 2)),
+        ("game:horse".to_owned(), noise(2 * U, 30 * U)),
+    ];
+    assert_eq!(loaded.noises, BodyNoises::from(expected));
+    assert_eq!(loaded.bodies, load_mods(&[GAME]).unwrap().bodies);
+
+    let quiet =
+        r#"(bodies: ["game:horse"], changes: (noise: (step: 1, run: 30), walk: (speed: 5)))"#;
+    let its = [("horse.ron", quiet)];
+    let quiet = changing("quiet", &its);
+    let faults = told(&[GAME, loud, quiet]);
+    assert_eq!(faults.len(), 1, "{faults:#?}");
+    assert!(
+        faults[0].contains("`noise.step` of `game:horse`"),
+        "{faults:#?}"
+    );
+    let far = r#"(bodies: ["game:horse"], changes: (noise: (work: 49)))"#;
+    let faults = told(&[GAME, changing("far", &[("horse.ron", far)])]);
+    assert_eq!(
+        faults,
+        ["far/body_changes/horse.ron: `changes`: `noise.work` is 49, outside 0 to 48"]
+    );
+}
+
 /// The body that the game gives players is one like the others: it is changed, and they still have it.
 #[test]
 fn the_players_body_is_changed_too() {

@@ -10,6 +10,8 @@
 mod load;
 pub(crate) mod units;
 
+use std::collections::BTreeMap;
+
 use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};
 
@@ -310,6 +312,59 @@ pub struct BodyCling {
     pub sprint: Option<u16>,
 }
 
+/// How far what a body does is heard, in blocks, by a creature that hears at 1 (`senses`, in its file): 0 to 48, 0 being
+/// never. The body of a creature says it as that of a player. It is as loud on any ground, and makes no noise
+/// while it sneaks, stands or is off the ground.
+///
+/// Read by the server alone, whose creatures hear: neither in the content hash nor sent, and so no field of [`Body`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BodyNoise {
+    /// Its steps; 8 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub step: Option<i32>,
+    /// Its steps while it sprints; 16 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub run: Option<i32>,
+    /// A block that a player of this body breaks or places; 24 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub work: Option<i32>,
+}
+
+/// What the bodies of a set of packs say of their noise, by name (`pack:name`): only those that say something.
+pub type BodyNoises = BTreeMap<String, BodyNoise>;
+
+impl BodyNoise {
+    /// Every value outside its range.
+    fn out_of_range(self) -> impl Iterator<Item = BodyRangeError> {
+        self.values().filter_map(|one| one.out_of_range())
+    }
+
+    /// What it says, as its author writes it.
+    fn said(self) -> impl Iterator<Item = (String, String)> {
+        self.values().filter_map(|one| one.said())
+    }
+
+    /// Every number it may say, said or not: 0 to 48 blocks each. A creature that hears well hears them from further,
+    /// up to a bound of the server's own.
+    fn values(self) -> impl Iterator<Item = BodyValue> {
+        let Self { step, run, work } = self;
+        [
+            ("noise.step", step),
+            ("noise.run", run),
+            ("noise.work", work),
+        ]
+        .into_iter()
+        .map(|(field, value)| BodyValue {
+            field,
+            value: value.map(i64::from),
+            min: 0,
+            max: i64::from(48 * SUB_BLOCK_UNITS),
+            units: SUB_BLOCK_UNITS,
+        })
+    }
+}
+
 /// A value of a body outside what the engine takes, in the units of [`Body`]; shown in those of its
 /// author.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
@@ -364,30 +419,37 @@ struct BodyValue {
     units: i32,
 }
 
+impl BodyValue {
+    /// What is wrong with it, when it is said and outside its bounds.
+    fn out_of_range(&self) -> Option<BodyRangeError> {
+        let value = self.value?;
+        (!(self.min..=self.max).contains(&value)).then_some(BodyRangeError {
+            field: self.field,
+            value,
+            min: self.min,
+            max: self.max,
+            units: self.units,
+        })
+    }
+
+    /// Its field and what is said of it, as its author writes it.
+    fn said(&self) -> Option<(String, String)> {
+        Some((self.field.to_owned(), shown(self.value?, self.units)))
+    }
+}
+
 impl Body {
     /// Every value outside its range, in the fields' order. The ranges are those of
     /// `docs/specs/bodies.md`; widening one later breaks no pack, narrowing one does.
     pub fn out_of_range(&self) -> Vec<BodyRangeError> {
-        self.values()
-            .filter_map(|one| {
-                let value = one.value?;
-                (!(one.min..=one.max).contains(&value)).then_some(BodyRangeError {
-                    field: one.field,
-                    value,
-                    min: one.min,
-                    max: one.max,
-                    units: one.units,
-                })
-            })
+        (self.values())
+            .filter_map(|one| one.out_of_range())
             .collect()
     }
 
     /// What it says that is not left to the engine, as its author writes it, in the fields' order.
     pub(crate) fn said(&self) -> Vec<(String, String)> {
-        let numbers = self.values().filter_map(|one| {
-            let value = one.value?;
-            Some((one.field.to_owned(), shown(value, one.units)))
-        });
+        let numbers = self.values().filter_map(|one| one.said());
         let guard = self.walk.edge_guard.map(|guard| {
             let guard = match guard {
                 EdgeGuard::Never => "never",

@@ -33,6 +33,96 @@ struct SkyRulesFile {
     /// The weathers, by name (`pack:name`).
     #[serde(deserialize_with = "unique_names")]
     weathers: BTreeMap<String, WeatherFile>,
+    /// How much light falls from the open sky as the hours go by, for the creatures: those that ask for it (`lit`),
+    /// that see less far in the dark, or that come in some light only. Left out, 4 of 15 at night, from 19.5 to 5, and
+    /// all of it from 7.5 to 17. What is drawn is for the look of the sky to say.
+    daylight: Option<DaylightFile>,
+}
+
+/// How much light falls from the open sky, from 0 to 15, as the hours go by.
+///
+/// ```ron
+/// // A bright night, gone early
+/// daylight: (night: 8, dawn: (3.5, 5), dusk: (19, 22))
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DaylightFile {
+    /// What falls at night, 0 to 15; by day, it is 15.
+    #[serde(default = "a_dark_night")]
+    night: u8,
+    /// The hour from which it grows and the one from which it is whole, 0 to 24, the first before the second; 5 and 7.5
+    /// when left out.
+    #[serde(default)]
+    dawn: Option<(f64, f64)>,
+    /// The hour from which it fades and the one from which it is night, not before the end of `dawn`; 17 and 19.5 when
+    /// left out.
+    #[serde(default)]
+    dusk: Option<(f64, f64)>,
+}
+
+const fn a_dark_night() -> u8 {
+    4
+}
+
+/// How much light falls from the open sky as the hours go by, as the server counts it: the clients draw what the
+/// sky's look says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Daylight {
+    /// What falls at night, from 0 to 15; by day, all of it.
+    pub night: u8,
+    /// The hour from which it grows and the one from which it is whole, in thousandths.
+    pub dawn: (u16, u16),
+    /// The hour from which it fades and the one from which it is night, in thousandths.
+    pub dusk: (u16, u16),
+}
+
+impl Daylight {
+    /// That of a sky that says nothing of it, and of a world without a sky.
+    pub const DEFAULT: Self = Self {
+        night: a_dark_night(),
+        dawn: (5_000, 7_500),
+        dusk: (17_000, 19_500),
+    };
+
+    fn problems(self) -> Vec<&'static str> {
+        let Self { night, dawn, dusk } = self;
+        let mut found = Vec::new();
+        if night > game_voxel::light::MAX_LIGHT_LEVEL {
+            found.push("a `night` past 15");
+        }
+        if dawn.0 >= dawn.1 || dawn.1 > dusk.0 || dusk.0 >= dusk.1 || dusk.1 > 24_000 {
+            found.push(
+                "expected the two hours of `dawn` then the two of `dusk`, from 0 to 24, each after the one before it",
+            );
+        }
+        found
+    }
+}
+
+impl Default for Daylight {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl From<DaylightFile> for Daylight {
+    fn from(file: DaylightFile) -> Self {
+        let hours = |(from, to): (f64, f64)| (thousandths(from), thousandths(to));
+        Self {
+            night: file.night,
+            dawn: file.dawn.map_or(Self::DEFAULT.dawn, hours),
+            dusk: file.dusk.map_or(Self::DEFAULT.dusk, hours),
+        }
+    }
+}
+
+/// What `load_skies` reads.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct LoadedSkies {
+    pub skies: PackSkies,
+    /// That of the sky worlds have, for the server alone.
+    pub daylight: Daylight,
 }
 
 /// How the hours of a day pass.
@@ -134,6 +224,7 @@ struct Pieces {
     biomes: BTreeMap<String, Slot<BiomeSky>>,
     first_weather: Option<Slot<String>>,
     weathers: BTreeMap<String, Slot<NamedWeather>>,
+    daylight: Option<Slot<Daylight>>,
 }
 
 impl Pieces {
@@ -145,6 +236,7 @@ impl Pieces {
             biomes,
             first_weather,
             weathers,
+            daylight,
         } = &file.read;
         if let Some(day) = day {
             let parts: Vec<NamedPart> = (day.parts.iter())
@@ -167,6 +259,12 @@ impl Pieces {
                 errors.push(problem(&file.at(&at, None), message));
             }
             file.fill(&mut self.day, file.at("day", None), day, errors);
+        }
+        if let Some(daylight) = *daylight {
+            let (at, daylight) = (file.at("daylight", None), Daylight::from(daylight));
+            let found = daylight.problems();
+            errors.extend(found.into_iter().map(|message| problem(&at, message)));
+            file.fill(&mut self.daylight, at, daylight, errors);
         }
         for (name, biome) in biomes {
             let at = file.at("biome", Some(name));
@@ -260,8 +358,8 @@ impl Pieces {
 }
 
 /// Every sky of `packs`, each with what others add to it, and the one the game pack gives worlds
-/// (`world_sky`).
-pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, LoadError> {
+/// (`world_sky`), with its light.
+pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<LoadedSkies, LoadError> {
     let mut errors = Vec::new();
     let files = Files::<SkyRulesFile>::read(packs, "world/skies", &mut errors);
     let mut pieces: BTreeMap<&str, Pieces> = BTreeMap::new();
@@ -280,6 +378,9 @@ pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, 
             Err(error) => errors.extend(error),
         }
     }
+    let lights: BTreeMap<String, Daylight> = (pieces.iter())
+        .filter_map(|(name, pieces)| Some(((*name).to_owned(), pieces.daylight.as_ref()?.value)))
+        .collect();
     let skies: Vec<(String, SkyRules)> = (pieces.into_iter())
         .map(|(name, pieces)| {
             let file = files
@@ -308,6 +409,11 @@ pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, 
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    PackSkies::new(skies, world)
-        .map_err(|error| LoadError::Invalid(vec![problem("skies", error.to_string())]))
+    let skies = PackSkies::new(skies, world)
+        .map_err(|error| LoadError::Invalid(vec![problem("skies", error.to_string())]))?;
+    let daylight = (skies.world()).and_then(|(name, _)| lights.get(name).copied());
+    Ok(LoadedSkies {
+        daylight: daylight.unwrap_or_default(),
+        skies,
+    })
 }

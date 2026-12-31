@@ -247,6 +247,7 @@ fn player(feet: game_voxel::SubBlockPos) -> Met {
         eyes: 6636,
         half: 1229,
         loud: 8.0,
+        works: 24.0,
         sneaks: false,
         is_nothing: false,
         lit: None,
@@ -395,7 +396,12 @@ const FEARS: &str = r#"
 /// The fear after ten seconds of one that stands at the origin, faces north, and has `met` near it in a world
 /// that `change` changed.
 fn fear_of(met: Met, change: impl Fn(&Shipped, &mut VoxelWorld)) -> i32 {
-    let shipped = with(FEARS, r#"(name: "wait", do: stand(s: 100))"#);
+    fear_in(FEARS, met, change)
+}
+
+/// The same for one that senses and feels as `fears` says.
+fn fear_in(fears: &str, met: Met, change: impl Fn(&Shipped, &mut VoxelWorld)) -> i32 {
+    let shipped = with(fears, r#"(name: "wait", do: stand(s: 100))"#);
     let mut world = field();
     change(&shipped, &mut world);
     let mut game = Game::new(&shipped, world, feet(0, 0, 0));
@@ -455,6 +461,39 @@ fn one_is_sensed_by_any_way_that_may() {
     assert_eq!(fear_of(sneaks(-10), open), 0, "seen from half as far");
 }
 
+/// What a wall, the dark and sneaking take from its senses is for its file to say.
+#[test]
+fn what_its_senses_lose_is_as_its_file_says() {
+    let keen = FEARS
+        .replace("angle: 180", "angle: 180, sneaking: 1, lit: (0, 4)")
+        .replace("hears: 1", "hears: 1, through_walls: 1");
+    let open = |_: &Shipped, _: &mut VoxelWorld| {};
+    let wall = |shipped: &Shipped, world: &mut VoxelWorld| {
+        for y in 0..4 {
+            across_z(world, -2, y, shipped.stone());
+        }
+    };
+    let walks = player(feet(0, 0, -5));
+    assert_eq!(fear_of(walks, wall), 0);
+    assert!(fear_in(&keen, walks, wall) > 0, "as well through a wall");
+    let silent = Met {
+        loud: 0.0,
+        ..player(feet(0, 0, -10))
+    };
+    let sneaks = Met {
+        sneaks: true,
+        ..silent
+    };
+    assert_eq!(fear_of(sneaks, open), 0);
+    assert!(fear_in(&keen, sneaks, open) > 0, "as far when it sneaks");
+    let dark = Met {
+        lit: Some(4),
+        ..silent
+    };
+    assert_eq!(fear_of(dark, open), 0);
+    assert!(fear_in(&keen, dark, open) > 0, "light enough for it");
+}
+
 /// A row of blocks to the north, at `z`.
 fn across_z(world: &mut VoxelWorld, z: i32, y: i32, block: BlockId) {
     for x in -20..20 {
@@ -478,6 +517,45 @@ fn one_asleep_sees_nothing_and_hears_half_as_well() {
     };
     assert!(fear(-3) > 0);
     assert_eq!(fear(-6), 0);
+}
+
+#[test]
+fn a_light_sleeper_hears_as_well_as_awake() {
+    let fears = FEARS.replace("hears: 1", "hears: 1, asleep: 1");
+    let shipped = with(&fears, r#"(name: "sleep", do: sleep(s: 100))"#);
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    game.think();
+    assert_eq!(game.shown.act.as_ref().unwrap().as_str(), "sleep");
+    game.near = vec![player(feet(0, 0, -6))];
+    for _ in 0..10 * TICK_HZ {
+        game.tick();
+    }
+    assert!(game.gauge(0) > 0);
+}
+
+/// It knows where one was for as long as its file says, ten seconds without a word of it.
+#[test]
+fn it_remembers_as_long_as_its_file_says() {
+    let knows_after = |senses: &str, s: u32| {
+        let shipped = with(senses, r#"(name: "wait", do: stand(s: 100))"#);
+        let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+        game.near = vec![player(feet(0, 0, -4))];
+        for _ in 0..TICK_HZ {
+            game.tick();
+        }
+        assert_eq!(game.mind.inner.knows.len(), 1);
+        game.near.clear();
+        for _ in 0..s * TICK_HZ {
+            game.tick();
+        }
+        game.mind.inner.knows.len()
+    };
+    let plain = "senses: (sees: (range: 16)),";
+    assert_eq!((knows_after(plain, 8), knows_after(plain, 12)), (1, 0));
+    let short = "senses: (sees: (range: 16), remembers_s: 2),";
+    assert_eq!((knows_after(short, 1), knows_after(short, 4)), (1, 0));
+    let long = "senses: (sees: (range: 16), remembers_s: 20),";
+    assert_eq!((knows_after(long, 18), knows_after(long, 22)), (1, 0));
 }
 
 #[test]

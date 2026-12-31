@@ -86,16 +86,16 @@ fn one_gets_used_to_the_same_work() {
     };
     let mut works = |x| {
         noise.comes_from(feet(x, 0, 0));
-        noise.loud()
+        noise.loud(24.0)
     };
     let (first, second) = (works(0), works(3));
-    assert!((first - WORK_HEARD).abs() < 0.01 && second < first);
+    assert!((first - 24.0).abs() < 0.01 && second < first);
     for _ in 0..99 {
         works(0);
     }
     let last = works(0);
-    assert!((last - WORK_HEARD * NEVER_USED_TO).abs() < 0.01, "{last}");
-    assert!((works(40) - WORK_HEARD).abs() < 0.01);
+    assert!((last - 24.0 * NEVER_USED_TO).abs() < 0.01, "{last}");
+    assert!((works(40) - 24.0).abs() < 0.01);
 }
 
 #[test]

@@ -48,7 +48,7 @@ fears is nobody else's, and no player has it.
         "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
     },
-    // At 1: a step is heard at 8 blocks, a run at 16, a block broken at 24. Smell goes through walls.
+    // At 1, unless a body says otherwise: a step is heard at 8 blocks, a run at 16, a block broken at 24. Smell goes through walls.
     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 16, each_s: 70, at_once: 10),
@@ -115,12 +115,14 @@ creature tries an impossible way at every thought.
 
 ### Senses and memory
 
-- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking halves the range, and the dark leaves
-  of it what `dark` says. A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
+- **Seen**: within its range and angle, with no opaque block between the eyes. Sneaking leaves of the range what `sneaking` says, half
+  without it, and the dark what `dark` says, by the light `lit` says. A look every quarter of a second beside a player, every second far from all, at the 16 nearest.
 - **Heard**: how loud one is comes from what its body does: nothing when it stands or sneaks, a step, a run. A block
-  broken or placed is heard at once, from 24 blocks. A wall halves it.
+  broken or placed is heard at once. How far is for the file of the body to say (`noise`, 2026-12-31): 8, 16 and 24 blocks without
+  it, 48 at most. A wall leaves of it what the hearer's `through_walls` says, half without it.
 - **Only those its file speaks of** are looked at: a herd costs nothing to its own.
-- **Remembered**: eight others at most, each with where and when it was last sensed, for ten seconds: one that ran behind
+- **Remembered**: eight others at most, each with where and when it was last sensed, for ten seconds unless its
+  file says otherwise (`remembers_s`): one that ran behind
   a wall is still fled. A feeling by individual, that feeding and striking move, comes with V6 and V7, and is saved.
 - **Tells its group**: `call` is the only way: the far one that heard nothing goes on grazing.
 
@@ -413,7 +415,8 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   and for all, drawn from the seed: worlds made before get theirs as their land is next seen) and `over_time` (around who plays, out
   of the sight of all, fewer than `most_near`). `where` asks biomes, blocks, the open sky or not, a height, a light; `hours`
   holds for `over_time`. `leaves` makes one that is not kept and goes when nobody is near: for the things of the dark.
-- Light is worked out by the server at the places tried alone: lamps and sky, a level less a block, the night at 4 of 15.
+- Light is worked out by the server at the places tried alone: lamps and sky, a level less a block, the night at 4 of 15 unless the
+  file of the sky says otherwise (`daylight`).
 - The game's: each of the twelve animals has its file. Rabbits and birds come back slowly; the others do not, before V7 and V10.
 - `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
 - Left for later: `most_close` (V7), a world's option against danger (V6).
@@ -428,7 +431,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   gauges. A call is a noise as well: who hunts the caller hears it. One that was told of somebody does not tell it again:
   an alarm goes as far as the call of the one that saw.
 - **Day, night and weather.** The tests `lit`, `under_sky`, `weather` and the step `to_cover`; in the dark one is seen from
-  less far (`sees.dark`), and through a wall one is heard half as far. The same work in one place is heard less and less.
+  less far (`sees.dark`), and through a wall one is heard less far (`through_walls`). The same work in one place is heard less and less.
 - **What one hears and sees of it.** In its look: `calls`, sounds and particles with each movement (`gives`) and each act,
   its `steps` on the sounds of the ground, `coats` (a tint, or another picture on the same model) and `sizes`. The coat and the size
   go by a number the server tells once, drawn from the number it is saved under: the same after a year.
@@ -662,7 +665,7 @@ mood, which decide what is given, with numbers players dispute: hence no hidden 
 | A call at every tick | Never two in half a second, whatever the file says; 64 hear one at most, and eight wait to be heeded |
 | More than 64 would hear a call | The nearest do; those as near as each other in turn, whichever came first |
 | Another prey crosses between two steps of a hunt | The hunt goes on after the first, as long as it is known; once forgotten, the nearest |
-| One that sleeps | Says nothing; hears half as well |
+| One that sleeps | Says nothing; hears half as well, or as its file says (`asleep`) |
 | It rains and there is nothing to stand under | The deed fails and rests; it goes on in the rain |
 | Two bodies in one place | The one that came last steps aside, unless its deed takes it elsewhere |
 | A client was not told of the caller, or has not drawn it | Not told of the call; or heard from where it is |

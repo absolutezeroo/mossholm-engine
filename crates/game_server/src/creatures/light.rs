@@ -4,27 +4,31 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_sim::HOUR;
+use bevy::prelude::Resource;
+use game_content::skies::Daylight;
+use game_sim::HOURS_PER_THOUSANDTH;
 use game_voxel::light::MAX_LIGHT_LEVEL;
 use game_voxel::{BlockFlags, BlockPos, Cell};
 
 use super::Land;
 use crate::world::ServerSky;
 
-/// What falls from the sky at night, from 0 to 15.
-const NIGHT: u8 = 4;
-/// When the day begins to come, is whole, begins to go and is gone, in the units of [`HOUR`].
-const DAWN: (u32, u32) = (5 * HOUR, 7 * HOUR + HOUR / 2);
-const DUSK: (u32, u32) = (17 * HOUR, 19 * HOUR + HOUR / 2);
+/// The light that falls from the open sky of the world, by the hour, as its sky says.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct WorldDaylight(pub Daylight);
 
-/// What falls from the open sky at `hour`, from 0 to 15.
-pub(super) fn of_the_sky(hour: u32) -> u8 {
-    let part = |(from, to): (u32, u32)| {
-        let (into, whole) = (hour.saturating_sub(from).min(to - from), to - from);
-        let more = u64::from(MAX_LIGHT_LEVEL - NIGHT);
-        u8::try_from(more * u64::from(into) / u64::from(whole)).unwrap_or(0)
+/// What falls from the open sky at `hour` (in the units of [`game_sim::HOUR`]) by `daylight`, from 0 to 15.
+pub(super) fn of_the_sky(daylight: Daylight, hour: u32) -> u8 {
+    let Daylight { night, dawn, dusk } = daylight;
+    let more = MAX_LIGHT_LEVEL.saturating_sub(night);
+    let part = |(from, to): (u16, u16)| {
+        let [from, to] = [from, to].map(|hour| u32::from(hour) * HOURS_PER_THOUSANDTH);
+        // The file was checked: it takes some time.
+        let whole = to.saturating_sub(from).max(1);
+        let into = hour.saturating_sub(from).min(whole);
+        u8::try_from(u64::from(more) * u64::from(into) / u64::from(whole)).unwrap_or(0)
     };
-    NIGHT + part(DAWN) - part(DUSK)
+    (night + part(dawn)).saturating_sub(part(dusk))
 }
 
 /// The light at `at`, from 0 to 15, `sky` being what falls from the open sky ([`of_the_sky`]).
@@ -98,16 +102,33 @@ fn beside(cell: BlockPos) -> impl Iterator<Item = BlockPos> {
 
 #[cfg(test)]
 mod tests {
+    use game_sim::HOUR;
+
     use super::super::tests::{field, shipped};
     use super::*;
 
     #[test]
     fn the_day_comes_and_goes() {
-        let at = |hour: u32| of_the_sky(hour * HOUR);
-        assert_eq!((at(0), at(5), at(23)), (NIGHT, NIGHT, NIGHT));
+        let at = |hour: u32| of_the_sky(Daylight::DEFAULT, hour * HOUR);
+        assert_eq!((at(0), at(5), at(23)), (4, 4, 4));
         assert_eq!((at(8), at(12), at(17)), (15, 15, 15));
-        assert!((NIGHT + 1..15).contains(&at(6)));
-        assert!((NIGHT + 1..15).contains(&at(18)));
+        // Eleven more in two hours and a half.
+        assert_eq!((at(6), at(7), at(18), at(19)), (8, 12, 11, 7));
+    }
+
+    #[test]
+    fn the_light_follows_the_file_of_the_sky() {
+        let daylight = Daylight {
+            night: 9,
+            dawn: (2_000, 4_000),
+            dusk: (20_000, 23_000),
+        };
+        let at = |hour: u32| of_the_sky(daylight, hour * HOUR);
+        assert_eq!([0, 2, 3, 4, 19].map(at), [9, 9, 12, 15, 15]);
+        assert_eq!([20, 21, 22, 23].map(at), [15, 13, 11, 9]);
+        // As dark, or as light, as may be.
+        let night = |night| of_the_sky(Daylight { night, ..daylight }, 0);
+        assert_eq!((night(0), night(15)), (0, 15));
     }
 
     #[test]

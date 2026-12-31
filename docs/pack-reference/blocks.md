@@ -1244,6 +1244,7 @@ What a fluid does to a body in it (ADR 0047, ADR 0086): server data.
 | `ends` | list of text | allowed | The statuses it ends, 16 at most, never the one it gives. |
 | `resets_fall` | `true` or `false` | refused | Falling into it cancels the fall's damage. |
 | `harm` | text | allowed | The kind of harm its `damage` is, `pack:name`, a file of `rules/harms/`; needed with a `damage`. |
+| `every_ms` | whole number, 0 or more | `500` | How long goes by between two of its harms, in milliseconds, 100 to 600000: each takes at once what its `damage` comes to in that time, the first as a body comes in. |
 
 ## FluidReaction
 

@@ -592,7 +592,8 @@ fn a_clip_that_cannot_be_used_leaves_the_one_there_was() {
             Ok(())
         }
     };
-    let mods = [FARM, changing("calm", &[("a.ron", &more)])];
+    let its = [("a.ron", more.as_str())];
+    let mods = [FARM, changing("calm", &its)];
     let (looks, told) =
         loaded(&mods, |packs| load_creature_looks_that_hold(packs, usable)).unwrap();
     let ewe = &looks["farm:ewe"];

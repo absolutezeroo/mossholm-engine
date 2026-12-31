@@ -5,6 +5,8 @@
     // It stays where it was left, and not with the others; nor does it go and see its like, as `creature_changes/curious.ron`
     // has the game's donkeys do, and what is based on them.
     without: ["does.rejoin", "does.see_the_load"],
+    // Used to people: it hears no better than another, sees who sneaks up to it as well as who walks, and soon forgets both.
+    senses: (sees: (range: 26, angle: 340, sneaking: 1), hears: 1, smells: 8, remembers_s: 4),
     group: (within: 24, most: 6, of: ["pack_donkey", "mossholm_survival:donkey", "mossholm_survival:donkey_foal"]),
     does: [
         // Asked for by `scripts/porter.luau` alone, each at a chest; it hears when they are over. What it fears comes before.

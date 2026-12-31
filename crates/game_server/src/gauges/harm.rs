@@ -19,9 +19,7 @@ use super::given::GivenKinds;
 use super::news::{self, News, Source};
 use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
-
-/// Ticks between two harms of a fluid: half a second.
-const FLUID_EVERY: u32 = TICK_HZ / 2;
+use crate::ticks::ticks_of_ms;
 
 /// What the content does to bodies: its fluids, its blocks, and the kinds of harm.
 #[derive(Resource, Debug, Default)]
@@ -97,6 +95,15 @@ pub(super) struct Hit {
     pub amount: i32,
     pub every: u32,
     pub source: Source,
+}
+
+impl Hit {
+    /// Whether it takes more than `other` as time passes; of two that take as much, whether it takes more at once.
+    fn outdoes(&self, other: &Self) -> bool {
+        // So much each so many ticks, the two brought to the same number of ticks.
+        let over = |hit: &Self, ticks: u32| i64::from(hit.amount) * i64::from(ticks.max(1));
+        (over(self, other.every), self.amount) > (over(other, self.every), other.amount)
+    }
 }
 
 /// Where a body is, and what it does.
@@ -366,7 +373,8 @@ impl Harmed {
     }
 }
 
-/// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most.
+/// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most as time passes, so
+/// that a block that seldom harms shields nobody from a fluid that does it often.
 fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     // Through blocks, it touches nothing.
@@ -374,7 +382,7 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
         return hits;
     }
     let mut add = |hit: Hit| match hits.iter_mut().find(|other| other.kind == hit.kind) {
-        Some(other) if other.amount < hit.amount => *other = hit,
+        Some(other) if hit.outdoes(other) => *other = hit,
         Some(_) => {}
         None => hits.push(hit),
     };
@@ -382,11 +390,14 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
         && contact.damage > 0
         && let Some(kind) = (contact.harm.as_deref()).and_then(|harm| rules.touch.kind(harm))
     {
+        let every = ticks_of_ms(contact.every_ms);
+        // What the ticks waited are worth, in thousandths, so that no pace takes less in a second than another: they are
+        // whole, and may last longer than the file says.
+        let amount = i64::from(contact.damage) * 1000 * i64::from(every) / i64::from(TICK_HZ);
         add(Hit {
             kind,
-            // What half a second takes, in thousandths.
-            amount: i32::from(contact.damage) * 500,
-            every: FLUID_EVERY,
+            amount: i32::try_from(amount).unwrap_or(i32::MAX),
+            every,
             source: Source::Fluid,
         });
     }

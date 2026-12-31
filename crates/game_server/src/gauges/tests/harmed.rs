@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::blocks::BodyDeed;
+use game_content::blocks::{BodyDeed, ServerRules};
 use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_net::{Act, PlayerAction};
@@ -35,7 +35,13 @@ struct Game {
 
 impl Game {
     fn on(floor: &str) -> Self {
-        let loaded = shipped();
+        Self::with_rules(floor, |_| {})
+    }
+
+    /// The same, once `change` said again what the blocks do.
+    fn with_rules(floor: &str, change: impl FnOnce(&mut ServerRules)) -> Self {
+        let mut loaded = shipped();
+        change(&mut loaded.rules);
         let manifest = parse_manifest(GAME_MANIFEST).unwrap();
         let source = HarmSource {
             dir: GAME_DIR,
@@ -241,6 +247,55 @@ fn a_fluid_that_burns_takes_each_half_second_what_it_does_in_one() {
     assert_eq!(game.life(), 16_000, "8 a second");
     game.stands(TICK_HZ / 2);
     assert_eq!(game.life(), 12_000);
+}
+
+/// As much in a second whatever its pace: less often, each harm takes more. What it waits is whole ticks, four for 110
+/// ms, and each harm takes what those are worth.
+#[test]
+fn a_fluid_harms_at_the_pace_its_file_says() {
+    for (every_ms, ticks, each) in [
+        (1000, TICK_HZ, 8000),
+        (100, TICK_HZ / 10, 800),
+        (110, 4, 1066),
+    ] {
+        let mut game = Game::with_rules("stone", |rules| {
+            let rule = rules.fluids.get_mut("mossholm_survival:lava").unwrap();
+            assert_eq!(
+                rule.contact.every_ms, 500,
+                "what the game's file leaves out"
+            );
+            rule.contact.every_ms = every_ms;
+        });
+        game.set(BlockPos::new(0, 0, 0), "lava");
+        game.stands(1);
+        assert_eq!(game.life(), 20_000 - each, "as it comes in, {every_ms}");
+        game.stands(ticks - 1);
+        assert_eq!(game.life(), 20_000 - each, "{every_ms}");
+        game.stands(1);
+        assert_eq!(game.life(), 20_000 - 2 * each, "{every_ms}");
+    }
+}
+
+/// Of one kind, what takes the most as time passes harms, not what takes the most at once.
+#[test]
+fn a_slow_block_shields_nobody_from_a_fast_fluid() {
+    let mut game = Game::with_rules("magma_block", |rules| {
+        let lava = rules.fluids.get_mut("mossholm_survival:lava").unwrap();
+        lava.contact.every_ms = 100;
+        let states = rules
+            .touch
+            .get_mut("mossholm_survival:magma_block")
+            .unwrap();
+        for state in states {
+            let hurts = state.hurts.as_mut().unwrap();
+            assert_eq!(lava.contact.harm.as_ref(), Some(&hurts.harm), "one kind");
+            (hurts.amount, hurts.every_ms) = (2000, 10_000);
+        }
+    });
+    let before = game.life();
+    game.set(BlockPos::new(0, 0, 0), "lava");
+    game.stands(1 + 3 * TICK_HZ / 10);
+    assert_eq!(game.life(), before - 4 * 800);
 }
 
 #[test]

@@ -14,6 +14,11 @@ fn manifest(id: &str, rest: &str) -> PackManifest {
 
 /// The bodies of packs given as `(id, the rest of the manifest, files)`.
 fn load(packs: &[(&str, &str, &[(&str, &str)])]) -> Result<PackBodies, LoadError> {
+    load_all(packs).map(|loaded| loaded.bodies)
+}
+
+/// The same, with their noises.
+fn load_all(packs: &[(&str, &str, &[(&str, &str)])]) -> Result<LoadedBodies, LoadError> {
     let manifests: Vec<PackManifest> = packs
         .iter()
         .map(|(id, rest, _)| manifest(id, rest))
@@ -28,7 +33,7 @@ fn load(packs: &[(&str, &str, &[(&str, &str)])]) -> Result<PackBodies, LoadError
             changes: &[],
         })
         .collect();
-    load_bodies(&sources).map(|loaded| loaded.bodies)
+    load_bodies(&sources)
 }
 
 fn one(files: &[(&str, &str)]) -> Result<PackBodies, LoadError> {
@@ -166,6 +171,38 @@ fn a_body_says_only_what_differs_from_the_one_it_is_based_on() {
     );
     let sneaking = last.postures.sneaking.unwrap();
     assert_eq!((sneaking.height, sneaking.eyes), (Some(U), Some(U / 2)));
+}
+
+/// How far it is heard goes from one body to those based on it, a field at a time, and is no part of what clients are
+/// given.
+#[test]
+fn the_noise_of_a_body_is_read_beside_it() {
+    let files: &[(&str, &str)] = &[
+        ("quiet.ron", "(noise: (step: 0, run: 4.5))"),
+        ("loud.ron", r#"(based_on: "game:quiet", noise: (run: 48))"#),
+        ("plain.ron", "()"),
+    ];
+    let loaded = load_all(&[("game", "game: true", files)]).unwrap();
+    let noise = |step, run| BodyNoise {
+        step: Some(step),
+        run: Some(run),
+        work: None,
+    };
+    let expected = [
+        ("game:loud".to_owned(), noise(0, 48 * U)),
+        ("game:quiet".to_owned(), noise(0, 4 * U + U / 2)),
+    ];
+    assert_eq!(loaded.noises, BodyNoises::from(expected));
+    assert_eq!(body(&loaded.bodies, "game:quiet"), Body::default());
+    let found = faults(one(&[("deafening.ron", "(noise: (step: -1, work: 48.1))")]));
+    let file = "game/bodies/deafening.ron";
+    assert_eq!(
+        found,
+        [
+            format!("{file}: `noise.step` is -1, outside 0 to 48"),
+            format!("{file}: `noise.work` is 48.1, outside 0 to 48"),
+        ]
+    );
 }
 
 #[test]

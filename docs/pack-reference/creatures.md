@@ -228,14 +228,23 @@ Which players are told of a gauge.
 ## CreatureSenses
 
 How a creature knows that another, or a player, is there. One way is enough. It knows of the 8 nearest
-that matter to its file, and forgets one it has not sensed for 10 seconds.
+that matter to its file, and forgets one it has not sensed for a while (`remembers_s`).
+
+```ron
+// Hard to come up to, by night as by day, and long to calm down
+senses: (sees: (range: 24, dark: 1, sneaking: 0.9), hears: 2, asleep: 1, remembers_s: 60, blames_s: 120)
+```
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `sees` | [Sight](#sight) | allowed | What it sees, no block between; it sees nothing without it, nor while it sleeps. |
-| `hears` | number | allowed | How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same work in the same place is heard less and less. |
+| `hears` | number | allowed | How well it hears, 0 to 3. At 1, as far as the body of the other says (`noise`, in a file of `bodies/`): a step at 8 blocks, a run at 16, a block broken or placed at 24 without it. One that sneaks or stands makes no noise. The same work in the same place is heard less and less. |
+| `through_walls` | number | `0.5` | What a wall leaves of how far it hears, 0 to 1. The calls it heeds go through walls. |
+| `asleep` | number | `0.5` | What is left of how well it hears while it sleeps or hides, 0 to 1. |
 | `smells` | number | allowed | How far it smells, in blocks, through walls: 0 to 48. |
 | `every_s` | number | allowed | It looks about it no more often than this, in seconds, 0 to 5: from 4 times a second near a player to once far from all without it. For small ones that come in numbers; what strikes it or what it hears still wakes it. |
+| `remembers_s` | number | `10.0` | How long it remembers where one was that it senses no more, in seconds, 0.1 to 600. |
+| `blames_s` | number | `30.0` | How long the one that struck it, or that a call it heeds was about, is a `cause` of what it feels, whatever this file says of its kind, in seconds, 0.1 to 600. |
 
 ## Sight
 
@@ -243,9 +252,11 @@ What a creature sees.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `range` | number | refused | How far, in blocks: 0 to 48. Half of it for one that sneaks. |
+| `range` | number | refused | How far, in blocks: 0 to 48. |
 | `angle` | number | `360.0` | How wide, in degrees, its front in the middle: above 0, to 360. |
-| `dark` | number | `0.5` | What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. One in a light of 9 or more, of 15, is seen from the whole of it, and one under the night sky, 4, from this part. |
+| `dark` | number | `0.5` | What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. |
+| `lit` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | The light, from 0 to 15, in which one is in the dark, and the one from which it is seen from the whole of `range`; between the two, from a part. `(4, 9)` without it: 4 is the light of the night, unless the sky says otherwise (`daylight`). |
+| `sneaking` | number | `0.5` | What is left of `range` for one that sneaks, 0 to 1: 1 for one that nobody comes up to unseen. |
 
 ## Feeling
 
@@ -280,8 +291,8 @@ A creature of one of these kinds: names of creatures, `name` or `pack:name`, or 
 Written `cause(…)`, with text.
 
 The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
-is drawn to. For 30 seconds, also the one that a call it `heeds` was about, and the one that struck it, by what
-that adds to the gauge.
+is drawn to. For a while (`blames_s` of its `senses`), also the one that a call it `heeds` was about, and the one
+that struck it, by what that adds to the gauge.
 
 ### `leader`
 
@@ -371,7 +382,8 @@ They are so many in its group at least, itself counted: alone is `not(group_of(2
 
 ### `lit`
 
-The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
+The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4, unless its file says
+otherwise (`daylight`).
 
 | Field | Value | Left out |
 |---|---|---|
@@ -529,7 +541,7 @@ Stays where it is and plays something: the look of the creature says by which cl
 
 ### `sleep`
 
-Sleeps: it sees nothing, hears half as well, and plays the act `sleep`.
+Sleeps: it sees nothing, hears less well (`asleep` of its `senses`), and plays the act `sleep`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -631,7 +643,7 @@ Goes back to its `home`; done at once if it is there. It cannot when it has none
 ### `hide`
 
 Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
-nothing, hears half as well, and plays the act `hide`.
+nothing, hears less well (`asleep` of its `senses`), and plays the act `hide`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

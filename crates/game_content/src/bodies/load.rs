@@ -12,7 +12,8 @@ use serde::de::DeserializeOwned;
 
 use super::{
     Body, BodyAir, BodyCan, BodyClimb, BodyCling, BodyFall, BodyFeels, BodyFly, BodyGlide,
-    BodyJump, BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
+    BodyJump, BodyNoise, BodyNoises, BodyPosture, BodyPostures, BodyRangeError, BodySwim, BodyWalk,
+    blocks, half_blocks,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 use changes::Changes;
@@ -39,6 +40,8 @@ pub struct BodySource<'a, S> {
 pub struct LoadedBodies {
     /// Every body, its changes made.
     pub bodies: PackBodies,
+    /// How far they are heard, their changes made too: for the server alone.
+    pub noises: BodyNoises,
     /// The files of changes that each changed body is made with, by its name: its own and those of
     /// what it is based on. Apart from `bodies`, which both sides must hold alike: a client is never
     /// told whose files made a body.
@@ -145,11 +148,13 @@ struct BodyFile {
     feels: BodyFeels,
     can: BodyCan,
     cling: BodyCling,
+    /// How far the creatures hear what it does.
+    noise: BodyNoise,
 }
 
 impl BodyFile {
     /// What it is based on, and what it says itself.
-    fn parts(self) -> (Option<String>, Body) {
+    fn parts(self) -> (Option<String>, Says) {
         let Self {
             based_on,
             half_width,
@@ -168,6 +173,7 @@ impl BodyFile {
             feels,
             can,
             cling,
+            noise,
         } = self;
         let body = Body {
             half_width,
@@ -187,7 +193,7 @@ impl BodyFile {
             can,
             cling,
         };
-        (based_on, body)
+        (based_on, Says { body, noise })
     }
 }
 
@@ -347,11 +353,49 @@ impl Body {
     }
 }
 
+impl BodyNoise {
+    /// This one, with what it leaves out as `under` says it.
+    fn over(self, under: Self) -> Self {
+        over!(BodyNoise { step, run, work }, self, under)
+    }
+}
+
+/// What one file says of a body, its own or one of changes: what both sides hold of it, and what the server keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct Says {
+    body: Body,
+    noise: BodyNoise,
+}
+
+impl Says {
+    /// This, with what it leaves out as `under` says it.
+    fn over(self, under: Self) -> Self {
+        Self {
+            body: self.body.over(under.body),
+            noise: self.noise.over(under.noise),
+        }
+    }
+
+    /// Every value outside its range.
+    fn out_of_range(&self) -> Vec<BodyRangeError> {
+        let mut wrong = self.body.out_of_range();
+        wrong.extend(self.noise.out_of_range());
+        wrong
+    }
+
+    /// Each field it says, with its value as its author writes it.
+    fn said(&self) -> Vec<(String, String)> {
+        let mut said = self.body.said();
+        said.extend(self.noise.said());
+        said
+    }
+}
+
 /// A body as its own file says it.
 struct Written {
     file: String,
     based_on: Option<String>,
-    body: Body,
+    says: Says,
 }
 
 fn problem(at: &str, message: String) -> ContentError {
@@ -411,11 +455,15 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<LoadedB
         .collect();
     let changes = changes::all_changes(packs, &known, &mut errors);
     let mut bodies = Vec::with_capacity(written.len());
+    let mut noises = BodyNoises::new();
     let mut changed_by = BTreeMap::new();
     for name in written.keys() {
         match resolved(&written, &changes, name) {
-            Ok((body, by)) => {
+            Ok((Says { body, noise }, by)) => {
                 bodies.push((name.clone(), body));
+                if noise != BodyNoise::default() {
+                    noises.insert(name.clone(), noise);
+                }
                 if !by.is_empty() {
                     changed_by.insert(name.clone(), by);
                 }
@@ -446,7 +494,11 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<LoadedB
     }
     let bodies = PackBodies::new(bodies, players)
         .map_err(|error| LoadError::Invalid(vec![problem("bodies", error.to_string())]))?;
-    Ok(LoadedBodies { bodies, changed_by })
+    Ok(LoadedBodies {
+        bodies,
+        noises,
+        changed_by,
+    })
 }
 
 /// What the file of a body, or of changes, says.
@@ -475,8 +527,8 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         );
         return Err(problem(file, message));
     }
-    let (based_on, body) = says.parts();
-    let ranges = body
+    let (based_on, says) = says.parts();
+    let ranges = says
         .out_of_range()
         .into_iter()
         .map(|error| problem(file, error.to_string()))
@@ -484,7 +536,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
     let written = Written {
         file: file.to_owned(),
         based_on,
-        body,
+        says,
     };
     Ok((written, ranges))
 }
@@ -518,8 +570,8 @@ fn resolved(
     written: &BTreeMap<String, Written>,
     changes: &Changes<'_>,
     name: &str,
-) -> Result<(Body, Vec<String>), ContentError> {
-    let mut body = Body::default();
+) -> Result<(Says, Vec<String>), ContentError> {
+    let mut says = Says::default();
     let mut changed_by = Vec::new();
     let mut chain: Vec<&str> = Vec::new();
     let mut next = Some(name);
@@ -537,13 +589,13 @@ fn resolved(
         }
         chain.push(one);
         for (file, change) in changes.of(one) {
-            body = body.over(*change);
+            says = says.over(*change);
             changed_by.push(file.to_owned());
         }
-        body = body.over(from.body);
+        says = says.over(from.says);
         next = from.based_on.as_deref();
     }
-    Ok((body, changed_by))
+    Ok((says, changed_by))
 }
 
 #[cfg(test)]

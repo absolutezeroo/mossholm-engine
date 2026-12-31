@@ -32,7 +32,7 @@ use crate::items::{
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{ScreenDefs, load_definitions};
-use crate::skies::{PackSkies, SkyPack, load_skies};
+use crate::skies::{LoadedSkies, PackSkies, SkyPack, load_skies};
 use crate::{
     ContentError, LoadError,
     pack::{ENGINE_PACK_ID, PackManifest},
@@ -441,7 +441,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             changes,
         })
         .collect();
-    let LoadedBodies { bodies, changed_by } = or_told(load_bodies(&body_packs), &mut errors)?;
+    let LoadedBodies {
+        bodies,
+        noises,
+        changed_by,
+    } = or_told(load_bodies(&body_packs), &mut errors)?;
     let sky_packs: Vec<SkyPack<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -452,7 +456,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let skies = or_told(load_skies(&sky_packs), &mut errors)?;
+    let LoadedSkies { skies, daylight } = or_told(load_skies(&sky_packs), &mut errors)?;
     let gauge_packs: Vec<GaugeSource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -492,6 +496,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         (&registry, &tags, &covers),
         (&screens, shown, accepts),
         item_rules,
+        (noises, daylight),
     );
     let drops = (blocks.iter())
         .filter_map(|block| Some((block.name.clone(), block.drops.clone()?)))

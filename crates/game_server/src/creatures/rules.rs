@@ -15,6 +15,7 @@ use game_protocol::ActName;
 use game_sim::{HOUR, TICK_HZ};
 use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType};
 
+use super::senses::reach;
 use super::way::Ground;
 use super::{KindId, Perils};
 
@@ -290,7 +291,7 @@ pub(super) enum Step {
 pub(super) enum Rests {
     #[default]
     Awake,
-    /// It sees nothing, and hears half as well.
+    /// It sees nothing, and hears as `asleep` of its `senses` says.
     Asleep,
     /// The same, and nobody finds it.
     Hidden,
@@ -378,6 +379,12 @@ pub(super) struct Rules {
     /// The names of the gauges and their bounds, by number.
     pub measures: Vec<(Box<str>, GaugeBounds)>,
     pub senses: Option<CreatureSenses>,
+    /// How far it may sense anything, in blocks: 0 without senses.
+    pub reach: f32,
+    /// The ticks it remembers one that it senses no more, and those the one that struck it, or that a call was about,
+    /// counts as a cause.
+    pub remembers: u64,
+    pub blames: u64,
     pub feels: Vec<Feels>,
     pub group: Option<Group>,
     pub calls: Vec<Call>,
@@ -422,12 +429,12 @@ pub(super) struct Grows {
 
 impl Rules {
     /// Those of `creature`, among the `kinds` of the world, its `items` and its `blocks`, of which `perils` says those that
-    /// are no place for it.
+    /// are no place for it; `loudest`: how far the loudest noise there is heard ([`super::senses::HowLoud`]).
     pub fn new(
         creature: &Creature,
         kinds: &BTreeMap<&str, KindId>,
         (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
-        perils: &Perils,
+        (perils, loudest): (&Perils, f32),
     ) -> Self {
         let measures: Vec<(Box<str>, GaugeBounds)> = (creature.gauges.iter())
             .map(|(name, rules)| (name.into(), rules.bounds()))
@@ -484,8 +491,13 @@ impl Rules {
                     || deed.lasts.is_some()
                     || Some(deed.rank) != does.first().map(|first| first.rank)
             });
+        // Without any, what it knows was told to it: as long as by default.
+        let senses = creature.senses.unwrap_or_default();
         let mut rules = Self {
             gauges: game_sim::Gauges::new(&creature.gauges),
+            reach: (creature.senses.as_ref()).map_or(0.0, |senses| reach(senses, loudest)),
+            remembers: ticks(senses.remembers_s).max(1),
+            blames: ticks(senses.blames_s).max(1),
             senses: creature.senses,
             ground: Arc::new(maker.ground(&creature.ways, perils)),
             group: creature.group.as_ref().map(|group| Group {
@@ -553,6 +565,12 @@ impl Test {
     }
 }
 
+/// `s` seconds.
+fn ticks(s: f32) -> u64 {
+    // `as` saturates, and makes 0 of what is no number.
+    (s * TICK_HZ as f32).round() as u64
+}
+
 struct Maker<'a> {
     measures: &'a [(Box<str>, GaugeBounds)],
     kinds: &'a BTreeMap<&'a str, KindId>,
@@ -617,8 +635,6 @@ impl Maker<'_> {
     }
 
     fn strike(&self, name: &str, strike: &CreatureStrike) -> Option<Strike> {
-        // `as` saturates, and makes 0 of what is no number.
-        let ticks = |s: f32| (s * TICK_HZ as f32).round() as u64;
         Some(Strike {
             name: ActName::new(name)?,
             harm: strike.harm.as_str().into(),

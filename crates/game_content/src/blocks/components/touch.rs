@@ -16,7 +16,7 @@ pub(super) const fn hurts_every_ms() -> u32 {
     500
 }
 
-/// The least and the most of a `hurts`' `every_ms`.
+/// The least and the most of the `every_ms` of a `hurts`, and of a fluid's `contact`.
 pub const HURTS_MS_RANGE: std::ops::RangeInclusive<u32> = 100..=600_000;
 
 /// The harm a block does to a body that touches it.

@@ -83,6 +83,8 @@ impl BlockUpdates {
             holders: _,
             striking: _,
             lying: _,
+            noises: _,
+            daylight: _,
         } = rules;
         let Self {
             // The queue, its counts and the support checks follow no rules of the content.
