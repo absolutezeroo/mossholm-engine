@@ -35,9 +35,10 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `gives` and `calls` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
+| `without` | list of text | allowed | What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`, `acts`, `gives` or `calls` (`"acts.graze"`, `"plays.run"`). |
 | `replaces` | text | allowed | The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that of this pack with the file's name. |
 | `model` | text | allowed | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. It must have one, of its own or of the look it is based on. |
-| `plays` | map from [BodySlot](characters.md#bodyslot) to [PartClip](characters.md#partclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
+| `plays` | map from [BodySlot](characters.md#bodyslot) to [MovementClip](#movementclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
 | `acts` | map from text to [ActClip](#actclip) | allowed | The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's name, 32 at most. It plays over and over while the creature rests; one left out shows nothing. |
 | `head` | [TurningHead](#turninghead) | allowed | What of the model turns to who it looks at: nothing does without it. |
 | `gives` | map from [BodySlot](characters.md#bodyslot) to [MovementGives](#movementgives) | allowed | The sounds and the particles that go with each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`... Its steps are not here: see `steps`. |
@@ -49,6 +50,17 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `leans` | number | allowed | How far its body leans up and down as it rises and sinks where it swims or flies, in degrees, 0 to 80; it stays level without it. |
 | `swarm` | [Swarm](#swarm) | allowed | Those drawn around it, each as it is: one creature that is many, as far as the eye goes. What strikes the one strikes them all. |
 
+## MovementClip
+
+The clip of a movement.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | Its name in the model. |
+| `model` | text | allowed | The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by their names, each of which goes as far from its place as it does there. 4 MiB at most, and 8 such files for a look. |
+| `stride` | number | allowed | How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
+
 ## ActClip
 
 The clip of an act.
@@ -56,6 +68,7 @@ The clip of an act.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `clip` | text | refused | Its name in the model. |
+| `model` | text | allowed | The `.glb` that holds it when it is not the look's own model, as for a movement. |
 | `fade_ms` | whole number, 0 to 65535 | `400` | How long it takes to come in and to go, in milliseconds: 0 to 5000. |
 | `moving` | `true` or `false` | allowed | `true`: it is played over its steps too, as one that strikes on the run does; else only while it stands still. Its clip then holds the bones it moves alone. |
 | `sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds that go with it, 8 at most. |

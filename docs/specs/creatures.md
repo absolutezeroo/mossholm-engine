@@ -30,6 +30,7 @@ What the plan must give a player, each with the part that gives it:
 | `tags/creatures/<name>.ron` | groups of kinds, which each joins from its own file, or by a change | the server |
 | `world/spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
+| `assets/creature_changes/<name>.ron` | what a pack changes of the looks of others: the clip of an act, the sound of a call, a coat, a field | the client alone, the same way |
 | `bodies/`, `rules/gauges/`, `rules/harms/`, `rules/statuses/`, `crafting/loot/` | what exists for players, used as it is | |
 
 Nothing is written twice: a creature walks with a body of ADR 0055, gets hungry by the rules of a gauge of ADR 0086, is
@@ -597,6 +598,10 @@ before V7c is written.**
 | What is `based_on` a creature that a pack changes | Has the change too, but for what its own file says otherwise |
 | A change names a creature, a group or a part that is not there | Refused as the pack loads, its file named |
 | A changed creature is not sound (a deed that asks for a gauge taken away) | Refused as the packs load: its file and those that change it are named |
+| Two packs change one look | As for creatures: both hold, one thing said otherwise is refused with both files named, a pack that depends on the other has the last word |
+| A change gives a clip of its own pack's model | It moves the bones of the same names, each from its place in the changed look's model. A bone that is not there, a clip or a model that is not, is told in the log and shows nothing; the rest of the look holds |
+| A third pack `replaces` the whole look that another changes | The change is made of the look in its place too, its new coats with a picture left out, since they were painted for another model. Not if the third pack depends on the one that changes: its look then says all there is |
+| A change gives the look another model | The coats there were go with the old one; a pack that adds a coat clashes with it |
 | The pack that changed one is gone | The creature is as its own file says again; what was saved of a gauge it has no more is not read |
 | Two packs put another in the place of one file of `world/spawns/` | Refused, both named; one that depends on the other replaces the other's file |
 | A trait or `takes` that a pack takes away | Its saved values are kept and unread; back with the pack |

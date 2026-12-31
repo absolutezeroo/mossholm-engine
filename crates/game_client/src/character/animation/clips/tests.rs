@@ -30,17 +30,22 @@ pub(in crate::character::animation) fn loaded(
     model: String,
 ) -> (App, Handle<Gltf>) {
     let (mut app, model) = loading(content, model);
+    wait_for(&mut app, &model);
+    (app, model)
+}
+
+/// Goes on until `app` has loaded `model`, with all it needs.
+pub(in crate::character::animation) fn wait_for(app: &mut App, model: &Handle<Gltf>) {
     let server = app.world().resource::<AssetServer>().clone();
     let started = Instant::now();
-    while !server.is_loaded_with_dependencies(&model) {
-        if let Some(problem) = never_loads(&server, &model) {
+    while !server.is_loaded_with_dependencies(model) {
+        if let Some(problem) = never_loads(&server, model) {
             panic!("{problem}");
         }
         assert!(started.elapsed() < Duration::from_secs(20), "never loaded");
         app.update();
     }
     app.update();
-    (app, model)
 }
 
 /// An app that starts loading `model` of the folder `content`, and the model.

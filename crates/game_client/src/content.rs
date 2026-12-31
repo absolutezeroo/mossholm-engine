@@ -325,7 +325,7 @@ pub fn load_catalogue(
 }
 
 /// What every pack says its creatures look like (ADR 0096), or `packs` alone. A model that is not there, or is
-/// too large, costs the look alone: the creature is drawn as a box.
+/// too large, costs the look alone: the creature is drawn as a box. One that only gives clips costs those clips alone.
 pub fn load_creature_looks(
     content_dir: &Path,
     packs: Option<&BTreeSet<String>>,
@@ -337,29 +337,49 @@ pub fn load_creature_looks(
             let path = dir.join("pack.ron");
             let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
                 .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-            let files = read_optional_folder(&dir.join("assets/creatures"), read_block_files)?;
-            Ok((dir.display().to_string(), manifest, files))
+            let folder = |name: &str| read_optional_folder(&dir.join(name), read_block_files);
+            let files = folder("assets/creatures")?;
+            let changes = folder("assets/creature_changes")?;
+            Ok((dir.display().to_string(), manifest, files, changes))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
     let packs: Vec<_> = read
         .iter()
-        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
-        .map(|(dir, manifest, files)| CreatureLookPack {
+        .filter(|(_, manifest, ..)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, files, changes)| CreatureLookPack {
             dir,
             manifest,
             files,
+            changes,
         })
         .collect();
     let mut looks = game_content::creature_looks::load_creature_looks(&packs)
         .context("loading the looks of creatures")?;
     looks.retain(|name, look| {
-        let model = content_dir.join(&look.pack).join(&look.model);
-        let checked = check_model(&model, MAX_BODY_MODEL_BYTES);
+        let checked = check_model(&content_dir.join(&look.model), MAX_BODY_MODEL_BYTES);
         if let Err(error) = &checked {
             warn!("the creature `{name}` is drawn as a box: {error:#}");
         }
         checked.is_ok()
     });
+    for (name, look) in &mut looks {
+        let refused: Vec<String> = (look.clip_models().into_iter())
+            .filter(|model| {
+                let checked = check_model(&content_dir.join(model), MAX_CLIP_MODEL_BYTES);
+                if let Err(error) = &checked {
+                    warn!("the creature `{name}` has not the clips of a model: {error:#}");
+                }
+                checked.is_err()
+            })
+            .map(str::to_owned)
+            .collect();
+        if !refused.is_empty() {
+            let look = Arc::make_mut(look);
+            for model in &refused {
+                look.leave_out_model(model);
+            }
+        }
+    }
     Ok(looks)
 }
 
@@ -1369,6 +1389,51 @@ mod tests {
             assert!(format!("{error:#}").contains("tool.ron"), "{error:#}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A model that only gives clips costs those alone when it is not there or too large; the look's own costs the look.
+    #[test]
+    fn a_model_of_clips_that_cannot_be_costs_its_clips_alone() {
+        let dir = std::env::temp_dir().join(format!("game_client_looks_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let write = |path: &str, text: &str| {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "one/pack.ron",
+            r#"(id: "one", version: "1.0.0", api_version: 1)"#,
+        );
+        write(
+            "two/pack.ron",
+            r#"(id: "two", version: "1.0.0", api_version: 1, depends: [(id: "one", version: "*")])"#,
+        );
+        write(
+            "one/assets/creatures/walker.ron",
+            r#"(model: "walker.glb", acts: { "nap": (clip: "nap") })"#,
+        );
+        write("one/assets/creatures/lost.ron", r#"(model: "none.glb")"#);
+        write(
+            "two/assets/creature_changes/more.ron",
+            r#"(creatures: ["one:walker"], changes: (
+                plays: { swim: (clip: "swim", model: "heavy.glb") },
+                acts: { "sit": (clip: "sit", model: "none.glb"), "sniff": (clip: "sniff", model: "right.glb") },
+            ))"#,
+        );
+        write("one/walker.glb", "read later");
+        write("two/right.glb", "read later");
+        let heavy = std::fs::File::create(dir.join("two/heavy.glb")).unwrap();
+        heavy.set_len(MAX_CLIP_MODEL_BYTES + 1).unwrap();
+
+        let looks = load_creature_looks(&dir, None).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let names: Vec<&str> = looks.keys().map(String::as_str).collect();
+        assert_eq!(names, ["one:walker"]);
+        let look = &looks["one:walker"];
+        let acts: Vec<&str> = look.acts.keys().map(String::as_str).collect();
+        assert_eq!(acts, ["nap", "sniff"]);
+        assert!(look.plays.is_empty());
     }
 
     #[test]

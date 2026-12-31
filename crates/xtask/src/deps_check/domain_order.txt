@@ -149,6 +149,7 @@ domain script_api
 domain seconds
 domain texture_meta
 domain bodies
+domain changes
 domain checks
 domain client_options
 domain emotes

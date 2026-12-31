@@ -1,0 +1,14 @@
+// What `creature_changes/curious.ron` has the game's donkeys do is seen and heard: their look is the game's own file, which this one
+// only adds to. Another pack may add to it too. What each field is: `docs/pack-reference/creature-look-changes.md`.
+(
+    creatures: ["mossholm_survival:donkey"],
+    changes: (
+        acts: {
+            // The game's model has no such clip. The one of this pack's own donkey does, and the same bones: it moves those of the
+            // game's, and of the foal, whose look is `based_on` it.
+            "wonder": (clip: "load", model: "assets/models/creatures/pack_donkey.glb",
+                sounds: [(sound: "mossholm_survival:horse_snorts", from: "head", at_s: 1)]),
+        },
+        calls: { "greet": [(sound: "mossholm_survival:brays", from: "head")] },
+    ),
+)

@@ -5,14 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
 use super::based::{all_whole, every_name, said_twice, whole_names, whole_part};
-use super::{Known, Written, named_files, parsed, problem};
+use super::{Known, Written, parsed, problem};
 use crate::ContentError;
-use crate::checks::{Checks, whole_name};
+use crate::changes::{Needs, Parts, Said, clashes, pack_of, place};
+use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{
     CreatureChangeFile, CreatureFile, CreatureSource, MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES,
 };
-
-type Needs<'a> = BTreeMap<&'a str, BTreeSet<String>>;
 
 /// The changes of every pack, one that depends on another after it, whatever order the packs are loaded in.
 #[derive(Default)]
@@ -108,11 +107,7 @@ impl<'a> Changes<'a> {
         }
         let none = BTreeSet::new();
         let needs_of = |pack: &str| needs.get(pack).unwrap_or(&none);
-        // A pack needs all that those it depends on need, and them: it needs more than each.
-        read.sort_by(|a, b| {
-            let place = |one: &ReadChange<'_>| (needs_of(one.pack).len(), one.pack.to_owned());
-            (place(a), &a.file).cmp(&(place(b), &b.file))
-        });
+        read.sort_by_cached_key(|one| (place(one.pack, needs), one.file.clone()));
         let mut changes = Self::default();
         for ReadChange { file, pack, says } in read {
             let mut checks = Checks {
@@ -173,37 +168,17 @@ impl<'a> Changes<'a> {
         places.filter_map(move |&at| Some((at, self.all.get(at)?)))
     }
 
-    /// Two files that say one thing of one creature otherwise, neither of a pack that depends on the other's: which holds
-    /// would be a matter of order, and nobody would be told.
+    /// Refuses two files that say one thing of one creature otherwise.
     fn refuse_clashes(&self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
-        let parts: Vec<Parts> = self.all.iter().map(|one| parts(&one.says)).collect();
-        // What two files say otherwise does not hang on the creature: once for each two is enough.
-        let mut held = BTreeSet::new();
-        for (creature, places) in &self.of {
-            for (nth, &later) in places.iter().enumerate() {
-                for &first in places.iter().take(nth) {
-                    if !held.insert((first, later)) {
-                        continue;
-                    }
-                    let (Some(one), Some(other)) = (self.all.get(later), self.all.get(first))
-                    else {
-                        continue;
-                    };
-                    let depends = one.pack != other.pack
-                        && (needs.get(one.pack)).is_some_and(|needs| needs.contains(other.pack));
-                    let (Some(its), Some(others)) = (parts.get(later), parts.get(first)) else {
-                        continue;
-                    };
-                    let Some(part) = clash(its, others).filter(|_| !depends) else {
-                        continue;
-                    };
-                    let message = format!(
-                        "`{part}` of `{creature}` is changed by {} too, otherwise: one must leave it, or its pack depend on the other's",
-                        other.file
-                    );
-                    errors.push(problem(&one.file, message));
-                }
-            }
+        let said: Vec<Said<'_>> = (self.all.iter())
+            .map(|one| Said {
+                file: &one.file,
+                pack: one.pack,
+                parts: parts(&one.says),
+            })
+            .collect();
+        for (file, message) in clashes(&said, &self.of, needs) {
+            errors.push(problem(&file, message));
         }
     }
 
@@ -274,34 +249,6 @@ impl Checks<'_> {
         whom
     }
 }
-
-fn pack_of(name: &str) -> &str {
-    name.split(':').next().unwrap_or_default()
-}
-
-/// What two files both say, and not alike: a part that each says otherwise, or that one takes away whole while the other
-/// says something in it that the first does not say as well.
-fn clash<'p>(one: &'p Parts, other: &'p Parts) -> Option<&'p str> {
-    let within = |part: &str, whole: &str| {
-        (part.strip_prefix(whole)).is_some_and(|rest| rest.starts_with('.'))
-    };
-    one.iter().find_map(|(part, says)| {
-        let clashes = |(others, said): (&String, &Option<String>)| {
-            if part == others {
-                says != said
-            } else {
-                let both = one.contains_key(others) && other.contains_key(part);
-                // Both only take away: what is left is the same, whichever comes first.
-                let says = says.is_some() || said.is_some();
-                says && !both && (within(part, others) || within(others, part))
-            }
-        };
-        other.iter().any(clashes).then_some(part.as_str())
-    })
-}
-
-/// Each thing that a change says, and how, as text: enough to tell whether two say the same. `None` is taken away.
-type Parts = BTreeMap<String, Option<String>>;
 
 /// The parts of `says`. What is added to a list without names is a thing of its own, so that two files may add to one list.
 fn parts(says: &CreatureFile) -> Parts {

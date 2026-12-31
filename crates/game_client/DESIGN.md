@@ -761,6 +761,10 @@ not load, a box of its body's size stands for it. The root is marked `light::Cre
 eyes. `character/animation/creature.rs` poses its model from the body first: `next_anim` picks the movement as for a
 player, `PartClips` its clip.
 
+A clip of a look may be of another model with the same bones (`CreatureLook::clip_models`): the kit waits for those too, and forgets them once the clips are
+read (`part::Found`). Its bones are found by their names, each held as far from its place as in the model the clip was made for (`Skeleton::held_in`, then `Clip::on`), so that
+one made for a grown one serves a young one. A model that is missing or past `MAX_CLIP_MODEL_BYTES` costs its clips alone.
+
 Over that, what the server's `Acts` says (ADR 0097). `Acting` plays the act's clip in a loop while the body rests: it comes in
 over what plays in the look's `fade_ms`, one act over the other, so that one that falls asleep does not stand up in
 between; one that sets off is out of it within a quarter of a second, whatever the message says. Then the look's `head`

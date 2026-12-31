@@ -541,7 +541,7 @@ they are loaded in, and whom each is for: a group is its members before any chan
 `put_together` lays them over the creature's own file, at each level of `based_on`, so that what is based on a changed
 one has the change and still says otherwise. What has a name goes by it; the lists without names are added to; new rules of `takes` come before the others, for the first that
 fits is done. Each name of a change is held against what its own pack needs. Two files
-clash when a part (`does.name`, `group`, an entry added) is not said alike by both, or one takes away the field that the other says
+clash (`src/changes.rs`, shared with the looks) when a part (`does.name`, `group`, an entry added) is not said alike by both, or one takes away the field that the other says
 something in: refused, unless one's pack depends on the other's. What a changed creature comes to is checked as any other,
 with the names its own pack and those that changed it may say (`Written::needs`), and named with all these files. Tests:
 `src/creatures/tests/changes.rs`.
@@ -554,7 +554,15 @@ at the server's start (`unknown_biomes`), once what the packs make of it is know
 of each act of its deeds, and the bone of the head with how far it turns; `replaces` gives a look to a creature of another
 pack. Also what is heard of it (`calls`, `steps`, the sounds and particles of `gives` and of an act) and what its own kind differs
 by: `coat` and `size` of a look give those of a creature from its own number, the same for ever.
-The client's alone: an act without a clip is no error, it shows nothing.
+The client's alone: an act without a clip is no error, it shows nothing. A clip may be of another `.glb` (`model`), one that only gives
+clips. Every file of a loaded look is from the content folder, its pack first (`CreatureLook::files`), since several packs may have a part in one.
+
+`assets/creature_changes/<name>.ron` (`src/creature_looks/changes.rs`) changes the looks of others as `creature_changes/` does the
+creatures: the same order, the same clashes, the same `without`. `src/creature_looks/based.rs` checks the paths of each file and makes them whole first,
+each of its own pack, then lays each file and its changes over what it is `based_on`. A `model` takes the coats with it, so in a change it clashes with a coat
+that another adds. A look that `replaces` another is changed as the one it is in the place of, but by no pack that its own depends on, and gets no
+picture painted for a model that the changing pack does not know. No groups: who is in one is said by files that the client does not read. Tests:
+`src/creature_looks/tests/changes.rs`.
 
 `load_critters` (`src/critters.rs`, ADR 0103) reads `assets/critters/<name>.ron`: small life that each client makes for itself. Where it
 appears is `Appears`, checked by the reader of particles, but its blocks may be tags too: the caller gives those of the packs

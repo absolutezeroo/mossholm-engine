@@ -164,7 +164,7 @@ pub struct CreatureChangeFile {
     /// takes the place of the one of the same name, and a new one comes after those there, but in `takes`, where it comes
     /// before them, since the first that fits is done; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
     /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
-    /// or a new call looks and sounds like is still for the look of the creature (`assets/creatures/`) to say.
+    /// or a new call looks and sounds like is for a file of `assets/creature_changes/` to say.
     pub changes: CreatureFile,
 }
 

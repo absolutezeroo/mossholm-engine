@@ -1,6 +1,7 @@
 //! What creatures look like (ADR 0096): `assets/creatures/<name>.ron` ([`CreatureLookFile`]) is the look of the
 //! pack's creature of that name: a model, the clips it plays as it moves, what it sounds like, and what its own
-//! kind differs by, colours and sizes.
+//! kind differs by, colours and sizes. `assets/creature_changes/<name>.ron` ([`CreatureLookChangeFile`]) changes those of
+//! another pack.
 //!
 //! Read by the client alone, checked by [`load_creature_looks`]: neither in the content hash nor sent. A
 //! creature without a look, or whose model does not load, is drawn as a box of its body's size.
@@ -9,16 +10,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::animations::BodySlot;
 pub use crate::between::Between;
-use crate::checks::Checks;
-use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_BASED_ON, MAX_CALLS};
+use crate::changes::Needs;
+use crate::checks::{Checks, named_files};
+use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::particles::ClipParticles;
 use crate::skins::PartClip;
 use crate::sounds::ClipSounds;
-use crate::{ContentError, LoadError, file_stem, is_pack_path, parse_ron_with};
+use crate::{ContentError, LoadError, parse_ron_with};
+
+mod based;
+mod changes;
+#[cfg(test)]
+mod tests;
+
+use self::based::{Done, PackLooks, Written};
+use self::changes::Changes;
 
 /// The most bytes one look may have, checked before it is parsed.
 pub const MAX_CREATURE_LOOK_BYTES: usize = 16 * 1024;
@@ -27,6 +38,8 @@ pub const MAX_CREATURE_ACTS: usize = 32;
 /// The most looks of creatures a set of packs has.
 pub const MAX_CREATURE_LOOKS: usize = 1024;
 
+/// The most models that only give clips to one look.
+pub const MAX_CREATURE_CLIP_MODELS: usize = 8;
 /// The most drawn beside one creature that is many.
 pub const MAX_SWARM: u8 = 24;
 /// The most coats of a creature.
@@ -35,7 +48,7 @@ pub const MAX_COATS: usize = 16;
 /// The longest an act takes to come in, in milliseconds.
 const MOST_FADE_MS: u16 = 5000;
 
-/// One pack's `assets/creatures/` folder as the caller read it.
+/// One pack's `assets/creatures/` and `assets/creature_changes/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct CreatureLookPack<'a, S> {
     /// The pack's folder as messages show it.
@@ -43,6 +56,44 @@ pub struct CreatureLookPack<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `assets/creature_changes/`.
+    pub changes: &'a [(S, S)],
+}
+
+/// Contents of an `assets/creature_changes/<name>.ron` file: what this pack changes of how the creatures of the packs it
+/// depends on look and sound. What they do is changed in `creature_changes/`.
+///
+/// ```ron
+/// // content/mymod/assets/creature_changes/calm.ron
+/// (
+///     creatures: ["other:walker"],
+///     changes: (
+///         without: ["acts.stamp", "gives.run"],
+///         acts: { "doze": (clip: "doze", model: "assets/models/walker_more.glb", fade_ms: 600) },
+///         calls: { "hum": [(sound: "mymod:hums", from: "head")] },
+///         coats: [(weight: 2, tint: (90, 80, 70))],
+///     ),
+/// )
+/// ```
+///
+/// What a change says holds for the looks that are `based_on` the changed one too, unless their own files say otherwise.
+/// Two files may change one look, as long as they do not say one thing of it otherwise (the same act, the same call, the same
+/// field...): that is refused, unless the pack of one depends on the pack of the other, and then has the last word. A
+/// look that another pack gives in place of the creature's own (`replaces`) is changed too, unless that pack depends on
+/// this one: it then says all there is.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureLookChangeFile {
+    /// Whose look it changes, 1 to 64 names `pack:name`, each of a pack that this one depends on, critters' too. No
+    /// groups: each is named. One of this pack says it in its own file.
+    pub creatures: Vec<String>,
+    /// What changes, in the words of a look's own file; a file it names (`model`, `skin`) is of this pack.
+    /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives` or `calls` takes the place of the one
+    /// of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()`
+    /// is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there
+    /// were. A coat with a `skin` is left out where another pack, that this one does not depend on, gives the look another model. No
+    /// `based_on` nor `replaces`.
+    pub changes: CreatureLookFile,
 }
 
 /// Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<name>` of this pack.
@@ -79,6 +130,10 @@ pub struct CreatureLookFile {
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
+    /// What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`,
+    /// `acts`, `gives` or `calls` (`"acts.graze"`, `"plays.run"`).
+    #[serde(default)]
+    pub without: Vec<String>,
     /// The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that
     /// of this pack with the file's name.
     #[serde(default)]
@@ -90,7 +145,7 @@ pub struct CreatureLookFile {
     /// The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`,
     /// `swim`, `tread`, `fly`... A movement left out plays the nearest that is there.
     #[serde(default)]
-    pub plays: BTreeMap<BodySlot, PartClip>,
+    pub plays: BTreeMap<BodySlot, MovementClip>,
     /// The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's
     /// name, 32 at most. It plays over and over while the creature rests; one left out shows nothing.
     #[serde(default)]
@@ -261,12 +316,33 @@ const fn head_rate() -> f32 {
     7.0
 }
 
+/// The clip of a movement.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovementClip {
+    /// Its name in the model.
+    pub clip: String,
+    /// The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by
+    /// their names, each of which goes as far from its place as it does there. 4 MiB at most, and 8 such files for a look.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time.
+    #[serde(default)]
+    pub stride: Option<f32>,
+    /// How long it takes to come in over the last clip; without it, the player's own setting.
+    #[serde(default)]
+    pub fade_ms: Option<u16>,
+}
+
 /// The clip of an act.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActClip {
     /// Its name in the model.
     pub clip: String,
+    /// The `.glb` that holds it when it is not the look's own model, as for a movement.
+    #[serde(default)]
+    pub model: Option<String>,
     /// How long it takes to come in and to go, in milliseconds: 0 to 5000.
     #[serde(default = "act_fade")]
     pub fade_ms: u16,
@@ -286,13 +362,12 @@ const fn act_fade() -> u16 {
     400
 }
 
-/// The look of a creature, checked.
+/// The look of a creature, checked. Every file it names is from the content folder, `pack/assets/...`: several packs may
+/// have a part in it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct CreatureLook {
-    /// The pack whose file it is: its model is in that pack's folder.
-    pub pack: String,
     pub model: String,
-    pub plays: BTreeMap<BodySlot, PartClip>,
+    pub plays: BTreeMap<BodySlot, MovementClip>,
     pub acts: BTreeMap<String, ActClip>,
     pub head: Option<TurningHead>,
     pub gives: BTreeMap<BodySlot, MovementGives>,
@@ -307,6 +382,29 @@ pub struct CreatureLook {
 }
 
 impl CreatureLook {
+    /// The models that only give it clips.
+    #[must_use]
+    pub fn clip_models(&self) -> BTreeSet<&str> {
+        let plays = self.plays.values().map(|played| &played.model);
+        let acts = self.acts.values().map(|act| &act.model);
+        (plays.chain(acts)).filter_map(Option::as_deref).collect()
+    }
+
+    /// Every file it is drawn from: its model, those that give it clips, and the pictures of its coats.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        let skins = self.coats.iter().filter_map(|coat| coat.skin.as_deref());
+        std::iter::once(self.model.as_str())
+            .chain(self.clip_models())
+            .chain(skins)
+    }
+
+    /// Leaves out every movement and every act whose clip is in `model`, one of [`Self::clip_models`].
+    pub fn leave_out_model(&mut self, model: &str) {
+        let other = |its: &Option<String>| its.as_deref() != Some(model);
+        self.plays.retain(|_, played| other(&played.model));
+        self.acts.retain(|_, act| other(&act.model));
+    }
+
     /// The place among the coats of the one of a creature whose own number is `own`; `None` without coats.
     #[must_use]
     pub fn coat(&self, own: u8) -> Option<usize> {
@@ -334,91 +432,104 @@ impl CreatureLook {
 /// The looks of a set of packs, by the name of the creature they show (`pack:name`).
 pub type CreatureLooks = BTreeMap<String, Arc<CreatureLook>>;
 
-/// The looks of the creatures of `packs`, every error collected. That a model is there and has the clips
-/// named is seen as it loads.
+/// The looks of the creatures of `packs`, with what packs change of those of others, every error collected. That a model
+/// is there and has the clips named is seen as it loads.
 pub fn load_creature_looks<S: AsRef<str>>(
     packs: &[CreatureLookPack<'_, S>],
 ) -> Result<CreatureLooks, LoadError> {
     let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
+    let needs: Needs<'_> = (packs.iter())
+        .map(|pack| pack.manifest.id.as_str())
+        .map(|id| (id, pack_set(&manifests, [id])))
+        .collect();
+    let none = BTreeSet::new();
+    let needs_of = |pack: &str| needs.get(pack).unwrap_or(&none);
     let mut errors = Vec::new();
-    let mut looks = BTreeMap::new();
-    // Those that take the place of one of another pack, each with its file.
-    let mut instead: BTreeMap<String, (String, CreatureLook)> = BTreeMap::new();
+    // Every one with a file, one that is not read too: what changes it is not at fault.
+    let mut there = BTreeSet::new();
+    let mut read: Vec<PackLooks<'_>> = Vec::with_capacity(packs.len());
     for pack in packs {
         let id = pack.manifest.id.as_str();
-        let needs = pack_set(&manifests, [id]);
-        let mut written: BTreeMap<&str, (String, CreatureLookFile)> = BTreeMap::new();
-        // Of every file, one that cannot be read too: what is based on it is not at fault.
-        let mut stems = BTreeSet::new();
-        for (file_name, text) in pack.files {
-            let file_name = file_name.as_ref();
-            let file = format!("{}/assets/creatures/{file_name}", pack.dir);
-            let Some(stem) = file_stem(file_name, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
-                continue;
-            };
-            stems.insert(stem);
-            match parsed(&file, text.as_ref()) {
-                Ok(says) => {
-                    written.insert(stem, (file, says));
+        let mut looks = PackLooks::default();
+        let folder = format!("{}/assets/creatures", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.files, &mut errors) {
+            looks.stems.insert(stem);
+            let mut says: CreatureLookFile = match parsed(&file, text) {
+                Ok(says) => says,
+                Err(error) => {
+                    there.insert(format!("{id}:{stem}"));
+                    errors.push(error);
+                    continue;
                 }
-                Err(error) => errors.push(error),
-            }
-        }
-        for (&stem, (file, says)) in &written {
-            let file = file.clone();
+            };
             let mut checks = Checks {
                 at: file.clone(),
                 pack: id,
-                needs: &needs,
+                needs: needs_of(id),
                 errors: &mut errors,
                 problem,
             };
-            let Some(written) = checks.look_whole(stem, says, (&written, &stems)) else {
+            checks.whole_paths(&mut says);
+            let of = match &says.replaces {
+                Some(other) => checks.replaces(other),
+                None => Some(format!("{id}:{stem}")),
+            };
+            there.extend(of.clone());
+            let one = Written {
+                file,
+                pack: id,
+                says,
+                of,
+            };
+            looks.written.insert(stem, one);
+        }
+        read.push(looks);
+    }
+    let changes = Changes::of_packs(packs, &there, &needs, &mut errors);
+    let mut done = Done::default();
+    let mut looks = BTreeMap::new();
+    // Those that take the place of one of another pack, each with its file.
+    let mut instead: BTreeMap<String, (String, CreatureLook)> = BTreeMap::new();
+    for pack in &read {
+        for (&stem, one) in &pack.written {
+            let mut checks = Checks {
+                at: one.file.clone(),
+                pack: one.pack,
+                needs: needs_of(one.pack),
+                errors: &mut errors,
+                problem,
+            };
+            let Some(chain) = checks.look_chain(stem, pack) else {
                 continue;
             };
-            let Some(model) = written.model.clone() else {
-                checks.refuse(
-                    "`model`: it has none, of its own or of one it is `based_on`".to_owned(),
-                );
+            let says = checks.look_whole(&chain, (&changes, &needs), &mut done);
+            // What is wrong of it may be of any of them.
+            let by: Vec<&str> = (chain.iter())
+                .flat_map(|one| changes.of(one, &needs))
+                .map(|(_, change)| change.file.as_str())
+                .collect();
+            if !by.is_empty() {
+                checks.at = format!("{}, changed by {}", one.file, by.join(", "));
+            }
+            let Some(look) = checks.creature_look(says) else {
                 continue;
             };
-            checks.creature_look(&written, &model);
-            let replaces = written.replaces.map(|other| checks.replaces(&other));
-            let look = CreatureLook {
-                pack: id.to_owned(),
-                model,
-                plays: written.plays,
-                acts: written.acts,
-                head: written.head,
-                gives: written.gives,
-                calls: written.calls,
-                steps: written.steps.unwrap_or_default(),
-                coats: written.coats,
-                sizes: written.sizes.unwrap_or(AS_IT_IS),
-                glides: written.glides,
-                leans: written.leans.unwrap_or(0.0),
-                swarm: written.swarm,
+            // Refused, and said.
+            let Some(name) = one.of.clone() else {
+                continue;
             };
-            match replaces {
-                None => {
-                    looks.insert(format!("{id}:{stem}"), look);
-                }
-                // Refused, and said.
-                Some(None) => {}
-                Some(Some(other)) => {
-                    let at = format!("{file}: replaces `{other}`");
-                    if let Some((before, _)) = instead.insert(other, (file, look)) {
-                        let message = format!("{before} replaces it too: only one may");
-                        errors.push(problem(&at, message));
-                    }
-                }
+            if one.says.replaces.is_none() {
+                looks.insert(name, look);
+                continue;
+            }
+            let at = format!("{}: replaces `{name}`", one.file);
+            if let Some((before, _)) = instead.insert(name, (one.file.clone(), look)) {
+                let message = format!("{before} replaces it too: only one may");
+                errors.push(problem(&at, message));
             }
         }
     }
+    changes.refuse_not_there(&done, &mut errors);
     looks.extend((instead.into_iter()).map(|(name, (_, look))| (name, look)));
     if looks.len() > MAX_CREATURE_LOOKS {
         let message = format!("{} looks, at most {MAX_CREATURE_LOOKS}", looks.len());
@@ -440,7 +551,7 @@ fn problem(at: &str, message: String) -> ContentError {
     }
 }
 
-fn parsed(file: &str, text: &str) -> Result<CreatureLookFile, ContentError> {
+fn parsed<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError> {
     if text.len() > MAX_CREATURE_LOOK_BYTES {
         let message = format!("{} bytes, at most {MAX_CREATURE_LOOK_BYTES}", text.len());
         return Err(problem(file, message));
@@ -454,90 +565,45 @@ fn parsed(file: &str, text: &str) -> Result<CreatureLookFile, ContentError> {
     })
 }
 
-/// `whole` says what differs from `under`, and is based on what that one is.
-fn lay_under(whole: &mut CreatureLookFile, under: CreatureLookFile) {
-    let CreatureLookFile {
-        based_on,
-        // It is the look of this creature, whichever that one is of.
-        replaces: _,
-        model,
-        plays,
-        acts,
-        head,
-        gives,
-        calls,
-        steps,
-        coats,
-        sizes,
-        glides,
-        leans,
-        swarm,
-    } = under;
-    fn each<K: Ord, V>(whole: &mut BTreeMap<K, V>, under: BTreeMap<K, V>) {
-        for (key, value) in under {
-            whole.entry(key).or_insert(value);
-        }
-    }
-    whole.based_on = based_on;
-    // Before its model is taken: they go together.
-    if whole.model.is_none() && whole.coats.is_empty() {
-        whole.coats = coats;
-    }
-    whole.model = whole.model.take().or(model);
-    each(&mut whole.plays, plays);
-    each(&mut whole.acts, acts);
-    each(&mut whole.gives, gives);
-    each(&mut whole.calls, calls);
-    whole.head = whole.head.take().or(head);
-    whole.steps = whole.steps.or(steps);
-    whole.sizes = whole.sizes.or(sizes);
-    whole.glides = whole.glides.or(glides);
-    whole.leans = whole.leans.or(leans);
-    whole.swarm = whole.swarm.or(swarm);
-}
-
 impl Checks<'_> {
-    /// What `says`, the look `stem` of this pack, comes to with the ones it is based on, among `written`. `None` when
-    /// one of them is none; `stems` are those that have a file.
-    fn look_whole(
-        &mut self,
-        stem: &str,
-        says: &CreatureLookFile,
-        (written, stems): (&BTreeMap<&str, (String, CreatureLookFile)>, &BTreeSet<&str>),
-    ) -> Option<CreatureLookFile> {
-        let mut whole = says.clone();
-        let mut names = BTreeSet::from([stem.to_owned()]);
-        while let Some(base) = whole.based_on.take() {
-            let own = names.len() == 1;
-            if !names.insert(base.clone()) {
-                self.refuse(format!("`based_on`: it comes round to `{base}` again"));
-                return None;
-            }
-            if names.len() > MAX_BASED_ON + 1 {
-                self.refuse(format!(
-                    "`based_on`: more than {MAX_BASED_ON} files one on the other"
-                ));
-                return None;
-            }
-            let Some((_, under)) = written.get(&*base) else {
-                if own && !stems.contains(&*base) {
-                    self.refuse(format!("`based_on`: this pack has no look `{base}`"));
-                }
-                return None;
-            };
-            lay_under(&mut whole, under.clone());
-        }
-        Some(whole)
+    /// The look that `file` says, once put together; `None` without a model.
+    fn creature_look(&mut self, file: CreatureLookFile) -> Option<CreatureLook> {
+        let Some(model) = file.model.clone() else {
+            self.refuse("`model`: it has none, of its own or of one it is `based_on`".to_owned());
+            return None;
+        };
+        self.creature_look_fields(&file);
+        let look = CreatureLook {
+            model,
+            plays: file.plays,
+            acts: file.acts,
+            head: file.head,
+            gives: file.gives,
+            calls: file.calls,
+            steps: file.steps.unwrap_or_default(),
+            coats: file.coats,
+            sizes: file.sizes.unwrap_or(AS_IT_IS),
+            glides: file.glides,
+            leans: file.leans.unwrap_or(0.0),
+            swarm: file.swarm,
+        };
+        let models = look.clip_models().len();
+        self.count(
+            "the models that only give clips",
+            models,
+            0..=MAX_CREATURE_CLIP_MODELS,
+        );
+        Some(look)
     }
 
-    fn creature_look(&mut self, file: &CreatureLookFile, model: &str) {
-        if !is_pack_path(model, "glb") {
-            self.refuse(format!(
-                "`model` is `{model}`, expected a `.glb` file from the pack's folder"
-            ));
-        }
+    fn creature_look_fields(&mut self, file: &CreatureLookFile) {
         for (slot, played) in &file.plays {
-            for expected in played.problems(*slot) {
+            let part = PartClip {
+                clip: played.clip.clone(),
+                stride: played.stride,
+                fade_ms: played.fade_ms,
+            };
+            for expected in part.problems(*slot) {
                 self.refuse(format!("`plays.{}`: expected {expected}", slot.name()));
             }
         }
@@ -590,13 +656,6 @@ impl Checks<'_> {
                     "`coats[{at}].weight` is {weight}, expected above 0, to 1000"
                 ));
             }
-            if let Some(skin) = &coat.skin
-                && !is_pack_path(skin, "png")
-            {
-                self.refuse(format!(
-                    "`coats[{at}].skin` is `{skin}`, expected a `.png` file from the pack's folder"
-                ));
-            }
         }
         let (least, most) = file.sizes.unwrap_or(AS_IT_IS);
         self.within("sizes.0", least, 0.8..=1.25);
@@ -634,297 +693,6 @@ impl Checks<'_> {
         let sounds = crate::sounds::clip_problems(sounds);
         for problem in sounds.chain(crate::particles::clip_problems(particles)) {
             self.refuse(format!("`{at}`: {problem}"));
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::pack::parse_manifest;
-    use crate::test_support::{
-        GAME_CREATURE_FILES, GAME_CREATURE_LOOK_FILES, GAME_CRITTER_FILES, GAME_DIR, GAME_MANIFEST,
-    };
-
-    type Files<'a> = &'a [(&'a str, &'a str)];
-
-    /// The looks of a pack `a`, then of a pack `b` that depends on it.
-    fn load(a: Files<'_>, b: Files<'_>) -> Result<CreatureLooks, String> {
-        let manifest = |id: &str, depends: &str| {
-            let text =
-                format!(r#"(id: "{id}", version: "0.1.0", api_version: 1, depends: [{depends}])"#);
-            parse_manifest(&text).unwrap()
-        };
-        let first = manifest("a", "");
-        let second = manifest("b", r#"(id: "a", version: "*")"#);
-        load_creature_looks(&[
-            CreatureLookPack {
-                dir: "a",
-                manifest: &first,
-                files: a,
-            },
-            CreatureLookPack {
-                dir: "b",
-                manifest: &second,
-                files: b,
-            },
-        ])
-        .map_err(|error| error.to_string())
-    }
-
-    const PLAIN: &str = r#"(model: "assets/models/walker.glb")"#;
-
-    #[test]
-    fn a_look_is_that_of_the_creature_of_its_name() {
-        let text = r#"(model: "assets/models/walker.glb", plays: {
-            idle: (clip: "stand"), walk: (clip: "walk", stride: 1.2, fade_ms: 100),
-        }, acts: { "graze": (clip: "eats"), "nap": (clip: "nap", fade_ms: 900) }, head: (bone: "skull", side: 30))"#;
-        let looks = load(&[("walker.ron", text)], &[]).unwrap();
-        let look = &looks["a:walker"];
-        assert_eq!(
-            (&*look.pack, &*look.model),
-            ("a", "assets/models/walker.glb")
-        );
-        assert_eq!(look.plays[&BodySlot::Walk].stride, Some(1.2));
-        assert_eq!(look.plays.len(), 2);
-        let fades = ["graze", "nap"].map(|act| look.acts[act].fade_ms);
-        assert_eq!(fades, [400, 900]);
-        let head = look.head.as_ref().unwrap();
-        assert_eq!((&*head.bone, head.side, head.up), ("skull", 30.0, 40.0));
-        assert_eq!(look.steps, CreatureSteps::default());
-        assert_eq!((look.coat(9), look.size(9)), (None, 1.0));
-    }
-
-    #[test]
-    fn a_look_says_how_it_glides_and_how_many_it_is() {
-        let of = |more: &str| format!(r#"(model: "m.glb", {more})"#);
-        let text = of(
-            "glides: (for_s: (2, 5), beats_s: 1), swarm: (count: (3, 6), within: 1.5), leans: 30",
-        );
-        let looks = load(&[("many.ron", &text)], &[]).unwrap();
-        let look = &looks["a:many"];
-        let glides = look.glides.unwrap();
-        assert_eq!((glides.for_s.least, glides.beats_s.most), (2.0, 1.0));
-        assert_eq!(look.leans, 30.0);
-        let counts: BTreeSet<u8> = (0..=255)
-            .map(|own| look.swarm.unwrap().count_of(own))
-            .collect();
-        assert_eq!(counts, BTreeSet::from([3, 4, 5, 6]));
-        for (more, at) in [
-            ("glides: (for_s: 0, beats_s: 1)", "glides.for_s"),
-            ("swarm: (count: (0, 3), within: 1)", "swarm.count"),
-            ("swarm: (count: (4, 3), within: 1)", "swarm.count"),
-            ("swarm: (count: (1, 25), within: 1)", "swarm.count"),
-            ("swarm: (count: (1, 3), within: 9)", "swarm.within"),
-            ("leans: 90", "leans"),
-        ] {
-            let error = load(&[("many.ron", &of(more))], &[]).unwrap_err();
-            assert!(error.contains(at), "{more}: {error}");
-        }
-    }
-
-    #[test]
-    fn a_look_says_what_is_heard_and_how_one_differs_from_another() {
-        let text = r#"(model: "m.glb",
-            gives: { run: (particles: [(effect: "a:dust", every_s: 0.4)], sounds: [(sound: "a:pants")]) },
-            acts: { "graze": (clip: "g", sounds: [(sound: "a:chews", every_s: 1)]) },
-            calls: { "alarm": [(sound: "a:barks", from: "head")] }, steps: (pitch: 0.5),
-            coats: [(weight: 3), (tint: (150, 110, 80))], sizes: (0.9, 1.1))"#;
-        let looks = load(&[("walker.ron", text)], &[]).unwrap();
-        let look = &looks["a:walker"];
-        assert_eq!(look.gives[&BodySlot::Run].particles[0].effect, "a:dust");
-        assert_eq!(look.acts["graze"].sounds.len(), 1);
-        assert_eq!(look.calls["alarm"][0].sound, "a:barks");
-        assert_eq!((look.steps.loud, look.steps.pitch), (1.0, 0.5));
-        // Three in four, and the same for the same one.
-        let first = (0..=255).filter(|&own| look.coat(own) == Some(0)).count();
-        assert_eq!(first, 192);
-        assert_eq!(look.coat(255), Some(1));
-        let sizes: Vec<f32> = (0..=255).map(|own| look.size(own)).collect();
-        assert!(sizes.iter().all(|size| (0.899..=1.101).contains(size)));
-        // Those of one coat are of every size.
-        let small = (0..192).filter(|&own| look.size(own) < 1.0).count();
-        assert!((80..112).contains(&small), "{small}");
-    }
-
-    /// A young one, or one of the other sex, says only what differs.
-    #[test]
-    fn a_look_says_only_what_differs_from_the_one_it_is_based_on() {
-        let base = r#"(model: "m.glb", plays: { idle: (clip: "stand"), walk: (clip: "walk", stride: 1.2) },
-            acts: { "nap": (clip: "nap") }, steps: (pitch: 0.5), coats: [(weight: 1), (weight: 2)], sizes: (0.9, 1.1))"#;
-        let young = r#"(based_on: "walker", model: "young.glb", plays: { walk: (clip: "walk", stride: 0.6) }, sizes: (0.8, 0.9))"#;
-        let other =
-            r#"(based_on: "young", acts: { "nap": (clip: "sprawl") }, coats: [(weight: 4)])"#;
-        let same = r#"(based_on: "walker")"#;
-        let files = [
-            ("other.ron", other),
-            ("same.ron", same),
-            ("walker.ron", base),
-            ("young.ron", young),
-        ];
-        let looks = load(&files, &[]).unwrap();
-        let young = &looks["a:young"];
-        assert_eq!((&*young.model, young.sizes), ("young.glb", (0.8, 0.9)));
-        assert_eq!(young.plays[&BodySlot::Walk].stride, Some(0.6));
-        assert_eq!(young.plays[&BodySlot::Idle].clip, "stand");
-        assert_eq!((young.steps.pitch, young.coats.len()), (0.5, 0));
-        let other = &looks["a:other"];
-        assert_eq!((&*other.model, other.coats.len()), ("young.glb", 1));
-        assert_eq!(other.acts["nap"].clip, "sprawl");
-        assert_eq!(looks["a:same"], looks["a:walker"]);
-
-        for (files, said) in [
-            (&[("a.ron", r#"(based_on: "b")"#)][..], "no look `b`"),
-            (
-                &[("a.ron", r#"(based_on: "a")"#)][..],
-                "comes round to `a` again",
-            ),
-            (
-                &[
-                    ("a.ron", r#"(based_on: "b")"#),
-                    ("b.ron", r#"(steps: (loud: 1))"#),
-                ][..],
-                "`model`: it has none",
-            ),
-        ] {
-            let error = load(files, &[]).unwrap_err();
-            assert!(error.contains(said), "{said}: {error}");
-        }
-    }
-
-    #[test]
-    fn a_pack_gives_the_creature_of_another_its_look() {
-        let other = r#"(replaces: "a:walker", model: "assets/models/other.glb")"#;
-        let looks = load(&[("walker.ron", PLAIN)], &[("mine.ron", other)]).unwrap();
-        assert_eq!(looks.len(), 1);
-        let look = &looks["a:walker"];
-        assert_eq!(
-            (&*look.pack, &*look.model),
-            ("b", "assets/models/other.glb")
-        );
-        let twice = load(&[], &[("mine.ron", other), ("too.ron", other)]).unwrap_err();
-        assert!(twice.contains("only one may"), "{twice}");
-        let own = load(&[("x.ron", r#"(replaces: "a:y", model: "m.glb")"#)], &[]).unwrap_err();
-        assert!(own.contains("one of this pack itself"), "{own}");
-    }
-
-    #[test]
-    fn what_cannot_be_is_refused() {
-        let long = " ".repeat(MAX_CREATURE_LOOK_BYTES + 1);
-        for (name, text, said) in [
-            ("a.ron", "()", "model"),
-            ("a.ron", r#"(model: "../up.glb")"#, "`../up.glb`"),
-            ("a.ron", r#"(model: "m.gltf")"#, "`m.gltf`"),
-            ("a.ron", r#"(model: "m.glb", size: 2)"#, "size"),
-            (
-                "a.ron",
-                r#"(model: "m.glb", plays: {idle: (clip: "")})"#,
-                "`plays.idle`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", plays: {fall: (clip: "f", stride: 1)})"#,
-                "`stride`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", acts: {"Nap": (clip: "n")})"#,
-                "`Nap`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", acts: {"nap": (clip: "")})"#,
-                "`acts.nap.clip`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", acts: {"nap": (clip: "n", fade_ms: 5001)})"#,
-                "`acts.nap.fade_ms` is 5001",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", head: (bone: ""))"#,
-                "`head.bone`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", head: (bone: "h", side: 181))"#,
-                "head.side",
-            ),
-            ("a.ron", r#"(model: "m.glb", calls: {"Moo": []})"#, "`Moo`"),
-            (
-                "a.ron",
-                r#"(model: "m.glb", calls: {"moo": [(sound: "a:moo", every_s: 1)]})"#,
-                "a call is made once",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", calls: {"moo": [(sound: "moo")]})"#,
-                "`calls.moo`: sounds: `moo`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", gives: {run: (particles: [(effect: "dust")])})"#,
-                "`gives.run`: particles: `dust`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", acts: {"nap": (clip: "n", sounds: [(sound: "a:b", at_s: -1)])})"#,
-                "`acts.nap`: sounds: `at_s`",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", steps: (loud: 5))"#,
-                "steps.loud",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", coats: [(weight: 0)])"#,
-                "`coats[0].weight` is 0",
-            ),
-            (
-                "a.ron",
-                r#"(model: "m.glb", coats: [(skin: "../a.png")])"#,
-                "`coats[0].skin`",
-            ),
-            ("a.ron", r#"(model: "m.glb", sizes: (0.5, 1))"#, "sizes.0"),
-            (
-                "a.ron",
-                r#"(model: "m.glb", sizes: (1.1, 0.9))"#,
-                "the least first",
-            ),
-            ("a.ron", &long, "bytes"),
-            ("A.ron", PLAIN, "A.ron"),
-        ] {
-            let error = load(&[(name, text)], &[]).unwrap_err();
-            assert!(error.contains(said), "{said}: {error}");
-        }
-    }
-
-    /// Each shipped creature has its look, and each look its model, and its creature or its critter.
-    #[test]
-    fn the_shipped_looks_are_those_of_the_shipped_creatures() {
-        let manifest = parse_manifest(GAME_MANIFEST).unwrap();
-        let looks = load_creature_looks(&[CreatureLookPack {
-            dir: GAME_DIR,
-            manifest: &manifest,
-            files: &GAME_CREATURE_LOOK_FILES[..],
-        }])
-        .unwrap();
-        let names = |files: &[(&'static str, &'static str)]| -> Vec<&'static str> {
-            files.iter().map(|(name, _)| *name).collect()
-        };
-        let mut worn = names(&GAME_CREATURE_FILES[..]);
-        let critters = names(&GAME_CRITTER_FILES[..]);
-        assert!(critters.iter().all(|name| !worn.contains(name)));
-        worn.extend(critters);
-        worn.sort_unstable();
-        assert_eq!(worn, names(&GAME_CREATURE_LOOK_FILES[..]));
-        let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
-        for (name, look) in &looks {
-            let model = content.join(&look.pack).join(&look.model);
-            assert!(model.is_file(), "{name}: {}", model.display());
-            assert!(look.plays.contains_key(&BodySlot::Idle), "{name}");
         }
     }
 }

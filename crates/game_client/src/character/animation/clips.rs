@@ -20,7 +20,7 @@ const RATE: f32 = 240.0;
 const LONGEST: f32 = 10.0;
 /// How far from its place at rest a clip may hold a bone, in blocks: a player is never shown where
 /// it is not.
-const FARTHEST: f32 = 1.0;
+pub const FARTHEST: f32 = 1.0;
 /// How far apart the ends of a loop may be, in degrees and in blocks, before it is told.
 const GAP: (f32, f32) = (5.0, 0.05);
 /// How far another body may turn a bone at rest from where the character does, in degrees: the clips say
@@ -144,14 +144,41 @@ impl Skeleton {
     /// These bones as the clips of `gltf` name them: by its own paths, which an editor may have put
     /// under a node of its own. A bone it lacks is moved by none of its clips.
     pub fn in_model(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
+        self.as_in(gltf, nodes, |bone, there| Bone {
+            target: there.target,
+            ..bone.clone()
+        })
+    }
+
+    /// As [`Self::in_model`], and held at rest as `gltf` holds them: a clip read for these goes on to the bones of this
+    /// model by [`Clip::on`].
+    pub fn held_in(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
+        self.as_in(gltf, nodes, |bone, there| Bone {
+            target: there.target,
+            rest: there.rest,
+            ..bone.clone()
+        })
+    }
+
+    /// These bones, each as `found` makes it of the one of its name in `gltf`.
+    fn as_in(
+        &self,
+        gltf: &Gltf,
+        nodes: &Assets<GltfNode>,
+        found: impl Fn(&Bone, &Bone) -> Bone,
+    ) -> Self {
         let names: Vec<_> = self.names().map(str::to_owned).collect();
         let there = Self::named(gltf, nodes, &names);
         let nowhere = AnimationTargetId(Uuid::nil());
-        let bones = self.bones.iter().map(|bone| Bone {
-            target: (there.bones.iter())
-                .find(|other| other.name == bone.name)
-                .map_or(nowhere, |other| other.target),
-            ..bone.clone()
+        let bones = self.bones.iter().map(|bone| {
+            let other = there.bones.iter().find(|other| other.name == bone.name);
+            other.map_or_else(
+                || Bone {
+                    target: nowhere,
+                    ..bone.clone()
+                },
+                |other| found(bone, other),
+            )
         });
         Self {
             bones: bones.collect(),

@@ -22,14 +22,14 @@ use super::{
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
-use crate::checks::{Checks, whole_name};
+use crate::checks::{Checks, named_files, whole_name};
 use crate::gauges::{
     AfterDeath, AtMin, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges,
     ShownTo, problems,
 };
 use crate::items::{ItemTags, MAX_PUSH};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
-use crate::{ContentError, LoadError, file_stem, parse_ron_with};
+use crate::{ContentError, LoadError, parse_ron_with};
 
 mod based;
 mod changes;
@@ -217,28 +217,6 @@ fn problem(at: &str, message: String) -> ContentError {
         at: at.to_owned(),
         message,
     }
-}
-
-/// Each of `files` of `folder` that is named as it should be: its name without `.ron`, the file as messages
-/// show it, and its text.
-fn named_files<'a, S: AsRef<str>>(
-    folder: &str,
-    files: &'a [(S, S)],
-    errors: &mut Vec<ContentError>,
-) -> Vec<(&'a str, String, &'a str)> {
-    let mut named = Vec::with_capacity(files.len());
-    for (file_name, text) in files {
-        let file_name = file_name.as_ref();
-        let file = format!("{folder}/{file_name}");
-        match file_stem(file_name, "ron") {
-            Some(stem) => named.push((stem, file, text.as_ref())),
-            None => errors.push(ContentError::InvalidFileName {
-                file,
-                extension: "ron",
-            }),
-        }
-    }
-    named
 }
 
 fn parsed<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError> {

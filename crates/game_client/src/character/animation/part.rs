@@ -9,32 +9,79 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::gltf::{Gltf, GltfNode};
-use bevy::platform::collections::HashMap;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
 use game_content::skins::PartClip;
 
-use super::clips::{Clip, Pose, Skeleton};
+use super::clips::{Clip, FARTHEST, Pose, Skeleton};
 use super::fades::Fades;
-use super::slots::{SlotClip, Slots, clip_named, loops};
+use super::slots::{Models, SlotClip, Slots, loops};
 use super::{AnimationSettings, Animator, fade};
 
 /// A part's clips move at most this many nodes of its model: they are posed for each wearer, each frame.
 const MOST_BONES: usize = 32;
 
+/// A clip that was found, and the model it is of when that is not the one that plays it.
+#[derive(Clone, Copy)]
+pub(super) struct Found<'a> {
+    clip: &'a AnimationClip,
+    other: Option<&'a Gltf>,
+}
+
+impl<'a> Found<'a> {
+    /// The clip `name` of `models`: of the one at `model`, or of the body's own.
+    pub fn new(models: Models<'a>, model: Option<&str>, name: &str) -> Result<Self, String> {
+        let (clip, other) = models.find(model, name)?;
+        Ok(Self { clip, other })
+    }
+
+    /// This clip for `skeleton`, whose bones it may hold `farthest` blocks from their places at rest. One of another model
+    /// moves the bones of the same names, each as far from its place as it goes there.
+    pub fn read(
+        &self,
+        skeleton: &Skeleton,
+        nodes: &Assets<GltfNode>,
+        farthest: f32,
+    ) -> Result<Clip, String> {
+        let Some(other) = self.other else {
+            return Clip::read_within(self.clip, skeleton, farthest);
+        };
+        let there = skeleton.held_in(other, nodes);
+        Ok(Clip::read_within(self.clip, &there, farthest)?.on(&there, skeleton))
+    }
+
+    /// The nodes of the other model it is of that it moves, by name; none for one of the model's own.
+    fn moves_by_name(&self, nodes: &Assets<GltfNode>) -> Vec<String> {
+        let Some(other) = self.other else {
+            return Vec::new();
+        };
+        let moved = Skeleton::of(other, nodes, |_, target| {
+            self.clip.curves_for_target(target).is_some()
+        });
+        moved.names().map(str::to_owned).collect()
+    }
+}
+
+/// What a model plays for a movement.
+pub(super) struct Plays<'a> {
+    pub slot: BodySlot,
+    /// The clip's name, and the model it is of when it is not the model's own.
+    pub clip: &'a str,
+    pub model: Option<&'a str>,
+    pub stride: Option<f32>,
+    pub fade_ms: Option<u16>,
+}
+
 /// What more than the movements of a body moves in a model.
 #[derive(Default)]
 pub(super) struct Also<'a> {
-    pub clips: Vec<&'a AnimationClip>,
+    pub clips: Vec<Found<'a>>,
     /// A node, by name.
     pub bone: Option<&'a str>,
 }
 
-impl<'a> Also<'a> {
-    fn clips(&self) -> impl Iterator<Item = &'a AnimationClip> {
-        self.clips.iter().copied()
-    }
-
+impl Also<'_> {
     fn is_empty(&self) -> bool {
         self.clips.is_empty() && self.bone.is_none()
     }
@@ -56,32 +103,55 @@ impl PartClips {
         animations: &Assets<AnimationClip>,
         plays: &BTreeMap<BodySlot, PartClip>,
     ) -> (Option<Self>, Vec<String>) {
-        Self::read_with(model, nodes, animations, plays, &Also::default())
+        let models = Models {
+            body: model,
+            others: &HashMap::default(),
+            nodes,
+            animations,
+        };
+        let plays = plays.iter().map(|(&slot, said)| Plays {
+            slot,
+            clip: &said.clip,
+            model: None,
+            stride: said.stride,
+            fade_ms: said.fade_ms,
+        });
+        Self::read_with(models, plays, &Also::default())
     }
 
-    /// As [`Self::read`], its skeleton having what `also` moves too: with some of it, a model is posed even
-    /// when none of `plays` can be played.
-    pub(super) fn read_with(
-        model: &Gltf,
-        nodes: &Assets<GltfNode>,
-        animations: &Assets<AnimationClip>,
-        plays: &BTreeMap<BodySlot, PartClip>,
+    /// As [`Self::read`], its clips of any of `models`, its skeleton having what `also` moves too: with some of it, a model
+    /// is posed even when none of `plays` can be played.
+    pub(super) fn read_with<'a>(
+        models: Models<'_>,
+        plays: impl Iterator<Item = Plays<'a>>,
         also: &Also<'_>,
     ) -> (Option<Self>, Vec<String>) {
+        let nodes = models.nodes;
         let mut problems = Vec::new();
         let mut named = Vec::new();
-        for (&slot, said) in plays {
-            match clip_named(model, animations, &said.clip) {
-                Ok(clip) => named.push((slot, said, clip)),
+        for said in plays {
+            match Found::new(models, said.model, said.clip) {
+                Ok(clip) => named.push((said, clip)),
                 Err(problem) => {
-                    problems.push(format!("{}: `{}`: {problem}", slot.name(), said.clip));
+                    problems.push(format!("{}: `{}`: {problem}", said.slot.name(), said.clip));
                 }
             }
         }
-        let skeleton = Skeleton::of(model, nodes, |name, target| {
-            let mut clips = named.iter().map(|&(_, _, clip)| clip).chain(also.clips());
-            also.bone == Some(name) || clips.any(|clip| clip.curves_for_target(target).is_some())
+        let found = || named.iter().map(|(_, clip)| clip).chain(&also.clips);
+        let by_name: HashSet<String> = found().flat_map(|clip| clip.moves_by_name(nodes)).collect();
+        let skeleton = Skeleton::of(models.body, nodes, |name, target| {
+            let mut own = found().filter(|clip| clip.other.is_none());
+            also.bone == Some(name)
+                || by_name.contains(name)
+                || own.any(|own| own.clip.curves_for_target(target).is_some())
         });
+        for name in &by_name {
+            if !skeleton.names().any(|bone| bone == name) {
+                problems.push(format!(
+                    "a clip of another model moves `{name}`, which its own has not"
+                ));
+            }
+        }
         let moved = skeleton.names().count();
         if moved > MOST_BONES {
             problems.push(format!(
@@ -90,9 +160,10 @@ impl PartClips {
             return (None, problems);
         }
         let mut filled = HashMap::new();
-        for (slot, said, clip) in named {
+        for (said, clip) in named {
+            let slot = said.slot;
             let at = format!("{}: `{}`", slot.name(), said.clip);
-            match Clip::read(clip, &skeleton) {
+            match clip.read(&skeleton, nodes, FARTHEST) {
                 Ok(clip) => {
                     if let Some(gap) = clip.gap().filter(|_| loops(slot)) {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
