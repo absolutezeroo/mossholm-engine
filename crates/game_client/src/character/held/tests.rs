@@ -4,10 +4,10 @@ use bevy::mesh::MeshTag;
 use game_content::item_looks::ItemLook;
 use game_sim::Bodies;
 
-use super::super::Character;
 use super::super::material::CharacterMaterials;
 use super::*;
 use crate::content::{default_content_dir, load_block_textures, load_player_characters};
+use crate::net::players::Character;
 use crate::shading::ShadingSettings;
 
 /// This client's player in the shipped world, its hand empty, and the bone it holds with.

@@ -22,14 +22,15 @@ use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_L
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
+use super::PlayerSkins;
 use super::held::ItemLooks;
 use super::light::LOOK_ROWS;
 use super::parts::Worn;
 use super::skin::LookRow;
 use super::skin_material::{SkinLooks, looks_bytes};
-use super::{Character, PlayerSkins};
 use crate::fields::read::Rule;
 use crate::net::appearance::DeclaredAppearance;
+use crate::net::players::Character;
 
 /// Rows the looks buffer is made for at first; it doubles when a new look needs more.
 const FIRST_CAPACITY: usize = 64;

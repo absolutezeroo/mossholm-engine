@@ -8,8 +8,8 @@ use game_voxel::SubBlockPos;
 use lightyear::prelude::{NetworkTarget, PeerId, Replicate};
 
 use super::{CLIENT_ID, Net};
-use crate::character::Character;
 use crate::local_player::{CameraTarget, LocalPlayer};
+use crate::net::players::Character;
 
 #[test]
 fn the_predicted_player_becomes_the_local_player() {

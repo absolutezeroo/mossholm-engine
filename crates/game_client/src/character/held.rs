@@ -129,6 +129,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<crate::screens::WantedIcons>()
         .init_resource::<crate::screens::ItemWords>()
         .init_resource::<crate::screens::EmptySlots>()
+        .configure_sets(Update, HoldsItems.before(crate::terrain::fall::Falls))
         .add_systems(
             Update,
             // What lies in the world before the hands: they count the frames nothing is held.

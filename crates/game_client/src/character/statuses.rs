@@ -13,11 +13,11 @@ use bevy::prelude::*;
 use game_content::status_looks::{BurstFile, LastingFile, StatusLooks};
 use game_sim::{Blocks, MoveAbilities, Status, Statuses, Tick};
 
-use super::Character;
 use super::particles::{Giving, Played, moves};
 use super::sounds::Sounding;
 use super::spawn::{CharacterBones, CharacterModel};
 use crate::local_player::LocalPlayer;
+use crate::net::players::Character;
 use crate::particles::{Dice, play};
 use crate::player::camera::OrbitCamera;
 use crate::schedule::ClientSet;

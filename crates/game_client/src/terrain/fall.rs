@@ -116,6 +116,11 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<copies::KeptCopies>(app);
 }
 
+/// What draws the falls. It moves its own entities' transforms: a fixed order with what moves others, which
+/// `character` gives, costs nothing.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct Falls;
+
 /// Drawing falls: the windowed client only (the materials exist there).
 pub fn view_plugin(app: &mut App) {
     app.add_systems(
@@ -129,10 +134,8 @@ pub fn view_plugin(app: &mut App) {
             columns::animate_drops,
         )
             .chain()
-            .in_set(crate::schedule::ClientSet::Scene)
-            // Its own entities' transforms: a fixed order costs nothing.
-            .after(crate::character::PosesCharacters)
-            .after(crate::character::HoldsItems),
+            .in_set(Falls)
+            .in_set(crate::schedule::ClientSet::Scene),
     );
 }
 

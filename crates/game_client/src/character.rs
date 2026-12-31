@@ -4,7 +4,7 @@
 //!
 //! - `assets`: loads the default body shape's glb (asset root = the content dir), then builds
 //!   the tables of its clips and the skin material once it is loaded.
-//! - `spawn`: gives each [`Character`] its model and switches its meshes to the skin material.
+//! - `spawn`: gives each [`Character`](crate::net::players::Character) its model and switches its meshes to the skin material.
 //! - `skin`: the data the shader reads (layer array, ramp table, look rows), proven equal to
 //!   `game_content`'s reference compositing.
 //! - `skin_material`: that material and `skin.wesl`.
@@ -55,12 +55,11 @@ use crate::content::ContentDir;
 use crate::content::{ItemsInHand, PlayerCharacter, PlayerCharacters};
 use crate::net::ServerPacks;
 
-pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
+pub(crate) use animation::{AnimationSettings, PosesCharacters};
 #[cfg(test)]
 pub(crate) use animation::{carrying_hand, shipped_clips};
 pub(crate) use assets::CharacterKit;
-pub(crate) use held::{HoldsItems, ItemLooks};
-pub use spawn::Character;
+pub(crate) use held::ItemLooks;
 
 /// Adds the player characters, built from the definition of the world's game: the first until a
 /// world says which (`follow_the_worlds_game`).

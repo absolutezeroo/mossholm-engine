@@ -2,10 +2,10 @@ use bevy::mesh::MeshTag;
 use game_content::skins::GeometryPart;
 use game_sim::Bodies;
 
-use super::super::Character;
 use super::super::material::{CharacterMaterial, CharacterMaterials};
 use super::*;
 use crate::content::{default_content_dir, load_player_characters};
+use crate::net::players::Character;
 use crate::shading::ShadingSettings;
 
 const OVERLAY: &str = "head_overlay";

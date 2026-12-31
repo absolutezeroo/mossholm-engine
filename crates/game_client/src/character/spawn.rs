@@ -17,11 +17,7 @@ use super::looks::LookSlot;
 use super::material::{LoaderPlayer, NotShapes};
 use super::parts::{Overlays, PartsOn, Worn};
 use super::skin_material::SkinMaterial;
-
-/// An entity drawn as a character; its `Transform` is at the feet. Inserted by
-/// `net::players` on every replicated player.
-#[derive(Component, Default)]
-pub struct Character;
+use crate::net::players::Character;
 
 /// On a character that has its model child, and on that model: its body shape.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]

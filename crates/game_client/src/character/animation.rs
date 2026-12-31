@@ -70,6 +70,7 @@ use crate::local_player::{LocalHand, LocalPlayer};
 use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::player::camera::{OrbitCamera, Steps};
 use crate::player::control::{Consuming, Mining, Striking, UnderWay};
+use crate::terrain::fall::Falls;
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use carry::Carry;
 use clips::Pose;
@@ -519,10 +520,14 @@ pub(crate) struct PosesCharacters;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<AnimationSettings>()
         .init_resource::<Steps>()
+        .configure_sets(Update, PosesCharacters.before(Falls))
         .add_systems(
             Update,
             (
-                animate.run_if(resource_exists::<CharacterKit>),
+                animate
+                    .run_if(resource_exists::<CharacterKit>)
+                    // The model turns under a player already in its place.
+                    .after(crate::net::players::smoothing::draw_other_players),
                 follow_bodies,
             )
                 .chain()

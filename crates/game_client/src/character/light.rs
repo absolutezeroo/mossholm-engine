@@ -10,10 +10,10 @@ use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use game_sim::{Bodies, BodyState};
 
-use super::Character;
 use super::looks::LookSlot;
 use super::spawn::CharacterBones;
 use crate::coords::block_at;
+use crate::net::players::Character;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::shading::frame_light::write_frame_light;
 use crate::shading::tints::{Tinted, Tints};

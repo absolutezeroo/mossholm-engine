@@ -10,10 +10,14 @@ use bevy::prelude::*;
 use game_sim::{PlayerInput, PrevSimPos, SimPos};
 use lightyear::prelude::{Controlled, Predicted};
 
-use crate::character::Character;
 use crate::coords::sub_block_to_vec3;
 use crate::local_player::{CameraTarget, LocalPlayer};
 use smoothing::{DrawnClock, OtherPlayer, OtherPlayersSettings, draw_other_players};
+
+/// An entity drawn as a character; its `Transform` is at the feet. On every
+/// replicated player.
+#[derive(Component, Default)]
+pub struct Character;
 
 pub fn plugin(app: &mut App) {
     // A session's ticks: the next server counts its own.
@@ -24,10 +28,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(attach_local_player)
         .add_systems(
             Update,
-            draw_other_players
-                .in_set(crate::schedule::ClientSet::Scene)
-                // The model turns under a player already in its place.
-                .before(crate::character::animate),
+            draw_other_players.in_set(crate::schedule::ClientSet::Scene),
         );
 }
 
