@@ -5,9 +5,9 @@ use std::num::NonZeroU16;
 use game_voxel::{ItemTypeId, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
-/// The most events one `WorldToClient::Lying` carries: 28 of at most 42 bytes keep the message under the
+/// The most events one `WorldToClient::Lying` carries: 25 of at most 47 bytes keep the message under the
 /// protocol's 1,200 bytes.
-pub const MAX_LYING_EVENTS: usize = 28;
+pub const MAX_LYING_EVENTS: usize = 25;
 
 /// Names a lying stack from when the client is told of it until it is told that it is gone. Counted from the
 /// start of the server's run and never given twice in it; it is not the stack's `ItemId`, which says how many
@@ -25,6 +25,15 @@ pub struct LyingStack {
     pub at: SubBlockPos,
     /// In units per tick; none when it rests.
     pub vel: SubBlockPos,
+    /// The way it points, stuck in a block: it rests there until it is said to move (protocol v80, ADR 0105).
+    pub points: Option<Points>,
+}
+
+/// Which way something points, as `MoveInput::yaw` and `MoveInput::pitch` say it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Points {
+    pub yaw: u16,
+    pub pitch: i8,
 }
 
 /// What happens to one. The client computes the way between two events by the function the server steps it with

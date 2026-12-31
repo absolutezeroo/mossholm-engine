@@ -5,11 +5,11 @@ mod wire;
 
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
-    ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
-    ItemBroke, LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted,
-    PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
-    WorldToClient,
+    ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, FlightEnd,
+    FlightEvent, FlightId, Flying, GaugeNow, GaugesNow, ItemBroke, LyingEnd, LyingEvent, LyingId,
+    LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_FLIGHT_EVENTS,
+    MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, Points,
+    SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{
     BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, ItemTypeId, SubBlockPos,
@@ -155,6 +155,10 @@ fn lying() -> impl Strategy<Value = LyingEvent> {
             count,
             at,
             vel,
+            points: (count.get() % 2 == 0).then_some(Points {
+                yaw: kind,
+                pitch: i8::MIN,
+            }),
         };
         let ends = [
             LyingEnd::Away,
@@ -177,6 +181,36 @@ fn lying() -> impl Strategy<Value = LyingEvent> {
                 id,
                 why: ends[usize::from(kind % 4)],
             },
+        }
+    })
+}
+
+fn flight() -> impl Strategy<Value = FlightEvent> {
+    let point = || any::<[i32; 3]>().prop_map(|[x, y, z]| SubBlockPos { x, y, z });
+    let of = (
+        any::<u32>(),
+        any::<u16>(),
+        any::<Option<u16>>(),
+        any::<u8>(),
+    );
+    (0..5_usize, of, point(), point()).prop_map(|(event, of, at, vel)| {
+        let (id, projectile, item, bounced) = of;
+        let id = FlightId(id);
+        let flying = Flying {
+            id,
+            projectile,
+            item: item.map(ItemTypeId),
+            at,
+            vel,
+            bounced,
+        };
+        let ended = |how| FlightEvent::Ended { id, at, how };
+        match event {
+            0 => FlightEvent::Left(flying),
+            1 => FlightEvent::Here(flying),
+            2 => ended(FlightEnd::Block),
+            3 => ended(FlightEnd::Body),
+            _ => ended(FlightEnd::Late),
         }
     })
 }
@@ -276,6 +310,11 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             })
         }),
         any::<bool>().prop_map(WorldToClient::PlayersHarmPlayers),
+        proptest::collection::vec(flight(), 0..=MAX_FLIGHT_EVENTS).prop_map(|events| {
+            WorldToClient::Flights {
+                events: BoundedList::new(events).expect("at most the bound"),
+            }
+        }),
         proptest::option::of("[a-z0-9_.]{0,160}").prop_map(|words| WorldToClient::Died {
             words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
         }),
@@ -912,6 +951,10 @@ fn golden_wire_format() {
                     count: NonZeroU16::new(12).unwrap(),
                     at: SubBlockPos::new(6144, 8192, 0),
                     vel: SubBlockPos::default(),
+                    points: Some(Points {
+                        yaw: 300,
+                        pitch: -5,
+                    }),
                 })])
                 .unwrap(),
             },
@@ -926,6 +969,7 @@ fn golden_wire_format() {
                         count: NonZeroU16::MIN,
                         at: SubBlockPos::new(0, -4096, 4096),
                         vel: SubBlockPos::new(0, 273, -819),
+                        points: None,
                     }),
                     LyingEvent::Moves {
                         id: LyingId(7),
@@ -963,6 +1007,35 @@ fn golden_wire_format() {
         (
             "players may harm one another",
             WorldToClient::PlayersHarmPlayers(true),
+        ),
+        (
+            "the projectile 2 leaves as the item 300, another is there, a third ended",
+            WorldToClient::Flights {
+                events: BoundedList::new(vec![
+                    FlightEvent::Left(Flying {
+                        id: FlightId(300),
+                        projectile: 2,
+                        item: Some(ItemTypeId(300)),
+                        at: SubBlockPos::new(6144, 8192, 0),
+                        vel: SubBlockPos::new(0, 273, -819),
+                        bounced: 0,
+                    }),
+                    FlightEvent::Here(Flying {
+                        id: FlightId(7),
+                        projectile: 300,
+                        item: None,
+                        at: SubBlockPos::default(),
+                        vel: SubBlockPos::default(),
+                        bounced: 3,
+                    }),
+                    FlightEvent::Ended {
+                        id: FlightId(1),
+                        at: SubBlockPos::new(1, 2, 3),
+                        how: FlightEnd::Body,
+                    },
+                ])
+                .unwrap(),
+            },
         ),
     ];
     let dump: String = cases
@@ -1004,6 +1077,10 @@ fn lying_stacks_are_bounded_by_their_events() {
         count: NonZeroU16::MAX,
         at: far,
         vel: far,
+        points: Some(Points {
+            yaw: u16::MAX,
+            pitch: i8::MIN,
+        }),
     });
     let message = WorldToClient::Lying {
         events: BoundedList::new(vec![widest; MAX_LYING_EVENTS]).unwrap(),
@@ -1015,6 +1092,31 @@ fn lying_stacks_are_bounded_by_their_events() {
     };
     assert!(read(MAX_LYING_EVENTS).is_ok());
     assert!(read(MAX_LYING_EVENTS + 1).is_err());
+}
+
+/// ADR 0105: as many events as a message may carry, each the widest, fit in one packet, and one more is refused at
+/// decode.
+#[test]
+fn flights_are_bounded_by_their_events() {
+    let far = SubBlockPos::new(i32::MIN, i32::MIN, i32::MIN);
+    let widest = FlightEvent::Left(Flying {
+        id: FlightId(u32::MAX),
+        projectile: u16::MAX,
+        item: Some(ItemTypeId(u16::MAX)),
+        at: far,
+        vel: far,
+        bounced: u8::MAX,
+    });
+    let message = WorldToClient::Flights {
+        events: BoundedList::new(vec![widest; MAX_FLIGHT_EVENTS]).unwrap(),
+    };
+    assert!(encode(&message).len() <= 1_200);
+    let read = |count| {
+        let bytes = encode(&vec![widest; count]);
+        postcard::from_bytes::<BoundedList<FlightEvent, MAX_FLIGHT_EVENTS>>(&bytes)
+    };
+    assert!(read(MAX_FLIGHT_EVENTS).is_ok());
+    assert!(read(MAX_FLIGHT_EVENTS + 1).is_err());
 }
 
 /// ADR 0045: a `BlocksChanged` of `MAX_CHANGED_CELLS` cells with the widest values fits the

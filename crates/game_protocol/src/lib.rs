@@ -13,6 +13,7 @@ mod command;
 mod creatures;
 mod edit;
 mod far;
+mod flight;
 mod input;
 mod item;
 mod lan;
@@ -46,6 +47,7 @@ pub use far::{
     FAR_VIEW_MAX, FarToClient, InvalidTileKey, MAX_TILE_PAYLOAD_LEN, TilePayload,
     TilePayloadTooLarge, WireTileKey,
 };
+pub use flight::{FlightEnd, FlightEvent, FlightId, Flying, MAX_FLIGHT_EVENTS};
 pub use input::MoveInput;
 pub use item::ItemId;
 pub use lan::{
@@ -56,7 +58,7 @@ pub use lan::{
     decode_announcement, decode_reply, decode_request, device_from_user_data, device_user_data,
     encode_announcement, encode_reply, encode_request, is_hidden,
 };
-pub use lying::{LyingEnd, LyingEvent, LyingId, LyingStack, MAX_LYING_EVENTS};
+pub use lying::{LyingEnd, LyingEvent, LyingId, LyingStack, MAX_LYING_EVENTS, Points};
 pub use names::{
     ActName, ContentName, CreatureName, EffectName, EmoteName, MAX_ACT_NAME_BYTES,
     MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES, SoundName,
@@ -87,4 +89,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 79;
+pub const PROTOCOL_VERSION: u32 = 80;

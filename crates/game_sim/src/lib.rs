@@ -8,6 +8,7 @@ mod ambiguity;
 mod appearance;
 mod day;
 mod edit;
+mod flight;
 mod gauges;
 mod mining;
 mod modes;
@@ -34,6 +35,7 @@ pub use edit::{
     selection_in, standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
     worked_by, writes_obstruct,
 };
+pub use flight::{FlightBody, FlightMet, FlightTurn, flown_into, step_flight};
 pub use game_protocol::PlaceAim;
 pub use gauges::{
     Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
