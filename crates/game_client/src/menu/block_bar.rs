@@ -65,7 +65,7 @@ fn fill(
     (blocks, items): (Option<Res<'_, Blocks>>, Option<Res<'_, Items>>),
     mirror: Option<Res<'_, InventoryMirror>>,
     icons: Res<'_, ItemIcons>,
-    theme: Res<'_, UiTheme>,
+    (theme, menus): (Res<'_, UiTheme>, Res<'_, Menus>),
     // Never a screen's slot: `screens::mark_picked` colours those.
     mut slots: Query<
         '_,
@@ -90,6 +90,7 @@ fn fill(
     if !changed {
         return;
     }
+    let scale = menus.0.get("block_bar").map_or(1.0, |look| look.scale);
     for (entity, slot, SlotStyle(style), mut border, children) in &mut slots {
         if slot.group != "bar" {
             continue;
@@ -137,7 +138,7 @@ fn fill(
             cooldown: item.and_then(|item| item.cooldown.as_ref()),
         };
         commands.entity(entity).with_children(|slot| {
-            draw_stack(slot, &shown, style, 1.0, &theme);
+            draw_stack(slot, &shown, style, scale, &theme);
         });
     }
 }

@@ -38,6 +38,7 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 use crate::texts::{InterfaceSettings, LanguageCode, WorldOrder};
+use crate::ui::places::own::{Arrangement, OwnPlace, OwnPlaces};
 use crate::video_options::{
     AntiAliasing, DisplayMode, FrameCap, Renderer, ScreenSize, VideoSettings, WindowPlace,
     WindowSettings,
@@ -681,6 +682,18 @@ section! {
             page: Page::Video,
             level: Level::Player,
             percent: true,
+        },
+    }
+}
+
+section! {
+    /// Where what is shown over the game stands. The screen of the pause that arranges it writes this itself.
+    "displays": DisplaysLayer => Arrangement {
+        /// What you changed of each display, by its name; the others are where their pack says. For
+        /// example { "block_bar": (from: "bottom", x: 0, y: -40, size: 120) }: 40 pixels above the
+        /// middle of the lower edge, and a fifth larger; (hidden: true) hides one.
+        places: BTreeMap<String, OwnPlace> = OwnPlaces => {
+            level: Level::Advanced,
         },
     }
 }

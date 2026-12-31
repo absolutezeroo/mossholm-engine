@@ -47,6 +47,7 @@ pub(crate) enum PauseAction {
     Resume,
     OpenLan,
     Options,
+    Arrange,
     Quit,
 }
 
@@ -136,7 +137,7 @@ pub(super) fn toggle_pause(
         Pause::Running => Pause::Paused,
         Pause::Paused => Pause::Running,
         // One level back, never into the game.
-        Pause::Options => Pause::Paused,
+        Pause::Options | Pause::Arranging => Pause::Paused,
     });
 }
 
@@ -176,6 +177,7 @@ fn open_pause(
             // Only for a world this binary runs.
             "open-lan" if local => PauseAction::OpenLan,
             "options" => PauseAction::Options,
+            "arrange" => PauseAction::Arrange,
             "quit-to-title" => PauseAction::Quit,
             _ => return false,
         };
@@ -287,8 +289,9 @@ fn on_activate(
         PauseAction::Resume => next.set_if_different(Pause::Running),
         PauseAction::OpenLan => commands.trigger(OpenLan),
         // Not once leaving: Quit and Options in one frame leave.
-        PauseAction::Options if state.quitting => {}
+        PauseAction::Options | PauseAction::Arrange if state.quitting => {}
         PauseAction::Options => next.set_if_different(Pause::Options),
+        PauseAction::Arrange => next.set_if_different(Pause::Arranging),
         PauseAction::Quit => {
             if !state.quitting {
                 state.quitting = true;

@@ -52,6 +52,7 @@ fn packs() -> LoadedPacks {
         )],
         sky_files: &[],
         gauge_files: &[], mode_files: &[], hand_files: &[],
+        gauge_change_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();

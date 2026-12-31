@@ -224,6 +224,9 @@ pub(super) fn mark(look: &mut ScreenLook, file: &str, origins: &Origins, dressed
         elements: 0,
     };
     marking.element(&mut look.root, "");
+    if let Some(short) = &mut look.short {
+        marking.element(short, "");
+    }
 }
 
 struct Marking<'a> {

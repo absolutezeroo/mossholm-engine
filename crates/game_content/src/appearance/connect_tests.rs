@@ -170,6 +170,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     }];

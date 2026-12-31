@@ -1,26 +1,21 @@
 // Mossholm | Clairière • subtitles
 (
+    place: (at: BottomRight, line: 1),
     root: (
         kind: Panel,
         children: [
             (
-                kind: Panel,
-                layout: (at: (x: 12, y: 118), from: BottomRight, direction: Column),
+                kind: List(of: "subtitles"),
+                layout: (direction: Column, gap: 2),
                 children: [
                     (
-                        kind: List(of: "subtitles"),
-                        layout: (direction: Column, gap: 2),
+                        kind: Panel,
+                        layout: (width: Px(272), padding: 8, gap: 8),
+                        frame: (background: "0b1c22ed", border: "536b65", border_width: 1, radius: 0),
                         children: [
-                            (
-                                kind: Panel,
-                                layout: (width: Px(272), padding: 8, gap: 8),
-                                frame: (background: "0b1c22ed", border: "536b65", border_width: 1, radius: 0),
-                                children: [
-                                    (kind: Text(value: "way", size: 15, color: "b9f4a6"), layout: (width: Px(14))),
-                                    (kind: Text(value: "words", size: 15)),
-                                    (kind: Text(value: "times", size: 13, color: "fbd075")),
-                                ],
-                            ),
+                            (kind: Text(value: "way", size: 15, color: "b9f4a6"), layout: (width: Px(14))),
+                            (kind: Text(value: "words", size: 15)),
+                            (kind: Text(value: "times", size: 13, color: "fbd075")),
                         ],
                     ),
                 ],

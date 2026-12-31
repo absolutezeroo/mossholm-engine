@@ -17,8 +17,9 @@ fn gauges(files: &[(&str, &str)]) -> Gauges {
         dir: "content/m",
         manifest: &manifest,
         files,
+        changes: &[],
     };
-    Gauges::new(&load_gauges(&[source]).unwrap())
+    Gauges::new(&load_gauges(&[source]).unwrap().gauges)
 }
 
 const fn seconds(count: u64) -> u64 {

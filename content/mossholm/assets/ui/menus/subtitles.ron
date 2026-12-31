@@ -5,28 +5,26 @@
 //   value "words" (required): what the sound `says` (`assets/sounds/<name>.ron`).
 //   value "way": an arrow toward where it comes from; empty for what is here or all around.
 //   value "times": how many times in a row, `x2`; empty for once.
+//
+// `place` is where it would like to be: the game keeps it clear of the other displays, and the player may move it
+// (`docs/specs/displays.md`). A look without one is over the whole window and says itself where its elements are.
 (
+    place: (at: BottomRight, line: 1),
     root: (
         kind: Panel,
         children: [
             (
-                kind: Panel,
-                layout: (at: (x: 12, y: 96), from: BottomRight, direction: Column),
+                kind: List(of: "subtitles"),
+                layout: (direction: Column, gap: 2),
                 children: [
                     (
-                        kind: List(of: "subtitles"),
-                        layout: (direction: Column, gap: 2),
+                        kind: Panel,
+                        layout: (width: Px(230), padding: 5, gap: 8),
+                        frame: (background: "backdrop", radius: 3),
                         children: [
-                            (
-                                kind: Panel,
-                                layout: (width: Px(230), padding: 5, gap: 8),
-                                frame: (background: "backdrop", radius: 3),
-                                children: [
-                                    (kind: Text(value: "way", size: 15), layout: (width: Px(14))),
-                                    (kind: Text(value: "words", size: 15)),
-                                    (kind: Text(value: "times", size: 13, color: "faint_text")),
-                                ],
-                            ),
+                            (kind: Text(value: "way", size: 15), layout: (width: Px(14))),
+                            (kind: Text(value: "words", size: 15)),
+                            (kind: Text(value: "times", size: 13, color: "faint_text")),
                         ],
                     ),
                 ],

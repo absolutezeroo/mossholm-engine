@@ -1,19 +1,20 @@
 // Mossholm | Clairière • notices
 (
+    place: (at: Top, line: 0, priority: Essential),
     root: (
         kind: Panel,
-        layout: (direction: Column),
+        layout: (direction: Column, max_width: Percent(64)),
         children: [
             (
                 kind: List(of: "notices"),
-                layout: (direction: Column, gap: 7, center: true, width: Percent(100), margin: (top: 14)),
+                layout: (direction: Column, gap: 7, center: true),
                 children: [
                     (
                         kind: Panel,
-                        layout: (padding: 14, max_width: Percent(64), gap: 12, center: true),
+                        layout: (padding: 14, gap: 12, center: true),
                         children: [
                             (kind: Image(texture: "gv_info"), layout: (width: Px(22), height: Px(22))),
-                            (kind: Text(value: "notice", size: 17, color: "e2f5eb"), layout: (max_width: Percent(88))),
+                            (kind: Text(value: "notice", size: 17, color: "e2f5eb"), layout: (grow: true)),
                         ],
                         image: "mh_info",
                         slice: 8,

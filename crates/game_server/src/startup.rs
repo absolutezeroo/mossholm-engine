@@ -1071,6 +1071,55 @@ mod tests {
         load_content(&content, &game(GAME)).unwrap();
     }
 
+    /// It changes a gauge of the game too: one change by its name, and nothing else, so that the clients are told the same.
+    #[test]
+    fn the_example_pack_changes_a_gauge_of_the_game() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.gauges
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        assert_eq!(plain.table(), changed.table());
+        let mut back = Vec::new();
+        for ((name, was), (same, is)) in plain.iter().zip(changed.iter()) {
+            assert_eq!(name, same);
+            assert_eq!(was.changes.len(), is.changes.len(), "{name}");
+            for (was, is) in was.changes.iter().zip(&is.changes) {
+                if was != is {
+                    back.push((name, is.name.as_deref(), was.each_s, is.each_s));
+                }
+            }
+        }
+        let breath = "mossholm_survival:breath";
+        assert_eq!(back, [(breath, Some("back"), 4_000, 8_000)]);
+    }
+
+    /// What is only wrong beside the packs' other files is told with the files that changed the gauge: its own is not at
+    /// fault.
+    #[test]
+    fn a_harm_that_a_changed_gauge_cannot_have_is_told_with_the_change() {
+        let folder = crate::test_support::TempDir::new("content", "gauge_changes");
+        let content = crate::test_support::copied_content(&folder.0);
+        let on_game = format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*")"#);
+        write_pack(&content, "cold", &on_game, &[]);
+        let changes = content.join("cold").join("rules/gauge_changes");
+        std::fs::create_dir_all(&changes).unwrap();
+        // It takes from another gauge.
+        let text = format!(
+            r#"(gauges: ["{GAME}:breath"], changes: (changes: [(each_s: -1, harm: "{GAME}:drowning")]))"#
+        );
+        std::fs::write(changes.join("breath.ron"), text).unwrap();
+        let error = load_content(&content, &choice(GAME, &["cold"])).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("rules/gauge_changes/breath.ron: harm") && error.contains("takes from"),
+            "{error}"
+        );
+        // The worlds without it play on.
+        load_content(&content, &game(GAME)).unwrap();
+    }
+
     /// It changes a table of the game too: one entry said again, one more, and which file did it.
     #[test]
     fn the_example_pack_changes_what_a_creature_of_the_game_leaves() {

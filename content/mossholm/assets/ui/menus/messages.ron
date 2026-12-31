@@ -4,17 +4,21 @@
 //
 // The list "messages" (required): one item each, the oldest first, three at most. Its value "message"
 // (required) is the words, its conditions are "error" and "done". Nothing of it is picked.
+//
+// `place` is where it would like to be: the game keeps it clear of the other displays, and the player may move it
+// (`docs/specs/displays.md`). A look without one is over the whole window and says itself where its elements are.
 (
+    place: (at: BottomRight, line: 0, priority: Essential),
     root: (
         kind: Panel,
         children: [
             (
                 kind: List(of: "messages"),
-                layout: (at: (x: 14, y: 14), from: BottomRight, direction: Column, gap: 8),
+                layout: (direction: Column, gap: 8),
                 children: [
                     (
                         kind: Panel,
-                        layout: (direction: Column, padding: 12, max_width: Px(420)),
+                        layout: (direction: Column, padding: 12, max_width: Px(310)),
                         frame: (background: "button_border", border: "faint_text", border_width: 1, radius: 4),
                         children: [
                             (kind: Text(value: "message", size: 18), visible_if: "done"),
