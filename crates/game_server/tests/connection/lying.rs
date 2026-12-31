@@ -163,6 +163,8 @@ fn walk_to(net: &mut Net, count: u16) {
         net.hold = rested.or(net.hold);
         counts(net) == [(0, count)]
     });
+    // One that is held cannot leave.
+    net.hold = None;
 }
 
 /// What a script makes of what a block gives is what its player picks up. It reads who broke it, and the cell as it

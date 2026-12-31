@@ -736,15 +736,16 @@ count)` and `items.give_less(item, count)` change it (`content/examples/scripts/
 - **A script that fails, is stopped, or loads again** changes nothing: the block gives what the packs say. It is the
   other way round from a refusal: failing there must open nothing, failing here must cost no player their items.
 - **Many blocks at once**: these questions have an account of their own, of `script_tick_steps` a tick. Past it the
-  blocks that go in that tick give what the packs say, which the log says once an interval: every script answers for a
-  block, or none does; the players' own actions
-  still have their judges. With no script that listens, nothing is asked nor copied.
+  blocks that go in that tick give what the packs say, which the log says once an interval: no script is left out in the
+  middle of a block. The players' own actions still have their judges. With no script that listens, nothing is asked nor
+  copied.
+- **What a handler asks beside the two commands** has an account of its own for each pack (ADR 0104). Past it that pack's
+  scripts are not asked of the next blocks, and the others are; `give_more` and `give_less` count for nothing.
 - **What is asked**: every way a block goes that gives, one that gives nothing by its list too. Not a block broken with
   the wrong tool or in a mode without `drops`, not one turned into another that does not say it gives, not what a player
   had no room for, a container's stacks nor what a creature leaves (hole MS-14).
 - **What is read then**: the world, where the block is gone already, but `blocks.data(event.at)` reads what the mod kept
-  on it; and of the players the one who broke it alone, with
-  what they hold: `items.data(event.player, players.slot(event.player))` is what a mod kept on the tool.
+  on it; and of the players the one who broke it alone, with what they hold: `items.data(event.player, players.slot(event.player))` is what a mod kept on the tool.
 - **Bounded**: scripts bring what one block gives to 16 stacks at most, as `ground.drop`. What the packs give past that
   stays.
 - **An item of no pack**: refused as any command (`server.on_refused`); what else was asked is made. So is either of the
