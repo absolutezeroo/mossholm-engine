@@ -467,6 +467,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?
     On ice, `/creature donkey` and `/creature cow`, and run at both: does the donkey stop where the cow slides?
+    In the same world, leave a second donkey of the game, and a `donkey_foal`, within 14 blocks of the one under its load: they come to it one after the other, bray, then turn their head to their own back for three seconds. The
+    foal's legs and body stay in their places: its clip was made for the larger one.
 
 ## The player (10 minutes)
 

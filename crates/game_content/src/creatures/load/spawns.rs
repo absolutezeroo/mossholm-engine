@@ -3,9 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Known, named_files, parsed, problem};
+use super::{Known, parsed, problem};
 use crate::ContentError;
-use crate::checks::Checks;
+use crate::checks::{Checks, named_files};
 use crate::creatures::{
     CreatureSource, LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_CREATURE_NAME_BYTES,
     MAX_CREATURE_NAMES, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH, MAX_SPAWNS, SPAWN_AWAY_RANGE,

@@ -1,6 +1,6 @@
-//! What a creature plays (ADR 0096): the clips of its own model, picked from its simulated body as a player's
-//! are ([`next_anim`]), without the layers of a player: no arm, no emote. Its gaits go on with the distance it
-//! travels. A movement its model has no clip for plays its neighbour's.
+//! What a creature plays (ADR 0096): the clips of its own model, or of another with the same bones, picked from its
+//! simulated body as a player's are ([`next_anim`]), without the layers of a player: no arm, no emote. Its gaits go on with
+//! the distance it travels. A movement it has no clip for plays its neighbour's.
 //!
 //! Over them, while its body rests or for what is played on the move too, what the server says it does ([`Acting`],
 //! ADR 0097), then its head turned
@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
 use game_content::creature_looks::{CreatureLook, Glides, TurningHead};
@@ -20,9 +19,8 @@ use game_sim::{
 
 use super::clips::{Clip, Pose};
 use super::fades::Fades;
-use super::part::{Also, PartBone, PartClips, hold};
-use super::slots::clip_named;
-use super::{AnimationSettings, Gait, InFluid, Motion, fade, next_anim, playback_speed};
+use super::part::{Found, Lent, PartBone, PartClips, Plays, bones_for, fill, find_plays, hold};
+use super::{AnimationSettings, Gait, InFluid, Models, Motion, fade, next_anim, playback_speed};
 
 /// How far from its place at rest a clip may hold a bone, in blocks: one with long legs that lies down comes down by
 /// as much as they are long. Who strikes it aims at its box all the same.
@@ -82,37 +80,57 @@ struct Neck {
 }
 
 impl CreatureClips {
-    /// Those `look` names in `model`, and what is wrong with the ones that cannot be played, which show
+    /// Those `look` names in `models`, and what is wrong with the ones that cannot be played, which show
     /// nothing. `None` when nothing moves.
-    pub fn read(
-        model: &Gltf,
-        nodes: &Assets<GltfNode>,
-        animations: &Assets<AnimationClip>,
-        look: &CreatureLook,
-    ) -> (Option<Self>, Vec<String>) {
+    pub fn read(models: Models<'_>, look: &CreatureLook) -> (Option<Self>, Vec<String>) {
         let mut problems = Vec::new();
+        let lent = Lent::new(models);
+        let plays = look.plays.iter().map(|(&slot, said)| Plays {
+            slot,
+            clip: &said.clip,
+            model: said.model.as_deref(),
+            stride: said.stride,
+            fade_ms: said.fade_ms,
+        });
+        let plays = find_plays(models, &lent, plays, &mut problems);
         let mut named = Vec::new();
         for (name, act) in &look.acts {
-            match clip_named(model, animations, &act.clip) {
+            match Found::new(models, &lent, act.model.as_deref(), &act.clip) {
                 Ok(clip) => named.push((name, act, clip)),
                 Err(problem) => {
                     problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip));
                 }
             }
         }
-        let also = Also {
-            clips: named.iter().map(|&(_, _, clip)| clip).collect(),
-            bone: look.head.as_ref().map(|head| head.bone.as_str()),
-        };
-        let (body, wrong) = PartClips::read_with(model, nodes, animations, &look.plays, &also);
-        problems.extend(wrong);
-        let Some(body) = body else {
+        if plays.is_empty() && named.is_empty() && look.head.is_none() {
+            return (None, problems);
+        }
+        let of_plays = plays.iter().map(|&(_, clip)| clip);
+        let clips: Vec<Found<'_>> = of_plays
+            .chain(named.iter().map(|&(.., clip)| clip))
+            .collect();
+        let head = look.head.as_ref().map(|head| head.bone.as_str());
+        let Some((skeleton, left_out)) = bones_for(models, head, &clips, &mut problems) else {
             return (None, problems);
         };
+        // In the order of `clips`.
+        let mut left_out = left_out.into_iter();
+        let mut kept = Vec::with_capacity(plays.len());
+        for (said, clip) in plays {
+            match left_out.next().flatten() {
+                None => kept.push((said, clip)),
+                Some(why) => problems.push(format!("{}: `{}`: {why}", said.slot.name(), said.clip)),
+            }
+        }
+        let filled = fill(&kept, &skeleton, &mut problems);
         let mut acts = BTreeMap::new();
         for (name, act, clip) in named {
             let at = format!("the act `{name}`: `{}`", act.clip);
-            match Clip::read_within(clip, &body.skeleton, FARTHEST) {
+            let read = match left_out.next().flatten() {
+                None => clip.read(&skeleton, FARTHEST),
+                Some(why) => Err(why),
+            };
+            match read {
                 Ok(clip) => {
                     if let Some(gap) = clip.gap() {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
@@ -125,6 +143,7 @@ impl CreatureClips {
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
+        let body = PartClips::of(skeleton, &filled);
         let head = look.head.as_ref().and_then(|head| {
             let neck = Neck::of(head, body.bones());
             if neck.is_none() {

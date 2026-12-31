@@ -31,6 +31,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/particles/<name>.ron`](particles.md) | An effect of particles, and where it appears by itself. |
 | [`assets/statuses/<name>.ron`](status-looks.md) | How a status is seen and heard: its icon and name, its colours, particles and sounds. |
 | [`assets/creatures/<name>.ron`](creature-looks.md) | What a creature looks like: its model and the clips it plays as it moves. |
+| [`assets/creature_changes/<name>.ron`](creature-look-changes.md) | What a pack changes of how the creatures of others look and sound. |
 | [`assets/critters/<name>.ron`](critters.md) | Small life that only makes a place alive: where it appears around the player, and how it goes about. |
 | [`assets/harms/<name>.ron`](harm-looks.md) | What is seen and heard of a player a harm strikes. |
 | [`assets/sounds/<name>.ron`](sounds.md) | A sound: its recordings, and how they are heard. |

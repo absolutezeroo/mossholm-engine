@@ -8,7 +8,7 @@ use game_voxel::registry::is_valid_name;
 
 use crate::between::Between;
 use crate::pack::ENGINE_PACK_ID;
-use crate::{ContentError, parse_hex_color};
+use crate::{ContentError, file_stem, parse_hex_color};
 
 /// `name`, or `pack:name`, whole; why not if it is none, or of a pack that `pack` does not need.
 pub(crate) fn whole_name(
@@ -29,6 +29,28 @@ pub(crate) fn whole_name(
         return Err(format!("`{name}`: pack `{pack}` does not depend on `{of}`"));
     }
     Ok(whole)
+}
+
+/// Each of `files` of `folder` that is named as it should be: its name without `.ron`, the file as messages
+/// show it, and its text.
+pub(crate) fn named_files<'a, S: AsRef<str>>(
+    folder: &str,
+    files: &'a [(S, S)],
+    errors: &mut Vec<ContentError>,
+) -> Vec<(&'a str, String, &'a str)> {
+    let mut named = Vec::with_capacity(files.len());
+    for (file_name, text) in files {
+        let file_name = file_name.as_ref();
+        let file = format!("{folder}/{file_name}");
+        match file_stem(file_name, "ron") {
+            Some(stem) => named.push((stem, file, text.as_ref())),
+            None => errors.push(ContentError::InvalidFileName {
+                file,
+                extension: "ron",
+            }),
+        }
+    }
+    named
 }
 
 /// Where an entry is, and the errors found so far.

@@ -163,7 +163,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Slots where things are worn, what a worn item says, what is seen of it (ADR 0100) | `src/worn.rs`, `src/items/worn.rs`, `src/skins/dressed.rs`, `src/worn_looks.rs` | What is worn |
 | Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/pack_rules/statuses.rs` | Statuses |
 | How stacks lying in the world look and sound (ADR 0091) | `src/lying_looks.rs` | Items in the hand |
-| Creatures: their kinds and deeds, what they look like (ADR 0096, 0097) | `src/creatures.rs`, `src/creature_looks.rs` | Creatures |
+| Creatures: their kinds and deeds, what they look like (ADR 0096, 0097), what packs change of those of others | `src/creatures.rs`, `src/creature_looks.rs`, `src/changes.rs` | Creatures |
 | Critters: small life that each client makes for itself (ADR 0103) | `src/critters.rs` | Creatures |
 | How statuses and harms are seen and heard (ADR 0086) | `src/status_looks.rs`, `src/status_looks/` | Statuses, "Their looks" |
 | Particles: effects, what blocks give (ADR 0083) | `src/particles.rs`, `src/particles/` | Particles |
