@@ -522,7 +522,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-01 | `items.on_block_gives`: a script changes what a block gives before it is made. Promised by ADR 0092 and L2 of `docs/specs/items-in-the-world.md`, never written until then | Done, its tests passed on 2026-12-31: `items.on_block_gives`, `items.give_more`, `items.give_less` (script API 0.26.0) |
 | MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Done, its tests passed on 2026-12-31: `items.on_crafted`, `ground.on_picked_up`, `ground.on_thrown` (script API 0.25.0) |
 | MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Written 2026-12-31, neither compiled nor tested: `creature_changes/<name>.ron`, and `replaces` in `world/spawns/` |
-| MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
+| MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Written 2026-12-31, neither compiled nor tested: `changes`, `instead`, `without` and `replaces` in `crafting/loot/`, and a `name` for the entries of a table |
 | MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |
 | MS-08 | Fixed in the code: how far and how long after a throw a stack is picked up (`inventory/lying.rs`), and the half second between two harms of a fluid (`gauges/harm.rs`) | Open |
 | MS-05 | `body_changes/`, a pack that changes fields of a body of another (ADR 0055, step 10 of `docs/specs/bodies.md`): it waited for the add-on packs, which are there since ADR 0072 | Written 2026-12-31, neither compiled nor tested: `body_changes/<name>.ron`, for any body of a pack it depends on, the players' own too |
@@ -534,6 +534,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-13 | No script is asked before a player makes a recipe, picks a stack up or throws one: no recipe behind a quest, no stack kept for its owner. `SlotActions::is_refused` is where the first and the last would go | Open |
 | MS-14 | A script changes what a block gives, not what a creature leaves as it dies (`creatures/harmed.rs`), and what it adds carries no data nor tooltip | Open |
 | MS-15 | A pack changes a creature of another, not its look an entry at a time: `replaces` in `assets/creatures/` takes the whole look, for one pack alone, and `based_on` there reaches only a look of the same pack. So the clip of a new act or the sound of a new call asks for a copy of all of it | Open |
+| MS-16 | Loot tables have no groups: a pack that adds one thing to many tables of another names them one by one, and misses those that come later. And no script reads a table nor draws from one, for a chest that is found or a reward | Open |
 
 ## Later (measured need first)
 

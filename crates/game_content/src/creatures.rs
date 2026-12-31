@@ -1077,7 +1077,9 @@ pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<Content
         .filter(|(_, table)| !loot.tables.contains_key(*table))
         .map(|(name, table)| ContentError::Creature {
             at: format!("creature `{name}`"),
-            message: format!("`gives`: no loaded pack has the table `{table}`"),
+            message: format!(
+                "`gives`: no loaded pack has the table `{table}`, or its file only changes those of others and is none"
+            ),
         })
         .collect()
 }

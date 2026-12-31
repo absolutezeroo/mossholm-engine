@@ -143,6 +143,9 @@ first:
 - `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, a list, below),
   `biomes`, `not`. All of them must hold.
 - `last: true`: if it gives, the entries after it are not read.
+- `name`, in a table: what another pack calls the entry by. A file of `crafting/loot/` may change the tables of packs its
+  own depends on directly (`changes`, with `entries` to add, `instead` and `without`) or take their place (`replaces`): 64 files
+  a table at most, and 256 entries in it once changed; see the amendment of 2026-12-31 of ADR 0092.
 - `one_of: [...]` in place of the `item`: exactly one of several, where entries each give or not by themselves (three
   of one time in three may give nothing, or all three). Each choice is an `item`, a `table` or `itself` with a `count`,
   a `weight` (1 to 1000, 1 when left out) and a `when`; one that its `when` keeps out leaves its place to the

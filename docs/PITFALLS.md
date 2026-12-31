@@ -264,7 +264,7 @@ Spread them, one player an event, and keep a scenario with as many players as a 
 
 It works, its tests pass, and a mod can do nothing with it. Found by reading every subject on 2026-12-30: how far a
 creature hears a step and how long it remembers were constants beside a `senses` of its file; `items.on_block_gives`, promised
-by an ADR, was never written and stood in no list; recipes can be replaced by another pack and loot tables cannot. The rule:
+by an ADR, was never written and stood in no list; recipes could be replaced by another pack and loot tables could not. The rule:
 the questions of `docs/MODDING_SURFACE.md` are answered before the code, and what is put off gets its line in the roadmap
 at once, never in an ADR alone.
 
