@@ -126,3 +126,21 @@ An ingredient that `keeps_data` may say `mends: N`: the wear it hands on is less
 taken only once it is worn, so that nothing is paid for a tool that has all its uses. An item's own
 `durability.mends` (ADR 0023) makes such recipes. Protocol v56, content hash 30: both sides work out the same wear with
 the same function, `Ingredient::hands_on`.
+
+### Amendment (2026-12-31): a pack changes the tables of another
+
+On the owner's word, as ADR 0097 has it for creatures and with the same rules. A file of `crafting/loot/` that `changes` tables of
+packs its own depends on adds its entries to them, says again those of the same `name`, and takes away those that `without` names;
+one that `replaces` tables gives them its entries in place of theirs, or none. Such a file is no table itself.
+
+- Two packs that add to one table both hold. Two that say one thing of it otherwise (an entry of one name, or the whole table for
+  one of them) are refused, both files named, unless the pack of one depends on the other's: it then has the last word. The
+  order in which packs load never decides.
+- An entry has a `name` only if its pack gives it one: a number would change with each entry put before it, and what an entry
+  gives does not tell two of the same item apart. One without is only taken away with the whole table.
+- What is added is read before the table's own entries, as the rules of `takes` of a creature are, or a `last` would hide it. Of
+  several files that add, those with a `last` come after the others.
+- A field of this folder, not a folder of changes: `replaces` is there for recipes, and a table is one list, where a creature
+  has twenty fields to name.
+- Depth, circles and the most items are judged of the tables once changed. The `drops` of a block stay its own file's; what
+  several packs are to add to goes in a table.

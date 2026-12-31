@@ -643,11 +643,16 @@ fn read_loot(
 
 fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let loot = read_loot(packs, loaded)?;
-    Ok(format!(
+    let mut said = format!(
         "ok, {} tables, {} blocks that do not give themselves",
         loot.tables.len(),
         loot.blocks.len()
-    ))
+    );
+    // One may look for an entry in a table's own file, and it is in another's.
+    for (table, files) in &loot.changed {
+        said.push_str(&format!("; `{table}` changed by {}", files.join(", ")));
+    }
+    Ok(said)
 }
 
 /// The slots where the packs' items are worn, as a server reads them, and how many there are.

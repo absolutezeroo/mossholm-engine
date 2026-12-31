@@ -964,6 +964,32 @@ mod tests {
         assert!(comes(&changed, "examples_creatures:more_donkeys"));
     }
 
+    /// It changes a table of the game too: one entry said again, one more, and which file did it.
+    #[test]
+    fn the_example_pack_changes_what_a_creature_of_the_game_leaves() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.loot
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        let table = "mossholm_survival:horse";
+        let gives = |loot: &PackLoot| -> Vec<(Option<String>, u16)> {
+            let entries = loot.tables[table].entries.iter();
+            entries
+                .map(|entry| (entry.item.clone(), entry.count.most))
+                .collect()
+        };
+        let leather = || Some("mossholm_survival:leather".to_owned());
+        let bell = Some("examples_creatures:porter_bell".to_owned());
+        assert_eq!(gives(&plain), [(leather(), 2)]);
+        assert_eq!(gives(&changed), [(bell, 1), (leather(), 3)]);
+        assert!(plain.changed.is_empty());
+        let files = &changed.changed[table];
+        assert_eq!(files.len(), 1);
+        assert!(files[0].ends_with("crafting/loot/lost_bells.ron"));
+    }
+
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of
     /// a pack that is only installed; one that does not hold stops the start, naming its file.
     #[test]

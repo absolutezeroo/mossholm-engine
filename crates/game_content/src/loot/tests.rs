@@ -7,6 +7,8 @@ use crate::test_support::{
     GAME_LOOT_FILES, GAME_MANIFEST, shipped,
 };
 
+mod changes;
+
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
 

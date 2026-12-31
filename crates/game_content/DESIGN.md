@@ -206,6 +206,17 @@ error has its line. `crafting/loot/<stem>.ron` (`src/loot.rs`) is a table severa
 another table share, 4 deep at most and never in a circle. An entry's `one_of` holds choices, of which one is given; what
 an entry and a choice both say is checked in one place (`Gives`), and what a list gives at most counts the largest choice.
 
+**What packs change of the tables of others** (`src/loot/changes.rs`): a file of `crafting/loot/` that has `changes` or
+`replaces` (`LootFile`) is no table; a `LootTable` is what one comes to. The files are laid over the tables one pack after
+those it depends on, then by name, whatever the order they are loaded in. An entry with a `name` takes the place of the one
+of that name, or goes with `without`; the others are added, before the table's own, that no `last` there hides them, and a
+file that adds a `last` after those that add none. Two files clash when both say an entry of one name, not alike, or when one
+replaces a table that the other says something of: refused, both named, unless one's pack depends on the other's, which then
+comes first. Names are held against what the pack of each file needs, before anything is laid over; depth, circles and the
+most items are judged of the tables once changed, blocks that give from them too, and the message names the files that
+changed them (`Names::changed_by`). `PackLoot::changed` keeps these files, for the report, `cargo xtask loot` and the
+biomes. A block's own `drops` are not changed so: its entries may not have a `name`. Tests: `src/loot/tests/changes.rs`.
+
 `load_packs` keeps the lists (`LoadedPacks::drops`); `load_loot`, called by the server once the item tags are
 resolved, checks every name in one place (items, tables, tags, classes of tools, states) and that nothing gives
 more than 1,024 items at once. `unknown_biomes` asks for the biomes once the land is known. Neither hashed nor

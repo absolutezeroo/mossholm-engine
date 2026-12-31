@@ -1,10 +1,11 @@
 // Loot table `mossholm_survival:leaves` (ADR 0092): what the leaves of every tree give. A block of any pack
-// gives from it with `drops: table("mossholm_survival:leaves")`, or names it in its own list.
+// gives from it with `drops: table("mossholm_survival:leaves")`, or names it in its own list. A `name` is what another
+// pack calls an entry by, to change it or to take it away (`changes`).
 (
     entries: [
         // Whole for who cuts them with a hoe. `last`: the entries after it are then not read.
-        (itself: true, when: (tool: (class: "mossholm_survival:hoe")), last: true),
+        (name: "itself", itself: true, when: (tool: (class: "mossholm_survival:hoe")), last: true),
         // Else a stick now and then: one time in fifty.
-        (item: "mossholm_survival:stick", count: (1, 2), chance: 20),
+        (name: "stick", item: "mossholm_survival:stick", count: (1, 2), chance: 20),
     ],
 )

@@ -80,6 +80,7 @@ gives exactly one, the more often the more it weighs:
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `name` | text | allowed | What the files of other packs call this entry of a table by, to take its place or to take it away (`changes`): 1 to 32 of `[a-z0-9_]`, no two alike in a file. The `drops` of a block have none: no other pack changes them. |
 | `item` | text | allowed | The item it gives, `pack:name`. |
 | `table` | text | allowed | The table it gives from, `pack:name`: read once for each of `count`. |
 | `itself` | `true` or `false` | allowed | The item of the block that goes, as a block without `drops` gives; for a table that several blocks share. A cell that two halves of one block fill gives it twice. |

@@ -86,8 +86,8 @@ const KINDS: [Kind; 52] = [
     kind(
         "loot",
         "crafting/loot/<name>.ron",
-        "LootTable",
-        "What is given at random: blocks, rules and other tables give from it.",
+        "LootFile",
+        "What is given at random: blocks, rules and other tables give from it; or what a pack changes of the tables of others.",
     ),
     kind(
         "recipes",
