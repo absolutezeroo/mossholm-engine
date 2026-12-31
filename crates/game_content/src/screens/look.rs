@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::component::Place;
 use super::effects::{BoxGradient, Breathing, FrameShadow, WordShadow};
 use super::motion::{ButtonMotion, ButtonStates, Opening};
+use super::place::DisplayPlace;
 use super::provenance::Provenance;
 use super::responsive::{ResponsiveRule, RoomSize};
 use super::style::Style;
@@ -32,6 +33,13 @@ pub struct ScreenLook {
     /// A menu's only: how it opens; it is there at once without.
     #[serde(default)]
     pub appears: Option<Opening>,
+    /// Of a menu drawn over the game only: where it would like to be. Without it, it is over the whole window
+    /// and its elements say where they are.
+    #[serde(default)]
+    pub place: Option<DisplayPlace>,
+    /// With a `place`: the same said in less, shown instead when there is no room for all.
+    #[serde(default)]
+    pub short: Option<Element>,
 }
 
 /// One element and those inside it.

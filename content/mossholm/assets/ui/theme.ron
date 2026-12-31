@@ -33,6 +33,11 @@
     gap: 14.0,
     focus_width: 3.0,
     wheel_radius: 170.0,
+    // What is shown over the game: from the edges of the window, from one another, and the side of the square kept
+    // clear in the middle, where the player aims.
+    display_margin: 12.0,
+    display_gap: 8.0,
+    display_clear: 120.0,
     // Inside the widgets: buttons, lists, sliders, tabs, text fields.
     button_padding: 7.0,
     focus_offset: 1.0,

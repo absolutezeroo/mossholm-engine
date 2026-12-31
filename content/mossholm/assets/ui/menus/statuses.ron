@@ -8,70 +8,106 @@
 //   value "time": how long is left of it; not there for one that lasts until something ends it.
 //   value "times": how many times it is held; not there for once.
 // Those whose look says `hidden: true` are in none.
+//
+// `place` is where it would like to be: the game keeps it clear of the other displays, and the player may move it
+// (`docs/specs/displays.md`). A look without one is over the whole window and says itself where its elements are.
 (
+    place: (at: TopRight, line: 0, or: TopLeft),
     root: (
         kind: Panel,
+        layout: (direction: Column, gap: 6),
         children: [
             (
-                kind: Panel,
-                layout: (at: (x: 12, y: 12), from: TopRight, direction: Column, gap: 6),
+                kind: List(of: "helpful"),
+                layout: (direction: Column, gap: 6),
                 children: [
                     (
-                        kind: List(of: "helpful"),
-                        layout: (direction: Column, gap: 6),
+                        kind: Panel,
+                        layout: (width: Px(176), padding: 6, gap: 8),
+                        frame: (background: "backdrop", radius: 4),
                         children: [
+                            (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                             (
                                 kind: Panel,
-                                layout: (width: Px(176), padding: 6, gap: 8),
-                                frame: (background: "backdrop", radius: 4),
+                                layout: (direction: Column),
                                 children: [
-                                    (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                                     (
                                         kind: Panel,
-                                        layout: (direction: Column),
+                                        layout: (gap: 6),
                                         children: [
-                                            (
-                                                kind: Panel,
-                                                layout: (gap: 6),
-                                                children: [
-                                                    (kind: Text(value: "name", size: 14)),
-                                                    (kind: Text(value: "times", size: 14, color: "faint_text")),
-                                                ],
-                                            ),
-                                            (kind: Text(value: "time", size: 13, color: "faint_text")),
+                                            (kind: Text(value: "name", size: 14)),
+                                            (kind: Text(value: "times", size: 14, color: "faint_text")),
                                         ],
                                     ),
+                                    (kind: Text(value: "time", size: 13, color: "faint_text")),
                                 ],
                             ),
                         ],
                     ),
+                ],
+            ),
+            (
+                kind: List(of: "harmful"),
+                layout: (direction: Column, gap: 6),
+                children: [
                     (
-                        kind: List(of: "harmful"),
-                        layout: (direction: Column, gap: 6),
+                        kind: Panel,
+                        layout: (width: Px(176), padding: 6, gap: 8),
+                        frame: (background: "backdrop", border: "notice_text", border_width: 1, radius: 4),
                         children: [
+                            (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                             (
                                 kind: Panel,
-                                layout: (width: Px(176), padding: 6, gap: 8),
-                                frame: (background: "backdrop", border: "notice_text", border_width: 1, radius: 4),
+                                layout: (direction: Column),
                                 children: [
-                                    (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                                     (
                                         kind: Panel,
-                                        layout: (direction: Column),
+                                        layout: (gap: 6),
                                         children: [
-                                            (
-                                                kind: Panel,
-                                                layout: (gap: 6),
-                                                children: [
-                                                    (kind: Text(value: "name", size: 14, color: "notice_text")),
-                                                    (kind: Text(value: "times", size: 14, color: "faint_text")),
-                                                ],
-                                            ),
-                                            (kind: Text(value: "time", size: 13, color: "faint_text")),
+                                            (kind: Text(value: "name", size: 14, color: "notice_text")),
+                                            (kind: Text(value: "times", size: 14, color: "faint_text")),
                                         ],
                                     ),
+                                    (kind: Text(value: "time", size: 13, color: "faint_text")),
                                 ],
                             ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+    // Where there is no room for all that is over the game.
+    short: (
+        kind: Panel,
+        layout: (direction: Column, gap: 4),
+        children: [
+            (
+                kind: List(of: "helpful"),
+                layout: (direction: Column, gap: 4),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (width: Px(76), padding: 4, gap: 6, center: true),
+                        frame: (background: "backdrop", radius: 4),
+                        children: [
+                            (kind: Icon(blinks_s: 10), layout: (width: Px(20), height: Px(20))),
+                            (kind: Text(value: "time", size: 13, color: "faint_text")),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: List(of: "harmful"),
+                layout: (direction: Column, gap: 4),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (width: Px(76), padding: 4, gap: 6, center: true),
+                        frame: (background: "backdrop", border: "notice_text", border_width: 1, radius: 4),
+                        children: [
+                            (kind: Icon(blinks_s: 10), layout: (width: Px(20), height: Px(20))),
+                            (kind: Text(value: "time", size: 13, color: "faint_text")),
                         ],
                     ),
                 ],

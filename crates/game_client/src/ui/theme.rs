@@ -54,6 +54,11 @@ pub struct UiTheme {
     pub focus_width: f32,
     /// How far from the middle of the screen the emotes are (`crate::emotes`).
     pub wheel_radius: f32,
+    /// What is drawn over the game (`ui::places`): how far from the edges, how far from one another, and the side of
+    /// the square kept clear in the middle, where the player aims.
+    pub display_margin: f32,
+    pub display_gap: f32,
+    pub display_clear: f32,
     /// The room left and right of a button's label.
     pub button_padding: f32,
     /// Between a focused widget and its outline.
@@ -146,6 +151,9 @@ impl Default for UiTheme {
             focus: Color::srgb(1.0, 0.86, 0.45),
             focus_width: 3.0,
             wheel_radius: 170.0,
+            display_margin: 12.0,
+            display_gap: 8.0,
+            display_clear: 120.0,
             button_padding: 7.0,
             focus_offset: 1.0,
             list_gap: 9.8,
@@ -205,6 +213,9 @@ pub struct ThemeFile {
     pub gap: Option<f32>,
     pub focus_width: Option<f32>,
     pub wheel_radius: Option<f32>,
+    pub display_margin: Option<f32>,
+    pub display_gap: Option<f32>,
+    pub display_clear: Option<f32>,
     pub button_padding: Option<f32>,
     pub focus_offset: Option<f32>,
     pub list_gap: Option<f32>,
@@ -339,6 +350,9 @@ impl ThemeFile {
             gap,
             focus_width,
             wheel_radius,
+            display_margin,
+            display_gap,
+            display_clear,
             button_padding,
             focus_offset,
             list_gap,

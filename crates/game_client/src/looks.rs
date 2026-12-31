@@ -17,7 +17,7 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        ButtonTextures, Click, ComponentSource, Components, Element, ElementKind, Flow,
+        ARRANGED, ButtonTextures, Click, ComponentSource, Components, Element, ElementKind, Flow,
         MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
         check_menu, gauge_name, hud_name, menu_texture_ids,
     },
@@ -37,6 +37,7 @@ use crate::ui::focus::UiRow;
 use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
 use crate::ui::look::{colour, framed, image, node, of_words, picture};
 use crate::ui::origin;
+use crate::ui::places::{Form, OverGame};
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::LeastRoom;
@@ -52,6 +53,7 @@ pub(crate) mod again;
 pub(crate) mod choices;
 mod gauges;
 mod pictures;
+pub(crate) mod sizes;
 pub(crate) mod tips;
 mod words;
 
@@ -61,8 +63,37 @@ pub(crate) use gauges::{HudFill, HudShown, HudText};
 /// One menu's look and the pack it is of, whose textures a bare name means.
 #[derive(Clone, Debug)]
 pub(crate) struct MenuLook {
+    /// The menu's name, or `pack:name` of a display of a pack.
+    pub id: String,
     pub pack: String,
     pub look: Arc<ScreenLook>,
+    /// How many of the interface's pixels one of its takes: what the player chose for what is over the game
+    /// ([`sizes`]).
+    pub scale: f32,
+}
+
+impl MenuLook {
+    pub(crate) fn new(id: String, pack: String, look: ScreenLook) -> Self {
+        Self {
+            id,
+            pack,
+            look: Arc::new(look),
+            scale: 1.0,
+        }
+    }
+
+    /// Its pixels, where it is drawn over the game.
+    fn pixels(&self) -> Pixels<'static> {
+        Pixels {
+            scale: self.scale,
+            ..OF_MENUS
+        }
+    }
+
+    /// Whether it shares the room over the game: a display of a pack, or one of the engine's that may have a place.
+    fn shares_room(&self) -> bool {
+        self.id.contains(':') || ARRANGED.contains(&self.id.as_str())
+    }
 }
 
 /// A slot of an engine's look (`MenuSpec::slots`): the place `index` of `group`. A screen's
@@ -85,10 +116,8 @@ impl Default for Menus {
                 .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
                 .from_str(spec.built_in)
                 .ok()?;
-            let look = MenuLook {
-                pack: game_content::pack::ENGINE_PACK_ID.to_owned(),
-                look: Arc::new(look),
-            };
+            let pack = game_content::pack::ENGINE_PACK_ID.to_owned();
+            let look = MenuLook::new(spec.name.to_owned(), pack, look);
             Some((spec.name, look))
         });
         Self(looks.collect())
@@ -146,10 +175,7 @@ pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
             });
             match checked {
                 Ok(look) => {
-                    let look = MenuLook {
-                        pack: manifest.id.clone(),
-                        look: Arc::new(look),
-                    };
+                    let look = MenuLook::new(spec.name.to_owned(), manifest.id.clone(), look);
                     menus.0.insert(spec.name, look);
                 }
                 Err(error) => errors.push(format!("{error:#}")),
@@ -316,11 +342,9 @@ fn read_huds(
         match checked {
             Ok(hud) => {
                 replaced.extend(hud.replaces);
-                let look = MenuLook {
-                    pack: manifest.id.clone(),
-                    look: Arc::new(hud.look),
-                };
-                huds.push((format!("{}:{stem}", manifest.id), look));
+                let id = format!("{}:{stem}", manifest.id);
+                let look = MenuLook::new(id.clone(), manifest.id.clone(), hud.look);
+                huds.push((id, look));
             }
             Err(error) => errors.push(format!("{error:#}")),
         }
@@ -643,7 +667,12 @@ fn over_game(
     facts: Facts<'_>,
     gauges: Option<&GaugeNames>,
 ) -> Entity {
-    let mut root = node(&menu.look.root.layout, 1.0);
+    let placed = menu.look.place.is_some();
+    let mut root = if placed {
+        Node::default()
+    } else {
+        node(&menu.look.root.layout, menu.scale)
+    };
     root.position_type = PositionType::Absolute;
     if root.width == Val::Auto {
         root.width = percent(100);
@@ -660,7 +689,7 @@ fn over_game(
         focused: false,
         over_game: true,
         gauges,
-        pixels: OF_MENUS,
+        pixels: menu.pixels(),
     };
     let mut spawned = commands.spawn((
         root,
@@ -669,6 +698,21 @@ fn over_game(
         Pickable::IGNORE,
         despawn,
     ));
+    if menu.shares_room() {
+        spawned.insert(OverGame {
+            id: menu.id.clone(),
+            place: menu.look.place,
+        });
+    }
+    if placed {
+        spawned.with_children(|screen| {
+            builder.form(screen, &menu.look.root, false);
+            if let Some(short) = &menu.look.short {
+                builder.form(screen, short, true);
+            }
+        });
+        return spawned.id();
+    }
     origin::note(&mut spawned, &menu.look.root);
     spawned.with_children(|screen| {
         for child in &menu.look.root.children {
@@ -889,6 +933,18 @@ const IN_SCROLL: Within<'static> = Within {
 };
 
 impl Builder<'_> {
+    /// One form of a display that is given its place (`crate::ui::places`): not seen before it has one.
+    fn form(&mut self, root: &mut ChildSpawnerCommands<'_>, element: &Element, short: bool) {
+        let Some(form) = self.element(root, element, Within::default()) else {
+            return;
+        };
+        root.commands()
+            .entity(form)
+            .insert((Form { short }, Visibility::Hidden))
+            .entry::<Node>()
+            .and_modify(|mut node| node.position_type = PositionType::Absolute);
+    }
+
     /// The place `index` of `group`, at `node`'s place, as `own` says over the look's slots.
     fn slot(
         &self,

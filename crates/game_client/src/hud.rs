@@ -8,12 +8,15 @@ use game_content::gauges::GaugeBounds;
 use game_sim::{GaugeNames, Tick};
 
 use crate::ClientPhase;
-use crate::looks::{self, DrawAgain, DrawnAgain, HudFill, HudShown, HudText, Huds, Menus, Parts};
+use crate::looks::{
+    self, DrawAgain, DrawnAgain, Facts, HudFill, HudShown, HudText, Huds, MenuLook, Menus, Parts,
+};
 use crate::player::control::OwnMode;
 use crate::schedule::ClientSet;
 use crate::session::ToldGauges;
 use crate::texts::Texts;
 use crate::ui::look::opened;
+use crate::ui::places::{CROWDED, LeftOut};
 use crate::ui::theme::UiTheme;
 
 #[cfg(test)]
@@ -31,8 +34,31 @@ pub(super) fn plugin(app: &mut App) {
                 .run_if(resource_exists::<GaugeNames>)
                 // Before the interface's stage: its systems write texts and boxes too, none of these.
                 .in_set(ClientSet::Scene),
+        )
+        .init_resource::<LeftOut>()
+        .add_systems(
+            Update,
+            tell_left_out
+                .run_if(in_state(ClientPhase::InGame))
+                .in_set(ClientSet::Ui),
         );
     crate::session::reset_on_leave::<ToldGauges>(app);
+}
+
+/// When `hud` is shown; `None` for one about a gauge the world has not, of which nothing is.
+fn shown(hud: &MenuLook, gauges: &GaugeNames) -> Option<HudShown> {
+    match hud.look.root.visible_if.as_deref() {
+        Some(condition) => HudShown::of(gauges, &hud.pack, condition),
+        None => Some(HudShown::Told),
+    }
+}
+
+/// The displays that this world may show.
+pub(crate) fn of_this_world<'a>(
+    huds: &'a Huds,
+    gauges: &'a GaugeNames,
+) -> impl Iterator<Item = &'a MenuLook> {
+    (huds.0.iter()).filter(|hud| shown(hud, gauges).is_some())
 }
 
 fn spawn(
@@ -54,16 +80,55 @@ fn spawn(
         server: server.as_deref(),
     };
     for hud in &huds.0 {
-        let shown = match hud.look.root.visible_if.as_deref() {
-            Some(condition) => HudShown::of(&gauges, &hud.pack, condition),
-            None => Some(HudShown::Told),
-        };
-        // About a gauge the world has not: nothing of it is shown.
-        let Some(shown) = shown else {
+        let Some(shown) = shown(hud, &gauges) else {
             continue;
         };
         let marks = (shown, DespawnOnExit(ClientPhase::InGame), DrawnAgain);
         looks::spawn_hud(&mut commands, hud, marks, parts, &gauges);
+    }
+}
+
+/// On what says how many displays have no room: how many it says.
+#[derive(Component)]
+struct SaysLeftOut(usize);
+
+/// Says how many displays there is no room for, in the look `crowded`.
+fn tell_left_out(
+    left_out: Res<'_, LeftOut>,
+    (menus, theme, texts): (Res<'_, Menus>, Res<'_, UiTheme>, Res<'_, Texts>),
+    server: Option<Res<'_, AssetServer>>,
+    shown: Query<'_, '_, (Entity, &SaysLeftOut)>,
+    mut commands: Commands<'_, '_>,
+) {
+    let LeftOut(count) = *left_out;
+    let same = shown.iter().all(|(_, said)| said.0 == count) && shown.is_empty() == (count == 0);
+    if same && !(menus.is_changed() || theme.is_changed() || texts.is_changed()) {
+        return;
+    }
+    for (root, _) in &shown {
+        commands.entity(root).despawn();
+    }
+    if count == 0 {
+        return;
+    }
+    let value = |name: &str| match name {
+        "words" => Some(texts.say("mossholm.hud.crowded", &[&count])),
+        "count" => Some(count.to_string()),
+        _ => None,
+    };
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let facts = Facts {
+        value: &value,
+        ..Facts::quiet(Color::NONE)
+    };
+    let despawn = DespawnOnExit(ClientPhase::InGame);
+    if let Some(root) = looks::spawn_over_game(&mut commands, CROWDED, despawn, parts, facts) {
+        commands.entity(root).insert(SaysLeftOut(count));
     }
 }
 

@@ -12,10 +12,10 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::packs::{ModValues, read_mods};
 use super::sections::{
-    AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, FallLayer,
-    FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, LyingLayer,
-    MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer, SkyLayer,
-    SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
+    AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, DisplaysLayer,
+    FallLayer, FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer,
+    LyingLayer, MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer,
+    SkyLayer, SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use crate::character::AnimationSettings;
@@ -42,6 +42,7 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::texts::InterfaceSettings;
+use crate::ui::places::own::Arrangement;
 use crate::video_options::view_distance::ViewDistance;
 use crate::video_options::{VideoSettings, WindowSettings};
 
@@ -228,6 +229,7 @@ sections! {
     lying: LyingLayer => LyingSettings;
     creatures: CreaturesLayer => CreatureSettings;
     statuses: StatusesLayer => StatusSettings;
+    displays: DisplaysLayer => Arrangement;
     sounds: SoundsLayer => SoundSettings;
     subtitles: SubtitlesLayer => SubtitleSettings;
     far_view: FarViewLayer => FarViewSettings;

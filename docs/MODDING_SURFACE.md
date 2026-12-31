@@ -239,7 +239,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `screens`, `screen-looks`, `styles`, `ui-components`
 - **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion.
-- **Other packs**: replace a menu, a style, a colour and a component by its whole name.
+- **Other packs**: replace a menu, a style, a colour and a component by its whole name. Displays of several packs share the
+  room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word.
 - **Scripts**: `screens`, `lists`
 - **Shown**: it is nothing but a look; the words are keys.
 - **Kept**: nothing is saved: a mod keeps what its screens show in its storage.
