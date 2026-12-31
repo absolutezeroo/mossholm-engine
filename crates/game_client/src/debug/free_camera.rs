@@ -4,7 +4,7 @@
 //! Client only: the player stands still because the client keeps sending its input with no
 //! movement button (`player::control::write_move_input`), so the server and prediction keep
 //! ticking. While free, the orbit camera, our cursor grab, block editing and the block bar
-//! pause ([`camera_attached`], part of `player::input_gate::player_controls_active`): only one
+//! pause ([`camera_attached`](crate::debug_options::free_camera::camera_attached), part of `player::input_gate::player_controls_active`): only one
 //! of {player input, free camera} reads the movement keys. Keys are physical (`KeyCode`), like the rest of the client: on AZERTY, forward /
 //! left / down are Z / Q / A.
 //!

@@ -249,7 +249,7 @@ pub fn build_app(
         // The sounds are played by `sounds::engine`: this would open the card a second time.
         .disable::<bevy::audio::AudioPlugin>()
         // Where a server's screen pictures are read from: registered before the asset server.
-        .add_before::<AssetPlugin>(net::SessionPictures(sessions));
+        .add_before::<AssetPlugin>(server_content::SessionPictures(sessions));
     let settings_notice = settings.notice.clone();
     #[cfg(feature = "debug_remote")]
     let platform = if settings.sections.remote.offscreen {
@@ -346,9 +346,9 @@ fn assemble(
         happened::plugin,
         particles::plugin,
         lying::plugin,
-        sounds::plugin,
     ))
     .add_plugins((
+        sounds::plugin,
         creatures::plugin,
         player::plugin,
         debug::plugin,

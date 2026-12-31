@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::fields::*;
 use crate::settings::layer::{ClientSettingsLayer, read_file, write_file};
 use crate::settings::tests::uncomment_defaults;

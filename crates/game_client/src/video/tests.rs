@@ -1,6 +1,7 @@
 //! The picture's settings applied to a window and a camera, without a screen.
 
 use super::*;
+use crate::video_options::ScreenSize;
 
 fn app() -> (App, Entity, Entity) {
     let mut app = App::new();

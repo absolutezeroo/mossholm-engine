@@ -40,7 +40,7 @@ mod solo;
 mod title;
 
 pub use create::{AddOnChoice, GameChoice, InstalledGames, ModeChoice, UiField, read_form};
-/// While either is up the player's controls are off (`crate::player::input_gate`).
+#[cfg(test)]
 pub(crate) use death::DeathScreen;
 pub(crate) use loading::LoadingScreen;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};

@@ -175,7 +175,8 @@ fn the_host_sees_why_the_block_it_aims_at_changed() {
         world.resource::<BlockReports>().lines(NEAR).to_vec()
     };
     let client = &mut game.clients[0].0;
-    client.add_plugins(crate::debug::block_reports::plugin);
+    // As a plugin it would come too late: the app is finished.
+    crate::debug::block_reports::plugin(client);
     client.insert_resource(reports);
     client.insert_resource(TargetedBlock(Some(game_voxel::spatial::RayHit {
         block: NEAR,
