@@ -135,6 +135,10 @@ pub(super) struct WouldMove {
     pub(super) slots: Vec<SlotChange>,
     /// In what the player wears.
     pub(super) worn: Vec<WornChange>,
+    /// How often a recipe would be made: 0 for an action that makes none.
+    pub(super) times: u16,
+    /// What would be thrown: the slot of the player's inventory it leaves, if it is one, its item and how many.
+    pub(super) thrown: Option<(Option<u16>, String, u16)>,
 }
 
 const NOT_SAVING: &str = "the world is not being saved";
@@ -357,7 +361,8 @@ impl ItemSystem<'_, '_> {
     }
 
     /// What `action` would change in the slots of the `container` `player` has open, if one is, and in what
-    /// it wears, without doing it: nothing for an action that would do nothing.
+    /// it wears, make and throw, without doing it: nothing for an action that would do nothing. What is thrown is
+    /// said to be whether or not it may lie anywhere.
     pub(super) fn would_move(
         &self,
         player: Entity,
@@ -388,14 +393,22 @@ impl ItemSystem<'_, '_> {
         };
         // Nothing is made of this plan: any id will do for a part cut off.
         let ids = || ItemId::new(u64::MAX);
-        let Ok(Planned::Ops(ops) | Planned::Made(ops, _)) =
-            actions::plan(inventory, &rules, action, ids)
-        else {
-            return Some(WouldMove {
-                player: session.player,
-                slots: Vec::new(),
-                worn: Vec::new(),
-            });
+        let (ops, times) = match actions::plan(inventory, &rules, action, ids) {
+            Ok(Planned::Ops(ops)) => (ops, 0),
+            // What a recipe takes laid in the grid makes nothing yet.
+            Ok(Planned::Made(ops, made)) => {
+                let makes = matches!(action, SlotAction::Craft { .. });
+                (ops, if makes { made.times } else { 0 })
+            }
+            Ok(Planned::Select(_)) | Err(_) => {
+                return Some(WouldMove {
+                    player: session.player,
+                    slots: Vec::new(),
+                    worn: Vec::new(),
+                    times: 0,
+                    thrown: None,
+                });
+            }
         };
         let mut mine = inventory.clone();
         let mut theirs = container.map(|shown| (shown.owner, shown.inventory.clone()));
@@ -414,10 +427,26 @@ impl ItemSystem<'_, '_> {
         let worn = (self.worn.as_deref()).map_or_else(Vec::new, |worn| {
             worn_changes((inventory, &mine), (&ops, owner), &worn.0)
         });
+        // One stack at most: the slot said to be free above.
+        let thrown = thrown.get(0).map(|held| {
+            let from = ops.iter().find_map(|op| match op {
+                ItemOp::Move { from, to } | ItemOp::Split { from, to, .. }
+                    if to.owner == ground =>
+                {
+                    Some(from.at)
+                }
+                _ => None,
+            });
+            let own = from.filter(|from| from.owner == owner);
+            let slot = own.map(|from| from.slot);
+            (slot, held.name.clone(), held.quantity.get())
+        });
         Some(WouldMove {
             player: session.player,
             slots,
             worn,
+            times,
+            thrown,
         })
     }
 

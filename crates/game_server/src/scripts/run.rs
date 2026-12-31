@@ -516,6 +516,7 @@ pub(super) fn run_scripts(
                 Command::BlocksRefuse(_)
                 | Command::ContainersRefuse(_)
                 | Command::ItemsRefuse(_)
+                | Command::GroundRefuse(_)
                 | Command::CreaturesRefuse(_) => Some("only while an action is decided".to_owned()),
                 Command::ItemsGiveMore(more) => Some(not_given(items.as_deref(), &more.item)),
                 Command::ItemsGiveLess(less) => Some(not_given(items.as_deref(), &less.item)),

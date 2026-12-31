@@ -6,6 +6,7 @@
 //! whose time is over, then gives each player what they walk over. What rests, far from everybody, costs it
 //! nothing (INV-30).
 
+mod asked;
 mod death;
 mod gives;
 mod moved;
@@ -30,6 +31,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::actions::{Sides, apply, apply_across};
+use super::asked::{PlayerParts, StackJudge};
 use super::inside::{apply_gathered, gather};
 use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
@@ -40,6 +42,7 @@ use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
+use asked::{Asking, Refusals};
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
 pub(crate) use gives::{ChangesGives, GivesJudge, Giving, give_blocks, stop_if_cut_short};
 pub(super) use moved::{Lifted, casting};
@@ -63,6 +66,13 @@ const READ_AGAIN: u64 = TICK_HZ as u64;
 /// What the stacks of [`Lying`] are, by chunk and slot: only the item system changes it.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct LyingStacks(BTreeMap<ChunkPos, Inventory>);
+
+#[cfg(test)]
+impl LyingStacks {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.values().all(|there| there.all().next().is_none())
+    }
+}
 
 /// The stacks that came to rest and that no script was told of yet.
 #[derive(Resource, Default, Debug)]
@@ -836,21 +846,24 @@ struct Reached {
 /// over: not tried again until one of the two changes.
 pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
 
-/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse.
+/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse. The world is
+/// taken to be written because whoever is asked of what is picked up is lent it, and gives it back as it was.
 pub(crate) fn lie(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (world, blocks): (Option<ResMut<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
+    (judge, asked_about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
     mut reads: Local<'_, Reads>,
-    mut not_taken: Local<'_, NotTaken>,
+    (mut not_taken, mut refusals): (Local<'_, NotTaken>, Local<'_, Refusals>),
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+    let (Some(mut world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
         return;
     };
-    {
+    let world = world.bypass_change_detection();
+    let now = {
         let system = &mut system;
         let (Some(items), Some(mut floor)) = (&system.items, system.ground.open()) else {
             return;
@@ -862,27 +875,36 @@ pub(crate) fn lie(
         }
         let held = |chunk| (holders.as_ref()).is_some_and(|holders| holders.is_held(chunk));
         let most = floor.limits.moved_per_tick;
-        let stepped = step(floor.lying, (&world, &blocks), held, most);
+        let land = &*world;
+        let stepped = step(floor.lying, (land, &blocks), held, most);
         floor.cross(
             stepped.crossings,
-            &world,
+            land,
             Changing {
                 items,
                 saves: &mut *saves,
             },
         );
-        floor.burn(&stepped.stepped, (&world, &blocks), saves);
+        floor.burn(&stepped.stepped, (land, &blocks), saves);
         floor.settle(&stepped.rested, items, saves);
         floor.end(saves);
-    }
+        floor.now
+    };
     let reached = reached(&mut system, (&bodies, &modes), &players);
     let before = std::mem::take(&mut *not_taken);
+    let mut judge = judge.filter(|_| !reached.is_empty());
+    let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
+    let mut asking = Asking::of(judge, &mut refusals, now);
     for (Reached { id, .. }, (player, selected, to)) in reached {
         let Some(revision) = system.revision(player) else {
             continue;
         };
         let known = (before.get(&player))
             .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
+        // Refused, it lies there for whoever else walks over it.
+        if !known && !asking.lets(&mut system, world, &asked_about, (player, id, selected)) {
+            continue;
+        }
         let picked = if known {
             None
         } else {

@@ -84,29 +84,31 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Data**: the `container` component, `holds` and `lies` of an item. In the code: how far a player picks up, and how long after a
   throw.
 - **Other packs**: say again how stacks lie, item by item or for all.
-- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
+- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
+  `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
   `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. A mode says who may throw
-  and pick up.
+  and pick up. Not theirs: how soon a stack refused is asked about again (2 s), and how many are in a tick (64).
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
 - **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
-  `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`, `MS-12`, `MS-13`
+  `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples_creatures/scripts/porter.luau`
+- **Holes**: `MS-08`, `MS-12`
 
 ### Drops and recipes
 
 - **Files**: `loot`, `recipes`, `recipe_kinds`
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
 - **Other packs**: add recipes, replace or remove one with `replaces`. Not so a table.
-- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`, heard with `items.on_crafted` when a player made it.
+- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`; asked before a player makes one with `items.on_crafting`,
+  where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
   What a block gives is changed with `items.on_block_gives`, `items.give_more` and `items.give_less`.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
-  `content/examples/tests/plenty.ron`
-- **Holes**: `MS-06`, `MS-13`, `MS-14`
+  `content/examples/tests/plenty.ron`, `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
+- **Holes**: `MS-06`, `MS-14`
 
 ### The player's body and character
 

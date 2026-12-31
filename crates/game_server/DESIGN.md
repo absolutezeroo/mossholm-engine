@@ -907,6 +907,15 @@ often, and an inventory that does not change is not looked at (`WornToShow`). A 
 
 ### What is made in a grid
 
+**The scripts are asked before** a player makes, throws or picks up, through `StackJudge`, the trait `LetsHandle` of this
+domain (`inventory/asked.rs`). `SlotActions::is_refused` asks of a recipe, once with how often it would be made, and of a
+throw, where one may lie: `would_move` says both, on copies. `lying::lie` asks of what is walked over
+(`inventory/lying/asked.rs`): `would_pick_up` says how many would be taken without giving an id; the world and all that
+lies are lent, with the player as it is now (`PlayerNow`: no request had it copied). A refusal is remembered 2 s for that
+player and that stack (`Refusals`), 64 are asked about in a tick at most, and nothing of it runs while no script decides
+it. A grid that closes and a death throw without asking. Tests: `inventory/lying/asked/tests.rs`,
+`inventory/requests/slot/tests.rs`, `tests/connection/asked.rs`, `tests/connection/craft.rs`.
+
 What a player made is told to whoever listens (`ItemsCrafted`), as what it threw or picked up is (`GroundUsed`, by the
 slot action that throws and by `lying::lie`): the scripts hear both. What a script asks goes by other ways, and is told
 to nobody.

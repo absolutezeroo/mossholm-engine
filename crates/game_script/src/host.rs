@@ -100,6 +100,7 @@ fn answers(hook: Hook, command: &Command) -> bool {
             | Command::ContainersRefuse(_)
             | Command::ItemsRefuse(_)
             | Command::CreaturesRefuse(_)
+            | Command::GroundRefuse(_)
     );
     if hook == Hook::ItemsBlockGives {
         changes
@@ -115,6 +116,7 @@ fn refusal(command: Command) -> Option<String> {
         Command::ContainersRefuse(refuse) => Some(refuse.why),
         Command::ItemsRefuse(refuse) => Some(refuse.why),
         Command::CreaturesRefuse(refuse) => Some(refuse.why),
+        Command::GroundRefuse(refuse) => Some(refuse.why),
         _ => None,
     }
 }
@@ -354,8 +356,8 @@ pub struct ScriptHost<W: 'static> {
     said: Tick,
     /// Steps the decisions spent since the last run.
     deciding: u64,
-    /// The same for those about creatures, counted apart: one blow asks about several, and must not leave
-    /// the players' edits without a judge.
+    /// The same for those about creatures and about stacks to pick up, counted apart: one blow asks about several,
+    /// and a heap to walk over about each, which must not leave the players' edits without a judge.
     deciding_creatures: u64,
     /// The same for what blocks give: a thousand that fall at once spend no step of a player's own actions.
     deciding_gives: u64,
@@ -1017,7 +1019,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// The steps that questions such as `hook` spent since the last run.
     fn spent_on(&mut self, hook: Hook) -> &mut u64 {
         match hook {
-            Hook::CreaturesUsing | Hook::CreaturesHarming => &mut self.deciding_creatures,
+            // What no player asks for by itself: a heap to walk over leaves the edits their steps.
+            Hook::CreaturesUsing | Hook::CreaturesHarming | Hook::GroundPickingUp => {
+                &mut self.deciding_creatures
+            }
             Hook::ItemsBlockGives => &mut self.deciding_gives,
             _ => &mut self.deciding,
         }

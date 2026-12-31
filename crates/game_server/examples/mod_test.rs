@@ -5,14 +5,14 @@
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Crafted`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
-//! `Putting`, `Taking`, `Wearing`, `TakingOff`, each with whether it is `refused`), of what a player has in hand
+//! `Putting`, `Taking`, `Wearing`, `TakingOff`, `Crafting`, `Throwing`, `PickingUp`, each with whether it is `refused`), of what a player has in hand
 //! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
 //! The world it plays in holds what the steps said and no more: a cell no step named is not
 //! loaded, a block has one cell, and the step's number is its chunk's. What the scripts then ask
-//! is not made, but for the blocks they set, what they keep on blocks and on stacks, the rows they give the lists of
+//! is not made, but for the blocks they set, what they keep on blocks and on the stacks of players, the rows they give the lists of
 //! screens (their columns are not looked at), and a status, held from when a script gives it until one takes it: what they give, take or move is
 //! where it was. A transaction is made and its end heard, unless a step said that it fails: then
 //! nothing of its call is made. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
@@ -32,11 +32,12 @@ use game_script::{
     Asked, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
-    GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, InnerStack, ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsBlockGivesEvent,
+    ItemsCraftedEvent, ItemsCraftingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
+    ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
     TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
 use serde::Deserialize;
@@ -134,6 +135,35 @@ enum Step {
         slot: u32,
         refused: bool,
     },
+    /// A player tries to make a recipe, `pack:name`.
+    Crafting {
+        player: u32,
+        recipe: String,
+        #[serde(default = "one")]
+        times: u32,
+        refused: bool,
+    },
+    /// A player tries to throw items, from the slot they lie in unless they come from a container.
+    Throwing {
+        player: u32,
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default)]
+        from_slot: Option<u32>,
+        refused: bool,
+    },
+    /// A player walks over a stack: `id` as `Threw` names it.
+    PickingUp {
+        player: u32,
+        at: (i32, i32, i32),
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default = "one")]
+        id: u32,
+        refused: bool,
+    },
     /// A player now wears an item: the one of its slot `from_slot`, with what is kept on it, or a new one.
     Worn {
         player: u32,
@@ -216,7 +246,8 @@ enum Step {
         gives: Vec<(String, u32)>,
         wanted: Vec<(String, u32)>,
     },
-    /// A player threw items: `id` is the stack that lies there now.
+    /// A player threw items: `id` is the stack that lies there now. All that is in its slot `from_slot` when that is said,
+    /// with what is kept on it, else new ones.
     Threw {
         player: u32,
         at: (i32, i32, i32),
@@ -225,6 +256,8 @@ enum Step {
         count: u32,
         #[serde(default = "one")]
         id: u32,
+        #[serde(default)]
+        from_slot: Option<u32>,
     },
     /// A player picked up a stack that lay there, or so many of it.
     PickedUp {
@@ -348,6 +381,8 @@ struct Played {
     stacks: BTreeMap<(u32, u32), Carried>,
     /// The names of those where something is worn.
     places: BTreeMap<(u32, u32), String>,
+    /// The stacks that lie, by id, each with its cell.
+    lying: BTreeMap<u32, (Cell, Carried)>,
     players: BTreeSet<u32>,
     /// The screens of the packs, and what each player has open.
     screen_defs: ScreenDefs,
@@ -835,6 +870,22 @@ impl ScriptWorld for Played {
         self.carried(player, slot)?.data.get(pack).cloned()
     }
 
+    fn ground_stack(&self, id: u32) -> Option<GroundStack> {
+        let &((x, y, z), ref stack) = self.lying.get(&id)?;
+        Some(GroundStack {
+            id,
+            at: Pos { x, y, z },
+            item: stack.item.clone(),
+            count: stack.count,
+            wear: 0,
+        })
+    }
+
+    fn ground_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
+        let (_, stack) = self.lying.get(&id)?;
+        stack.data.get(pack).cloned()
+    }
+
     fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>> {
         self.kept.get(&(at, pack.to_owned())).cloned()
     }
@@ -933,6 +984,7 @@ fn name(command: &Command) -> &'static str {
         Command::BlocksRefuse(_) => "blocks.refuse",
         Command::ContainersRefuse(_) => "containers.refuse",
         Command::ItemsRefuse(_) => "items.refuse",
+        Command::GroundRefuse(_) => "ground.refuse",
         Command::ItemsGiveMore(_) => "items.give_more",
         Command::ItemsGiveLess(_) => "items.give_less",
         Command::CreaturesRefuse(_) => "creatures.refuse",
@@ -1270,6 +1322,57 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 world = decide(&mut host, world, &event, refused)
                     .with_context(|| format!("step {number}"))?;
             }
+            Step::Crafting {
+                player,
+                recipe,
+                times,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ItemsCrafting(ItemsCraftingEvent {
+                    player,
+                    recipe,
+                    times,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Throwing {
+                player,
+                item,
+                count,
+                from_slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::GroundThrowing(GroundThrowingEvent {
+                    player,
+                    from_slot,
+                    item,
+                    count,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::PickingUp {
+                player,
+                at: cell,
+                item,
+                count,
+                id,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::GroundPickingUp(GroundPickingUpEvent {
+                    player,
+                    id,
+                    at: at(cell),
+                    item,
+                    count,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
             Step::Worn {
                 player,
                 item,
@@ -1512,8 +1615,16 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 item,
                 count,
                 id,
+                from_slot,
             } => {
                 world.players.insert(player);
+                let left = from_slot.and_then(|from| world.stacks.remove(&(player, from)));
+                let stack = Carried {
+                    item: item.clone(),
+                    count,
+                    data: left.map_or_else(BTreeMap::new, |left| left.data),
+                };
+                world.lying.insert(id, (cell, stack));
                 host.push(Event::GroundThrown(GroundThrownEvent {
                     player,
                     id,
@@ -1530,6 +1641,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 id,
             } => {
                 world.players.insert(player);
+                world.lying.remove(&id);
                 host.push(Event::GroundPickedUp(GroundPickedUpEvent {
                     player,
                     id,

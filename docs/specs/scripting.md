@@ -748,9 +748,32 @@ Written 2026-12-30, its tests passed on 2026-12-31; API 0.25.0 (hole MS-02 of `d
   picked up can be played: it asks `items.count` instead (`content/examples/scripts/gatherer.luau`).
 - **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
   block throws or gathers.
-- **Nobody is asked before**, for now (hole MS-13): a mode says who throws and picks up, and nothing says who may make what.
+- **Asked before** with `items.on_crafting`, `ground.on_throwing` and `ground.on_picking_up`: "Refusing what a player makes,
+  throws and picks up" below.
 - **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
   later while the player stands there: slow, and within its budget as anything else.
+
+### Refusing what a player makes, throws and picks up
+
+Written 2026-12-31, neither compiled nor tested; API 0.28.0 (hole MS-13 of `docs/MODDING_SURFACE.md`). `items.on_crafting`
+with `items.refuse(why)`, `ground.on_throwing` and `ground.on_picking_up` with `ground.refuse(why)`
+(`content/examples/scripts/keeper.luau`). The rules of "Refusing an action" hold here too: a script that fails refuses.
+Cases, each settled:
+
+- **Many made at once** (Shift): asked once, with how many times it would be made. One refusal keeps them all: what the
+  recipe takes stays in the grid. Laying it there is not asked, for it makes nothing.
+- **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves;
+  what a grid that closes gives back. So **a throw that is refused can be made another way**: laid in the grid of a full
+  inventory that then closes. A script that must keep a stack looks after it where it is picked up.
+- **Where nothing would be thrown** (a mode without `throws`, a chunk that is not loaded) nobody is asked.
+- **What is picked up** is asked about with as many as have room, and not at all when none has. Refused, the stack lies
+  there still, for the next player who stands on it, in the same tick. It is asked about again 2 seconds later for as long
+  as the player stays; `why` is said the first time alone. What was kept on it is read with `ground.data(event.id)`.
+- **What is read then**: of the players, the one it is about, as they are now. `ground` answers in `on_picking_up` alone.
+- **Cost**: nothing is asked nor worked out while no script listens. 64 questions about stacks a tick at most, the next
+  ones waiting for the tick after; their steps are those of the questions about creatures, so that a heap to walk over does
+  not leave the players' edits without a judge.
+- **Two scripts that disagree**: the refusal wins, whichever is loaded first.
 
 ### What a block gives
 

@@ -94,7 +94,12 @@ pub(super) fn join(app: &mut App, number: u32, x: i32, stacks: &[(u16, &str, u16
 }
 
 /// What a client that is up to date asks to throw `count` of its slot `slot`, where `body` is.
-fn throw(app: &mut App, player: Entity, what: (u16, u16), body: LyingBody) -> Result<(), Rejected> {
+pub(super) fn throw(
+    app: &mut App,
+    player: Entity,
+    what: (u16, u16),
+    body: LyingBody,
+) -> Result<(), Rejected> {
     act_throw(app, player, what, body).map(|_| ())
 }
 
@@ -133,12 +138,12 @@ pub(super) fn ticks(app: &mut App, count: u64) {
     }
 }
 
-fn still(x: i32) -> LyingBody {
+pub(super) fn still(x: i32) -> LyingBody {
     LyingBody::still(SubBlockPos::new(x, 0, 16 * U))
 }
 
 /// `(slot, type, quantity)` in slot order.
-fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
+pub(super) fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
     let inventory = app.world().get::<Inventory>(player).unwrap();
     let stacks = inventory.iter();
     stacks
@@ -628,7 +633,7 @@ fn an_item_says_how_long_it_lies() {
 }
 
 /// [`game`], where who dies leaves what they held.
-fn deadly() -> App {
+pub(super) fn deadly() -> App {
     let mut app = game();
     lava(&mut app);
     packs_say(&mut app, "()");

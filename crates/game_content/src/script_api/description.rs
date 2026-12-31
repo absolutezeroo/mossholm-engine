@@ -541,6 +541,27 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "crafting",
+                doc: "A player is about to make a recipe, at a grid or by its name: asked before, so that \
+                      `items.refuse` keeps it from being made, once however many times it would be made \
+                      at once. Nothing is taken when it is refused. Not asked for what a script makes, \
+                      `items.craft` and `containers.craft`, nor a block that works by itself; nor as \
+                      what a recipe takes is laid in a grid, which makes nothing yet.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "recipe",
+                        Kind::Text,
+                        "The recipe, `pack:name`, as `recipes.get` takes it.",
+                    ),
+                    field(
+                        "times",
+                        Kind::Count,
+                        "How many times it would be made: no more than there is what it takes and room for.",
+                    ),
+                ],
+            },
+            Event {
                 name: "block_gives",
                 doc: "What a block that went gives is drawn and about to be made: asked before, \
                       so that `items.give_more` and `items.give_less` change it. The scripts are \
@@ -753,8 +774,8 @@ pub const API: &[Module] = &[
             },
             Command {
                 name: "refuse",
-                doc: "Refuses what a player is about to do, the whole of its action: from `on_wearing` or \
-                      `on_taking_off` alone. The other scripts are not asked.",
+                doc: "Refuses what a player is about to do, the whole of its action: from `on_crafting`, \
+                      `on_wearing` or `on_taking_off` alone. The other scripts are not asked.",
                 takes: &[field(
                     "why",
                     Kind::Text,
@@ -1055,8 +1076,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "recipes",
-        doc: "What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers \
-              while an action is decided.",
+        doc: "What is made of what, as the packs say (`crafting/recipes/<name>.ron`).",
         experimental: false,
         events: &[],
         reads: &[
@@ -1094,9 +1114,43 @@ pub const API: &[Module] = &[
         name: "ground",
         doc: "The stacks that lie in the world. Each has an `id`, good while it lies there and \
               never to be kept: once the server restarts it may name another. Nothing answers \
-              while an edit is decided.",
+              while an action is decided, but for `on_picking_up`.",
         experimental: false,
         events: &[
+            Event {
+                name: "picking_up",
+                doc: "A player walks over a stack and is about to pick up what of it has room: asked \
+                      before, so that `ground.refuse` leaves it there, for others too. Of the players \
+                      only that one is read; `ground.stack` and `ground.data` read the stack. One \
+                      refused is asked about again 2 seconds later while the player stays on it, and \
+                      the reason is said the first time alone. Past 64 of these questions in a tick, \
+                      the others wait for the next one. Not asked for what a script gives.",
+                fields: &[
+                    PLAYER,
+                    field("id", Kind::Count, "The stack, as `ground.data` takes it."),
+                    field("at", Kind::Pos, "The cell it lies in."),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many would be picked up."),
+                ],
+            },
+            Event {
+                name: "throwing",
+                doc: "A player is about to throw items, out of what it carries or of a container: \
+                      asked before, so that `ground.refuse` leaves them where they are. Not asked \
+                      for what a death leaves, nor for what a grid that closes gives back when the \
+                      inventory has no room for it.",
+                fields: &[
+                    PLAYER,
+                    Field {
+                        name: "from_slot",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The slot of the player's inventory they come from, as `items.data` \
+                              takes it; nothing when they come from a container.",
+                    },
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many would be thrown."),
+                ],
+            },
             Event {
                 name: "picked_up",
                 doc: "A player picked up a stack that lay in the world, or a part of it when all of it had no room. \
@@ -1162,6 +1216,16 @@ pub const API: &[Module] = &[
             },
         ],
         commands: &[
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do: from `on_picking_up` or `on_throwing` \
+                      alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
+            },
             Command {
                 name: "drop",
                 doc: "Makes items that lie in a cell: all of the count, or none.",

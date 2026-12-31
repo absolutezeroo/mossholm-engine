@@ -8,6 +8,7 @@ use wasmtime::{Cache, CacheConfig};
 
 use super::*;
 
+mod asked;
 mod boxes;
 mod faults;
 mod gives;

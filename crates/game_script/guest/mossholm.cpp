@@ -1346,6 +1346,18 @@ int items_refuse(lua_State* L) {
     return 0;
 }
 
+// `ground.refuse(why?)`, as `blocks.refuse`.
+int ground_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.ground_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 // `items.give_more(item, count)`: heard by the host from `on_block_gives` alone, as the one below.
 int items_give_more(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE_MORE);
@@ -2654,6 +2666,7 @@ const std::vector<Module>& modules() {
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
           {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED},
           {"on_crafted", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED},
+          {"on_crafting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTING},
           {"on_block_gives", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_BLOCK_GIVES},
           {"on_wearing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING},
           {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
@@ -2716,11 +2729,14 @@ const std::vector<Module>& modules() {
           {"taking", recipes_taking},
           {"at", recipes_at}}},
         {"ground",
-         {{"on_picked_up", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKED_UP},
+         {{"on_picking_up", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKING_UP},
+          {"on_throwing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWING},
+          {"on_picked_up", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKED_UP},
           {"on_thrown", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWN}},
          {{"stack", ground_stack},
           {"stacks", ground_stacks},
           {"data", ground_data},
+          {"refuse", ground_refuse},
           {"drop", ground_drop},
           {"take", ground_take},
           {"store", ground_store},
@@ -3381,6 +3397,16 @@ extern "C" bool exports_mod_items_crafted(mod_items_crafted_event_t* e, mod_list
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED, ret, err);
 }
 
+extern "C" bool exports_mod_items_crafting(mod_items_crafting_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    word("recipe", e->recipe);
+    lua_pushnumber(script, e->times);
+    lua_setfield(script, -2, "times");
+    mossholm_script_api_types_items_crafting_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTING, ret, err);
+}
+
 extern "C" bool exports_mod_items_block_gives(mod_items_block_gives_event_t* e,
         mod_list_command_t* ret, mod_string_t* err) {
     lua_createtable(script, 0, 6);
@@ -3407,6 +3433,34 @@ extern "C" bool exports_mod_items_block_gives(mod_items_block_gives_event_t* e,
     lua_setfield(script, -2, "gives");
     mossholm_script_api_types_items_block_gives_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_BLOCK_GIVES, ret, err);
+}
+
+extern "C" bool exports_mod_ground_picking_up(mod_ground_picking_up_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    lua_pushnumber(script, static_cast<double>(e->id));
+    lua_setfield(script, -2, "id");
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_ground_picking_up_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKING_UP, ret, err);
+}
+
+extern "C" bool exports_mod_ground_throwing(mod_ground_throwing_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    event(e->player);
+    if (e->from_slot.is_some) {
+        lua_pushnumber(script, e->from_slot.val);
+        lua_setfield(script, -2, "from_slot");
+    }
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_ground_throwing_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWING, ret, err);
 }
 
 extern "C" bool exports_mod_ground_picked_up(mod_ground_picked_up_event_t* e, mod_list_command_t* ret,

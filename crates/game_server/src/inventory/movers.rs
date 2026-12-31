@@ -137,7 +137,7 @@ pub(super) fn parted(
 }
 
 /// Where `op` puts something, and how much of it.
-fn brought(op: &ItemOp) -> Option<(ItemSlot, NonZeroU16)> {
+pub(super) fn brought(op: &ItemOp) -> Option<(ItemSlot, NonZeroU16)> {
     match *op {
         ItemOp::Move { from, to } => Some((to, from.quantity)),
         ItemOp::Split { count, to, .. } => Some((to, count)),

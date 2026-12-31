@@ -1,7 +1,8 @@
 //! The scripts as judges of what players do (ADR 0050): their edits (`blocks.on_breaking`, `on_placing`,
-//! `on_using`), what they move and wear, and what they do to creatures (`creatures.on_using`, `on_harming`); and as
-//! those who change what blocks give (`items.on_block_gives`). Asked before it is made. What a script reads of the
-//! players then is what [`look`] copied before the frame's requests were applied.
+//! `on_using`), what they move, wear, make, throw and pick up, and what they do to creatures (`creatures.on_using`,
+//! `on_harming`); and as those who change what blocks give (`items.on_block_gives`). Asked before it is made. What a
+//! script reads of the players then is what [`look`] copied before the frame's requests were applied; of one that
+//! walks over a stack, which no request has looked at, what it is as it does.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,12 +14,13 @@ use game_content::modes::ModeTable;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
     ContainersPuttingEvent, ContainersTakingEvent, CreaturesHarmingEvent, CreaturesUsingEvent,
-    Event, Hook, ItemsBlockGivesEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand,
-    Pos, ScriptHost, Stack,
+    Event, GroundPickingUpEvent, GroundThrowingEvent, Hook, ItemsBlockGivesEvent,
+    ItemsCraftingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand, Pos,
+    ScriptHost, Stack,
 };
 use game_sim::{
-    Blocks, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Skies, Statuses, Tick,
-    VoxelWorld,
+    Blocks, GaugeNames, Gauges, Items, PlayModes, PlayerInput, PlayerMode, Recipes, SimPos, Skies,
+    Statuses, Tick, VoxelWorld,
 };
 use game_voxel::BlockRegistry;
 
@@ -26,12 +28,13 @@ use super::Scripts;
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
-use super::world::{Lent, Looked, Seen, Vitals};
+use super::world::{Lent, Looked, RecipeIndex, Seen, Vitals};
 use crate::creatures::{Creatures, Kinds, LetsTouch, TouchesCreature, Touching};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{
-    ChangesGives, Giving, Inventory, LetsWear, SelectedSlot, UiRequests, Wearing, WornItems,
+    ChangesGives, Crafting, Giving, GroundView, Inventory, LetsHandle, LetsWear, PickingUp,
+    PlayerNow, SelectedSlot, Throwing, UiRequests, Wearing, WornItems,
 };
 use crate::item_use::UsingItem;
 use crate::loot::Drawn;
@@ -52,6 +55,8 @@ const EDITS: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::Block
 const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
 /// The hooks asked before something is put on or taken off, by an action on slots or by a use.
 const WEARS: [Hook; 2] = [Hook::ItemsWearing, Hook::ItemsTakingOff];
+/// The hooks asked before an action on slots makes a recipe or throws something.
+const HANDLES: [Hook; 2] = [Hook::ItemsCrafting, Hook::GroundThrowing];
 
 /// What scripts see of the world beside its cells while an edit is decided.
 #[derive(Default)]
@@ -70,8 +75,13 @@ pub(super) struct View {
     modes: Arc<ModeTable>,
     /// The kinds of creatures: what a script reads them by.
     creature_kinds: Arc<Kinds>,
+    recipes: Arc<RecipeIndex>,
+    /// What says how the gauges of a player go, for one looked at as it is asked about.
+    gauge_rules: Arc<Gauges>,
     players: BTreeMap<u32, Seen>,
     now: u64,
+    /// The next tick, the first in which anything moves.
+    next: Tick,
     sky: SkyView,
     /// The runtime kept the world it was lent: a fault of the engine.
     pub(super) lost: bool,
@@ -118,7 +128,13 @@ impl Judge for ScriptJudge {
             Doing::Placing => Event::BlocksPlacing(BlocksPlacingEvent { player, at, block }),
             Doing::Using => Event::BlocksUsing(BlocksUsingEvent { player, at, block }),
         };
-        ask_scripts(&mut host, &mut view, world, None, player, &event)
+        ask_scripts(
+            &mut host,
+            &mut view,
+            Beside::of(world),
+            (player, true),
+            &event,
+        )
     }
 
     fn lets_move(&mut self, world: &mut VoxelWorld, moving: &Moving<'_>) -> bool {
@@ -158,7 +174,13 @@ impl Judge for ScriptJudge {
                 slot,
             })
         };
-        ask_scripts(&mut host, &mut view, world, None, player, &event)
+        ask_scripts(
+            &mut host,
+            &mut view,
+            Beside::of(world),
+            (player, true),
+            &event,
+        )
     }
 }
 
@@ -209,7 +231,11 @@ impl LetsTouch for ScriptJudge {
                 item,
             }),
         };
-        ask_scripts(&mut host, &mut view, world, Some(creatures), player, &event)
+        let beside = Beside {
+            creatures: Some(creatures),
+            ..Beside::of(world)
+        };
+        ask_scripts(&mut host, &mut view, beside, (player, true), &event)
     }
 }
 
@@ -226,11 +252,7 @@ impl LetsWear for ScriptJudge {
         }
         let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
         let player = wearing.player.get();
-        // What it holds now: an action before this one, in the same frame, may have moved what the script
-        // looks at.
-        if let Some(seen) = view.players.get_mut(&player) {
-            seen.inventory = Some(wearing.inventory.clone());
-        }
+        view.holds(player, wearing.inventory);
         let (item, place) = (wearing.item.to_owned(), wearing.place.to_owned());
         // Scripts count slots from 1, as their lists.
         let slot = u32::from(wearing.slot) + 1;
@@ -250,7 +272,129 @@ impl LetsWear for ScriptJudge {
                 slot,
             })
         };
-        ask_scripts(&mut host, &mut view, world, None, player, &event)
+        ask_scripts(
+            &mut host,
+            &mut view,
+            Beside::of(world),
+            (player, true),
+            &event,
+        )
+    }
+}
+
+impl LetsHandle for ScriptJudge {
+    fn lets_craft(&mut self, world: &mut VoxelWorld, crafting: &Crafting<'_>) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.decides(Hook::ItemsCrafting) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let player = crafting.player.get();
+        view.holds(player, crafting.inventory);
+        let event = Event::ItemsCrafting(ItemsCraftingEvent {
+            player,
+            recipe: crafting.recipe.to_owned(),
+            times: crafting.times.into(),
+        });
+        ask_scripts(
+            &mut host,
+            &mut view,
+            Beside::of(world),
+            (player, true),
+            &event,
+        )
+    }
+
+    fn lets_throw(&mut self, world: &mut VoxelWorld, throwing: &Throwing<'_>) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.decides(Hook::GroundThrowing) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let player = throwing.player.get();
+        view.holds(player, throwing.inventory);
+        let event = Event::GroundThrowing(GroundThrowingEvent {
+            player,
+            // Scripts count slots from 1, as their lists.
+            from_slot: throwing.from.map(|from| u32::from(from) + 1),
+            item: throwing.item.to_owned(),
+            count: throwing.count.into(),
+        });
+        ask_scripts(
+            &mut host,
+            &mut view,
+            Beside::of(world),
+            (player, true),
+            &event,
+        )
+    }
+
+    fn decides_picking_up(&self) -> bool {
+        let host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        host.decides(Hook::GroundPickingUp)
+    }
+
+    fn lets_pick_up(
+        &mut self,
+        world: &mut VoxelWorld,
+        ground: &mut GroundView,
+        picking: &PickingUp<'_>,
+    ) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.decides(Hook::GroundPickingUp) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (player, what) = (picking.who.player.get(), picking.what);
+        let event = Event::GroundPickingUp(GroundPickingUpEvent {
+            player,
+            id: what.id.0,
+            at: script_pos(what.cell),
+            item: what.item.clone(),
+            count: what.count,
+        });
+        // No request of this player had the others looked at: they may be as they were long ago.
+        let seen = view.seen_now(&picking.who);
+        let others = std::mem::replace(&mut view.players, BTreeMap::from([(player, seen)]));
+        let beside = Beside {
+            ground: Some(ground),
+            ..Beside::of(world)
+        };
+        let lets = ask_scripts(
+            &mut host,
+            &mut view,
+            beside,
+            (player, !picking.again),
+            &event,
+        );
+        view.players = others;
+        lets
+    }
+}
+
+impl View {
+    /// What `player` holds now: an action before this one, in the same frame, may have moved what the script
+    /// looks at.
+    fn holds(&mut self, player: u32, inventory: &Inventory) {
+        if let Some(seen) = self.players.get_mut(&player) {
+            seen.inventory = Some(inventory.clone());
+        }
+    }
+
+    /// A player as it is now. No screen is told to be open: it is not looked at.
+    fn seen_now(&self, who: &PlayerNow<'_>) -> Seen {
+        let feet = who.at.0.block();
+        let at_tick = (self.now, self.next);
+        Seen {
+            entity: who.entity,
+            feet: (feet.x, feet.y, feet.z),
+            slot: who.slot,
+            look: (who.input).map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
+            screen: None,
+            inventory: Some(who.inventory.clone()),
+            vitals: Vitals::of(who.gauges, who.statuses, Some(&self.gauge_rules), at_tick),
+            mode: who.mode,
+        }
     }
 }
 
@@ -299,11 +443,12 @@ impl ChangesGives for ScriptJudge {
             seen.inventory = Some(inventory.clone());
             view.players.insert(player.get(), seen);
         }
-        if let Some(mut looked) = lend(view, world, None) {
+        let mut beside = Beside::of(world);
+        if let Some(mut looked) = lend(view, &mut beside) {
             looked.gone = Some((giving.at, giving.data.cloned()));
             let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
             let (back, given) = host.give(looked, event, size);
-            take_back(back, view, world, None);
+            take_back(back, view, beside);
             *drawn = (given.into_iter())
                 .filter_map(|given| Some((items.id_of(&given.item)?, given.count)))
                 .collect();
@@ -313,26 +458,44 @@ impl ChangesGives for ScriptJudge {
     }
 }
 
-/// What the scripts that are asked something read: `world` as it stands and what `view` holds, both to be given back
-/// ([`take_back`]). `creatures` are lent when it is about one of them: without them, the reads of creatures give
-/// nothing. `None` before the first [`look`].
-fn lend(
-    view: &mut View,
-    world: &mut VoxelWorld,
-    creatures: Option<&mut Creatures>,
-) -> Option<Looked> {
+/// What is lent to the scripts that are asked something, as it stands: the world, and what it is about. What is not
+/// lent, their reads give nothing of.
+struct Beside<'a> {
+    world: &'a mut VoxelWorld,
+    creatures: Option<&'a mut Creatures>,
+    /// The stacks that lie.
+    ground: Option<&'a mut GroundView>,
+}
+
+impl<'a> Beside<'a> {
+    fn of(world: &'a mut VoxelWorld) -> Self {
+        Self {
+            world,
+            creatures: None,
+            ground: None,
+        }
+    }
+}
+
+/// What the scripts that are asked something read: `beside` and what `view` holds, both to be given back
+/// ([`take_back`]). `None` before the first [`look`].
+fn lend(view: &mut View, beside: &mut Beside<'_>) -> Option<Looked> {
     let blocks = view.blocks.clone()?;
-    let creature_kinds = if creatures.is_some() {
+    let creature_kinds = if beside.creatures.is_some() {
         Arc::clone(&view.creature_kinds)
     } else {
         Arc::default()
     };
     Some(Looked {
-        // The world, and the creatures when it is about one: what is being decided holds the
-        // messages, and the rest answers nothing.
+        // What is being decided holds the messages, and the rest answers nothing.
         lent: Lent {
-            world: std::mem::take(world),
-            creatures: creatures.map_or_else(Creatures::default, std::mem::take),
+            world: std::mem::take(beside.world),
+            creatures: (beside.creatures.as_deref_mut())
+                .map(std::mem::take)
+                .unwrap_or_default(),
+            ground: (beside.ground.as_deref_mut())
+                .map(std::mem::take)
+                .unwrap_or_default(),
             ..Lent::default()
         },
         blocks,
@@ -353,23 +516,21 @@ fn lend(
         matches: Arc::default(),
         creature_kinds,
         remains: BTreeMap::new(),
-        recipes: Arc::default(),
+        recipes: Arc::clone(&view.recipes),
         modes: Arc::clone(&view.modes),
     })
 }
 
 /// Puts back what [`lend`] lent.
-fn take_back(
-    back: Option<Looked>,
-    view: &mut View,
-    world: &mut VoxelWorld,
-    creatures: Option<&mut Creatures>,
-) {
+fn take_back(back: Option<Looked>, view: &mut View, beside: Beside<'_>) {
     match back {
         Some(looked) => {
-            *world = looked.lent.world;
-            if let Some(creatures) = creatures {
+            *beside.world = looked.lent.world;
+            if let Some(creatures) = beside.creatures {
                 *creatures = looked.lent.creatures;
+            }
+            if let Some(ground) = beside.ground {
+                *ground = looked.lent.ground;
             }
             view.players = looked.players;
         }
@@ -377,26 +538,24 @@ fn take_back(
     }
 }
 
-/// Whether the scripts that decide `event` allow it; `player` is told why one does not. `creatures` as [`lend`] takes
-/// them.
+/// Whether the scripts that decide `event` allow it; if it is to be `told`, `player` is told why one does not.
 fn ask_scripts(
     host: &mut ScriptHost<Looked>,
     view: &mut View,
-    world: &mut VoxelWorld,
-    mut creatures: Option<&mut Creatures>,
-    player: u32,
+    mut beside: Beside<'_>,
+    (player, told): (u32, bool),
     event: &Event,
 ) -> bool {
     // Looked at before any request is applied: without it, what decides cannot be asked.
-    let Some(looked) = lend(view, world, creatures.as_deref_mut()) else {
+    let Some(looked) = lend(view, &mut beside) else {
         return false;
     };
     let (back, refused) = host.decide(looked, event);
-    take_back(back, view, world, creatures);
+    take_back(back, view, beside);
     let Some(refused) = refused else {
         return true;
     };
-    if !refused.why.is_empty() {
+    if told && !refused.why.is_empty() {
         let told = PlayersTellCommand {
             player,
             text: refused.why,
@@ -415,7 +574,7 @@ fn ask_scripts(
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
 /// decide and a script that decides. What blocks give is asked later in the frame, of blocks that no player touched
-/// too: what is read beside the players is there for it each frame.
+/// too, and what is picked up as the stacks move: what is read beside the players is there for them each frame.
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
@@ -449,11 +608,12 @@ pub(super) fn look(
         Option<Res<'_, Items>>,
         Option<Res<'_, WornItems>>,
     ),
-    (scripted, data, networks, kinds): (
+    (scripted, data, networks, kinds, recipes): (
         Option<Res<'_, BlockScripts>>,
         Option<Res<'_, BlockData>>,
         Option<Res<'_, Networks>>,
         Option<Res<'_, Kinds>>,
+        Option<Res<'_, Recipes>>,
     ),
     (rules, names, modes): (
         Option<Res<'_, GaugeRules>>,
@@ -476,12 +636,14 @@ pub(super) fn look(
     let host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
     let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
     let gives = host.hears(Hook::ItemsBlockGives);
+    let picks = host.decides(Hook::GroundPickingUp);
     let asked = edits && (gives || decided(&EDITS))
         || moves && decided(&MOVES)
         || wears && decided(&WEARS)
+        || moves && decided(&HANDLES)
         || touched && decided(&[Hook::CreaturesUsing])
         || struck && decided(&[Hook::CreaturesHarming]);
-    if !(asked || gives) {
+    if !(asked || gives || picks) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -497,14 +659,23 @@ pub(super) fn look(
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
         view.modes = Arc::new(modes.table().clone());
         view.creature_kinds = Arc::new(kinds.as_deref().cloned().unwrap_or_default());
+        view.gauge_rules = Arc::new(
+            rules
+                .as_deref()
+                .map_or_else(Gauges::default, |rules| rules.0.clone()),
+        );
+        view.recipes = recipes.map_or_else(Arc::default, |recipes| {
+            Arc::new(RecipeIndex::of(&recipes.0))
+        });
     }
     view.now = clock.ticks();
+    view.next = next;
     view.sky = SkyView::at(&day, &weather, skies.as_deref(), view.now);
     if !asked {
         return;
     }
     let rules = rules.as_deref().map(|rules| &rules.0);
-    let at_tick = (view.now, Tick(tick.0.wrapping_add(1)));
+    let at_tick = (view.now, next);
     view.players = (players.iter())
         .map(
             |(entity, session, at, slot, screen, inventory, gauges, statuses, input, mode)| {

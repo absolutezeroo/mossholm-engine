@@ -58,8 +58,8 @@ use crate::edit::{
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News, Source};
 use crate::inventory::{
-    ContainerUsed, GivesJudge, GroundUsed, ItemsCrafted, RestedStacks, WornChanged, WornHeard,
-    WornJudge,
+    ContainerUsed, GivesJudge, GroundUsed, ItemsCrafted, RestedStacks, StackJudge, WornChanged,
+    WornHeard, WornJudge,
 };
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
@@ -257,6 +257,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     app.insert_resource(EditJudge(Some(Box::new(judge.clone()))))
         .insert_resource(WornJudge(Some(Box::new(judge.clone()))))
         .insert_resource(GivesJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(StackJudge(Some(Box::new(judge.clone()))))
         .insert_resource(CreatureJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(

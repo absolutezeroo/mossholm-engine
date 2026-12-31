@@ -155,3 +155,87 @@ fn a_script_changes_what_a_block_gives() {
         assert_eq!(view.players.len(), 2, "all the players are there again");
     }
 }
+
+/// Of the players, the script reads the one that walks over the stack, as it is now; the others and the stacks that lie
+/// are there again after. One that makes a recipe is read with what it holds by then.
+#[test]
+fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
+    let shipped = game_content::test_support::shipped();
+    let item = "mossholm_survival:amber_lamp";
+    let recipe = "mossholm_survival:oak_planks";
+    let mut world = field();
+    let limits = ScriptSettings::default().limits;
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host = ScriptHost::new(&guest, limits, &[]).expect("a runtime");
+    let source = format!(
+        r#"ground.on_picking_up(function(e)
+            assert(#players.all() == 1 and items.count(e.player, "{item}") == 5)
+            assert(players.position(e.player).x == 3 and players.slot(e.player) == 2)
+            if e.count == 9 then ground.refuse("too many") end
+        end)
+        items.on_crafting(function(e)
+            assert(items.count(e.player, "{item}") == 5)
+            assert(recipes.get(e.recipe).gives[1].item == "{recipe}")
+            if e.times == 9 then items.refuse("too many") end
+        end)"#
+    );
+    host.load("ns:test", &source).expect("it loads");
+    let view = Judged::default();
+    let who = game_protocol::PlayerId::FIRST;
+    {
+        let mut view = view.0.lock().expect("not poisoned");
+        view.blocks = Some(Arc::new(shipped.registry.clone()));
+        view.items = Arc::new(Items(shipped.items.clone()));
+        let recipes = game_content::test_support::shipped_recipes();
+        view.recipes = Arc::new(RecipeIndex::of(&recipes));
+        for player in [who.get(), who.get() + 1] {
+            view.players.insert(player, seen(holding(item, 1)));
+        }
+    }
+    let mut judge = ScriptJudge {
+        host: Arc::new(Mutex::new(host)),
+        view,
+    };
+    let now = holding(item, 5);
+    assert!(judge.decides_picking_up());
+    // Allowed first: a script that fails to read refuses everything from then on.
+    for (count, lets) in [(4, true), (9, false)] {
+        let what = crate::inventory::Handled {
+            id: game_protocol::LyingId(7),
+            cell: game_voxel::BlockPos::new(1, 0, 1),
+            item: item.to_owned(),
+            count,
+        };
+        let picking = PickingUp {
+            who: PlayerNow {
+                entity: Entity::PLACEHOLDER,
+                player: who,
+                at: SimPos(game_voxel::SubBlockPos::from_block(
+                    game_voxel::BlockPos::new(3, 0, 0),
+                )),
+                slot: Some(1),
+                input: None,
+                gauges: None,
+                statuses: None,
+                mode: None,
+                inventory: &now,
+            },
+            what: &what,
+            again: false,
+        };
+        let mut ground = GroundView::default();
+        let answer = judge.lets_pick_up(&mut world, &mut ground, &picking);
+        assert_eq!(answer, lets, "{count}");
+        let crafting = Crafting {
+            player: who,
+            recipe,
+            times: u16::try_from(count).expect("few"),
+            inventory: &now,
+        };
+        assert_eq!(judge.lets_craft(&mut world, &crafting), lets, "{count}");
+        let view = judge.view.0.lock().expect("not poisoned");
+        assert_eq!(view.players.len(), 2, "all the players are there again");
+        let at = game_voxel::BlockPos::new(1, 0, 1);
+        assert!(world.cell(at).is_some(), "given back");
+    }
+}
