@@ -18,12 +18,10 @@ use game_content::{
     pack::PackManifest,
     screens::{
         ARRANGED, ButtonTextures, Click, ComponentSource, Components, Element, ElementKind, Flow,
-        MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
-        check_menu, gauge_name, hud_name, menu_texture_ids,
+        Hud, MAX_COMPONENTS, MAX_HUDS, MENUS, ScreenLook, SlotLook, StylePack, Styles, check_hud,
+        check_menu, hud_name, menu_texture_ids,
     },
 };
-
-use game_sim::GaugeNames;
 
 use crate::content;
 use crate::previews::PreviewKey;
@@ -58,7 +56,7 @@ pub(crate) mod tips;
 mod words;
 
 pub(crate) use again::{DrawAgain, DrawnAgain};
-pub(crate) use gauges::{HudFill, HudShown, HudText};
+pub(crate) use gauges::{HudFill, HudShown, HudText, HudWords, Measure, Reads, Said};
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
 #[derive(Clone, Debug)]
@@ -67,6 +65,8 @@ pub(crate) struct MenuLook {
     pub id: String,
     pub pack: String,
     pub look: Arc<ScreenLook>,
+    /// The screen a display shows what scripts say of, `pack:name`.
+    pub shows: Option<String>,
     /// How many of the interface's pixels one of its takes: what the player chose for what is over the game
     /// ([`sizes`]).
     pub scale: f32,
@@ -78,7 +78,16 @@ impl MenuLook {
             id,
             pack,
             look: Arc::new(look),
+            shows: None,
             scale: 1.0,
+        }
+    }
+
+    /// The display `hud` of `pack`, named `id`.
+    pub(crate) fn display(id: String, pack: String, hud: Hud) -> Self {
+        Self {
+            shows: hud.shows,
+            ..Self::new(id, pack, hud.look)
         }
     }
 
@@ -124,7 +133,7 @@ impl Default for Menus {
     }
 }
 
-/// What the packs show over the game of the player's gauges (ADR 0086), shown together
+/// What the packs show over the game of the player's gauges (ADR 0086) and of what scripts tell them, shown together
 /// ([`crate::hud`]).
 #[derive(Resource, Clone, Default, Debug)]
 pub(crate) struct Huds(pub Vec<MenuLook>);
@@ -341,9 +350,9 @@ fn read_huds(
         });
         match checked {
             Ok(hud) => {
-                replaced.extend(hud.replaces);
+                replaced.extend(hud.replaces.iter().cloned());
                 let id = format!("{}:{stem}", manifest.id);
-                let look = MenuLook::new(id.clone(), manifest.id.clone(), hud.look);
+                let look = MenuLook::display(id.clone(), manifest.id.clone(), hud);
                 huds.push((id, look));
             }
             Err(error) => errors.push(format!("{error:#}")),
@@ -523,8 +532,8 @@ struct Builder<'a> {
     focused: bool,
     /// Drawn over the game: nothing of it is picked.
     over_game: bool,
-    /// The world's gauges, for a display that reads them ([`crate::hud`]).
-    gauges: Option<&'a GaugeNames>,
+    /// What a display reads ([`crate::hud`]); `None` for anything else.
+    reads: Option<Reads<'a>>,
     pixels: Pixels<'a>,
 }
 
@@ -568,7 +577,7 @@ pub(super) fn spawn(
         pack: &menu.pack,
         focused: false,
         over_game: false,
-        gauges: None,
+        reads: None,
         pixels: OF_MENUS,
     };
     let root = Node {
@@ -646,17 +655,17 @@ pub(super) fn spawn_over_game(
     Some(over_game(commands, menu, despawn, parts, facts, None))
 }
 
-/// Spawns the display `hud` over the game, as [`spawn_over_game`]: what it shows of the `gauges` is
-/// marked for [`crate::hud`] to follow, and what it says of one that is not among them is left out.
+/// Spawns the display `hud` over the game, as [`spawn_over_game`]: what it `reads` is marked
+/// for [`crate::hud`] to follow, and what it says of anything that is not there is left out.
 pub(super) fn spawn_hud(
     commands: &mut Commands<'_, '_>,
     hud: &MenuLook,
     marks: impl Bundle,
     parts: Parts<'_>,
-    gauges: &GaugeNames,
+    reads: Reads<'_>,
 ) -> Entity {
     let facts = Facts::quiet(Color::NONE);
-    over_game(commands, hud, marks, parts, facts, Some(gauges))
+    over_game(commands, hud, marks, parts, facts, Some(reads))
 }
 
 fn over_game(
@@ -665,7 +674,7 @@ fn over_game(
     despawn: impl Bundle,
     parts: Parts<'_>,
     facts: Facts<'_>,
-    gauges: Option<&GaugeNames>,
+    reads: Option<Reads<'_>>,
 ) -> Entity {
     let placed = menu.look.place.is_some();
     let mut root = if placed {
@@ -688,7 +697,7 @@ fn over_game(
         pack: &menu.pack,
         focused: false,
         over_game: true,
-        gauges,
+        reads,
         pixels: menu.pixels(),
     };
     let mut spawned = commands.spawn((
@@ -745,7 +754,7 @@ pub(super) fn refill(
         pack: &menu.pack,
         focused: false,
         over_game: false,
-        gauges: None,
+        reads: None,
         pixels: OF_MENUS,
     };
     commands.queue(move |world: &mut World| recall::before_filling(world, scroll));
@@ -792,7 +801,7 @@ pub(super) fn long_rows(
         pack: &menu.pack,
         focused: false,
         over_game: false,
-        gauges: None,
+        reads: None,
         pixels: OF_MENUS,
     };
     let mut built = Vec::new();
@@ -851,7 +860,7 @@ pub(crate) fn row(
         over_game: MENUS
             .iter()
             .any(|spec| spec.name == name && spec.actions.is_empty()),
-        gauges: None,
+        reads: None,
         pixels: OF_MENUS,
     };
     let within = Within {
@@ -901,7 +910,7 @@ fn scroll_of(element: &Element) -> Option<&Element> {
     element.children.iter().find_map(scroll_of)
 }
 
-/// Why an element is not built: the world has not the gauge it reads, or there are no words for it.
+/// Why an element is not built: the world has not what it reads, or there are no words for it.
 struct NotBuilt;
 
 /// Where an element being built is.
@@ -975,11 +984,6 @@ impl Builder<'_> {
         }
     }
 
-    /// The number of the gauge a display calls `name`, if the world has it.
-    fn gauge(&self, name: &str) -> Option<usize> {
-        self.gauges?.number(&gauge_name(self.pack, name))
-    }
-
     /// Whether `condition` holds, of the item it is in or of the menu.
     fn holds(&self, condition: &str, item: Option<&Item>) -> bool {
         item.is_some_and(|item| item.holds.contains(&condition)) || (self.facts.holds)(condition)
@@ -997,11 +1001,15 @@ impl Builder<'_> {
         within: Within<'_>,
     ) -> Option<Entity> {
         let in_button = within.button;
-        // What a display follows of the gauges; one the world has not is not built.
+        // What a display follows; about anything the world has not, it is not built.
         let mut shown = None;
-        if let Some(gauges) = self.gauges {
+        if let Some(reads) = &self.reads {
             if let Some(condition) = &element.visible_if {
-                shown = Some(HudShown::of(gauges, self.pack, condition)?);
+                let Some(found) = reads.condition(condition) else {
+                    reads.missing(condition);
+                    return None;
+                };
+                shown = Some(found);
             }
         } else if element
             .visible_if
@@ -1164,7 +1172,7 @@ impl Builder<'_> {
             } else {
                 Justify::Center
             };
-            words.write(&mut entity, justify, self.pixels.scale);
+            words.write(&mut entity, justify, self.pixels.scale, theme);
         }
         self.pictured(&mut entity, element, filled_by, within.item);
         if self.over_game {

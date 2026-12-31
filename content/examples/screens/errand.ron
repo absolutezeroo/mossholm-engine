@@ -1,0 +1,9 @@
+// What `scripts/errand.luau` writes over the game: `assets/ui/hud/errand.ron` is how it looks. A file with values alone
+// may be shown there (`displays`), as well as opened.
+(
+    values: [
+        (name: "title", kind: Text(max_length: 48)),
+        (name: "done", kind: Number(min: 0, max: 5)),
+        (name: "last", kind: Flag),
+    ],
+)

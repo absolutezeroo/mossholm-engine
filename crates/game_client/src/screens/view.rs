@@ -39,6 +39,7 @@ use crate::ui::look::{
     word_shadow,
 };
 use crate::ui::origin;
+use crate::ui::rich::{self, Worded};
 use crate::ui::scroll;
 use crate::ui::search;
 use crate::ui::text_field::FieldHint;
@@ -88,6 +89,14 @@ pub(super) struct ViewText {
     root: Entity,
     row: Option<RowAt>,
     value: String,
+}
+
+/// On a text of the language files: the values that stand in it.
+#[derive(Component, Debug)]
+pub(super) struct ViewWords {
+    root: Entity,
+    row: Option<RowAt>,
+    with: Vec<String>,
 }
 
 /// The window over a texture that reveals as much of it as a number says.
@@ -396,6 +405,7 @@ impl Skin<'_> {
             ElementKind::Text {
                 text,
                 value,
+                with,
                 size,
                 color,
                 shadow,
@@ -405,15 +415,30 @@ impl Skin<'_> {
                 }
                 let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
-                let words = text.as_ref().map(|key| self.texts.get(key));
-                entity.insert((
-                    Text::new(words.unwrap_or_default()),
-                    TextFont {
-                        font_size: FontSize::Px(size * self.scale),
-                        ..default()
-                    },
-                    TextColor(color),
-                ));
+                let font = TextFont {
+                    font_size: FontSize::Px(size * self.scale),
+                    ..default()
+                };
+                let words = match text {
+                    Some(key) if with.is_empty() => self.texts.rich(key, &[]),
+                    Some(key) => {
+                        // What stands in it comes as the screen's state is written, in this frame.
+                        let args = Vec::new();
+                        let key = key.clone();
+                        entity.insert((
+                            Worded { key, args },
+                            ViewWords {
+                                root: self.root,
+                                row: self.row,
+                                with: with.clone(),
+                            },
+                        ));
+                        Vec::new()
+                    }
+                    None => Vec::new(),
+                };
+                rich::write(&mut entity, words, (&font, color), self.theme);
+                entity.insert((font, TextColor(color)));
                 if let Some(value) = value {
                     entity.insert(ViewText {
                         root: self.root,
@@ -1017,6 +1042,7 @@ pub(super) fn sync(
         Without<FillWindow>,
     >,
     mut texts: Query<'_, '_, (Ref<'_, ViewText>, &mut Text)>,
+    mut sentences: Query<'_, '_, (Ref<'_, ViewWords>, &mut Worded)>,
     mut fills: Query<'_, '_, (Ref<'_, FillWindow>, &mut Node), Without<ViewElement>>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -1067,6 +1093,32 @@ pub(super) fn sync(
                     .map_or_else(|| state.text(&follows.value), said),
             },
         }));
+    }
+    for (follows, mut sentence) in &mut sentences {
+        let Ok((_, state)) = screens.get(follows.root) else {
+            continue;
+        };
+        if rests(follows.row, &state, follows.is_added()) {
+            continue;
+        }
+        let word = |name: &String| {
+            let Some(row) = follows.row else {
+                return state.text(name);
+            };
+            if let Some(item) = state.lists.item(row, name) {
+                // By its id: the text says whether its name or its picture goes there.
+                let item = items.as_ref().and_then(|items| items.get(item));
+                return item.map_or_else(String::new, |item| item.name.clone());
+            }
+            match state.lists.says(row, name) {
+                Some(InRow::Words(words)) => words,
+                _ => state.text(name),
+            }
+        };
+        let args: Vec<String> = follows.with.iter().map(word).collect();
+        if sentence.args != args {
+            sentence.args = args;
+        }
     }
     for (window, mut node) in &mut fills {
         let Ok((_, state)) = screens.get(window.root) else {

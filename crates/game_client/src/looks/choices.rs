@@ -277,7 +277,7 @@ fn draw(
         pack: &drawing.pack,
         focused: false,
         over_game: false,
-        gauges: None,
+        reads: None,
         pixels: drawing.pixels(),
     };
     let item = |index: usize, word: &str| Item {

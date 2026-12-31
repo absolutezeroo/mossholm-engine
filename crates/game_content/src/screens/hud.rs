@@ -1,9 +1,11 @@
-//! What a pack shows over the game of the player's gauges (ADR 0086): `assets/ui/hud/<name>.ron`,
-//! elements as a screen's ([`Element`]) that read gauges by name. The files of every pack are shown
-//! together; one may take the place of another pack's ([`HudLook::replaces`]).
+//! What a pack shows over the game of the player's gauges (ADR 0086) and of what its scripts tell the player:
+//! `assets/ui/hud/<name>.ron`, elements as a screen's ([`Element`]) that read gauges by name, or the values of
+//! a definition ([`HudLook::shows`]). The files of every pack are shown together; one may take the place of
+//! another pack's ([`HudLook::replaces`]).
 
 use std::collections::BTreeSet;
 
+use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
 use super::component::Origins;
@@ -11,7 +13,6 @@ use super::load::{LookCheck, error_at, parse};
 use super::place::DisplayPlace;
 use super::provenance;
 use super::{Element, Errors, MAX_SCREEN_FILE_BYTES, MenuSpec, ScreenDef, ScreenLook, SlotLook};
-use crate::gauges::{GaugeBounds, MAX_GAUGE_VALUE};
 use crate::modes::ModeRule;
 use crate::{LoadError, file_stem, pack::PackManifest};
 
@@ -19,14 +20,19 @@ use crate::{LoadError, file_stem, pack::PackManifest};
 pub const MAX_HUDS: usize = 32;
 
 /// Contents of `assets/ui/hud/<name>.ron`. Only `Panel`, `Text`, `Image` and `Progress` go in it.
-/// Where they name a value, it is a gauge: `name` of this pack, or `pack:name`. One that the world has
-/// not is left out, with what is inside it.
+/// Where they name a value, it is one of the file it `shows`, else a gauge: `name` of this pack, or `pack:name`. One
+/// that the world has not is left out, with what is inside it.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HudLook {
     /// The displays of other packs this one takes the place of, written `pack:name`.
     #[serde(default)]
     pub replaces: Vec<String>,
+    /// What scripts say in it, with `displays`: the file `screens/<name>.ron` of this pack, or `pack:name`, which
+    /// has only `values`, none of them an `Item`. It is then shown to the players a script shows it to. It needs a
+    /// `place`.
+    #[serde(default)]
+    pub shows: Option<String>,
     /// Where it would like to be: the game gives it a place there, clear of the others, and the player may
     /// move it. Without it, it is over the whole window and its elements say where they are.
     #[serde(default)]
@@ -37,7 +43,8 @@ pub struct HudLook {
     /// The outermost element, a `Panel`: with a `place`, no larger than what it holds or than its `layout`
     /// says; without one, over the whole window unless its `layout` says otherwise. In
     /// it, `visible_if` takes the name of a rule of the player's mode that holds or not (`harmed`, ADR 0099) or a comparison of a
-    /// gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`.
+    /// gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`. With `shows`, a number of its file compares so
+    /// too, between the bounds it has there, and the name of one of its flags holds while it is on.
     pub root: Element,
 }
 
@@ -45,6 +52,8 @@ pub struct HudLook {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Hud {
     pub replaces: Vec<String>,
+    /// The definition whose values it shows, `pack:name`.
+    pub shows: Option<String>,
     pub look: ScreenLook,
 }
 
@@ -85,6 +94,7 @@ pub fn check_hud(
     }
     let HudLook {
         replaces,
+        shows,
         place,
         short,
         root,
@@ -105,6 +115,32 @@ pub fn check_hud(
             errors.push(error_at(file, message));
         }
     }
+    let shows = shows.map(|name| full_name(&manifest.id, &name));
+    match &shows {
+        Some(shown) => {
+            if !names_one(manifest, shown) {
+                let message = format!(
+                    "shows `{shown}`: expected the name of a file of `screens/` of this pack, or `pack:name` of one \
+                     it depends on"
+                );
+                errors.push(error_at(file, message));
+            }
+            if look.place.is_none() {
+                errors.push(error_at(file, "`shows` needs a `place`".to_owned()));
+            }
+        }
+        None => {
+            for form in std::iter::once(&look.root).chain(&look.short) {
+                refuse_flags(form, &manifest.id, &mut |flag| {
+                    let message = format!(
+                        "`{flag}` is no condition: one word is a rule of the player's mode, or a flag of the file \
+                         the display `shows`"
+                    );
+                    errors.push(error_at(file, message));
+                });
+            }
+        }
+    }
     LookCheck::run(
         file,
         manifest,
@@ -115,15 +151,45 @@ pub fn check_hud(
     );
     if errors.is_empty() {
         provenance::mark(&mut look, file, &Origins::default(), Vec::new());
-        Ok(Hud { replaces, look })
+        Ok(Hud {
+            replaces,
+            shows,
+            look,
+        })
     } else {
         Err(LoadError::Invalid(errors))
     }
 }
 
-/// The full name of the gauge a display of `pack` calls `name`.
+/// Whether `name` is one a definition or a gauge may have, of the pack `manifest` or of one it depends on. Whether that
+/// pack has it is known in a world alone.
+fn names_one(manifest: &PackManifest, name: &str) -> bool {
+    let reached = |pack: &str| {
+        pack == manifest.id
+            || manifest
+                .depends
+                .iter()
+                .any(|needed| needed.id.as_str() == pack)
+    };
+    is_valid_name(name) && name.split_once(':').is_some_and(|(pack, _)| reached(pack))
+}
+
+/// Tells `found` of each condition of `element`, or inside it, that only a flag could be.
+fn refuse_flags(element: &Element, pack: &str, found: &mut dyn FnMut(&str)) {
+    let condition = element.visible_if.as_deref();
+    if let Some(HudCondition::Flag(flag)) =
+        condition.and_then(|text| HudCondition::parse(pack, text))
+    {
+        found(&flag);
+    }
+    for child in &element.children {
+        refuse_flags(child, pack, found);
+    }
+}
+
+/// The full name of the gauge, or of the definition, that a display of `pack` calls `name`.
 #[must_use]
-pub fn gauge_name(pack: &str, name: &str) -> String {
+pub fn full_name(pack: &str, name: &str) -> String {
     if name.contains(':') {
         name.to_owned()
     } else {
@@ -131,10 +197,10 @@ pub fn gauge_name(pack: &str, name: &str) -> String {
     }
 }
 
-/// What a text of a display says of a gauge: the gauge, and whether it is the highest value the gauge may
+/// What a text of a display says of a gauge or of a number: its name, and whether it is the highest value it may
 /// have now (`life max`) in place of the one it has (`life`).
 #[must_use]
-pub fn said_of_gauge(value: &str) -> (&str, bool) {
+pub fn said_of(value: &str) -> (&str, bool) {
     match value.strip_suffix(" max") {
         Some(gauge) => (gauge, true),
         None => (value, false),
@@ -146,8 +212,10 @@ pub fn said_of_gauge(value: &str) -> (&str, bool) {
 pub enum HudCondition {
     /// This rule of the player's mode holds.
     Mode(ModeRule),
-    /// The gauge of this full name compares so with its mark.
-    Gauge(String, Compare, Mark),
+    /// The flag of this name, of the definition the display shows, is on.
+    Flag(String),
+    /// What the display calls so, a number of the definition it shows or a gauge, compares so with its mark.
+    Compares(String, Compare, Mark),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -160,7 +228,7 @@ pub enum Compare {
 
 impl Compare {
     #[must_use]
-    pub fn holds(self, value: i32, mark: i32) -> bool {
+    pub fn holds(self, value: i64, mark: i64) -> bool {
         match self {
             Self::Under => value < mark,
             Self::AtMost => value <= mark,
@@ -170,31 +238,28 @@ impl Compare {
     }
 }
 
-/// What a gauge is compared with.
+/// What a gauge or a number is compared with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mark {
     Min,
     Max,
     /// So far from `min` to `max`, in percent.
     Percent(u8),
-    /// A value, in thousandths.
+    /// This much, in the units a pack writes.
     Value(i32),
 }
 
 impl Mark {
-    /// Where it is on a gauge of these bounds, in thousandths.
+    /// Where it is between `min` and `max`, of which a unit a pack writes is `unit`: a gauge counts in thousandths, a
+    /// number of a definition in ones.
     #[must_use]
-    pub fn on(self, bounds: GaugeBounds) -> i32 {
+    pub fn between(self, (min, max): (i32, i32), unit: i32) -> i64 {
+        let (min, max) = (i64::from(min), i64::from(max));
         match self {
-            Self::Min => bounds.min,
-            Self::Max => bounds.max,
-            Self::Percent(percent) => {
-                let room = i64::from(bounds.max) - i64::from(bounds.min);
-                let at = i64::from(bounds.min) + room * i64::from(percent) / 100;
-                // Between the bounds, which are `i32`s.
-                i32::try_from(at).unwrap_or(bounds.max)
-            }
-            Self::Value(value) => value,
+            Self::Min => min,
+            Self::Max => max,
+            Self::Percent(percent) => min + (max - min) * i64::from(percent) / 100,
+            Self::Value(value) => i64::from(value) * i64::from(unit),
         }
     }
 }
@@ -206,7 +271,10 @@ impl HudCondition {
         let mut words = text.split_whitespace();
         let first = words.next()?;
         let Some(compare) = words.next() else {
-            return ModeRule::named(first).map(Self::Mode);
+            // A flag is of the display's own definition: never `pack:name`.
+            let may_be = !first.contains(':') && is_valid_name(&full_name(pack, first));
+            let flag = may_be.then(|| Self::Flag(first.to_owned()));
+            return ModeRule::named(first).map(Self::Mode).or(flag);
         };
         let compare = match compare {
             "<" => Compare::Under,
@@ -222,16 +290,13 @@ impl HudCondition {
                 Some(percent) => {
                     Mark::Percent(percent.parse().ok().filter(|percent| *percent <= 100)?)
                 }
-                None => {
-                    let value = mark.parse::<i32>().ok()?.checked_mul(1000)?;
-                    Mark::Value(Some(value).filter(|value| value.abs() <= MAX_GAUGE_VALUE)?)
-                }
+                None => Mark::Value(mark.parse().ok()?),
             },
         };
         if words.next().is_some() {
             return None;
         }
-        Some(Self::Gauge(gauge_name(pack, first), compare, mark))
+        Some(Self::Compares(first.to_owned(), compare, mark))
     }
 }
 
@@ -277,6 +342,15 @@ mod tests {
             (r#"(kind: Text(value: "life min"))"#, "life min"),
             (r#"(kind: Progress(value: "life max"))"#, "life max"),
             (r#"(kind: Progress())"#, "value"),
+            (r#"(kind: Text(text: "a.b", with: ["c:life"]))"#, "c:life"),
+            (
+                r#"(kind: Text(value: "life", with: ["life"]))"#,
+                "`with` is of a `text`",
+            ),
+            (
+                r#"(kind: Text(text: "a.b", with: ["a", "a", "a", "a", "a", "a", "a", "a", "a"]))"#,
+                "9 names, at most 8",
+            ),
             (r#"(kind: Button(on_click: []))"#, "only"),
             (r#"(kind: Slot(group: "bar", index: 0))"#, "only"),
             (r#"(kind: Panel, visible_if: "life")"#, "condition"),
@@ -299,26 +373,64 @@ mod tests {
         assert!(check(r#"(root: (kind: Panel), roots: 1)"#).is_err());
     }
 
+    /// What scripts say is read by the names of the file it shows, beside the gauges.
+    #[test]
+    fn a_display_shows_what_a_definition_says() {
+        let all = r#"(shows: "quest", place: (at: TopRight), short: (kind: Text(value: "title")), root: (kind: Panel, children: [
+            (kind: Text(value: "title")),
+            (kind: Text(value: "of max")),
+            (kind: Text(text: "a.of", with: ["done", "done max", "title", "b:heat"])),
+            (kind: Progress(value: "done"), visible_if: "done < max"),
+            (kind: Panel, visible_if: "urgent"),
+            (kind: Text(value: "b:heat"), visible_if: "harmed"),
+        ]))"#;
+        let hud = check(all).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(hud.shows.as_deref(), Some("a:quest"));
+        let theirs = check(r#"(shows: "b:quest", place: (at: Top), root: (kind: Panel))"#);
+        assert_eq!(theirs.expect("theirs").shows.as_deref(), Some("b:quest"));
+        for (src, expected) in [
+            (r#"(shows: "quest", root: (kind: Panel))"#, "place"),
+            (
+                r#"(shows: "c:quest", place: (at: Top), root: (kind: Panel))"#,
+                "c:quest",
+            ),
+            (
+                r#"(shows: "Quest", place: (at: Top), root: (kind: Panel))"#,
+                "Quest",
+            ),
+            // Without a file there is no flag, in either form.
+            (
+                r#"(place: (at: Top), root: (kind: Panel), short: (kind: Panel, visible_if: "urgent"))"#,
+                "urgent",
+            ),
+            (
+                r#"(shows: "quest", place: (at: Top), root: (kind: Panel, visible_if: "b:urgent"))"#,
+                "condition",
+            ),
+        ] {
+            let error = check(src).expect_err(src);
+            assert!(error.contains(expected), "{src}: {error}");
+        }
+    }
+
     #[test]
     fn a_mark_is_found_on_any_bounds() {
-        let bounds = GaugeBounds {
-            min: -10_000,
-            max: 30_000,
-        };
+        let bounds = (-10_000, 30_000);
         for (mark, expected) in [
             (Mark::Min, -10_000),
             (Mark::Max, 30_000),
             (Mark::Percent(0), -10_000),
             (Mark::Percent(25), 0),
             (Mark::Percent(100), 30_000),
-            (Mark::Value(6_000), 6_000),
+            (Mark::Value(6), 6_000),
         ] {
-            assert_eq!(mark.on(bounds), expected, "{mark:?}");
+            assert_eq!(mark.between(bounds, 1000), expected, "{mark:?}");
         }
-        let widest = GaugeBounds {
-            min: -MAX_GAUGE_VALUE,
-            max: MAX_GAUGE_VALUE,
-        };
-        assert_eq!(Mark::Percent(50).on(widest), 0);
+        let widest = (i32::MIN, i32::MAX);
+        assert_eq!(Mark::Percent(50).between(widest, 1), -1);
+        assert_eq!(
+            Mark::Value(i32::MAX).between(widest, 1000),
+            i64::from(i32::MAX) * 1000
+        );
     }
 }

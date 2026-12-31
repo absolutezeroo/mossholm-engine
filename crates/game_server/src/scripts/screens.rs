@@ -1,13 +1,14 @@
 //! What scripts read and set of the inputs of a screen: by the names of its file, and a row by its id, where the engine
 //! goes by places and numbers ([`crate::screens`]). A kind of input to come has its line in [`param`] and in [`value`],
-//! and nothing else here. What a value that shows an item takes is [`shown_item`].
+//! and nothing else here. What a value takes is [`number`], [`flag`] and [`text`], and one that shows an item
+//! [`shown_item`].
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use game_content::blocks::ScriptParam;
-use game_content::screens::{InputDef, InputKind, ScreenDef, ScreenDefs};
-use game_protocol::InputValue;
+use game_content::screens::{InputDef, InputKind, ScreenDef, ScreenDefs, ValueKind};
+use game_protocol::{BoundedText, InputValue, ScreenValue};
 use game_voxel::ItemTypeId;
 
 use crate::screens::{Held, Lists, Looking, OnScreen, ScreenSession};
@@ -147,6 +148,32 @@ pub(super) fn refuse(
     let done = session.refuse_option(definition, (place, option), reason);
     done.then_some(())
         .ok_or_else(|| "too much told in this tick".to_owned())
+}
+
+/// `number` as a value of that kind holds it; `None` for one of another kind, or past its bounds.
+pub(super) fn number(kind: ValueKind, number: i32) -> Option<ScreenValue> {
+    let ValueKind::Number { min, max } = kind else {
+        return None;
+    };
+    (min..=max)
+        .contains(&number)
+        .then_some(ScreenValue::Number(number))
+}
+
+/// As [`number`].
+pub(super) fn flag(kind: ValueKind, flag: bool) -> Option<ScreenValue> {
+    (kind == ValueKind::Flag).then_some(ScreenValue::Flag(flag))
+}
+
+/// As [`number`].
+pub(super) fn text(kind: ValueKind, text: &str) -> Option<ScreenValue> {
+    let ValueKind::Text { max_length } = kind else {
+        return None;
+    };
+    let fits = text.chars().count() <= usize::from(max_length);
+    fits.then(|| BoundedText::new(text))
+        .flatten()
+        .map(ScreenValue::Text)
 }
 
 /// What a script asks to show: `count` of the item named `item`, which `id_of` finds; nothing without a name,

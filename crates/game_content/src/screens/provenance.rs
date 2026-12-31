@@ -279,6 +279,7 @@ fn kind_of(kind: &ElementKind) -> String {
 
 fn follows(kind: &ElementKind) -> Option<String> {
     match kind {
+        ElementKind::Text { with, .. } if !with.is_empty() => Some(with.join(", ")),
         ElementKind::Text { value, .. } | ElementKind::Progress { value, .. } => value.clone(),
         ElementKind::Image { fill, .. } => fill.as_ref().map(|fill| fill.value.clone()),
         ElementKind::TextField { of, .. }

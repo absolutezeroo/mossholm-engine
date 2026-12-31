@@ -27,7 +27,7 @@
         // What is said of an item under the pointer: the uses it has left of all it had, what mends it and the part of
         // its uses that gives back, and how long before it is used again.
         "mossholm.tip.uses": "{0} of {1} uses left",
-        "mossholm.tip.worn_out": "Worn out",
+        "mossholm.tip.worn_out": "<warning>Worn out</>",
         "mossholm.tip.mended": "Mended with: {0} (+{1}%)",
         "mossholm.tip.cooldown": "Can be used again after {0} s",
         // The title, and what several menus say.

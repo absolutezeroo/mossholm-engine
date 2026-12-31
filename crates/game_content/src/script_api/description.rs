@@ -1786,6 +1786,62 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "displays",
+        doc: "What scripts write over the game of a player, a quest or a score: the values of a \
+              screen (`screens/<name>.ron`) that has nothing else, drawn by the displays that \
+              say `shows` (`assets/ui/hud/<name>.ron`). Nothing is asked of the player there. \
+              None of it is saved, and a reload of the scripts hides them all: show it again as \
+              the player joins.",
+        experimental: false,
+        events: &[],
+        reads: &[],
+        commands: &[
+            Command {
+                name: "show",
+                doc: "Shows a display to a player, 16 at most at once, with nothing written \
+                      until its values are given. One that is shown stays as it is.",
+                takes: &[PLAYER, SCREEN],
+            },
+            Command {
+                name: "hide",
+                doc: "Hides a display and forgets what it says; nothing when it is not shown.",
+                takes: &[PLAYER, SCREEN],
+            },
+            Command {
+                name: "set_number",
+                doc: "Sets a number of a display that is shown, within the bounds of its file. \
+                      The player is told once a tick at most, and only when it differs.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("number", Kind::Number, "The number."),
+                ],
+            },
+            Command {
+                name: "set_flag",
+                doc: "Sets a yes or no of a display that is shown.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("flag", Kind::Flag, "Yes or no."),
+                ],
+            },
+            Command {
+                name: "set_text",
+                doc: "Sets a text of a display that is shown, no longer than its file says. It \
+                      is written as it is, never looked up in the language files.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("text", Kind::Text, "The text."),
+                ],
+            },
+        ],
+    },
+    Module {
         name: "lists",
         doc: "What the lists of the screens show: a *source* is rows under a name, filled once for all who look. A mod has \
               its own, 1024 at most, of 100000 rows and 8 MiB in all. They are not saved, and a reload of the scripts drops them: keep in \

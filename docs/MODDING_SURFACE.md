@@ -250,15 +250,20 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Screens and menus
 
-- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`
-- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion.
+- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`, `displays`
+- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion. A screen of values alone may be shown over
+  the game, by a display that `shows` it; the picture of an item there is a text value put in `<item:{0}>`, not a value `Item`, which
+  no look draws yet, but in the rows of a list. A sentence takes several values, `with`.
 - **Other packs**: replace a menu, a style, a colour and a component by its whole name. Displays of several packs share the
-  room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word.
-- **Scripts**: `screens`, `lists`
+  room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word. A display takes the place
+  of another pack's with `replaces`.
+- **Scripts**: `screens`, `lists`, and `displays` for what is written over the game (a quest, a score). What is shown there is not read back: it
+  is what scripts said.
 - **Shown**: it is nothing but a look; the words are keys.
 - **Kept**: nothing is saved: a mod keeps what its screens show in its storage.
 - **Server**: `screen_list_bytes_per_player`, `screen_list_bytes_per_tick`; every choice of a player is judged there.
-- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`
+- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`,
+  `content/examples/assets/ui/hud`, `content/examples/scripts/errand.luau`, `content/examples/tests/errand.ron`
 - **Holes**: none known
 
 ### The player's options and keys
@@ -276,9 +281,11 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Words
 
 - **Files**: `languages`
-- **Data**: every text, by key, with the plurals of the language.
+- **Data**: every text, by key, with the plurals of the language; in it, words of a role (`<warning>..</>`), the picture (`<item:..>`) and
+  the name (`<name:..>`) of an item. The colours of the roles are the theme's, and a pack adds its own.
 - **Other packs**: give the texts that a pack leaves out in a language; its own pack has the last word (ADR 0073).
-- **Scripts**: `players.tell`, `commands`: what a script writes itself is sent as it is.
+- **Scripts**: `players.tell`, `commands`: what a script writes itself is sent as it is, and has no role nor picture: a player's name could pass
+  for a warning. A line it writes on an item, when it is a key, has those of its text.
 - **Shown**: it is nothing but words.
 - **Kept**: a text that is missing is shown in English, then as its key.
 - **Server**: none: the words are the client's.

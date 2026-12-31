@@ -519,6 +519,39 @@ fn a_screen_is_opened_filled_and_heard() {
     assert!(matches!(asked[6], Command::ScreensClose(close) if close.screen == "ns:screen"));
 }
 
+#[test]
+fn a_display_is_shown_filled_and_hidden() {
+    let mut host = loaded(
+        r#"
+        screens.on_closed(function(event)
+            local player = event.player
+            displays.show(player, "ns:quest")
+            displays.set_number(player, "ns:quest", "done", -3)
+            displays.set_flag(player, "ns:quest", "urgent", true)
+            displays.set_text(player, "ns:quest", "title", "")
+            displays.hide(player, "ns:quest")
+            assert(not pcall(displays.show, player))
+            assert(not pcall(displays.set_number, player, "ns:quest", "done", 0.5))
+            assert(not pcall(displays.set_flag, player, "ns:quest", "urgent", 1))
+            assert(not pcall(displays.set_text, player, "ns:quest", "title", string.rep("x", 257)))
+        end)
+        "#,
+    );
+    host.push(Event::ScreensClosed(ScreensClosedEvent {
+        player: 7,
+        screen: "ns:screen".to_owned(),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert_eq!(asked.len(), 5, "{asked:?}");
+    assert!(matches!(asked[0], Command::DisplaysShow(show) if show.screen == "ns:quest"));
+    assert!(matches!(asked[1], Command::DisplaysSetNumber(set) if set.number == -3));
+    assert!(matches!(asked[2], Command::DisplaysSetFlag(set) if set.flag));
+    assert!(matches!(asked[3], Command::DisplaysSetText(set) if set.text.is_empty()));
+    assert!(matches!(asked[4], Command::DisplaysHide(hide) if hide.player == 7));
+}
+
 /// An input reaches a script as its kind is, and comes back from it so.
 #[test]
 fn the_inputs_of_a_screen_are_heard_read_and_set() {

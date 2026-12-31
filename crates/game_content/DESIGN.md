@@ -339,7 +339,9 @@ alone reads it: neither hashed nor sent. An item no tab names is in the last one
 
 **Client options** (`src/client_options.rs`, options menu stage O-13, `docs/specs/options-menu.md`): what a pack adds to the player's options, `client_settings.ron` (kinds `Switch`, `Integer`, `Decimal`, `Text`, `Choice`) and `client_actions.ron`, both optional and read by the client only: they are in neither the content hash nor the snapshot. Counts and texts are capped, every error of a file is reported at once, and `SettingKind::check` is the one rule of a value, for the declared default, the player's file and the menu. Key names are checked by the client, which knows its keys. Neither file holds a text: labels and explanations are keys made from the names (`ClientSetting::text_key`), found in the language files.
 
-**Language files** (`src/lang.rs`, ADR 0073): `assets/lang/<code>.ron` of a pack, read by the client alone, in neither the content hash nor the snapshot. `parse_languages` keeps the files that hold and returns an error for each other one: a translation never stops the game. Bounds, characters and keys given twice are checked by the types while serde reads, so an error has its line. `Languages::merge` gives a key's own pack the last word on it; `say` looks in the language, then in English, then shows the key. The engine pack's `en.ron` is built in (`ENGINE_ENGLISH`), under whatever the content folder has. Plural rules: `lang/plural.rs`, a closed list. `language_notes` says what an author should know (missing, unknown, other arguments), for the content report.
+**Language files** (`src/lang.rs`, ADR 0073): `assets/lang/<code>.ron` of a pack, read by the client alone, in neither the content hash nor the snapshot. `parse_languages` keeps the files that hold and returns an error for each other one: a translation never stops the game. Bounds, characters and keys given twice are checked by the types while serde reads, so an error has its line. `Languages::merge` gives a key's own pack the last word on it; `say` looks in the language, then in English, then shows the key. The engine pack's `en.ron` is built in (`ENGINE_ENGLISH`), under whatever the content folder has. Plural rules: `lang/plural.rs`, a closed list. `language_notes` says what an author should know (missing, unknown, other arguments, other roles or pictures), for the content report.
+
+**Roles and pictures in a text** (`src/lang/rich.rs`, `docs/specs/rich-text.md`): `Languages::rich` cuts a text into `Span`s, words with their role or an item, **before** its arguments are put in, so that nothing an argument holds is read as a tag. `say` is the same in plain words, and skips it for a text without `<`. A name asked inside a name is its id, so that no text calls itself for ever.
 
 ## Content report
 
@@ -702,7 +704,9 @@ inherited alone; `LookCheck` refuses them out of a menu. `ScreenLook::background
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the
-world has the gauge is not known here: the client leaves out what names one that is not there.
+world has the gauge is not known here: the client leaves out what names one that is not there. One that `shows` a
+screen reads its values too, by the same names; its definition may be of another pack, so the client alone finds
+them. `ScreenDef::is_display` says which definitions may be shown so, for the server and the client.
 
 ## Script API
 

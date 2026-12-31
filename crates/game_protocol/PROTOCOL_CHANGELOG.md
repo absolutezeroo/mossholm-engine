@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v81 — 2026-12-31
+
+- What scripts say over the game (ADR 0071, `docs/specs/displays.md`). Two variants appended to `UiToClient`: 14, `DisplayShown { screen, shown }`, a varint of 16 bits, the place of a screen of the registry snapshot, then one raw byte, 0 or 1; 15, `DisplayValue { screen, value, now }`, the same number, one raw byte, then a `ScreenValue`. They name no session: several are shown at once, and nothing is asked of one.
+- A client ignores a value of a screen that is not shown so, and one of another kind than its definition says.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (three lines added); `PROTOCOL_VERSION` 81: the LAN token request's and announcement's version byte becomes `51` (`tests/lan_golden.rs`).
+
 ## v80 — 2026-12-31
 
 - What is seen of a creature besides what it does (ADR 0102). A variant appended to `CreatureEvent`: 7, `Shows { id, what }`, a varint of 32 bits, then an option of one raw byte before a string of 32 bytes at most, a name `[a-z0-9_]+`, refused when it is none. Sent after `Here` for one of which something is seen, and when that changes.

@@ -2,9 +2,11 @@
 //! `assets/ui/theme.ron` ([`ThemeFile`]), the engine pack's first then the others' over it; what
 //! no file says keeps the value below.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use bevy::prelude::*;
+use game_content::lang::{MAX_ROLE_BYTES, is_role};
 use serde::Deserialize;
 
 use crate::content;
@@ -83,8 +85,13 @@ pub struct UiTheme {
     pub console_error: Color,
     pub console_mark: Color,
     pub console_background: Color,
+    /// The colours of the words that a text of the language files says are a `warning`, a `bonus`... (`ui::rich`).
+    pub roles: BTreeMap<String, Color>,
     pub sounds: UiSounds,
 }
+
+/// The most roles of a theme, all packs' together.
+pub const MAX_ROLES: usize = 256;
 
 /// The sounds of the menus and the screens, `pack:name` of a pack's `assets/sounds/`; `None` is silent.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -170,6 +177,15 @@ impl Default for UiTheme {
             console_error: Color::srgb(1.0, 0.62, 0.55),
             console_mark: Color::srgb(1.0, 0.36, 0.3),
             console_background: Color::srgba(0.05, 0.08, 0.14, 0.6),
+            roles: [
+                ("warning", Color::srgb(1.0, 0.78, 0.55)),
+                ("bonus", Color::srgb(0.62, 0.88, 0.54)),
+                ("malus", Color::srgb(1.0, 0.75, 0.69)),
+                ("quiet", Color::srgb(0.78, 0.8, 0.82)),
+                ("strong", Color::srgb(1.0, 0.86, 0.45)),
+            ]
+            .map(|(role, color)| (role.to_owned(), color))
+            .into(),
             sounds: UiSounds::default(),
         }
     }
@@ -232,6 +248,9 @@ pub struct ThemeFile {
     pub console_error: Option<String>,
     pub console_mark: Option<String>,
     pub console_background: Option<String>,
+    /// The colours of the roles that texts give their words, by name, added to those of the packs before: `<warning>words</>`
+    /// in a language file is of the role `warning`.
+    pub roles: Option<BTreeMap<String, String>>,
     pub sounds: Option<SoundsFile>,
 }
 
@@ -366,6 +385,19 @@ impl ThemeFile {
             field_padding_y,
             field_radius
         );
+        for (role, hex) in self.roles.iter().flatten() {
+            let colour = Srgba::hex(hex).ok().filter(|_| matches!(hex.len(), 6 | 8));
+            let there = theme.roles.contains_key(role) || theme.roles.len() < MAX_ROLES;
+            match colour {
+                Some(colour) if is_role(role) && there => {
+                    theme.roles.insert(role.clone(), colour.into());
+                }
+                _ => errors.push(format!(
+                    "roles.{role} `{hex}`: expected `[a-z0-9_]`, {MAX_ROLE_BYTES} bytes at most, with `RRGGBB` or \
+                     `RRGGBBAA`, {MAX_ROLES} roles in all"
+                )),
+            }
+        }
         if let Some(sounds) = &self.sounds {
             sounds.apply(&mut theme.sounds, &mut errors);
         }
@@ -440,11 +472,13 @@ mod tests {
             mix(over.green, sky.green, over.alpha),
             mix(over.blue, sky.blue, over.alpha),
         );
-        for (name, colour) in [
+        let roles = (theme.roles.iter()).map(|(role, colour)| (role.as_str(), *colour));
+        let texts = [
             ("text", theme.text),
             ("notice", theme.notice_text),
             ("explanation", theme.faint_text),
-        ] {
+        ];
+        for (name, colour) in texts.into_iter().chain(roles) {
             let found = contrast(colour.to_linear(), behind);
             assert!(found >= 4.5, "{name}: {found:.2} to 1");
         }
@@ -483,6 +517,28 @@ mod tests {
         assert_eq!(theme.button_width.to_bits(), own.button_width.to_bits());
         assert_eq!(theme.wheel_radius.to_bits(), own.wheel_radius.to_bits());
         assert_eq!(theme.sounds, own.sounds);
+        assert!(theme.roles.keys().eq(own.roles.keys()));
+        for (role, colour) in &theme.roles {
+            let (found, expected) = (colour.to_srgba(), own.roles[role].to_srgba());
+            let far = (found.red - expected.red).abs()
+                + (found.green - expected.green).abs()
+                + (found.blue - expected.blue).abs();
+            assert!(far < 0.01, "{role}: {found:?} {expected:?}");
+        }
+    }
+
+    /// A pack changes a role and adds its own; the others stay.
+    #[test]
+    fn a_theme_adds_roles() {
+        let text =
+            r#"(roles: {"warning": "ff0000", "a_rare": "00ff00", "No": "00ff00", "quiet": "red"})"#;
+        let mut theme = UiTheme::default();
+        let errors = ThemeFile::parse(text).unwrap().apply(&mut theme);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        let own = UiTheme::default().roles;
+        assert_eq!(theme.roles.len(), own.len() + 1);
+        assert_eq!(theme.roles["warning"], Srgba::hex("ff0000").unwrap().into());
+        assert_eq!(theme.roles["quiet"], own["quiet"]);
     }
 
     #[test]

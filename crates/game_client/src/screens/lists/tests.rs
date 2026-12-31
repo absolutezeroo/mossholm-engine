@@ -210,6 +210,24 @@ fn press(app: &mut App, row: u64) {
     app.update();
 }
 
+/// The sentence of a row has what its row says, and follows it.
+#[test]
+fn a_row_says_a_sentence() {
+    let price = r#"Text(value: "price")"#;
+    let look = LOOK.replace(price, r#"Text(text: "ns.sale", with: ["price", "seller"])"#);
+    let mut app = market(&look);
+    tell(&mut app, vec![sold_by("Ada", (0, 5, None))]);
+    let said = |app: &mut App| {
+        let mut sentences = app.world_mut().query::<&crate::ui::rich::Worded>();
+        let sentence = sentences.single(app.world()).expect("one row");
+        assert_eq!(sentence.key, "ns.sale");
+        sentence.args.clone()
+    };
+    assert_eq!(said(&mut app), ["5", "Ada"]);
+    tell(&mut app, vec![sold_by("Bo", (0, 6, None))]);
+    assert_eq!(said(&mut app), ["6", "Bo"]);
+}
+
 /// The same number of nodes for a long list and a longer one, and the first rows in sight.
 #[test]
 fn as_many_nodes_for_a_thousand_rows_as_for_five_thousand() {

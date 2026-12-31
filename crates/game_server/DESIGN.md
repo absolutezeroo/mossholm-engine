@@ -395,6 +395,12 @@ The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeat
 
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns what an input holds into what a script has and back), and what a value that shows an item takes is judged by `scripts::screens::shown_item`; `on_pressed` carries what the inputs held as the action was pressed: a row by the id it had then (`Held`).
 
+**Displays** (`screens::displays`, spec `docs/specs/displays.md`): what scripts write over the game with `displays.*`
+(`scripts::run::displays`). `Displays`, beside each `ScreenSession`, holds the screens shown and their values, and a
+queue where each thing changed stands once: a value set a hundred times in a tick is told once, and what a tick has no
+room for (64 messages) goes first in the next. A hidden screen leaves nothing in it. `send_displays` tells it after the
+cooldowns, on the same channel. A reload of the scripts hides them all, as it drops the lists.
+
 **Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
 
 `screens::shown` keeps, in the `ScreenSession`, what each list of the open screen shows and what is still to be sent of it: it goes with the screen. `send_screens` tells what else changed, then the rows, then the offers, which stand for both; what the rows take is bounded for a player and for a tick (`screen_list_bytes_per_player`, `screen_list_bytes_per_tick`) and spent from the link's `ChunkStream`, where the rows do not wait for the chunks (`rows_left`). A row that the player chose is looked up again whenever the player gives or presses something and at the end of each tick (`ScreenSession::see_rows`): another number of its last change ends the offers it is in, and one that is gone is chosen no more.

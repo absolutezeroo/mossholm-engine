@@ -43,8 +43,7 @@ pub use effects::{
     MAX_GRADIENT_COLORS, MAX_WORD_SHADOW, WordShadow,
 };
 pub use hud::{
-    Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,
-    said_of_gauge,
+    Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, full_name, hud_name, said_of,
 };
 pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};

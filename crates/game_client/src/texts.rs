@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::lang::{FALLBACK_LANGUAGE, Languages, is_language_code};
+use game_content::lang::{FALLBACK_LANGUAGE, Languages, Span, is_language_code};
 use serde::{Deserialize, Serialize};
 
 use crate::content;
@@ -61,17 +61,22 @@ impl Texts {
 
     /// The text `key`, where it may be left out.
     pub fn find(&self, key: &str) -> Option<String> {
-        self.languages
-            .has(&self.language.0, key)
-            .then(|| self.get(key))
+        self.has(key).then(|| self.get(key))
+    }
+
+    pub(crate) fn has(&self, key: &str) -> bool {
+        self.languages.has(&self.language.0, key)
     }
 
     /// What the player reads of the `kind` of thing whose id is `id` (`pack:path`): the text `pack.kind.path`, else
     /// the words of its path.
     pub(crate) fn name(&self, kind: &str, id: &str) -> String {
-        let (pack, path) = id.split_once(':').unwrap_or(("", id));
-        self.find(&format!("{pack}.{kind}.{path}"))
-            .unwrap_or_else(|| in_words(path))
+        self.languages.name(&self.language.0, kind, id)
+    }
+
+    /// The text `key` with its arguments, its roles and its pictures (`ui::rich`).
+    pub(crate) fn rich(&self, key: &str, args: &[String]) -> Vec<Span> {
+        self.languages.rich(&self.language.0, key, args)
     }
 
     /// The state of a switch.
@@ -89,14 +94,7 @@ impl Texts {
     }
 }
 
-/// `two_words` as `Two words`.
-pub(crate) fn in_words(path: &str) -> String {
-    let words = path.replace(['_', '/'], " ");
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
-}
+pub(crate) use game_content::lang::in_words;
 
 /// Something to tell the player: a text and its arguments, or words that have no key (what the
 /// system or a server said).

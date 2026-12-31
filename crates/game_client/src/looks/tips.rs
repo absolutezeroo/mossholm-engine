@@ -274,7 +274,7 @@ fn show(
         focused: false,
         // A click goes through it.
         over_game: true,
-        gauges: None,
+        reads: None,
         pixels: OF_MENUS,
     };
     let place = Node {
