@@ -5,7 +5,9 @@
 //! world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to
 //! title", Solo and Play again on the same world (it was saved, closed and unlocked), leave
 //! (`game/menu {"leave": true}`), Delete with its confirmation, Quit; before that, the options:
-//! a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's). Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
+//! a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's), then the largest
+//! words with contrast, there and on the title; and in the world, the screen of the inventory opened and a button of it
+//! pressed. Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
 //! are kept in `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line,
 //! a game that does not exit cleanly, a world left on the disk, or a button out of the window, cut or under another
 //! at one of these steps.
@@ -142,6 +144,14 @@ pub fn run(args: &[String]) -> Result<()> {
     run.press("options")?;
     run.step("the options", on("options"))?;
     run.options(&config)?;
+    run.easier_to_read(true)?;
+    run.screenshot("menu-options-largest-words")?;
+    run.press("done")?;
+    run.step("the title with the largest words", on("main"))?;
+    run.screenshot("menu-1-title-largest-words")?;
+    run.press("options")?;
+    run.step("the options again", on("options"))?;
+    run.easier_to_read(false)?;
     run.press("done")?;
     run.step("back on the title from the options", on("main"))?;
     run.press("solo")?;
@@ -173,6 +183,7 @@ pub fn run(args: &[String]) -> Result<()> {
         run.wait_terrain()?;
         run.screenshot(&format!("menu-{}-in-game", 3 + round))?;
         if round == 1 {
+            run.inventory()?;
             // The player's path: Escape opens the pause menu, its quit button leaves.
             run.call("game/key", r#"{"key":"Escape"}"#)?;
             run.step("round 1: the pause menu", |view| {
@@ -247,7 +258,7 @@ pub fn run(args: &[String]) -> Result<()> {
         );
     }
     println!(
-        "menu-check: OK (title, options saved, Solo, New world, Create, Play, pause, quit to title, Play again, \
+        "menu-check: OK (title, options saved, the largest words, Solo, New world, Create, Play, the inventory, pause, quit to title, Play again, \
          leave, Delete, Quit; the world made, played twice and gone from the disk)"
     );
     for shot in shots {
@@ -410,6 +421,55 @@ impl Run<'_> {
             config.display(),
             self.timeout
         ))
+    }
+
+    /// Asks for the largest words and for contrast in the open options, or for neither.
+    fn easier_to_read(&mut self, asked: bool) -> Result<()> {
+        const WORDS: &str = "interface.text_scale";
+        const CONTRAST: &str = "interface.contrast";
+        self.press("tab:video")?;
+        let (words, contrast) = if asked {
+            ("1.5", "true")
+        } else {
+            ("1", "false")
+        };
+        for (setting, value) in [(WORDS, words), (CONTRAST, contrast)] {
+            // The page is made again when the one before changed it.
+            self.step(&format!("the setting {setting}"), |view| {
+                view.settings.iter().any(|(name, _)| name == setting)
+            })?;
+            self.call(
+                "game/menu",
+                &format!(r#"{{"set":{{"setting":"{setting}","value":"{value}"}}}}"#),
+            )?;
+            self.step(&format!("{setting} is {value}"), |view| {
+                view.shows(setting, value)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Opens the screen of the inventory with its key, presses its first button, and closes it.
+    fn inventory(&mut self) -> Result<()> {
+        let of_screen = |view: &MenuView| {
+            let mut names = view.buttons.iter().filter(|(_, disabled)| !disabled);
+            let found = names.find(|(name, _)| name.starts_with("screen:"));
+            found.map(|(name, _)| name.clone())
+        };
+        self.call("game/key", r#"{"key":"KeyI"}"#)?;
+        self.step("the screen of the inventory", |view| {
+            of_screen(view).is_some()
+        })?;
+        self.screenshot("menu-4-inventory")?;
+        if let Some(button) = of_screen(&self.view()?) {
+            self.press(&button)?;
+            self.step("the same screen, its button pressed", |view| {
+                view.has_button(&button)
+            })?;
+            self.screenshot("menu-4-inventory-pressed")?;
+        }
+        self.call("game/key", r#"{"key":"Escape"}"#)?;
+        self.step("the screen closed", |view| of_screen(view).is_none())
     }
 
     /// Polls `game/menu` until `done` and every button is in its place, or fails: after the step timeout with the last

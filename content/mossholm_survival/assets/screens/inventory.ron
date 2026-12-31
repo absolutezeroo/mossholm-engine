@@ -88,6 +88,7 @@
                             (kind: Image(texture: "gr_arrow"), layout: (width: Px(24), height: Px(16))),
                             (kind: Made(slot: (image: "gr_gold", border: "f4c578", background: "1a1a1e", side: 22, item_inset: 2))),
                             (
+                                name: "show_recipes",
                                 kind: Button(
                                     on_click: [Toggle("recipes")],
                                     textures: (normal: "gr_tab", hover: "gr_hover", pressed: "gr_down", disabled: "gr_dim"),
