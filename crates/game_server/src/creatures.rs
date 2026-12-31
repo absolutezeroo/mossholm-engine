@@ -18,6 +18,8 @@
 //! One that is young becomes another kind as its time comes ([`grown`]). What they give, dead or alive, is drawn from the
 //! packs' tables ([`yields`]).
 //!
+//! Some eat what lies on the ground ([`eats`]).
+//!
 //! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]). They strike one another, and the
 //! players ([`blows`]).
 //!
@@ -27,6 +29,7 @@
 mod blows;
 mod breeds;
 mod calls;
+mod eats;
 mod grown;
 pub(crate) mod harmed;
 mod herd;
@@ -55,7 +58,7 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 use game_persistence::{CreatureWrite, StoredTrait};
-use game_protocol::{ActName, ContentName, CreatureId, MoveInput, PlayerId};
+use game_protocol::{ActName, ContentName, CreatureId, LyingId, MoveInput, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities,
     MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, Sway, TICK_HZ,
@@ -66,6 +69,7 @@ use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBl
 use crate::gauges::{BodyRules, Dead, StruckPlayers};
 use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
+use crate::lying::Lying;
 use crate::protected::SafePlaces;
 use crate::round_robin::round_robin;
 use crate::schedule::{ServerSet, Step};
@@ -76,6 +80,7 @@ use crate::trail::Trail;
 use crate::world::{ChunkSaves, WorldClock};
 use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
+pub(crate) use eats::eat_lying;
 use harmed::DiesOf;
 pub(crate) use judged::{ChangesLeft, CreatureJudge, Leaving, LeftJudge, LetsTouch, Touching};
 use kept::{Kept, Row};
@@ -377,6 +382,8 @@ pub struct Creatures {
     land_came: BTreeSet<(i32, i32)>,
     /// What those that live left, in the order they did.
     yields: Vec<Yield>,
+    /// Those that ask for one of a stack that lies beside them.
+    eats: Vec<(CreatureId, LyingId)>,
 }
 
 /// What the bodies of creatures are moved in.
@@ -1055,6 +1062,7 @@ impl Creatures {
             told,
             gives,
             breeds,
+            eats,
         } = creature.mind.think(&ask, creature.input, moves, about);
         let mark = Mark::Is(creature.mind.mark(&ask));
         if mark != creature.mark {
@@ -1097,6 +1105,9 @@ impl Creatures {
             }
             // With the gauges it was paid with.
             self.write_by(id, now);
+        }
+        if let Some(stack) = eats {
+            self.asks_to_eat(id, stack);
         }
         Some(Made { call, blow, breeds })
     }
@@ -1171,7 +1182,9 @@ impl Creature {
         let traits = traits::worked(&kind.rules, &born, self.seed(id));
         self.born = born;
         self.mind.takes_traits(traits);
-        if !traits::paces(&kind.rules, self.mind.traits()).is_empty() {
+        // With a status, its gauges are worked out again at the next tick, with what raises them: not without it before.
+        let paces = traits::paces(&kind.rules, self.mind.traits());
+        if self.lasts.is_empty() && !paces.is_empty() {
             self.mind.sway(&kind.rules, Sway::default(), now);
         }
     }
@@ -1340,7 +1353,11 @@ type Sensed = (
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
-    (clock, saves): (Option<Res<'_, WorldClock>>, Option<Res<'_, ChunkSaves>>),
+    (clock, saves, lying): (
+        Option<Res<'_, WorldClock>>,
+        Option<Res<'_, ChunkSaves>>,
+        Option<Res<'_, Lying>>,
+    ),
     mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
@@ -1392,6 +1409,7 @@ fn step_creatures(
     creatures.meet(met.collect(), &kinds);
     let over = Over {
         keeps: saves.is_none_or(|saves| saves.accepts_edits()),
+        lying: lying.as_deref(),
         ..above.over()
     };
     creatures.tick(&kinds, land, over, limits.moved_per_tick);

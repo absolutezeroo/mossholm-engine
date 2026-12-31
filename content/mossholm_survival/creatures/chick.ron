@@ -19,6 +19,11 @@
             do: approach(who: parent, stops: 2, pace: run), again_s: (3, 10)),
         // It runs for nothing.
         (name: "dash", weight: 1.2, do: wander(within: 3, pace: run), again_s: (6, 25)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+        ], again_s: (2, 6)),
     ],
     // What differs from one to another, and goes on to its young.
     traits: {

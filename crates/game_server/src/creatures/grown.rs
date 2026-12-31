@@ -107,10 +107,10 @@ impl Creatures {
             }
             self.write_by(grown, now);
         }
+        self.takes_up(grown, lasts);
         if let Some(creature) = self.all.get_mut(&grown) {
             creature.born_with(into, born, (grown, now));
         }
-        self.takes_up(grown, lasts);
         self.marks(grown, kinds, (land, over));
         self.lives(grown);
         self.sleeps(id);

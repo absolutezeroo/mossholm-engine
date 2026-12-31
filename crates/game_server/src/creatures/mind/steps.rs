@@ -3,10 +3,10 @@
 use std::collections::BTreeSet;
 
 use game_content::creatures::{Between, Pace};
-use game_protocol::MoveInput;
+use game_protocol::{LyingId, MoveInput};
 use game_sim::{BodyMotion, TICK_HZ, overlaps_solid};
 use game_voxel::registry::BlockType;
-use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::attack::Attack;
 use super::clings::{Crawl, Perch};
@@ -46,6 +46,10 @@ const FLIGHT: u64 = 20 * TICK_HZ as u64;
 /// How many places are looked at for a block to go to, and how far up and down of its feet each, in blocks.
 const PLACES_TRIED: usize = 48;
 const PLACES_ASIDE: i32 = 3;
+/// How much farther a stack may be than where it stopped before it, in blocks: it is carried, or was pushed.
+const REACHES_MORE: f32 = 0.8;
+/// How long it waits for one of it, in ticks: it is taken in the same frame, and refused at once.
+const ANSWERED: u64 = TICK_HZ as u64;
 /// How long one steps out of the body of another, and rests from it, in ticks.
 const ASIDE_FOR: u64 = 15;
 const ASIDE_AGAIN: u64 = 2 * TICK_HZ as u64;
@@ -100,6 +104,14 @@ pub(super) enum Act {
         foot: SubBlockPos,
         pace: Pace,
     },
+    /// To a stack that lies, wherever it is carried.
+    Reaches {
+        stack: LyingId,
+        near: f32,
+        pace: Pace,
+    },
+    /// Until it has one of the stack beside it.
+    Eats,
     /// Over the block it holds on to.
     Crawls(Crawl),
     /// Until that one is dead.
@@ -110,10 +122,11 @@ impl Act {
     /// How its body goes for it; `None` while it stays where it is.
     fn pace(&self) -> Option<Pace> {
         match self {
-            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } => None,
+            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } | Self::Eats => None,
             Self::Goes { pace, .. }
             | Self::Flees { pace, .. }
             | Self::Approaches { pace, .. }
+            | Self::Reaches { pace, .. }
             | Self::Circles { pace, .. }
             | Self::Perches { pace, .. } => Some(*pace),
             Self::Crawls(_) => Some(Pace::Climb),
@@ -284,6 +297,8 @@ impl Mind {
                 | Act::Follows { .. } => Goes::Done,
                 Act::Goes { .. }
                 | Act::Approaches { .. }
+                | Act::Reaches { .. }
+                | Act::Eats
                 | Act::Perches { .. }
                 | Act::Attacks(_) => Goes::Failed,
             }
@@ -374,6 +389,25 @@ impl Mind {
                 }
                 self.head(ask, input, (beside(feet, *near), feet), *pace)
             }
+            Act::Reaches { stack, near, pace } => {
+                // Another had the last of it.
+                let lies = ask.over.lying.and_then(|lying| lying.get(*stack));
+                let Some(there) = lies.map(|lies| lies.body.at) else {
+                    return Goes::Failed;
+                };
+                if apart(there, at) <= *near {
+                    return Goes::Done;
+                }
+                self.head(ask, input, (beside(there, *near), there), *pace)
+            }
+            Act::Eats => match self.ate.take() {
+                None => Goes::On,
+                Some(true) => {
+                    self.sought = None;
+                    Goes::Done
+                }
+                Some(false) => Goes::Failed,
+            },
             Act::Flees { who, far, pace } => {
                 let Some(known) = self.inner.knows(*who) else {
                     return Goes::Done;
@@ -755,6 +789,34 @@ impl Mind {
                 self.gives.push(table.clone());
                 Begun::Done
             }
+            Step::ToItem {
+                items,
+                within,
+                pace,
+            } => {
+                let Some((stack, there)) = self.stack_near(ask, items, (*within, false)) else {
+                    return Begun::Failed;
+                };
+                self.sought = Some(stack);
+                let near = eats_from(ask);
+                if apart(there, at) <= near {
+                    return Begun::Done;
+                }
+                let pace = *pace;
+                let act = Act::Reaches { stack, near, pace };
+                let goes = self.head(ask, input, (beside(there, near), there), pace);
+                begun(goes, act, now + PURSUIT)
+            }
+            Step::EatItem { items } => {
+                // The one it came to, or another that lies there too.
+                let reach = eats_from(ask) + REACHES_MORE;
+                let Some((stack, there)) = self.stack_near(ask, items, (reach, true)) else {
+                    return Begun::Failed;
+                };
+                turn(input, towards(at, there), 0);
+                (self.eats, self.ate) = (Some(stack), None);
+                Begun::Acts(Act::Eats, now + ANSWERED)
+            }
             Step::Breed => {
                 let mate = self.inner.find(&Whom::Mate, ask).map(|known| known.met);
                 let beside = mate.filter(|met| apart(met.feet, at) <= BREEDS_WITHIN);
@@ -767,6 +829,39 @@ impl Mind {
                 }
             }
         }
+    }
+
+    /// The nearest stack of `items` that lies `within` so many blocks, and where. The last it went to comes first when it is
+    /// there for it, `again`, and after all others when it looks for one: it had none of it.
+    fn stack_near(
+        &self,
+        ask: &Ask<'_>,
+        items: &BTreeSet<ItemTypeId>,
+        (within, again): (f32, bool),
+    ) -> Option<(LyingId, SubBlockPos)> {
+        let lying = ask.over.lying?;
+        let at = ask.state.pos;
+        let (cell, aside) = (at.block(), within.ceil() as i32);
+        let corner = |by: i32| {
+            BlockPos::new(
+                cell.x.saturating_add(by * aside),
+                cell.y.saturating_add(by * aside.min(PLACES_ASIDE)),
+                cell.z.saturating_add(by * aside),
+            )
+        };
+        let there = lying.within(corner(-1), corner(1)).into_iter();
+        there
+            .filter_map(|id| Some((id, lying.get(id)?)))
+            .filter(|(_, lies)| lies.kind.is_some_and(|kind| items.contains(&kind)))
+            .map(|(id, lies)| (apart(lies.body.at, at), id, lies.body.at))
+            .filter(|(far, ..)| *far <= within)
+            .min_by(|(far, id, _), (farther, than, _)| {
+                let after = |id: &LyingId| (self.sought == Some(*id)) != again;
+                (after(id).cmp(&after(than)))
+                    .then(far.total_cmp(farther))
+                    .then(id.cmp(than))
+            })
+            .map(|(_, id, there)| (id, there))
     }
 
     /// Begins to go to `to` and nowhere else, if there is such a place.
@@ -891,6 +986,11 @@ fn turn_to(input: &mut MoveInput, at: SubBlockPos, cell: BlockPos) {
 fn place(to: SubBlockPos) -> Goal {
     let near = SUB_BLOCK_UNITS / 2;
     Goal::Near { at: to, near }
+}
+
+/// How near a stack one eats of it, from its feet, in blocks: before its body, not under it.
+fn eats_from(ask: &Ask<'_>) -> f32 {
+    ask.around.body.half_width as f32 / SUB_BLOCK_UNITS as f32 + 0.6
 }
 
 /// To be `near` blocks from `feet`: a little nearer, as a place gone to is not come to exactly.

@@ -20,7 +20,7 @@ mod touched;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use game_protocol::{ActName, CreatureId, MoveInput};
+use game_protocol::{ActName, CreatureId, LyingId, MoveInput};
 use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::{BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
@@ -221,6 +221,11 @@ pub(super) struct Mind {
     gives: Vec<Box<str>>,
     /// The one it is to have young with, once all have thought.
     breeds: Option<CreatureId>,
+    /// The stack it is to have one of, whether it had it once that is known, and the last it went to without having any: another
+    /// is tried first.
+    eats: Option<LyingId>,
+    ate: Option<bool>,
+    sought: Option<LyingId>,
 }
 
 /// Who is near a creature, gathered as it is to look about it.
@@ -261,6 +266,8 @@ pub(super) struct Thought {
     pub gives: Vec<Box<str>>,
     /// The one it has young with now, if they still may.
     pub breeds: Option<CreatureId>,
+    /// The stack that lies beside it, of which it asks for one.
+    pub eats: Option<LyingId>,
 }
 
 /// What a mind is asked with: its rules, its body and the world around it at one tick.
@@ -379,6 +386,9 @@ impl Mind {
             news: Vec::new(),
             gives: Vec::new(),
             breeds: None,
+            eats: None,
+            ate: None,
+            sought: None,
         }
     }
 
@@ -512,6 +522,7 @@ impl Mind {
             told: std::mem::take(&mut self.news),
             gives: std::mem::take(&mut self.gives),
             breeds: self.breeds.take(),
+            eats: self.eats.take(),
         }
     }
 
@@ -576,6 +587,8 @@ impl Mind {
                 | Act::Flees { .. }
                 | Act::Circles { .. }
                 | Act::Approaches { .. }
+                | Act::Reaches { .. }
+                | Act::Eats
                 | Act::Perches { .. }
                 | Act::Crawls(_)
                 | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
@@ -678,6 +691,16 @@ impl Mind {
     /// What its traits leave, in thousandths, of what one of its kind gives.
     pub fn gives_so_much(&self, rules: &Rules) -> i32 {
         by_traits(rules, &self.inner.traits, Moves::Gives, 1000)
+    }
+
+    /// Whether it stands beside a stack and waits for one of it.
+    pub fn waits_to_eat(&self) -> bool {
+        self.doing.is_some_and(|doing| doing.act == Act::Eats)
+    }
+
+    /// Whether it had it.
+    pub fn has_eaten(&mut self, ate: bool) {
+        self.ate = Some(ate);
     }
 
     /// Whether it is ready to have young, by its file.

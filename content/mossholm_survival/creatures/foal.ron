@@ -24,6 +24,11 @@
         ], again_s: (20, 60)),
         // It runs for nothing.
         (name: "frolic", weight: 1, do: wander(within: 12, pace: run), again_s: (15, 60)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     voice: [
         // Its mother comes.

@@ -222,13 +222,14 @@ fn one_that_passes_has_none() {
     assert_eq!(pen.creatures.all.len(), 2);
 }
 
-/// The middle of the two, give or take a tenth of what there may be, and never past it.
+/// The middle of the two, as far from it as the trait says at most, and never past what there may be.
 #[test]
 fn a_trait_is_between_those_of_the_parents() {
     let one = |name: &str| Trait {
         name: name.into(),
         from: 500,
         to: 1500,
+        strays: 100,
         moves: crate::creatures::rules::Moves::Gives,
     };
     let (both, alone) = ([one("a"), one("b")], [one("b")]);

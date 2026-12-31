@@ -472,6 +472,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     does she go to him, do they stand face to face a moment, and is a lamb there, between them, in the colours of one of the two? Does it follow her? Nothing more until both are fed again. `/why` on
     each: is it ready, and its traits (`timid`, `woolly`, `milky`)? Two goats, two pigs (up to three piglets), a hen and a rooster. Is twice right, is a day of the game right for a lamb to grow? Does the wool
     of a `woolly 1.70` differ enough from that of a `woolly 0.80`? A dozen in the pen: no more come. Leave the world and come back: the lamb is the same.
+11zzw. **Animals that eat what lies** (`docs/specs/creatures.md`, V7d), neither built nor tested yet: throw a stack of hay before three sheep. Do they come, stop before it rather than on it, lower their heads,
+    and does the stack go down by one each time, until they have enough? Again with a fence between one stack and them, and another in the open. Seeds before hens, by a dropper or on a belt. Two ewes and a ram fed so
+    alone: do lambs come? Leave raw beef near a wolf or a bear, and stay far: does it come? Is it a nuisance that a fox eats the meat of a hen you killed, before you pick it up?
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?

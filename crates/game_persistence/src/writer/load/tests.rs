@@ -1003,6 +1003,8 @@ fn what_lasts_on_a_creature_is_read_with_it() {
     let kept = commit_then_read(puts(Vec::new()));
     assert_eq!(kept[0].1.statuses, []);
     let many = vec![status("ns:slow", 1, None); MAX_CREATURE_SAVED_STATUSES + 1];
+    drop(client);
+    writer.shutdown().unwrap();
     for refused in [
         many,
         vec![status("ns:slow", 0, None)],
@@ -1010,14 +1012,19 @@ fn what_lasts_on_a_creature_is_read_with_it() {
         vec![status("ns:slow", 1, Some(MAX_STATUS_LEFT + 1))],
         vec![status("No Name", 1, None)],
     ] {
+        // A world each: the first refusal halts its journal, and all that follows is refused for that.
+        let temp = TempDir::new("creature_statuses_refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open_world(&temp, DbSettings::default());
         let done = client.call_blocking(Request::CommitTick(TickBatch {
             creatures: vec![puts(refused)],
             ..Default::default()
         }));
         assert!(matches!(done, Err(DbError::InvalidBatch(_))), "{done:?}");
+        drop(client);
+        writer.shutdown().unwrap();
     }
-    drop(client);
-    writer.shutdown().unwrap();
 }
 
 /// What one has from its parents is written once: no later row changes it, and it goes with its creature.
@@ -1088,17 +1095,24 @@ fn the_traits_of_a_creature_are_those_of_its_birth() {
     };
     assert_eq!(commit_then_read(gone), []);
     assert_eq!(commit_then_read(puts(Vec::new()))[0].1.traits, []);
+    drop(client);
+    writer.shutdown().unwrap();
     for refused in [
         vec![read("calm", 1000); MAX_CREATURE_TRAITS + 1],
         vec![read("No Name", 1000)],
         vec![read("calm", 0)],
     ] {
+        // A world each: the first refusal halts its journal, and all that follows is refused for that.
+        let temp = TempDir::new("creature_traits_refused");
+        let WorldDb {
+            mut client, writer, ..
+        } = open_world(&temp, DbSettings::default());
         let done = client.call_blocking(Request::CommitTick(TickBatch {
             creatures: vec![puts(refused)],
             ..Default::default()
         }));
         assert!(matches!(done, Err(DbError::InvalidBatch(_))), "{done:?}");
+        drop(client);
+        writer.shutdown().unwrap();
     }
-    drop(client);
-    writer.shutdown().unwrap();
 }

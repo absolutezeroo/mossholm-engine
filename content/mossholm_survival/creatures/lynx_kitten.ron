@@ -2,7 +2,7 @@
 (
     based_on: "lynx",
     // Nothing to have of one so small, and nothing fears it.
-    without: ["gives", "tags", "gauges.hunger", "does.stalk", "does.chase", "strikes", "does.defend", "does.warn"],
+    without: ["gives", "tags", "gauges.hunger", "does.stalk", "does.find_food", "does.chase", "strikes", "does.defend", "does.warn"],
     body: "mossholm_survival:lynx_kitten",
     grows: (into: "lynx", after_s: (1500, 2000)),
     gauges: {

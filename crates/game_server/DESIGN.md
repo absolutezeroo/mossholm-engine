@@ -812,6 +812,10 @@ list waits, 1024 tables long at most, and no deed that gives begins (`Over::keep
 those of a group are looked for, and none where they are too many. The step `breed` only names it (`Thought::breeds`): `Creatures::births`, once all of the tick have thought, asks both again (`asked`), then
 makes the young where the mother stands (`make_as`), and only then has both pay. The first of two that ask finds the other ready, the second does not. One that only passes is never ready.
 
+**What they eat of what lies** (`creatures/eats.rs`, ADR 0102). The deed's step `eat_item` is two of the mind's: `ToItem` goes to the nearest stack (`Over::lying`, lent to the ticks alone) and follows it if it is
+carried, `EatItem` asks for one (`Thought::eats`). `eat_lying`, in the frame, after what is used on creatures, has the item system take it (`ItemSystem::eat_lying`: an `ItemOp::Destroy`, and the clients see it go to the
+animal), then tells the mind, whose deed fails if another had it. The last one it sought in vain comes after the others (`Mind::sought`). Tests: `eats/tests.rs`; what a crowd costs: scene `farm`.
+
 **What differs from one to another** (`creatures/traits.rs`). `Inner::traits` holds what each of its kind's traits is for it, in thousandths: from `Creature::born`, what its parents gave it, saved with its row
 (`creature_trait`), else drawn from its number (`Creature::seed`). `by_traits` multiplies what it feels and heeds, and what it gives; `paces` goes in the `Sway` of its gauges, beside what its statuses
 say (`Mind::sway`). One that comes back has them before its gauges are moved on by the time it was away. Its coat, one of its parents', is `Row::coat`. Tests: `breeds/tests.rs`, `traits/tests.rs`, `kept/tests.rs`.

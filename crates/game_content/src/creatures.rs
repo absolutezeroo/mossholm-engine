@@ -1039,6 +1039,18 @@ pub enum Step {
     /// `tool` is in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing. A gauge says
     /// how often it may (`adds`, in the same deed): both are kept, or neither.
     Gives(String),
+    /// Goes to the nearest stack that lies on the ground, of one of these, and eats one of it: that one is gone. What it does to
+    /// it is for the steps after it to say (`adds`). It cannot when none lies near, or no way leads there; it fails when
+    /// another has the last one before it.
+    EatItem {
+        /// Items, `pack:name`, or their tags, `"#pack:name"`.
+        items: Vec<String>,
+        /// How far it looks for some, in blocks: 1 to 32.
+        within: f32,
+        /// How it goes: `walk`, unless it says another pace.
+        #[serde(default)]
+        pace: Pace,
+    },
     /// Has young with its `mate`, at once, as its `breeds` says: it is to be beside it (`approach(who: mate, stops: 1)`
     /// before). It cannot when it has none within 3 blocks. Nothing is born, nor spent, without room for one, where they are
     /// too many, or once the world has as many creatures as it may.
@@ -1109,6 +1121,7 @@ impl Step {
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
             | Self::GoToPlace { pace }
+            | Self::EatItem { pace, .. }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }

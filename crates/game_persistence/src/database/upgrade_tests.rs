@@ -193,7 +193,7 @@ const MIGRATIONS: [(i64, &str); 32] = [
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 24] = [
+const ROWS: [(i64, &[&str]); 25] = [
     (
         WORLD,
         &[

@@ -195,7 +195,7 @@ impl<'a> Changes<'a> {
             for part in &one.says.without {
                 if !found.contains(&(at, part.clone())) {
                     let message = format!(
-                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`, `shows.name`)"
+                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`, `shows.name`, `traits.name`)"
                     );
                     errors.push(problem(&one.file, message));
                 }

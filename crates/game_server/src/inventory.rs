@@ -55,6 +55,8 @@ pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use inside::Holders;
+#[cfg(test)]
+pub(crate) use lying::LyingStacks;
 pub use lying::OwedGives;
 pub(crate) use lying::{
     Carrying, ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed, GroundView, Handled,

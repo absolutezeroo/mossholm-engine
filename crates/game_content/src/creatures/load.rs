@@ -585,7 +585,13 @@ impl Checks<'_> {
         gauges: &BTreeMap<String, GaugeRules>,
     ) {
         self.count("traits", traits.len(), 0..=MAX_TRAITS);
-        for (name, CreatureTrait { from, to, moves }) in traits {
+        for (name, one) in traits {
+            let CreatureTrait {
+                from,
+                to,
+                strays,
+                moves,
+            } = one;
             if !is_valid_pack_id(name) || name.len() > MAX_TRAIT_NAME_BYTES {
                 self.refuse(format!(
                     "`traits`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_TRAIT_NAME_BYTES} bytes"
@@ -600,6 +606,12 @@ impl Checks<'_> {
                     of(*to),
                     of(least),
                     of(most)
+                ));
+            }
+            if !(0..=1000).contains(strays) {
+                let strays = f64::from(*strays) / 1000.0;
+                self.refuse(format!(
+                    "`traits.{name}.strays` is {strays}, expected 0 to 1"
                 ));
             }
             let at = format!("traits.{name}.moves");
@@ -1502,6 +1514,14 @@ impl Checks<'_> {
                 self.whole(at, table);
             }
             Step::Breed => self.has_mates(at, own),
+            Step::EatItem {
+                items,
+                within,
+                pace: _,
+            } => {
+                self.items_of(&format!("{at}.items"), items, known);
+                self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
+            }
         }
     }
 }

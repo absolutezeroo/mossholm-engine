@@ -7,7 +7,7 @@ const EWE: &str = r#"(
     gauges: { "ease": (max: 100, changes: [(each_s: -0.1)]), "still": (max: 9) },
     does: [(name: "court", when: knows(who: mate), do: approach(who: mate, stops: 1), then: [breed])],
     breeds: (with: ["ram"], when: gauge(name: "ease", at_least: 60), gauges: [(gauge: "ease", by: -100)], young: "lamb"),
-    traits: { "timid": (from: 0.7, to: 1.4, moves: feels("ease")), "fleecy": (from: 0.5, to: 2, moves: gives) },
+    traits: { "timid": (from: 0.7, to: 1.4, moves: feels("ease")), "fleecy": (from: 0.5, to: 2, strays: 0.4, moves: gives) },
 )"#;
 const RAM: &str = r#"(based_on: "ewe", without: ["does.court"],
     breeds: (with: ["ewe"], gauges: [(gauge: "ease", by: -40)], count: (1, 2)),
@@ -36,7 +36,10 @@ fn whom_one_breeds_with_and_what_is_born_are_read_whole() {
     // The traits go by name.
     let timid = &of("mymod:ewe").traits["timid"];
     assert_eq!((timid.from, timid.to), (700, 1400));
+    // A tenth of the way without a word.
+    assert_eq!((timid.strays, timid.may_stray()), (100, 70));
     assert_eq!(timid.moves, TraitMoves::Feels("mymod:ease".to_owned()));
+    assert_eq!(of("mymod:ewe").traits["fleecy"].may_stray(), 600);
     let other = &of("mymod:ram").traits;
     assert_eq!(
         other["timid"].moves,
@@ -143,6 +146,10 @@ fn what_cannot_be_born_is_refused() {
         (
             traits(r#""a": (from: 1, to: 2, moves: needs("ease"))"#),
             "has no `changes`",
+        ),
+        (
+            traits(r#""a": (from: 1, to: 2, strays: 1.5, moves: gives)"#),
+            "`traits.a.strays` is 1.5",
         ),
         (traits(&many), "`traits`"),
     ] {

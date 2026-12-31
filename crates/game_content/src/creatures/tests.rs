@@ -14,6 +14,7 @@ use crate::worldgen::load_worldgen;
 
 mod born;
 mod changes;
+mod eaten;
 mod raised;
 
 const SHIPPED_WORLDGEN: &str =

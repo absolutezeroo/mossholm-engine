@@ -72,8 +72,8 @@ const fn a_pen_away() -> f32 {
 }
 
 /// Something that differs from one creature of a kind to another, for all of its life: a number that multiplies what it
-/// `moves`. One that was born has the middle of what its parents have, give or take a tenth of the range; any other has one of
-/// its own, drawn between the two.
+/// `moves`. One that was born has the middle of what its parents have, more or less (`strays`); any other has one of its own,
+/// drawn between the two.
 ///
 /// ```ron
 /// traits: {
@@ -90,7 +90,24 @@ pub struct CreatureTrait {
     /// The most, 0.1 to 4, above `from`.
     #[serde(deserialize_with = "crate::gauges::thousandths")]
     pub to: i32,
+    /// How far from the middle of its parents one that is born may be, on either side: a part of the way from `from` to `to`,
+    /// 0 to 1. A tenth without it. The more, the sooner a flock is made better, or worse.
+    #[serde(default = "a_tenth", deserialize_with = "crate::gauges::thousandths")]
+    pub strays: i32,
     pub moves: TraitMoves,
+}
+
+const fn a_tenth() -> i32 {
+    100
+}
+
+impl CreatureTrait {
+    /// `strays`, in thousandths of what it multiplies by.
+    #[must_use]
+    pub fn may_stray(&self) -> i32 {
+        let most = i64::from(self.to.saturating_sub(self.from)) * i64::from(self.strays) / 1000;
+        i32::try_from(most).unwrap_or(0)
+    }
 }
 
 /// What a trait multiplies.

@@ -509,6 +509,7 @@ fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
             | Step::Attack { who: one, .. }
             | Step::Flee { from: one, .. } => who(one, each),
             Step::GoTo { blocks, .. } => all_of(blocks, each),
+            Step::EatItem { items, .. } => all_of(items, each),
             Step::Adds { gauge, .. } => each(gauge),
             Step::Gives(table) => each(table),
             Step::Wander { .. }

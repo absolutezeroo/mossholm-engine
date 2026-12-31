@@ -16,14 +16,13 @@ use super::{
     Came, Comes, Creature, Creatures, Kind, KindId, Kinds, Land, MOST_MET, Over, corners, tell,
 };
 
-/// How far from one its mate is looked for, in blocks.
+/// How far from one its mate is looked for, in blocks: what the server spends on it goes by the square of it.
 const MATE_WITHIN: f32 = 24.0;
-/// How near its mate one has young, from feet to feet, in blocks.
+/// How near its mate one has young, from feet to feet, in blocks: beside it, for the longest there are. How near it goes is for
+/// its deed to say.
 pub(super) const BREEDS_WITHIN: f32 = 3.0;
 /// How much farther they may be once all have thought: they move meanwhile.
 const DRIFT: f32 = 1.0;
-/// How far from the middle of what its parents have a trait is at most: a part of its range, one in so many.
-const STRAYS: i32 = 10;
 
 impl Creatures {
     /// The nearest that `id` may have young with now: none unless both are ready, or where there are as many of them as
@@ -193,8 +192,7 @@ fn inherits(parents: [(&[Trait], &[i32]); 2], draws: &mut Draws) -> Vec<StoredTr
             };
             // Under this name for the other parent too, or this one's alone.
             let [first, second] = parents.map(|parent| of(parent).unwrap_or(*value));
-            let strays = (one.to - one.from) / STRAYS;
-            let value = first.midpoint(second) + draws.within(-strays, strays);
+            let value = first.midpoint(second) + draws.within(-one.strays, one.strays);
             all.push(StoredTrait {
                 name: one.name.to_string(),
                 value: value.clamp(one.from, one.to),

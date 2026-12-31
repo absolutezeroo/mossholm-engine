@@ -297,6 +297,16 @@ pub(super) enum Step {
     /// From this table.
     Gives(Box<str>),
     Breed,
+    /// To the nearest that lies of these, beside it: `eat_item` is this, then the next.
+    ToItem {
+        items: BTreeSet<ItemTypeId>,
+        within: f32,
+        pace: Pace,
+    },
+    /// One of these that lies beside it.
+    EatItem {
+        items: BTreeSet<ItemTypeId>,
+    },
 }
 
 /// How one is that stays where it is and plays something.
@@ -332,6 +342,7 @@ impl Step {
             Self::Attack { .. } => "attack",
             Self::Gives(_) => "gives",
             Self::Breed => "breed",
+            Self::ToItem { .. } | Self::EatItem { .. } => "eat_item",
         }
     }
 
@@ -347,6 +358,7 @@ impl Step {
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
             | Self::GoToPlace { pace }
+            | Self::ToItem { pace, .. }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }
@@ -355,6 +367,7 @@ impl Step {
             | Self::Adds { .. }
             | Self::Gives(_)
             | Self::Breed
+            | Self::EatItem { .. }
             | Self::Call(_) => None,
         }
     }
@@ -457,6 +470,8 @@ pub(super) struct Trait {
     /// What it multiplies by, in thousandths.
     pub from: i32,
     pub to: i32,
+    /// How far from the middle of its parents one that is born may be, on either side.
+    pub strays: i32,
     pub moves: Moves,
 }
 
@@ -557,7 +572,9 @@ impl Rules {
             .filter_map(|heeds| maker.heeds(heeds))
             .collect();
         let breeds = (creature.breeds.as_ref()).and_then(|breeds| maker.breeds(breeds));
-        let traits = (creature.traits.iter()).filter_map(|(name, one)| maker.one_trait(name, one));
+        let traits: Vec<Trait> = (creature.traits.iter())
+            .filter_map(|(name, one)| maker.one_trait(name, one))
+            .collect();
         let asks = !voice.is_empty()
             || !shows.is_empty()
             || breeds.is_some()
@@ -600,7 +617,7 @@ impl Rules {
                     after_s: (grows.after_s.least, grows.after_s.most),
                 })
             }),
-            traits: traits.collect(),
+            traits,
             breeds,
             ..Self::default()
         };
@@ -737,6 +754,7 @@ impl Maker<'_> {
             name: name.into(),
             from: one.from,
             to: one.to,
+            strays: one.may_stray(),
             moves: match &one.moves {
                 files::TraitMoves::Feels(gauge) => Moves::Feels(self.gauge(gauge)?),
                 files::TraitMoves::Needs(gauge) => Moves::Needs(self.gauge(gauge)?),
@@ -906,10 +924,7 @@ impl Maker<'_> {
     fn deed(&self, deed: &files::Deed) -> Option<Deed> {
         Some(Deed {
             name: deed.name.as_str().into(),
-            steps: deed
-                .steps()
-                .map(|step| self.step(step))
-                .collect::<Option<_>>()?,
+            steps: self.steps(deed)?,
             rank: deed.rank,
             weight: deed.weight,
             by: (deed.by.iter())
@@ -921,6 +936,26 @@ impl Maker<'_> {
             asked: deed.asked,
             told: deed.told,
         })
+    }
+
+    fn steps(&self, deed: &files::Deed) -> Option<Vec<Step>> {
+        let mut steps = Vec::new();
+        for step in deed.steps() {
+            if let files::Step::EatItem {
+                items,
+                within,
+                pace,
+            } = step
+            {
+                steps.push(Step::ToItem {
+                    items: self.items(items),
+                    within: *within,
+                    pace: *pace,
+                });
+            }
+            steps.push(self.step(step)?);
+        }
+        Some(steps)
     }
 
     fn step(&self, step: &files::Step) -> Option<Step> {
@@ -1024,6 +1059,9 @@ impl Maker<'_> {
             files::Step::Call(call) => Step::Call(self.call_of(call)?),
             files::Step::Gives(table) => Step::Gives(table.as_str().into()),
             files::Step::Breed => Step::Breed,
+            files::Step::EatItem { items, .. } => Step::EatItem {
+                items: self.items(items),
+            },
         })
     }
 }
@@ -1103,6 +1141,8 @@ fn matters(rules: &Rules) -> Matters {
                 | Step::ToCover { .. }
                 | Step::GoHome { .. }
                 | Step::GoToPlace { .. }
+                | Step::ToItem { .. }
+                | Step::EatItem { .. }
                 | Step::Call(_) => {}
             }
         }

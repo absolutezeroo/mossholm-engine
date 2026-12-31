@@ -1,4 +1,5 @@
-//! What is over the creatures at a tick: the hour, the weather and the sky, and the light that reaches them.
+//! What is over and around the creatures at a tick: the hour, the weather and the sky, the light that reaches them, and what
+//! lies on the ground.
 
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ use game_voxel::{BlockPos, BlockRegistry};
 
 use super::light::{WorldDaylight, level, of_the_sky};
 use super::{Land, hour};
+use crate::lying::Lying;
 use crate::skies::{Stretch, WorldDay, WorldWeather};
 use crate::world::{ServerSky, WorldClock};
 
@@ -35,6 +37,8 @@ pub(crate) struct Over<'a> {
     pub sky: Option<&'a ServerSky>,
     /// Whether what one leaves would be saved now: no deed that leaves something begins otherwise.
     pub keeps: bool,
+    /// The stacks that lie in the world, for those that eat some; `None`: nothing does.
+    pub lying: Option<&'a Lying>,
 }
 
 impl Over<'static> {
@@ -46,6 +50,7 @@ impl Over<'static> {
             weather: None,
             sky: None,
             keeps: true,
+            lying: None,
         }
     }
 
@@ -144,7 +149,9 @@ impl Above<'_, '_> {
             daylight: self.daylight.as_deref().copied().unwrap_or_default().0,
             weather,
             sky: self.sky.as_deref(),
+            // Lent to the ticks alone: what a player does there changes both.
             keeps: true,
+            lying: None,
         }
     }
 
