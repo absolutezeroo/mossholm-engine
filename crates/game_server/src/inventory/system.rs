@@ -1567,10 +1567,13 @@ fn placed_by(items: &Items, blocks: &BlockRegistry, name: &str) -> Option<BlockI
     blocks.default_state(blocks.type_of(item.places.as_deref()?)?)
 }
 
+/// What an item that says nothing asks to place its block.
+static PLAIN: Placing = Placing::PLAIN;
+
 /// What the item `name` asks to place its block.
 fn placing<'a>(items: &'a Items, name: &str) -> &'a Placing {
     let item = items.id_of(name).and_then(|item| items.get(item));
-    item.map_or(&Placing::PLAIN, |item| &item.placing)
+    item.map_or(&PLAIN, |item| &item.placing)
 }
 
 /// What [`count_stocks`] writes of one player.

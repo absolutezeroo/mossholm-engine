@@ -229,7 +229,8 @@ pub(super) fn broken(ctx: &EditContext<'_>, edit: Edit) -> Option<(Cell, BlockId
 /// but the message's own aimed cell (review of B3-2b: naming the destination of an
 /// out-of-reach or rate-limited placement told any client whether a loaded block far away was
 /// full and the cell beyond it free, an x-ray of other players' surroundings). The resolver
-/// also runs only once a token was taken.
+/// here also runs only once a token was taken; an item whose `places` says on what is judged before (`means`), within the
+/// reach, and told after.
 pub(super) fn check(
     ctx: &EditContext<'_>,
     edit: Edit,

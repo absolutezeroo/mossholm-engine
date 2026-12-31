@@ -18,7 +18,7 @@ use game_protocol::{Edit, SoundName};
 use game_sim::{Applied, Tick, exchanged, goes_on};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
-use super::check::{broken, worked};
+use super::check::{REACH_SLACK, broken, within_reach, worked};
 use super::stock::{Purse, Spent};
 use super::{Breaker, EditContext, EditLimiter, Editor, FrameEdits};
 use crate::world::{BlockData, BlockDataLimits, ChunkSaves};
@@ -90,7 +90,17 @@ impl<'a> Means<'a> {
         let on = places
             .and_then(|block| purse.asking(player, block))
             .and_then(|asks| Some(items?.get(asks.kind)?.placing.on.as_slice()));
-        let fits = on.is_none_or(|on| goes_on(ctx.world, ctx.registry, edit, ctx.players, on));
+        // Past the reach it is refused for that, whatever is there: nothing is looked for.
+        let near = |editor: Editor| {
+            within_reach(
+                editor.eyes(),
+                edit.targeted(),
+                editor.body.reach + REACH_SLACK,
+            )
+        };
+        let fits = on.is_none_or(|on| {
+            !editor.is_some_and(near) || goes_on(ctx.world, ctx.registry, edit, ctx.players, on)
+        });
         let unmet = if !holds {
             Some(Unmet::NotHeld)
         } else if !exchange.is_none_or(|(becomes, _)| purse.has_room(player, becomes)) {

@@ -417,9 +417,10 @@ const RECIPE: &str =
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.
-const HELD_BY_HAND: [(&str, &str); 3] = [
+const HELD_BY_HAND: [(&str, &str); 4] = [
     ("FluidOutcomes", "FluidOutcome"),
     ("LootTool", "ToolOfClass"),
+    ("PlacesSection", "PlacesRules"),
     ("ToolSections", "ToolSection"),
 ];
 

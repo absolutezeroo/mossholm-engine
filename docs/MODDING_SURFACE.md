@@ -57,14 +57,17 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `items`, `item-tags`, `item-looks`, `every-item`
 - **Data**: stack, wear, tools of one class or several, what it asks to place its block (how many, how far, on what), what consuming
-  does, cooldown, what it does held, fuel, blows. In the code: the arm plays the clip of the first class that has one.
+  does, cooldown, what it does held, fuel, blows. In the code: the arm plays the clip of the first class that has one; how fast a
+  stack sinks (1.9 blocks a second), a look alone. An item that asks something to place its block is placed from the hand as it is when
+  the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
+  None reads what an item's file says, its tools and its `places` (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
-- **Holes**: `MS-07`, `MS-10`
+- **Holes**: `MS-07`, `MS-10`, `MS-20`
 
 ### What is worn
 
