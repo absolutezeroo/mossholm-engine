@@ -3,8 +3,8 @@
     creature: "sea_turtle",
     with_land: (one_in: 6, group: (1, 2)),
     // One comes in the place of each that died, in time.
-    over_time: (every_s: 600, most_near: 3),
-    population: (most: 3, back_s: 5400, from_beside_s: 14400),
+    over_time: (every_s: 600, most_near: 4),
+    population: (most: 4, back_s: 5400, from_beside_s: 14400),
     where: (
         in: ["water"],
         biomes: [

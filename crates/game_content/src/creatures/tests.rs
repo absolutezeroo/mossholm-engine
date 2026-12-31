@@ -1390,6 +1390,10 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
             "made up for `over_time`",
         ),
         (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9)",
+            "none ever comes without `with_land`",
+        ),
+        (
             "over_time: (every_s: 9, most_near: 1), population: (most: 0, back_s: 9)",
             "`population.most` is 0",
         ),

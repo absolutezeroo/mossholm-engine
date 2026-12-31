@@ -3,6 +3,7 @@
 use game_persistence::CreatureIndex;
 
 use super::super::spawns::tests::{Game, NOON, places};
+use super::super::tests::shipped_with;
 use super::*;
 use crate::world::WorldClock;
 
@@ -12,17 +13,21 @@ const COMES: &str =
 const HERE: BlockPos = BlockPos::new(10, 0, 10);
 
 fn game(population: &str) -> Game {
-    Game::new(&format!("{COMES}, population: ({population})"))
+    Game::new(&format!(
+        "with_land: (one_in: 1), {COMES}, population: ({population})"
+    ))
 }
 
 fn statue(game: &Game) -> KindId {
     game.shipped.kinds.named("statue").unwrap()
 }
 
-/// `count` of them die at `at`.
+/// `count` of them die at `at`, those that stay or those that leave.
 fn die(game: &Game, creatures: &mut Creatures, at: BlockPos, count: u32) {
+    let stays = game.spawns.rules[0].population.unwrap().stay;
     for _ in 0..count {
-        creatures.is_missed((statue(game), at), &game.spawns, BlockBiomes::default());
+        let who = ((statue(game), stays), at);
+        creatures.is_missed(who, &game.spawns, BlockBiomes::default());
     }
 }
 
@@ -71,17 +76,73 @@ fn one_comes_in_the_place_of_one_that_died() {
     assert_eq!(creatures.kept.lacks.of.values().flatten().count(), 0);
 }
 
-/// Those that come with others take a place too.
+/// Whoever its file has with the kind comes in the place of the dead too, but for the young.
 #[test]
-fn those_that_come_with_one_are_of_the_count() {
-    let game = Game::new(&format!(
-        r#"{COMES}, population: (most: 5, back_s: 1), with: [(creature: "statue", count: (4, 4))]"#
-    ));
+fn those_with_the_kind_come_in_the_place_of_the_dead_too() {
+    let files = [
+        ("statue.ron", r#"(body: "hen")"#),
+        ("mate.ron", r#"(based_on: "statue")"#),
+        (
+            "chick.ron",
+            r#"(based_on: "statue", grows: (into: "statue", after_s: 9))"#,
+        ),
+    ];
+    let says = format!(
+        r#"(creature: "statue", with_land: (one_in: 1), {COMES}, population: (most: 9, back_s: 1),
+            with: [(creature: "mate", count: (1, 1)), (creature: "chick", count: (9, 9))])"#
+    );
+    let game = Game::of(shipped_with(&files, &[("some.ron", &says)]));
     let mut creatures = Creatures::default();
-    die(&game, &mut creatures, HERE, 2);
+    die(&game, &mut creatures, HERE, 9);
+    // The first must come from beside: no time is said for it.
+    assert_eq!(live(&game, &mut creatures, HERE), 0.0);
+    let mut creatures = Creatures::default();
+    die(&game, &mut creatures, HERE, 8);
     creatures.clock += seconds(10);
-    game.time(&mut creatures, (0, NOON), 120);
-    assert_eq!(places(&creatures).len(), 2);
+    game.time(&mut creatures, (0, NOON), 240);
+    let count = |name: &str| {
+        let kind = game.shipped.kinds.named(name);
+        let all = creatures.all.values();
+        all.filter(|it| Some(it.kind) == kind).count()
+    };
+    let (own, mates) = (count("statue"), count("mate"));
+    assert_eq!((own + mates, count("chick")), (8, 0));
+    assert!(own > 0 && mates > 0, "{own} and {mates}");
+}
+
+/// One that dies where none of its files holds is missed all the same, and one of a file that leaves by no file of those
+/// that stay.
+#[test]
+fn one_is_missed_wherever_it_dies() {
+    let says = |file: &str| format!(r#"(creature: "statue", {COMES}, {file})"#);
+    let (plains, night) = (
+        says(
+            r#"with_land: (one_in: 1), where: (biomes: ["core:plains"]), population: (most: 5, back_s: 9)"#,
+        ),
+        says("leaves: (beyond: 100), population: (most: 7, back_s: 9)"),
+    );
+    let files = [("statue.ron", r#"(body: "hen")"#)];
+    let spawns = [("a.ron", plains.as_str()), ("b.ron", night.as_str())];
+    let game = Game::of(shipped_with(&files, &spawns));
+    let mut creatures = Creatures::default();
+    let kind = statue(&game);
+    // No biome is that of the plains here.
+    for (stays, times) in [(true, 1), (false, 2)] {
+        for _ in 0..times {
+            creatures.is_missed(((kind, stays), HERE), &game.spawns, BlockBiomes::default());
+        }
+    }
+    let rows = creatures.kept.lacks.take_changed();
+    let rows: Vec<_> = (rows.iter())
+        .map(|row| (row.spawn.as_str(), row.lack, row.gone))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("mossholm_survival:a", 1000, 1),
+            ("mossholm_survival:b", 2000, 0)
+        ]
+    );
 }
 
 /// An empty region has its first from one beside, if they live there; a region alone in having none waits for them, and
@@ -97,6 +158,14 @@ fn an_empty_region_is_filled_from_beside() {
         assert_eq!(live(&game, &mut creatures, HERE), there);
     }
     assert_eq!(stock(&game, &mut creatures, HERE).to_come, 2);
+
+    // One more than there should be dies in the empty region: the first comes no later for it.
+    let mut creatures = Creatures::default();
+    die(&game, &mut creatures, HERE, 2);
+    creatures.clock += seconds(40);
+    die(&game, &mut creatures, HERE, 1);
+    creatures.clock += seconds(10);
+    assert_eq!(live(&game, &mut creatures, HERE), 1.0);
 
     // As far as is looked, and one more: each is filled after the one beside it, from the edge.
     let regions = |far: i32| {
@@ -163,8 +232,7 @@ fn those_that_leave_come_as_they_are_left() {
 #[test]
 fn what_is_missing_is_kept_with_the_world() {
     let game = game("most: 5, back_s: 100");
-    let mut creatures = Creatures::default();
-    creatures.clock = 1000;
+    let mut creatures = Creatures::stored_as(CreatureIndex::default(), WorldClock::at(1000));
     die(&game, &mut creatures, HERE, 2);
     let rows = creatures.kept.lacks.take_changed();
     let row = LandLack {

@@ -14,7 +14,7 @@ async fn int_pragma(db: &Database, pragma: &'static str) -> i64 {
 }
 
 /// The tables [`world_tables`] looks for, in name order.
-const WORLD_TABLES: [&str; 20] = [
+const WORLD_TABLES: [&str; 21] = [
     "block_fluid",
     "block_names",
     "block_work",

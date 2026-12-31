@@ -477,6 +477,43 @@ impl Creatures {
         }
     }
 
+    /// One comes to each of `group` in the place of one that died: of the kind of `rule` or of those `with` it, as often as its
+    /// file has of each with the land. No young: they come with the land, or are born.
+    fn come_instead(
+        &mut self,
+        (rule, kinds): (&Spawn, &Kinds),
+        group: Vec<SubBlockPos>,
+        land: Land<'_>,
+        most: usize,
+        draws: &mut Draws,
+    ) {
+        let often = |(least, most): (u8, u8)| f32::from(least) + f32::from(most);
+        let own = rule.with_land.map_or((1, 1), |says| says.group);
+        let grown = |id: KindId| kinds.get(id).filter(|kind| kind.rules.grows.is_none());
+        let mut who = vec![(rule.kind, often(own))];
+        who.extend(
+            (rule.with.iter())
+                .filter(|(id, _)| grown(*id).is_some())
+                .map(|&(id, count)| (id, often(count))),
+        );
+        let all: f32 = who.iter().map(|(_, often)| often).sum();
+        for feet in group {
+            let mut drawn = draws.share() * all;
+            let found = who.iter().find(|(_, often)| {
+                drawn -= often;
+                drawn < 0.0
+            });
+            let id = found.map_or(rule.kind, |(id, _)| *id);
+            let Some(kind) = kinds.get(id) else {
+                continue;
+            };
+            let made = self.comes_to(feet, (rule, id, kind), land, most, draws);
+            if made == Err(NotMade::TooMany) {
+                return;
+            }
+        }
+    }
+
     fn comes_to(
         &mut self,
         feet: SubBlockPos,
@@ -592,18 +629,20 @@ impl Creatures {
             let mut group = site.group(kind, &rule.place, (first, count), draws);
             group.retain(|&feet| is_out_of_sight(feet));
             group.truncate(room.min(may));
-            let before = self.all.len();
+            if let Some(region) = region.filter(|_| rule.passing.is_none()) {
+                let before = self.all.len();
+                self.come_instead((rule, kinds), group, site.land, most, draws);
+                let came = self.all.len().saturating_sub(before);
+                self.took_places(rule, region, came);
+                return;
+            }
             self.come(
                 (rule, kind, kinds),
                 (group, &is_out_of_sight),
                 site,
-                // Those that come with it take a place too.
-                most.min(before.saturating_add(may)),
+                most,
                 draws,
             );
-            if let Some(region) = region {
-                self.took_places(rule, region, self.all.len().saturating_sub(before));
-            }
             return;
         }
     }

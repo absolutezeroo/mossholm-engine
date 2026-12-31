@@ -185,29 +185,40 @@ impl Lacks {
     }
 }
 
-impl Spawn {
-    /// Whether it says how many of `kind` live where these biomes are.
-    fn counts(&self, kind: KindId, biomes: BlockBiomes) -> bool {
-        self.population.is_some()
-            && (self.kind == kind || self.with.iter().any(|(with, _)| *with == kind))
-            && (self.place.biomes.as_ref()).is_none_or(|places| places.has(biomes))
+/// The file that says how many of `kind` live where these biomes are: the first that holds there, or else the first of all,
+/// since one may go and die beside where its own live. With `stays`, among those that bring ones that stay, or that leave.
+fn counts(
+    spawns: &Spawns,
+    (kind, stays): (KindId, Option<bool>),
+    biomes: BlockBiomes,
+) -> Option<(&Spawn, &Population)> {
+    let named =
+        |rule: &&Spawn| rule.kind == kind || rule.with.iter().any(|(with, _)| *with == kind);
+    let mut rules = (spawns.rules.iter().filter(named))
+        .filter_map(|rule| Some((rule, rule.population.as_ref()?)))
+        .filter(|(_, says)| stays.is_none_or(|stays| stays == says.stay));
+    let holds = |(rule, _): &(&Spawn, &Population)| {
+        let places = rule.place.biomes.as_ref();
+        places.is_none_or(|places| places.has(biomes))
+    };
+    let first = rules.next()?;
+    if holds(&first) {
+        return Some(first);
     }
+    Some(rules.find(holds).unwrap_or(first))
 }
 
 impl Creatures {
-    /// One of `kind` died at `at`, whose biomes are these: its region has one fewer, by the first file that counts it there.
+    /// One of `kind` died at `at`, whose biomes are these: its region has one fewer. `stays`: whether it was saved with the
+    /// world.
     pub(super) fn is_missed(
         &mut self,
-        (kind, at): (KindId, BlockPos),
+        ((kind, stays), at): ((KindId, bool), BlockPos),
         spawns: &Spawns,
         biomes: BlockBiomes,
     ) {
         let now = self.clock;
-        let mut rules = spawns.rules.iter();
-        let Some(rule) = rules.find(|rule| rule.counts(kind, biomes)) else {
-            return;
-        };
-        let Some(says) = &rule.population else {
+        let Some((rule, says)) = counts(spawns, (kind, Some(stays)), biomes) else {
             return;
         };
         let Some(region) = says.region(at) else {
@@ -220,7 +231,12 @@ impl Creatures {
         let lack = Lack {
             lack: was.lack.saturating_add(ONE).min(says.most),
             gone: was.gone.saturating_add(more).min(most),
-            since: now,
+            // There were more than its file says: they do not have the first to come wait longer.
+            since: if was.lack >= says.most {
+                was.since
+            } else {
+                now
+            },
         };
         lacks.put(&rule.name, region, lack);
     }
@@ -274,9 +290,7 @@ impl Creatures {
         missing: Option<u16>,
     ) -> Option<RegionStock> {
         let now = self.clock;
-        let mut rules = spawns.rules.iter();
-        let rule = rules.find(|rule| rule.counts(kind, biomes))?;
-        let says = rule.population.as_ref()?;
+        let (rule, says) = counts(spawns, (kind, None), biomes)?;
         let region = says.region(at)?;
         let most = u16::try_from(says.most / ONE).unwrap_or(u16::MAX);
         let lacks = &mut self.kept.lacks;

@@ -236,9 +236,10 @@ impl Creatures {
             let kind = kinds.get(creature.kind);
             // One born of two that a player fed has its coat of one of them: it is nobody's loss.
             let is_wild = creature.row.is_none_or(|row| row.coat.is_none());
+            let stays = creature.row.is_some();
             buried.push(Buried {
                 id,
-                wild: is_wild.then_some(creature.kind),
+                wild: is_wild.then_some((creature.kind, stays)),
                 kind: kind.map_or_else(String::new, |kind| kind.name.as_str().to_owned()),
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
@@ -273,8 +274,8 @@ pub(super) enum DiesOf {
 /// One that died.
 pub(super) struct Buried {
     id: CreatureId,
-    /// Its kind, if the region it lived in has one fewer without it.
-    wild: Option<KindId>,
+    /// Its kind, if the region it lived in has one fewer without it, and whether it was saved with the world.
+    wild: Option<(KindId, bool)>,
     kind: String,
     feet: SubBlockPos,
     /// A table of the packs' loot.

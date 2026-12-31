@@ -536,12 +536,11 @@ Each region of land counts its dead, and time makes up for them (ADR 0105). No m
 
 - `population: (most, back_s, from_beside_s, region)` in a file of `world/spawns/`. A death of any cause but at a farm (one born of two that were fed) has the region lack one more; `back_s` later there is one
   again. Once `most` died, the first comes `from_beside_s` later, if half of them live in a region beside.
-- Those that stay come `over_time` in the place of the dead alone, those `with` them counted. Of those that leave (fish), fewer come: a shoal fished out is found empty for a while.
+- Those that stay come `over_time` in the place of the dead alone, of the kind or of those `with` it as often as the file has of each, without young. Of those that leave (fish), fewer come: a shoal fished out is found empty for a while.
 - `creatures/stocks.rs`: a row for each region where some are missing, worked out when somebody asks and never gone through. Read at the start, written with the death.
 - The game's: all that stay have one, those that never came back before too (wolves, bears, horses, owls, seals...), and the four fish. From one more each ten minutes (rabbits, songbirds, frogs, crabs) to
   each two hours (bears, lynxes). Bats, bees, mice, rats, spiders, salamanders and jellyfish come without end, as before.
 - `/creature_region <kind> [missing]` says how many live where one stands, or sets how many are missing.
-- One that comes back is of the file's own kind, a cow before a bull, unless several places are free at once.
 - Left: no script reads nor sets it (`MS-26`); the distant world's scene of the lab; seasons.
 
 ### What the player lives

@@ -122,7 +122,8 @@ fn one_that_was_born_of_two_is_missed_by_no_region() {
         .map(|buried| (buried.id, buried.wild))
         .collect();
     wild.sort();
-    assert_eq!(wild, [(id, shipped.kinds.named("dummy")), (bred, None)]);
+    let kind = shipped.kinds.named("dummy").unwrap();
+    assert_eq!(wild, [(id, Some((kind, true))), (bred, None)]);
 }
 
 #[test]

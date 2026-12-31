@@ -168,6 +168,12 @@ impl Checks<'_> {
         }
         if let Some(population) = spawn.population {
             self.population(population);
+            if spawn.with_land.is_none() && spawn.leaves.is_none() {
+                self.refuse(
+                    "`population`: none ever comes without `with_land`: those that stay come in the place of one that died"
+                        .to_owned(),
+                );
+            }
             if spawn.over_time.is_none() {
                 self.refuse(
                     "`population`: those that died are made up for `over_time`, which is not there"

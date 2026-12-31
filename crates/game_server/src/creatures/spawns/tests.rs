@@ -26,7 +26,10 @@ pub(in crate::creatures) struct Game {
 impl Game {
     pub fn new(says: &str) -> Self {
         let text = format!(r#"(creature: "statue", {says})"#);
-        let shipped = shipped_with(&[STATUE], &[("some.ron", &text)]);
+        Self::of(shipped_with(&[STATUE], &[("some.ron", &text)]))
+    }
+
+    pub fn of(shipped: Shipped) -> Self {
         let spawns = spawns(&shipped, 7);
         let mut game = Self {
             shipped,

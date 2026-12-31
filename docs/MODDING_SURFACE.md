@@ -181,7 +181,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   hand, what it becomes, with whom it has young, when, how many and among how many (`breeds`), what differs from one to another, is handed on and strays (`traits`), what it eats of what lies on the ground, from how far and how it goes there (the step `eat_item`), how much of each harm does nothing to it (`resists`: falls, blocks, fluids and blows harm it by the same files as a player), what may be seen of it (`shows`, and `shown` of its look), where it comes from, how many live in a region and how they come back (`population`); what it senses, how long it remembers,
   and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
-  bounds of the server's cost (eight known, no noise past 72 blocks, a mate looked for within 24 blocks), what "beside" is (3 blocks from a mate, half a block before what is eaten), and that an empty region is filled when half of them live in one beside.
+  bounds of the server's cost (eight known, no noise past 72 blocks, a mate looked for within 24 blocks), what "beside" is (3 blocks from a mate, half a block before what is eaten), and that an empty region is filled when half of them live in one beside, or do again from three regions farther at most.
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
   where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act, from the
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
@@ -190,7 +190,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming` (a player's blow alone: what a fall, a block, a fluid or a status does is heard with `creatures.on_harmed`, and spared by `resists` or by a place where nothing harms), a deed with `creatures.request_deed`, data with
   `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`. What one gives alive is
   not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed
-  (`told`), and not refused before (`MS-24`). How many live in a region is not told (`MS-26`).
+  (`told`), and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind no file of `world/spawns/` names is not missed.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.

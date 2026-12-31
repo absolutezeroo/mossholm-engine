@@ -75,11 +75,10 @@ pub struct SpawnFile {
 }
 
 /// How many of a file, those that come `with` them included, live in one region of land, and how it recovers. Each that
-/// dies in one of the file's biomes, whatever it dies of, leaves its region one fewer; one born of two that a player fed
-/// does not count. A region where none died has all of them.
+/// dies, whatever it dies of, leaves the region it dies in one fewer; one born of two that a player fed does not count. A region where none died has all of them.
 ///
-/// Those that stay (without `leaves`) come `over_time` only in the place of one that died, once time made up for it. Of
-/// those that leave, fewer come: in proportion to what is left.
+/// Those that stay (without `leaves`) come `with_land`, then `over_time` only in the place of one that died, once time made
+/// up for it: one of its kind or of those `with` it, as often as the file has of each, but no young. Of those that leave, fewer come: in proportion to what is left.
 ///
 /// ```ron
 /// population: (most: 8, back_s: 1800, from_beside_s: 7200)

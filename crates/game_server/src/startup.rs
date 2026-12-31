@@ -1006,6 +1006,15 @@ mod tests {
         };
         assert!(comes(&plain, donkey) && !comes(&changed, donkey));
         assert!(comes(&changed, "examples_creatures:more_donkeys"));
+        let live = |creatures: &PackCreatures| -> Vec<u16> {
+            let spawns = creatures
+                .spawns()
+                .filter(|(_, says)| says.creature == donkey);
+            spawns
+                .filter_map(|(_, says)| Some(says.population?.most))
+                .collect()
+        };
+        assert_eq!((live(&plain), live(&changed)), (vec![3], vec![6]));
     }
 
     /// The repository's own coin says when and from how far it is picked up.

@@ -803,7 +803,7 @@ drawn does not come (`share_of`), by a draw apart, so that the others are the sa
 
 **How many live there** (`creatures/stocks.rs`, ADR 0105). `Kept::lacks` has, by file and region, what is missing in thousandths, how many of the dead nobody took the place
 of, and when it was so: nothing for a region where none died. `die` tells `is_missed` of each that was not born of two that were fed; `give_around` asks `may_come` once a place is
-found and room is left there, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once
+found and room is left there, has `come_instead` draw of which kind each is, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once
 found whole), and goes with the tick's creatures (`record_land_lacks`). An empty region looks at the four beside, and theirs, three away at most (`FROM_FAR`). Tests: `stocks/tests.rs`.
 
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
