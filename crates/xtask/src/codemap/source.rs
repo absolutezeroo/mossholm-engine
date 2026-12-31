@@ -85,7 +85,8 @@ pub fn parse(text: &str) -> SourceFile {
             (false, i)
         };
         match tokens.get(keyword).map(String::as_str) {
-            Some("use") => {
+            // `-> impl Iterator + use<'_>` captures a lifetime: it imports nothing.
+            Some("use") if tokens.get(keyword + 1).is_none_or(|t| t != "<") => {
                 let end = statement_end(&tokens, keyword);
                 let mut pos = keyword + 1;
                 let body = &tokens[..end];
@@ -532,6 +533,16 @@ mod tests {
         );
         assert_eq!(file.uses[2].name(), Some("e"));
         assert_eq!(file.uses[3].name(), None);
+    }
+
+    #[test]
+    fn what_a_return_type_captures_is_no_import() {
+        let file = parse(
+            "impl A { fn ids(&self) -> impl Iterator<Item = u8> + use<> { a::f() } }\n\
+             fn g() { crate::b::h() }\nuse crate::c::D;\n",
+        );
+        assert_eq!(file.uses, [leaf(&["crate", "c", "D"], None, false)]);
+        assert_eq!(file.paths, [vec!["a", "f"], vec!["crate", "b", "h"]]);
     }
 
     #[test]
