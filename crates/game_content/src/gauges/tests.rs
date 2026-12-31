@@ -1,6 +1,8 @@
 use super::*;
 use crate::{LoadError, pack::parse_manifest};
 
+mod changes;
+
 /// Every error of a pack's gauges, one a line.
 fn load(files: &[(&str, &str)]) -> Result<PackGauges, String> {
     let manifest = parse_manifest(r#"(id: "mymod", version: "0.1.0", api_version: 1)"#).unwrap();
@@ -8,8 +10,10 @@ fn load(files: &[(&str, &str)]) -> Result<PackGauges, String> {
         dir: "content/mymod",
         manifest: &manifest,
         files,
+        changes: &[],
     };
-    load_gauges(&[source]).map_err(|error| match error {
+    let loaded = load_gauges(&[source]).map(|loaded| loaded.gauges);
+    loaded.map_err(|error| match error {
         LoadError::Invalid(errors) => errors
             .iter()
             .map(ToString::to_string)

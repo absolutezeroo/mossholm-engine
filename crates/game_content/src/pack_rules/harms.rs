@@ -87,7 +87,7 @@ pub fn load_harms<S: AsRef<str>>(
             .iter()
             .filter_map(|change| change.harm.as_deref())
         {
-            let at = format!("gauge `{gauge}`");
+            let at = loaded.gauge_at(gauge);
             match harms.get(harm) {
                 Some(rules) if rules.takes_from != gauge => {
                     let takes_from = &rules.takes_from;

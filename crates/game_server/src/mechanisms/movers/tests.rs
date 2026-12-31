@@ -64,6 +64,7 @@ fn packs() -> LoadedPacks {
         screen_files: &[("box.ron", SCREEN)],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     }])

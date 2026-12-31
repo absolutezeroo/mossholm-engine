@@ -139,17 +139,22 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Gauges, harms and statuses
 
-- **Files**: `gauges`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
+- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
 - **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
-- **Other packs**: add their own; replace the looks, not the rules.
+- **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
+  end, a status it gives, and what moves it, by the `name` of the change; a change without a name only goes with all the others).
+  Two that say one thing of a gauge otherwise are refused, unless one depends on the other. A gauge is named alone: they are few,
+  and in no group. It is not taken away whole, since harms, statuses, items and saved players name it: `without: ["changes", "gives"]`
+  and `shown_to: nobody` leave one that neither moves nor shows. Replace the looks of harms and statuses, not yet their rules.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
 - **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
 - **Kept**: a value without its gauge stays saved, unused.
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
-- **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`
+- **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
+  `content/examples_creatures/rules/gauge_changes`
 - **Holes**: `MS-07`, `MS-10`, `MS-11`, `MS-18`
 
 ### Modes

@@ -525,6 +525,15 @@ alike: it ends the snapshot and is hashed. The changes, their tests, `start`, `w
 server's, so changing them asks nothing of a client. `GaugeTable::new` holds a server's list to
 what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snapshot_and_hostile_ones_are_refused`.
 
+`rules/gauge_changes/<name>.ron` (`src/gauges/changes.rs`) says what a pack changes of the gauges of those it depends on, `gauges` and
+`changes` (`GaugeSays`, a gauge's own fields, all of them optional). In a file, `without` comes first, then `instead`, which takes
+the place of the change of the same `name`, then what is added; a name misspelt is refused, never added nor lost unsaid. Files are
+taken a pack after those it depends on (`crate::changes`, shared with creatures and looks), whatever the order they are given in.
+Each file is judged by itself, then each changed gauge as any other, and that one gauge alone gives a status, on what they come to.
+All of it is in `load_gauges`, before the bounds are hashed and sent. `LoadedPacks::gauge_changes` has the files that made each
+changed gauge, which `gauge_at` puts in the messages of harms and statuses. A creature's own gauge is changed with its creature.
+Tests: `src/gauges/tests/changes.rs`.
+
 ## Harms
 
 ADR 0086. `load_harms` (`src/pack_rules/harms.rs`) reads every pack's `rules/harms/` after the packs are loaded, and

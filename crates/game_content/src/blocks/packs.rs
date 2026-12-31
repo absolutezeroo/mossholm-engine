@@ -26,7 +26,7 @@ use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
 use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
-use crate::gauges::{GaugeSource, PackGauges, load_gauges};
+use crate::gauges::{GaugeSource, LoadedGauges, PackGauges, load_gauges};
 use crate::items::{
     ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
 };
@@ -42,8 +42,8 @@ use crate::{
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
 /// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` and `body_changes/` files (ADR 0055),
-/// its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its `rules/gauges/` files
-/// (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
+/// its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its `rules/gauges/` and
+/// `rules/gauge_changes/` files (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -56,6 +56,7 @@ pub struct PackSource<'a, S> {
     pub screen_files: &'a [(S, S)],
     pub sky_files: &'a [(S, S)],
     pub gauge_files: &'a [(S, S)],
+    pub gauge_change_files: &'a [(S, S)],
     pub mode_files: &'a [(S, S)],
     /// `hand.ron` alone, or nothing: how a bare hand strikes (ADR 0101).
     pub hand_files: &'a [(S, S)],
@@ -77,6 +78,7 @@ pub struct PackTexts {
     pub screens: Vec<(String, String)>,
     pub skies: Vec<(String, String)>,
     pub gauges: Vec<(String, String)>,
+    pub gauge_changes: Vec<(String, String)>,
     pub modes: Vec<(String, String)>,
     /// `hand.ron` alone, or nothing.
     pub hand: Vec<(String, String)>,
@@ -103,6 +105,7 @@ impl PackTexts {
             screens: folder("screens")?,
             skies: folder("world/skies")?,
             gauges: folder("rules/gauges")?,
+            gauge_changes: folder("rules/gauge_changes")?,
             modes: folder("rules/modes")?,
             hand: (file(HAND)?.into_iter())
                 .map(|text| (HAND.to_owned(), text))
@@ -123,6 +126,7 @@ impl PackTexts {
             screen_files: &self.screens,
             sky_files: &self.skies,
             gauge_files: &self.gauges,
+            gauge_change_files: &self.gauge_changes,
             mode_files: &self.modes,
             hand_files: &self.hand,
         }
@@ -146,8 +150,11 @@ pub struct LoadedPacks {
     pub screens: ScreenDefs,
     /// Every sky's rules, and which one worlds have (ADR 0080).
     pub skies: PackSkies,
-    /// Every gauge and its rules (ADR 0086).
+    /// Every gauge and its rules, as the packs have changed them (ADR 0086).
     pub gauges: PackGauges,
+    /// The files of `rules/gauge_changes/` that each changed gauge is made with, by its name: for whoever says what is
+    /// wrong of a gauge ([`Self::gauge_at`]). Neither in the content hash nor sent.
+    pub gauge_changes: BTreeMap<String, Vec<String>>,
     /// Every mode, and the one a new world proposes (ADR 0099).
     pub modes: ModeTable,
     pub manifests: Vec<PackManifest>,
@@ -169,6 +176,15 @@ pub struct LoadedPacks {
 }
 
 impl LoadedPacks {
+    /// The gauge `name` as messages show it where one of its rules is wrong: with the files that changed it, which may be
+    /// the ones at fault.
+    pub(crate) fn gauge_at(&self, name: &str) -> String {
+        match self.gauge_changes.get(name) {
+            Some(files) => format!("gauge `{name}`, changed by {}", files.join(", ")),
+            None => format!("gauge `{name}`"),
+        }
+    }
+
     /// The pack `id` of the set, if loaded.
     #[must_use]
     pub fn manifest(&self, id: &str) -> Option<&PackManifest> {
@@ -282,7 +298,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut body_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
-    let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut gauge_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut mode_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut hand: Option<StrikesRules> = None;
     let mut sources = BTreeMap::new();
@@ -301,7 +317,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         item_files.push(pack.item_files);
         body_files.push([pack.body_files, pack.body_change_files]);
         sky_files.push(pack.sky_files);
-        gauge_files.push(pack.gauge_files);
+        gauge_files.push([pack.gauge_files, pack.gauge_change_files]);
         mode_files.push(pack.mode_files);
         let struck = load_hand(pack.dir, manifest, pack.hand_files, &mut errors);
         hand = hand.or(struck);
@@ -461,13 +477,17 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .iter()
         .zip(&dirs)
         .zip(&gauge_files)
-        .map(|(((manifest, _), dir), files)| GaugeSource {
+        .map(|(((manifest, _), dir), &[files, changes])| GaugeSource {
             dir,
             manifest,
             files,
+            changes,
         })
         .collect();
-    let gauges = or_told(load_gauges(&gauge_packs), &mut errors)?;
+    let LoadedGauges {
+        gauges,
+        changed_by: gauge_changes,
+    } = or_told(load_gauges(&gauge_packs), &mut errors)?;
     let mode_packs: Vec<ModeSource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -512,6 +532,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         screens: ScreenDefs::new(screens),
         skies,
         gauges,
+        gauge_changes,
         modes,
         components,
         rules,
