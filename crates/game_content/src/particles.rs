@@ -3,7 +3,6 @@
 //! file ([`BlockParticles`]). Read by the client alone, checked by [`load_particles`]: neither in the
 //! content hash nor sent. A server that asks for an effect says its name.
 
-mod blocks;
 mod bodies;
 mod file;
 mod load;
@@ -12,11 +11,11 @@ mod resolve;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-pub use crate::between::Between;
-pub(crate) use blocks::need_problems;
-pub use blocks::{
-    BlockEvent, BlockParticles, GivenOff, GivenOffFile, Neighbour, ParticlesOfBlock, Side,
+pub use crate::appearance::particles::{
+    BlockEvent, BlockParticles, GivenOff, GivenOffFile, MAX_GIVEN_OFF, MAX_STARTED, Neighbour,
+    ParticlesOfBlock, Side,
 };
+pub use crate::between::Between;
 pub use bodies::{ClipParticles, PartParticles};
 pub(crate) use bodies::{clip_problems, part_problems};
 pub(crate) use file::AppearsFile;
@@ -44,10 +43,6 @@ pub const MAX_EMITTERS: usize = 8;
 pub const MAX_APPEARS: usize = 8;
 /// The most points of a list over a life.
 pub const MAX_LIFE_KEYS: usize = 8;
-/// The most effects one event, contact or end starts.
-pub const MAX_STARTED: usize = 8;
-/// The most effects a block gives off by itself.
-pub const MAX_GIVEN_OFF: usize = 8;
 /// The most bytes one file may have, checked before it is parsed.
 pub const MAX_PARTICLE_FILE_BYTES: usize = 64 * 1024;
 

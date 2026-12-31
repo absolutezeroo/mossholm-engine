@@ -18,7 +18,9 @@ mod layers;
 mod model;
 mod moving;
 mod pack;
+pub(crate) mod particles;
 mod playing;
+pub(crate) mod sounds;
 mod states;
 mod turned;
 

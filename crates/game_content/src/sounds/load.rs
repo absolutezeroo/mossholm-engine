@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 
-use super::blocks::{MOST_MUFFLES, OwnSounds, checked_events, events_of, named};
 use super::file::{AmbienceFile, SetFile, SoundFile};
 use super::places::{Ambience, Band, Near, NowAndThen};
 use super::{
@@ -13,6 +12,7 @@ use super::{
     MAX_SOUNDS, Sound, SoundSet, Sounds,
 };
 use crate::appearance::AppearanceEntry;
+use crate::appearance::sounds::{MOST_MUFFLES, OwnSounds, checked_events, events_of, named};
 use crate::between::Between;
 use crate::checks::{Checks, replaced};
 use crate::lang::is_text_key;

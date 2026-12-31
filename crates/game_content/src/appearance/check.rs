@@ -7,8 +7,8 @@ use game_voxel::BlockRegistry;
 
 use super::entry::{AppearanceEntry, Connect, ConnectWith, MAX_FLUID_FOG_DISTANCE, OffsetEntry};
 use super::files::TextureSet;
+use super::sounds::SoundsOfBlock;
 use super::{model, moving, states};
-use crate::sounds::SoundsOfBlock;
 use crate::texture_meta::MAX_ANIMATION_SPEED;
 use crate::{
     ContentError,
