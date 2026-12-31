@@ -237,6 +237,9 @@ fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Audio));
     press(&mut app, "tab:controls");
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Controls));
+    // The actions' buttons are under them.
+    press(&mut app, "tab:pad");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Pad));
 }
 
 #[test]

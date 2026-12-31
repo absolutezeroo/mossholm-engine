@@ -49,7 +49,7 @@ use crate::video::screens::Screens;
 
 /// The game's own pages, in the tab strip's order: button name, key of the label. The packs' come
 /// before the last one.
-const PAGES: [(Page, &str, &str); 5] = [
+const PAGES: [(Page, &str, &str); 6] = [
     (Page::Video, "tab:video", "mossholm.options.page.video"),
     (Page::Audio, "tab:audio", "mossholm.options.page.audio"),
     (
@@ -58,6 +58,7 @@ const PAGES: [(Page, &str, &str); 5] = [
         "mossholm.options.page.controls",
     ),
     (Page::Keys, "tab:keys", "mossholm.options.page.keys"),
+    (Page::Pad, "tab:pad", "mossholm.options.page.pad"),
     (
         Page::Advanced,
         "tab:advanced",
@@ -340,8 +341,8 @@ fn refill_rows(
     spawn_rows(&mut commands, *list, &screen, &sources);
 }
 
-/// The rows of the chosen page: the actions' keys, or its settings, for Advanced all those up
-/// to the level, under their section's name.
+/// The rows of the chosen page: its settings, for Advanced all those up to the level, under their section's name; then,
+/// where it has them, the actions' keys or buttons.
 fn spawn_rows(
     commands: &mut Commands<'_, '_>,
     list: Entity,
@@ -349,15 +350,28 @@ fn spawn_rows(
     sources: &RowSources<'_>,
 ) {
     let page = screen.page();
-    if page == Page::Keys {
+    if page != Page::Keys {
+        spawn_settings(commands, list, screen, sources);
+    }
+    if let Some(device) = keys::device_of(page) {
         let keys = keys::Keys {
+            device,
             actions: &sources.actions,
             keymap: &sources.keymap,
             labels: &sources.labels,
         };
         keys::spawn_page(commands, list, keys, sources.parts());
-        return;
     }
+}
+
+/// The settings of the chosen page.
+fn spawn_settings(
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    screen: &OptionsScreen,
+    sources: &RowSources<'_>,
+) {
+    let page = screen.page();
     let Some(store) = sources.store.as_deref() else {
         return;
     };

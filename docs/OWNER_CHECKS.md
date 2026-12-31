@@ -652,6 +652,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     so in orange. The picture of a post in the errand is as high as the words, on their line. A long line of a tooltip goes on under itself, never out of the window.
 15g. **The inventory without the mouse.** Open it, leave the mouse alone: the arrows go through every slot, the grid, the recipes (past the last row shown too), the tabs;
     the tooltip and the colour follow. Enter takes a stack, Space puts one, Escape puts it back then closes, Delete throws one. Tab goes from one part to the next.
+15h. **A controller.** Plugged in at the title: make a world, enter it, walk, look, break and place, open the inventory (Y), move a stack, close (B), pause (Start), without touching
+    anything else. The button that closes a screen does not make the character jump. Options, Controller: another button for the jump.
 
 ## Stopping (5 minutes)
 

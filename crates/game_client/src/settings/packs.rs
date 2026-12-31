@@ -24,7 +24,7 @@ use crate::content::{pack_folders, read_file};
 use crate::fields::read::{Any, Reader, unwrap_option};
 use crate::fields::{FieldKind, FieldMeta, FieldValue, Level, MODS, Page, Scale, SettingKey};
 use crate::input::action::{ACTIONS, ActionMeta};
-use crate::input::trigger::{RESERVED, Trigger};
+use crate::input::trigger::{PAUSES, RESERVED, Trigger};
 
 /// The `mods` map: pack id, setting name, value.
 pub(crate) type ModValues = BTreeMap<String, BTreeMap<String, FieldValue>>;
@@ -128,19 +128,32 @@ impl PackOptions {
             if ACTIONS.iter().any(|own| own.name == name) {
                 refuse("is already used by the game".to_owned());
             }
-            let mut defaults = Vec::new();
+            let (mut defaults, mut pads) = (Vec::new(), Vec::new());
             for key in &action.keys {
                 match Trigger::named(key) {
                     None => refuse(format!("`{key}` is not a key")),
                     Some(Trigger::Key(reserved)) if RESERVED.contains(&reserved) => {
                         refuse(format!("`{key}` is a key of the game that cannot change"));
                     }
+                    Some(trigger) if trigger.is_of_pad() => {
+                        refuse(format!("`{key}` is a controller's: it goes in `pads`"));
+                    }
                     Some(trigger) => defaults.push(trigger),
+                }
+            }
+            for button in &action.pads {
+                match Trigger::named(button) {
+                    Some(Trigger::Pad(PAUSES)) => {
+                        refuse(format!("`{button}` pauses the game: it cannot change"));
+                    }
+                    Some(trigger) if trigger.is_of_pad() => pads.push(trigger),
+                    _ => refuse(format!("`{button}` is not a button of a controller")),
                 }
             }
             self.actions.push(ActionMeta {
                 name,
                 defaults: defaults.leak(),
+                pads: pads.leak(),
                 pack,
             });
         }

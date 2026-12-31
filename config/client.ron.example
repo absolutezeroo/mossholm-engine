@@ -307,6 +307,30 @@
         // example { "mossholm.jump": ["Space", "MouseBack"], "mossholm.sneak": [] }: [] is no
         // key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).
         // bindings: {},
+        // The buttons of a controller for each action you changed, by its name, as the keys. For
+        // example { "mossholm.jump": ["PadWest"], "mossholm.sneak": [] }. A button is named by its
+        // place (PadSouth is A, or a cross), the left stick by its ways (StickUp).
+        // pads: {},
+    ),
+    // A controller: its sticks. Its buttons are in "keys".
+    pad: (
+        // How fast the right stick looks, pushed whole.
+        // Range: 100 to 5000.
+        // look_speed: 900.0,
+        // Pushing the right stick up looks down.
+        // invert_y: false,
+        // How far from its middle the right stick begins to look. Raise it if the view turns alone.
+        // Range: 0 to 0.9.
+        // dead_zone: 0.12,
+        // How far a stick is pushed to walk, or to move in a menu.
+        // Range: 0.1 to 0.95.
+        // stick_press: 0.4,
+        // How long a way is held in a menu before it repeats, in milliseconds.
+        // Range: 100 to 2000.
+        // repeat_after_ms: 400,
+        // Between two repeats of a way held in a menu, in milliseconds.
+        // Range: 20 to 1000.
+        // repeat_every_ms: 110,
     ),
     // The picture: field of view, window, frame rate.
     video: (

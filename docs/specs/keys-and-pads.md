@@ -33,7 +33,7 @@ The menus are used whole from the keyboard. A mod's screen was not: only one tha
 
 | Button | In the interface | In the game, by default |
 |---|---|---|
-| Cross, left stick | Arrows (held, they repeat) | Stick: walk. Cross: up the view, left and right the previous and next item, down throw |
+| Cross, left stick | Arrows (held, they repeat) | Stick: walk, whole speed in eight ways. Cross: up the view, left and right the previous and next item, down throw |
 | South (A) | Enter | Jump |
 | East (B) | Escape | Sneak |
 | West (X) | Space | Pick the block aimed at |
@@ -41,14 +41,14 @@ The menus are used whole from the keyboard. A mod's screen was not: only one tha
 | Shoulders | Shift+Tab, Tab | Previous, next item |
 | Triggers | - | Left: use. Right: break |
 | Left stick pressed | R | Sprint |
-| Right stick | Turns the wheel | Look |
+| Right stick | Page Up, Page Down | Look |
 | Right stick pressed | Delete | - |
-| Start | Escape | Pause |
+| Start | Escape | Pause: nobody else's |
 
-- The buttons of the game are the player's, in the options and in `client.ron` (`PadSouth`, `StickLeftUp`...), beside the keys of each action: a pack's action takes them too.
+- The buttons of the game are the player's, on a page of the options and in `client.ron` (`keys.pads`, by names such as `PadSouth` or `StickUp`), apart from the keys: who changes a key keeps the button. A pack's action says its own, `pads`.
 - **A press that opened a screen does nothing in it**, and one that closed it does nothing in the game: a button counts where it went down.
-- The words that name a key (`{0}` of a hint) name the device used last.
 - Sensitivity, the dead zone and the vertical way are settings (`client.ron`, section `pad`).
+- The right stick is a mouse that moves: the free camera and the wheel of the emotes have it too, and the mouse's own sensitivity counts.
 - Several controllers are one. One that is taken away lets go of all it held.
 - Typing a text from a controller needs the system's own keyboard.
 
@@ -64,7 +64,7 @@ The interface's size, less motion and the arrangement of the displays were there
 
 ## 4. What packs may do
 
-Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the colours it takes when the player asks for contrast. A pack's action may name buttons of a controller among its `keys`.
+Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the colours it takes when the player asks for contrast. A pack's action names its buttons of a controller, `pads`, beside its `keys`.
 
 ## 5. Left out
 
@@ -72,7 +72,8 @@ Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the c
 - A size for the system's cursor: the system has it.
 - Reading aloud: the widgets say what they are to the system (AccessKit); nobody tried it with a reader, so nothing is claimed.
 - Vibration.
-- Pictures of buttons: their names, as for the keys.
+- Pictures of buttons, and hints that change with the device in hand: their names in the options, as for the keys.
+- Walking slowly by pushing a stick a little: the message a client sends of its moves has ways, not speeds.
 
 ## 6. Failure modes, each a test
 
@@ -86,7 +87,7 @@ Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the c
 | Step | What | State |
 |---|---|---|
 | 1 | The keyboard on the slots, every screen | written 2026-12-31 |
-| 2 | The controller | |
+| 2 | The controller | written 2026-12-31 |
 | 3 | Larger texts, contrast, opacity | |
 
 ## Decisions

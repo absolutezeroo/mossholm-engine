@@ -268,7 +268,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### The player's options and keys
 
 - **Files**: `client-settings`, `client-actions`
-- **Data**: settings and keys that a pack adds to the options.
+- **Data**: settings and actions that a pack adds to the options, each action with its keys and its buttons of a controller (`pads`).
 - **Other packs**: names are of their pack, and nobody takes another's.
 - **Scripts**: none yet: neither a key nor a setting of a pack reaches one.
 - **Shown**: on the pages of the options, the words by keys.

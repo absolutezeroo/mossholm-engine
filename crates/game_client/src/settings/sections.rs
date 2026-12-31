@@ -22,6 +22,7 @@ use crate::fields::read::{Any, Reader, Section, doc, section};
 use crate::fields::{
     Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
 };
+use crate::input::pad::PadSettings;
 use crate::input::{KeyBindings, KeyNames};
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
@@ -404,6 +405,49 @@ section! {
         /// example { "mossholm.jump": ["Space", "MouseBack"], "mossholm.sneak": [] }: [] is no
         /// key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).
         bindings: BTreeMap<String, KeyNames> = Any => {
+            level: Level::Advanced,
+        },
+        /// The buttons of a controller for each action you changed, by its name, as the keys. For
+        /// example { "mossholm.jump": ["PadWest"], "mossholm.sneak": [] }. A button is named by its
+        /// place (PadSouth is A, or a cross), the left stick by its ways (StickUp).
+        pads: BTreeMap<String, KeyNames> = Any => {
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// A controller: its sticks. Its buttons are in "keys".
+    "pad": PadLayer => PadSettings {
+        /// How fast the right stick looks, pushed whole.
+        look_speed: f32 = 100.0..=5000.0 => {
+            scale: Scale::Exponential,
+            page: Page::Pad,
+            level: Level::Player,
+            percent: true,
+        },
+        /// Pushing the right stick up looks down.
+        invert_y: bool = Any => {
+            page: Page::Pad,
+            level: Level::Player,
+        },
+        /// How far from its middle the right stick begins to look. Raise it if the view turns alone.
+        dead_zone: f32 = 0.0..=0.9 => {
+            step: 0.01,
+            page: Page::Pad,
+            level: Level::Player,
+        },
+        /// How far a stick is pushed to walk, or to move in a menu.
+        stick_press: f32 = 0.1..=0.95 => {
+            step: 0.05,
+            level: Level::Advanced,
+        },
+        /// How long a way is held in a menu before it repeats, in milliseconds.
+        repeat_after_ms: u64 = 100..=2000 => {
+            level: Level::Advanced,
+        },
+        /// Between two repeats of a way held in a menu, in milliseconds.
+        repeat_every_ms: u64 = 20..=1000 => {
             level: Level::Advanced,
         },
     }

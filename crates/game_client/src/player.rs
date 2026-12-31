@@ -6,6 +6,7 @@ pub mod camera;
 pub mod control;
 pub mod correction;
 pub mod input_gate;
+mod pad;
 
 use bevy::prelude::*;
 
@@ -20,5 +21,6 @@ pub fn plugin(app: &mut App) {
         aim::plugin,
         control::plugin,
         correction::plugin,
+        pad::plugin,
     ));
 }

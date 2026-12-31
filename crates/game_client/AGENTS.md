@@ -145,6 +145,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - A key read for the player is an action of `src/input/action.rs`, read through
   `input::Actions` by its name, never a `KeyCode` (ADR 0049); Escape, F4, the F3 chords and the
   menus' own keys stay keys. A plugin whose systems read `Actions` calls `input::ensure`.
+- Never read a controller for the interface: it presses the interface's keys (`player::pad`). In the game its buttons
+  are actions (`input::Device::Pad`).
 - Never read keys before the F3 chord system (`PreUpdate` after `InputSystems`). Bind by
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
@@ -248,6 +250,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Light thread, shading, fog; what they follow each frame | `src/terrain/light/`, `src/shading/`, `src/scene_light/` | Light and shading |
 | Looks and textures from packs | `src/content.rs`, `src/block_textures.rs`, `src/block_textures/` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |
+| A controller: the keys it presses in the interface, its look | `src/player/pad.rs`, `src/input/pad.rs` | Player: camera, aiming and edits, "A controller" |
 | Camera, crosshair, aim, fly; what marks the local player | `src/player/`, `src/local_player.rs` | Player: camera, aiming and edits |
 | Player model, skins, looks | `src/character/` | Characters |
 | The player's character in a screen (`Figure`) | `src/character/portrait.rs`, `src/character/raster.rs`, `src/screens/figure.rs` | Characters, "The character in a screen" |

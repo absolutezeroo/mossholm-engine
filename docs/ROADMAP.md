@@ -473,7 +473,7 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 | UI-16 | Tests of the interface that repeat, and measures; begun with UI-07, extended by each step | UI-07 |
 | UI-10 | The displays over the game share the screen: places, priorities, the player's own arrangement, what a script says in one: `docs/specs/displays.md`; written 2026-12-31, scripts included (`displays`, API 0.31.0, protocol 81), neither compiled nor tested; the owner's checks left (`OWNER_CHECKS.md`, 15d and 15e) | — |
 | UI-11 | Texts with roles, pictures and names of items, translated whole, and sentences with several values (`with`), in the menus, the screens, the displays and the tooltips: `docs/specs/rich-text.md`; written 2026-12-31, neither compiled nor tested; the owner's check left (`OWNER_CHECKS.md`, 15f). `with` in a menu when one needs it | — |
-| UI-13 | A screen used whole from the keyboard, then from a controller; larger texts, contrast: `docs/specs/keys-and-pads.md`, its steps there; step 1 (the keyboard) written 2026-12-31, neither compiled nor tested; the owner's check left (`OWNER_CHECKS.md`, 15g) | UI-08 |
+| UI-13 | A screen used whole from the keyboard, then from a controller; larger texts, contrast: `docs/specs/keys-and-pads.md`, its steps there; steps 1 (the keyboard) and 2 (the controller) written 2026-12-31, neither compiled nor tested; the owner's checks left (`OWNER_CHECKS.md`, 15g and 15h) | UI-08 |
 | UI-12 | New ways to lay out, each when a screen needs it | UI-08 |
 | UI-15 | Sounds a style changes, if a pack needs it | — |
 | UI-14 | Models shown in a screen, beyond the player's | UI-16 |

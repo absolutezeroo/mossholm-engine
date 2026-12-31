@@ -31,8 +31,24 @@ impl KeyLabels {
             Trigger::Mouse(button) => {
                 texts.say("mossholm.key.mouse_other", &[&format!("{button:?}")])
             }
+            // `PadLeftShoulder` is the text `mossholm.pad.left_shoulder`.
+            Trigger::Pad(_) | Trigger::Stick(_) => texts.get(&pad_key(trigger)),
         }
     }
+}
+
+/// The key of the text that names a button or a stick of a controller.
+pub(crate) fn pad_key(trigger: Trigger) -> String {
+    let name = trigger.name();
+    let name = name.strip_prefix("Pad").unwrap_or(&name);
+    let mut key = "mossholm.pad".to_owned();
+    for letter in name.chars() {
+        if letter.is_uppercase() {
+            key.push(if key.ends_with("pad") { '.' } else { '_' });
+        }
+        key.push(letter.to_ascii_lowercase());
+    }
+    key
 }
 
 /// The digit rows keep their digits: they are printed on the keys, even where they type another

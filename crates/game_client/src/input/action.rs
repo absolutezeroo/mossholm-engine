@@ -1,9 +1,10 @@
 //! The game's own actions, their names and their default keys ([`ACTIONS`]); with
 //! the packs' ([`ActionList`]).
 
-use bevy::prelude::{KeyCode, MouseButton, Resource};
+use bevy::prelude::{GamepadButton, KeyCode, MouseButton, Resource};
 
-use super::trigger::Trigger;
+use super::Device;
+use super::trigger::{StickWay, Trigger};
 
 pub const FORWARD: &str = "mossholm.forward";
 pub const BACK: &str = "mossholm.back";
@@ -44,11 +45,20 @@ pub const SLOTS: [&str; 9] = [
 pub struct ActionMeta {
     pub name: &'static str,
     pub defaults: &'static [Trigger],
+    /// Its default buttons of a controller.
+    pub pads: &'static [Trigger],
     /// The name of the pack that declares it; empty for the game's own.
     pub pack: &'static str,
 }
 
 impl ActionMeta {
+    pub fn defaults_on(&self, device: Device) -> &'static [Trigger] {
+        match device {
+            Device::Keys => self.defaults,
+            Device::Pad => self.pads,
+        }
+    }
+
     /// The key of its label in the language files (ADR 0073): `my_mod.wave` is
     /// `my_mod.action.wave`.
     pub fn text_key(&self) -> String {
@@ -74,40 +84,111 @@ impl Default for ActionList {
     }
 }
 
-const fn action(name: &'static str, defaults: &'static [Trigger]) -> ActionMeta {
+const fn action(
+    name: &'static str,
+    defaults: &'static [Trigger],
+    pads: &'static [Trigger],
+) -> ActionMeta {
     ActionMeta {
         name,
         defaults,
+        pads,
         pack: "",
     }
 }
 
 /// The game's own actions, in the order the options list them.
 pub const ACTIONS: &[ActionMeta] = &[
-    action(FORWARD, &[Trigger::Key(KeyCode::KeyW)]),
-    action(BACK, &[Trigger::Key(KeyCode::KeyS)]),
-    action(LEFT, &[Trigger::Key(KeyCode::KeyA)]),
-    action(RIGHT, &[Trigger::Key(KeyCode::KeyD)]),
-    action(JUMP, &[Trigger::Key(KeyCode::Space)]),
-    action(SPRINT, &[Trigger::Key(KeyCode::ShiftLeft)]),
-    action(SNEAK, &[Trigger::Key(KeyCode::ControlLeft)]),
-    action(BREAK, &[Trigger::Mouse(MouseButton::Left)]),
-    action(USE, &[Trigger::Mouse(MouseButton::Right)]),
-    action(NEXT_BLOCK, &[Trigger::Key(KeyCode::KeyE)]),
-    action(PREVIOUS_BLOCK, &[Trigger::Key(KeyCode::KeyQ)]),
-    action(SLOTS[0], &[Trigger::Key(KeyCode::Digit1)]),
-    action(SLOTS[1], &[Trigger::Key(KeyCode::Digit2)]),
-    action(SLOTS[2], &[Trigger::Key(KeyCode::Digit3)]),
-    action(SLOTS[3], &[Trigger::Key(KeyCode::Digit4)]),
-    action(SLOTS[4], &[Trigger::Key(KeyCode::Digit5)]),
-    action(SLOTS[5], &[Trigger::Key(KeyCode::Digit6)]),
-    action(SLOTS[6], &[Trigger::Key(KeyCode::Digit7)]),
-    action(SLOTS[7], &[Trigger::Key(KeyCode::Digit8)]),
-    action(SLOTS[8], &[Trigger::Key(KeyCode::Digit9)]),
-    action(VIEW, &[Trigger::Key(KeyCode::F5)]),
-    action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)]),
-    action(EMOTES, &[Trigger::Key(KeyCode::KeyB)]),
-    action(INVENTORY, &[Trigger::Key(KeyCode::KeyI)]),
-    action(THROW, &[Trigger::Key(KeyCode::KeyG)]),
-    action(PICK_BLOCK, &[Trigger::Mouse(MouseButton::Middle)]),
+    action(
+        FORWARD,
+        &[Trigger::Key(KeyCode::KeyW)],
+        &[Trigger::Stick(StickWay::Up)],
+    ),
+    action(
+        BACK,
+        &[Trigger::Key(KeyCode::KeyS)],
+        &[Trigger::Stick(StickWay::Down)],
+    ),
+    action(
+        LEFT,
+        &[Trigger::Key(KeyCode::KeyA)],
+        &[Trigger::Stick(StickWay::Left)],
+    ),
+    action(
+        RIGHT,
+        &[Trigger::Key(KeyCode::KeyD)],
+        &[Trigger::Stick(StickWay::Right)],
+    ),
+    action(
+        JUMP,
+        &[Trigger::Key(KeyCode::Space)],
+        &[Trigger::Pad(GamepadButton::South)],
+    ),
+    action(
+        SPRINT,
+        &[Trigger::Key(KeyCode::ShiftLeft)],
+        &[Trigger::Pad(GamepadButton::LeftThumb)],
+    ),
+    action(
+        SNEAK,
+        &[Trigger::Key(KeyCode::ControlLeft)],
+        &[Trigger::Pad(GamepadButton::East)],
+    ),
+    action(
+        BREAK,
+        &[Trigger::Mouse(MouseButton::Left)],
+        &[Trigger::Pad(GamepadButton::RightTrigger2)],
+    ),
+    action(
+        USE,
+        &[Trigger::Mouse(MouseButton::Right)],
+        &[Trigger::Pad(GamepadButton::LeftTrigger2)],
+    ),
+    action(
+        NEXT_BLOCK,
+        &[Trigger::Key(KeyCode::KeyE)],
+        &[
+            Trigger::Pad(GamepadButton::RightTrigger),
+            Trigger::Pad(GamepadButton::DPadRight),
+        ],
+    ),
+    action(
+        PREVIOUS_BLOCK,
+        &[Trigger::Key(KeyCode::KeyQ)],
+        &[
+            Trigger::Pad(GamepadButton::LeftTrigger),
+            Trigger::Pad(GamepadButton::DPadLeft),
+        ],
+    ),
+    action(SLOTS[0], &[Trigger::Key(KeyCode::Digit1)], &[]),
+    action(SLOTS[1], &[Trigger::Key(KeyCode::Digit2)], &[]),
+    action(SLOTS[2], &[Trigger::Key(KeyCode::Digit3)], &[]),
+    action(SLOTS[3], &[Trigger::Key(KeyCode::Digit4)], &[]),
+    action(SLOTS[4], &[Trigger::Key(KeyCode::Digit5)], &[]),
+    action(SLOTS[5], &[Trigger::Key(KeyCode::Digit6)], &[]),
+    action(SLOTS[6], &[Trigger::Key(KeyCode::Digit7)], &[]),
+    action(SLOTS[7], &[Trigger::Key(KeyCode::Digit8)], &[]),
+    action(SLOTS[8], &[Trigger::Key(KeyCode::Digit9)], &[]),
+    action(
+        VIEW,
+        &[Trigger::Key(KeyCode::F5)],
+        &[Trigger::Pad(GamepadButton::DPadUp)],
+    ),
+    action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)], &[]),
+    action(EMOTES, &[Trigger::Key(KeyCode::KeyB)], &[]),
+    action(
+        INVENTORY,
+        &[Trigger::Key(KeyCode::KeyI)],
+        &[Trigger::Pad(GamepadButton::North)],
+    ),
+    action(
+        THROW,
+        &[Trigger::Key(KeyCode::KeyG)],
+        &[Trigger::Pad(GamepadButton::DPadDown)],
+    ),
+    action(
+        PICK_BLOCK,
+        &[Trigger::Mouse(MouseButton::Middle)],
+        &[Trigger::Pad(GamepadButton::West)],
+    ),
 ];
