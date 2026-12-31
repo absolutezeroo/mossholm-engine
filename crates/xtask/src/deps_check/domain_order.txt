@@ -47,12 +47,14 @@ domain creatures
 domain opening
 domain metrics
 domain consuming
+domain drawing
 domain mode_switch
 domain commands
 domain lan
 domain item_use
 domain emotes
 domain striking
+domain flights
 domain intents
 domain scripts
 domain shutdown

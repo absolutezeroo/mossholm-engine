@@ -9,8 +9,9 @@ use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
 use game_content::bodies::BodyNoises;
 use game_content::items::{
-    ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems, StrikingItems,
+    ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems, StrikingItems, ThrownItems,
 };
+use game_content::projectiles::PackProjectiles;
 use game_content::screens::SlotRules;
 use game_content::skies::Daylight;
 use game_content::statuses::PackStatuses;
@@ -125,6 +126,9 @@ pub struct ContentRules {
     pub holders: Arc<HolderItems>,
     /// What the items that strike do (ADR 0101), by name: likewise.
     pub striking: Arc<StrikingItems>,
+    /// What flies does, and what the items throw (ADR 0105), by name: likewise.
+    pub projectiles: Arc<PackProjectiles>,
+    pub thrown: Arc<ThrownItems>,
     /// What becomes of the items that lie in the world (ADR 0091), by name: likewise.
     pub lying: Arc<LyingItems>,
     /// The blocks that work alone, and what slots take: likewise.
@@ -161,6 +165,8 @@ impl ContentRules {
             held,
             holders,
             striking,
+            projectiles,
+            thrown,
             lying,
             scripted,
             containers,
@@ -206,6 +212,8 @@ impl ContentRules {
             held: Arc::new(held.clone()),
             holders: Arc::new(holders.clone()),
             striking: Arc::new(striking.clone()),
+            projectiles: Arc::new(projectiles.clone()),
+            thrown: Arc::new(thrown.clone()),
             lying: Arc::new(lying.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),

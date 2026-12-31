@@ -27,6 +27,7 @@ mod commands;
 mod config;
 mod consuming;
 mod creatures;
+mod drawing;
 mod edit;
 mod effects;
 mod emotes;
@@ -34,6 +35,7 @@ mod explain;
 mod exposure;
 mod failures;
 mod far;
+mod flights;
 mod gauges;
 mod gaze;
 mod intents;
@@ -237,7 +239,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                (gaze::plugin, gauges::plugin, consuming::plugin, item_use::plugin, striking::plugin),
+                (gaze::plugin, gauges::plugin, consuming::plugin, drawing::plugin, item_use::plugin, striking::plugin, flights::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

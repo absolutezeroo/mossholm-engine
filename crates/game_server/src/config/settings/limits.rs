@@ -18,6 +18,7 @@ use crate::emotes::EmoteLimits;
 use crate::exposure::Exposure;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
+use crate::flights::FlightLimits;
 use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
 use crate::inventory::{InventoryLimits, MoversLimits, SlotActionLimits, WorksLimits};
@@ -496,6 +497,14 @@ impl ServerConfig {
     /// How far back a blow puts those it strikes (validated by `load`).
     pub fn strike_limits(&self) -> StrikeLimits {
         StrikeLimits::of_ms(self.strike_rewind_ms.value)
+    }
+
+    /// The limits of what flies (validated by `load`).
+    pub fn flight_limits(&self) -> FlightLimits {
+        FlightLimits::of(
+            self.projectiles_per_player.value,
+            self.projectiles_moved_per_tick.value,
+        )
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

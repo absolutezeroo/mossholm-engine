@@ -650,6 +650,12 @@
     // strikes on a slow link, and strikes more often who just got behind a wall.
     // Range: 0 to 500.
     strike_rewind_ms: 250,
+    // The most projectiles of one player in the air: one more is not thrown, and nothing is
+    // taken from them. 0: nobody throws any. Range: 0 to 1024.
+    projectiles_per_player: 32,
+    // The most projectiles in the air of the whole world, moved at each tick: one more is
+    // not thrown. Range: 16 to 16384.
+    projectiles_moved_per_tick: 1024,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

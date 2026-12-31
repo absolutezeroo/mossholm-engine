@@ -434,6 +434,12 @@ impl ProjectileRules {
 pub struct PackProjectiles(BTreeMap<String, ProjectileRules>);
 
 impl PackProjectiles {
+    /// These, unchecked.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn of(projectiles: impl IntoIterator<Item = (String, ProjectileRules)>) -> Self {
+        Self(projectiles.into_iter().collect())
+    }
+
     /// Each with its name, sorted by it: in the order of the [`FlightTable`].
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &ProjectileRules)> {
         self.0.iter().map(|(name, rules)| (name.as_str(), rules))

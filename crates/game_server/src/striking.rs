@@ -33,10 +33,10 @@ use lightyear::prelude::ControlledBy;
 use crate::consuming::Consumes;
 use crate::creatures::harmed::{Attacker, Dies};
 use crate::creatures::{CreatureJudge, Creatures, Kinds, Touching};
-use crate::gauges::{BodyRules, Dead, GaugeStep};
+use crate::gauges::{BodyRules, Dead, GaugeStep, Source};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::item_use::Uses;
-use crate::mechanisms::TouchRules;
+use crate::mechanisms::{HarmKind, TouchRules};
 use crate::protected::{Areas, SafePlaces};
 use crate::rights::may_strike;
 use crate::rights::{Rights, ServerRights};
@@ -46,6 +46,7 @@ use crate::trail::{MOST_BACK, PlayerTrail};
 
 mod players;
 
+pub(crate) use players::{Hit, Struck};
 use players::{follow_players, forget_the_way};
 
 /// Default and range of `strike_rewind_ms`.
@@ -281,9 +282,9 @@ impl Behind {
     }
 }
 
-/// Whom a blow meets. As near, a player comes first.
+/// Whom a blow meets, or what flies. As near, a player comes first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum Met {
+pub(crate) enum Met {
     Player(PlayerId, Entity),
     Creature(CreatureId),
 }
@@ -311,7 +312,7 @@ fn strike(
     ),
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Fighter, Without<Placing>>,
-    mut others: players::Struck<'_, '_>,
+    mut others: Struck<'_, '_>,
 ) {
     let (Some(mut world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
         return;
@@ -402,8 +403,10 @@ fn strike(
             if !may_strike(server.as_deref(), rights, rules) {
                 return Err("its player may not strike");
             }
-            if matches!(action.act, Act::Consuming { .. }) && action.act.shows_at(now) {
-                return Err("its player consumes something");
+            if matches!(action.act, Act::Consuming { .. } | Act::Drawing { .. })
+                && action.act.shows_at(now)
+            {
+                return Err("its player consumes or draws something");
             }
             if !items.saves().accepts_edits() {
                 return Err("what it does could not be saved");
@@ -478,39 +481,34 @@ fn strike(
                 Met::Player(_, player) => others.feet(player),
                 Met::Creature(id) => creatures.feet(id),
             };
+            let Landing { by, deals, .. } = landing;
             let Some(feet) = feet else {
                 continue;
             };
-            let keeps_out = |player: PlayerId, from: SubBlockPos| {
-                let areas = areas.as_deref();
-                areas.is_some_and(|areas| areas.forbids(Some(player), from.block(), true))
-            };
-            if keeps_out(landing.by.player, feet) || safe.hold(feet) {
+            if is_spared(areas.as_deref(), &safe, by, (who, feet)) {
                 continue;
             }
-            // Between players, only what the other could give back: nobody strikes from where they may not be struck.
-            let from = landing.by.feet;
-            if let Met::Player(other, _) = who
-                && (keeps_out(other, from) || safe.hold(from))
-            {
-                continue;
-            }
-            let Landing { by, deals, .. } = landing;
             any |= match who {
-                Met::Player(_, player) => others.strike(player, landing, &harms, now),
-                Met::Creature(id) => {
-                    let touching = Touching {
-                        player: by.player,
-                        id,
-                        item: by.with,
-                        harm: Some(&harm.name),
+                Met::Player(_, player) => {
+                    let hit = Hit {
+                        harm: landing.harm,
+                        amount: deals.amount,
+                        source: Source::Player {
+                            by: by.player,
+                            with: by.with,
+                        },
+                        from: (by.feet, landing.blow.yaw),
+                        push: deals.push,
                     };
-                    // Asked only of what the blow would take from. One that is spared was still in its way.
-                    let lets = !creatures.takes_harm(id, harm, &creature_kinds)
-                        || (judge.as_mut())
-                            .is_none_or(|judge| judge.lets(world, &mut creatures, &touching));
-                    let struck =
-                        lets && creatures.harm(id, (harm, deals.amount), *by, &creature_kinds);
+                    others.strike(player, &hit, &harms, now)
+                }
+                Met::Creature(id) => {
+                    let struck = strikes_creature(
+                        world,
+                        (&mut creatures, &creature_kinds, judge.as_deref_mut()),
+                        (id, *by),
+                        (harm, deals.amount),
+                    );
                     if struck {
                         let from = (*by, landing.blow.yaw);
                         creatures.push(id, from, deals.push, &creature_kinds);
@@ -523,6 +521,45 @@ fn strike(
             items.take_uses(landing.player, stack, costs);
         }
     }
+}
+
+/// Whether where one is keeps `by` from harming it: an area it may not touch, or a place where nothing harms. Between
+/// players, only what the other could give back: nobody strikes from where they may not be struck.
+pub(crate) fn is_spared(
+    areas: Option<&Areas>,
+    safe: &SafePlaces<'_>,
+    by: &Attacker,
+    (who, feet): (Met, SubBlockPos),
+) -> bool {
+    let keeps_out = |player: PlayerId, from: SubBlockPos| {
+        areas.is_some_and(|areas| areas.forbids(Some(player), from.block(), true))
+    };
+    if keeps_out(by.player, feet) || safe.hold(feet) {
+        return true;
+    }
+    match who {
+        Met::Player(other, _) => keeps_out(other, by.feet) || safe.hold(by.feet),
+        Met::Creature(_) => false,
+    }
+}
+
+/// Takes `amount` by `harm` from the creature `id`, struck by `by`, if whoever is asked lets it: whether anything was taken.
+pub(crate) fn strikes_creature(
+    world: &mut VoxelWorld,
+    (creatures, kinds, judge): (&mut Creatures, &Kinds, Option<&mut CreatureJudge>),
+    (id, by): (CreatureId, Attacker),
+    (harm, amount): (&HarmKind, i32),
+) -> bool {
+    let touching = Touching {
+        player: by.player,
+        id,
+        item: by.with,
+        harm: Some(&harm.name),
+    };
+    // Asked only of what the blow would take from. One that is spared was still in its way.
+    let lets = !creatures.takes_harm(id, harm, kinds)
+        || judge.is_none_or(|judge| judge.lets(world, creatures, &touching));
+    lets && creatures.harm(id, (harm, amount), by, kinds)
 }
 
 #[cfg(test)]

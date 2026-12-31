@@ -11,6 +11,7 @@ use game_sim::{GameModes, PlayerMode, VoxelWorld};
 use lightyear::prelude::ControlledBy;
 
 use crate::consuming::Consuming;
+use crate::drawing::Drawing;
 use crate::edit::EditLimiter;
 use crate::inventory::{GridsBack, ItemSystem, NotExchanged};
 use crate::joining::{KeptMode, set_of};
@@ -43,7 +44,7 @@ pub(crate) struct ModeChanged {
 type Changing = (
     &'static SessionPlayer,
     &'static mut KeptMode,
-    Option<&'static mut Consuming>,
+    (Option<&'static mut Consuming>, Option<&'static mut Drawing>),
     Option<&'static mut PlayerAction>,
     Option<&'static ControlledBy>,
 );
@@ -109,7 +110,7 @@ impl ModeSwitch<'_, '_> {
     ) -> Result<Option<ModeChanged>, NotChanged> {
         let modes = self.modes.as_ref().ok_or(NotChanged::NoMode)?;
         let (name, rules) = modes.0.get(to).ok_or(NotChanged::NoMode)?;
-        let (&whose, mut kept, consuming, action, owner) =
+        let (&whose, mut kept, (consuming, drawing), action, owner) =
             (self.players.get_mut(player)).map_err(|_| NotChanged::NoPlayer)?;
         if !items.saves().accepts_edits() {
             return Err(NotChanged::NotSaving);
@@ -149,7 +150,10 @@ impl ModeSwitch<'_, '_> {
         if let Some(mut consuming) = consuming {
             consuming.cut_short();
         }
-        // Mining or consuming: both are over.
+        if let Some(mut drawing) = drawing {
+            drawing.cut_short();
+        }
+        // Mining, consuming or drawing: all are over.
         if let Some(mut action) = action
             && action.act != Act::Nothing
         {

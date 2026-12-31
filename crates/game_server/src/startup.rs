@@ -96,6 +96,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.lying_limits())
         .insert_resource(config.creature_limits())
         .insert_resource(config.strike_limits())
+        .insert_resource(config.flight_limits())
         .insert_resource(config.works_limits())
         .insert_resource(config.movers_limits())
         .insert_resource(config.slow_tick_settings())
@@ -806,6 +807,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
             .with_statuses(&rules.statuses, &names)
             .with_consumed(&rules.consumed, &names)
             .with_held(&rules.held);
+    let flights = crate::flights::FlightRules::new(&rules.projectiles, &rules.thrown, &bodies);
+    world.insert_resource(flights);
     world.insert_resource(bodies);
     world.insert_resource(crate::inventory::WornItems(Arc::clone(&rules.held)));
     world.insert_resource(crate::inventory::Holders(Arc::clone(&rules.holders)));

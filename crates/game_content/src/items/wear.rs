@@ -102,7 +102,8 @@ pub struct UseCosts {
     pub strike: u16,
     /// It threw something, itself or what it `takes`: 1 without this. Thrown itself, it is worn before it leaves.
     pub throw: u16,
-    /// A harm came to its player while it was `drawn`, even when nothing of it was left to take: 0 without this.
+    /// A harm took something from its player while it was `drawn`: 0 without this. What resists all of a harm so wears
+    /// by none.
     pub guard: u16,
     /// Worn, a harm took something from its player: by harm, `pack:name`, the nearest counting for the kinds of
     /// it, `{"mymod:blow": 1}`. Nothing for a harm it does not say.

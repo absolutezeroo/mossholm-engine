@@ -20,6 +20,7 @@ use super::status::{Lasting, StatusKinds};
 pub(crate) struct GivenKinds {
     held: BTreeMap<String, Vec<u16>>,
     worn: BTreeMap<String, Vec<u16>>,
+    drawn: BTreeMap<String, Vec<u16>>,
     /// All those an item gives.
     decided: BTreeSet<u16>,
 }
@@ -33,7 +34,11 @@ impl GivenKinds {
         };
         let held = items.iter().map(|(item, rules)| (item, &*rules.gives));
         let worn = items.worn().map(|(item, rules)| (item, &*rules.gives));
-        Self::of(held.map(numbers).collect(), worn.map(numbers).collect())
+        let drawn = items.drawn().map(|(item, rules)| (item, &*rules.gives));
+        let mut all = Self::of(held.map(numbers).collect(), worn.map(numbers).collect());
+        all.drawn = drawn.map(numbers).collect();
+        all.decided.extend(all.drawn.values().flatten());
+        all
     }
 
     fn of(held: BTreeMap<String, Vec<u16>>, worn: BTreeMap<String, Vec<u16>>) -> Self {
@@ -41,8 +46,17 @@ impl GivenKinds {
         Self {
             held,
             worn,
+            drawn: BTreeMap::new(),
             decided,
         }
+    }
+
+    /// The same of an item that is drawn.
+    #[cfg(test)]
+    pub fn and_drawn(mut self, item: &str, gives: &[u16]) -> Self {
+        self.drawn.insert(item.to_owned(), gives.to_vec());
+        self.decided.extend(gives);
+        self
     }
 
     /// Items that give these statuses, by number.
@@ -64,6 +78,11 @@ impl GivenKinds {
     /// What the item `name` gives whoever has it in hand.
     pub fn held(&self, name: &str) -> &[u16] {
         self.held.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// What the item `name` gives whoever draws it, besides.
+    pub fn drawn(&self, name: &str) -> &[u16] {
+        self.drawn.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// What the item `name` gives whoever wears it.
@@ -90,6 +109,15 @@ impl ItemsGive {
             *times = times.saturating_add(1);
         }
         Self(all)
+    }
+
+    /// These, and one time more each of `kinds`.
+    pub fn and(mut self, kinds: &[u16]) -> Self {
+        for &kind in kinds {
+            let times = self.0.entry(kind).or_default();
+            *times = times.saturating_add(1);
+        }
+        self
     }
 }
 
