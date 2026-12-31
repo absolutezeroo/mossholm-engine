@@ -25,6 +25,8 @@
     ],
     does: [
         (name: "bolt", rank: 30, when: harmed_within(4), while: harmed_within(4), do: flee(from: striker, to: 9)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Into the water, and down; else away.
         (name: "plunge", rank: 21, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), do: go_to(blocks: ["water"], within: 10, pace: run), again_s: (3, 6)),
         (name: "dive", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 40)]), do: flee(from: cause("fear"), to: 8, pace: swim_fast), again_s: (2, 4)),

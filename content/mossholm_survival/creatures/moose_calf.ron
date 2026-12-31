@@ -6,7 +6,7 @@
     body: "mossholm_survival:moose_calf",
     grows: (into: "moose_cow", after_s: (1600, 2100)),
     gauges: {
-        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     does: [
         // To its mother before all but what it fears, and before it sleeps.

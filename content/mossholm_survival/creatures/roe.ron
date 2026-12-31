@@ -3,7 +3,7 @@
     based_on: "roebuck",
     body: "mossholm_survival:roe",
     gauges: {
-        "life": (max: 7, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 7, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     does: [
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 45), while: gauge(name: "fear", at_least: 15),

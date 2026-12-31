@@ -6,7 +6,7 @@
     body: "mossholm_survival:raccoon_kit",
     grows: (into: "raccoon", after_s: (1100, 1500)),
     gauges: {
-        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     does: [
         // To its mother before all but what it fears, and before it sleeps.

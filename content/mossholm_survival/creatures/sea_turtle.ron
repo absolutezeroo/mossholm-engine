@@ -3,7 +3,7 @@
     body: "mossholm_survival:sea_turtle",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         // Its breath: 143 seconds under water, and one or two at the surface to have it back.
         "breath": (max: 100, changes: [(each_s: -0.7, when: breathless), (each_s: 60, when: not(breathless))]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),

@@ -4,7 +4,7 @@
     tags: ["mossholm_survival:prey", "mossholm_survival:fishers"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 12, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 12, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         // Its breath: 167 seconds under water, and one or two at the surface to have it back.
         "breath": (max: 100, changes: [(each_s: -0.6, when: breathless), (each_s: 60, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -7)]),

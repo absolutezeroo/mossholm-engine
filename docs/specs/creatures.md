@@ -351,7 +351,7 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V3 | Ways: searches off the tick, shared, checked as walked | It goes round a wall, opens nothing it should not | V1 |
 | V4 | They stay: saved with their chunk; come with the land and over time | A land that has its animals | V2, V3 |
 | V5 | Groups, calls, day and night, sounds, colours and sizes | Herds | V2 |
-| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then striking, homes and young (written with F3 of `fauna.md`); falls, fluids and blocks that harm it are left | Hunting, then being hunted | C6 of `item-components.md` |
+| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then striking, homes and young (written with F3 of `fauna.md`); falls, fluids and blocks ("What the world does to one") | Hunting, then being hunted | C6 of `item-components.md` |
 | V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item: planned in "V7: raising", ADR 0102 | A farm | V4, V5 |
 | V8 | Scripts | A mod's own creature | V2 |
 | V9 | In water and in the air | Fish, birds | V3 |
@@ -367,7 +367,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - On its way it looks two blocks ahead, and jumps, turns or stops: never off a drop deeper than two of its jumps, never
   into a fluid it is not already in, never beside a chunk that is not loaded.
 - No block is placed where one stands, by the server's word and in the client's prediction. What a piston pushes, what
-  falls and what flows does not ask: left out for its cost, to be settled with what harms them (V6).
+  falls and what flows does not ask: left out for its cost (`MS-25`).
 - To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` could hold some
   now that they are saved: not written.
 
@@ -419,7 +419,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   file of the sky says otherwise (`daylight`).
 - The game's: each of the twelve animals has its file. Rabbits and birds come back slowly; the others do not, before V7 and V10.
 - `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
-- Left for later: `most_close` (V7), a world's option against danger (V6).
+- Left for later: a world's option against danger.
 
 ### What V5 is
 
@@ -498,6 +498,20 @@ Two that were fed have young, which take after both. No message changes. Where i
   ease and some of what it ate. One a time, up to two chicks, three piglets or kits. What differs: `timid`, `woolly`, `milky`, `laying`.
 - Left: scripts hear of a birth (`creatures.on_came`, `how` is `"born"`), and neither of whom, nor read or set a trait, nor have two breed (`MS-23`). The wild ones have none by themselves: that is
   for the populations (V10).
+
+### What the world does to one is (the rest of V6, written 2026-12-31, neither compiled nor tested)
+
+What harms a player harms a creature, by the same rules: `harms/*.ron` for a fall that ends, `hurts` of a block, `contact` of a fluid with the statuses it gives and ends, `cushions`, places where
+nothing harms. No message changes, nothing more is saved.
+
+- `creatures/suffers.rs` looks at one that moved every 5 ticks, at one that came to rest or beside which a block changed once, and at one that is harmed where it is as often as that harms. One that rests
+  on the grass costs nothing. Far from every player nothing happens to it.
+- `resists: {"fall": 100}` in its file: how much of a kind of harm does nothing to it. What hurts by such harms alone is no peril on its way: a pack's own walks through lava. A status adds to it.
+- A harm that `gives` a status gives it to creatures too, whoever or whatever struck.
+- It drowns by its own gauges, as it starves: `breath` goes down when `breathless`, and `life` when there is none left. All that live on land have fifteen seconds; those that dive, their own.
+- What nobody did has no striker: `harmed_within` holds, `knows(who: striker)` does not, and a deed may ask for that. The game's run a few steps.
+- The game's: birds, cats, climbers and what weighs nothing do not suffer from falls; a cow pushed off a cliff does.
+- Left: what a piston pushes or what falls onto one does nothing to it yet (`MS-25`). A creature does not know that one is on fire but by its status, which no client shows on it.
 
 ### What V7d is (written 2026-12-31, neither compiled nor tested)
 

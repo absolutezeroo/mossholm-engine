@@ -6,7 +6,7 @@
     without: ["breeds", "does.court", "gauges.ease", "gives", "resists_push"],
     grows: (into: "pig", after_s: (1100, 1400)),
     gauges: {
-        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     // What it eats from the hand has it grow sooner.
     takes: [

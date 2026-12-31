@@ -40,6 +40,14 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
         r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)},
             does: [(name: "idle", do: stand(s: 1000))])"#,
     )]);
+    let bodies = bodies();
+    let mut creatures = Creatures::default();
+    let id = there.put(&mut creatures, &field(), "one", 0, 0);
+    (there, bodies, creatures, id)
+}
+
+/// What the game's blocks, fluids and harms do to a body, with the statuses above beside its own.
+pub(in crate::creatures) fn bodies() -> BodyRules {
     let loaded = game_content::test_support::shipped();
     let manifest = loaded.manifest(GAME_PACK_ID).unwrap();
     let harms = HarmSource {
@@ -61,11 +69,9 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let names = GaugeNames(loaded.gauges.table());
     let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
-    let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
-        .with_statuses(&statuses, &names);
-    let mut creatures = Creatures::default();
-    let id = there.put(&mut creatures, &field(), "one", 0, 0);
-    (there, bodies, creatures, id)
+    let (rules, blocks) = (&loaded.rules, &loaded.registry);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    BodyRules::new(flow.into(), touch.into(), &names).with_statuses(&statuses, &names)
 }
 
 pub(in crate::creatures) fn ticks(

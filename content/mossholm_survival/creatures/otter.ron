@@ -4,7 +4,7 @@
     tags: ["mossholm_survival:fishers"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 6, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 6, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         // Its breath: 62 seconds under water, and one or two at the surface to have it back.
         "breath": (max: 100, changes: [(each_s: -1.6, when: breathless), (each_s: 60, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
@@ -32,6 +32,8 @@
             do: attack(who: striker, by: "bite", s: 1.5, blows: 1, pace: walk), again_s: (5, 9)),
         (name: "dive_away", rank: 31, when: all([in_fluid, harmed_within(6)]), while: harmed_within(6), do: flee(from: striker, to: 22, pace: swim_fast)),
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 22)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         (name: "plunge", rank: 22, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), do: go_to(blocks: ["water"], within: 20, pace: run), again_s: (4, 8)),
         (name: "slip_away", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 40)]), do: flee(from: cause("fear"), to: 16, pace: swim_fast), again_s: (2, 5)),
         (name: "flee", rank: 20, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), while: gauge(name: "fear", at_least: 15),

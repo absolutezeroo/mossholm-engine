@@ -41,11 +41,12 @@ impl Lasts {
         self.held.is_empty()
     }
 
-    /// What is left to it of `amount` of the harm `harm`.
-    pub fn resisted(&self, harm: &str, amount: i32) -> i32 {
+    /// What is left of `amount` of the harm `harm` to one that has these, and whose kind does not take `own` hundredths of it.
+    pub fn resisted(&self, harm: &str, own: u8, amount: i32) -> i32 {
         let resisted = (self.resists.iter())
             .find(|(name, _)| &**name == harm)
-            .map_or(0, |(_, percent)| (*percent).min(100));
+            .map_or(own, |(_, percent)| percent.saturating_add(own))
+            .min(100);
         let left = i64::from(amount) * i64::from(100 - resisted) / 100;
         i32::try_from(left).unwrap_or(amount)
     }
@@ -231,9 +232,13 @@ impl Creatures {
         Some(held.until.map(left))
     }
 
-    /// Ends those whose time is over, and gives what follows them.
+    /// Gives what the harms that struck since the last call do, then ends those whose time is over, and gives what follows them.
     pub(super) fn end_due_statuses(&mut self, bodies: &BodyRules, kinds: &Kinds) {
         let now = self.now;
+        for (id, status) in std::mem::take(&mut self.harm_gives) {
+            // Nothing is done if it cannot be had.
+            self.give_status(id, (&status, None), (bodies, kinds)).ok();
+        }
         while let Some(&(at, id)) = self.ends.first() {
             if at > now {
                 break;
@@ -345,7 +350,7 @@ impl Creatures {
     }
 }
 
-/// Ends the statuses whose time is over, before the creatures think.
+/// Gives the statuses of the harms of the last tick, and ends those whose time is over, before the creatures think.
 pub(super) fn end_statuses(
     mut creatures: ResMut<'_, Creatures>,
     (bodies, kinds): (Res<'_, BodyRules>, Res<'_, Kinds>),

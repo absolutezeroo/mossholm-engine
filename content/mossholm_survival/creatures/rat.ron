@@ -4,7 +4,7 @@
     body: "mossholm_survival:rat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     // It goes round what is in its way: it knows the place.
     ways: (drops: 6, fluids: swims),

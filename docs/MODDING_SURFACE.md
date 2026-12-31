@@ -178,7 +178,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`
 - **Data**: body, gauges, deeds, calls, blows, ages, what it takes, what it gives while it lives (a table, for what a player uses on it or by a deed), what is left in
-  hand, what it becomes, with whom it has young, when, how many and among how many (`breeds`), what differs from one to another, is handed on and strays (`traits`), what it eats of what lies on the ground, from how far and how it goes there (the step `eat_item`), what may be seen of it (`shows`, and `shown` of its look), where it comes from; what it senses, how long it remembers,
+  hand, what it becomes, with whom it has young, when, how many and among how many (`breeds`), what differs from one to another, is handed on and strays (`traits`), what it eats of what lies on the ground, from how far and how it goes there (the step `eat_item`), how much of each harm does nothing to it (`resists`: falls, blocks, fluids and blows harm it by the same files as a player), what may be seen of it (`shows`, and `shown` of its look), where it comes from; what it senses, how long it remembers,
   and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
   bounds of the server's cost (eight known, no noise past 72 blocks, a mate looked for within 24 blocks), and what "beside" is: 3 blocks from a mate, half a block before what is eaten.
@@ -195,7 +195,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`
+- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`
 
 ### Small life
 

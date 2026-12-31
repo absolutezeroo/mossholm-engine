@@ -6,7 +6,9 @@
         // Up as one comes near its young, or strikes it: it makes it strike.
         "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -6)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
         // Up each time it is fed: at ease, and fed, it looks for another that is too.
@@ -53,6 +55,8 @@
             while: gauge(name: "life", at_least: 4), do: attack(who: cause("anger"), by: "ram", s: (5, 9), blows: 2), again_s: (1, 3)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 24)),

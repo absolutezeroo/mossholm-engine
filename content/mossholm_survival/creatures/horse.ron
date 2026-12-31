@@ -5,7 +5,7 @@
     body: "mossholm_survival:horse",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 16, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 16, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
     },
     senses: (sees: (range: 26, angle: 340), hears: 1.6, smells: 8),

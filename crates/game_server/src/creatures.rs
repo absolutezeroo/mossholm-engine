@@ -20,7 +20,7 @@
 //!
 //! Some eat what lies on the ground ([`eats`]).
 //!
-//! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]). They strike one another, and the
+//! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]): falls, blocks and fluids too ([`suffers`]). They strike one another, and the
 //! players ([`blows`]).
 //!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
@@ -46,6 +46,7 @@ mod scripted;
 mod senses;
 mod spawns;
 mod statuses;
+mod suffers;
 mod tell;
 mod touched;
 mod traits;
@@ -261,6 +262,7 @@ pub(crate) struct Creature {
     born: Vec<StoredTrait>,
     /// Whether it may have young, as it last thought.
     ready: bool,
+    suffers: suffers::Suffers,
 }
 
 /// Which of what its kind may show is seen of a creature, by its number there.
@@ -384,6 +386,12 @@ pub struct Creatures {
     yields: Vec<Yield>,
     /// Those that ask for one of a stack that lies beside them.
     eats: Vec<(CreatureId, LyingId)>,
+    /// Those whose body was stepped in the tick: where each was before, or that it came to rest.
+    went: Vec<(CreatureId, Option<SubBlockPos>)>,
+    /// When each of those that something there harms is looked at again.
+    burns: BTreeSet<(u64, CreatureId)>,
+    /// The statuses that the harms and the fluids of the tick give.
+    harm_gives: Vec<(CreatureId, Box<str>)>,
 }
 
 /// What the bodies of creatures are moved in.
@@ -487,6 +495,7 @@ impl Creatures {
             lasts: statuses::Lasts::default(),
             born: Vec::new(),
             ready: false,
+            suffers: suffers::Suffers::default(),
         };
         self.all.insert(number, creature);
         self.put_in(chunk, kind, number);
@@ -976,6 +985,7 @@ impl Creatures {
         self.now += 1;
         let now = self.now;
         self.blows.clear();
+        self.went.clear();
         self.killed.retain(|_, at| *at + KILL_KNOWN > now);
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
@@ -1148,8 +1158,10 @@ impl Creatures {
                 creature.told = now;
                 self.changed.insert(id);
             }
+            self.went.push((id, None));
             return;
         }
+        self.went.push((id, Some(was.pos)));
         // It was there until the tick before this one.
         creature
             .trail
@@ -1415,6 +1427,7 @@ fn step_creatures(
     creatures.tick(&kinds, land, over, limits.moved_per_tick);
     let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && !limits.strike_players);
     let players = creatures.land_blows(&kinds, land, &rules.touch, spares);
+    creatures.suffer(&kinds, land, &rules, |feet| safe.hold(feet));
     // Written only then: a write marks it changed.
     if !players.is_empty() {
         struck.0.extend(players);

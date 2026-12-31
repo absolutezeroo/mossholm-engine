@@ -1,4 +1,4 @@
-//! Creatures harmed (ADR 0101), by a player or by another creature: the bodies a blow may meet, put back to where its attacker saw them; what a
+//! Creatures harmed (ADR 0101), by a player, by another creature or by the world ([`super::suffers`]): the bodies a blow may meet, put back to where its attacker saw them; what a
 //! harm takes from one, by the gauge of its own that the kind of harm names; and its death.
 //!
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
@@ -148,8 +148,9 @@ impl Creatures {
         let Some(kind) = kinds.get(creature.kind) else {
             return false;
         };
-        let amount = creature.lasts.resisted(&harm.name, amount);
         let rules = &kind.rules;
+        let own = rules.resists(&harm.name);
+        let amount = creature.lasts.resisted(&harm.name, own, amount);
         let named = |(name, _): &(Box<str>, _)| **name == *harm.takes_from;
         let Some(gauge) = rules.measures.iter().position(named) else {
             return false;
@@ -172,6 +173,9 @@ impl Creatures {
                 by: by.and_then(|met| met.who.player()),
                 by_creature: by.and_then(|met| met.who.creature()),
             }));
+            if let Some(status) = &harm.gives {
+                self.harm_gives.push((id, status.as_str().into()));
+            }
             self.thinks_soon(id);
             self.write_by(id, now);
         }

@@ -84,6 +84,12 @@ pub struct Fall {
 }
 
 impl Fall {
+    /// Whether it is under way.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.from.is_some()
+    }
+
     /// A tick that brought the feet from `before` to `feet`. `ends`: what it is in, or how it goes,
     /// ends a fall without harm. How far it fell, in units, when it lands.
     ///
