@@ -110,4 +110,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0101 | [Who is struck is found by the server, in what the attacker saw](0101-who-is-struck-is-found-by-the-server-in-what-the-attacker-saw.md) | Accepted (2026-12-28) |
 | 0102 | [What a player does to a creature is a rule of its file, and what comes of it is saved with it](0102-what-a-player-does-to-a-creature-is-a-rule-of-its-file.md) | Proposed (2026-12-28) |
 | 0103 | [Small life that only makes a place alive is each client's own](0103-small-life-that-only-makes-a-place-alive-is-each-clients-own.md) | Proposed (2026-12-30) |
-| 0104 | [A failing script loses its event, and a pack out of commands waits](0104-a-failing-script-loses-its-event-and-a-noisy-pack-waits.md) | Proposed (2026-12-30) |
+| 0104 | [A failing script loses its event, and a pack out of commands waits](0104-a-failing-script-loses-its-event-and-a-noisy-pack-waits.md) | Accepted (2026-12-31) |
