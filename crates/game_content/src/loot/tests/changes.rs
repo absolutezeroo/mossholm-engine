@@ -142,7 +142,8 @@ const ADDS: &str = r#"(changes: ["base:pods"], entries: [(item: "one:gem", chanc
 fn several_packs_add_to_one_table() {
     let one = changing("one", &["base"], &[("more.ron", ADDS)]);
     let two = r#"(changes: ["base:pods"], entries: [(item: "two:gem", chance: 20), (item: "two:gem", chance: 21)])"#;
-    let two = changing("two", &["base"], &[("more.ron", two)]);
+    let its = [("more.ron", two)];
+    let two = changing("two", &["base"], &its);
     let loot = load_mods(&[BASE, one, two]).unwrap();
     let expected = [
         ("two:gem", 20),
@@ -171,7 +172,8 @@ fn a_last_that_is_added_hides_nothing_that_another_adds() {
     let last = r#"(changes: ["base:pods"], entries: [(item: "base:gem", chance: 1, last: true)])"#;
     let expected = [("one:gem", 10), ("base:gem", 1), ("whole", 1_000)];
     for id in ["a", "z"] {
-        let stops = changing(id, &["base"], &[("stop.ron", last)]);
+        let its = [("stop.ron", last)];
+        let stops = changing(id, &["base"], &its);
         let one = changing("one", &["base"], &[("more.ron", ADDS)]);
         let loot = load_mods(&[BASE, one, stops]).unwrap();
         let found = entries(&loot, "base:pods");
@@ -219,16 +221,19 @@ fn two_packs_that_add_a_last_are_refused() {
 #[test]
 fn an_entry_takes_a_place_only_where_there_is_one() {
     let again = r#"(changes: ["base:pods", "base:sack"], instead: [(name: "seed", item: "one:gem", chance: 9)])"#;
-    let one = changing("one", &["base"], &[("x.ron", again)]);
+    let its = [("x.ron", again)];
+    let one = changing("one", &["base"], &its);
     let loot = load_mods(&[BASE, one]).unwrap();
     let expected = listed(&[("whole", 1_000), ("seed", 9), ("base:gem", 7)]);
     assert_eq!(entries(&loot, "base:pods"), expected);
     assert_eq!(loot.tables["base:sack"].entries.len(), 1);
     // One that a pack it depends on took away leaves no place, and the entry would be lost unsaid.
     let gone = r#"(changes: ["base:pods"], without: ["seed"])"#;
-    let one = changing("one", &["base"], &[("x.ron", gone)]);
+    let its = [("x.ron", gone)];
+    let one = changing("one", &["base"], &its);
     let again = r#"(changes: ["base:pods"], instead: [(name: "seed", item: "two:gem")])"#;
-    let two = changing("two", &["base", "one"], &[("x.ron", again)]);
+    let its = [("x.ron", again)];
+    let two = changing("two", &["base", "one"], &its);
     let error = load_mods(&[BASE, one, two]).unwrap_err();
     assert!(error.contains("has an entry named `seed`"), "{error}");
 }
@@ -258,9 +263,11 @@ fn what_a_pack_depends_on_through_another() {
 fn an_entry_is_changed_by_its_name() {
     let again =
         r#"(changes: ["base:pods"], instead: [(name: "seed", item: "one:gem", chance: 100)])"#;
-    let one = changing("one", &["base"], &[("again.ron", again)]);
+    let its = [("again.ron", again)];
+    let one = changing("one", &["base"], &its);
     let gone = r#"(changes: ["base:pods"], without: ["whole"])"#;
-    let two = changing("two", &["base"], &[("gone.ron", gone)]);
+    let its = [("gone.ron", gone)];
+    let two = changing("two", &["base"], &its);
     let loot = load_mods(&[BASE, one, two]).unwrap();
     let expected = listed(&[("seed", 100), ("base:gem", 7)]);
     assert_eq!(entries(&loot, "base:pods"), expected);
@@ -268,7 +275,8 @@ fn an_entry_is_changed_by_its_name() {
     assert_eq!(seed.item.as_deref(), Some("one:gem"));
     // Taken away and said again by one file, it is what the file says, before the others.
     let both = r#"(changes: ["base:pods"], without: ["seed"], entries: [(name: "seed", item: "one:gem", chance: 9)])"#;
-    let one = changing("one", &["base"], &[("both.ron", both)]);
+    let its = [("both.ron", both)];
+    let one = changing("one", &["base"], &its);
     let loot = load_mods(&[BASE, one]).unwrap();
     let expected = listed(&[("seed", 9), ("whole", 1_000), ("base:gem", 7)]);
     assert_eq!(entries(&loot, "base:pods"), expected);
@@ -278,13 +286,15 @@ fn an_entry_is_changed_by_its_name() {
 #[test]
 fn a_table_is_replaced_or_emptied() {
     let whole = r#"(replaces: ["base:pods"], entries: [(item: "one:gem", chance: 3)])"#;
-    let one = changing("one", &["base"], &[("pods.ron", whole)]);
+    let its = [("pods.ron", whole)];
+    let one = changing("one", &["base"], &its);
     let loot = load_mods(&[BASE, one]).unwrap();
     assert_eq!(entries(&loot, "base:pods"), listed(&[("one:gem", 3)]));
     let pods = Drops::Table("base:pods".to_owned());
     assert_eq!(loot.blocks.get("base:bush"), Some(&pods));
     let empty = r#"(replaces: ["base:pods", "base:sack"])"#;
-    let one = changing("one", &["base"], &[("none.ron", empty)]);
+    let its = [("none.ron", empty)];
+    let one = changing("one", &["base"], &its);
     let loot = load_mods(&[BASE, one]).unwrap();
     assert!(entries(&loot, "base:pods").is_empty());
     assert!(entries(&loot, "base:sack").is_empty());
@@ -370,15 +380,19 @@ fn two_packs_that_say_one_thing_otherwise_are_refused() {
 #[test]
 fn a_pack_changes_what_one_it_depends_on_changed() {
     let adds = r#"(changes: ["base:pods"], entries: [(name: "extra", item: "one:gem")])"#;
-    let one = changing("one", &["base"], &[("x.ron", adds)]);
+    let its = [("x.ron", adds)];
+    let one = changing("one", &["base"], &its);
     let gone = r#"(changes: ["base:pods"], without: ["extra", "whole", "seed"])"#;
-    let two = changing("two", &["base", "one"], &[("x.ron", gone)]);
+    let its = [("x.ron", gone)];
+    let two = changing("two", &["base", "one"], &its);
     let loot = load_mods(&[BASE, one, two]).unwrap();
     assert_eq!(entries(&loot, "base:pods"), listed(&[("base:gem", 7)]));
     let whole = r#"(replaces: ["base:pods"], entries: [(item: "one:gem", chance: 3)])"#;
-    let one = changing("one", &["base"], &[("x.ron", whole)]);
+    let its = [("x.ron", whole)];
+    let one = changing("one", &["base"], &its);
     let adds = r#"(changes: ["base:pods"], entries: [(item: "two:gem")])"#;
-    let two = changing("two", &["base", "one"], &[("x.ron", adds)]);
+    let its = [("x.ron", adds)];
+    let two = changing("two", &["base", "one"], &its);
     let loot = load_mods(&[BASE, one, two]).unwrap();
     let expected = listed(&[("two:gem", 1_000), ("one:gem", 3)]);
     assert_eq!(entries(&loot, "base:pods"), expected);
@@ -521,7 +535,8 @@ fn each_mistake_of_a_change_is_told() {
     // Nor may a pack change what another changes with.
     let one = changing("one", &["base"], &[("more.ron", ADDS)]);
     let two = r#"(replaces: ["one:more"])"#;
-    let two = changing("two", &["base", "one"], &[("x.ron", two)]);
+    let its = [("x.ron", two)];
+    let two = changing("two", &["base", "one"], &its);
     let error = load_mods(&[BASE, one, two]).unwrap_err();
     assert!(error.contains("`one:more` is no table"), "{error}");
 }
@@ -542,7 +557,8 @@ fn what_changes_a_table_that_is_not_read_is_not_at_fault() {
         ..BASE
     };
     let gone = r#"(changes: ["base:pods"], without: ["seed"])"#;
-    let one = changing("one", &["base"], &[("x.ron", gone)]);
+    let its = [("x.ron", gone)];
+    let one = changing("one", &["base"], &its);
     let error = load_mods(&[base, one]).unwrap_err();
     assert_eq!(error.matches("content/").count(), 1, "{error}");
     assert!(
@@ -555,7 +571,8 @@ fn what_changes_a_table_that_is_not_read_is_not_at_fault() {
 #[test]
 fn an_addition_may_neither_close_a_circle_nor_go_too_deep() {
     let circle = r#"(changes: ["base:pods"], entries: [(table: "base:sack")])"#;
-    let one = changing("one", &["base"], &[("x.ron", circle)]);
+    let its = [("x.ron", circle)];
+    let one = changing("one", &["base"], &its);
     let error = load_mods(&[BASE, one]).unwrap_err();
     for file in ["base/crafting/loot/pods.ron", "base/crafting/loot/sack.ron"] {
         let line = error.lines().find(|line| line.contains(file)).unwrap();
@@ -584,7 +601,8 @@ fn an_addition_may_neither_close_a_circle_nor_go_too_deep() {
     };
     assert!(load_mods(&[round]).is_err());
     let breaks = r#"(changes: ["base:a"], without: ["a"])"#;
-    let one = changing("one", &["base"], &[("x.ron", breaks)]);
+    let its = [("x.ron", breaks)];
+    let one = changing("one", &["base"], &its);
     assert!(load_mods(&[round, one]).is_ok());
 }
 
@@ -593,7 +611,8 @@ fn an_addition_may_neither_close_a_circle_nor_go_too_deep() {
 fn what_is_added_is_bounded() {
     // `base:tall` gives 1,000 beside four times the table, which gives three at most: twenty more are too many.
     let twenty = r#"(changes: ["base:pods"], entries: [(item: "one:gem", count: 20)])"#;
-    let one = changing("one", &["base"], &[("x.ron", twenty)]);
+    let its = [("x.ron", twenty)];
+    let one = changing("one", &["base"], &its);
     let error = load_mods(&[BASE, one]).unwrap_err();
     assert!(error.contains("content/base/blocks/tall.ron"), "{error}");
     assert!(error.contains("it may give 1092 items"), "{error}");
@@ -629,7 +648,8 @@ fn what_is_added_is_bounded() {
 fn a_biome_that_a_change_names_is_told_with_its_file() {
     let cold =
         r#"(changes: ["base:pods"], entries: [(item: "one:gem", when: (biomes: ["one:cold"]))])"#;
-    let one = changing("one", &["base"], &[("x.ron", cold)]);
+    let its = [("x.ron", cold)];
+    let one = changing("one", &["base"], &its);
     let loot = load_mods(&[BASE, one]).unwrap();
     let errors = unknown_biomes(&loot, &[]);
     let [error] = &errors[..] else {

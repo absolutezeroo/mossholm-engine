@@ -140,7 +140,8 @@ fn what_is_based_on_a_changed_body_has_the_change_unless_it_says_otherwise() {
 fn the_noise_of_a_body_is_changed_as_the_rest_of_it() {
     let horse = r#"(bodies: ["game:horse"], changes: (noise: (step: 2, run: 30)))"#;
     let foal = r#"(bodies: ["game:foal"], changes: (noise: (run: 4.5)))"#;
-    let loud = changing("loud", &[("foal.ron", foal), ("horse.ron", horse)]);
+    let its = [("foal.ron", foal), ("horse.ron", horse)];
+    let loud = changing("loud", &its);
     let loaded = load_mods(&[GAME, loud]).unwrap();
     let noise = |step, run| BodyNoise {
         step: Some(step),
@@ -156,7 +157,8 @@ fn the_noise_of_a_body_is_changed_as_the_rest_of_it() {
 
     let quiet =
         r#"(bodies: ["game:horse"], changes: (noise: (step: 1, run: 30), walk: (speed: 5)))"#;
-    let quiet = changing("quiet", &[("horse.ron", quiet)]);
+    let its = [("horse.ron", quiet)];
+    let quiet = changing("quiet", &its);
     let faults = told(&[GAME, loud, quiet]);
     assert_eq!(faults.len(), 1, "{faults:#?}");
     assert!(
