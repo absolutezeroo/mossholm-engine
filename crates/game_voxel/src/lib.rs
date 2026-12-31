@@ -16,6 +16,7 @@ pub mod light;
 pub mod mesher;
 pub mod mining;
 pub mod motion;
+mod names;
 pub mod registry;
 pub mod shape;
 pub mod spatial;

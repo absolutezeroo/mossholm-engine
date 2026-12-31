@@ -1,7 +1,7 @@
 //! What mining a block takes and what a tool gives (ADR 0021 and 0023): data only, read by the
 //! one formula of `game_sim`.
 
-use crate::registry::is_valid_name;
+use crate::names::is_valid_name;
 
 /// The most ticks a block takes with a tool of its class: 200 s at 30 ticks a second.
 pub const MAX_MINING_TICKS: u16 = 6000;
