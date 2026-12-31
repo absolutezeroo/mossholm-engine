@@ -32,6 +32,16 @@ pub use mips::mip_chain;
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
 pub const TEXTURE_SIZE: u32 = 32;
+/// The array of the blocks' textures, for what else shows them; made in
+/// [`UploadsBlocks`].
+#[derive(Resource, Clone, Debug)]
+pub struct BlockArray(pub Handle<Image>);
+
+/// Gives the card the array of the blocks' textures, as the app starts: what binds [`BlockArray`] is made
+/// after it.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct UploadsBlocks;
+
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 /// 32, 16, 8, 4, 2, 1.

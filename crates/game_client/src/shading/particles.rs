@@ -18,7 +18,7 @@ use game_content::particles::Facing;
 use super::ShadingLook;
 use super::frame_light::{FrameLightBuffer, frame_light_buffer};
 use super::sky::objects::{Square, array_of};
-use crate::terrain::material::{BlockArray, create_material};
+use crate::block_textures::{BlockArray, UploadsBlocks};
 
 const SHADER: &str = "embedded://game_client/shading/particles.wesl";
 
@@ -222,6 +222,10 @@ pub struct Drawn(usize);
 #[derive(Resource, Default, Debug)]
 pub struct ShownParticles(pub Shown);
 
+/// What gives the card the particles of this frame, and moves the squares they are drawn on.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ShowsParticles;
+
 /// `count` squares: a corner is its two sides, -1 or 1, and the number of its square.
 fn squares(count: usize) -> Mesh {
     let corners = (0..count).flat_map(|square| {
@@ -243,13 +247,12 @@ pub fn plugin(app: &mut App) {
     app.add_plugins(MaterialPlugin::<ParticleMaterial>::default())
         .init_resource::<ParticlePictures>()
         .init_resource::<ShownParticles>()
-        .add_systems(Startup, make.after(create_material))
+        .add_systems(Startup, make.after(UploadsBlocks))
         .add_systems(
             PostUpdate,
             (show_pictures, draw)
                 .chain()
-                // What it moves is no camera.
-                .ambiguous_with(crate::terrain::far::mask::follow_drawn_columns)
+                .in_set(ShowsParticles)
                 .before(TransformSystems::Propagate)
                 // Uploaded this frame.
                 .before(AssetEventSystems)

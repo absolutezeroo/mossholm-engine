@@ -202,7 +202,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             PostUpdate,
             // That writes the cameras' sizes and matrices; this reads which one is active.
-            follow_drawn_columns.ambiguous_with(CameraUpdateSystems),
+            follow_drawn_columns
+                .ambiguous_with(CameraUpdateSystems)
+                // What it moves is no camera.
+                .ambiguous_with(crate::shading::particles::ShowsParticles),
         )
         .add_systems(
             OnExit(crate::app_state::AppState::Session),

@@ -32,6 +32,7 @@ use super::vertex::{
     BlockTints, TABLE_ENTRIES, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, tint_table,
 };
 use crate::block_textures::animation::TextureFrames;
+use crate::block_textures::{BlockArray, UploadsBlocks};
 use crate::block_textures::{BlockTextures, CUTOUT_ALPHA_CUTOFF};
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
@@ -130,10 +131,6 @@ pub struct TerrainExtension {
     /// (`debug::triangles`). A pipeline of its own: the land costs nothing more without it.
     pub heat: bool,
 }
-
-/// The array of the blocks' textures, for what else shows them; made by [`create_material`].
-#[derive(Resource, Clone, Debug)]
-pub struct BlockArray(pub Handle<Image>);
 
 /// What specializes a terrain material's pipelines: the far variant or not, the heat map or not.
 #[repr(C)]
@@ -240,7 +237,7 @@ pub fn plugin(app: &mut App) {
             super::models::table::view_plugin,
             super::ready::plugin,
         ))
-        .add_systems(Startup, create_material)
+        .add_systems(Startup, create_material.in_set(UploadsBlocks))
         .add_systems(
             PostUpdate,
             // Uploaded this frame.
