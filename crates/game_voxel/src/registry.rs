@@ -14,6 +14,7 @@ use crate::spatial::raycast::Face;
 
 mod behaviour;
 mod build;
+mod cells;
 mod geometry;
 mod multi_cell;
 mod shapes;
