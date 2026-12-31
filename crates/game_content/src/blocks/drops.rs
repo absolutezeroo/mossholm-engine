@@ -77,8 +77,8 @@ pub const MAX_LOOT_WEIGHT: u16 = 1_000;
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LootEntry {
-    /// What the files of other packs call this entry of a table by, to take its place or to take it away
-    /// (`changes`): 1 to 32 of `[a-z0-9_]`, no two alike in a file. The `drops` of a block have none: no other
+    /// What the files of other packs call this entry of a table by, to take its place (`instead`) or to take it away
+    /// (`without`): 1 to 32 of `[a-z0-9_]`, no two alike in a file. The `drops` of a block have none: no other
     /// pack changes them.
     #[serde(default)]
     pub name: Option<String>,

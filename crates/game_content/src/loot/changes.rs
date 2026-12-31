@@ -27,7 +27,8 @@ struct Changes<'a> {
     all: Vec<&'a Written<'a>>,
     /// Those of each table, by their places in `all`, in order.
     of: BTreeMap<&'a str, Vec<usize>>,
-    /// Those that name a table that cannot be changed: what else they say is not held against the tables.
+    /// Those that name a table that cannot be changed, or that clash with another: which names they speak of is not
+    /// held against the tables, which are not what they would be.
     unsure: BTreeSet<usize>,
 }
 
@@ -38,7 +39,7 @@ pub(super) fn all_made<'a>(
     needs: &Needs<'_>,
     errors: &mut Vec<ContentError>,
 ) -> Made {
-    let changes = Changes::of_files(written, broken, needs, errors);
+    let mut changes = Changes::of_files(written, broken, needs, errors);
     changes.refuse_clashes(needs, errors);
     changes.made(written, errors)
 }
@@ -91,7 +92,7 @@ impl<'a> Changes<'a> {
 
     /// Two files that say one thing of one table otherwise, neither of a pack that depends on the other's: which holds
     /// would be a matter of order, and nobody would be told.
-    fn refuse_clashes(&self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
+    fn refuse_clashes(&mut self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
         // What two files say otherwise does not hang on the table: once for each two is enough.
         let mut held = BTreeSet::new();
         for (table, places) in &self.of {
@@ -110,13 +111,20 @@ impl<'a> Changes<'a> {
                     if depends {
                         continue;
                     }
-                    if let Some(what) = clash(&one.says, &other.says, table) {
-                        let message = format!(
-                            "{what} is changed by {} too, otherwise: one must leave it, or its pack depend on the other's",
-                            other.file
-                        );
-                        errors.push(problem(&one.file, message));
-                    }
+                    let file = &other.file;
+                    let message = if let Some(what) = clash(&one.says, &other.says, table) {
+                        format!("{what} is changed by {file} too, otherwise")
+                    } else if order_tells(&one.says, &other.says) {
+                        format!(
+                            "what it adds to `{table}` and what {file} adds have a `last`, which would hide one or the other by how the packs are named"
+                        )
+                    } else {
+                        continue;
+                    };
+                    let message =
+                        format!("{message}: one must leave it, or its pack depend on the other's");
+                    errors.push(problem(&one.file, message));
+                    self.unsure.extend([first, later]);
                 }
             }
         }
@@ -129,14 +137,13 @@ impl<'a> Changes<'a> {
         errors: &mut Vec<ContentError>,
     ) -> Made {
         let mut made = Made::default();
-        // What each file takes away that was there.
-        let mut found: BTreeSet<(usize, &'a str)> = BTreeSet::new();
+        let mut found = Found::default();
         let mut cut = false;
         for (name, one) in written {
             if one.says.is_of_others() {
                 continue;
             }
-            let mut table = Changing::new(&one.says);
+            let mut table = Changing::new(name, &one.says);
             let mut files = Vec::new();
             for &at in self.of.get(name.as_str()).into_iter().flatten() {
                 let Some(&change) = self.all.get(at) else {
@@ -160,26 +167,50 @@ impl<'a> Changes<'a> {
             made.tables.insert(name.clone(), table.done());
         }
         if !cut {
-            self.refuse_not_there(&found, errors);
+            self.refuse_wrong_names(&found, errors);
         }
         made
     }
 
-    /// Refuses what a file takes away and that none of the tables it changes has, `found` being what was there.
-    fn refuse_not_there(&self, found: &BTreeSet<(usize, &'a str)>, errors: &mut Vec<ContentError>) {
+    /// Refuses the names that a file takes away, or takes the place of, and that none of the tables it changes has, and
+    /// those of what it adds that one of them has.
+    fn refuse_wrong_names(&self, found: &Found<'a>, errors: &mut Vec<ContentError>) {
         for (at, &one) in self.all.iter().enumerate() {
             if self.unsure.contains(&at) || one.says.changes.is_empty() {
                 continue;
             }
-            for name in &one.says.without {
-                if !found.contains(&(at, name.as_str())) {
+            let without = one
+                .says
+                .without
+                .iter()
+                .map(|name| ("without", name.as_str()));
+            let instead = names(&one.says.instead).map(|name| ("instead", name));
+            for (field, name) in without.chain(instead) {
+                if !found.there.contains(&(at, name)) {
                     let message =
-                        format!("`without`: no table it changes has an entry named `{name}`");
+                        format!("`{field}`: no table it changes has an entry named `{name}`");
+                    errors.push(problem(&one.file, message));
+                }
+            }
+            for name in names(&one.says.entries) {
+                if let Some(table) = found.twice.get(&(at, name)) {
+                    let message = format!(
+                        "`entries`: `{table}` has an entry named `{name}` already: what takes its place goes in `instead`"
+                    );
                     errors.push(problem(&one.file, message));
                 }
             }
         }
     }
+}
+
+/// What came of the names that the files say, each with the place of its file.
+#[derive(Default)]
+struct Found<'a> {
+    /// Those taken away, or whose place was taken, that a table had.
+    there: BTreeSet<(usize, &'a str)>,
+    /// Those of what is added that a table has already, with one such table.
+    twice: BTreeMap<(usize, &'a str), &'a str>,
 }
 
 /// Whether the file `one` changes the table `table`: not when that one's file is not read, which is told with it.
@@ -219,14 +250,35 @@ fn clash(one: &LootFile, other: &LootFile, table: &str) -> Option<String> {
     Some(format!("the entry `{name}` of `{table}`"))
 }
 
-/// What a file says of each entry it names; `None`: it is taken away. What is only added has no name, so that any
-/// number of files may.
-fn parts(says: &LootFile) -> BTreeMap<&str, Option<&LootEntry>> {
-    let gone = says.without.iter().map(|name| (name.as_str(), None));
-    let entries = says.entries.iter();
-    let named = entries.filter_map(|entry| Some((entry.name.as_deref()?, Some(entry))));
-    // One that is taken away and said again is what is said: the last of a name is kept.
-    gone.chain(named).collect()
+/// Whether what two files add to one table would be read or not by which comes first. Of the files whose entries have a
+/// `last`, one hides what the other adds; and an entry that both add alike is there once, before such a `last` or after.
+fn order_tells(one: &LootFile, other: &LootFile) -> bool {
+    if one.entries == other.entries {
+        return false;
+    }
+    let stops = [one, other].map(|says| says.entries.iter().any(|entry| entry.last));
+    let shared = || names(&one.entries).any(|name| names(&other.entries).any(|said| said == name));
+    !stops.contains(&false) || (stops.contains(&true) && shared())
+}
+
+/// What a file says of an entry of some name.
+#[derive(PartialEq)]
+enum Part<'a> {
+    Gone,
+    Instead(&'a LootEntry),
+    Added(&'a LootEntry),
+}
+
+/// What a file says of each entry it names. What is only added without a name is not here, so that any number of files
+/// may.
+fn parts(says: &LootFile) -> BTreeMap<&str, Part<'_>> {
+    let gone = says.without.iter().map(|name| (name.as_str(), Part::Gone));
+    let instead = says.instead.iter();
+    let instead = instead.filter_map(|entry| Some((entry.name.as_deref()?, Part::Instead(entry))));
+    let added = says.entries.iter();
+    let added = added.filter_map(|entry| Some((entry.name.as_deref()?, Part::Added(entry))));
+    // One that is taken away and added again is what is added: the last of a name is kept.
+    gone.chain(instead).chain(added).collect()
 }
 
 fn names(entries: &[LootEntry]) -> impl Iterator<Item = &str> {
@@ -235,6 +287,7 @@ fn names(entries: &[LootEntry]) -> impl Iterator<Item = &str> {
 
 /// A table that is being changed.
 struct Changing<'a> {
+    name: &'a str,
     own: Vec<LootEntry>,
     /// What each file added, in the order they are made.
     added: Vec<Vec<LootEntry>>,
@@ -243,45 +296,65 @@ struct Changing<'a> {
 }
 
 impl<'a> Changing<'a> {
-    fn new(says: &'a LootFile) -> Self {
+    fn new(name: &'a str, says: &'a LootFile) -> Self {
         Self {
+            name,
             own: says.entries.clone(),
             added: Vec::new(),
             names: names(&says.entries).collect(),
         }
     }
 
-    /// Makes of it what the file `says`, the one at `at`: what it takes away that was there goes in `found`.
-    fn change(&mut self, at: usize, says: &'a LootFile, found: &mut BTreeSet<(usize, &'a str)>) {
-        if says.replaces.is_empty() {
-            for name in &says.without {
-                if self.names.contains(name.as_str()) {
-                    found.insert((at, name.as_str()));
-                }
-                let stays = |entry: &LootEntry| entry.name.as_ref() != Some(name);
-                self.own.retain(stays);
-                for list in &mut self.added {
-                    list.retain(stays);
-                }
-            }
-            let mut new = Vec::new();
-            for entry in &says.entries {
-                match self.named(entry.name.as_deref()) {
-                    Some(there) => *there = entry.clone(),
-                    None => new.push(entry.clone()),
-                }
-            }
-            self.added.push(new);
-        } else {
+    /// Makes of it what the file `says`, the one at `at`; what came of the names it speaks of goes in `found`.
+    fn change(&mut self, at: usize, says: &'a LootFile, found: &mut Found<'a>) {
+        if !says.replaces.is_empty() {
             self.own.clone_from(&says.entries);
             self.added.clear();
+            self.names.extend(names(&says.entries));
+            return;
         }
+        for name in &says.without {
+            if self.names.contains(name.as_str()) {
+                found.there.insert((at, name.as_str()));
+            }
+            let stays = |entry: &LootEntry| entry.name.as_ref() != Some(name);
+            self.own.retain(stays);
+            for list in &mut self.added {
+                list.retain(stays);
+            }
+        }
+        for entry in &says.instead {
+            let Some(name) = entry.name.as_deref() else {
+                continue;
+            };
+            // Unlike one taken away, one that is gone already leaves this one no place: it would be lost unsaid.
+            if let Some(there) = self.named(name) {
+                *there = entry.clone();
+                found.there.insert((at, name));
+            }
+        }
+        let mut new = Vec::new();
+        for entry in &says.entries {
+            let Some(name) = entry.name.as_deref() else {
+                new.push(entry.clone());
+                continue;
+            };
+            // Another file added the very same: it is there once.
+            if self.added.iter().flatten().any(|other| other == entry) {
+                continue;
+            }
+            if self.named(name).is_some() {
+                found.twice.insert((at, name), self.name);
+            } else {
+                new.push(entry.clone());
+            }
+        }
+        self.added.push(new);
         self.names.extend(names(&says.entries));
     }
 
     /// The entry of this name, if there is one.
-    fn named(&mut self, name: Option<&str>) -> Option<&mut LootEntry> {
-        let name = name?;
+    fn named(&mut self, name: &str) -> Option<&mut LootEntry> {
         let added = self.added.iter_mut().flatten();
         let mut all = self.own.iter_mut().chain(added);
         all.find(|entry| entry.name.as_deref() == Some(name))

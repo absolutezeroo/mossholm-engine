@@ -22,20 +22,20 @@ or what it changes of the tables of the packs that this one depends on, and then
 // content/other/crafting/loot/more_pods.ron: a gem now and then, and seeds twice as often
 (
     changes: ["mymod:pods"],
-    entries: [
-        (item: "other:gem", chance: 10),
-        (name: "seed", item: "mymod:seed", chance: 100),
-    ],
+    entries: [(item: "other:gem", chance: 10)],
+    instead: [(name: "seed", item: "mymod:seed", chance: 100)],
 )
 ```
 
 Several files may add to one table, and all of it holds. Two that say one thing of it otherwise (an entry of the
-same name, or the whole table for one of them) are refused, unless the pack of one depends on the pack of the
-other, which then comes first. The order in which packs load decides nothing.
+same name, or the whole table for one of them), or that both add an entry with a `last`, are refused, unless the
+pack of one depends on the pack of the other, which then comes first. The order in which packs load decides
+nothing. At most 64 files change one table, and it has at most 256 entries once they have.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `entries` | list of [LootEntry](blocks.md#lootentry) | allowed | What it gives: each entry is read in this order, and gives or not by itself. A table has one at least. With `changes`, an entry takes the place of the one of its `name`; any other is added, read before those of the table, so that none of their `last` hides it. With `replaces`, all that the tables give from then on. |
-| `changes` | list of text | allowed | Tables whose entries this file changes, `pack:name`, of packs that this one depends on, 64 at most: `without` goes first, then `entries`. A `last` among the entries it adds stops those of the table and, of what other packs add, only what has a `last` too: the rest is read first. |
-| `without` | list of text | allowed | With `changes`, the names of the entries it takes away. One without a `name` is only taken away by `replaces`, with all the others. |
-| `replaces` | list of text | allowed | Tables that give what this file says in place of what they gave, `pack:name`, of packs that this one depends on, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has `changes` or `replaces`, not both. |
+| `entries` | list of [LootEntry](blocks.md#lootentry) | allowed | What it gives: each entry is read in this order, and gives or not by itself. A table has one at least. With `changes`, what is added to each of the tables, read before their own entries, so that none of their `last` hides it: a `name` that one of them has already is refused, unless `without` takes that one away. With `replaces`, all that the tables give from then on. |
+| `changes` | list of text | allowed | Tables whose entries this file changes, `pack:name`, of packs that this one depends on directly, 64 at most: `without` goes first, then `instead`, then `entries`. When a file adds an entry with a `last`, all that it adds is read after what the files without one add: that `last` stops the table's own entries, and never these. |
+| `instead` | list of [LootEntry](blocks.md#lootentry) | allowed | With `changes`, entries that take the place of the one of their `name`, which each must have, in those of the tables that have it. One that none of them has is refused. |
+| `without` | list of text | allowed | With `changes`, the names of the entries it takes away, from those of the tables that have them. One that none of them has is refused. An entry without a `name` is only taken away by `replaces`, with all the others. |
+| `replaces` | list of text | allowed | Tables that give what this file says in place of what they gave, `pack:name`, of packs that this one depends on directly, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has `changes` or `replaces`, not both. |

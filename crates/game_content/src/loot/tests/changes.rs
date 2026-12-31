@@ -178,11 +178,85 @@ fn a_last_that_is_added_hides_nothing_that_another_adds() {
     }
 }
 
+/// Which of two files that add a `last` is read first would hang on how their packs are named: refused, unless one
+/// depends on the other, which then comes first.
+#[test]
+fn two_packs_that_add_a_last_are_refused() {
+    let last = |chance: u16| {
+        format!(
+            r#"(changes: ["base:pods"], entries: [(item: "base:gem", chance: {chance}, last: true)])"#
+        )
+    };
+    let (first, second) = (last(1), last(2));
+    let (first, second) = ([("x.ron", &*first)], [("x.ron", &*second)]);
+    let one = changing("one", &["base"], &first);
+    let error = load_mods(&[BASE, one, changing("two", &["base"], &second)]).unwrap_err();
+    assert!(error.contains("have a `last`"), "{error}");
+    for file in ["one", "two"].map(|id| format!("content/{id}/crafting/loot/x.ron")) {
+        assert!(error.contains(&file), "{error}");
+    }
+    assert_eq!(error.lines().count(), 1, "{error}");
+    for id in ["two", "a"] {
+        let depends = changing(id, &["base", "one"], &second);
+        let loot = load_mods(&[BASE, one, depends]).unwrap();
+        let expected = listed(&[("base:gem", 2), ("base:gem", 1)]);
+        assert_eq!(entries(&loot, "base:pods")[..2], expected, "{id}");
+    }
+    // The same said by both is the same in any order.
+    let alike = changing("two", &["base"], &first);
+    assert!(load_mods(&[BASE, one, alike]).is_ok());
+    // One that both add alike is there once, before the `last` of one of them or after it.
+    let new = r#"(changes: ["base:pods"], entries: [(name: "new", item: "base:gem")])"#;
+    let both = r#"(changes: ["base:pods"], entries: [(item: "base:gem", chance: 1, last: true), (name: "new", item: "base:gem")])"#;
+    let (new, both) = ([("x.ron", new)], [("x.ron", both)]);
+    let one = changing("one", &["base"], &new);
+    let error = load_mods(&[BASE, one, changing("two", &["base"], &both)]).unwrap_err();
+    assert!(error.contains("have a `last`"), "{error}");
+}
+
+/// A file may change several tables: an entry takes a place in those that have it, and is added to none.
+#[test]
+fn an_entry_takes_a_place_only_where_there_is_one() {
+    let again = r#"(changes: ["base:pods", "base:sack"], instead: [(name: "seed", item: "one:gem", chance: 9)])"#;
+    let one = changing("one", &["base"], &[("x.ron", again)]);
+    let loot = load_mods(&[BASE, one]).unwrap();
+    let expected = listed(&[("whole", 1_000), ("seed", 9), ("base:gem", 7)]);
+    assert_eq!(entries(&loot, "base:pods"), expected);
+    assert_eq!(loot.tables["base:sack"].entries.len(), 1);
+    // One that a pack it depends on took away leaves no place, and the entry would be lost unsaid.
+    let gone = r#"(changes: ["base:pods"], without: ["seed"])"#;
+    let one = changing("one", &["base"], &[("x.ron", gone)]);
+    let again = r#"(changes: ["base:pods"], instead: [(name: "seed", item: "two:gem")])"#;
+    let two = changing("two", &["base", "one"], &[("x.ron", again)]);
+    let error = load_mods(&[BASE, one, two]).unwrap_err();
+    assert!(error.contains("has an entry named `seed`"), "{error}");
+}
+
+/// A pack changes the tables of those it depends on directly alone; who has the last word counts the others too.
+#[test]
+fn what_a_pack_depends_on_through_another() {
+    let says = |chance: u16| {
+        format!(
+            r#"(changes: ["base:pods"], instead: [(name: "seed", item: "base:gem", chance: {chance})])"#
+        )
+    };
+    let (first, second) = (says(1), says(2));
+    let (first, second) = ([("x.ron", &*first)], [("x.ron", &*second)]);
+    let one = changing("one", &["base"], &first);
+    let between = changing("between", &["one"], &[]);
+    let far = changing("far", &["between"], &second);
+    let error = load_mods(&[BASE, one, between, far]).unwrap_err();
+    assert!(error.contains("does not depend on `base`"), "{error}");
+    let far = changing("far", &["base", "between"], &second);
+    let loot = load_mods(&[BASE, one, between, far]).unwrap();
+    assert_eq!(entries(&loot, "base:pods")[1], ("seed".to_owned(), 2));
+}
+
 /// An entry is said again where it is, or taken away, by its name; the others stay.
 #[test]
 fn an_entry_is_changed_by_its_name() {
     let again =
-        r#"(changes: ["base:pods"], entries: [(name: "seed", item: "one:gem", chance: 100)])"#;
+        r#"(changes: ["base:pods"], instead: [(name: "seed", item: "one:gem", chance: 100)])"#;
     let one = changing("one", &["base"], &[("again.ron", again)]);
     let gone = r#"(changes: ["base:pods"], without: ["whole"])"#;
     let two = changing("two", &["base"], &[("gone.ron", gone)]);
@@ -220,9 +294,9 @@ fn a_table_is_replaced_or_emptied() {
 #[test]
 fn two_packs_that_say_one_thing_otherwise_are_refused() {
     let seed =
-        r#"(changes: ["base:pods"], entries: [(name: "seed", item: "base:gem", chance: 1)])"#;
+        r#"(changes: ["base:pods"], instead: [(name: "seed", item: "base:gem", chance: 1)])"#;
     let other =
-        r#"(changes: ["base:pods"], entries: [(name: "seed", item: "base:gem", chance: 2)])"#;
+        r#"(changes: ["base:pods"], instead: [(name: "seed", item: "base:gem", chance: 2)])"#;
     let gone = r#"(changes: ["base:pods"], without: ["seed"])"#;
     let whole = r#"(replaces: ["base:pods"], entries: [(item: "base:gem", chance: 4)])"#;
     let empty = r#"(replaces: ["base:pods"])"#;
@@ -264,6 +338,26 @@ fn two_packs_that_say_one_thing_otherwise_are_refused() {
         );
         let loot = load_mods(&[BASE, one, two]).unwrap();
         assert_eq!(entries(&loot, "base:pods").len(), count);
+    }
+    // One that adds what another adds too, of the same name, says it alike or is refused; alike, it is there once.
+    let new = |chance: u16| {
+        format!(
+            r#"(changes: ["base:pods"], entries: [(name: "new", item: "base:gem", chance: {chance})])"#
+        )
+    };
+    let (first, second) = (new(5), new(6));
+    for (other, said) in [(&first, None), (&second, Some("the entry `new`"))] {
+        let (one, two) = ([("x.ron", &*first)], [("x.ron", &**other)]);
+        let one = changing("one", &["base"], &one);
+        let loot = load_mods(&[BASE, one, changing("two", &["base"], &two)]);
+        match said {
+            None => assert_eq!(entries(&loot.unwrap(), "base:pods").len(), 4),
+            Some(said) => {
+                let error = loot.unwrap_err();
+                assert!(error.contains(said), "{error}");
+                assert_eq!(error.lines().count(), 1, "{error}");
+            }
+        }
     }
     // Two files of one pack may not either: none comes after the other.
     let both = [("x.ron", seed), ("y.ron", other)];
@@ -363,6 +457,46 @@ fn each_mistake_of_a_change_is_told() {
             "entry 2: another is named `a` too",
         ),
         (with(r#"adds: []"#), "adds"),
+        // What is added is not what takes a place: a name that is there, or is not, tells which was meant.
+        (
+            with(r#"entries: [(name: "seed", item: "one:gem")]"#),
+            "`base:pods` has an entry named `seed` already: what takes its place goes in `instead`",
+        ),
+        (
+            r#"(changes: ["base:sack", "base:pods"], entries: [(name: "seed", item: "one:gem")])"#
+                .to_owned(),
+            "`base:pods` has an entry named `seed` already",
+        ),
+        (
+            with(r#"instead: [(name: "sed", item: "one:gem")]"#),
+            "`instead`: no table it changes has an entry named `sed`",
+        ),
+        (
+            with(r#"instead: [(item: "one:gem")]"#),
+            "`instead`: entry 1: it has no `name`",
+        ),
+        (
+            with(r#"instead: [(name: "seed", item: "one:none")]"#),
+            "`instead`: entry 1: no loaded pack has the item `one:none`",
+        ),
+        (
+            with(r#"instead: [(name: "seed", item: "one:gem", chance: 0)]"#),
+            "`instead`: entry 1: `chance: 0`",
+        ),
+        (
+            with(r#"without: ["seed"], instead: [(name: "seed", item: "one:gem")]"#),
+            "`without` takes `seed` away",
+        ),
+        (
+            with(
+                r#"entries: [(name: "a", item: "one:gem")], instead: [(name: "a", item: "one:gem")]"#,
+            ),
+            "`instead`: entry 1: another is named `a` too",
+        ),
+        (
+            r#"(replaces: ["base:pods"], instead: [(name: "seed", item: "one:gem")])"#.to_owned(),
+            "`instead` is for the tables that it `changes`",
+        ),
         // Such a file is no table.
         (
             with(r#"entries: [(table: "one:x")]"#),

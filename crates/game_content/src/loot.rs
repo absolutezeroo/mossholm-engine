@@ -56,35 +56,39 @@ pub const MAX_LOOT_CHANGED_ENTRIES: usize = 256;
 /// // content/other/crafting/loot/more_pods.ron: a gem now and then, and seeds twice as often
 /// (
 ///     changes: ["mymod:pods"],
-///     entries: [
-///         (item: "other:gem", chance: 10),
-///         (name: "seed", item: "mymod:seed", chance: 100),
-///     ],
+///     entries: [(item: "other:gem", chance: 10)],
+///     instead: [(name: "seed", item: "mymod:seed", chance: 100)],
 /// )
 /// ```
 ///
 /// Several files may add to one table, and all of it holds. Two that say one thing of it otherwise (an entry of the
-/// same name, or the whole table for one of them) are refused, unless the pack of one depends on the pack of the
-/// other, which then comes first. The order in which packs load decides nothing.
+/// same name, or the whole table for one of them), or that both add an entry with a `last`, are refused, unless the
+/// pack of one depends on the pack of the other, which then comes first. The order in which packs load decides
+/// nothing. At most 64 files change one table, and it has at most 256 entries once they have.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LootFile {
     /// What it gives: each entry is read in this order, and gives or not by itself. A table has one at least. With
-    /// `changes`, an entry takes the place of the one of its `name`; any other is added, read before those of the
-    /// table, so that none of their `last` hides it. With `replaces`, all that the tables give from then on.
+    /// `changes`, what is added to each of the tables, read before their own entries, so that none of their `last`
+    /// hides it: a `name` that one of them has already is refused, unless `without` takes that one away. With
+    /// `replaces`, all that the tables give from then on.
     #[serde(default)]
     pub entries: Vec<LootEntry>,
-    /// Tables whose entries this file changes, `pack:name`, of packs that this one depends on, 64 at most: `without`
-    /// goes first, then `entries`. A `last` among the entries it adds stops those of the table and, of what other
-    /// packs add, only what has a `last` too: the rest is read first.
+    /// Tables whose entries this file changes, `pack:name`, of packs that this one depends on directly, 64 at most:
+    /// `without` goes first, then `instead`, then `entries`. When a file adds an entry with a `last`, all that it adds
+    /// is read after what the files without one add: that `last` stops the table's own entries, and never these.
     #[serde(default)]
     pub changes: Vec<String>,
-    /// With `changes`, the names of the entries it takes away. One without a `name` is only taken away by
-    /// `replaces`, with all the others.
+    /// With `changes`, entries that take the place of the one of their `name`, which each must have, in those of the
+    /// tables that have it. One that none of them has is refused.
+    #[serde(default)]
+    pub instead: Vec<LootEntry>,
+    /// With `changes`, the names of the entries it takes away, from those of the tables that have them. One that none
+    /// of them has is refused. An entry without a `name` is only taken away by `replaces`, with all the others.
     #[serde(default)]
     pub without: Vec<String>,
     /// Tables that give what this file says in place of what they gave, `pack:name`, of packs that this one depends
-    /// on, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has
+    /// on directly, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has
     /// `changes` or `replaces`, not both.
     #[serde(default)]
     pub replaces: Vec<String>,
@@ -170,6 +174,10 @@ pub fn load_loot<S: AsRef<str>>(
             .entry_problems(one.pack, &one.says.entries, None)
             .into_iter();
         errors.extend(found.map(|message| problem(&one.file, message)));
+        let found = names
+            .entry_problems(one.pack, &one.says.instead, None)
+            .into_iter();
+        errors.extend(found.map(|message| problem(&one.file, format!("`instead`: {message}"))));
     }
     // The tables as they are once changed: a file that is sound alone may close a circle.
     let most = most_of_tables(&tables);
@@ -466,6 +474,7 @@ fn file_problems(says: &LootFile) -> Vec<String> {
     let LootFile {
         entries,
         changes,
+        instead,
         without,
         replaces,
     } = says;
@@ -474,8 +483,19 @@ fn file_problems(says: &LootFile) -> Vec<String> {
         found.extend(loot_problems(entries));
     } else if !says.is_of_others() {
         found.push("no `entries`: it gives nothing".to_owned());
-    } else if replaces.is_empty() && without.is_empty() {
-        found.push("`changes`: it says nothing, neither `entries` nor `without`".to_owned());
+    } else if replaces.is_empty() && instead.is_empty() && without.is_empty() {
+        found.push(
+            "`changes`: it says nothing, neither `entries`, `instead` nor `without`".to_owned(),
+        );
+    }
+    if !instead.is_empty() {
+        let wrong = loot_problems(instead).into_iter();
+        found.extend(wrong.map(|message| format!("`instead`: {message}")));
+        if changes.is_empty() {
+            found.push(
+                "`instead` is for the tables that it `changes`, and it names none".to_owned(),
+            );
+        }
     }
     if !changes.is_empty() && !replaces.is_empty() {
         found.push("it `changes` tables or `replaces` some: one of the two".to_owned());
@@ -501,19 +521,30 @@ fn file_problems(says: &LootFile) -> Vec<String> {
             }
         }
     }
+    let added = (1..).zip(entries).map(|(at, entry)| ("", at, entry));
+    let instead = (1..).zip(instead);
+    let instead = instead.map(|(at, entry)| ("`instead`: ", at, entry));
     let mut seen: BTreeSet<&str> = BTreeSet::new();
-    for (at, entry) in (1..).zip(entries) {
+    for (field, at, entry) in added.chain(instead) {
         let Some(name) = entry.name.as_deref() else {
+            if !field.is_empty() {
+                found.push(format!(
+                    "{field}entry {at}: it has no `name`, that of the entry whose place it takes"
+                ));
+            }
             continue;
         };
         let letters = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_';
         if !(1..=MAX_LOOT_NAME_BYTES).contains(&name.len()) || !name.bytes().all(letters) {
             found.push(format!(
-                "entry {at}: the name `{name}` is not 1 to {MAX_LOOT_NAME_BYTES} of `[a-z0-9_]`"
+                "{field}entry {at}: the name `{name}` is not 1 to {MAX_LOOT_NAME_BYTES} of `[a-z0-9_]`"
             ));
         }
         if !seen.insert(name) {
-            found.push(format!("entry {at}: another is named `{name}` too"));
+            found.push(format!("{field}entry {at}: another is named `{name}` too"));
+        }
+        if !field.is_empty() && without.iter().any(|gone| gone == name) {
+            found.push(format!("{field}entry {at}: `without` takes `{name}` away"));
         }
     }
     found

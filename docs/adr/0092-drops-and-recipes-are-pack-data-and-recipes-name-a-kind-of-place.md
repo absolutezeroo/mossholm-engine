@@ -129,18 +129,25 @@ the same function, `Ingredient::hands_on`.
 
 ### Amendment (2026-12-31): a pack changes the tables of another
 
-On the owner's word, as ADR 0097 has it for creatures and with the same rules. A file of `crafting/loot/` that `changes` tables of
-packs its own depends on adds its entries to them, says again those of the same `name`, and takes away those that `without` names;
-one that `replaces` tables gives them its entries in place of theirs, or none. Such a file is no table itself.
+On the owner's word, as ADR 0097 has it for creatures and with its rules, but for what is said below. A file of `crafting/loot/`
+that `changes` tables of packs its own depends on directly adds its `entries` to them, puts those of `instead` in the place of the
+ones of the same `name`, and takes away those that `without` names; one that `replaces` tables gives them its entries in place of
+theirs, or none. Such a file is no table itself.
 
 - Two packs that add to one table both hold. Two that say one thing of it otherwise (an entry of one name, or the whole table for
-  one of them) are refused, both files named, unless the pack of one depends on the other's: it then has the last word. The
-  order in which packs load never decides.
+  one of them) are refused, both files named, unless the pack of one depends on the other's, directly or not: it then has the
+  last word. The order in which packs load never decides.
+- To add and to take a place are two fields, where a file of `creature_changes/` has one, in which a name that is not there is a
+  new deed. A deed too many is seen, and one among many; an entry whose name was misspelt, or that the table's pack renamed,
+  gives its item twice, for as long as nobody counts. So `entries` refuses a name that a table has, and `instead` one that none has.
+- Two packs that both add an entry with a `last` are refused as well: which one is read would hang on how they are named.
+- The pack of a table is one that the file's own depends on directly, as for every name of a list and for recipes; ADR 0097 takes
+  one that it depends on through another too.
 - An entry has a `name` only if its pack gives it one: a number would change with each entry put before it, and what an entry
   gives does not tell two of the same item apart. One without is only taken away with the whole table.
 - What is added is read before the table's own entries, as the rules of `takes` of a creature are, or a `last` would hide it. Of
-  several files that add, those with a `last` come after the others.
+  several files that add, one with a `last` comes after those without.
 - A field of this folder, not a folder of changes: `replaces` is there for recipes, and a table is one list, where a creature
   has twenty fields to name.
-- Depth, circles and the most items are judged of the tables once changed. The `drops` of a block stay its own file's; what
-  several packs are to add to goes in a table.
+- Depth, circles and the most items are judged of the tables once changed, by 64 files each at most and to 256 entries. The
+  `drops` of a block stay its own file's; what several packs are to add to goes in a table.
