@@ -152,7 +152,7 @@ pub struct CreatureTagFile {
 ///
 /// What a change says holds for the creatures that are `based_on` the changed one too, unless their own files say
 /// otherwise. Two files may change one creature, as long as they do not say one thing of it otherwise (the same deed, the
-/// same field...): that is refused, unless the pack of one depends on the pack of the other, which then comes first.
+/// same field...): that is refused, unless the pack of one depends on the pack of the other, and then has the last word.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureChangeFile {
@@ -1077,7 +1077,9 @@ pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<Content
         .filter(|(_, table)| !loot.tables.contains_key(*table))
         .map(|(name, table)| ContentError::Creature {
             at: format!("creature `{name}`"),
-            message: format!("`gives`: no loaded pack has the table `{table}`"),
+            message: format!(
+                "`gives`: no loaded pack has the table `{table}`, or its file only changes those of others and is none"
+            ),
         })
         .collect()
 }

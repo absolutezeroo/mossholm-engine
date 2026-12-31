@@ -100,30 +100,39 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `loot`, `recipes`, `recipe_kinds`
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
-- **Other packs**: add recipes, replace or remove one with `replaces`. Not so a table.
+- **Other packs**: add recipes, replace or remove one with `replaces`. Of a table of a pack they depend on, add entries, put one
+  in the place of another or take it away by its `name` (`changes`, with `instead` and `without`), replace or empty the whole (`replaces`),
+  all in a file of `crafting/loot/`. Tables are named there one by one: there is no group of them. Two that say one thing of a table
+  otherwise, or both add a `last`, are refused, unless one depends on the other. An entry without a `name`, and one
+  choice of a `one_of`, are only changed with all that is around them. The `drops` of a block are its own file's: no other pack
+  changes them (`MS-07`), but for the table they may name, or by a script.
 - **Scripts**: `recipes`; made by `items.craft` and `containers.craft`; asked before a player makes one with `items.on_crafting`,
   where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
   What a block gives is changed with `items.on_block_gives`, what a creature leaves with `items.on_creature_gives`, both by
-  `items.give_more`, which may add data and a tooltip, and `items.give_less`.
+  `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script reads a table, nor
+  draws from one.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
   `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
-- **Holes**: `MS-06`
+- **Holes**: `MS-16`
 
 ### The player's body and character
 
-- **Files**: `bodies`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
+- **Files**: `bodies`, `body-changes`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
 - **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
-- **Other packs**: a body `based_on` another, clips and wardrobes for a character they depend on; no body of another pack is changed.
+- **Other packs**: a body `based_on` another, some fields of one there is, the one players have too (`body_changes/`), clips and
+  wardrobes for a character they depend on. Two that say one field of a body otherwise are refused, unless one depends on the other.
+  Which body players have stays the game's to say, and a change names each body: they are few, and in no group. A field is not
+  taken away, only said otherwise: a value that does the same can be written.
 - **Scripts**: `players`, `emotes`. Movement is predicted, so a script changes it by a status, never by a value.
 - **Shown**: all of it is packs' models, skins and clips.
 - **Kept**: a look is resolved to the nearest one there is.
 - **Server**: `allow_flight`, `max_fly_speed`, `emote_cooldown_ticks`, `script_experimental` for `emotes`.
-- **Example**: `content/examples_worn/player/wardrobes`
-- **Holes**: `MS-05`
+- **Example**: `content/examples_worn/player/wardrobes`, `content/examples_creatures/body_changes`
+- **Holes**: none known
 
 ### Gauges, harms and statuses
 

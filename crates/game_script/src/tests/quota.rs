@@ -254,3 +254,146 @@ fn past_the_commands_of_a_tick_blocks_give_what_the_packs_say() {
     let tick = run(&mut host);
     assert_eq!((tick.commands.len(), tick.not_asked), (2, 3));
 }
+
+/// Noisy packs whose old events each spend a whole tick, or a few of them do: a quiet one with a new event waits a tick
+/// for each of them at most, not until theirs have all run.
+#[test]
+fn a_new_event_never_waits_for_all_the_old_ones_of_noisy_packs() {
+    let heavy = "players.on_joined(function()
+        for _ = 1, 64 do items.craft(7, 'ns:made', 1) end
+    end)";
+    let light = "players.on_joined(function()
+        for _ = 1, 64 do sounds.play('ns:sound', { x = 0, y = 0, z = 0 }) end
+    end)";
+    let quiet = "players.on_left(function() print('here') end)";
+    for (noisy, packs) in [(heavy, 2), (light, 4), (heavy, 6)] {
+        let mut host = host(Limits::default());
+        for number in 0..packs {
+            host.load(&format!("noisy_{number}:a"), noisy)
+                .expect("loads");
+        }
+        host.load("quiet:a", quiet).expect("loads");
+        for _ in 0..100 {
+            host.push(joined(1));
+        }
+        host.push(Event::PlayersLeft(PlayersLeftEvent { player: 7 }));
+        let waited = (1..=100).find(|_| printed(&run(&mut host)) == ["here"]);
+        let waited = waited.unwrap_or_else(|| panic!("never beside {packs} noisy packs"));
+        assert!(
+            waited <= packs + 1,
+            "{waited} ticks beside {packs} noisy packs"
+        );
+    }
+}
+
+/// The same for the steps: scripts that spend all of a tick's leave the next tick to who had none.
+#[test]
+fn a_new_event_never_waits_for_all_the_costly_ones() {
+    let mut host = host(Limits {
+        tick_steps: 100_000,
+        ..Limits::default()
+    });
+    let costly = "players.on_joined(function() for _ = 1, 20000 do end end)";
+    for number in 0..3 {
+        host.load(&format!("costly_{number}:a"), costly)
+            .expect("loads");
+    }
+    let quiet = "players.on_left(function() print('here') end)";
+    host.load("quiet:a", quiet).expect("loads");
+    for _ in 0..50 {
+        host.push(joined(1));
+    }
+    host.push(Event::PlayersLeft(PlayersLeftEvent { player: 7 }));
+    let waited = (1..=100).find(|_| printed(&run(&mut host)) == ["here"]);
+    assert!(waited.is_some_and(|ticks| ticks <= 4), "{waited:?}");
+}
+
+/// What is asked as creatures are struck is not taken from the edits, as their steps are not.
+#[test]
+fn commands_about_creatures_are_not_taken_from_the_edits() {
+    let source = "creatures.on_harming(function() players.tell(7, 'struck') end)
+        blocks.on_breaking(function() end)";
+    let mut host = with_quotas(1, 1, &[("ns:a", source)]);
+    let harming = harming();
+    assert_eq!(host.decide(Flat, &harming).1, None);
+    assert!(host.decide(Flat, &harming).1.is_some(), "its own are spent");
+    assert_eq!(host.decide(Flat, &breaking(7)).1, None);
+}
+
+/// Several packs that each ask for more than their share, at every decision they are given: all together they are made
+/// what a tick has, and what they owe stays within one event each, however long it lasts.
+#[test]
+fn noisy_decisions_never_owe_more_and_more() {
+    let asks = "for _ = 1, 64 do items.craft(7, 'ns:made', 1) end";
+    let mut host = host(Limits::default());
+    for hook in [
+        "blocks.on_breaking",
+        "blocks.on_placing",
+        "containers.on_putting",
+        "items.on_taking_off",
+    ] {
+        let pack = hook.replace('.', "_");
+        host.load(
+            &format!("{pack}:a"),
+            &format!("{hook}(function() {asks} end)"),
+        )
+        .expect("loads");
+    }
+    let events = [
+        breaking(7),
+        Event::BlocksPlacing(BlocksPlacingEvent {
+            player: 7,
+            at: Pos { x: 4, y: 0, z: -4 },
+            block: "ns:block".to_owned(),
+        }),
+        putting(1),
+        Event::ItemsTakingOff(ItemsTakingOffEvent {
+            player: 7,
+            item: "ns:ring".to_owned(),
+            place: "ns:finger".to_owned(),
+            slot: 8194,
+        }),
+    ];
+    let made: Vec<usize> = (0..100)
+        .map(|_| {
+            for event in events.iter().chain(&events) {
+                host.decide(Flat, event);
+            }
+            run(&mut host).commands.len()
+        })
+        .collect();
+    // Of those that count for 16, a tick has 64: each of the four may be one event of 64 past it.
+    assert!(made.iter().sum::<usize>() <= (100 + 4) * 64, "{made:?}");
+    // Nor is any of them kept from asking.
+    assert!(made.iter().sum::<usize>() >= 90 * 64, "{made:?}");
+    let paid = (1..=100).find(|_| {
+        run(&mut host);
+        !host.owes()
+    });
+    assert!(paid.is_some_and(|ticks| ticks <= 5), "{paid:?}");
+}
+
+/// Packs that decide the same thing: one that spends what all of them have leaves the others their share.
+#[test]
+fn a_noisy_pack_closes_no_decision_of_another() {
+    let noisy = "blocks.on_breaking(function(event)
+        if event.player == 1 then for _ = 1, 20 do players.tell(1, 'seen') end end
+    end)";
+    let quiet = "blocks.on_placing(function() players.tell(7, 'placed') end)";
+    let mut host = with_quotas(1000, 20, &[("noisy:a", noisy), ("quiet:a", quiet)]);
+    let placing = Event::BlocksPlacing(BlocksPlacingEvent {
+        player: 7,
+        at: Pos { x: 4, y: 0, z: -4 },
+        block: "ns:block".to_owned(),
+    });
+    assert_eq!(host.decide(Flat, &breaking(1)).1, None);
+    assert!(host.decide(Flat, &breaking(7)).1.is_some(), "it spent all");
+    // Half of the twenty, though all of them are spent.
+    for _ in 0..10 {
+        assert_eq!(host.decide(Flat, &placing).1, None);
+    }
+    assert!(
+        host.decide(Flat, &placing).1.is_some(),
+        "its share is spent"
+    );
+}

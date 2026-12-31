@@ -96,6 +96,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         tag_files: &[],
         item_files: &ITEMS,
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[("oven.ron", SCREEN), ("plain.ron", PLAIN)],
         sky_files: &[],
         gauge_files: &[],

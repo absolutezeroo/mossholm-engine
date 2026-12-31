@@ -189,7 +189,9 @@
     // Range: 16 to 16384.
     script_timers: 1024,
     // Seconds in which a script may fail, among the last `script_failure_seconds`, before it is
-    // stopped until `/scripts reload`; 1 stops it at its first failure.
+    // stopped until `/scripts reload`; 1 stops it at its first failure. Past 1, an error of a
+    // script asked about an action refuses that action and does not count; one that runs too
+    // long or out of memory there is stopped at once.
     // Range: 1 to 100.
     script_failures: 10,
     // Seconds a failure of a script counts for (`script_failures`).
@@ -203,11 +205,13 @@
     script_experimental: false,
     // Commands the scripts of one pack ask in one tick, one that moves many stacks
     // counting for more; past them its next events wait. Asked as a player's action is
-    // decided, they have as much again, past which those actions are refused; and as
-    // blocks give, past which the blocks give what their packs say.
+    // decided, they have as much again, past which those actions are refused, those on
+    // creatures apart from the others; and as blocks give, past which the blocks give
+    // what their packs say.
     // Range: 1 to 100000.
     script_pack_commands_per_tick: 512,
-    // The same for all packs together.
+    // The same for all packs together. Past it, one asked about an action may still ask for less
+    // than an equal share of it, so that a noisy pack has no action of another refused.
     // Range: 1 to 100000.
     script_commands_per_tick: 1024,
     // Lines the scripts may put in the log in one tick; the rest are counted.

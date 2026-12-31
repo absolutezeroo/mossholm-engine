@@ -2,6 +2,6 @@
 (
     entries: [
         // What catches it in the water eats it.
-        (item: "mossholm_survival:sardine", count: (1, 3), when: (by: [broken, changed])),
+        (name: "sardine", item: "mossholm_survival:sardine", count: (1, 3), when: (by: [broken, changed])),
     ],
 )

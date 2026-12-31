@@ -17,10 +17,11 @@ pub struct Limits {
     /// programs: wide, so that no sound script is stopped by it.
     pub call_ms: u64,
     /// What the commands of one pack count for in a tick, past which its next event waits. What the scripts ask as
-    /// actions are decided has as much again, past which their actions are refused; and what they ask as blocks give,
-    /// past which they are not asked.
+    /// actions are decided has as much again, past which their actions are refused, those on creatures apart from the
+    /// others; and what they ask as blocks give, past which they are not asked.
     pub pack_tick_commands: usize,
-    /// The same for all packs together.
+    /// The same for all packs together. Past it, a pack asked about an action may still ask for less than an equal share
+    /// of it, and each then pays back that share a tick.
     pub tick_commands: usize,
     /// Questions about the world in one event.
     pub reads: u32,
@@ -37,7 +38,7 @@ pub struct Limits {
     /// Timers one script has at once.
     pub timers: usize,
     /// Seconds in which a script may fail, among the last `failure_seconds` of the world, before it is stopped: 1
-    /// for the first failure.
+    /// for the first failure, whatever it is. Past 1, its own errors as it decides do not count.
     pub failures: u32,
     pub failure_seconds: u32,
 }

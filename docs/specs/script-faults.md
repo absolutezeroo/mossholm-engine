@@ -35,10 +35,11 @@ case, a Lua error: their second case, the questions, has not been seen failing y
   A job begun before a reload is dropped when it comes back.
 - **Meanwhile** the script's events wait in its queue, within `script_waiting`. Its timers stay due, and messages to it
   are taken.
-- **The event that failed** is not run again. A **timer** that failed is put back and waits one second: heard at once,
-  it would spend the ten failures in ten ticks. A `storage.on_upgrade` that fails stops its pack, as today.
+- **The event that failed** is not run again. A **timer** that failed is put back and waits one second, then twice as
+  long each time, a minute at most: heard at once it would spend the ten failures in ten ticks, and each second in ten. A `storage.on_upgrade` that fails stops its pack, as today.
 - **Stopped for good**: failures in 10 different seconds of the last 60. Seconds and not failures, so that thirty events
-  of one tick count once. `script_failures: 1` gives today's rule back.
+  of one tick count once. A Lua error as the script decides does not count: that action alone is refused (owner's
+  decision of 2026-12-31). `script_failures: 1` gives today's rule back, decisions included.
 - **Who is told**: the log, for each script at most once a `script_warn_interval_ticks` while it goes on, and once as it
   stops; `/scripts profile`, which also counts failures; and, as it stops, the players in game who may run `/scripts`,
   by one line.
@@ -62,6 +63,10 @@ question too many.
 - The refusal "too many commands in this tick" goes away.
 - Each pack with something waiting has an equal share of the total, as each script has of the steps: those within their
   share go first. Without it, two noisy packs with old events spend the total, and a quiet one waits behind them all.
+- A pack that had no turn in a tick has the first of the next (review of 2026-12-31): the share of one tick alone let two
+  packs with old events of 1024 commands hold a new one back for minutes.
+- What decisions owe together is paid back by each pack at its equal share a tick, not at its own quota: from three
+  noisy packs up, the total would otherwise grow for as long as they last (second review of 2026-12-31).
 - An account is paid at the end of a run. The server runs the scripts while something is owed, or a debt would last as
   long as nothing happens.
 

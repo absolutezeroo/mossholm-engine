@@ -187,6 +187,7 @@ fn a_block_opens_one_screen_when_used() {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

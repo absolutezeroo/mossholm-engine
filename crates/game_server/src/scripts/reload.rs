@@ -16,6 +16,8 @@ use game_script::{
 };
 use game_sim::Items;
 
+use super::log::say_stopped;
+use super::tell::Lines;
 use super::world::Looked;
 use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
 use crate::creatures::{Kinds, KnownCreatures};
@@ -258,7 +260,7 @@ pub(super) fn finish(
     mut mods: ResMut<'_, ModCommands>,
     settings: Res<'_, ScriptSettings>,
     (kinds, items): (Option<ResMut<'_, Kinds>>, Option<Res<'_, Items>>),
-    mut lists: ResMut<'_, Lists>,
+    (mut lists, mut lines): (ResMut<'_, Lists>, ResMut<'_, Lines>),
     mut told: Query<'_, '_, &mut KnownCreatures>,
 ) {
     // Polled without marking the resource changed, and waited for by nobody.
@@ -289,7 +291,7 @@ pub(super) fn finish(
     }
     let mut old = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
     for failure in host.take_over(&mut old) {
-        warn!(script = %failure.script, "script stopped: {}", failure.why);
+        say_stopped(&failure, &mut lines);
     }
     mods.0 = host.commands();
     // Who filled them knows of them no more: a source that stayed would show what nothing keeps true.

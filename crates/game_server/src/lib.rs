@@ -130,7 +130,7 @@ pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
 pub use schedule::{FinalSave, ServerSet, Stopping, running};
 pub use screens::{ListLimits, PackScreens};
-pub use scripts::{PackScript, ScriptSettings, insert_scripts};
+pub use scripts::{PackScript, ScriptSettings, insert_scripts, watch_scripts};
 pub use session::{
     HostLink, JoinLimits, JoinRefusal, LanIdentities, LinkIdentity, Placing, PlayerIds,
     SessionPlayer, Sessions,

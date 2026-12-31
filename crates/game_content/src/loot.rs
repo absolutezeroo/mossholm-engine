@@ -1,6 +1,7 @@
 //! What is given at random (ADR 0092). `crafting/loot/<name>.ron` ([`LootTable`]) is the table `pack:name`: a list
 //! of entries that several blocks, a rule or another table give from. A block's own list is in its file
-//! (`drops`, [`BlockDrops`]).
+//! (`drops`, [`BlockDrops`]). A file may instead say what the tables of other packs give (the module `changes`): what is
+//! loaded is the tables once changed.
 //!
 //! The server's alone: neither in the content hash nor sent, since it tells what a client is not to
 //! know. Read after the packs are loaded, so that every name is checked in one place ([`load_loot`]): the
@@ -11,16 +12,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::blocks::{
-    BlockDrops, Drops, Gives, LoadedPacks, LootEntry, LootTool, LootWhen, MAX_LOOT_ITEMS,
-    loot_problems,
+    BlockDrops, Drops, Gives, LoadedPacks, LootEntry, LootTool, LootWhen, MAX_LOOT_ENTRIES,
+    MAX_LOOT_ITEMS, loot_problems,
 };
 use crate::gauges::may_name;
 use crate::items::ItemTags;
+use crate::pack::{PackManifest, pack_set};
 use crate::worldgen::{WorldgenSettings, biomes_of};
-use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
+use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
+mod changes;
 #[cfg(test)]
 mod tests;
+
+use changes::{Made, Needs};
 
 /// The most tables a set of packs may have.
 pub const MAX_LOOT_TABLES: usize = 4_096;
@@ -28,6 +33,12 @@ pub const MAX_LOOT_TABLES: usize = 4_096;
 pub const MAX_LOOT_FILE_BYTES: usize = 64 * 1024;
 /// How deep tables name tables, the first one counted.
 pub const MAX_LOOT_DEPTH: usize = 4;
+/// The most bytes the name of an entry may have.
+pub const MAX_LOOT_NAME_BYTES: usize = 32;
+/// The most files that change one table.
+pub const MAX_LOOT_CHANGES: usize = 64;
+/// The most entries one table has once it is changed.
+pub const MAX_LOOT_CHANGED_ENTRIES: usize = 256;
 
 /// Contents of a `crafting/loot/<name>.ron` file: a table that blocks, rules and other tables give from.
 ///
@@ -35,13 +46,65 @@ pub const MAX_LOOT_DEPTH: usize = 4;
 /// // content/mymod/crafting/loot/pods.ron: a seed one time in twenty, and the block itself to who cuts it
 /// (entries: [
 ///     (itself: true, when: (tool: "#mymod:cutters"), last: true),
-///     (item: "mymod:seed", chance: 50),
+///     (name: "seed", item: "mymod:seed", chance: 50),
 /// ])
 /// ```
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+///
+/// or what it changes of the tables of the packs that this one depends on, and then it is no table itself:
+///
+/// ```ron
+/// // content/other/crafting/loot/more_pods.ron: a gem now and then, and seeds twice as often
+/// (
+///     changes: ["mymod:pods"],
+///     entries: [(item: "other:gem", chance: 10)],
+///     instead: [(name: "seed", item: "mymod:seed", chance: 100)],
+/// )
+/// ```
+///
+/// Several files may add to one table, and all of it holds. Two that say one thing of it otherwise (an entry of the
+/// same name, or the whole table for one of them), or that both add an entry with a `last`, are refused, unless the
+/// pack of one depends on the pack of the other, which then comes first. The order in which packs load decides
+/// nothing. At most 64 files change one table, and it has at most 256 entries once they have.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct LootFile {
+    /// What it gives: each entry is read in this order, and gives or not by itself. A table has one at least. With
+    /// `changes`, what is added to each of the tables, read before their own entries, so that none of their `last`
+    /// hides it: a `name` that one of them has already is refused, unless `without` takes that one away. With
+    /// `replaces`, all that the tables give from then on.
+    #[serde(default)]
+    pub entries: Vec<LootEntry>,
+    /// Tables whose entries this file changes, `pack:name`, of packs that this one depends on directly, 64 at most:
+    /// `without` goes first, then `instead`, then `entries`. When a file adds an entry with a `last`, all that it adds
+    /// is read after what the files without one add: that `last` stops the table's own entries, and never these.
+    #[serde(default)]
+    pub changes: Vec<String>,
+    /// With `changes`, entries that take the place of the one of their `name`, which each must have, in those of the
+    /// tables that have it. One that none of them has is refused.
+    #[serde(default)]
+    pub instead: Vec<LootEntry>,
+    /// With `changes`, the names of the entries it takes away, from those of the tables that have them. One that none
+    /// of them has is refused. An entry without a `name` is only taken away by `replaces`, with all the others.
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// Tables that give what this file says in place of what they gave, `pack:name`, of packs that this one depends
+    /// on directly, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has
+    /// `changes` or `replaces`, not both.
+    #[serde(default)]
+    pub replaces: Vec<String>,
+}
+
+impl LootFile {
+    /// Whether it says what the tables of other packs give, and is none itself.
+    fn is_of_others(&self) -> bool {
+        !self.changes.is_empty() || !self.replaces.is_empty()
+    }
+}
+
+/// A table as blocks give from it, once every pack has changed it.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct LootTable {
-    /// What it gives: each entry is read in this order, and gives or not by itself.
+    /// Each is read in this order, and gives or not by itself.
     pub entries: Vec<LootEntry>,
 }
 
@@ -52,6 +115,8 @@ pub struct PackLoot {
     pub blocks: BTreeMap<String, Drops>,
     /// By name, `pack:name`.
     pub tables: BTreeMap<String, LootTable>,
+    /// The files that changed each table, for those that other packs changed.
+    pub changed: BTreeMap<String, Vec<String>>,
     /// The tags that the entries name.
     pub tags: ItemTags,
 }
@@ -66,6 +131,13 @@ pub struct LootSource<'a, S> {
     pub files: &'a [(S, S)],
 }
 
+/// One file as it was read.
+struct Written<'a> {
+    file: String,
+    pack: &'a PackManifest,
+    says: LootFile,
+}
+
 /// Every table of `packs`, whose other files are `loaded` and whose tags of items are `tags`, with what
 /// their blocks give. Every error is collected.
 pub fn load_loot<S: AsRef<str>>(
@@ -74,56 +146,42 @@ pub fn load_loot<S: AsRef<str>>(
     tags: ItemTags,
 ) -> Result<PackLoot, LoadError> {
     let mut errors = Vec::new();
-    let mut tables: BTreeMap<String, LootTable> = BTreeMap::new();
-    let mut files: BTreeMap<String, (String, &PackManifest)> = BTreeMap::new();
-    // Tables whose file is there but is not read: what names them is not at fault.
-    let mut broken: BTreeSet<String> = BTreeSet::new();
-    for pack in packs {
-        for (file_name, text) in pack.files {
-            let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/crafting/loot/{file_name}", pack.dir);
-            let Some(stem) = file_stem(file_name, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
-                continue;
-            };
-            let name = format!("{}:{stem}", pack.manifest.id);
-            match read(&file, text) {
-                Ok(table) => {
-                    let found = loot_problems(&table.entries).into_iter();
-                    errors.extend(found.map(|message| problem(&file, message)));
-                    files.insert(name.clone(), (file, pack.manifest));
-                    tables.insert(name, table);
-                }
-                Err(error) => {
-                    errors.push(error);
-                    broken.insert(name);
-                }
-            }
-        }
-    }
-    if tables.len() + broken.len() > MAX_LOOT_TABLES {
-        let count = tables.len() + broken.len();
+    let (written, broken) = read_files(packs, &mut errors);
+    if written.len() + broken.len() > MAX_LOOT_TABLES {
+        let count = written.len() + broken.len();
         let message = format!("{count} tables, at most {MAX_LOOT_TABLES}");
         return Err(LoadError::Invalid(vec![problem("loot", message)]));
     }
+    let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
+    let needs: Needs<'_> = (manifests.iter())
+        .map(|manifest| manifest.id.as_str())
+        .map(|id| (id, pack_set(&manifests, [id])))
+        .collect();
+    let Made { tables, changed } = changes::all_made(&written, &broken, &needs, &mut errors);
 
     let names = Names {
         loaded,
         tags: &tags,
+        written: &written,
         tables: &tables,
+        changed: &changed,
         broken: &broken,
         states: states_of(loaded),
     };
-    for (name, (file, pack)) in &files {
-        let entries = tables.get(name).map_or(&[][..], |table| &table.entries);
-        let found = names.entry_problems(pack, entries, None).into_iter();
-        errors.extend(found.map(|message| problem(file, message)));
+    // Each file by itself: what it names is held against what its own pack needs.
+    for one in written.values() {
+        let found = names
+            .entry_problems(one.pack, &one.says.entries, None)
+            .into_iter();
+        errors.extend(found.map(|message| problem(&one.file, message)));
+        let found = names
+            .entry_problems(one.pack, &one.says.instead, None)
+            .into_iter();
+        errors.extend(found.map(|message| problem(&one.file, format!("`instead`: {message}"))));
     }
+    // The tables as they are once changed: a file that is sound alone may close a circle.
     let most = most_of_tables(&tables);
-    for (name, (file, _)) in &files {
+    for name in tables.keys() {
         let message = match most.get(name.as_str()) {
             None => format!(
                 "it names tables more than {MAX_LOOT_DEPTH} deep, or one that leads back to it"
@@ -131,7 +189,11 @@ pub fn load_loot<S: AsRef<str>>(
             Some(&most) if most > MAX_LOOT_ITEMS => too_many(most),
             Some(_) => continue,
         };
-        errors.push(problem(file, message));
+        let Some(one) = written.get(name) else {
+            continue;
+        };
+        let by = names.changed_by([name.as_str()]);
+        errors.push(problem(&one.file, message + &by));
     }
     for (block, drops) in &loaded.drops {
         let found = names.block_problems(block, drops, &most).into_iter();
@@ -154,6 +216,7 @@ pub fn load_loot<S: AsRef<str>>(
         Ok(PackLoot {
             blocks: blocks.collect(),
             tables,
+            changed,
             tags,
         })
     } else {
@@ -161,22 +224,61 @@ pub fn load_loot<S: AsRef<str>>(
     }
 }
 
+/// The files of `packs` by `pack:name`, and the names of those that are not read: what names one is not at fault.
+fn read_files<'a, S: AsRef<str>>(
+    packs: &[LootSource<'a, S>],
+    errors: &mut Vec<ContentError>,
+) -> (BTreeMap<String, Written<'a>>, BTreeSet<String>) {
+    let mut written = BTreeMap::new();
+    let mut broken = BTreeSet::new();
+    for pack in packs {
+        for (file_name, text) in pack.files {
+            let (file_name, text) = (file_name.as_ref(), text.as_ref());
+            let file = format!("{}/crafting/loot/{file_name}", pack.dir);
+            let Some(stem) = file_stem(file_name, "ron") else {
+                errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            };
+            let name = format!("{}:{stem}", pack.manifest.id);
+            match read(&file, text) {
+                Ok(says) => {
+                    let found = file_problems(&says).into_iter();
+                    errors.extend(found.map(|message| problem(&file, message)));
+                    let pack = pack.manifest;
+                    written.insert(name, Written { file, pack, says });
+                }
+                Err(error) => {
+                    errors.push(error);
+                    broken.insert(name);
+                }
+            }
+        }
+    }
+    (written, broken)
+}
+
 /// The biomes that entries of `loot` name and that none of `lands` has: `lands` are the generation of the
 /// game and what the packs make of it, since a pack may take a biome out.
 pub fn unknown_biomes(loot: &PackLoot, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
     let known = biomes_of(lands);
-    let of_tables = (loot.tables.iter()).map(|(name, table)| ("table", name, &table.entries));
+    let of_tables = loot.tables.iter().map(|(name, table)| {
+        let by = (loot.changed.get(name)).map_or(String::new(), |files| {
+            format!(", changed by {}", files.join(", "))
+        });
+        (format!("table `{name}`{by}"), &table.entries)
+    });
     let of_blocks = loot.blocks.iter().filter_map(|(name, drops)| match drops {
-        Drops::Entries(entries) => Some(("block", name, entries)),
+        Drops::Entries(entries) => Some((format!("block `{name}`"), entries)),
         Drops::Itself | Drops::Nothing | Drops::Table(_) => None,
     });
-    let named = of_tables
-        .chain(of_blocks)
-        .flat_map(|(what, name, entries)| {
-            let whens = entries.iter().flat_map(LootEntry::whens);
-            let biomes = whens.flat_map(|when| &when.biomes);
-            biomes.map(move |biome| (format!("{what} `{name}`"), biome))
-        });
+    let named = of_tables.chain(of_blocks).flat_map(|(at, entries)| {
+        let whens = entries.iter().flat_map(LootEntry::whens);
+        let biomes = whens.flat_map(|when| &when.biomes);
+        biomes.map(move |biome| (at.clone(), biome))
+    });
     named
         .filter(|(_, biome)| !known.contains(biome.as_str()))
         .map(|(at, biome)| {
@@ -190,7 +292,10 @@ pub fn unknown_biomes(loot: &PackLoot, lands: &[&WorldgenSettings]) -> Vec<Conte
 struct Names<'a> {
     loaded: &'a LoadedPacks,
     tags: &'a ItemTags,
+    written: &'a BTreeMap<String, Written<'a>>,
+    /// Once changed, and the files that changed them.
     tables: &'a BTreeMap<String, LootTable>,
+    changed: &'a BTreeMap<String, Vec<String>>,
     broken: &'a BTreeSet<String>,
     /// The values that the blocks have, by property.
     states: BTreeMap<String, BTreeSet<String>>,
@@ -214,7 +319,9 @@ impl Names<'_> {
             Drops::Entries(entries) => {
                 let mut found = self.entry_problems(pack, entries, Some(block));
                 let most = most_items(entries, self.tables, most);
-                found.extend(most.filter(|&most| most > MAX_LOOT_ITEMS).map(too_many));
+                let most = most.filter(|&most| most > MAX_LOOT_ITEMS);
+                found
+                    .extend(most.map(|most| too_many(most) + &self.changed_by(tables_of(entries))));
                 found
             }
         }
@@ -286,8 +393,41 @@ impl Names<'_> {
         if let Err(message) = may_name(pack, "table", table) {
             return Some(message);
         }
-        let known = self.tables.contains_key(table) || self.broken.contains(table);
-        (!known).then(|| format!("no loaded pack has the table `{table}`"))
+        if self.tables.contains_key(table) || self.broken.contains(table) {
+            None
+        } else if self.written.contains_key(table) {
+            Some(format!(
+                "`{table}` is no table: its file says what those of other packs give"
+            ))
+        } else {
+            Some(format!("no loaded pack has the table `{table}`"))
+        }
+    }
+
+    /// The files that changed the tables `first`, or those they give from: what is wrong of them may be of any of
+    /// these. Empty when no pack did.
+    fn changed_by<'t>(&'t self, first: impl IntoIterator<Item = &'t str>) -> String {
+        if self.changed.is_empty() {
+            return String::new();
+        }
+        let mut todo: Vec<&str> = first.into_iter().collect();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut files: BTreeSet<&str> = BTreeSet::new();
+        while let Some(name) = todo.pop() {
+            if !seen.insert(name) {
+                continue;
+            }
+            let by = self.changed.get(name).into_iter().flatten();
+            files.extend(by.map(String::as_str));
+            if let Some(table) = self.tables.get(name) {
+                todo.extend(tables_of(&table.entries));
+            }
+        }
+        if files.is_empty() {
+            return String::new();
+        }
+        let files: Vec<&str> = files.into_iter().collect();
+        format!(" (what it gives is changed by {})", files.join(", "))
     }
 
     fn tool_problem(&self, pack: &PackManifest, tool: &LootTool) -> Option<String> {
@@ -327,6 +467,96 @@ impl Names<'_> {
         (!known.values.iter().any(|known| known == value))
             .then(|| format!("`{value}` is not a value of `{property}`"))
     }
+}
+
+/// What is wrong with a file on its own.
+fn file_problems(says: &LootFile) -> Vec<String> {
+    let LootFile {
+        entries,
+        changes,
+        instead,
+        without,
+        replaces,
+    } = says;
+    let mut found = Vec::new();
+    if !entries.is_empty() {
+        found.extend(loot_problems(entries));
+    } else if !says.is_of_others() {
+        found.push("no `entries`: it gives nothing".to_owned());
+    } else if replaces.is_empty() && instead.is_empty() && without.is_empty() {
+        found.push(
+            "`changes`: it says nothing, neither `entries`, `instead` nor `without`".to_owned(),
+        );
+    }
+    if !instead.is_empty() {
+        let wrong = loot_problems(instead).into_iter();
+        found.extend(wrong.map(|message| format!("`instead`: {message}")));
+        if changes.is_empty() {
+            found.push(
+                "`instead` is for the tables that it `changes`, and it names none".to_owned(),
+            );
+        }
+    }
+    if !changes.is_empty() && !replaces.is_empty() {
+        found.push("it `changes` tables or `replaces` some: one of the two".to_owned());
+    }
+    if !without.is_empty() && changes.is_empty() {
+        found.push("`without` is for the tables that it `changes`, and it names none".to_owned());
+    }
+    for (field, names) in [
+        ("changes", changes),
+        ("without", without),
+        ("replaces", replaces),
+    ] {
+        if names.len() > MAX_LOOT_ENTRIES {
+            let count = names.len();
+            found.push(format!(
+                "`{field}`: {count} names, at most {MAX_LOOT_ENTRIES}"
+            ));
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for name in names {
+            if !seen.insert(name) {
+                found.push(format!("`{field}` names `{name}` twice"));
+            }
+        }
+    }
+    let added = (1..).zip(entries).map(|(at, entry)| ("", at, entry));
+    let instead = (1..).zip(instead);
+    let instead = instead.map(|(at, entry)| ("`instead`: ", at, entry));
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for (field, at, entry) in added.chain(instead) {
+        let Some(name) = entry.name.as_deref() else {
+            if !field.is_empty() {
+                found.push(format!(
+                    "{field}entry {at}: it has no `name`, that of the entry whose place it takes"
+                ));
+            }
+            continue;
+        };
+        let letters = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_';
+        if !(1..=MAX_LOOT_NAME_BYTES).contains(&name.len()) || !name.bytes().all(letters) {
+            found.push(format!(
+                "{field}entry {at}: the name `{name}` is not 1 to {MAX_LOOT_NAME_BYTES} of `[a-z0-9_]`"
+            ));
+        }
+        if !seen.insert(name) {
+            found.push(format!("{field}entry {at}: another is named `{name}` too"));
+        }
+        if !field.is_empty() && without.iter().any(|gone| gone == name) {
+            found.push(format!("{field}entry {at}: `without` takes `{name}` away"));
+        }
+    }
+    found
+}
+
+/// The tables that `entries` give from, those of their choices too.
+fn tables_of(entries: &[LootEntry]) -> impl Iterator<Item = &str> {
+    entries.iter().flat_map(|entry| {
+        let choices = entry.one_of.iter();
+        let choices = choices.filter_map(|choice| choice.table.as_deref());
+        entry.table.as_deref().into_iter().chain(choices)
+    })
 }
 
 /// The values that the blocks of `loaded` have, by property.
@@ -404,7 +634,7 @@ fn problem(at: &str, message: String) -> ContentError {
     }
 }
 
-fn read(file: &str, text: &str) -> Result<LootTable, ContentError> {
+fn read(file: &str, text: &str) -> Result<LootFile, ContentError> {
     if text.len() > MAX_LOOT_FILE_BYTES {
         let message = format!("{} bytes, at most {MAX_LOOT_FILE_BYTES}", text.len());
         return Err(problem(file, message));

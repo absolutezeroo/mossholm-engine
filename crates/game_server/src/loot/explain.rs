@@ -60,6 +60,7 @@ pub fn explain(
     );
     Told {
         rules: &rules,
+        changed: &content.content.loot.changed,
         registry,
         items: &content.content.items,
         land,
@@ -69,6 +70,8 @@ pub fn explain(
 
 struct Told<'a> {
     rules: &'a LootRules,
+    /// The files that changed each table, for those that other packs changed.
+    changed: &'a BTreeMap<String, Vec<String>>,
     registry: &'a BlockRegistry,
     items: &'a ItemRegistry,
     land: &'a WorldgenSettings,
@@ -205,10 +208,13 @@ impl Told<'_> {
         let kind = self.registry.block_type(block);
         let given = kind.and_then(|kind| self.rules.blocks.get(&kind));
         let _ = match (table, given) {
-            (Some(table), _) => writeln!(text, "the table `{table}`:"),
+            (Some(table), _) => writeln!(text, "the table `{table}`{}:", self.changed_by(table)),
             (None, Some(Given::Nothing)) => writeln!(text, "its `drops` gives nothing"),
             (None, Some(&Given::List(list))) => match self.table(list) {
-                Some(table) => writeln!(text, "its `drops` is the table `{table}`:"),
+                Some(table) => {
+                    let by = self.changed_by(table);
+                    writeln!(text, "its `drops` is the table `{table}`{by}:")
+                }
                 None => writeln!(text, "its `drops`:"),
             },
             (None, None) if self.rules.own_item(self.registry, block).is_none() => {
@@ -229,7 +235,10 @@ impl Told<'_> {
         let what = match entry.what {
             What::Itself => "itself".to_owned(),
             What::Item(item) => format!("`{}`", self.name(item)),
-            What::List(list) => format!("table `{}`", self.table(list).unwrap_or_default()),
+            What::List(list) => {
+                let table = self.table(list).unwrap_or_default();
+                format!("table `{table}`{}", self.changed_by(table))
+            }
             What::OneOf(list) => {
                 let choices = self.rules.lists.get(list).map_or(0, Vec::len);
                 format!("one of {choices}")
@@ -304,6 +313,13 @@ impl Told<'_> {
     fn table(&self, list: usize) -> Option<&str> {
         let mut tables = self.rules.tables.iter();
         tables.find_map(|(name, &of)| (of == list).then_some(name.as_str()))
+    }
+
+    /// The files of other packs that changed `table`, after its name: an entry may be of any of them.
+    fn changed_by(&self, table: &str) -> String {
+        (self.changed.get(table)).map_or(String::new(), |files| {
+            format!(", changed by {}", files.join(", "))
+        })
     }
 
     fn surface(&self) -> impl Iterator<Item = &str> {

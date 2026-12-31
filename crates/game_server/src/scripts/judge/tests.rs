@@ -39,7 +39,7 @@ fn a_script_reads_the_creature_it_is_asked_about() {
         item: None,
         harm: Some("ns:blow"),
     };
-    // Allowed first: a script that fails to read refuses everything from then on.
+    // One that fails to read refuses: both answers are looked at.
     let other = Touching {
         harm: Some("ns:other"),
         ..harmed
@@ -198,7 +198,7 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
     };
     let now = holding(item, 5);
     assert!(judge.decides_picking_up());
-    // Allowed first: a script that fails to read refuses everything from then on.
+    // One that fails to read refuses: both answers are looked at.
     for (count, lets) in [(4, true), (9, false)] {
         let what = crate::inventory::Handled {
             id: game_protocol::LyingId(7),

@@ -52,10 +52,14 @@ impl Faults {
         {
             self.0.push_back(now);
         }
-        // No more seconds fail than there are: a script that never stops failing is always stopped.
-        let most = limits.failures.min(limits.failure_seconds).max(1);
-        self.0.len() >= usize::try_from(most).unwrap_or(usize::MAX)
+        self.0.len() >= usize::try_from(most(limits)).unwrap_or(usize::MAX)
     }
+}
+
+/// The seconds that fail before a script is stopped: 1 for the first failure. No more of them fail than there are, so
+/// that a script that never stops failing is always stopped.
+pub(crate) fn most(limits: &Limits) -> u32 {
+    limits.failures.min(limits.failure_seconds).max(1)
 }
 
 /// A script to be loaded again from its source: a bounded piece of work that is never done in a tick. It holds

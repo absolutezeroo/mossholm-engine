@@ -111,15 +111,23 @@ fn of_two_scripts_that_disagree_the_one_that_refuses_wins() {
     assert_eq!(asked(&mut host, &[picking_up(1)]), [why("no")]);
 }
 
-/// One that fails as it decides refuses that one, then is stopped and refuses them all.
+/// One that fails as it decides refuses that action alone: the others are still asked about.
 #[test]
 fn a_script_that_fails_refuses_what_it_was_asked() {
     let mut host = loaded(
         r#"items.on_crafting(function(e) error("broken") end)
+        ground.on_picking_up(function(e) if e.count == 1 then error("broken") end end)
         ground.on_throwing(function() end)"#,
     );
-    let answers = asked(&mut host, &[crafting("ns:plain", 1), throwing(Some(1))]);
-    assert_eq!(answers.first(), Some(&why("")));
+    let events = [
+        crafting("ns:plain", 1),
+        throwing(Some(1)),
+        picking_up(1),
+        picking_up(2),
+        crafting("ns:plain", 1),
+    ];
+    let answers = asked(&mut host, &events);
+    assert_eq!(answers, [why(""), None, why(""), None, why("")]);
 }
 
 /// What a decision reads may have changed as it is written: none writes data, and its refusal stands.

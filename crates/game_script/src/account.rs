@@ -28,36 +28,76 @@ impl Account {
     }
 }
 
-/// The accounts of a pack, or of all of them together. What scripts ask as an action is decided is counted apart: the
-/// events of a noisy script never close what it protects. So is what they ask as blocks and creatures give: a thousand
-/// that fall at once take nothing from what players do.
+/// What a script is asked about before it is done: each kind is counted apart from the others, in steps and in
+/// commands, and from the events it hears afterwards.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Asking {
+    /// What players do to blocks, containers and what they wear: the noise of a script's events never closes what it
+    /// protects.
+    Players,
+    /// What they do to creatures, and the stacks they walk over: one blow or one step asks about several, and must not
+    /// leave the rest without a judge.
+    Creatures,
+    /// What blocks and creatures give: a thousand that fall at once take nothing from what players do.
+    Gives,
+}
+
+impl Asking {
+    pub(crate) const ALL: [Self; 3] = [Self::Players, Self::Creatures, Self::Gives];
+
+    /// The kind of `hook`, which must be a question.
+    pub(crate) fn of(hook: Hook) -> Self {
+        match hook {
+            Hook::CreaturesUsing | Hook::CreaturesHarming | Hook::GroundPickingUp => Self::Creatures,
+            hook if changes_gives(hook) => Self::Gives,
+            _ => Self::Players,
+        }
+    }
+}
+
+/// The accounts of a pack, or of all of them together.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Accounts {
     pub events: Account,
-    pub decisions: Account,
-    pub gives: Account,
+    players: Account,
+    creatures: Account,
+    gives: Account,
 }
 
 impl Accounts {
-    /// Where a script asked about `hook` before it is done counts what it asks beside its answer.
-    pub(crate) fn asked_before(&mut self, hook: Hook) -> &mut Account {
-        if changes_gives(hook) {
-            &mut self.gives
-        } else {
-            &mut self.decisions
+    /// What scripts asked beside their answers about `asking`.
+    pub(crate) fn beside(&self, asking: Asking) -> Account {
+        match asking {
+            Asking::Players => self.players,
+            Asking::Creatures => self.creatures,
+            Asking::Gives => self.gives,
         }
     }
 
-    /// Each pays its quota at the end of a tick.
-    pub(crate) fn pay(&mut self, quota: usize) {
-        for account in [&mut self.events, &mut self.decisions, &mut self.gives] {
-            account.pay(quota);
+    fn beside_mut(&mut self, asking: Asking) -> &mut Account {
+        match asking {
+            Asking::Players => &mut self.players,
+            Asking::Creatures => &mut self.creatures,
+            Asking::Gives => &mut self.gives,
+        }
+    }
+
+    /// Counts `cost` more of it.
+    pub(crate) fn spend_beside(&mut self, asking: Asking, cost: usize) {
+        self.beside_mut(asking).spend(cost);
+    }
+
+    /// A tick ends: the events pay `quota`, and what was asked about each kind what `beside` says of it.
+    pub(crate) fn pay(&mut self, quota: usize, beside: impl Fn(Asking) -> usize) {
+        self.events.pay(quota);
+        for asking in Asking::ALL {
+            self.beside_mut(asking).pay(beside(asking));
         }
     }
 
     /// Whether a tick has something left to pay.
     pub(crate) fn owes(self) -> bool {
-        let accounts = [self.events, self.decisions, self.gives];
+        let accounts = [self.events, self.players, self.creatures, self.gives];
         accounts.iter().any(|account| account.spent > 0)
     }
 }
