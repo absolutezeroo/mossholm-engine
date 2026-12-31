@@ -149,18 +149,19 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Creatures
 
-- **Files**: `creatures`, `creature-tags`, `creature-looks`, `spawns`
+- **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `spawns`
 - **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from. In the code: how far steps and work are
   heard, how long it remembers, what sneaking, sleep, a wall and the dark take from its senses, the light of the night.
-- **Other packs**: make their own `based_on` another, join a tag, replace a look. They cannot change a creature there is, nor
-  where it comes from.
+- **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
+  where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, replace a whole look (a new act or call of a changed creature has no clip nor sound otherwise). Two that say one thing of
+  a creature otherwise are refused, unless one depends on the other.
 - **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
   `creatures.set_data`.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-04`, `MS-10`, `MS-14`
+- **Holes**: `MS-03`, `MS-10`, `MS-14`, `MS-15`
 
 ### Small life
 

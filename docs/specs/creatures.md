@@ -26,7 +26,8 @@ What the plan must give a player, each with the part that gives it:
 | File | Says | Who reads it |
 |---|---|---|
 | `creatures/<name>.ron` | its body, gauges, senses, what it feels for others, its deeds, its life, what it gives | the server alone: a client is told the kind's name and its body, which the content snapshot has |
-| `tags/creatures/<name>.ron` | groups of kinds, which each joins from its own file | the server |
+| `creature_changes/<name>.ron` | what a pack changes of the kinds of others: a deed, a gauge, a field, for one, several or a group | the server |
+| `tags/creatures/<name>.ron` | groups of kinds, which each joins from its own file, or by a change | the server |
 | `world/spawns/<name>.ron` | where, when and how many come | the server |
 | `assets/creatures/<name>.ron` | its model, clips, sounds, particles, colours, size by age | the client alone, neither hashed nor sent |
 | `bodies/`, `rules/gauges/`, `rules/harms/`, `rules/statuses/`, `crafting/loot/` | what exists for players, used as it is | |
@@ -592,6 +593,12 @@ before V7c is written.**
 | It grows while nobody is there, or for a year | Grown as it comes back; through several ages if there are |
 | Its mother dies or is far | It follows the group; it grows all the same |
 | `grows` in a circle, `based_on` of itself, a kind that is not there | Refused as the pack loads, both files named; circles of `based_on` too |
+| Two packs change one creature | Both hold; the one thing that both say, and not alike, is refused as the packs load, both files named. A pack that depends on the other has the last word |
+| What is `based_on` a creature that a pack changes | Has the change too, but for what its own file says otherwise |
+| A change names a creature, a group or a part that is not there | Refused as the pack loads, its file named |
+| A changed creature is not sound (a deed that asks for a gauge taken away) | Refused as the packs load: its file and those that change it are named |
+| The pack that changed one is gone | The creature is as its own file says again; what was saved of a gauge it has no more is not read |
+| Two packs put another in the place of one file of `world/spawns/` | Refused, both named; one that depends on the other replaces the other's file |
 | A trait or `takes` that a pack takes away | Its saved values are kept and unread; back with the pack |
 | A kind that grew is of a pack now removed | Asleep, as any (V4) |
 | Unloaded for a week | Milk, wool: full, once. One egg at most: they are never heaped up by absence |

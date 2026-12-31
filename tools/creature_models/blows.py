@@ -15,7 +15,7 @@ WAYS = {
     "boar": RAMS, "boarlet": RAMS, "cow": RAMS, "calf": RAMS, "bull": RAMS, "ram": RAMS,
     "goat": RAMS, "kid": RAMS,
     "moose": RAMS, "moose_cow": RAMS, "moose_calf": RAMS,
-    "horse": STOMPS, "foal": STOMPS, "donkey": STOMPS, "donkey_foal": STOMPS,
+    "horse": STOMPS, "foal": STOMPS, "donkey": STOMPS, "donkey_foal": STOMPS, "pack_donkey": STOMPS,
     "rabbit": ("hide",), "kit": ("hide",), "otter": BITES, "beaver": BITES, "marmot": ("hide",), "marmot_pup": ("hide",), "mouse": ("hide",), "rat": ("hide",),
 }
 LONG = {"bite": 1.0, "ram": 1.4, "maul": 1.4, "stomp": 1.4, "hide": 4.0}

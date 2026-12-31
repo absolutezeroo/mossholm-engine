@@ -1,5 +1,6 @@
 //! Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`tags/creatures/<name>.ron`) and
-//! where they come from (`world/spawns/<name>.ron`, ADR 0096), every error collected. What a file names comes out whole, and a tag as the names of its members.
+//! where they come from (`world/spawns/<name>.ron`, ADR 0096), with what packs change of those of others
+//! (`creature_changes/<name>.ron`), every error collected. What a file names comes out whole, and a tag as the names of its members.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,10 +15,10 @@ use super::{
     GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
     MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
     MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
-    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SPAWNS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
-    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
-    SENSES_EVERY_S_RANGE, SENSES_RANGE, SpawnFile, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE,
-    Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
+    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
+    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
+    SENSES_EVERY_S_RANGE, SENSES_RANGE, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice,
+    WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -31,6 +32,7 @@ use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
 mod based;
+mod changes;
 mod spawns;
 
 /// A creature as its file says it.
@@ -38,6 +40,17 @@ struct Written<'a> {
     file: String,
     pack: &'a str,
     says: CreatureFile,
+    /// The packs that changed it, or what it is based on.
+    changed_by: BTreeSet<&'a str>,
+}
+
+impl Written<'_> {
+    /// The packs whose things it may name: those that its own needs, and each that changed it.
+    fn needs(&self, needs: &BTreeMap<&str, BTreeSet<String>>) -> BTreeSet<String> {
+        let packs = std::iter::once(&self.pack).chain(&self.changed_by);
+        let all = packs.filter_map(|pack| needs.get(pack)).flatten();
+        all.cloned().collect()
+    }
 }
 
 /// What the files of creatures may name.
@@ -99,8 +112,13 @@ pub fn load_creatures<S: AsRef<str>>(
             known.kinds.insert(name.clone());
             match parsed(&file, text) {
                 Ok(says) => {
-                    let pack = id;
-                    written.insert(name, Written { file, pack, says });
+                    let one = Written {
+                        file,
+                        pack: id,
+                        says,
+                        changed_by: BTreeSet::new(),
+                    };
+                    written.insert(name, one);
                 }
                 Err(error) => errors.push(error),
             }
@@ -110,16 +128,18 @@ pub fn load_creatures<S: AsRef<str>>(
         let message = format!("{} creatures, at most {MAX_CREATURES}", known.kinds.len());
         errors.push(problem("creatures", message));
     }
-    let written = based::all_whole(&written, &known.kinds, &needs, (problem, &mut errors));
-    let none = BTreeSet::new();
+    let changes = changes::all_changes(packs, &written, &known, &needs, &mut errors);
+    let plain = (&written, &known.kinds);
+    let written = based::all_whole(plain, &needs, &changes, &mut errors);
     // Who is of which group first: any file may name any group.
     for (name, one) in &written {
         let calls = one.says.calls.keys().cloned().collect();
         known.calls.insert(name.clone(), calls);
+        let needs = one.needs(&needs);
         let mut checks = Checks {
             at: one.file.clone(),
             pack: one.pack,
-            needs: needs.get(one.pack).unwrap_or(&none),
+            needs: &needs,
             errors: &mut errors,
             problem,
         };
@@ -142,10 +162,11 @@ pub fn load_creatures<S: AsRef<str>>(
     }
     let mut creatures = BTreeMap::new();
     for (name, one) in written {
+        let needs = one.needs(&needs);
         let mut checks = Checks {
             at: one.file,
             pack: one.pack,
-            needs: needs.get(one.pack).unwrap_or(&none),
+            needs: &needs,
             errors: &mut errors,
             problem,
         };
@@ -163,39 +184,7 @@ pub fn load_creatures<S: AsRef<str>>(
         let message = "`grows`: it comes round to itself, so none is ever grown".to_owned();
         errors.push(problem(&format!("creature `{name}`"), message));
     }
-    let mut spawns = BTreeMap::new();
-    for pack in packs {
-        let id = pack.manifest.id.as_str();
-        let folder = format!("{}/world/spawns", pack.dir);
-        for (stem, file, text) in named_files(&folder, pack.spawns, &mut errors) {
-            let says = match parsed::<SpawnFile>(&file, text) {
-                Ok(says) => says,
-                Err(error) => {
-                    errors.push(error);
-                    continue;
-                }
-            };
-            let mut checks = Checks {
-                at: file,
-                pack: id,
-                needs: needs.get(id).unwrap_or(&none),
-                errors: &mut errors,
-                problem,
-            };
-            let name = format!("{id}:{stem}");
-            if name.len() > MAX_CREATURE_NAME_BYTES {
-                checks.refuse(format!(
-                    "the name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
-                    name.len()
-                ));
-            }
-            spawns.extend(checks.spawn(says, &known).map(|spawn| (name, spawn)));
-        }
-    }
-    if spawns.len() > MAX_SPAWNS {
-        let message = format!("{} files, at most {MAX_SPAWNS}", spawns.len());
-        errors.push(problem("spawns", message));
-    }
+    let spawns = spawns::all_spawns(packs, &known, &needs, &mut errors);
     if errors.is_empty() {
         Ok(PackCreatures {
             creatures,

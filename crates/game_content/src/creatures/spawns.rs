@@ -29,11 +29,17 @@ pub const LEAVES_AFTER_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
 /// Contents of a `world/spawns/<name>.ron` file: where a kind of creature comes from. A kind may have several files,
 /// one for each kind of place; one that has none comes only by a command.
-#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpawnFile {
-    /// The creature that comes: `name` of this pack, or `pack:name`.
+    /// The creature that comes: `name` of this pack, or `pack:name`. A file that only `replaces` others has none.
+    #[serde(default)]
     pub creature: String,
+    /// Files of `world/spawns/` of the packs that this one depends on, `pack:name`, whose place this one takes: what they
+    /// bring comes no more. A file that says nothing else takes them away. Two may not take the place of the same one. In
+    /// a world that is played already, what they brought stays, and this one comes with the land that was seen before too.
+    #[serde(default)]
+    pub replaces: Vec<String>,
     /// Some come with the land: once and for all, when a piece of it first comes into the view of a player, in
     /// worlds made before the pack too.
     #[serde(default)]

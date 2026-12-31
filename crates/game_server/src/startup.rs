@@ -937,6 +937,33 @@ mod tests {
         assert_eq!(registry, embedded);
     }
 
+    /// The repository's own pack of creatures changes one of the game's, and where it comes from, and what its own is based on
+    /// it leaves out what it does not want of it.
+    #[test]
+    fn the_example_pack_changes_a_creature_of_the_game() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.creatures
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        let does = |creatures: &PackCreatures, name: &str| {
+            let creature = creatures.get(name).unwrap();
+            let mut deeds = creature.does.iter();
+            deeds.any(|deed| deed.name == "see_the_load")
+        };
+        let donkey = "mossholm_survival:donkey";
+        assert!(!does(&plain, donkey));
+        assert!(does(&changed, donkey));
+        assert!(!does(&changed, "examples_creatures:pack_donkey"));
+        let comes = |creatures: &PackCreatures, name: &str| {
+            let mut spawns = creatures.spawns();
+            spawns.any(|(spawn, _)| spawn == name)
+        };
+        assert!(comes(&plain, donkey) && !comes(&changed, donkey));
+        assert!(comes(&changed, "examples_creatures:more_donkeys"));
+    }
+
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of
     /// a pack that is only installed; one that does not hold stops the start, naming its file.
     #[test]

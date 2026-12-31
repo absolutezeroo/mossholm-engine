@@ -264,6 +264,7 @@ pub fn shipped_creatures() -> crate::creatures::PackCreatures {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_CREATURE_FILES[..],
+        changes: &[],
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };

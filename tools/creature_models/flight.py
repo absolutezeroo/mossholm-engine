@@ -160,8 +160,10 @@ def perched(a, wave):
                              **{f"{name}_{side}": {"rotation": reach(48)} for name, *_ in a.legs for side in "rl"}})
     if g.get("drums"):
         def blow(u):
-            # Bursts: six blows into the wood under its feet, then it listens.
+            # Bursts: six blows into the wood under its feet, then it listens; it begins as it ends, for it goes round.
             n = u / (2 * math.pi) * 16
+            if n == 0:
+                return -54, 0, 0
             return (-80 if int(n * 2) % 2 else -62, 0, 0) if n < 7 else (-54, 16 * math.sin((n - 7) / 9 * 2 * math.pi), 0)
         # Drawn along a trunk, which its feet are on: flat against it, held off by its tail.
         flat = 16 - g.get("rest", 45)

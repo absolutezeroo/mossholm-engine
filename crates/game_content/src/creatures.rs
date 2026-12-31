@@ -1,6 +1,7 @@
 //! The creatures of a set of packs: `creatures/<name>.ron` ([`CreatureFile`]) is the creature `pack:name`, the
 //! body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
-//! `tags/creatures/<name>.ron` declares a group of them, which a creature of any pack joins from its own file.
+//! `creature_changes/<name>.ron` ([`CreatureChangeFile`]) changes those of another pack.
+//! `tags/creatures/<name>.ron` declares a group of them, which a creature of any pack joins from its own file, or by a change.
 //!
 //! Read by the server alone, whose creatures think: neither in the content hash nor sent. A client is told
 //! the name, the body and the act of each one near it; what it looks like is an entry of `assets/creatures/`
@@ -66,6 +67,8 @@ pub const MAX_TAKES: usize = 16;
 pub const MAX_TAKEN_ITEMS: usize = 256;
 /// The most gauges one rule moves.
 pub const MAX_TAKES_GAUGES: usize = 8;
+/// The most files of changes of a set of packs.
+pub const MAX_CREATURE_CHANGES: usize = 256;
 /// How many files may be based one on the other.
 pub const MAX_BASED_ON: usize = 8;
 /// The most ways of striking of a creature.
@@ -108,7 +111,7 @@ pub const DEED_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 /// How long ago a harm may be asked about, in seconds.
 pub const HARMED_S_RANGE: RangeInclusive<f32> = 0.1..=3600.0;
 
-/// One pack's `creatures/`, `tags/creatures/` and `world/spawns/` folders as the caller read them.
+/// One pack's `creatures/`, `creature_changes/`, `tags/creatures/` and `world/spawns/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct CreatureSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -116,6 +119,8 @@ pub struct CreatureSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `creature_changes/`.
+    pub changes: &'a [(S, S)],
     /// Those of `tags/creatures/`.
     pub tags: &'a [(S, S)],
     /// Those of `world/spawns/`.
@@ -123,13 +128,44 @@ pub struct CreatureSource<'a, S> {
 }
 
 /// Contents of a `tags/creatures/<name>.ron` file: the group `pack:name` of creatures, which each joins from
-/// its own file, `tags: ["pack:name"]`. A file that names creatures names the group `"#pack:name"`.
+/// its own file, `tags: ["pack:name"]`, or by a file of `creature_changes/`. A file that names creatures names the group `"#pack:name"`.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureTagFile {
     /// What its creatures have in common, for whoever reads the pack.
     #[serde(default)]
     pub description: String,
+}
+
+/// Contents of a `creature_changes/<name>.ron` file: what this pack changes of the creatures of the packs it depends on.
+///
+/// ```ron
+/// // content/mymod/creature_changes/calm.ron
+/// (
+///     creatures: ["other:walker", "#other:quiet_ones"],
+///     changes: (
+///         without: ["does.run", "voice"],
+///         does: [(name: "doze", weight: 2, do: stand(s: (4, 9)))],
+///     ),
+/// )
+/// ```
+///
+/// What a change says holds for the creatures that are `based_on` the changed one too, unless their own files say
+/// otherwise. Two files may change one creature, as long as they do not say one thing of it otherwise (the same deed, the
+/// same field...): that is refused, unless the pack of one depends on the pack of the other, which then comes first.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureChangeFile {
+    /// Whom it changes, 1 to 64 names: a creature of a pack that this one depends on, `pack:name`, or a group,
+    /// `"#pack:name"`: those of these packs that are in it by their own files. One of this pack says it in its own file.
+    pub creatures: Vec<String>,
+    /// What changes, in the words of a creature's own file; a name without its pack is of this pack, a gauge of
+    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `does` or `takes`
+    /// takes the place of the one of the same name, and a new one comes after those there, but in `takes`, where it comes
+    /// before them, since the first that fits is done; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
+    /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
+    /// or a new call looks and sounds like is still for the look of the creature (`assets/creatures/`) to say.
+    pub changes: CreatureFile,
 }
 
 /// Contents of a `creatures/<name>.ron` file.

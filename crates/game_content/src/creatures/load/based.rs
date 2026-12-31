@@ -1,9 +1,10 @@
-//! A creature's file that says only what differs from another's (`based_on`, ADR 0102): the two put together, before
-//! anything of them is checked.
+//! A creature's file that says only what differs from another's (`based_on`, ADR 0102), and what other packs change of
+//! it ([`super::changes`]): all of them put together, before anything is checked.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::Written;
+use super::changes::Changes;
+use super::{Written, problem};
 use crate::ContentError;
 use crate::checks::{Checks, whole_name};
 use crate::creatures::{
@@ -12,16 +13,18 @@ use crate::creatures::{
 };
 use crate::gauges::GaugeTest;
 
-/// The creatures of `written` with what each takes from the one it is based on. One whose chain is not sound is left out,
+/// The creatures of `written` with what each takes from the one it is based on, and with the `changes` made of them: those
+/// of a creature are made before what is based on it says what differs. One whose chain is not sound is left out,
 /// and why is among `errors`, unless the file it is based on is what is wrong: `kinds` has that one's name then.
 pub(super) fn all_whole<'a>(
-    written: &BTreeMap<String, Written<'a>>,
-    kinds: &BTreeSet<String>,
+    (written, kinds): (&BTreeMap<String, Written<'a>>, &BTreeSet<String>),
     needs: &BTreeMap<&str, BTreeSet<String>>,
-    (problem, errors): (fn(&str, String) -> ContentError, &mut Vec<ContentError>),
+    changes: &Changes<'a>,
+    errors: &mut Vec<ContentError>,
 ) -> BTreeMap<String, Written<'a>> {
     let none = BTreeSet::new();
     let mut whole = BTreeMap::new();
+    let mut done = Done::default();
     for (name, one) in written {
         let mut checks = Checks {
             at: one.file.clone(),
@@ -33,34 +36,54 @@ pub(super) fn all_whole<'a>(
         let Some(chain) = checks.chain(name, one, (written, kinds)) else {
             continue;
         };
-        let says = if one.says.based_on.is_some() {
-            checks.said_twice(one);
-            checks.put_together(&chain)
+        let by: Vec<&Written<'_>> = (chain.iter())
+            .flat_map(|(name, _)| changes.of(name))
+            .map(|(_, change)| change)
+            .collect();
+        if one.says.based_on.is_none() && !one.says.without.is_empty() {
+            checks.refuse("`without`: it is `based_on` nothing".to_owned());
+        }
+        let says = if one.says.based_on.is_some() || !by.is_empty() {
+            said_twice(&mut checks, one);
+            checks.put_together(&chain, changes, &mut done)
         } else {
-            if !one.says.without.is_empty() {
-                checks.refuse("`without`: it is `based_on` nothing".to_owned());
-            }
             one.says.clone()
         };
+        let mut file = one.file.clone();
+        if !by.is_empty() {
+            // What is wrong of it may be of any of them.
+            let files: Vec<&str> = by.iter().map(|change| change.file.as_str()).collect();
+            file = format!("{file}, changed by {}", files.join(", "));
+        }
         let one = Written {
-            file: one.file.clone(),
+            file,
             pack: one.pack,
             says,
+            changed_by: by.iter().map(|change| change.pack).collect(),
         };
         whole.insert(name.clone(), one);
     }
+    changes.refuse_not_there(&done.made, &done.found, errors);
     whole
 }
 
+/// What came of the changes: the files that some creature was made with, and what each took away that was there.
+#[derive(Default)]
+struct Done {
+    made: BTreeSet<usize>,
+    found: BTreeSet<(usize, String)>,
+}
+
 impl Checks<'_> {
-    /// The file `one` of the creature `name`, then the one it is based on, and so on to one that is based on none.
+    /// The file `one` of the creature `name`, then the one it is based on, and so on to one that is based on none, each
+    /// with the name of its creature.
     fn chain<'w, 'a>(
         &mut self,
         name: &str,
         one: &'w Written<'a>,
         (written, kinds): (&'w BTreeMap<String, Written<'a>>, &BTreeSet<String>),
-    ) -> Option<Vec<&'w Written<'a>>> {
-        let mut chain = vec![one];
+    ) -> Option<Vec<(String, &'w Written<'a>)>> {
+        let mut chain = vec![(name.to_owned(), one)];
         let mut names = BTreeSet::from([name.to_owned()]);
         let mut last = one;
         while let Some(base) = &last.says.based_on {
@@ -91,53 +114,85 @@ impl Checks<'_> {
                 }
                 return None;
             };
-            chain.push(next);
+            chain.push((whole, next));
             last = next;
         }
         Some(chain)
     }
 
-    /// Refuses what `one` itself says twice: once put together, the last would take the place of the first.
-    fn said_twice(&mut self, one: &Written<'_>) {
-        let says = &one.says;
-        let gauges = (says.gauges.keys()).map(|name| {
-            let mut name = name.clone();
-            whole(&mut name, one.pack);
-            ("gauges", name)
-        });
-        let deeds = says.does.iter().map(|deed| ("does", deed.name.clone()));
-        let rules = says.takes.iter().map(|rule| ("takes", rule.name.clone()));
-        let mut seen = BTreeSet::new();
-        for (field, name) in gauges.chain(deeds).chain(rules) {
-            if !seen.insert((field, name.clone())) {
-                self.refuse(format!("`{field}`: two are named `{name}`"));
-            }
-        }
-    }
-
-    /// What the first of `chain` comes to, each saying what differs from the next.
-    fn put_together(&mut self, chain: &[&Written<'_>]) -> CreatureFile {
+    /// What the first of `chain` comes to, each saying what differs from the next with its `changes`.
+    fn put_together(
+        &mut self,
+        chain: &[(String, &Written<'_>)],
+        changes: &Changes<'_>,
+        done: &mut Done,
+    ) -> CreatureFile {
         let mut all = CreatureFile::default();
-        for (at, one) in chain.iter().enumerate().rev() {
+        // What the changes took away: a file that leaves it out as well is not at fault.
+        let mut gone: Vec<String> = Vec::new();
+        for (at, (name, one)) in chain.iter().enumerate().rev() {
             let mut says = one.says.clone();
             // The names of each are of its own pack.
             whole_names(&mut says, one.pack);
             for part in std::mem::take(&mut says.without) {
-                // What another file leaves out is told with that file.
-                if !leave_out(&mut all, &part, one.pack) && at == 0 {
+                let whole = whole_part(&part, one.pack);
+                let there =
+                    leave_out(&mut all, &whole) || gone.iter().any(|gone| holds(gone, &whole));
+                // What another file leaves out is told with that file, and that it is based on none is told already.
+                if !there && at == 0 && one.says.based_on.is_some() {
                     self.refuse(format!(
                         "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`)"
                     ));
                 }
             }
-            lay_over(&mut all, says);
+            lay_over(&mut all, says, Lists::Whole);
+            for (place, change) in changes.of(name) {
+                done.made.insert(place);
+                let mut says = change.says.clone();
+                for part in std::mem::take(&mut says.without) {
+                    // What another change took away first is no mistake of this one.
+                    if leave_out(&mut all, &part) || gone.iter().any(|gone| holds(gone, &part)) {
+                        done.found.insert((place, part.clone()));
+                        gone.push(part);
+                    }
+                }
+                lay_over(&mut all, says, Lists::Added);
+            }
         }
         all
     }
 }
 
+/// Refuses what `one` itself says twice: once put together, the last would take the place of the first.
+pub(super) fn said_twice(checks: &mut Checks<'_>, one: &Written<'_>) {
+    let says = &one.says;
+    let gauges = (says.gauges.keys()).map(|name| {
+        let mut name = name.clone();
+        whole(&mut name, one.pack);
+        ("gauges", name)
+    });
+    let deeds = says.does.iter().map(|deed| ("does", deed.name.clone()));
+    let rules = says.takes.iter().map(|rule| ("takes", rule.name.clone()));
+    let mut seen = BTreeSet::new();
+    for (field, name) in gauges.chain(deeds).chain(rules) {
+        if !seen.insert((field, name.clone())) {
+            checks.refuse(format!("`{field}`: two are named `{name}`"));
+        }
+    }
+}
+
+/// What becomes of a list laid over another, but for entries that find one of their name there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lists {
+    /// It takes the place of the other.
+    Whole,
+    /// Its entries come after the others, but for those that are there. The rules of `takes` have names, and an order: the
+    /// first that fits is done, so that new ones come before the others, where one that always fits would hide them.
+    Added,
+}
+
 /// `over` says what differs from `all`.
-fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
+fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
     let CreatureFile {
         based_on: _,
         without: _,
@@ -165,9 +220,17 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
             *all = over;
         }
     }
-    fn list<T>(all: &mut Vec<T>, over: Vec<T>) {
-        if !over.is_empty() {
-            *all = over;
+    fn list<T: PartialEq>(all: &mut Vec<T>, over: Vec<T>, lists: Lists) {
+        if lists == Lists::Whole {
+            if !over.is_empty() {
+                *all = over;
+            }
+            return;
+        }
+        for entry in over {
+            if !all.contains(&entry) {
+                all.push(entry);
+            }
         }
     }
     fn named<T>(all: &mut Vec<T>, over: Vec<T>, name: fn(&T) -> &str) {
@@ -179,16 +242,20 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
         }
     }
     one(&mut all.body, body);
-    list(&mut all.tags, tags);
+    list(&mut all.tags, tags, lists);
     all.gauges.extend(gauges);
     one(&mut all.senses, senses);
-    list(&mut all.feels, feels);
+    list(&mut all.feels, feels, lists);
     one(&mut all.group, group);
     all.calls.extend(calls);
-    list(&mut all.voice, voice);
-    list(&mut all.heeds, heeds);
+    list(&mut all.voice, voice, lists);
+    list(&mut all.heeds, heeds, lists);
     named(&mut all.does, does, |deed| &deed.name);
+    let there = all.takes.len();
     named(&mut all.takes, takes, |rule| &rule.name);
+    if lists == Lists::Added {
+        all.takes.rotate_left(there);
+    }
     one(&mut all.ways, ways);
     one(&mut all.gives, gives);
     one(&mut all.resists_push, resists_push);
@@ -198,8 +265,25 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile) {
     one(&mut all.grows, grows);
 }
 
-/// Takes `part` out of `all`; whether it was there.
-fn leave_out(all: &mut CreatureFile, part: &str, pack: &str) -> bool {
+/// Whether the part `gone` of a file is `part`, or the field it is in.
+fn holds(gone: &str, part: &str) -> bool {
+    (part.strip_prefix(gone)).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// What a `without` of the pack `pack` names, a gauge by its whole name.
+pub(super) fn whole_part(part: &str, pack: &str) -> String {
+    match part.split_once('.') {
+        Some(("gauges", name)) => {
+            let mut name = name.to_owned();
+            whole(&mut name, pack);
+            format!("gauges.{name}")
+        }
+        _ => part.to_owned(),
+    }
+}
+
+/// Takes `part`, as [`whole_part`] gives it, out of `all`; whether it was there.
+fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
     fn list<T>(all: &mut Vec<T>) -> bool {
         !std::mem::take(all).is_empty()
     }
@@ -213,11 +297,7 @@ fn leave_out(all: &mut CreatureFile, part: &str, pack: &str) -> bool {
         Some(("takes", name)) => named(&mut all.takes, |rule| rule.name == name),
         Some(("calls", name)) => all.calls.remove(name).is_some(),
         Some(("strikes", name)) => all.strikes.remove(name).is_some(),
-        Some(("gauges", name)) => {
-            let mut name = name.to_owned();
-            whole(&mut name, pack);
-            all.gauges.remove(&name).is_some()
-        }
+        Some(("gauges", name)) => all.gauges.remove(name).is_some(),
         Some(_) => false,
         None => match part {
             "tags" => list(&mut all.tags),
@@ -253,14 +333,19 @@ fn whole(name: &mut String, pack: &str) {
     };
 }
 
-fn all_of(names: &mut [String], pack: &str) {
+fn all_of(names: &mut [String], each: &mut dyn FnMut(&mut String)) {
     for name in names {
-        whole(name, pack);
+        each(name);
     }
 }
 
 /// Every name that a file of `pack` says without its pack, made whole: it is laid under a file that may be of another.
-fn whole_names(file: &mut CreatureFile, pack: &str) {
+pub(super) fn whole_names(file: &mut CreatureFile, pack: &str) {
+    every_name(file, &mut |name| whole(name, pack));
+}
+
+/// Does `each` to every name of something of a pack that `file` says, but for its `based_on` and its `without`: a tag has its `#`.
+pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut String)) {
     let CreatureFile {
         based_on: _,
         without: _,
@@ -285,15 +370,15 @@ fn whole_names(file: &mut CreatureFile, pack: &str) {
         grows,
     } = file;
     for name in body.iter_mut().chain(gives) {
-        whole(name, pack);
+        each(name);
     }
-    all_of(tags, pack);
+    all_of(tags, each);
     *gauges = std::mem::take(gauges)
         .into_iter()
         .map(|(mut name, mut rules)| {
-            whole(&mut name, pack);
+            each(&mut name);
             for when in (rules.changes.iter_mut()).filter_map(|change| change.when.as_mut()) {
-                of_gauges(when, pack);
+                of_gauges(when, each);
             }
             (name, rules)
         })
@@ -302,81 +387,81 @@ fn whole_names(file: &mut CreatureFile, pack: &str) {
         of, gauge, when, ..
     } in feels
     {
-        who(of, pack);
-        whole(gauge, pack);
-        maybe(when, pack);
+        who(of, each);
+        each(gauge);
+        maybe(when, each);
     }
     if let Some(group) = group {
-        all_of(&mut group.of, pack);
+        all_of(&mut group.of, each);
     }
     for about in calls.values_mut().filter_map(|call| call.about.as_mut()) {
-        who(about, pack);
+        who(about, each);
     }
     for Voice { when, .. } in voice {
-        maybe(when, pack);
+        maybe(when, each);
     }
     for Heeds {
         of, gauge, when, ..
     } in heeds
     {
-        who(of, pack);
-        whole(gauge, pack);
-        maybe(when, pack);
+        who(of, each);
+        each(gauge);
+        maybe(when, each);
     }
     for deed in does {
-        of_deed(deed, pack);
+        of_deed(deed, each);
     }
     for Takes {
         of, when, gauges, ..
     } in takes
     {
-        all_of(of, pack);
-        maybe(when, pack);
+        all_of(of, each);
+        maybe(when, each);
         for TakesGauge { gauge, .. } in gauges {
-            whole(gauge, pack);
+            each(gauge);
         }
     }
     if let Some(ways) = ways {
         for names in [&mut ways.never, &mut ways.avoids, &mut ways.likes] {
-            all_of(names, pack);
+            all_of(names, each);
         }
     }
     for strike in strikes.values_mut() {
-        whole(&mut strike.harm, pack);
+        each(&mut strike.harm);
     }
     if let Some(WhenStruck { gauges, .. }) = struck {
         for TakesGauge { gauge, .. } in gauges {
-            whole(gauge, pack);
+            each(gauge);
         }
     }
     if let Some(CreatureHome { on }) = home {
-        all_of(on, pack);
+        all_of(on, each);
     }
     if let Some(Grows { into, .. }) = grows {
-        whole(into, pack);
+        each(into);
     }
 }
 
-fn of_deed(deed: &mut Deed, pack: &str) {
+fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
     for worth in &mut deed.by {
         match worth {
             Worth::Low(gauge) | Worth::High(gauge) | Worth::Between { gauge, .. } => {
-                whole(gauge, pack);
+                each(gauge);
             }
-            Worth::Near { who: near, .. } => who(near, pack),
+            Worth::Near { who: near, .. } => who(near, each),
         }
     }
-    maybe(&mut deed.when, pack);
-    maybe(&mut deed.lasts, pack);
+    maybe(&mut deed.when, each);
+    maybe(&mut deed.lasts, each);
     for step in std::iter::once(&mut deed.step).chain(&mut deed.then) {
         match step {
             Step::LookAt { who: one, .. }
             | Step::Approach { who: one, .. }
             | Step::Follow { who: one, .. }
             | Step::Attack { who: one, .. }
-            | Step::Flee { from: one, .. } => who(one, pack),
-            Step::GoTo { blocks, .. } => all_of(blocks, pack),
-            Step::Adds { gauge, .. } => whole(gauge, pack),
+            | Step::Flee { from: one, .. } => who(one, each),
+            Step::GoTo { blocks, .. } => all_of(blocks, each),
+            Step::Adds { gauge, .. } => each(gauge),
             Step::Wander { .. }
             | Step::Stand { .. }
             | Step::LookAround { .. }
@@ -392,10 +477,10 @@ fn of_deed(deed: &mut Deed, pack: &str) {
     }
 }
 
-fn who(who: &mut Who, pack: &str) {
+fn who(who: &mut Who, each: &mut dyn FnMut(&mut String)) {
     match who {
-        Who::OneOf(names) | Who::Holding(names) => all_of(names, pack),
-        Who::Cause(gauge) => whole(gauge, pack),
+        Who::OneOf(names) | Who::Holding(names) => all_of(names, each),
+        Who::Cause(gauge) => each(gauge),
         Who::Player
         | Who::Leader
         | Who::Group
@@ -407,24 +492,24 @@ fn who(who: &mut Who, pack: &str) {
     }
 }
 
-fn maybe(test: &mut Option<CreatureTest>, pack: &str) {
+fn maybe(test: &mut Option<CreatureTest>, each: &mut dyn FnMut(&mut String)) {
     if let Some(test) = test {
-        of_test(test, pack);
+        of_test(test, each);
     }
 }
 
-fn of_test(test: &mut CreatureTest, pack: &str) {
+fn of_test(test: &mut CreatureTest, each: &mut dyn FnMut(&mut String)) {
     match test {
-        CreatureTest::Gauge { name, .. } => whole(name, pack),
-        CreatureTest::Knows { who: known, .. } => who(known, pack),
-        CreatureTest::On(blocks) => all_of(blocks, pack),
+        CreatureTest::Gauge { name, .. } => each(name),
+        CreatureTest::Knows { who: known, .. } => who(known, each),
+        CreatureTest::On(blocks) => all_of(blocks, each),
         CreatureTest::All(tests) | CreatureTest::Any(tests) => {
             for test in tests {
-                of_test(test, pack);
+                of_test(test, each);
             }
         }
-        CreatureTest::Not(test) => of_test(test, pack),
-        CreatureTest::Weather(names) => all_of(names, pack),
+        CreatureTest::Not(test) => of_test(test, each),
+        CreatureTest::Weather(names) => all_of(names, each),
         CreatureTest::Hours { .. }
         | CreatureTest::InFluid
         | CreatureTest::HoldsOn
@@ -436,15 +521,15 @@ fn of_test(test: &mut CreatureTest, pack: &str) {
     }
 }
 
-fn of_gauges(test: &mut GaugeTest, pack: &str) {
+fn of_gauges(test: &mut GaugeTest, each: &mut dyn FnMut(&mut String)) {
     match test {
-        GaugeTest::Gauge { name, .. } => whole(name, pack),
+        GaugeTest::Gauge { name, .. } => each(name),
         GaugeTest::All(tests) | GaugeTest::Any(tests) => {
             for test in tests {
-                of_gauges(test, pack);
+                of_gauges(test, each);
             }
         }
-        GaugeTest::Not(test) => of_gauges(test, pack),
+        GaugeTest::Not(test) => of_gauges(test, each),
         GaugeTest::Walking
         | GaugeTest::Sprinting
         | GaugeTest::Sneaking

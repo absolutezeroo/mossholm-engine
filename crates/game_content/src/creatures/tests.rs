@@ -13,6 +13,8 @@ use crate::test_support::{
 };
 use crate::worldgen::load_worldgen;
 
+mod changes;
+
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
 
@@ -67,6 +69,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         dir: "content/mymod",
         manifest: &manifest,
         files,
+        changes: &[],
         tags: &[
             ("hunters.ron", r#"(description: "They eat others.")"#),
             ("nobody.ron", "()"),
@@ -1029,6 +1032,7 @@ fn the_shipped_creatures_load() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_CREATURE_FILES[..],
+        changes: &[],
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };
@@ -1319,6 +1323,7 @@ fn the_shipped_creatures_come_from_the_land() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_CREATURE_FILES[..],
+        changes: &[],
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns: &GAME_SPAWN_FILES[..],
     };

@@ -521,7 +521,7 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 `creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `rules/gauges/` (`Creature::gauges` is
 a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
 over, avoids or likes, fluids, how deep it drops, whether it only goes straight); and the deeds, each with a rank, a weight, tests, a rest and steps.
-`tags/creatures/<name>.ron` are groups a creature joins from its own file; a `Who` or a list of blocks comes out of the load
+`tags/creatures/<name>.ron` are groups a creature joins from its own file or by a change; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
 or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with
 the tags of items (`tags/items/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
@@ -535,8 +535,19 @@ content report. `cause(gauge)` needs something that makes the gauge go up by som
 A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
 pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.
 
+`creature_changes/<name>.ron` (`src/creatures/load/changes.rs`) says what a pack changes of the creatures of those it depends on, in
+the words of a creature's file. `Changes` is every such file with its names whole, a pack after those it depends on whatever the order
+they are loaded in, and whom each is for: a group is its members before any change, of the packs that this one depends on.
+`put_together` lays them over the creature's own file, at each level of `based_on`, so that what is based on a changed
+one has the change and still says otherwise. What has a name goes by it; the lists without names are added to; new rules of `takes` come before the others, for the first that
+fits is done. Each name of a change is held against what its own pack needs. Two files
+clash when a part (`does.name`, `group`, an entry added) is not said alike by both, or one takes away the field that the other says
+something in: refused, unless one's pack depends on the other's. What a changed creature comes to is checked as any other,
+with the names its own pack and those that changed it may say (`Written::needs`), and named with all these files. Tests:
+`src/creatures/tests/changes.rs`.
+
 `world/spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
-or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole. Biomes are held against the land
+or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole, but for those that another pack `replaces`. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.
 
 `load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that
