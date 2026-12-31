@@ -1,11 +1,13 @@
 //! What the content says of the stacks that lie in the world (ADR 0091): how long those of each item stay,
-//! which blocks destroy which, and when and from how far players pick them up.
+//! which blocks destroy which, when and from how far players pick them up, and how near two alike join.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_content::items::{LiesFor, LyingItems, TAKEN_AFTER_MS, TAKEN_WITHIN, THROWER_WAITS_MS};
+use game_content::items::{
+    JOINS_WITHIN, LiesFor, LyingItems, TAKEN_AFTER_MS, TAKEN_WITHIN, THROWER_WAITS_MS,
+};
 use game_sim::{TICK_HZ, VoxelWorld, fluid_at, touched};
 use game_voxel::{Aabb, BlockId, BlockRegistry, SubBlockPos};
 
@@ -64,6 +66,7 @@ struct OfItem {
     lasts: Option<LiesFor>,
     survives: BTreeSet<String>,
     taking: Taking,
+    joins_within: i32,
 }
 
 impl LyingRules {
@@ -73,6 +76,7 @@ impl LyingRules {
                 lasts: rules.lasts,
                 survives: rules.survives.clone(),
                 taking: Taking::of(rules),
+                joins_within: rules.joins_within.unwrap_or(JOINS_WITHIN),
             };
             (name.to_owned(), rules)
         };
@@ -98,6 +102,12 @@ impl LyingRules {
     /// When and from how far a stack of `item` is picked up.
     pub fn taking(&self, item: &str) -> Taking {
         (self.items.get(item)).map_or_else(Taking::default, |rules| rules.taking)
+    }
+
+    /// How far around a stack of `item` that comes to rest another like it is joined, in units; `None`: none is.
+    pub fn joins_within(&self, item: &str) -> Option<i32> {
+        let within = (self.items.get(item)).map_or(JOINS_WITHIN, |rules| rules.joins_within);
+        (within > 0).then_some(within)
     }
 
     /// How far around a player any stack may be picked up, in units: where to look for them. Every player looks that far

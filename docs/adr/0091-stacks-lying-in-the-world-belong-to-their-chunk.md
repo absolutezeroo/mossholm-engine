@@ -73,3 +73,10 @@ stacks pass a tenth of the bytes of its players' positions.
 ## Open questions
 
 None for the owner: how long they lie, and how far they are told, are settings.
+
+### Amendment (2026-12-31, pending the owner's approval): a stack moves as its item says
+
+An item's `lies` has a `motion` (weight, how much of it is out of a fluid or that it sinks, bounce, how it slides) and a `joins_within`. The motion is a
+parameter of `step_lying`, so it is hashed and sent with the item's type (content hash 42); the rest of the section stays the server's. Each value is bounded
+so that a stack still comes to rest, which is what keeps one at rest free: no more than 80 percent of it out of a fluid, no more than 90 of its speed kept at
+a bounce, and no bounce for what is only held against a block.

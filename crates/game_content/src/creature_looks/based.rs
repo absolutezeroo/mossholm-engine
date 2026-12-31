@@ -12,7 +12,8 @@ use crate::creatures::MAX_BASED_ON;
 use crate::is_pack_path;
 
 /// What a `without` may name, as messages say it.
-pub(super) const PARTS: &str = "a field, or `plays.name`, `acts.name`, `gives.name`, `calls.name`";
+pub(super) const PARTS: &str =
+    "a field, or `plays.name`, `acts.name`, `gives.name`, `calls.name`, `shown.name`";
 
 /// A look as its file says it, the files it names from the content folder.
 pub(super) struct Written<'a> {
@@ -69,6 +70,21 @@ impl Checks<'_> {
                 ));
             }
             *path = format!("{pack}/{path}");
+        }
+    }
+
+    /// Has every look that `says` names by its whole name, each refused that is of a pack this one does not depend on, or
+    /// not among those `there` are.
+    pub(super) fn whole_shown(&mut self, says: &mut CreatureLookFile, there: &BTreeSet<String>) {
+        for (name, look) in &mut says.shown {
+            let at = format!("shown.{name}");
+            let Some(whole) = self.name(&at, look) else {
+                continue;
+            };
+            if !there.contains(&whole) {
+                self.refuse(format!("`{at}`: there is no look `{whole}`"));
+            }
+            *look = whole;
         }
     }
 
@@ -195,6 +211,7 @@ fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile) {
         glides,
         leans,
         swarm,
+        shown,
     } = over;
     fn one<T>(all: &mut Option<T>, over: Option<T>) {
         if over.is_some() {
@@ -210,6 +227,7 @@ fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile) {
     all.acts.extend(acts);
     all.gives.extend(gives);
     all.calls.extend(calls);
+    all.shown.extend(shown);
     one(&mut all.head, head);
     one(&mut all.steps, steps);
     one(&mut all.sizes, sizes);
@@ -233,12 +251,14 @@ fn leave_out(all: &mut CreatureLookFile, part: &str) -> bool {
         Some(("acts", name)) => all.acts.remove(name).is_some(),
         Some(("gives", name)) => slot(&mut all.gives, name),
         Some(("calls", name)) => all.calls.remove(name).is_some(),
+        Some(("shown", name)) => all.shown.remove(name).is_some(),
         Some(_) => false,
         None => match part {
             "plays" => map(&mut all.plays),
             "acts" => map(&mut all.acts),
             "gives" => map(&mut all.gives),
             "calls" => map(&mut all.calls),
+            "shown" => map(&mut all.shown),
             "coats" => !std::mem::take(&mut all.coats).is_empty(),
             "head" => all.head.take().is_some(),
             "steps" => all.steps.take().is_some(),

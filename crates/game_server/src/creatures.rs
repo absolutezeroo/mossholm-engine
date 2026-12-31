@@ -14,7 +14,8 @@
 //! them, act on them and hear of them ([`scripted`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
-//! One that is young becomes another kind as its time comes ([`grown`]).
+//! One that is young becomes another kind as its time comes ([`grown`]). What they give, dead or alive, is drawn from the
+//! packs' tables ([`yields`]).
 //!
 //! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]). They strike one another, and the
 //! players ([`blows`]).
@@ -44,6 +45,7 @@ mod tell;
 mod touched;
 mod way;
 mod ways;
+mod yields;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -68,7 +70,7 @@ use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::trail::Trail;
-use crate::world::WorldClock;
+use crate::world::{ChunkSaves, WorldClock};
 use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
@@ -93,6 +95,8 @@ pub(crate) use spawns::Spawns;
 pub(crate) use tell::KnownCreatures;
 pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
+pub(crate) use yields::leave_yields;
+use yields::{Yield, Yields};
 
 /// Default and range of `creatures_most`.
 pub(crate) const DEFAULT_CREATURES_MOST: u32 = 2000;
@@ -231,6 +235,8 @@ pub(crate) struct Creature {
     told: u64,
     /// What is seen of what it does, besides how it moves.
     shown: Shown,
+    /// Which of what its kind may show is seen of it.
+    mark: Mark,
     called: Called,
     /// The tick it last heard a call that it heeds.
     heard: Option<u64>,
@@ -242,6 +248,15 @@ pub(crate) struct Creature {
     data: Option<StackData>,
     /// The statuses it has: saved with its row.
     lasts: statuses::Lasts,
+}
+
+/// Which of what its kind may show is seen of a creature, by its number there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Mark {
+    /// Not known before its first thought: no client is told of one whose kind shows something until then.
+    #[default]
+    NotYet,
+    Is(Option<usize>),
 }
 
 /// How one comes into the world.
@@ -324,6 +339,8 @@ pub struct Creatures {
     changed: BTreeSet<CreatureId>,
     /// Those whose [`Shown`] is another.
     acted: BTreeSet<CreatureId>,
+    /// Those whose [`Mark`] is another.
+    marked: BTreeSet<CreatureId>,
     /// The calls made.
     called: Vec<(CreatureId, ActName)>,
     /// The harms that took something, each by its kind.
@@ -348,6 +365,8 @@ pub struct Creatures {
     passing: BTreeMap<CreatureId, Passing>,
     /// The columns of chunks that came since their land was last looked at.
     land_came: BTreeSet<(i32, i32)>,
+    /// What those that live left, in the order they did.
+    yields: Vec<Yield>,
 }
 
 /// What the bodies of creatures are moved in.
@@ -439,6 +458,7 @@ impl Creatures {
             thinks: None,
             told: self.now,
             shown: Shown::default(),
+            mark: Mark::default(),
             called: Called::default(),
             heard: None,
             trail: Trail::default(),
@@ -550,6 +570,7 @@ impl Creatures {
         }
         self.changed.remove(&id);
         self.acted.remove(&id);
+        self.marked.remove(&id);
         self.passing.remove(&id);
         self.dying.remove(&id);
         self.gone.push(id);
@@ -945,7 +966,7 @@ impl Creatures {
         }
         self.make_calls(calls, kinds);
         for (_, id) in due {
-            self.grows(id, kinds, land);
+            self.grows(id, kinds, (land, over));
         }
         let turn: Vec<_> = round_robin(&self.moving, self.stepped).take(most).collect();
         self.stepped = turn.last().copied();
@@ -984,7 +1005,10 @@ impl Creatures {
             ground: &kind.rules.ground,
         };
         let Some(wet) = around.wet(creature.state.pos) else {
-            // Beside what is not loaded: it is stopped there too.
+            // Beside what is not loaded: it is stopped there too. It is seen, if as nothing yet.
+            if creature.mark == Mark::NotYet {
+                creature.mark = Mark::Is(None);
+            }
             let next = now + NEAR_EVERY;
             creature.thinks = Some(next);
             self.thinks.insert((next, id));
@@ -1007,7 +1031,13 @@ impl Creatures {
             deals: blow,
             next,
             told,
+            gives,
         } = creature.mind.think(&ask, creature.input, moves, about);
+        let mark = Mark::Is(creature.mind.mark(&ask));
+        if mark != creature.mark {
+            creature.mark = mark;
+            self.marked.insert(id);
+        }
         for news in told {
             let cell = creature.state.pos.block();
             let deed = CreatureDeed::of(news, (id, cell), kind);
@@ -1035,7 +1065,23 @@ impl Creatures {
         if input.buttons != 0 || !creature.state.movement.on_ground {
             self.moving.entry(id).or_insert(false);
         }
+        if !gives.is_empty() {
+            let cell = creature.state.pos.block();
+            for table in gives {
+                self.leaves_there(cell, Yields::Table(table, None));
+            }
+            // With the gauges it was paid with.
+            self.write_by(id, now);
+        }
         Some(Made { call, blow })
+    }
+
+    /// Works out what is seen of `id`, without waiting for its next thought.
+    fn marks(&mut self, id: CreatureId, kinds: &Kinds, by: (Land<'_>, Over<'_>)) {
+        let mark = self.asked(id, kinds, by, |creature, ask| creature.mind.mark(ask));
+        if let Some((mark, creature)) = mark.zip(self.all.get_mut(&id)) {
+            creature.mark = Mark::Is(mark);
+        }
     }
 
     fn step(&mut self, id: CreatureId, kinds: &Kinds, land: Land<'_>) {
@@ -1247,7 +1293,7 @@ type Sensed = (
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
-    clock: Option<Res<'_, WorldClock>>,
+    (clock, saves): (Option<Res<'_, WorldClock>>, Option<Res<'_, ChunkSaves>>),
     mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
@@ -1297,7 +1343,11 @@ fn step_creatures(
         },
     );
     creatures.meet(met.collect(), &kinds);
-    creatures.tick(&kinds, land, above.over(), limits.moved_per_tick);
+    let over = Over {
+        keeps: saves.is_none_or(|saves| saves.accepts_edits()),
+        ..above.over()
+    };
+    creatures.tick(&kinds, land, over, limits.moved_per_tick);
     let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && !limits.strike_players);
     let players = creatures.land_blows(&kinds, land, &rules.touch, spares);
     // Written only then: a write marks it changed.

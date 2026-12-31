@@ -32,7 +32,7 @@ pub(super) fn watch(
         if feet.distance_squared(eye) > CREATURES_WITHIN * CREATURES_WITHIN {
             continue;
         }
-        let look = looks.0.get(creature.kind.as_str());
+        let look = looks.of(creature);
         let steps = look.map(|look| look.steps).unwrap_or_default();
         let settings = ParticleSettings {
             step_blocks: steps.each,

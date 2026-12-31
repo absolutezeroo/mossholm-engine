@@ -180,7 +180,7 @@ What the changes of a whole frame bring (fluids, falls, signals...) is `settle_e
 
 ### What a placement costs
 
-Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. What breaking gives back is under "What blocks give".
+Unless its mode has `free_blocks` (ADR 0099), a block a player places comes out of its inventory (`src/edit/stock.rs`). The item system counts what each player may place (`BlockStock`, anew after each frame that changed its inventory); the edits refuse a placement past that count (`EditRejection::NotHeld`), take one off it, and note the block; the item system then destroys one item that places it, from the selected slot's stack else the first, in the tick's batch with the block (INV-24). The two domains meet in those two values: the edits never read an inventory. Where blocks are free the item must be held all the same, and a stack that carries data or other stacks is spent. An item that asks something for it (`game_content::items::Placing`: several of it, a distance, the blocks it goes on) places from the hand alone: `AskingHand` has that stack, `BlockStock` leaves it out; its distance takes the place of the body's reach before the checks, and what it goes on (`game_sim::goes_on`, the client's too) is told only once they passed (`EditRejection::WrongGround`). What breaking gives back is under "What blocks give".
 
 ### What a block worked costs
 
@@ -804,13 +804,20 @@ drawn does not come (`share_of`), by a draw apart, so that the others are the sa
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
 `TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
 player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
-hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::spend` or `take_uses`), and only then done
+hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::exchange` or `take_uses`), and only then done
 (`Mind::touched`): gauges, trust, and the deed that it asks for, which the next thought begins (`do_what_is_wanted`) unless one of a higher rank is on. The creature's row is
 recorded in the same frame as the item, so both are in one batch. No rule that fits is no refusal. Trust is `Inner::trusts`: 8 players at most, saved with
 the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
 Tests: `touched/tests.rs`, `mind/tests.rs`.
 
-**Ages and families** (`creatures/grown.rs`, ADR 0102). After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
+**What they give** (`creatures/yields.rs`, ADR 0102). What a rule or a deed of a living one gives is noted (`Creatures::yields`) and drawn once in the frame by `leave_yields`, right after
+`answer_touches`, into `OwedGives`: the batch that has the stacks has the gauges they were paid with. `Tables` draws for the dead too (`harmed::die`). While the saves take nothing the
+list waits, 1024 long at most. Tests: `yields/tests.rs`.
+
+**What is seen of one** (`Mark`, `Mind::mark`). The first of its kind's `shows` whose test holds, worked out after each thought, and at once for one that becomes another. `tell.rs` does not
+tell of one before it is known, when its kind shows anything, then sends `Shows` with it and at each change.
+
+**Ages and families** (`creatures/grown.rs`, ADR 0102). A rule of `takes` that says `becomes` uses the same `Creatures::turns` as those that grow, once `has_room_as` said there is room. After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
 its number: a new `CreatureId` in its place, the same row (`Creatures::hand_row`). Those that come `with` a group are placed around its first (`spawns.rs`); one that grows has one of the group
 for `Row::mother`, which `parent_of` finds by its number, if it is loaded and near.
 

@@ -39,8 +39,8 @@ pub(super) struct MiningStart {
     pos: BlockPos,
     /// What the cell held then: another block there is mined from the start.
     cell: Cell,
-    /// The item held, if it is a tool, and its tool.
-    held: Option<(ItemTypeId, Tool)>,
+    /// The item held, if it is a tool, and what it is.
+    held: Option<(ItemTypeId, Vec<Tool>)>,
     /// What its statuses changed of its hands then.
     hands: HandsChange,
     at: Tick,
@@ -107,8 +107,10 @@ impl Work {
 }
 
 impl MiningStart {
-    fn tool(&self) -> Option<&Tool> {
-        self.held.as_ref().map(|(_, tool)| tool)
+    fn tools(&self) -> &[Tool] {
+        self.held
+            .as_ref()
+            .map_or(&[], |(_, tools)| tools.as_slice())
     }
 }
 
@@ -120,7 +122,7 @@ impl EditLimiter {
         world: &VoxelWorld,
         editor: Option<Editor>,
         pos: BlockPos,
-        (held, in_hand): (Option<(ItemTypeId, Tool)>, bool),
+        (held, in_hand): (Option<(ItemTypeId, Vec<Tool>)>, bool),
         now: Tick,
     ) {
         // As the break it times (`check`): with the right to, from its own body's eyes, within its reach.
@@ -165,7 +167,7 @@ impl EditLimiter {
     /// at, and the break ends it.
     pub(super) fn act(&self, registry: &BlockRegistry) -> Act {
         self.mining.as_ref().map_or(Act::Nothing, |start| {
-            let ticks = |block| mining_outcome(registry.mining(block), start.tool()).ticks;
+            let ticks = |block| mining_outcome(registry.mining(block), start.tools()).ticks;
             let needed = ticks(start.cell.first).max(ticks(start.cell.second));
             Act::mining(start.at, start.hands.mining(needed))
         })
@@ -186,7 +188,7 @@ impl EditLimiter {
             .as_ref()
             .filter(|start| start.pos == pos && start.cell == cell)?;
         let &(kind, _) = start.held.as_ref()?;
-        (mining_outcome(registry.mining(block), start.tool()).ticks > 0).then_some(kind)
+        (mining_outcome(registry.mining(block), start.tools()).ticks > 0).then_some(kind)
     }
 
     /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at `now` by one whose
@@ -209,7 +211,7 @@ impl EditLimiter {
             .filter(|start| start.pos == pos && start.cell == cell);
         // With no start, nothing was spent on it and nothing is known to be held: a block the
         // tolerance covers whole still goes.
-        let needed = mining_outcome(Some(rules), start.and_then(MiningStart::tool)).ticks;
+        let needed = mining_outcome(Some(rules), start.map_or(&[], MiningStart::tools)).ticks;
         let mut work = start.map_or_else(|| Work::new(hands, true, now), |start| start.work);
         // What this very tick adds, when it was not told of it yet.
         let speed = if work.speed == 0 { 0 } else { hands.speed() };

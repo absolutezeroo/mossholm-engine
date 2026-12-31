@@ -38,7 +38,7 @@ use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
 
 use crate::consuming::Consumes;
-use crate::creatures::{TouchesCreature, answer_touches};
+use crate::creatures::{TouchesCreature, answer_touches, leave_yields};
 use crate::edit::{EditLimits, OwedUses, reaches, settle_edits};
 use crate::gauges::Dead;
 use crate::inventory::{
@@ -134,8 +134,8 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            // What was used on creatures after the uses: a use pays first.
-            (take_owed, answer_touches)
+            // What was used on creatures after the uses: a use pays first. What they give of it after that.
+            (take_owed, answer_touches, leave_yields)
                 .chain()
                 .in_set(ServerSet::Intents)
                 .in_set(PaysUses)

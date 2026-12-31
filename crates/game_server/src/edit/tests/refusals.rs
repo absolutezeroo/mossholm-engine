@@ -4,6 +4,8 @@ use game_protocol::Edit;
 use game_sim::{BodyMotion, EditError};
 use game_voxel::{Face, SubBlockPos, WORLD_MAX_Y};
 
+use crate::edit::Unmet;
+
 use super::{Fixture, NO_CAP, NOW, Quotas, U, brk, editor, editor_of, fixture};
 use crate::edit::*;
 use crate::world::ChunkResidency;
@@ -207,7 +209,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
                 areas: None,
                 judge: None,
                 holds: None,
-                stocked: true,
+                unmet: None,
                 asked_at: q.now,
                 link: Entity::from_raw_u32(1).unwrap(),
                 host: false,
@@ -252,7 +254,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             areas: None,
             judge: None,
             holds: None,
-            stocked: true,
+            unmet: None,
             asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
@@ -292,7 +294,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             areas: None,
             judge: None,
             holds: None,
-            stocked: false,
+            unmet: Some(Unmet::NotHeld),
             asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
@@ -456,7 +458,7 @@ fn a_block_of_an_area_that_may_be_used_is_not_worked_by_others() {
                 areas: Some(&areas),
                 judge: None,
                 holds: None,
-                stocked: true,
+                unmet: None,
                 asked_at: q.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,
@@ -547,7 +549,7 @@ fn a_fluid_is_taken_and_poured_as_a_block_is_broken_and_placed() {
                 areas: Some(&areas),
                 judge: None,
                 holds: None,
-                stocked,
+                unmet: (!stocked).then_some(Unmet::NoRoom),
                 asked_at: q.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,

@@ -12,6 +12,7 @@ mod cooldown;
 mod held;
 mod holders;
 mod lying;
+mod places;
 mod strikes;
 mod wear;
 
@@ -76,16 +77,8 @@ fn a_placeable_block_makes_the_item_that_places_it() {
     assert_eq!(
         loaded.items.get(ItemTypeId(0)).unwrap(),
         &ItemType {
-            name: "mymod:floor".to_owned(),
-            max_stack: DEFAULT_STACK,
-            durability: None,
             places: Some("mymod:floor".to_owned()),
-            tool: None,
-            consumed: None,
-            cooldown: None,
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..ItemType::plain("mymod:floor")
         }
     );
 }
@@ -195,16 +188,9 @@ fn every_wrong_item_file_is_reported_at_once() {
 fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
     let blocks = load(&[("floor.ron", PLAIN)], &[]).unwrap().registry;
     let item = |name: &str, places: Option<&str>| ItemType {
-        name: name.to_owned(),
         max_stack: 1,
-        durability: None,
         places: places.map(str::to_owned),
-        tool: None,
-        consumed: None,
-        cooldown: None,
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        ..ItemType::plain(name)
     };
     assert_eq!(
         ItemRegistry::new(vec![item("a:b", None), item("a:a", None)], &blocks),
@@ -241,7 +227,7 @@ fn the_shipped_tools_wear_and_blocks_stack() {
             (1, Some(60), &None)
         );
         // Four of them mine faster, each its own class of blocks.
-        let class = item.tool.as_ref().map(|tool| tool.class.as_str());
+        let class = item.tools.first().map(|tool| tool.class.as_str());
         let expected = format!("mossholm_survival:{tool}");
         let mines = !matches!(tool, "hammer" | "sword");
         assert_eq!(class, mines.then_some(expected.as_str()), "{tool}");

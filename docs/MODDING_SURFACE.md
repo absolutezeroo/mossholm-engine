@@ -56,14 +56,18 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Items
 
 - **Files**: `items`, `item-tags`, `item-looks`, `every-item`
-- **Data**: stack, wear, tools, what consuming does, cooldown, what it does held, fuel, blows.
+- **Data**: stack, wear, tools of one class or several, what it asks to place its block (how many, how far, on what), what consuming
+  does, cooldown, what it does held, fuel, blows. In the code: the arm plays the clip of the first class that has one; how fast a
+  stack sinks (1.9 blocks a second), a look alone. An item that asks something to place its block is placed from the hand as it is when
+  the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
+  None reads what an item's file says, its tools and its `places` (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
-- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`
-- **Holes**: `MS-07`, `MS-10`
+- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
+- **Holes**: `MS-07`, `MS-10`, `MS-20`
 
 ### What is worn
 
@@ -82,7 +86,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `lying`
 - **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
-  and from how far it is picked up. In the code: how near two alike join, and how many go or are read again in a tick.
+  and from how far it is picked up, how it falls, floats, bounces and slides, and how near two alike join. In the code: how many go or
+  are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
@@ -94,7 +99,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples_hands/items/stake.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/harvest.luau`,
   `content/examples_creatures/scripts/porter.luau`
 - **Holes**: `MS-08`, `MS-19`
@@ -172,7 +177,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`
-- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from; what it senses, how long it remembers,
+- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, what it gives while it lives (a table, for what a player uses on it or by a deed), what is left in
+  hand, what it becomes, what may be seen of it (`shows`, and `shown` of its look), where it comes from; what it senses, how long it remembers,
   and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
   bounds of the server's cost (eight known, no noise past 72 blocks).
@@ -182,12 +188,13 @@ What is written here was read in the two references and in the code on 2026-12-3
   a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
   creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
 - **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
-  `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`.
+  `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`. What one gives alive is
+  not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-10`, `MS-17`
+- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`
 
 ### Small life
 

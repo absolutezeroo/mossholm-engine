@@ -77,6 +77,8 @@ pub(crate) struct Creature {
     /// What it does while its body rests: a name of its look's.
     pub act: Option<ActName>,
     pub looks_at: Option<LooksAt>,
+    /// What is seen of it besides: a name of its look's.
+    pub shows: Option<ActName>,
     /// Where it was a tick ago.
     before: SubBlockPos,
     /// `false`: at rest, nothing is computed for it.
@@ -209,6 +211,7 @@ impl Creatures {
                 if let Some(known) = self.all.get_mut(&id) {
                     (known.kind, known.own) = (kind, own);
                     known.body = body;
+                    known.shows = None;
                     known.put(state, input, part);
                     return;
                 }
@@ -224,6 +227,7 @@ impl Creatures {
                     input,
                     act: None,
                     looks_at: None,
+                    shows: None,
                     before: state.pos,
                     moves: true,
                     off: Vec3::ZERO,
@@ -247,6 +251,11 @@ impl Creatures {
                         Looked::Player(feet) => nearest(players(), feet).map(LooksAt::Player),
                         Looked::Creature(id) => Some(LooksAt::Creature(id)),
                     });
+                }
+            }
+            CreatureEvent::Shows { id, what } => {
+                if let Some(creature) = self.all.get_mut(&id) {
+                    creature.shows = what;
                 }
             }
             // Heard, and nothing else ([`follow`]).

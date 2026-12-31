@@ -247,16 +247,8 @@ mod tests {
     fn a_hand_goes_to_the_mouth_and_back() {
         let clips = shipped_clips();
         let item = game_content::items::ItemType {
-            name: "mod:thing".to_owned(),
             max_stack: 1,
-            durability: None,
-            places: None,
-            tool: None,
-            consumed: None,
-            cooldown: None,
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..game_content::items::ItemType::plain("mod:thing")
         };
         let place = clips.consume_with(&item).expect("the shipped one");
         assert!(clips.consume(place).unwrap().first_person.is_some());

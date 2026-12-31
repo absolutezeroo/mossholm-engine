@@ -1,0 +1,11 @@
+// The item `mossholm_survival:milk_bucket`: drunk hungry or not, it ends poison and leaves its bucket (ADR 0086). A bucket
+// used on a cow or a goat becomes one (`takes` of their files in `creatures/`).
+(
+    stack: (max: 1),
+    consumed: (
+        takes_s: 2,
+        gauges: [(gauge: "mossholm_survival:hunger", by: 3)],
+        ends: ["mossholm_survival:poison"],
+        leaves: "mossholm_survival:bucket",
+    ),
+)

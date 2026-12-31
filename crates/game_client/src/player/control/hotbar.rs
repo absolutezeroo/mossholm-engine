@@ -54,8 +54,7 @@ impl Hotbar {
     pub fn tool(&self, slot: usize, items: Option<&Items>) -> Option<ItemTypeId> {
         let held = self.get(slot);
         let item = held.item.filter(|_| !held.worn_out)?;
-        items?.get(item)?.tool.as_ref()?;
-        Some(item)
+        (!items?.get(item)?.tools.is_empty()).then_some(item)
     }
 }
 

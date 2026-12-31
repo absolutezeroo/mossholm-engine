@@ -16,9 +16,9 @@ is a script's (`items.on_used`). A sword is an item that wears, and nothing wear
 | Asked | Written | State |
 |---|---|---|
 | durable | `durability` | exists; costs by use and its end: C1 |
-| tool | `tool` | exists; several classes: C2 |
+| tool | `tool` | done, of several classes too (C2) |
 | consumable | `consumed` | exists |
-| placeable | `places` | exists; the item's own rules: C2 |
+| placeable | `places` | done, with the item's own rules (C2) |
 | storage | `holds` | exists; what goes in, collecting, supplying, its screen: C5 |
 | fuel | `fuel` | L4 of `items-in-the-world.md` |
 | animation | the character's `assets/animations/` | exists for mining, use, hold and consuming; each step below adds its own entry |
@@ -239,6 +239,18 @@ with the names of items.
 
 ## C2: `tool`, `places` and `lies` say more
 
+**Written 2026-12-31** (protocol 79, content hash 42, `content/examples_hands`). As written, it says this, which the plan left open or had otherwise:
+
+- The arm plays the clip of the first of the item's classes that has one, whatever is mined: nobody is told what another player mines.
+- An item that asks anything to place its block places it **from the hand alone**. The others of its player are not looked at, nor does another item that
+  places the same block pay for it. It is the server's `AskingHand`, beside what is counted for every other placement.
+- Not enough in the hand, or not on that block: the press does nothing, and nothing is sent. Asked all the same, it is refused after the reach is checked.
+- `floats` goes to 80, not 100: a heavy one lying higher would come out of the fluid and fall back for ever. `sinks: true` is a field of its own.
+- A bounce counts only for one that came at a certain speed, not for what a tick alone pushes against the block: one that a fan or a field holds there
+  stays. So everything comes to rest, whatever it says (a property test, over floors, blocks and water).
+- `joins_within: 0` keeps apart those that come to rest; a part of the world with too many stacks still joins those alike.
+- No warning about `consumes` and the block's `drops`: the page of the reference says it.
+
 What is written today stays right, word for word: each keeps its short form, and a value left out is today's.
 
 ### A tool of several classes
@@ -257,7 +269,7 @@ given that entry, or a hand.
 | Case | What happens |
 |---|---|
 | None of its classes is the block's | as a hand, as today |
-| The arm's clip | that of the class at work; while held, of the first with a clip |
+| The arm's clip | that of the first with a clip, at work as while held |
 | `drops` that ask for a class and a tier | any entry that has both |
 | `worked` (C3) by a class | the same |
 | Two classes for one block | cannot be: `mining` names one |
@@ -305,7 +317,7 @@ Whole numbers in percent, as the `body` of a status: `game_sim` holds no fractio
 | Field | What it does | Without it |
 |---|---|---|
 | `gravity` | 0 to 400; under 100 its fastest fall lowers with it, so a feather drifts | 100 |
-| `floats` | how much of it is out of what it floats in, 0 to 100; `sinks` for a stone | 25 |
+| `floats` | how much of it is out of what it floats in, 0 to 80; or `sinks: true` for a stone | 25 |
 | `bounce` | the part of its speed it keeps as it meets a floor or a wall, 0 to 90 | 0; the floor's own `surface` is added |
 | `slides` | how much it keeps sliding, 0 to 400 of what the floor gives | 100 |
 | `taken_after_s` | before it can be picked up, 0 to 60 | 0.5 |

@@ -1,0 +1,6 @@
+// Loot table `mossholm_survival:egg` (ADR 0092): what a hen lays (its deed `lay` in `creatures/`).
+(
+    entries: [
+        (name: "egg", item: "mossholm_survival:egg"),
+    ],
+)

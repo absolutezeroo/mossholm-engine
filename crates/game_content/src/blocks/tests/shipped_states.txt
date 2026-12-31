@@ -661,3 +661,4 @@ mossholm_survival:water[fluid_falling=true,fluid_level=4]
 mossholm_survival:water[fluid_falling=true,fluid_level=5]
 mossholm_survival:water[fluid_falling=true,fluid_level=6]
 mossholm_survival:water[fluid_falling=true,fluid_level=7]
+mossholm_survival:wool

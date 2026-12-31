@@ -441,9 +441,8 @@ impl Names<'_> {
                 if let Err(message) = may_name(pack, "class of tools", &of.class) {
                     return Some(message);
                 }
-                let mut tools =
-                    (self.loaded.items.iter()).filter_map(|(_, item)| item.tool.as_ref());
-                let known = tools.any(|tool| tool.class == of.class && tool.tier >= of.tier);
+                let mut items = self.loaded.items.iter();
+                let known = items.any(|(_, item)| item.is_tool(&of.class, of.tier));
                 (!known).then(|| {
                     let (class, tier) = (&of.class, of.tier);
                     format!("no item is a tool `{class}` of tier {tier} or more")

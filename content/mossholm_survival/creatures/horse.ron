@@ -1,7 +1,7 @@
 // Herds of the open land: they graze, doze on their feet, and now and then all gallop for nothing. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "cow",
-    without: ["does.lie", "strikes.ram"],
+    without: ["does.lie", "strikes.ram", "gauges.milk", "takes.milked", "takes.not_milked"],
     body: "mossholm_survival:horse",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.

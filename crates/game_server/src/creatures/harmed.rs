@@ -4,23 +4,21 @@
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
 //! it in it: it dies once. Its row in the world's database and what it gives are in one batch.
 
-use std::cell::OnceCell;
-use std::hash::{BuildHasher as _, RandomState};
-
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
-use game_sim::{Blocks, Bodies, MoveState, Tick, VoxelWorld, push_away};
-use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::{Bodies, MoveState, VoxelWorld, push_away};
+use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
+use super::yields::Tables;
 use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
-use crate::loot::{Asked, Drawn, LootRules};
+use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
-use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
+use crate::world::ChunkSaves;
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -277,8 +275,8 @@ pub(super) struct Buried {
 /// Those that die in the tick leave, and what they give, once the mods changed it ([`LeftJudge`]), is owed where they
 /// were (`inventory::OwedGives`): the frame's batch has both.
 pub(super) fn die(
-    (tick, kinds, blocks): (Res<'_, Tick>, Res<'_, Kinds>, Option<Res<'_, Blocks>>),
-    (rules, generator): (Option<Res<'_, LootRules>>, Option<Res<'_, ChunkGenerator>>),
+    kinds: Res<'_, Kinds>,
+    mut tables: Tables<'_, '_>,
     (mut judge, mut world, players): (
         Option<ResMut<'_, LeftJudge>>,
         Option<ResMut<'_, VoxelWorld>>,
@@ -287,20 +285,12 @@ pub(super) fn die(
     saves: Option<Res<'_, ChunkSaves>>,
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
-    chances: Local<'_, RandomState>,
     mut commands: Commands<'_, '_>,
 ) {
     // Read first: a write would mark it changed at every tick. Without saves to tell, they wait.
     if creatures.dying.is_empty() || saves.is_some_and(|saves| !saves.accepts_edits()) {
         return;
     }
-    let mut calls = 0_u32;
-    // From a seed no client knows, a new one at each start.
-    let mut draw = |under: u32| {
-        calls = calls.wrapping_add(1);
-        let drawn = chances.hash_one((tick.0, calls)) % u64::from(under.max(1));
-        u32::try_from(drawn).unwrap_or(0)
-    };
     let mut judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
     for buried in creatures.bury(&kinds) {
         let Buried {
@@ -320,30 +310,12 @@ pub(super) fn die(
             DiesOf::Itself | DiesOf::Blow(..) => None,
         };
         let cell = feet.block();
-        let mut drawn = Drawn::new();
-        if let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) {
-            let place = OnceCell::new();
-            let biomes = || {
-                *place.get_or_init(|| match &generator {
-                    Some(generator) => generator.biomes_at(cell),
-                    None => BlockBiomes::default(),
-                })
-            };
-            let (way, tool) = match of {
-                DiesOf::Blow(with, _) => (Way::Broken, with),
-                DiesOf::Itself => (Way::Changed, None),
-                DiesOf::Hunted(_) => (Way::Hunted, None),
-            };
-            let asked = Asked {
-                registry: blocks,
-                // No block goes: what asks for one gives nothing.
-                block: BlockId::AIR,
-                way,
-                tool,
-                biomes: &biomes,
-            };
-            rules.draw(&asked, Some(&table), &mut draw, &mut drawn);
-        }
+        let how = match of {
+            DiesOf::Blow(with, _) => (Way::Broken, with),
+            DiesOf::Itself => (Way::Changed, None),
+            DiesOf::Hunted(_) => (Way::Hunted, None),
+        };
+        let mut drawn = gives.map_or_else(Drawn::new, |table| tables.draw(&table, cell, how));
         let mut carrying = Vec::new();
         if let (Some(judge), Some(world)) = (judge.as_mut(), world.as_mut()) {
             // One blow at most killed it: the players are looked at once, and only where somebody is asked.

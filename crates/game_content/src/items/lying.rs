@@ -1,10 +1,12 @@
 //! The `lies` section of an item file (ADR 0091): what becomes of the item's stacks when they lie in the
-//! world. The server's alone: neither in the content hash nor sent.
+//! world. The server's alone, neither in the content hash nor sent, but for its `motion`: the clients draw the way
+//! of each stack with the server's function, so [`super::ItemType`] holds it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use game_voxel::SUB_BLOCK_UNITS;
+use game_voxel::motion::{LyingMotion, MAX_LYING_BOUNCE, MAX_LYING_OUT, MAX_LYING_SHARE};
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
@@ -24,12 +26,20 @@ pub const TAKEN_WITHIN: i32 = SUB_BLOCK_UNITS;
 /// The furthest an item may say. The server looks that far around each player at every tick.
 pub const MAX_TAKEN_WITHIN: i32 = 4 * SUB_BLOCK_UNITS;
 
+/// How far around one that comes to rest another like it is joined, in 1/4096 of a block, when its item does not say.
+pub const JOINS_WITHIN: i32 = SUB_BLOCK_UNITS / 2;
+/// The furthest an item may say.
+pub const MAX_JOINS_WITHIN: i32 = 2 * SUB_BLOCK_UNITS;
+
 /// ```ron
 /// // content/mymod/items/anchor.ron: never goes by itself, and `mymod:burn` does nothing to it
 /// (lies: (lasts: Forever, survives: ["mymod:burn"]))
 ///
 /// // content/mymod/items/spark.ron: whoever walks near has it at once, but for who threw it
 /// (lies: (taken_after_s: 0, thrower_waits_s: 5, taken_within: 2.5))
+///
+/// // content/mymod/items/down.ron: drifts to the ground, and stays high on the water
+/// (lies: (motion: (gravity: 15, floats: 80), joins_within: 1.5))
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +65,65 @@ pub struct LyingRules {
     /// of that body.
     #[serde(default, deserialize_with = "blocks")]
     pub taken_within: Option<i32>,
+    /// How near one like it is, both at rest, for the two to become one, in blocks, 0 (never) to 2; 0.5 without. Past
+    /// that, only with nothing solid between the two. Looked at once, as a stack comes to rest. Where a part of the world holds too many stacks, those alike join from
+    /// anywhere in it.
+    #[serde(default, deserialize_with = "blocks")]
+    pub joins_within: Option<i32>,
+    /// How it moves until it rests.
+    #[serde(default)]
+    pub motion: MotionRules,
+}
+
+/// How a stack moves in the world. Whatever it says, the stack comes to rest in the end.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotionRules {
+    /// Its weight, in percent of the ordinary, 0 to 400; 100 without. Under 100 it also falls slower; under 7 the air
+    /// holds it up.
+    #[serde(default)]
+    pub gravity: Option<u16>,
+    /// How much of it is out of the fluid it floats in, in percent, 0 to 80; 25 without.
+    #[serde(default)]
+    pub floats: Option<u8>,
+    /// Whether it goes to the bottom of a fluid instead of floating.
+    #[serde(default)]
+    pub sinks: bool,
+    /// The part of its speed it keeps as it meets a floor or a wall, in percent, 0 to 90; none without. That of the floor
+    /// is added.
+    #[serde(default)]
+    pub bounce: u8,
+    /// How long it slides on a floor, in percent of the ordinary, 0 to 400: at 200 it loses its speed half as fast. 100
+    /// without.
+    #[serde(default)]
+    pub slides: Option<u16>,
+}
+
+impl MotionRules {
+    /// What the server and the clients move it by.
+    pub(super) fn told(&self) -> LyingMotion {
+        let ordinary = LyingMotion::DEFAULT;
+        LyingMotion {
+            gravity: self.gravity.unwrap_or(ordinary.gravity),
+            floats: (!self.sinks)
+                .then(|| self.floats.or(ordinary.floats))
+                .flatten(),
+            bounce: self.bounce,
+            slides: self.slides.unwrap_or(ordinary.slides),
+        }
+    }
+
+    fn problem(&self) -> Option<String> {
+        if self.sinks && self.floats.is_some() {
+            return Some("`motion`: it `floats` or it `sinks`, not both".to_owned());
+        }
+        (!self.told().is_valid()).then(|| {
+            format!(
+                "`motion`: `gravity` and `slides` are 0 to {MAX_LYING_SHARE} percent, `floats` 0 to \
+                 {MAX_LYING_OUT}, `bounce` 0 to {MAX_LYING_BOUNCE}"
+            )
+        })
+    }
 }
 
 /// How long a stack lies in the world.
@@ -82,6 +151,16 @@ impl LyingRules {
             let unit = f64::from(SUB_BLOCK_UNITS);
             let (within, most) = (f64::from(within) / unit, MAX_TAKEN_WITHIN / SUB_BLOCK_UNITS);
             return Some(format!("`taken_within: {within}`, expected 0 to {most}"));
+        }
+        if let Some(within) = self.joins_within
+            && !(0..=MAX_JOINS_WITHIN).contains(&within)
+        {
+            let within = f64::from(within) / f64::from(SUB_BLOCK_UNITS);
+            let most = MAX_JOINS_WITHIN / SUB_BLOCK_UNITS;
+            return Some(format!("`joins_within: {within}`, expected 0 to {most}"));
+        }
+        if let Some(problem) = self.motion.problem() {
+            return Some(problem);
         }
         if self.survives.len() > MAX_SURVIVED {
             let count = self.survives.len();

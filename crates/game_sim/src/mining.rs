@@ -20,10 +20,10 @@ pub struct MiningOutcome {
     pub harvest: bool,
 }
 
-/// What mining a block of `block`'s rules with `tool` takes (`None`: a hand, or an item that is
-/// no tool). A block without rules breaks at once.
+/// What mining a block of `block`'s rules with an item takes, `tools` being what it is, one for each of its
+/// classes (none: a hand, or an item that is no tool). A block without rules breaks at once.
 #[must_use]
-pub fn mining_outcome(block: Option<&Mining>, tool: Option<&Tool>) -> MiningOutcome {
+pub fn mining_outcome(block: Option<&Mining>, tools: &[Tool]) -> MiningOutcome {
     let Some(block) = block else {
         return MiningOutcome {
             ticks: 0,
@@ -38,8 +38,7 @@ pub fn mining_outcome(block: Option<&Mining>, tool: Option<&Tool>) -> MiningOutc
         };
     };
     // A `u16` time by at most 10,000 percent: far inside a `u32`.
-    let fitting = tool.filter(|tool| &tool.class == class);
-    match fitting {
+    match Tool::of_class(tools, class) {
         Some(tool) => MiningOutcome {
             // A speed under 100 is refused by the registry; never a division by zero.
             ticks: (time * 100).div_ceil(u32::from(tool.speed.max(1))),

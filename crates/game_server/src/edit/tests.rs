@@ -200,7 +200,7 @@ impl Quotas {
                 areas: None,
                 judge: None,
                 holds: None,
-                stocked: true,
+                unmet: None,
                 asked_at: self.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,

@@ -47,7 +47,7 @@ impl ItemIds {
             .map(|first| Self::of(block(first)))
     }
 
-    pub(super) fn of(ids: Range<u64>) -> Self {
+    pub(crate) fn of(ids: Range<u64>) -> Self {
         Self {
             blocks: VecDeque::from([ids]),
             asked: None,

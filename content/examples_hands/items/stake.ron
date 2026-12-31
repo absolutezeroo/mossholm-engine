@@ -1,0 +1,12 @@
+// Two of them make one fence, driven into the ground alone, no further than three blocks away. Thrown in the water they
+// stay high on it, and those that come to rest near one another are one pile.
+(
+    stack: (max: 64),
+    places: (
+        block: "mossholm_survival:oak_planks_fence",
+        consumes: 2,
+        range: 3,
+        on: ["#mossholm_survival:soil"],
+    ),
+    lies: (motion: (gravity: 80, floats: 50, bounce: 20), joins_within: 1.5),
+)

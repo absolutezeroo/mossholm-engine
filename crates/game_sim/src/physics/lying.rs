@@ -1,14 +1,17 @@
 //! A stack of items lying in the world (ADR 0091): a small box that falls, slides, floats and is carried
 //! by the blocks that move players, one tick at a time ([`step_lying`]). Pure and in integers: the server
-//! steps the real one, the client draws the way of its own with the same function.
+//! steps the real one, the client draws the way of its own with the same function. What its item says of it is a
+//! [`LyingMotion`], which both have.
 //!
 //! A tick reads nothing but the world and the body, so one that a tick leaves as it was rests: it stays there
 //! until a cell near it changes, and need not be stepped until then.
 
+use game_voxel::motion::{LyingMotion, MAX_LYING_BOUNCE};
+use game_voxel::surface::Surface;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
-use super::body::BodyMotion;
+use super::body::{BodyMotion, FallMotion};
 use super::collision::{Collide, move_aabb, overlaps_solid, rising_cells};
 use super::fields::{Drawn, drawn_at};
 use super::motion::{Effort, blown, motion_at};
@@ -25,8 +28,8 @@ use crate::VoxelWorld;
 const HALF_WIDTH: i32 = SUB_BLOCK_UNITS / 8;
 /// Its box's height.
 const HEIGHT: i32 = SUB_BLOCK_UNITS / 4;
-/// How much of it a fluid covers when it floats.
-const FLOATS: i32 = 3 * HEIGHT / 4;
+/// How fast one that does not float goes down in a fluid: 1.9 blocks per second.
+const SINKS: i32 = HEIGHT / 4;
 /// The most a tick moves one that a field draws, along each axis and in units, for it to rest there.
 const CREEPS: i32 = 1;
 /// The share of its vertical speed it keeps in a tick in a fluid, Q16.
@@ -143,13 +146,14 @@ impl LyingBody {
     }
 }
 
-/// `body` one tick later: the same when it rests. `None` when a cell it needs is in an unloaded chunk: it
+/// `body`, of an item that moves as `motion` says, one tick later: the same when it rests. `None` when a cell it needs is in an unloaded chunk: it
 /// waits where it is, neither falling nor at rest.
 #[must_use]
 pub fn step_lying(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     body: &LyingBody,
+    motion: &LyingMotion,
 ) -> Option<LyingBody> {
     let aabb = body.aabb();
     if rising_cells(aabb).any(|cell| world.block(cell).is_none()) {
@@ -166,7 +170,7 @@ pub fn step_lying(
     let (carry_x, carry_z) = carry_of(&moving, body.grounded, false, false);
     let momentum = match &contact {
         Some(contact) => retention(contact.motion.half_life_ms),
-        None if body.grounded => GroundMotion::on(&AS_BODY.walk, surface).momentum,
+        None if body.grounded => slides(GroundMotion::on(&AS_BODY.walk, surface).momentum, motion),
         None => AIR_MOMENTUM,
     };
     let mut vel = body.vel;
@@ -174,16 +178,14 @@ pub fn step_lying(
         let current = per_tick(contact.motion.current);
         vel.x = towards(vel.x, carry_x + mul_q16(current, contact.flow.0), momentum);
         vel.z = towards(vel.z, carry_z + mul_q16(current, contact.flow.1), momentum);
-        // Up while more of it is covered than when it floats, down while less is.
-        let aim = (contact.height.min(HEIGHT) - FLOATS) / 4;
-        let aim = if aim.abs() < VELOCITY_EPSILON { 0 } else { aim };
-        vel.y = towards(vel.y, aim, FLUID_KEPT);
+        vel.y = towards(vel.y, rises(contact.height, motion), FLUID_KEPT);
     } else if let Some(drawn) = &drawn {
-        vel = glides(vel, (carry_x, carry_z), momentum, drawn);
+        vel = glides(vel, (carry_x, carry_z), momentum, (drawn, motion));
     } else {
         vel.x = towards(vel.x, carry_x, momentum);
         vel.z = towards(vel.z, carry_z, momentum);
-        vel.y = damp((vel.y - GRAVITY).max(-TERMINAL_FALL_SPEED), VERTICAL_DRAG);
+        let (weight, fastest) = falls(motion);
+        vel.y = damp((vel.y - weight).max(-fastest), VERTICAL_DRAG);
     }
     if let Some(drag) = moving.drag {
         let share = |v: i32| v * i32::from(drag.speed) / 1000;
@@ -211,25 +213,21 @@ pub fn step_lying(
     );
     let mut grounded = false;
     if moved.hit_x {
-        vel.x = 0;
+        vel.x = thrown_back((body.vel.x, vel.x), motion);
     }
     if moved.hit_z {
-        vel.z = 0;
+        vel.z = thrown_back((body.vel.z, vel.z), motion);
     }
     if moved.hit_y {
         let landed = vel.y < 0;
-        let back = if landed {
-            rebound(
-                -vel.y,
-                surface_at(world, registry, at)?,
-                false,
-                &AS_BODY.fall,
-            )
+        vel.y = if landed {
+            let floor = surface_at(world, registry, at)?;
+            let back = lands((body.vel.y, vel.y), floor, motion);
+            grounded = back.is_none();
+            back.unwrap_or(0)
         } else {
-            None
+            thrown_back((body.vel.y, vel.y), motion)
         };
-        grounded = landed && back.is_none();
-        vel.y = back.unwrap_or(0);
     }
     let next = LyingBody { at, vel, grounded };
     if drawn.is_some() && creeps(body, &next) {
@@ -241,17 +239,89 @@ pub fn step_lying(
     Some(next)
 }
 
+/// What one that moves as `motion` says gains in a tick as it falls, and its fastest fall.
+fn falls(motion: &LyingMotion) -> (i32, i32) {
+    let share = i32::from(motion.gravity);
+    (
+        GRAVITY * share / 100,
+        TERMINAL_FALL_SPEED * share.min(100) / 100,
+    )
+}
+
+/// How fast it goes up in a fluid that covers `covered` of it: up while that is more than when it floats, down
+/// while it is less.
+fn rises(covered: i32, motion: &LyingMotion) -> i32 {
+    let Some(out) = motion.floats else {
+        return -SINKS;
+    };
+    let floats = HEIGHT * (100 - i32::from(out)) / 100;
+    let aim = (covered.min(HEIGHT) - floats) / 4;
+    if aim.abs() < VELOCITY_EPSILON { 0 } else { aim }
+}
+
+/// What it keeps of its speed on a floor that lets others keep `kept`, Q16.
+fn slides(kept: i32, motion: &LyingMotion) -> i32 {
+    let lost = i64::from(Q16_ONE - kept) * 100;
+    let lost = lost.checked_div(i64::from(motion.slides));
+    let most = i64::from(Q16_ONE);
+    let lost = lost.map_or(most, |lost| lost.clamp(0, most));
+    Q16_ONE - i32::try_from(lost).unwrap_or(Q16_ONE)
+}
+
+/// The least speed at which its own bounce throws it back.
+const THROWN_BACK: i32 = AS_BODY.fall.min_rebound();
+
+/// Its own bounce, for one that comes against a block at a speed that is `now`, and `was` a tick before: nothing for a
+/// slow one, nor for what this tick alone pushes there. So one that rests against a block, however hard something
+/// holds it there, stays.
+fn springs((was, now): (i32, i32), motion: &LyingMotion) -> u8 {
+    let came = if was.signum() == now.signum() {
+        was.abs().min(now.abs())
+    } else {
+        0
+    };
+    if came < THROWN_BACK { 0 } else { motion.bounce }
+}
+
+/// The upward speed it has after it came down on `floor` ([`springs`]), whose bounce its own is added to, never past
+/// [`MAX_LYING_BOUNCE`] by it. `None`: it stays there.
+fn lands(speeds: (i32, i32), floor: Surface, motion: &LyingMotion) -> Option<i32> {
+    let both = floor.bounce.saturating_add(springs(speeds, motion));
+    let floor = Surface {
+        bounce: both.min(MAX_LYING_BOUNCE).max(floor.bounce),
+        ..floor
+    };
+    let (weight, _) = falls(motion);
+    let fall = FallMotion {
+        gravity: weight,
+        falling: weight,
+        ..AS_BODY.fall
+    };
+    rebound(-speeds.1, floor, false, &fall).filter(|&up| up > 0)
+}
+
+/// The speed it has after `speeds` ([`springs`]) led it into a wall or a ceiling.
+fn thrown_back(speeds: (i32, i32), motion: &LyingMotion) -> i32 {
+    -speeds.1 * i32::from(springs(speeds, motion)) / 100
+}
+
 /// The speed of one that `drawn` acts on, before what that adds. The air holds it up and down as it does to
 /// the sides: one that falls keeps more, and would go up and down for long around the height where what pushes
 /// it bears its weight. And a slow speed is not brought to nothing, as it is elsewhere: that would hold back
 /// what a weak field begins to move. Each tick still takes one unit of it at least, so it comes to rest.
-fn glides(vel: SubBlockPos, carry: (i32, i32), momentum: i32, drawn: &Drawn) -> SubBlockPos {
+fn glides(
+    vel: SubBlockPos,
+    carry: (i32, i32),
+    momentum: i32,
+    (drawn, motion): (&Drawn, &LyingMotion),
+) -> SubBlockPos {
     let kept = |vel: i32, aim: i32| aim + mul_q16(vel - aim, momentum);
-    let weight = if drawn.weightless() { 0 } else { GRAVITY };
+    let (weight, fastest) = falls(motion);
+    let weight = if drawn.weightless() { 0 } else { weight };
     let falls = mul_q16(vel.y, AIR_MOMENTUM) - weight;
     SubBlockPos::new(
         kept(vel.x, carry.0),
-        falls.max(-TERMINAL_FALL_SPEED),
+        falls.max(-fastest),
         kept(vel.z, carry.1),
     )
 }

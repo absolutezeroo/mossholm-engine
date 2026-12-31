@@ -784,6 +784,9 @@ not load, a box of its body's size stands for it. The root is marked `light::Cre
 eyes. `character/animation/creature.rs` poses its model from the body first: `next_anim` picks the movement as for a
 player, `PartClips` its clip.
 
+What the server says is seen of one (`Creature::shows`, ADR 0102) gives it another look, `shown` of its kind's (`Looks::name_of`): kits are kept by the name of the look. It is drawn by the
+one before until the files of the other are read.
+
 A clip of a look may be of another model with the same bones (`CreatureLook::clip_models`): the kit waits for those too, and forgets them once the clips are
 read (`part::Found`). Each such model is walked once (`part::Lent`, 512 nodes at most). Its bones are found by their names; `Clip::carried` gives each the turn and the
 way from its rest that it has there, seen from the whole model: another tool points the axes of bones its own way, and holds them at rest its own way. So

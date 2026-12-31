@@ -72,6 +72,44 @@ fn an_item_says_when_and_from_how_far_it_is_picked_up() {
     );
 }
 
+/// The clients draw its way: they are told how it moves, and nothing else of the section.
+#[test]
+fn an_item_says_how_its_stacks_move_and_near_what_they_join() {
+    let loaded = with_items(&[
+        (
+            "down.ron",
+            "(lies: (motion: (gravity: 15, floats: 80, bounce: 20, slides: 0), joins_within: 1.5))",
+        ),
+        ("lead.ron", "(lies: (motion: (sinks: true)))"),
+        ("plain.ron", "(lies: (taken_within: 2))"),
+    ])
+    .unwrap();
+    let moves = |name: &str| {
+        loaded
+            .items
+            .get(loaded.items.id_of(name).unwrap())
+            .unwrap()
+            .lies
+    };
+    let down = LyingMotion {
+        gravity: 15,
+        floats: Some(80),
+        bounce: 20,
+        slides: 0,
+    };
+    assert_eq!(moves("mymod:down"), down);
+    let lead = LyingMotion {
+        floats: None,
+        ..LyingMotion::DEFAULT
+    };
+    assert_eq!(moves("mymod:lead"), lead);
+    assert_eq!(moves("mymod:plain"), LyingMotion::DEFAULT);
+    let joins: Vec<_> = (loaded.rules.lying.iter())
+        .map(|(_, rules)| rules.joins_within)
+        .collect();
+    assert_eq!(joins, [Some(6144), None, None]);
+}
+
 #[test]
 fn what_cannot_be_is_told_with_its_file() {
     for (section, expected) in [
@@ -82,6 +120,14 @@ fn what_cannot_be_is_told_with_its_file() {
         ("taken_after_s: 60.1", "60.1 is not from 0 to 60 seconds"),
         ("taken_after_s: -1", "-1 is not from 0 to 60 seconds"),
         ("thrower_waits_s: 61", "61 is not from 0 to 60 seconds"),
+        ("joins_within: 2.5", "`joins_within: 2.5`, expected 0 to 2"),
+        (
+            "motion: (gravity: 401)",
+            "`gravity` and `slides` are 0 to 400",
+        ),
+        ("motion: (floats: 81)", "`floats` 0 to 80"),
+        ("motion: (bounce: 91)", "`bounce` 0 to 90"),
+        ("motion: (floats: 5, sinks: true)", "not both"),
         ("taken_within: 4.5", "`taken_within: 4.5`, expected 0 to 4"),
         (
             "taken_within: -0.5",

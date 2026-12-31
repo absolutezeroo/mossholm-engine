@@ -175,19 +175,12 @@ fn a_name_no_pack_has_is_told_with_the_statuses() {
 fn a_registry_refuses_what_no_file_may_say() {
     let blocks = load(&[], &[]).unwrap().registry;
     let item = |takes_ms, while_under: Vec<(String, i32)>| ItemType {
-        name: "a:a".to_owned(),
         max_stack: 1,
-        durability: None,
-        places: None,
-        tool: None,
         consumed: Some(Consumed {
             takes_ms,
             while_under,
         }),
-        cooldown: None,
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        ..ItemType::plain("a:a")
     };
     let under = |name: &str| (name.to_owned(), 1);
     for refused in [

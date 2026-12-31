@@ -322,7 +322,7 @@ POISE = {
 }
 # What is consumed, by what is in the hand (`None`: anything): its clip, what it gives off and is heard as it
 # lasts, then as it is over. What is drunk is named here: an item says nothing of how it is taken.
-DRUNK = ["honey_bottle"] + [f"potion_of_{name}" for name in
+DRUNK = ["honey_bottle", "milk_bucket"] + [f"potion_of_{name}" for name in
                             ("feather_fall", "fire_resistance", "leaping", "poison", "regeneration", "slowness", "swiftness")]
 CRUMBS = '(effect: "mossholm_survival:crumbs", from: "item_r", every_s: 0.2)'
 SWALLOWED = '(sound: "mossholm_survival:swallow", from: "head")'

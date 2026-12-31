@@ -11,6 +11,8 @@
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.25)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
+        // Full again some eleven minutes after it was milked, as long as it eats.
+        "milk": (max: 100, start: 100, changes: [(each_s: 0.15, when: gauge(name: "hunger", at_least: 10))]),
     },
     // A fence holds it, a ford does not.
     ways: (never: ["#fences"], fluids: wades),
@@ -86,6 +88,10 @@
         (name: "fed", of: ["#fodder"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder"], does: "turn_away"),
+        // By one who fed it at least once.
+        (name: "milked", of: ["bucket"], takes: 1, trusts: 5, when: gauge(name: "milk", at_least: 100),
+            gauges: [(gauge: "milk", by: -100)], leaves: "milk_bucket", does: "enjoy"),
+        (name: "not_milked", of: ["bucket"], does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
             trust: 3, does: "enjoy"),
     ],

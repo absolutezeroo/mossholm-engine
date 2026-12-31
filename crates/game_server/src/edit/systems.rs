@@ -13,8 +13,8 @@ use game_net::{Act, PlayerAction, WorldChannel};
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{
-    Blocks, Bodies, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes, SimPos,
-    Statuses, Tick, VoxelWorld, body_in, breaks_at_once, hands_of,
+    Blocks, Bodies, BodyMotion, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes,
+    SimPos, Statuses, Tick, VoxelWorld, body_in, breaks_at_once, hands_of,
 };
 use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -277,7 +277,8 @@ pub(crate) fn apply_edit_requests(
                     let held = item
                         .filter(|&item| purse.has_tool(player, item))
                         .zip(items.as_deref())
-                        .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
+                        .and_then(|(item, items)| Some((item, items.get(item)?.tools.clone())))
+                        .filter(|(_, tools)| !tools.is_empty());
                     let in_hand =
                         (held.as_ref()).is_none_or(|&(tool, _)| purse.in_hand(player, tool));
                     limiter.start_mining(&world, editor, block, (held, in_hand), *tick);
@@ -315,6 +316,17 @@ pub(crate) fn apply_edit_requests(
                     (*tick, early),
                 );
             }
+            // An item may say how far it places.
+            if let (Some(editor), Edit::Place { block, .. }) = (&mut editor, edit) {
+                let asks = purse.asking(player, block).zip(items.as_deref());
+                let range = asks.and_then(|(asks, items)| items.get(asks.kind)?.placing.range);
+                if let Some(reach) = range {
+                    editor.body = editor.hands.on(BodyMotion {
+                        reach,
+                        ..editor.body
+                    });
+                }
+            }
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -328,13 +340,21 @@ pub(crate) fn apply_edit_requests(
             };
             // Before anything changes: what the edit is made with, and whether that can be paid.
             let room = block_data.as_deref().zip(data_limits.as_deref());
-            let means = Means::read(&ctx, edit, (player, editor), &limiter, &purse, room);
+            let kinds = items.as_deref().map(|items| &items.0);
+            let means = Means::read(
+                &ctx,
+                edit,
+                (player, editor),
+                &limiter,
+                (&purse, kinds),
+                room,
+            );
             let from = Requester {
                 link,
                 host,
                 editor,
                 asked_at,
-                stocked: means.stocked(),
+                unmet: means.unmet(),
                 areas: areas.as_deref(),
                 judge: judge.0.as_deref_mut(),
                 holds: Some(&mut holds),

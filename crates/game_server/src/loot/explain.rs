@@ -191,8 +191,9 @@ impl Told<'_> {
     /// Why what `tool` breaks of `block` gives nothing, whatever its file says: it is not the tool it requires.
     fn not_harvested(&self, block: BlockId, tool: Option<ItemTypeId>) -> Option<String> {
         let mining = self.registry.mining(block);
-        let kind = tool.and_then(|tool| self.items.get(tool)?.tool.as_ref());
-        if mining_outcome(mining, kind).harvest {
+        let kind = tool.and_then(|tool| self.items.get(tool));
+        let tools = kind.map_or(&[][..], |kind| kind.tools.as_slice());
+        if mining_outcome(mining, tools).harvest {
             return None;
         }
         let mining = mining?;

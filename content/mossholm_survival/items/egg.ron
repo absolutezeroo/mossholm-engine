@@ -1,0 +1,9 @@
+// The item `mossholm_survival:egg`: laid by a hen now and then (`does` of `creatures/hen.ron`). Raw, it feeds little.
+(
+    stack: (max: 16),
+    consumed: (
+        takes_s: 1.2,
+        while_under: [(gauge: "mossholm_survival:hunger", value: 19.5)],
+        gauges: [(gauge: "mossholm_survival:hunger", by: 2)],
+    ),
+)

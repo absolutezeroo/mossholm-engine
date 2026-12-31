@@ -13,6 +13,7 @@ use crate::test_support::{
 use crate::worldgen::load_worldgen;
 
 mod changes;
+mod raised;
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../content/mossholm_survival/world/worldgen.ron");

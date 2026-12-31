@@ -31,6 +31,7 @@
     consume: [
         (clip: "eat", first_person: "eat_fp", fade_ms: 150, particles: [(effect: "mossholm_survival:crumbs", from: "item_r", every_s: 0.2)], sounds: [(sound: "mossholm_survival:bite", from: "head", every_s: 0.2)], end_sounds: [(sound: "mossholm_survival:swallow", from: "head")]),
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:honey_bottle")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:milk_bucket")),
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_feather_fall")),
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_fire_resistance")),
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_leaping")),

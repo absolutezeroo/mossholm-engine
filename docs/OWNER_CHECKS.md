@@ -463,6 +463,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzr. **A mod's own creature** (`docs/specs/fauna.md`, F8), neither built nor tested yet: a world with the pack `examples_creatures`, `/creature donkey`, `/give examples_creatures:pack_saddle` and
     `/give examples_creatures:porter_bell`. Use the saddle on the donkey; ring the bell (use) at it, then at two chests of different places, the first with things in it. Does it go to the one, look back at
     its baskets, go to the other, and are the things there? Take the chest away while it walks, wall it in, fill the second chest, kill it half way: nothing is lost. An empty hand on it says what it is at.
+11zzt. **Milk, wool and eggs** (`docs/specs/creatures.md`, V7b), neither built nor tested yet; the picture of the shorn sheep and ram is `target/creature_models/shorn.png`. `/give shears`,
+    `/creature sheep 4` and `/creature ram`: use the shears on one. Does the wool lie at its feet, is it bare at once, in its own colour, without a flash or a box? Again: nothing, it turns away or
+    lets you be. Leave and come back: still bare. `/creature cow`, a bucket: a stranger's is refused by a look away; feed it hay once, then the bucket is full, and the next one waits some eleven minutes. Drink
+    it: the bucket comes back. A goat too. Leave a hen eight minutes (`/creature hen 3`): it settles, then an egg lies there. Feed a lamb by hand: it is grown sooner. Are the amounts and the times right?
+    With `examples_creatures`: a saddle used on a donkey still makes a porter of it, under a low roof it does not and the saddle stays.
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?
@@ -471,6 +476,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     foal's legs and body stay in their places: its clip was made for the larger one.
 
 ## The player (10 minutes)
+
+11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
+    `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
+    `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some
+    in water: they float half out; thrown apart by a block, two piles become one once at rest. `/give mossholm_survival:feather 5`, thrown from a height: does
+    it drift down well, and is it good on the water?
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

@@ -20,16 +20,9 @@ fn cooldown(group: &str) -> Cooldown {
 /// `a:bell` alone, `a:horn` and `a:pipe` together.
 fn items() -> Items {
     let item = |name: &str, group: &str| ItemType {
-        name: name.to_owned(),
         max_stack: 1,
-        durability: None,
-        places: None,
-        tool: None,
-        consumed: None,
         cooldown: Some(cooldown(group)),
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        ..ItemType::plain(name)
     };
     let items = vec![
         item("a:bell", "a:bell"),

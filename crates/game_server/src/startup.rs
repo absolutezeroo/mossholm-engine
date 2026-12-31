@@ -967,6 +967,18 @@ mod tests {
         assert!(!does(&plain, donkey));
         assert!(does(&changed, donkey));
         assert!(!does(&changed, "examples_creatures:pack_donkey"));
+        // A saddle makes a porter of the donkey, neither of its foal nor of a porter.
+        let porter = "examples_creatures:pack_donkey";
+        let saddled = |name: &str| {
+            let takes = &changed.get(name).unwrap().takes;
+            let rule = takes.iter().find(|rule| rule.name == "saddled");
+            rule.and_then(|rule| rule.becomes.as_deref())
+        };
+        assert_eq!(saddled(donkey), Some(porter));
+        assert_eq!(
+            [saddled("mossholm_survival:donkey_foal"), saddled(porter)],
+            [None, None]
+        );
         // What its own says of its senses, and what it leaves out of them.
         let own = changed.get("examples_creatures:pack_donkey").unwrap();
         let senses = own.senses.unwrap();
@@ -992,7 +1004,25 @@ mod tests {
         assert_eq!(coin.taken_within, Some(2 * game_voxel::SUB_BLOCK_UNITS));
     }
 
-    /// The same pack changes how the game's donkeys move, and those whose body is based on it; the player and every other
+    /// The repository's own pack of what a hand does: a tool of two classes, and an item that says how it is placed, whose
+    /// tag of blocks is the game's.
+    #[test]
+    fn the_example_items_of_the_hand_say_what_they_do() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, worldgen) = load_content(content, &choice(GAME, &["examples_hands"])).unwrap();
+        let items = &worldgen.content.items;
+        let get = |name: &str| items.get(items.id_of(name).unwrap()).unwrap();
+        let auger = get("examples_hands:auger");
+        assert!(auger.is_tool("mossholm_survival:pickaxe", 2));
+        assert!(auger.is_tool("mossholm_survival:shovel", 2));
+        let stake = get("examples_hands:stake");
+        assert_eq!(stake.placing.consumes, 2);
+        let on = |block: &str| stake.placing.on.iter().any(|on| on == block);
+        assert!(on("mossholm_survival:dirt") && !on("mossholm_survival:stone"));
+        assert_eq!(stake.lies.floats, Some(50));
+    }
+
+    /// The pack of creatures changes how the game's donkeys move, and those whose body is based on it; the player and every other
     /// body stay as they are, and each keeps its place.
     #[test]
     fn the_example_pack_changes_a_body_of_the_game() {
@@ -1371,6 +1401,7 @@ mod tests {
                 "examples",
                 "examples_bank",
                 "examples_creatures",
+                "examples_hands",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1389,6 +1420,7 @@ mod tests {
                 "examples",
                 "examples_bank",
                 "examples_creatures",
+                "examples_hands",
                 "examples_worn"
             ]
         );

@@ -1,0 +1,6 @@
+// What the item `mossholm_survival:milk_bucket` looks like in the hand (ADR 0023): its foot in the palm, its top
+// up when the arm is raised (`tools/character_models/clips.py` brings it to the mouth).
+(
+    picture: "assets/textures/items/milk_bucket.png",
+    hand: (turn: (-50.8, -8.2, -54.6), offset: (-0.093, -0.072, -0.034), size: 0.42),
+)

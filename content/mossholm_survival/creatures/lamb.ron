@@ -3,11 +3,17 @@
     based_on: "sheep",
     body: "mossholm_survival:lamb",
     // Nothing to have of one so small.
-    without: ["gives"],
+    // Nor has it a fleece to cut yet.
+    without: ["gives", "gauges.wool", "takes.shorn", "shows"],
     grows: (into: "sheep", after_s: (1200, 1500)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
     },
+    // What it eats from the hand has it grow sooner.
+    takes: [
+        (name: "fed", of: ["#fodder"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+            trust: 5, does: "eat_from_hand", ages_s: 120),
+    ],
     does: [
         // To its mother before all but what it fears, and before it sleeps.
         (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 5))]),

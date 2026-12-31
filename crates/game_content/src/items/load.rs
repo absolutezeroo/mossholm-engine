@@ -1,15 +1,20 @@
 //! Reads the item files of a set of packs and makes the block items, every error collected.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
-use game_voxel::mining::Tool;
-use serde::Deserialize;
+use game_voxel::mining::{MAX_TOOL_CLASSES, Tool};
+use game_voxel::motion::LyingMotion;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
     FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
-    LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems,
-    PoursRules, StrikesRules, StrikingItems, UseCosts, WornRules, check, holders::HolderRules,
+    LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, Placing,
+    PouringItems, PoursRules, StrikesRules, StrikingItems, TaggedBlocks, UseCosts, WornRules,
+    check, holders::HolderRules, places::PlacesSection,
 };
 use crate::gauges::may_name;
 use crate::{ContentError, file_stem, pack::PackManifest, parse_ron_with};
@@ -46,12 +51,13 @@ struct ItemFile {
     /// How much it may be used before it is worn out; left out, it never wears.
     #[serde(default)]
     durability: Option<Durability>,
-    /// The block it places, by full name.
+    /// The block it places: its full name, or `(block: "pack:name", ..)` with what the item asks for that.
     #[serde(default)]
-    places: Option<String>,
-    /// The tool it is.
+    places: Option<PlacesSection>,
+    /// The tool it is: one class, or a list of 1 to 8 of them, `[(class: ..), (class: ..)]`, each once. The arm shows
+    /// the clip of the first that has one, whatever is mined.
     #[serde(default)]
-    tool: Option<ToolSection>,
+    tool: Option<ToolSections>,
     /// What consuming it does. Its use is then held for that long; one that also places a block is only
     /// consumed when no block is aimed at.
     #[serde(default)]
@@ -117,6 +123,44 @@ struct HoldsSection {
     screen: Option<String>,
 }
 
+/// One [`ToolSection`], or a list of them.
+struct ToolSections(Vec<ToolSection>);
+
+impl<'de> Deserialize<'de> for ToolSections {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct OneOrMore;
+
+        impl<'de> Visitor<'de> for OneOrMore {
+            type Value = ToolSections;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("`(class: \"pack:name\", speed: ..)`, or a list of them")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<ToolSections, A::Error> {
+                let one = ToolSection::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(ToolSections(vec![one]))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<ToolSections, A::Error> {
+                let mut each = Vec::new();
+                while let Some(one) = seq.next_element()? {
+                    if each.len() == MAX_TOOL_CLASSES {
+                        return Err(de::Error::custom("more classes than one item may be"));
+                    }
+                    each.push(one);
+                }
+                if each.is_empty() {
+                    return Err(de::Error::custom("no class: leave `tool` out"));
+                }
+                Ok(ToolSections(each))
+            }
+        }
+
+        deserializer.deserialize_any(OneOrMore)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToolSection {
@@ -159,9 +203,10 @@ pub(crate) struct ItemRules {
 }
 
 /// The items of `packs`: each placeable block's, then what the item files say, a file changing the block item of its
-/// name. An item that breaks a rule is left out and reported in `errors`.
+/// name, `tags` being those of the blocks. An item that breaks a rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
+    tags: &TaggedBlocks<'_>,
     errors: &mut Vec<ContentError>,
 ) -> LoadedItems {
     let blocks: BTreeSet<&str> = packs
@@ -175,16 +220,8 @@ pub(crate) fn load_items<S: AsRef<str>>(
         .filter(|block| block.makes_item)
         .map(|block| {
             let item = ItemType {
-                name: block.name.to_owned(),
-                max_stack: DEFAULT_STACK,
-                durability: None,
                 places: Some(block.name.to_owned()),
-                tool: None,
-                consumed: None,
-                cooldown: None,
-                holds: None,
-                spares_blocks: false,
-                strikes: None,
+                ..ItemType::plain(block.name)
             };
             (block.name.to_owned(), item)
         })
@@ -330,7 +367,20 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     tags: std::mem::take(&mut read.tags),
                 });
             }
+            let placing = (read.places.as_ref()).map(|PlacesSection(rules)| {
+                let mut wrong = Vec::new();
+                let placing = rules.placing(pack.manifest, (&blocks, tags), &mut wrong);
+                errors.extend(wrong.into_iter().map(|problem| ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadPlaces {
+                        name: name.clone(),
+                        problem,
+                    },
+                }));
+                placing
+            });
             let mut item = item_of(name.clone(), read, items.get(&name));
+            item.placing = placing.unwrap_or_default();
             if let Some(rules) = rules_of_use {
                 for problem in rules.problems(pack.manifest) {
                     let name = name.clone();
@@ -352,6 +402,8 @@ pub(crate) fn load_items<S: AsRef<str>>(
                         at: file.clone(),
                         error: ItemError::BadLies { name, problem },
                     });
+                } else {
+                    item.lies = lies.motion.told();
                 }
                 lying.insert(name.clone(), lies);
             }
@@ -481,7 +533,7 @@ fn wear_problems(
             problems.push(format!("`{of}` costs {cost}, at most {MAX_USE_COST}"));
         }
     }
-    if item.tool.is_none() && *mine != UseCosts::default().mine {
+    if item.tools.is_empty() && *mine != UseCosts::default().mine {
         problems.push("`mine` is the cost of a `tool`, which it is not".to_owned());
     }
     if item.strikes.is_none() && *strike != UseCosts::default().strike {
@@ -557,12 +609,13 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
         durability: file.durability,
         places: file
             .places
+            .map(|PlacesSection(rules)| rules.block)
             .or_else(|| block_item.and_then(|item| item.places.clone())),
-        tool: file.tool.map(|tool| Tool {
-            class: tool.class,
-            tier: tool.tier,
-            speed: tool.speed,
-        }),
+        placing: Placing::PLAIN,
+        tools: (file.tool.into_iter())
+            .flat_map(|ToolSections(tools)| tools)
+            .map(|ToolSection { class, tier, speed }| Tool { class, tier, speed })
+            .collect(),
         consumed: None,
         cooldown,
         strikes: file.strikes.map(|rules| rules.told()),
@@ -571,5 +624,6 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
             per_slot: holds.per_slot,
         }),
         spares_blocks: file.spares_blocks,
+        lies: LyingMotion::DEFAULT,
     }
 }

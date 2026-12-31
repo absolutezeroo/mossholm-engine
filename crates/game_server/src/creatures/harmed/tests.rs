@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use game_persistence::PlayerSession;
-use game_sim::SimPos;
+use game_sim::{Blocks, SimPos, Tick};
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS};
 
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped_and, went};

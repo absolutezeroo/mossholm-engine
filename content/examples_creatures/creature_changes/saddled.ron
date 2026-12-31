@@ -1,0 +1,9 @@
+// A pack saddle used on a donkey of the game: it bears it from then on. The saddle is paid for and the donkey becomes
+// `pack_donkey`, with its trusts, its gauges and what mods keep on it, at once or not at all; without room for its load,
+// nothing is spent. It knows who did it; `scripts/porter.luau` hears of both.
+(
+    creatures: ["mossholm_survival:donkey"],
+    changes: (
+        takes: [(name: "saddled", of: ["pack_saddle"], takes: 1, trust: 100, becomes: "pack_donkey")],
+    ),
+)

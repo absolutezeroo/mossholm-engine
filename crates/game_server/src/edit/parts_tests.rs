@@ -178,7 +178,7 @@ impl Server {
                     areas: None,
                     judge: None,
                     holds: None,
-                    stocked: true,
+                    unmet: None,
                     asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,
                     host: false,

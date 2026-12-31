@@ -293,7 +293,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
             areas: None,
             judge: None,
             holds: None,
-            stocked: true,
+            unmet: None,
             asked_at: NOW,
             link: Entity::PLACEHOLDER,
             host: false,

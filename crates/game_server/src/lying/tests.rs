@@ -1,5 +1,6 @@
 //! The store of lying stacks and their motion: what is stepped, what is woken, and that its lists agree.
 
+use game_content::items::ItemRegistry;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkStorage, SUB_BLOCK_UNITS};
 
@@ -46,7 +47,12 @@ pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
 fn run(lying: &mut Lying, land: &(VoxelWorld, BlockRegistry), ticks: usize) -> Stepped {
     let mut all = Stepped::default();
     for _ in 0..ticks {
-        let done = step(lying, (&land.0, &land.1), |_| true, 100);
+        let done = step(
+            lying,
+            (&land.0, &land.1, &ItemRegistry::default()),
+            |_| true,
+            100,
+        );
         all.crossings.extend(done.crossings);
         all.rested.extend(done.rested);
         agrees(lying);
@@ -163,7 +169,12 @@ fn a_tick_moves_so_many_and_each_in_turn() {
         .collect();
     let height = |lying: &Lying, id| lying.get(id).unwrap().body.at.y;
     for _ in 0..5 {
-        step(&mut lying, (&land.0, &land.1), |_| true, 4);
+        step(
+            &mut lying,
+            (&land.0, &land.1, &ItemRegistry::default()),
+            |_| true,
+            4,
+        );
     }
     // Twenty steps over ten stacks: two each.
     assert!(
@@ -173,7 +184,12 @@ fn a_tick_moves_so_many_and_each_in_turn() {
     assert!(height(&lying, ids[0]) < 20 * U);
     // Nobody holds the chunk: they wait where they are.
     let before = height(&lying, ids[0]);
-    step(&mut lying, (&land.0, &land.1), |_| false, 100);
+    step(
+        &mut lying,
+        (&land.0, &land.1, &ItemRegistry::default()),
+        |_| false,
+        100,
+    );
     assert_eq!(height(&lying, ids[0]), before);
     agrees(&lying);
     // They take no turn from those of a chunk somebody holds, and none is taken for one at rest.
@@ -181,7 +197,12 @@ fn a_tick_moves_so_many_and_each_in_turn() {
     let beside = lying.put(lies(40, 20, 0), false).unwrap();
     let held = |chunk: ChunkPos| chunk.x == 1;
     for _ in 0..4 {
-        step(&mut lying, (&land.0, &land.1), held, 1);
+        step(
+            &mut lying,
+            (&land.0, &land.1, &ItemRegistry::default()),
+            held,
+            1,
+        );
     }
     assert!(height(&lying, beside) < 20 * U);
     assert_eq!(height(&lying, ids[0]), before);
@@ -189,7 +210,12 @@ fn a_tick_moves_so_many_and_each_in_turn() {
     lying.remove(ids[9], LyingEnd::Late);
     lying.wake_around([lying.get(ids[0]).unwrap().body.cell()]);
     agrees(&lying);
-    step(&mut lying, (&land.0, &land.1), |_| true, 100);
+    step(
+        &mut lying,
+        (&land.0, &land.1, &ItemRegistry::default()),
+        |_| true,
+        100,
+    );
     agrees(&lying);
     assert!(lying.parked.is_empty());
     assert!(ids[..9].iter().all(|&id| height(&lying, id) < before));

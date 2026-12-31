@@ -462,7 +462,23 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
 - The client is told what a kind takes (`Takes`) before the first of that kind, once for each link. An older world's creatures trust nobody yet.
 - The game's: `hay` and `seeds` from grass cut with a hoe; the tags of items `fodder`, `grains`, `fruits`. Cow, sheep, pig, hen and rabbit are fed, and stroked once they
   trust; doe, stag, roebuck, boar and songbird are only fed. Wolf and crab take nothing.
-- Left for the steps after: `gives`, `leaves`, `becomes`, `ages_s`, a class of tool in `of` (a tag of items does it).
+- A class of tool in `of` is not there: a tag of items does it.
+
+### What V7b is (written 2026-12-31, neither compiled nor tested)
+
+What a creature gives while it lives, what it turns into, and what is seen of it. Protocol 80. Where it differs from the plan below, this is what is there:
+
+- A rule of `takes` has `gives` (a table of `crafting/loot/`, drawn with the item in hand as its `tool`), `leaves` (one item in hand in place of what goes), `becomes` (another kind, at once)
+  and `ages_s` (so much older, for one that `grows`).
+- The step is `gives("table")`, not `lay(item)`: a table may give several things, or none. How often is a gauge's to say, in the same deed.
+- What is given lies where the creature stands, and so does what `leaves` when there is no room for it in the bag: what is in hand comes from the hand, the rest from the animal.
+- `becomes` keeps what `grows` keeps: trusts, gauges of the same names, statuses, data, coat, row. One that only passed stays from then on. Not with `does`: what it does ends there.
+- `shows` is a list, `[(name: "bare", when: gauge(name: "wool", under: 60))]`: the first whose test holds. In the look, `shown: {"bare": "sheep_shorn"}` names another look, which is
+  `based_on` this one and says what differs: a model, a coat, sizes, sounds. No part of a model is hidden by name.
+- What is seen of one is worked out as it thinks, so a second late at most; a client is not told of it before that is known, or a bare one would come in with its wool.
+- The game's: shears (iron), wool (a block), a bucket of milk (drunk, it ends poison), eggs. Sheep and rams are shorn, by anyone; cows and goats milked by one who fed them once; hens
+  lay. A young one that is fed from the hand grows two minutes sooner. The mod of the pack donkey saddles it by a rule instead of thirty lines of script.
+- Left: a script is not asked about what a living creature gives, nor hears of it (`MS-21`); grey wool for a grey sheep, since a table does not know the coat (`MS-22`).
 
 ### What the player lives
 
@@ -553,7 +569,7 @@ Each is usable alone.
 | Step | What | The owner sees |
 |---|---|---|
 | V7a | `UseOn`, `takes`, trust saved, `trusted`, `stranger`, `holding`; `/why` says it | An animal that eats from the hand, follows, and knows you after a restart |
-| V7b | `gives`, `leaves`, `shows`, `lay` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
+| V7b | `gives`, `leaves`, `becomes`, `shows` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
 | V7c | `based_on`, `grows`, `parent` (written with F1 of [`fauna.md`](fauna.md)), `breeds`, `traits`, `mate` | Lambs, calves, chicks that take after their parents |
 | V7d | `eat_item`: what lies on the ground is eaten, without a gain of trust; the lab's scene `farm` | A farm fed by belts and droppers |
 
@@ -573,9 +589,13 @@ before V7c is written.**
 | A creature named that is gone, far, behind a wall or never told to that client | Refused, counted; the client learns nothing by it |
 | Dead, a mode that may not interact, an area that keeps out | Refused, nothing taken |
 | The item left the hand since | Refused |
-| Bag full when the bucket fills or wool comes | It falls at the player's feet, as anything given does |
+| Bag full when the bucket fills | The full one lies where the creature stands; what a table gives always lies there |
 | A stack of buckets | One is filled, the others stay |
-| Free builders | Nothing taken; what is given is given |
+| Free builders | Nothing taken, nor left in its place; what is given is given |
+| No id is left for the full bucket | As with a full bag: it lies there, and is made when there is one |
+| It would become a larger one, under a roof | Refused before anything is spent |
+| It becomes another in the tick it dies | It dies: nothing is done to one that is dying |
+| The saves take nothing for a moment | A press is refused; what a deed gives waits, 1024 at most |
 | The server crashes just after | Both, or neither: no milk with a cow still full |
 | A table that gives nothing | The press is done; the pack is warned as it loads |
 | Shears worn out | They do nothing, as any tool |
@@ -615,7 +635,8 @@ before V7c is written.**
 | Eggs nobody picks up | They go as any lying stack; one is laid only with a player near |
 | Two want the same lying hay | One eats it; the other's step fails |
 | A client joins beside a shorn sheep | Told with it: bare from the first frame |
-| A look that has no `shown` for a name | Drawn as it is; the log says so once |
+| A look that has no `shown` for a name | Drawn as it is |
+| Its other look is not read yet | Drawn as it was until it is |
 | A hunter in the pen | As in the wild: a fence holds it too, unless its file says otherwise |
 
 ### Tests under load

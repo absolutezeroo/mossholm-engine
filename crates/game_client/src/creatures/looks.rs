@@ -7,15 +7,34 @@ use std::path::Path;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::creature_looks::CreatureLooks;
+use game_content::creature_looks::{CreatureLook, CreatureLooks};
 
 use crate::content::ContentDir;
 use crate::content::load_creature_looks;
+use crate::creatures::Creature;
 use crate::skies::looks::{ReadAgain, WorldPacks};
 
 /// The looks, by the name of the creature.
 #[derive(Resource, Default)]
 pub(crate) struct Looks(pub CreatureLooks);
+
+impl Looks {
+    /// The look that `creature` is drawn by: that of what is seen of it, where the look of its kind names one, else that of
+    /// its kind.
+    pub fn of(&self, creature: &Creature) -> Option<&CreatureLook> {
+        self.0.get(self.name_of(creature)).map(|look| &**look)
+    }
+
+    /// The name of the same: the kind's own when it has none.
+    pub fn name_of<'a>(&'a self, creature: &'a Creature) -> &'a str {
+        let kind = creature.kind.as_str();
+        let own = self.0.get(kind).zip(creature.shows.as_ref());
+        let shown = own.and_then(|(look, what)| look.shown.get(what.as_str()));
+        shown
+            .filter(|name| self.0.contains_key(*name))
+            .map_or(kind, String::as_str)
+    }
+}
 
 /// The files being read again.
 #[derive(Resource, Default)]

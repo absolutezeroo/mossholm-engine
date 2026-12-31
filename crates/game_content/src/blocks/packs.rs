@@ -28,7 +28,8 @@ use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files
 use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, LoadedGauges, PackGauges, load_gauges};
 use crate::items::{
-    ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
+    ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, TaggedBlocks,
+    load_hand, load_items,
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{ScreenDefs, load_definitions};
@@ -424,11 +425,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             item_files,
         })
         .collect();
+    let tagged: TaggedBlocks<'_> = (tags.iter())
+        .map(|(name, tag)| (name.as_str(), &tag.members))
+        .collect();
     let LoadedItems {
         items,
         rules: mut item_rules,
         joins: item_joins,
-    } = load_items(&item_packs, &mut errors);
+    } = load_items(&item_packs, &tagged, &mut errors);
     item_rules.striking.hand = hand;
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen

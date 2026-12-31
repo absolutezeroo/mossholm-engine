@@ -195,6 +195,10 @@ impl Mind {
         ask: &Ask<'_>,
         input: &mut MoveInput,
     ) -> Goes {
+        // The gauge it is paid with would be saved, and what it leaves lost.
+        if !ask.over.keeps && deed.steps.iter().any(|step| matches!(step, Step::Gives(_))) {
+            return Goes::Failed;
+        }
         let mut doing = Doing {
             deed: index,
             step: 0,
@@ -744,6 +748,10 @@ impl Mind {
             Step::Adds { gauge, amount } => {
                 let gauges = &ask.rules.gauges;
                 gauges.add(&mut self.inner.needs, *gauge, *amount, now);
+                Begun::Done
+            }
+            Step::Gives(table) => {
+                self.gives.push(table.clone());
                 Begun::Done
             }
         }

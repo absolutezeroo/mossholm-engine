@@ -46,7 +46,10 @@ Chosen: **1**.
 5. **An age is a kind.** `grows: (into, after_s)` makes one another kind when its time has come, in the same row, with its number, trust and traits. `based_on` lets
    the young one's file say only what differs. For clients the grown one is another creature: no message says that a kind changed.
 6. **Traits** are numbers a file names, drawn as one comes, or from both parents as it is born. Each multiplies what moves one gauge, or what is given.
-7. **Saved** in the tick's batch, with the stacks that changed hands: all of it, or none.
+7. **What may be seen** of one besides what it does (its wool is gone) is a list of names in its file (`shows`), each with a test: the first that holds is told to the
+   clients that know it (`CreatureEvent::Shows`), and its look says by which other look it is drawn then (`shown`). It is no other kind: it lasts as long as a gauge says,
+   and what the creature is does not change.
+8. **Saved** in the tick's batch, with the stacks that changed hands: all of it, or none.
 
 ### Consequences
 
@@ -72,5 +75,6 @@ Chosen: **1**.
 
 ## Open points and references
 
+- What one that lives gives is drawn as what blocks and the dead give (ADR 0092), and lies where it stands: the bag is asked only for what takes the place of what was in hand.
 - For the owner: nobody owns a creature; areas protect a farm. An owner (nobody else shears it) could be one more test, later.
 - `docs/specs/creatures.md`, "V7: raising": fields, cases, sources.
