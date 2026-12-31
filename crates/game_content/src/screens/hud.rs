@@ -342,6 +342,15 @@ mod tests {
             (r#"(kind: Text(value: "life min"))"#, "life min"),
             (r#"(kind: Progress(value: "life max"))"#, "life max"),
             (r#"(kind: Progress())"#, "value"),
+            (r#"(kind: Text(text: "a.b", with: ["c:life"]))"#, "c:life"),
+            (
+                r#"(kind: Text(value: "life", with: ["life"]))"#,
+                "`with` is of a `text`",
+            ),
+            (
+                r#"(kind: Text(text: "a.b", with: ["a", "a", "a", "a", "a", "a", "a", "a", "a"]))"#,
+                "9 names, at most 8",
+            ),
             (r#"(kind: Button(on_click: []))"#, "only"),
             (r#"(kind: Slot(group: "bar", index: 0))"#, "only"),
             (r#"(kind: Panel, visible_if: "life")"#, "condition"),
@@ -370,6 +379,7 @@ mod tests {
         let all = r#"(shows: "quest", place: (at: TopRight), short: (kind: Text(value: "title")), root: (kind: Panel, children: [
             (kind: Text(value: "title")),
             (kind: Text(value: "of max")),
+            (kind: Text(text: "a.of", with: ["done", "done max", "title", "b:heat"])),
             (kind: Progress(value: "done"), visible_if: "done < max"),
             (kind: Panel, visible_if: "urgent"),
             (kind: Text(value: "b:heat"), visible_if: "harmed"),

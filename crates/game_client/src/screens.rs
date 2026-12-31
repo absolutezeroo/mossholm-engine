@@ -35,6 +35,7 @@ mod inputs;
 mod lists;
 mod made;
 pub(crate) mod pick;
+mod pictures;
 mod preview;
 mod rows;
 mod server;
@@ -149,6 +150,13 @@ pub fn plugin(app: &mut App) {
             PostUpdate,
             // The bar's too, and those drawn this frame.
             slots::size_veils.before(UiSystems::Layout),
+        )
+        .add_systems(
+            PostUpdate,
+            // In the texts written this frame, before they are measured.
+            pictures::draw
+                .after(crate::ui::rich::Wording)
+                .before(UiSystems::Content),
         )
         .add_systems(
             Update,

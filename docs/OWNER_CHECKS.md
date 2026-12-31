@@ -635,8 +635,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the bar, the gauges, the subtitles (they hold to edges and to one another, not with Alt), enlarge one, hide one, undo; the same with Tab and the
     arrows. Resize the window, quit and come back: all is where you put it. "Reset all" brings back the packs' own places.
 15e. **What a script writes over the game.** The same world, with the pack `examples`: give yourself five `examples:post` and put them up one by one.
-    From the first, "Put up posts" stands at the top right with a bar and "1 of 5", then "One more" at the fourth; it goes with the fifth. Quit
+    From the first, "Put up posts" stands at the top right with a bar and "1 of 5" beside the picture of a post, then "One more" at the fourth; it goes with the fifth. Quit
     and come back in between: it is there again. It can be arranged as the others ("The errand").
+15f. **Colours and pictures in the texts.** The same world, the inventory open: a ring worn once says "Bound" in gold, then the rest of the line; a tool worn out says
+    so in orange. The picture of a post in the errand is as high as the words, on their line. A long line of a tooltip goes on under itself, never out of the window.
 
 ## Stopping (5 minutes)
 

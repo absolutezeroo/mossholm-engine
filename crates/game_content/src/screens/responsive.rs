@@ -254,6 +254,9 @@ fn rules(element: &Element, room: Settled, problem: &mut dyn FnMut(String)) {
 
 /// Whether a player loses nothing they could do or had to know without `element`.
 fn is_decoration(element: &Element) -> bool {
+    if matches!(&element.kind, ElementKind::Text { with, .. } if !with.is_empty()) {
+        return false;
+    }
     let plain = matches!(
         element.kind,
         ElementKind::Panel

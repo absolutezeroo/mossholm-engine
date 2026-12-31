@@ -31,7 +31,7 @@ use super::{
 };
 use crate::{
     ContentError, LoadError, file_stem,
-    lang::is_text_key,
+    lang::{MAX_TEXT_ARGS, is_text_key},
     pack::{PackManifest, is_valid_pack_id},
     parse_ron_with,
 };
@@ -873,6 +873,45 @@ impl<'a> LookCheck<'a> {
         }
     }
 
+    /// What stands for `{0}`, `{1}`... in a text of the language files.
+    fn with(&mut self, names: &[String], has_text: bool) {
+        if names.is_empty() {
+            return;
+        }
+        if !has_text {
+            self.error("`with` is of a `text`: what stands for its `{0}`, `{1}`...".to_owned());
+        }
+        if names.len() > MAX_TEXT_ARGS {
+            self.error(format!(
+                "with: {} names, at most {MAX_TEXT_ARGS}",
+                names.len()
+            ));
+        }
+        if self.is_hud() {
+            for name in names {
+                self.gauge(said_of(name).0);
+            }
+        } else if self.menu.is_some() {
+            self.error("`with` is of a mod's screen and of a display, so far".to_owned());
+        } else {
+            for name in names {
+                let fits = match self.column(name) {
+                    Some(kind) => kind != ValueKind::Flag,
+                    None => match self.value(name) {
+                        Some(kind) => !matches!(kind, ValueKind::Flag | ValueKind::Item),
+                        // Told already.
+                        None => true,
+                    },
+                };
+                if !fits {
+                    self.error(format!(
+                        "with: `{name}` is not a text, a number nor an item of the row"
+                    ));
+                }
+            }
+        }
+    }
+
     /// The kind of the column `name` of the row the elements are in, or else of the value of the screen.
     fn held(&mut self, name: &str) -> Option<ValueKind> {
         self.column(name).or_else(|| self.value(name))
@@ -1051,6 +1090,7 @@ impl<'a> LookCheck<'a> {
             ElementKind::Text {
                 text,
                 value,
+                with,
                 size,
                 color,
                 shadow,
@@ -1063,6 +1103,7 @@ impl<'a> LookCheck<'a> {
                         self.error(problem);
                     }
                 }
+                self.with(with, text.is_some());
                 match (text, value) {
                     (Some(text), None) => {
                         self.text_key(text);
@@ -1686,6 +1727,7 @@ impl<'a> LookCheck<'a> {
             ("tip_size", slot.tip_size, 1, MAX_SCREEN_TEXT_SIZE),
             ("tip_delay", slot.tip_delay, 0, 5_000),
             ("tip_padding", slot.tip_padding, 0, 32),
+            ("tip_width", slot.tip_width, 16, SCREEN_CANVAS.0),
             ("tip_bar_width", slot.tip_bar_width, 1, SCREEN_CANVAS.0),
             ("tip_bar_height", slot.tip_bar_height, 1, 64),
         ] {

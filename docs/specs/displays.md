@@ -34,7 +34,7 @@ A display says **where it would like to be**, and the game gives it a place:
 - The words that name a display to the player who arranges them are the text `<pack>.hud.<name>`; without it, its name.
 - The displays the engine draws may have a `place` too, in their look: `block_bar`, `notices`, `messages`, `statuses`, `subtitles`, `crowded`. Not the crosshair,
   which is where the aim is.
-- **A look without `place` is drawn as before**, over the whole window, where it says. It takes no room from the others, and only `hidden` can be changed by the player. An old pack is not
+- **A look without `place` is drawn as before**, over the whole window, where it says. It takes no room from the others, and only `hidden` can be changed by the player, in `client.ron` alone: without a place it has no frame to take in the screen where they are arranged. An old pack is not
   touched; an old block bar with new displays may be drawn over by them, as it was.
 - With a `place`, the root is as large as what it holds or as its `layout` says, in pixels or in percent of the window. It has no `at`, and nothing in the look has `responsive` rules: the room it
   would answer to is given by the same rules. `short` is for that.
@@ -89,12 +89,13 @@ A display reads gauges, and a gauge is a number that measures a body. A quest ha
 | `displays.set_number`, `set_flag`, `set_text` `(player, screen, name, value)` | Gives a value, judged as those of an open screen are |
 | `displays.hide(player, screen)` | It goes, with what it says |
 
-- In such a display a name is first one of the screen's values, else a gauge: life may stand beside the name of the boss. `visible_if` compares a number between the bounds of its file as it does a gauge, or names a flag.
+- In such a display a name is first one of the screen's values, else a gauge: life may stand beside the name of the boss. `visible_if` compares a number between the bounds of its file as it does a gauge, or names a flag, its own before a rule of the modes that has the same name. A name that this world does not have is told in the client's log, and what reads it is left out.
 - It has no session: nothing is asked of the player there, and several are shown at once, 16 at most.
 - A player is told once a tick at most of a value, with the last one, and only when it differs. 64 messages a tick, the rest in the next ones, the first changed first.
 - Any pack may show any, as any may open any screen; a second pack draws it its own way with a display that `shows` the same screen and `replaces` the first.
 - Nothing is saved: a player who comes back is shown it again by the script, in `players.on_joined`. It goes with the session, and when the scripts are read again, since who wrote it knows of it no more.
-- A text is shown as it is given, on one line that wraps where the look says, never looked up as a key: a title may be a player's own words. The words that never change are the look's, by key. A text of a script in the reader's language is UI-11's.
+- A text is shown as it is given, on one line that wraps where the look says, never looked up as a key: a title may be a player's own words. The words that never change are the look's, by key. A sentence in the reader's language is the look's too, with what the script gives put in it: `Text(text: .., with: [..])` (`docs/specs/rich-text.md`).
+- **No value that is an item** (`ValueKind::Item`): an item and how many. No look draws one yet, not even in an open screen, where only the columns of a list are drawn as items: a display that took one would show nothing of it. The picture of an item is said by its name: a text value `my_pack:thing` put in `<item:{0}>`.
 - No script reads what is shown: it is what scripts said.
 
 A line that lasts a while and goes by itself is still `players.tell`; a bar over a creature, a mark in the world or a number that flies off a blow are drawn in the world, not here: they need a rule of who may

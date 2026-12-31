@@ -234,6 +234,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | How statuses and harms are seen: list, colours, lean (ADR 0086) | `src/statuses.rs`, `src/statuses/`, `src/character/statuses.rs`, `src/shading/tints.rs` | Characters, "Statuses and harms" |
 | Death: its screen, the dead hidden (ADR 0086) | `src/menu/death.rs`, `src/net/death.rs`, `src/character/own_view.rs` | Menus and console, "The death screen" |
 | The words shown, the language | `src/texts.rs` | Texts |
+| Roles and pictures of items in a text | `src/ui/rich.rs`, `src/screens/pictures.rs` | Texts, "Roles and pictures" |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | A session drawn from the server's files | `src/server_content.rs`; fetched by `src/net/server_files.rs` | Network, "A server's files" |

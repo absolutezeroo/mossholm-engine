@@ -4,11 +4,11 @@
 use bevy::prelude::*;
 use game_content::modes::ModeRule;
 use game_content::screens::{
-    Compare, Direction, HudCondition, Mark, ScreenDef, ScreenDefs, ValueKind, full_name,
+    Compare, Direction, HudCondition, Mark, ScreenDef, ScreenDefs, ValueKind, full_name, said_of,
 };
 use game_sim::GaugeNames;
 
-use super::MenuLook;
+use super::{MenuLook, NotBuilt};
 
 /// What an element of a display follows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -90,8 +90,24 @@ impl<'a> Reads<'a> {
         }
     }
 
+    /// What a text that names `value` follows.
+    pub fn text(&self, value: &str) -> Option<HudText> {
+        let (name, max) = said_of(value);
+        let says = if max {
+            self.number(name)?
+        } else {
+            self.words(name)?
+        };
+        Some(HudText { says, max })
+    }
+
     /// When an element of this `condition` is shown; `None` when it is about something the world has not.
     pub fn condition(&self, condition: &str) -> Option<HudShown> {
+        // A flag of its own before a rule of the modes of the same name, as its other values are before the gauges.
+        let own = self.said(condition.trim());
+        if let Some(flag) = own.filter(|said| said.kind == ValueKind::Flag) {
+            return Some(HudShown::Flag(flag));
+        }
         Some(match HudCondition::parse(self.pack, condition)? {
             HudCondition::Mode(rule) => HudShown::Mode(rule),
             HudCondition::Flag(name) => HudShown::Flag(
@@ -102,6 +118,15 @@ impl<'a> Reads<'a> {
                 HudShown::Compares(self.number(&name)?, compare, mark)
             }
         })
+    }
+
+    /// Tells whoever wrote the display that nothing here is called as it says, `wanted`: what reads it is left out.
+    pub(super) fn missing(&self, wanted: &str) -> NotBuilt {
+        warn!(
+            pack = self.pack,
+            "a display reads `{wanted}`: this world has no such value nor gauge"
+        );
+        NotBuilt
     }
 
     /// When the whole display is: `condition` is its root's.
@@ -136,6 +161,10 @@ pub(crate) struct HudText {
     pub says: Measure,
     pub max: bool,
 }
+
+/// On a text of the language files ([`crate::ui::rich::Worded`]): what its arguments follow.
+#[derive(Component, Clone, Debug)]
+pub(crate) struct HudWords(pub Vec<HudText>);
 
 /// The window that reveals as much of a picture or of a bar as this is full.
 #[derive(Component, Debug)]

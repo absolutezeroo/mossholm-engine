@@ -186,6 +186,32 @@ fn a_screen_opens_with_its_values() {
     assert_eq!(display(&mut app, "lamp"), Display::Flex);
 }
 
+/// A sentence takes the values of its screen, cut as they are where they stand alone.
+#[test]
+fn a_sentence_has_the_values_of_the_screen() {
+    let heading = r#"Text(text: "ns.heading")"#;
+    let sentence = r#"Text(text: "ns.heading", with: ["label", "progress"])"#;
+    let screen = screens_of(&LOOK.replace(heading, sentence)).remove("ns:demo");
+    let mut app = app();
+    let ops = vec![
+        set("label", ScreenValue::Text("abcdef".to_owned())),
+        set("progress", ScreenValue::Number(100)),
+    ];
+    open(
+        &mut app.world_mut().commands(),
+        "ns:demo".to_owned(),
+        Arc::new(screen.expect("the screen")),
+        ops,
+    );
+    app.world_mut().flush();
+    app.update();
+    let heading = element(&mut app, "heading");
+    let worded = app.world().get::<crate::ui::rich::Worded>(heading);
+    let worded = worded.expect("a sentence");
+    assert_eq!(worded.key, "ns.heading");
+    assert_eq!(worded.args, ["abcd", "100"]);
+}
+
 /// ADR 0073: a look names its texts; one without words shows its key.
 #[test]
 fn a_fixed_text_is_the_words_of_its_key() {

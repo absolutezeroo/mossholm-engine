@@ -113,7 +113,11 @@ A pack's `title` stays in its `pack.ron`: it is a name.
 
 ## Open points and references
 
-- Rich text (a colour or a key's picture inside a sentence): none today.
+- A key's picture inside a sentence: none today. Colours and pictures of items: the amendment of 2026-12-31.
 - The names of keyboard keys come from the system's layout or from Bevy's names, in English.
 - The font shows Latin, Greek and Cyrillic letters: a language in another script needs one, which a pack cannot bring yet.
 - Texts right to left: Bevy's text shapes them, no layout is mirrored.
+
+## Amendment of 2026-12-31: roles and pictures
+
+A text may have words of a role, `<warning>..</>`, whose colour is the theme's (`roles` of `assets/ui/theme.ron`, open names), the picture of an item, `<item:ns:thing>`, and its name in the reader's language, `<name:ns:thing>`; `{0}` may stand for the item. They are the text's alone: what is put in it is shown as it is, so neither a player's name nor a script's words can pass for a warning. What is not one of them stays as it is written, so no text there was changes. An item without a picture is said by its name. A look gives a text its arguments itself, `with`. Reasons, and what was left out: `docs/specs/rich-text.md`.

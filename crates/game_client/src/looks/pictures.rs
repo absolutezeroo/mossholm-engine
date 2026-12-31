@@ -25,7 +25,8 @@ impl Builder<'_> {
         let Some(reads) = &self.reads else {
             return Ok(None);
         };
-        reads.number(value).map(Some).ok_or(NotBuilt)
+        let found = reads.number(value);
+        found.map(Some).ok_or_else(|| reads.missing(value))
     }
 
     /// Puts on `entity` what `element` shows, if it is one of these, filled `by` this ([`Self::filled_by`]).

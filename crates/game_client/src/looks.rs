@@ -56,7 +56,7 @@ pub(crate) mod tips;
 mod words;
 
 pub(crate) use again::{DrawAgain, DrawnAgain};
-pub(crate) use gauges::{HudFill, HudShown, HudText, Measure, Reads, Said};
+pub(crate) use gauges::{HudFill, HudShown, HudText, HudWords, Measure, Reads, Said};
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
 #[derive(Clone, Debug)]
@@ -1005,7 +1005,11 @@ impl Builder<'_> {
         let mut shown = None;
         if let Some(reads) = &self.reads {
             if let Some(condition) = &element.visible_if {
-                shown = Some(reads.condition(condition)?);
+                let Some(found) = reads.condition(condition) else {
+                    reads.missing(condition);
+                    return None;
+                };
+                shown = Some(found);
             }
         } else if element
             .visible_if
@@ -1168,7 +1172,7 @@ impl Builder<'_> {
             } else {
                 Justify::Center
             };
-            words.write(&mut entity, justify, self.pixels.scale);
+            words.write(&mut entity, justify, self.pixels.scale, theme);
         }
         self.pictured(&mut entity, element, filled_by, within.item);
         if self.over_game {

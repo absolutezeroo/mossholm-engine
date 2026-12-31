@@ -14,9 +14,8 @@
                 layout: (gap: 6, center: true),
                 children: [
                     (kind: Progress(value: "done"), layout: (width: Px(120), height: Px(6))),
-                    (kind: Text(value: "done", size: 13)),
-                    (kind: Text(text: "examples.hud.errand.of", size: 13, color: "faint_text")),
-                    (kind: Text(value: "done max", size: 13)),
+                    // One sentence, that each language turns as it wants.
+                    (kind: Text(text: "examples.hud.errand.posts", with: ["done", "done max"], size: 13)),
                 ],
             ),
             (kind: Text(text: "examples.hud.errand.last", size: 13, color: "notice_text"), visible_if: "last"),

@@ -3,9 +3,9 @@
     texts: {
         "examples.hud.errand": "The errand",
         "examples.hud.errand.last": "One more",
-        "examples.hud.errand.of": "of",
+        "examples.hud.errand.posts": "<strong>{0}</> of {1} <item:examples:post>",
         "examples.key.opens": "Opens lock {0}",
-        "examples.ring.bound": "Bound to who first wore it",
+        "examples.ring.bound": "<strong>Bound</> to who first wore it",
         "examples.screen.booth.quantity.five": "Five tickets",
         "examples.screen.booth.quantity.one": "One ticket",
         "examples.screen.booth.quantity.sold_out": "Not that many left",

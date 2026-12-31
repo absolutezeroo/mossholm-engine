@@ -6,7 +6,7 @@
 //!
 //! A text is looked for in the language chosen, then in English, then the key itself is shown
 //! ([`Languages::say`]). The English of the engine pack is also built in ([`built_in`]), so the
-//! game always has its own words.
+//! game always has its own words. A text may have parts in a role's colour, and pictures of items ([`Span`]).
 //!
 //! A pack is untrusted: sizes, counts and characters are checked while its file is read. A file
 //! that breaks a rule is left out alone, with its error.
@@ -27,11 +27,13 @@ use crate::{
 
 mod notes;
 mod plural;
+mod rich;
 #[cfg(test)]
 mod tests;
 
 pub use notes::language_notes;
 pub use plural::PluralRule;
+pub use rich::{MAX_ROLE_BYTES, Span, is_role, plain};
 
 /// The language every other one falls back to.
 pub const FALLBACK_LANGUAGE: &str = "en";
@@ -41,6 +43,8 @@ pub const MAX_LANGUAGE_FILE_BYTES: usize = 1024 * 1024;
 pub const MAX_LANGUAGE_FILES: usize = 128;
 /// The most texts one file may have, and the most texts with plurals.
 pub const MAX_LANGUAGE_TEXTS: usize = 8192;
+/// The most arguments a text names, as many as a server's reply may carry.
+pub const MAX_TEXT_ARGS: usize = 8;
 /// The most characters of one text.
 pub const MAX_TEXT_CHARS: usize = 1000;
 /// The most bytes of a key.
@@ -93,7 +97,9 @@ struct LanguageFile {
     /// How this language counts, for `plurals`.
     #[serde(default)]
     plural: PluralRule,
-    /// Each text by its key; `{0}`, `{1}`... stand for what the game puts in it.
+    /// Each text by its key; `{0}`, `{1}`... stand for what the game puts in it. `<warning>words</>` gives words the
+    /// colour of a role of the theme, `<item:my_mod:thing>` is the picture of an item and `<name:my_mod:thing>` its name;
+    /// `<item:{0}>` that of the item put there.
     #[serde(default)]
     texts: Table<Line>,
     /// The texts whose words follow a number, their argument `{0}`.
@@ -461,14 +467,58 @@ impl Languages {
     #[must_use]
     pub fn say(&self, language: &str, key: &str, args: &[&dyn Display]) -> String {
         let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-        let words = self
-            .phrases(language, key)
-            .map(|phrase| phrase.words(&args))
-            .find(|words| arguments(words).all(|index| index < args.len()));
-        match words {
-            Some(words) => fill(words, &args),
-            None if args.is_empty() => key.to_owned(),
-            None => format!("{key}: {}", args.join(", ")),
+        match self.words(language, key, &args) {
+            // No tag is without one.
+            Some(words) if !words.contains('<') => fill(words, &args),
+            Some(_) => rich::plain(&self.rich(language, key, &args)),
+            None => unknown(key, &args),
         }
     }
+
+    /// As [`Self::say`], with the roles and the pictures of the text.
+    #[must_use]
+    pub fn rich(&self, language: &str, key: &str, args: &[String]) -> Vec<Span> {
+        match self.words(language, key, args) {
+            Some(words) => rich::spans(words, args, |item| self.name(language, "item", item)),
+            None => vec![Span::plain(unknown(key, args))],
+        }
+    }
+
+    /// The words of `key` for `args`, before anything is put in them.
+    fn words<'a>(&'a self, language: &'a str, key: &'a str, args: &[String]) -> Option<&'a str> {
+        self.phrases(language, key)
+            .map(|phrase| phrase.words(args))
+            .find(|words| arguments(words).all(|index| index < args.len()))
+    }
+
+    /// What a player reads of the `kind` of thing whose id is `id` (`pack:path`): the text `pack.kind.path`, without its
+    /// tags, else the words of its path.
+    #[must_use]
+    pub fn name(&self, language: &str, kind: &str, id: &str) -> String {
+        let (pack, path) = id.split_once(':').unwrap_or(("", id));
+        match self.words(language, &format!("{pack}.{kind}.{path}"), &[]) {
+            // A name in a name is its id: it cannot name itself for ever.
+            Some(words) => rich::plain(&rich::spans(words, &[], str::to_owned)),
+            None => in_words(path),
+        }
+    }
+}
+
+/// What is said of a text no file has.
+fn unknown(key: &str, args: &[String]) -> String {
+    if args.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{key}: {}", args.join(", "))
+    }
+}
+
+/// `two_words` as `Two words`.
+#[must_use]
+pub fn in_words(path: &str) -> String {
+    let words = path.replace(['_', '/'], " ");
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }

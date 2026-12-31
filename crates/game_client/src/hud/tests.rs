@@ -268,6 +268,9 @@ fn a_display_follows_what_scripts_say() {
             (kind: Text(value: "done max"), visible_if: "done >= 50%"),
             (kind: Text(value: "life"), visible_if: "urgent"),
             (kind: Text(value: "urgent")),
+            (kind: Text(text: "a.sentence", with: ["title", "done", "done max", "life"])),
+            (kind: Text(text: "a.sentence", with: ["title", "urgent"])),
+            (kind: Text(text: "a.sentence", with: ["gone"])),
             (kind: Progress(value: "done"), layout: (width: Px(100), height: Px(4))),
             (kind: Progress(value: "title"), layout: (width: Px(100), height: Px(4))),
         ]))"#
@@ -303,15 +306,15 @@ fn a_display_follows_what_scripts_say() {
 
     assert_eq!(
         say(&mut app, (QUEST, 0), text("To the\nmill")),
-        ["", "To themill"]
+        ["", "To the mill"]
     );
     assert_eq!(
         say(&mut app, (QUEST, 1), ScreenValue::Number(1)),
-        ["1", "To themill"]
+        ["1", "To the mill"]
     );
     assert_eq!(
         say(&mut app, (QUEST, 1), ScreenValue::Number(2)),
-        ["2", "4", "To themill"]
+        ["2", "4", "To the mill"]
     );
     let mut fills = app.world_mut().query::<(&HudFill, &Node)>();
     let (_, node) = fills.single(app.world()).unwrap();
@@ -325,14 +328,17 @@ fn a_display_follows_what_scripts_say() {
         (3, ScreenValue::Flag(true)),
     ] {
         let said = say(&mut app, (QUEST, value), wrong);
-        assert_eq!(said, ["2", "4", "To themill"]);
+        assert_eq!(said, ["2", "4", "To the mill"]);
     }
     let gauges = [(1, 12_500, 0)];
     tell(&mut app, 0, &gauges);
     assert_eq!(
         say(&mut app, (QUEST, 2), ScreenValue::Flag(true)),
-        ["13", "2", "4", "To themill"]
+        ["13", "2", "4", "To the mill"]
     );
+    let mut sentences = app.world_mut().query::<&Worded>();
+    let sentence = sentences.single(app.world()).expect("what is of it");
+    assert_eq!(sentence.args, ["To the mill", "2", "4", "13"]);
 
     // Shown again, it starts anew.
     let mut told = app.world_mut().resource_mut::<ToldDisplays>();
@@ -343,6 +349,32 @@ fn a_display_follows_what_scripts_say() {
     told.show(&screens.0, QUEST, true);
     app.update();
     assert_eq!(words(&mut app), ["", ""]);
+}
+
+/// Its own flag, though a rule of the modes has that name too.
+#[test]
+fn a_flag_is_of_the_display_before_it_is_of_the_mode() {
+    let display = hud(
+        r#"(shows: "quest", place: (at: Top), root: (kind: Panel, children: [(kind: Panel, visible_if: "harmed")]))"#,
+    );
+    let quest = |flag: &str| {
+        let values = vec![ValueDef {
+            name: flag.to_owned(),
+            kind: ValueKind::Flag,
+        }];
+        let quest = ScreenDef {
+            values,
+            ..ScreenDef::default()
+        };
+        ScreenDefs::new([("a:quest".to_owned(), quest)].into())
+    };
+    let gauges = GaugeNames(GaugeTable::new(Vec::new()).unwrap());
+    let read = |screens: &ScreenDefs| {
+        let reads = Reads::of(&display, &gauges, screens).expect("of this world");
+        reads.condition("harmed").expect("a condition")
+    };
+    assert!(matches!(read(&quest("harmed")), HudShown::Flag(_)));
+    assert!(matches!(read(&quest("other")), HudShown::Mode(_)));
 }
 
 /// The errand of `content/examples` writes all that its script says, under the names of its screen.
@@ -367,9 +399,11 @@ fn the_errand_of_the_examples_is_written() {
         told.set(&screens.0, (0, value), now);
     }
     app.update();
-    let mut said = words(&mut app);
-    said.sort();
-    assert_eq!(said, ["4", "5", "Put up posts"]);
+    assert_eq!(words(&mut app), ["Put up posts"]);
+    let mut sentences = app.world_mut().query::<&Worded>();
+    let sentence = sentences.single(app.world()).unwrap();
+    assert_eq!(sentence.key, "examples.hud.errand.posts");
+    assert_eq!(sentence.args, ["4", "5"]);
     let mut shown = app.world_mut().query::<(&HudShown, &Node)>();
     let shown = shown.iter(app.world());
     // The whole of it, then "One more".

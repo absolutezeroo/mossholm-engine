@@ -6,13 +6,13 @@
 
 use bevy::prelude::*;
 use game_content::screens::ValueKind;
-use game_protocol::ScreenValue;
+use game_protocol::{ScreenValue, printable};
 use game_sim::{GaugeNames, Tick};
 
 use crate::ClientPhase;
 use crate::looks::{
-    self, DrawAgain, DrawnAgain, Facts, HudFill, HudShown, HudText, Huds, Measure, MenuLook, Menus,
-    Parts, Reads, Said,
+    self, DrawAgain, DrawnAgain, Facts, HudFill, HudShown, HudText, HudWords, Huds, Measure,
+    MenuLook, Menus, Parts, Reads, Said,
 };
 use crate::net::inventory::ServerScreens;
 use crate::player::control::OwnMode;
@@ -21,6 +21,7 @@ use crate::session::{ToldDisplays, ToldGauges};
 use crate::texts::Texts;
 use crate::ui::look::opened;
 use crate::ui::places::{CROWDED, LeftOut};
+use crate::ui::rich::Worded;
 use crate::ui::theme::UiTheme;
 
 #[cfg(test)]
@@ -92,6 +93,13 @@ fn spawn(
     };
     for hud in &huds.0 {
         let Some((reads, shown)) = shown(hud, &gauges, &screens) else {
+            // One of a gauge the world has not is of a pack that is not played: only a name of a file may be wrong.
+            if let Some(shows) = &hud.shows {
+                warn!(
+                    hud = %hud.id,
+                    "not shown: this world has no screen `{shows}` of values alone"
+                );
+            }
             continue;
         };
         let marks = (shown, DespawnOnExit(ClientPhase::InGame), DrawnAgain);
@@ -161,6 +169,7 @@ pub(crate) fn follow(
     mut shown: Query<'_, '_, (&HudShown, &mut Node), Without<HudFill>>,
     mut fills: Query<'_, '_, (&HudFill, &mut Node), Without<HudShown>>,
     mut texts: Query<'_, '_, (&HudText, &mut Text)>,
+    mut sentences: Query<'_, '_, (&HudWords, &mut Worded)>,
 ) {
     let said = |said: Said| displays.value(said.screen, said.value);
     let read = |measure: Measure| match measure {
@@ -205,27 +214,32 @@ pub(crate) fn follow(
             node.height = height;
         }
     }
-    for (follows, mut text) in &mut texts {
+    let words = |follows: &HudText| {
         if let Measure::Said(of) = follows.says
             && let Some(ScreenValue::Text(words)) = said(of)
         {
             // On one line, whatever a mod writes: it wraps where the look says.
-            let words = || words.as_str().chars().filter(|letter| !letter.is_control());
-            if !text.0.chars().eq(words()) {
-                text.0 = words().collect();
-            }
-            continue;
+            return printable(words.as_str());
         }
-        let words = read(follows.says).map_or_else(String::new, |number| {
+        read(follows.says).map_or_else(String::new, |number| {
             let now = if follows.max {
                 number.bounds.1
             } else {
                 number.now
             };
             written(now, number.unit)
-        });
+        })
+    };
+    for (follows, mut text) in &mut texts {
+        let words = words(follows);
         if text.0 != words {
             text.0 = words;
+        }
+    }
+    for (HudWords(follows), mut sentence) in &mut sentences {
+        let args: Vec<String> = follows.iter().map(words).collect();
+        if sentence.args != args {
+            sentence.args = args;
         }
     }
 }

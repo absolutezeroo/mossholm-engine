@@ -208,6 +208,11 @@ pub enum ElementKind {
         /// the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now.
         #[serde(default)]
         value: Option<String>,
+        /// With a `text`: what stands for its `{0}`, `{1}`..., 8 at most, by the names that `value` takes. In a mod's screen
+        /// and in a display, a number or a text; in a row of a list, an item too, for `<item:{0}>` and `<name:{0}>`. So
+        /// the sentence is one, counted and turned as each language wants.
+        #[serde(default)]
+        with: Vec<String>,
         /// Its height in look pixels.
         #[serde(default)]
         size: Option<u16>,
@@ -554,6 +559,8 @@ pub struct SlotLook {
     pub tip_delay: Option<u16>,
     /// The room around what it shows.
     pub tip_padding: Option<u16>,
+    /// The widest it is: a longer line goes on under itself. 160 when left out.
+    pub tip_width: Option<u16>,
     /// The lines the game writes by itself of an item, in this order, under the words of its file and over those of
     /// mods: `[Uses, Mends, Cooldown]` when left out, none for an empty list.
     pub tip_facts: Option<Vec<TipFact>>,
@@ -596,6 +603,7 @@ impl SlotLook {
             tip_background: text(&self.tip_background, &base.tip_background),
             tip_at: self.tip_at.or(base.tip_at),
             tip_follows: self.tip_follows.or(base.tip_follows),
+            tip_width: self.tip_width.or(base.tip_width),
             tip_facts: self.tip_facts.clone().or_else(|| base.tip_facts.clone()),
             tip_delay: self.tip_delay.or(base.tip_delay),
             tip_padding: self.tip_padding.or(base.tip_padding),
