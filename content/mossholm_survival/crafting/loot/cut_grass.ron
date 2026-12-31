@@ -1,8 +1,8 @@
 // Loot table `mossholm_survival:cut_grass` (ADR 0092): what a hoe takes off the ground.
 (
     entries: [
-        (item: "mossholm_survival:hay"),
+        (name: "hay", item: "mossholm_survival:hay"),
         // Three times in ten.
-        (item: "mossholm_survival:seeds", chance: 300),
+        (name: "seeds", item: "mossholm_survival:seeds", chance: 300),
     ],
 )

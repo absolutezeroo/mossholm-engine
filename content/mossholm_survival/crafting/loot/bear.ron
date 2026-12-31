@@ -1,6 +1,6 @@
 // Loot table `mossholm_survival:bear` (ADR 0092): what a bear leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:leather", count: (2, 3)),
+        (name: "leather", item: "mossholm_survival:leather", count: (2, 3)),
     ],
 )

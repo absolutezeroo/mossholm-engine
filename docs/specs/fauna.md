@@ -292,6 +292,7 @@ creature work: a deed asked for may be about another creature, or a place, by th
 `content/examples_creatures` shows a mod's own creature, by files and one script: a **donkey under a load**, `based_on` the game's, so that it grazes, sleeps and strikes back as they do.
 
 - `creature_changes/curious.ron` has the game's own donkeys come and see one that bears a load, call to it and look back at their own backs; `assets/creature_changes/curious.ron` gives that call its sound and that look its clip, taken from the model of the pack's own donkey. And `world/spawns/more_donkeys.ron` takes the place of the game's file: twice as many.
+- `body_changes/sure_footed.ron` changes the game's own body of the donkey, and so the foal's: neither slips on ice.
 - `pack_saddle` used on a donkey: it bears two baskets from then on. `porter_bell` rung at it, then at two chests of the game: it carries from the first to the second, a stack at a time.
 - The files say how it goes and what it plays, the script which chests and when. Nothing of it runs while a deed is under way.
 

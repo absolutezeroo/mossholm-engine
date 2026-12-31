@@ -21,7 +21,7 @@ Contents of a `creature_changes/<name>.ron` file: what this pack changes of the 
 
 What a change says holds for the creatures that are `based_on` the changed one too, unless their own files say
 otherwise. Two files may change one creature, as long as they do not say one thing of it otherwise (the same deed, the
-same field...): that is refused, unless the pack of one depends on the pack of the other, which then comes first.
+same field...): that is refused, unless the pack of one depends on the pack of the other, and then has the last word.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

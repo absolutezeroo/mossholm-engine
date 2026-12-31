@@ -45,6 +45,7 @@ fn packs() -> LoadedPacks {
         tag_files: &[],
         item_files: &[("gem.ron", "(stack: (max: 4))"), ("ore.ron", "()")],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[(
             "box.ron",
             r#"(slots: [(name: "one", count: 1, from: Block), (name: "two", count: 1, from: Block)])"#,

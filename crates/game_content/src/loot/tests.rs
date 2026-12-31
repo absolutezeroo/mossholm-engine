@@ -7,6 +7,8 @@ use crate::test_support::{
     GAME_LOOT_FILES, GAME_MANIFEST, shipped,
 };
 
+mod changes;
+
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
 
@@ -36,6 +38,7 @@ fn load(files: Files<'_>) -> Result<PackLoot, String> {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

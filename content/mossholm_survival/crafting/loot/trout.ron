@@ -2,6 +2,6 @@
 (
     entries: [
         // What catches it in the water eats it.
-        (item: "mossholm_survival:trout", when: (by: [broken, changed])),
+        (name: "trout", item: "mossholm_survival:trout", when: (by: [broken, changed])),
     ],
 )
