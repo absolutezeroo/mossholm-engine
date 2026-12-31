@@ -17,7 +17,7 @@ mod strips;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::ecs::resource::Resource;
+use bevy::prelude::{Handle, Image, Resource, SystemSet};
 use game_content::{
     appearance::{GlowTexture, MAX_TEXTURE_LAYERS, PackAppearances, Replay, TiledTexture},
     texture_meta::{AnimationError, MAX_ANIMATION_FRAMES, Timeline},
@@ -32,8 +32,8 @@ pub use mips::mip_chain;
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
 pub const TEXTURE_SIZE: u32 = 32;
-/// The array of the blocks' textures, for what else shows them; made in
-/// [`UploadsBlocks`].
+
+/// The array of the blocks' textures, for what else shows them; made in [`UploadsBlocks`].
 #[derive(Resource, Clone, Debug)]
 pub struct BlockArray(pub Handle<Image>);
 
@@ -44,6 +44,7 @@ pub struct UploadsBlocks;
 
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
+
 /// 32, 16, 8, 4, 2, 1.
 const MIP_LEVELS: u32 = TEXTURE_SIZE.ilog2() + 1;
 
