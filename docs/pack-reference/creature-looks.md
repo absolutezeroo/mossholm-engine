@@ -57,7 +57,7 @@ The clip of a movement.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `clip` | text | refused | Its name in the model. |
-| `model` | text | allowed | The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by their names, each of which goes as far from its place as it does there. 4 MiB at most, and 8 such files for a look. |
+| `model` | text | allowed | The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by their names, that hang from each other the same way. Each turns and goes from its place at rest as it does there, whichever way its own axes point. 4 MiB and 512 nodes at most, and 8 such files for a look; the clips of a look move 32 nodes at most, and one of another file that would pass it is left out. |
 | `stride` | number | allowed | How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 

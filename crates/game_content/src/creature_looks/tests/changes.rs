@@ -1,6 +1,7 @@
 //! What packs change of the looks of others' creatures: what each comes to, and every way it is refused.
 
 use super::*;
+use crate::LoadError;
 use crate::creatures::MAX_CREATURE_CHANGES;
 
 /// A pack of a test: what it depends on beside the engine's, and its files.
@@ -50,7 +51,11 @@ fn changing<'a>(id: &'a str, changes: Files<'a>) -> Mod<'a> {
     }
 }
 
-fn load_mods(mods: &[Mod<'_>]) -> Result<CreatureLooks, String> {
+/// What `load` makes of `mods`, its errors a line each.
+fn loaded<'a, T>(
+    mods: &[Mod<'a>],
+    load: impl FnOnce(&[CreatureLookPack<'_, &'a str>]) -> Result<T, LoadError>,
+) -> Result<T, String> {
     let manifests: Vec<PackManifest> = (mods.iter())
         .map(|one| {
             let needs: String = (one.needs.iter())
@@ -71,13 +76,28 @@ fn load_mods(mods: &[Mod<'_>]) -> Result<CreatureLooks, String> {
             changes: one.changes,
         })
         .collect();
-    load_creature_looks(&packs).map_err(|error| match error {
-        LoadError::Invalid(errors) => {
-            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
-            errors.join("\n")
-        }
+    load(&packs).map_err(|error| match error {
+        LoadError::Invalid(errors) => lines(&errors),
         other => panic!("{other:?}"),
     })
+}
+
+fn lines(errors: &[ContentError]) -> String {
+    let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    errors.join("\n")
+}
+
+fn load_mods(mods: &[Mod<'_>]) -> Result<CreatureLooks, String> {
+    loaded(mods, load_creature_looks)
+}
+
+/// Those that hold, and what is told of the others.
+fn that_hold(mods: &[Mod<'_>]) -> (CreatureLooks, String) {
+    let (looks, told) = loaded(mods, |packs| {
+        load_creature_looks_that_hold(packs, |_, _| Ok(()))
+    })
+    .unwrap();
+    (looks, lines(&told))
 }
 
 /// A file that changes the look of `farm:ewe`.
@@ -398,6 +418,197 @@ fn a_change_that_cannot_be_is_refused() {
     let named = [("A.ron", "()")];
     let error = load_mods(&[FARM, changing("calm", &named)]).unwrap_err();
     assert!(error.contains("creature_changes/A.ron"), "{error}");
+}
+
+/// A change that gives a look another model leaves out the pictures of what is based on it, laid out for the one before.
+#[test]
+fn a_picture_is_never_painted_on_a_model_it_was_not_made_for() {
+    let farm = Mod {
+        looks: &[
+            (
+                "ewe.ron",
+                r#"(model: "ewe.glb", coats: [(skin: "ewe_brown.png")])"#,
+            ),
+            (
+                "ram.ron",
+                r#"(based_on: "ewe", coats: [(skin: "ram.png"), (tint: (9, 9, 9))])"#,
+            ),
+            (
+                "lamb.ron",
+                r#"(based_on: "ewe", model: "lamb.glb", coats: [(skin: "lamb.png")])"#,
+            ),
+        ],
+        ..FARM
+    };
+    let model = of_ewe(r#"model: "new.glb", coats: [(skin: "new_dark.png")]"#);
+    let looks = load_mods(&[farm, changing("calm", &[("a.ron", &model)])]).unwrap();
+    let files = |name: &str| {
+        let files = looks[name].files().map(str::to_owned);
+        files.collect::<Vec<_>>()
+    };
+    assert_eq!(files("farm:ewe"), ["calm/new.glb", "calm/new_dark.png"]);
+    // The coat without a picture is as good on any model.
+    assert_eq!(files("farm:ram"), ["calm/new.glb"]);
+    let tints: Vec<_> = (looks["farm:ram"].coats.iter())
+        .map(|coat| coat.tint)
+        .collect();
+    assert_eq!(tints, [(9, 9, 9)]);
+    assert_eq!(files("farm:lamb"), ["farm/lamb.glb", "farm/lamb.png"]);
+}
+
+/// The model of a change is for the creature's own look: the one that a third pack puts in its place keeps its own.
+#[test]
+fn a_change_gives_no_model_to_a_look_it_does_not_know() {
+    let model = of_ewe(
+        r#"model: "new.glb", coats: [(skin: "new_dark.png")], calls: { "hum": [(sound: "calm:hums")] }"#,
+    );
+    let model = [("a.ron", model.as_str())];
+    let calm = changing("calm", &model);
+    let wool = Mod {
+        id: "wool",
+        needs: &["farm"],
+        looks: &[(
+            "mine.ron",
+            r#"(replaces: "farm:ewe", model: "wool.glb", plays: { idle: (clip: "rest") }, coats: [(skin: "wool.png")])"#,
+        )],
+        changes: &[],
+    };
+    let looks = load_mods(&[FARM, calm, wool]).unwrap();
+    let ewe = &looks["farm:ewe"];
+    let files: Vec<&str> = ewe.files().collect();
+    assert_eq!(files, ["wool/wool.glb", "wool/wool.png"]);
+    assert_eq!(heard(ewe, "hum"), ["calm:hums"]);
+    assert_eq!(looks["farm:ram"].model, "calm/new.glb");
+    let knows = Mod {
+        needs: &["farm", "wool"],
+        ..calm
+    };
+    let looks = load_mods(&[FARM, knows, wool]).unwrap();
+    assert_eq!(looks["farm:ewe"].model, "calm/new.glb");
+}
+
+/// Where nobody can mend them, the files of changes at fault are left out, each told once, and all the rest holds.
+#[test]
+fn a_change_at_fault_costs_itself_alone() {
+    let plain = load_mods(&[FARM]).unwrap();
+    let act =
+        |name: &str, clip: &str| of_ewe(&format!(r#"acts: {{ "{name}": (clip: "{clip}") }}"#));
+    // A clash: neither is made, whichever comes first, and a third holds.
+    let (one, two, hum) = (
+        act("sniff", "a"),
+        act("sniff", "b"),
+        of_ewe(r#"calls: { "hum": [(sound: "farm:pants")] }"#),
+    );
+    let (one, two, hum) = (
+        [("a.ron", one.as_str())],
+        [("a.ron", two.as_str())],
+        [("a.ron", hum.as_str())],
+    );
+    let (one, two, hum) = (
+        changing("one", &one),
+        changing("two", &two),
+        changing("hum", &hum),
+    );
+    let (looks, told) = that_hold(&[FARM, one, two, hum]);
+    assert_eq!(that_hold(&[hum, two, one, FARM]).0, looks);
+    assert_eq!(told.lines().count(), 1, "{told}");
+    assert!(told.contains("one/") && told.contains("two/"), "{told}");
+    let ewe = &looks["farm:ewe"];
+    assert_eq!(ewe.acts, plain["farm:ewe"].acts);
+    assert_eq!(heard(ewe, "hum"), ["farm:pants"]);
+    assert_eq!(looks["farm:post"], plain["farm:post"]);
+
+    // A stale name, a file that cannot be read, a part that is not there, one wrong by itself that clashes too: only those.
+    for (wrong, said) in [
+        (
+            r#"(creatures: ["farm:gone", "farm:ewe"], changes: (leans: 9))"#.to_owned(),
+            "`farm:gone`",
+        ),
+        ("(creatures: 3)".to_owned(), "zeal/"),
+        (of_ewe(r#"without: ["acts.sing"], leans: 9"#), "`acts.sing`"),
+        (
+            of_ewe(r#"acts: { "sniff": (clip: "") }, leans: 9"#),
+            "`acts.sniff.clip`",
+        ),
+        (
+            of_ewe(r#"calls: { "hum": [(sound: "wild:hums")] }"#),
+            "`wild`",
+        ),
+    ] {
+        let wrong = [("a.ron", wrong.as_str())];
+        let (looks, told) = that_hold(&[FARM, hum, changing("zeal", &wrong)]);
+        assert!(
+            told.contains(said) && !told.contains("hum/"),
+            "{said}: {told}"
+        );
+        let ewe = &looks["farm:ewe"];
+        assert_eq!((ewe.leans, heard(ewe, "hum")), (0.0, vec!["farm:pants"]));
+        assert_eq!(ewe.acts, plain["farm:ewe"].acts, "{said}");
+    }
+
+    // A file made of what another added goes with it.
+    let later = of_ewe(r#"without: ["acts.sniff"], leans: 9"#);
+    let later = [("a.ron", later.as_str())];
+    let knows = Mod {
+        needs: &["farm", "one", "two"],
+        ..changing("later", &later)
+    };
+    let (looks, told) = that_hold(&[FARM, one, two, knows]);
+    assert_eq!(told.lines().count(), 2, "{told}");
+    assert_eq!(looks["farm:ewe"], plain["farm:ewe"]);
+}
+
+/// Files that pass a limit together, though each is right alone, go together; one that passes it alone goes alone.
+#[test]
+fn changes_that_pass_a_limit_together_are_left_out_together() {
+    let acts = |from: usize, count: usize| {
+        let acts: String = (from..from + count)
+            .map(|at| format!(r#""act_{at}": (clip: "a"), "#))
+            .collect();
+        of_ewe(&format!("acts: {{ {acts} }}"))
+    };
+    let left = |one: &str, two: &str| {
+        let (one, two) = ([("a.ron", one)], [("a.ron", two)]);
+        let (looks, _) = that_hold(&[FARM, changing("one", &one), changing("two", &two)]);
+        looks["farm:ewe"].acts.len()
+    };
+    // The look has two of its own.
+    assert_eq!(left(&acts(0, 14), &acts(20, 14)), 30);
+    assert_eq!(left(&acts(0, 20), &acts(20, 20)), 2);
+    assert_eq!(left(&acts(0, 3), &acts(20, 31)), 5);
+}
+
+/// An entry whose clip is of a model that cannot be used leaves the one there was.
+#[test]
+fn a_clip_that_cannot_be_used_leaves_the_one_there_was() {
+    let more = of_ewe(
+        r#"acts: { "graze": (clip: "eats", model: "bad.glb"), "sniff": (clip: "sniff", model: "good.glb") },
+        model: "drawn.glb", coats: [(skin: "drawn.png"), (tint: (9, 9, 9))]"#,
+    );
+    let usable = |model: &str, used: ModelUse| {
+        if model == "calm/bad.glb" || used == ModelUse::Drawn {
+            Err("too large".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    let mods = [FARM, changing("calm", &[("a.ron", &more)])];
+    let (looks, told) =
+        loaded(&mods, |packs| load_creature_looks_that_hold(packs, usable)).unwrap();
+    let ewe = &looks["farm:ewe"];
+    assert_eq!(ewe.acts["graze"].clip, "graze");
+    assert!(ewe.acts.contains_key("sniff"));
+    // The look keeps its own model, and the coats painted for it.
+    let files: Vec<&str> = ewe.files().collect();
+    assert_eq!(
+        files,
+        ["farm/ewe.glb", "calm/good.glb", "farm/ewe_brown.png"]
+    );
+    assert_eq!(ewe.coats.len(), 3);
+    let told = lines(&told);
+    let expected = ["`acts.graze`", "`model`"]
+        .map(|part| format!("calm/assets/creature_changes/a.ron: {part} is left out: too large"));
+    assert_eq!(told, expected.join("\n"));
 }
 
 /// A look whose own file cannot be read is there all the same: the file that changes it is not at fault.

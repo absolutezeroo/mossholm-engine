@@ -5,11 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
 use super::based::{Done, PARTS, Written};
+use super::load::{ModelUse, Usable};
 use super::{CreatureLookChangeFile, CreatureLookFile, CreatureLookPack, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Needs, Parts, Said, clashes, depends, pack_of, place};
+use crate::changes::{Clash, Needs, Parts, Said, clashes, depends, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES};
+
+/// What is wrong with files of changes: they alone need be left out for the rest to hold.
+pub(super) struct Fault {
+    /// Their places among the changes; none when nothing of them is there.
+    pub files: Vec<usize>,
+    pub errors: Vec<ContentError>,
+}
 
 /// The changes of every pack, one that depends on another after it, whatever order the packs are loaded in.
 #[derive(Default)]
@@ -17,6 +25,8 @@ pub(super) struct Changes<'a> {
     all: Vec<Change<'a>>,
     /// Those of the look of each creature that a file names, by their places in `all`, in order.
     of: BTreeMap<String, Vec<usize>>,
+    /// Those that are made of no look, as if their files were not there.
+    left_out: BTreeSet<usize>,
 }
 
 /// A file of changes, the files it names from the content folder.
@@ -27,38 +37,44 @@ pub(super) struct Change<'a> {
 }
 
 impl<'a> Changes<'a> {
-    /// What `packs` change of the looks `there` are, by the names of their creatures.
+    /// What `packs` change of the looks `there` are, by the names of their creatures. What is of a model that is
+    /// not `usable` is left out, so that what it would take the place of stays.
     pub(super) fn of_packs<S: AsRef<str>>(
         packs: &[CreatureLookPack<'a, S>],
         there: &BTreeSet<String>,
         needs: &Needs<'_>,
-        errors: &mut Vec<ContentError>,
+        usable: Usable<'_>,
+        faults: &mut Vec<Fault>,
     ) -> Self {
+        let mut unread = Vec::new();
         let mut read = Vec::new();
         for source in packs {
             let pack = source.manifest.id.as_str();
             let folder = format!("{}/assets/creature_changes", source.dir);
-            for (_, file, text) in named_files(&folder, source.changes, errors) {
+            for (_, file, text) in named_files(&folder, source.changes, &mut unread) {
                 match parsed::<CreatureLookChangeFile>(&file, text) {
                     Ok(says) => read.push((file, pack, says)),
-                    Err(error) => errors.push(error),
+                    Err(error) => unread.push(error),
                 }
             }
         }
-        let mut changes = Self::default();
         if read.len() > MAX_CREATURE_CHANGES {
             let message = format!("{} files, at most {MAX_CREATURE_CHANGES}", read.len());
-            errors.push(problem("assets/creature_changes", message));
-            return changes;
+            unread.push(problem("assets/creature_changes", message));
+            read.clear();
         }
         read.sort_by_cached_key(|(file, pack, _)| (place(pack, needs), file.clone()));
+        let mut changes = Self::default();
+        let mut alone = BTreeSet::new();
         let none = BTreeSet::new();
         for (file, pack, says) in read {
+            let at = changes.all.len();
+            let mut wrong = Vec::new();
             let mut checks = Checks {
                 at: file.clone(),
                 pack,
                 needs: needs.get(pack).unwrap_or(&none),
-                errors: &mut *errors,
+                errors: &mut wrong,
                 problem,
             };
             let CreatureLookChangeFile {
@@ -67,13 +83,48 @@ impl<'a> Changes<'a> {
             } = says;
             checks.look_change(&mut says);
             for creature in checks.whose(&creatures, there) {
-                let its = changes.of.entry(creature).or_default();
-                its.push(changes.all.len());
+                changes.of.entry(creature).or_default().push(at);
+            }
+            if !wrong.is_empty() {
+                alone.insert(at);
+                faults.push(Fault {
+                    files: vec![at],
+                    errors: wrong,
+                });
+            }
+            unread.extend(leave_out_unusable(&mut says, &file, usable));
+            let model = says.model.as_deref();
+            if let Some(Err(why)) = model.map(|model| usable(model, ModelUse::Drawn)) {
+                unread.push(problem(&file, format!("`model` is left out: {why}")));
+                says.model = None;
+                // They were painted for it.
+                says.coats.retain(|coat| coat.skin.is_none());
             }
             changes.all.push(Change { file, pack, says });
         }
-        changes.refuse_clashes(needs, errors);
+        if !unread.is_empty() {
+            faults.push(Fault {
+                files: Vec::new(),
+                errors: unread,
+            });
+        }
+        // One that is wrong by itself takes no other with it: what they disagree on is told once it is mended.
+        for Clash { files, at, message } in changes.clashes(needs) {
+            if files.iter().all(|file| !alone.contains(file)) {
+                faults.push(Fault {
+                    files: files.into(),
+                    errors: vec![problem(&at, message)],
+                });
+            }
+        }
         changes
+    }
+
+    /// Makes the files at these places of no look; whether one of them was not left out yet.
+    pub(super) fn leave_out(&mut self, files: &[usize]) -> bool {
+        let before = self.left_out.len();
+        self.left_out.extend(files);
+        self.left_out.len() > before
     }
 
     /// Those of the look `one`, each with its place, in the order they are made. One that takes the place of the
@@ -87,12 +138,13 @@ impl<'a> Changes<'a> {
         let places = one.of.as_ref().and_then(|name| self.of.get(name));
         let instead = one.says.replaces.is_some();
         (places.into_iter().flatten())
+            .filter(move |at| !self.left_out.contains(*at))
             .filter_map(move |&at| Some((at, self.all.get(at)?)))
             .filter(move |(_, change)| !(instead && depends(one.pack, change.pack, needs)))
     }
 
-    /// Refuses two files that say one thing of one look otherwise.
-    fn refuse_clashes(&self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
+    /// Each two files that say one thing of one look otherwise.
+    fn clashes(&self, needs: &Needs<'_>) -> Vec<Clash> {
         let said: Vec<Said<'_>> = (self.all.iter())
             .map(|one| Said {
                 file: &one.file,
@@ -100,24 +152,51 @@ impl<'a> Changes<'a> {
                 parts: parts(&one.says),
             })
             .collect();
-        for (file, message) in clashes(&said, &self.of, needs) {
-            errors.push(problem(&file, message));
-        }
+        clashes(&said, &self.of, needs)
     }
 
-    /// Refuses what a file takes away and that none of the looks it changes has.
-    pub(super) fn refuse_not_there(&self, done: &Done, errors: &mut Vec<ContentError>) {
-        let all = self.all.iter().enumerate();
-        for (at, one) in all.filter(|(at, _)| done.made.contains(at)) {
-            for part in &one.says.without {
-                if !done.found.contains(&(at, part.clone())) {
-                    let message =
-                        format!("`changes.without`: no look it changes has `{part}` ({PARTS})");
-                    errors.push(problem(&one.file, message));
-                }
+    /// The files that take away what none of the looks they change has.
+    pub(super) fn not_there(&self, done: &Done) -> Vec<Fault> {
+        let made = done
+            .made
+            .iter()
+            .filter_map(|&at| Some((at, self.all.get(at)?)));
+        let faults = made.map(|(at, one)| {
+            let missing = (one.says.without.iter())
+                .filter(|part| !done.found.contains(&(at, String::clone(part))));
+            let errors = missing.map(|part| {
+                let message =
+                    format!("`changes.without`: no look it changes has `{part}` ({PARTS})");
+                problem(&one.file, message)
+            });
+            Fault {
+                files: vec![at],
+                errors: errors.collect(),
             }
-        }
+        });
+        faults.filter(|fault| !fault.errors.is_empty()).collect()
     }
+}
+
+/// Takes out of `says`, which is in `file`, each entry whose clip is of a model that is not `usable`, and says why.
+pub(super) fn leave_out_unusable(
+    says: &mut CreatureLookFile,
+    file: &str,
+    usable: Usable<'_>,
+) -> Vec<ContentError> {
+    let mut wrong = Vec::new();
+    let mut keeps = |at: String, model: Option<&str>| {
+        let Some(Err(why)) = model.map(|model| usable(model, ModelUse::Clips)) else {
+            return true;
+        };
+        wrong.push(problem(file, format!("`{at}` is left out: {why}")));
+        false
+    };
+    says.plays
+        .retain(|slot, played| keeps(format!("plays.{}", slot.name()), played.model.as_deref()));
+    says.acts
+        .retain(|name, act| keeps(format!("acts.{name}"), act.model.as_deref()));
+    wrong
 }
 
 impl Checks<'_> {

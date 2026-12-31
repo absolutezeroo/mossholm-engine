@@ -186,14 +186,11 @@ fn a_clip_may_be_of_another_model() {
         acts: { "nap": (clip: "nap", model: "more.glb"), "sit": (clip: "sit", model: "sits.glb") },
         coats: [(skin: "dark.png")])"#;
     let looks = load(&[("walker.ron", text)], &[]).unwrap();
-    let mut look = CreatureLook::clone(&looks["a:walker"]);
+    let look = &looks["a:walker"];
     let models: Vec<&str> = look.clip_models().into_iter().collect();
     assert_eq!(models, ["a/more.glb", "a/sits.glb"]);
     let files: Vec<&str> = look.files().collect();
     assert_eq!(files, ["a/m.glb", "a/more.glb", "a/sits.glb", "a/dark.png"]);
-    look.leave_out_model("a/more.glb");
-    assert_eq!((look.plays.len(), look.acts.len()), (1, 1));
-    assert!(look.acts.contains_key("sit"));
 
     let acts: String = (0..=MAX_CREATURE_CLIP_MODELS)
         .map(|at| format!(r#""act_{at}": (clip: "a", model: "m_{at}.glb"), "#))

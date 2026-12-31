@@ -19,7 +19,7 @@ use game_sim::{
 
 use super::clips::{Clip, Pose};
 use super::fades::Fades;
-use super::part::{Also, Found, PartBone, PartClips, Plays, hold};
+use super::part::{Found, Lent, PartBone, PartClips, Plays, bones_for, fill, find_plays, hold};
 use super::{AnimationSettings, Gait, InFluid, Models, Motion, fade, next_anim, playback_speed};
 
 /// How far from its place at rest a clip may hold a bone, in blocks: one with long legs that lies down comes down by
@@ -84,19 +84,7 @@ impl CreatureClips {
     /// nothing. `None` when nothing moves.
     pub fn read(models: Models<'_>, look: &CreatureLook) -> (Option<Self>, Vec<String>) {
         let mut problems = Vec::new();
-        let mut named = Vec::new();
-        for (name, act) in &look.acts {
-            match Found::new(models, act.model.as_deref(), &act.clip) {
-                Ok(clip) => named.push((name, act, clip)),
-                Err(problem) => {
-                    problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip));
-                }
-            }
-        }
-        let also = Also {
-            clips: named.iter().map(|&(_, _, clip)| clip).collect(),
-            bone: look.head.as_ref().map(|head| head.bone.as_str()),
-        };
+        let lent = Lent::new(models);
         let plays = look.plays.iter().map(|(&slot, said)| Plays {
             slot,
             clip: &said.clip,
@@ -104,15 +92,45 @@ impl CreatureClips {
             stride: said.stride,
             fade_ms: said.fade_ms,
         });
-        let (body, wrong) = PartClips::read_with(models, plays, &also);
-        problems.extend(wrong);
-        let Some(body) = body else {
+        let plays = find_plays(models, &lent, plays, &mut problems);
+        let mut named = Vec::new();
+        for (name, act) in &look.acts {
+            match Found::new(models, &lent, act.model.as_deref(), &act.clip) {
+                Ok(clip) => named.push((name, act, clip)),
+                Err(problem) => {
+                    problems.push(format!("the act `{name}`: `{}`: {problem}", act.clip));
+                }
+            }
+        }
+        if plays.is_empty() && named.is_empty() && look.head.is_none() {
+            return (None, problems);
+        }
+        let of_plays = plays.iter().map(|&(_, clip)| clip);
+        let clips: Vec<Found<'_>> = of_plays
+            .chain(named.iter().map(|&(.., clip)| clip))
+            .collect();
+        let head = look.head.as_ref().map(|head| head.bone.as_str());
+        let Some((skeleton, left_out)) = bones_for(models, head, &clips, &mut problems) else {
             return (None, problems);
         };
+        // In the order of `clips`.
+        let mut left_out = left_out.into_iter();
+        let mut kept = Vec::with_capacity(plays.len());
+        for (said, clip) in plays {
+            match left_out.next().flatten() {
+                None => kept.push((said, clip)),
+                Some(why) => problems.push(format!("{}: `{}`: {why}", said.slot.name(), said.clip)),
+            }
+        }
+        let filled = fill(&kept, &skeleton, &mut problems);
         let mut acts = BTreeMap::new();
         for (name, act, clip) in named {
             let at = format!("the act `{name}`: `{}`", act.clip);
-            match clip.read(&body.skeleton, models.nodes, FARTHEST) {
+            let read = match left_out.next().flatten() {
+                None => clip.read(&skeleton, FARTHEST),
+                Some(why) => Err(why),
+            };
+            match read {
                 Ok(clip) => {
                     if let Some(gap) = clip.gap() {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
@@ -125,6 +143,7 @@ impl CreatureClips {
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
+        let body = PartClips::of(skeleton, &filled);
         let head = look.head.as_ref().and_then(|head| {
             let neck = Neck::of(head, body.bones());
             if neck.is_none() {

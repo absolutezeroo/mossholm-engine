@@ -14,22 +14,21 @@ use serde::de::DeserializeOwned;
 
 use crate::animations::BodySlot;
 pub use crate::between::Between;
-use crate::changes::Needs;
-use crate::checks::{Checks, named_files};
+use crate::checks::Checks;
 use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS};
-use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
+use crate::pack::{PackManifest, is_valid_pack_id};
 use crate::particles::ClipParticles;
 use crate::skins::PartClip;
 use crate::sounds::ClipSounds;
-use crate::{ContentError, LoadError, parse_ron_with};
+use crate::{ContentError, parse_ron_with};
 
 mod based;
 mod changes;
+mod load;
 #[cfg(test)]
 mod tests;
 
-use self::based::{Done, PackLooks, Written};
-use self::changes::Changes;
+pub use self::load::{ModelUse, load_creature_looks, load_creature_looks_that_hold};
 
 /// The most bytes one look may have, checked before it is parsed.
 pub const MAX_CREATURE_LOOK_BYTES: usize = 16 * 1024;
@@ -80,7 +79,13 @@ pub struct CreatureLookPack<'a, S> {
 /// Two files may change one look, as long as they do not say one thing of it otherwise (the same act, the same call, the same
 /// field...): that is refused, unless the pack of one depends on the pack of the other, and then has the last word. A
 /// look that another pack gives in place of the creature's own (`replaces`) is changed too, unless that pack depends on
-/// this one: it then says all there is.
+/// this one: it then says all there is. If this one does not know of that pack, its `model` is left out there.
+///
+/// A coat with a `skin` is painted for one model: it is left out, of a change or of a look that is `based_on` the changed one,
+/// where a pack that its own does not depend on gives another model.
+///
+/// In the game, a file that is at fault is left out, and both of two that do not go together; the log says why, and every
+/// creature keeps its look. `cargo xtask content-report` refuses them.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureLookChangeFile {
@@ -91,8 +96,8 @@ pub struct CreatureLookChangeFile {
     /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives` or `calls` takes the place of the one
     /// of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()`
     /// is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there
-    /// were. A coat with a `skin` is left out where another pack, that this one does not depend on, gives the look another model. No
-    /// `based_on` nor `replaces`.
+    /// were. No `based_on` nor `replaces`. In the game, an entry whose clip is in a file that is not there, or is too large, leaves the one
+    /// there was.
     pub changes: CreatureLookFile,
 }
 
@@ -323,7 +328,9 @@ pub struct MovementClip {
     /// Its name in the model.
     pub clip: String,
     /// The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by
-    /// their names, each of which goes as far from its place as it does there. 4 MiB at most, and 8 such files for a look.
+    /// their names, that hang from each other the same way. Each turns and goes from its place at rest as it does there, whichever way
+    /// its own axes point. 4 MiB and 512 nodes at most, and 8 such files for a look; the clips of a look move 32 nodes at most,
+    /// and one of another file that would pass it is left out.
     #[serde(default)]
     pub model: Option<String>,
     /// How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time.
@@ -398,13 +405,6 @@ impl CreatureLook {
             .chain(skins)
     }
 
-    /// Leaves out every movement and every act whose clip is in `model`, one of [`Self::clip_models`].
-    pub fn leave_out_model(&mut self, model: &str) {
-        let other = |its: &Option<String>| its.as_deref() != Some(model);
-        self.plays.retain(|_, played| other(&played.model));
-        self.acts.retain(|_, act| other(&act.model));
-    }
-
     /// The place among the coats of the one of a creature whose own number is `own`; `None` without coats.
     #[must_use]
     pub fn coat(&self, own: u8) -> Option<usize> {
@@ -431,118 +431,6 @@ impl CreatureLook {
 
 /// The looks of a set of packs, by the name of the creature they show (`pack:name`).
 pub type CreatureLooks = BTreeMap<String, Arc<CreatureLook>>;
-
-/// The looks of the creatures of `packs`, with what packs change of those of others, every error collected. That a model
-/// is there and has the clips named is seen as it loads.
-pub fn load_creature_looks<S: AsRef<str>>(
-    packs: &[CreatureLookPack<'_, S>],
-) -> Result<CreatureLooks, LoadError> {
-    let manifests: Vec<PackManifest> = packs.iter().map(|pack| pack.manifest.clone()).collect();
-    let needs: Needs<'_> = (packs.iter())
-        .map(|pack| pack.manifest.id.as_str())
-        .map(|id| (id, pack_set(&manifests, [id])))
-        .collect();
-    let none = BTreeSet::new();
-    let needs_of = |pack: &str| needs.get(pack).unwrap_or(&none);
-    let mut errors = Vec::new();
-    // Every one with a file, one that is not read too: what changes it is not at fault.
-    let mut there = BTreeSet::new();
-    let mut read: Vec<PackLooks<'_>> = Vec::with_capacity(packs.len());
-    for pack in packs {
-        let id = pack.manifest.id.as_str();
-        let mut looks = PackLooks::default();
-        let folder = format!("{}/assets/creatures", pack.dir);
-        for (stem, file, text) in named_files(&folder, pack.files, &mut errors) {
-            looks.stems.insert(stem);
-            let mut says: CreatureLookFile = match parsed(&file, text) {
-                Ok(says) => says,
-                Err(error) => {
-                    there.insert(format!("{id}:{stem}"));
-                    errors.push(error);
-                    continue;
-                }
-            };
-            let mut checks = Checks {
-                at: file.clone(),
-                pack: id,
-                needs: needs_of(id),
-                errors: &mut errors,
-                problem,
-            };
-            checks.whole_paths(&mut says);
-            let of = match &says.replaces {
-                Some(other) => checks.replaces(other),
-                None => Some(format!("{id}:{stem}")),
-            };
-            there.extend(of.clone());
-            let one = Written {
-                file,
-                pack: id,
-                says,
-                of,
-            };
-            looks.written.insert(stem, one);
-        }
-        read.push(looks);
-    }
-    let changes = Changes::of_packs(packs, &there, &needs, &mut errors);
-    let mut done = Done::default();
-    let mut looks = BTreeMap::new();
-    // Those that take the place of one of another pack, each with its file.
-    let mut instead: BTreeMap<String, (String, CreatureLook)> = BTreeMap::new();
-    for pack in &read {
-        for (&stem, one) in &pack.written {
-            let mut checks = Checks {
-                at: one.file.clone(),
-                pack: one.pack,
-                needs: needs_of(one.pack),
-                errors: &mut errors,
-                problem,
-            };
-            let Some(chain) = checks.look_chain(stem, pack) else {
-                continue;
-            };
-            let says = checks.look_whole(&chain, (&changes, &needs), &mut done);
-            // What is wrong of it may be of any of them.
-            let by: Vec<&str> = (chain.iter())
-                .flat_map(|one| changes.of(one, &needs))
-                .map(|(_, change)| change.file.as_str())
-                .collect();
-            if !by.is_empty() {
-                checks.at = format!("{}, changed by {}", one.file, by.join(", "));
-            }
-            let Some(look) = checks.creature_look(says) else {
-                continue;
-            };
-            // Refused, and said.
-            let Some(name) = one.of.clone() else {
-                continue;
-            };
-            if one.says.replaces.is_none() {
-                looks.insert(name, look);
-                continue;
-            }
-            let at = format!("{}: replaces `{name}`", one.file);
-            if let Some((before, _)) = instead.insert(name, (one.file.clone(), look)) {
-                let message = format!("{before} replaces it too: only one may");
-                errors.push(problem(&at, message));
-            }
-        }
-    }
-    changes.refuse_not_there(&done, &mut errors);
-    looks.extend((instead.into_iter()).map(|(name, (_, look))| (name, look)));
-    if looks.len() > MAX_CREATURE_LOOKS {
-        let message = format!("{} looks, at most {MAX_CREATURE_LOOKS}", looks.len());
-        errors.push(problem("assets/creatures", message));
-    }
-    if errors.is_empty() {
-        Ok((looks.into_iter())
-            .map(|(name, look)| (name, Arc::new(look)))
-            .collect())
-    } else {
-        Err(LoadError::Invalid(errors))
-    }
-}
 
 fn problem(at: &str, message: String) -> ContentError {
     ContentError::CreatureLook {

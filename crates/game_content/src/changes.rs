@@ -17,6 +17,15 @@ pub(crate) struct Said<'c> {
     pub parts: Parts,
 }
 
+/// Two files that may not both hold.
+pub(crate) struct Clash {
+    /// Their places among those there are, the later first.
+    pub files: [usize; 2],
+    /// The later one, and what is wrong with it: the message names the other.
+    pub at: String,
+    pub message: String,
+}
+
 /// The pack that `name` is of.
 pub(crate) fn pack_of(name: &str) -> &str {
     name.split(':').next().unwrap_or_default()
@@ -36,12 +45,12 @@ pub(crate) fn place(pack: &str, needs: &Needs<'_>) -> (usize, String) {
 
 /// Two files that say one thing of one creature otherwise, neither of a pack that depends on the other's: which holds
 /// would be a matter of order, and nobody would be told. `of`: the places in `all` of those that change each creature, in the
-/// order they are made. The file at fault of each two, and why.
+/// order they are made.
 pub(crate) fn clashes(
     all: &[Said<'_>],
     of: &BTreeMap<String, Vec<usize>>,
     needs: &Needs<'_>,
-) -> Vec<(String, String)> {
+) -> Vec<Clash> {
     let mut found = Vec::new();
     // What two files say otherwise does not hang on the creature: once for each two is enough.
     let mut held = BTreeSet::new();
@@ -62,7 +71,11 @@ pub(crate) fn clashes(
                         "`{part}` of `{creature}` is changed by {} too, otherwise: one must leave it, or its pack depend on the other's",
                         other.file
                     );
-                    found.push((one.file.to_owned(), message));
+                    found.push(Clash {
+                        files: [later, first],
+                        at: one.file.to_owned(),
+                        message,
+                    });
                 }
             }
         }

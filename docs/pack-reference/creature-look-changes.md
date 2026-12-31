@@ -26,9 +26,15 @@ What a change says holds for the looks that are `based_on` the changed one too, 
 Two files may change one look, as long as they do not say one thing of it otherwise (the same act, the same call, the same
 field...): that is refused, unless the pack of one depends on the pack of the other, and then has the last word. A
 look that another pack gives in place of the creature's own (`replaces`) is changed too, unless that pack depends on
-this one: it then says all there is.
+this one: it then says all there is. If this one does not know of that pack, its `model` is left out there.
+
+A coat with a `skin` is painted for one model: it is left out, of a change or of a look that is `based_on` the changed one,
+where a pack that its own does not depend on gives another model.
+
+In the game, a file that is at fault is left out, and both of two that do not go together; the log says why, and every
+creature keeps its look. `cargo xtask content-report` refuses them.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `creatures` | list of text | refused | Whose look it changes, 1 to 64 names `pack:name`, each of a pack that this one depends on, critters' too. No groups: each is named. One of this pack says it in its own file. |
-| `changes` | [CreatureLookFile](creature-looks.md#creaturelookfile) | refused | What changes, in the words of a look's own file; a file it names (`model`, `skin`) is of this pack. `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives` or `calls` takes the place of the one of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()` is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there were. A coat with a `skin` is left out where another pack, that this one does not depend on, gives the look another model. No `based_on` nor `replaces`. |
+| `changes` | [CreatureLookFile](creature-looks.md#creaturelookfile) | refused | What changes, in the words of a look's own file; a file it names (`model`, `skin`) is of this pack. `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives` or `calls` takes the place of the one of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()` is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there were. No `based_on` nor `replaces`. In the game, an entry whose clip is in a file that is not there, or is too large, leaves the one there was. |

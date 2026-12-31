@@ -7,7 +7,7 @@ use std::fmt::Debug;
 use super::based::{all_whole, every_name, said_twice, whole_names, whole_part};
 use super::{Known, Written, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Needs, Parts, Said, clashes, pack_of, place};
+use crate::changes::{Clash, Needs, Parts, Said, clashes, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{
     CreatureChangeFile, CreatureFile, CreatureSource, MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES,
@@ -177,8 +177,8 @@ impl<'a> Changes<'a> {
                 parts: parts(&one.says),
             })
             .collect();
-        for (file, message) in clashes(&said, &self.of, needs) {
-            errors.push(problem(&file, message));
+        for Clash { at, message, .. } in clashes(&said, &self.of, needs) {
+            errors.push(problem(&at, message));
         }
     }
 

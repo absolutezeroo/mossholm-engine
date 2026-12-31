@@ -599,9 +599,11 @@ before V7c is written.**
 | A change names a creature, a group or a part that is not there | Refused as the pack loads, its file named |
 | A changed creature is not sound (a deed that asks for a gauge taken away) | Refused as the packs load: its file and those that change it are named |
 | Two packs change one look | As for creatures: both hold, one thing said otherwise is refused with both files named, a pack that depends on the other has the last word |
-| A change gives a clip of its own pack's model | It moves the bones of the same names, each from its place in the changed look's model. A bone that is not there, a clip or a model that is not, is told in the log and shows nothing; the rest of the look holds |
-| A third pack `replaces` the whole look that another changes | The change is made of the look in its place too, its new coats with a picture left out, since they were painted for another model. Not if the third pack depends on the one that changes: its look then says all there is |
-| A change gives the look another model | The coats there were go with the old one; a pack that adds a coat clashes with it |
+| A change gives a clip of its own pack's model | It turns and moves the bones of the same names from their rest as it does there, seen from the whole model, however each tool points their axes. One that moves a bone that hangs from another is refused and shows nothing; so is one that would have the clips of the look move more than 32 nodes. A bone that is not there is told in the log |
+| The model of such a clip is not there, or too large | The entry is left out, told in the log, and the one it would take the place of stays |
+| A third pack `replaces` the whole look that another changes | The change is made of the look in its place too, without its `model`, whose clips that look does not name, nor its new coats with a picture, painted for another model. Not if the third pack depends on the one that changes: its look then says all there is |
+| A change gives the look another model | The coats there were go with the old one; a pack that adds a coat clashes with it. What is `based_on` that look and has no model of its own has the new one, without the coats whose pictures its file painted for the old one |
+| Two changes of a look clash, one names a creature that is no more, or passes a limit | The content report refuses them. In the game, the files at fault are left out, both of a clash, and the log says why, once; every creature has its look, with the changes that hold |
 | The pack that changed one is gone | The creature is as its own file says again; what was saved of a gauge it has no more is not read |
 | Two packs put another in the place of one file of `world/spawns/` | Refused, both named; one that depends on the other replaces the other's file |
 | A trait or `takes` that a pack takes away | Its saved values are kept and unread; back with the pack |

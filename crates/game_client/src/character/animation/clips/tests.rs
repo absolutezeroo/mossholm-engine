@@ -556,3 +556,137 @@ fn a_model_that_lacks_an_image_is_given_up() {
     }
     std::fs::remove_dir_all(&folder).ok();
 }
+
+/// Two bones, `body` and the `neck` on it, each with its rest and where the nodes above it put it.
+fn two_bones(body: BonePose, neck: BonePose, from: Affine3A) -> Skeleton {
+    let bone = |name: &str, rest, parent, from| Bone {
+        name: name.to_owned(),
+        target: AnimationTargetId::from_names([&Name::new(name.to_owned())].into_iter()),
+        rest,
+        core: false,
+        parent,
+        from,
+    };
+    Skeleton {
+        bones: vec![
+            bone("body", body, None, from),
+            bone("neck", neck, Some(0), Affine3A::IDENTITY),
+        ],
+        roles: Roles::default(),
+    }
+}
+
+fn held(rotation: Quat, translation: Vec3) -> BonePose {
+    BonePose {
+        rotation,
+        translation,
+    }
+}
+
+/// A clip of one sample at each end, that holds the two bones as `poses` say.
+fn holding(poses: [BonePose; 2]) -> Clip {
+    let track = |pose: BonePose| Track {
+        rotation: Some([pose.rotation; 2].into()),
+        translation: Some([pose.translation; 2].into()),
+    };
+    Clip {
+        length: 1.0,
+        steps: 1.0,
+        tracks: poses.map(track).into(),
+    }
+}
+
+/// Where each bone of `skeleton` is turned to from its rest, seen from the whole model, and how far it went.
+fn seen(skeleton: &Skeleton, clip: &Clip) -> Vec<(Quat, Vec3)> {
+    let rests: Vec<BonePose> = skeleton.rests().copied().collect();
+    let mut pose = Pose::default();
+    pose.rest(skeleton);
+    pose.lay(clip, 0.0, 1.0);
+    let bones = 0..skeleton.bones.len();
+    bones
+        .map(|bone| {
+            let (is, was) = (
+                skeleton.place(pose.bones(), bone),
+                skeleton.place(&rests, bone),
+            );
+            let turned = |place: Affine3A| place.to_scale_rotation_translation().1;
+            let went = Vec3::from(is.translation - was.translation);
+            (turned(is) * turned(was).inverse(), went)
+        })
+        .collect()
+}
+
+/// A model made in another tool: the same animal, whose bones point another way, under a node that stands it up and has another
+/// scale. A clip of it turns and moves the bones by as much, seen from the whole model.
+#[test]
+fn a_borrowed_clip_moves_the_bones_the_same_way_whatever_their_axes() {
+    let here = two_bones(
+        held(Quat::IDENTITY, Vec3::Y),
+        held(Quat::IDENTITY, Vec3::new(0.0, 0.5, -0.5)),
+        Affine3A::IDENTITY,
+    );
+    // Stood up by the node above them, and half the size: the body rests where the other's does.
+    let up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    let node = Affine3A::from_scale_rotation_translation(Vec3::splat(0.5), up, Vec3::ZERO);
+    let body = Quat::from_euler(EulerRot::YXZ, 0.7, -0.4, 1.1);
+    let neck = Quat::from_euler(EulerRot::YXZ, -1.2, 0.3, 0.2);
+    let place = node.inverse().transform_point3(Vec3::Y);
+    let under = node * Affine3A::from_rotation_translation(body, place);
+    let there = two_bones(
+        held(body, place),
+        held(
+            neck,
+            under.inverse().transform_point3(Vec3::new(0.0, 1.5, -0.5)),
+        ),
+        node,
+    );
+    let clip = holding([
+        held(
+            body * Quat::from_euler(EulerRot::YXZ, 0.3, 0.2, -0.1),
+            place + Vec3::new(0.1, -0.2, 0.3),
+        ),
+        held(
+            Quat::from_euler(EulerRot::YXZ, 0.5, -0.6, 0.4) * neck,
+            there.bones[1].rest.translation,
+        ),
+    ]);
+    let carried = clip.carried(&there, &here).unwrap();
+    let (expected, made) = (seen(&there, &clip), seen(&here, &carried));
+    for ((turn, way), (made_turn, made_way)) in expected.into_iter().zip(made) {
+        assert!(turn.angle_between(Quat::IDENTITY) > 0.2, "it moves");
+        let apart = turn.angle_between(made_turn).to_degrees();
+        assert!(apart < 0.1, "{apart}");
+        assert!(way.distance(made_way) < 1e-3, "{way} and {made_way}");
+    }
+    // Held at rest there, it is at rest here.
+    let still = holding([there.bones[0].rest, there.bones[1].rest]);
+    for (turn, way) in seen(&here, &still.carried(&there, &here).unwrap()) {
+        assert!(turn.angle_between(Quat::IDENTITY).to_degrees() < 0.1);
+        assert!(way.length() < 1e-3);
+    }
+}
+
+/// A bone that hangs from another there would go another way: the clip is refused if it moves it, and only then.
+#[test]
+fn a_borrowed_clip_of_bones_that_hang_otherwise_is_refused() {
+    let rest = held(Quat::IDENTITY, Vec3::Y);
+    let here = two_bones(rest, rest, Affine3A::IDENTITY);
+    let mut there = two_bones(rest, rest, Affine3A::IDENTITY);
+    there.bones[1].parent = None;
+    let mut clip = holding([rest, rest]);
+    let error = clip.carried(&there, &here).unwrap_err();
+    assert_eq!(
+        error,
+        "its bone `neck` hangs from None, expected Some(\"body\")"
+    );
+    clip.tracks[1] = Track::default();
+    let carried = clip.carried(&there, &here).unwrap();
+    assert!(carried.keys(0) && !carried.keys(1));
+
+    // Nothing comes back from what is flat.
+    let flat = Affine3A::from_scale(Vec3::new(1.0, 0.0, 1.0));
+    let error = clip
+        .carried(&two_bones(rest, rest, flat), &here)
+        .unwrap_err();
+    assert!(error.contains("no size"), "{error}");
+}

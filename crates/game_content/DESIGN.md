@@ -582,7 +582,10 @@ clips. Every file of a loaded look is from the content folder, its pack first (`
 creatures: the same order, the same clashes, the same `without`. `src/creature_looks/based.rs` checks the paths of each file and makes them whole first,
 each of its own pack, then lays each file and its changes over what it is `based_on`. A `model` takes the coats with it, so in a change it clashes with a coat
 that another adds. A look that `replaces` another is changed as the one it is in the place of, but by no pack that its own depends on, and gets no
-picture painted for a model that the changing pack does not know. No groups: who is in one is said by files that the client does not read. Tests:
+`model` of a pack that does not know of it. A picture is laid out for one model: one is left out, of a change or of a look's own file, over a model of a pack that its own does not need.
+`src/creature_looks/load.rs` puts them together twice over: `load_creature_looks` refuses every mistake, for the tests and the content report;
+`load_creature_looks_that_hold`, the client's, leaves out the files of changes at fault (`Fault`) and starts again without them, until the rest holds. A look is judged as its own pack
+has it first, so that what is wrong then is no change's fault; when changes pass a limit only together, all those of that look go. No groups: who is in one is said by files that the client does not read. Tests:
 `src/creature_looks/tests/changes.rs`.
 
 `load_critters` (`src/critters.rs`, ADR 0103) reads `assets/critters/<name>.ron`: small life that each client makes for itself. Where it

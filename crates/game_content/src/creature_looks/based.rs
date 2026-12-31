@@ -31,6 +31,13 @@ pub(super) struct PackLooks<'a> {
     pub stems: BTreeSet<&'a str>,
 }
 
+/// A look put together with the ones it is based on, and with changes.
+pub(super) struct Whole {
+    pub says: CreatureLookFile,
+    /// What its own `without` names that was not there.
+    pub missing: Vec<String>,
+}
+
 /// What came of the changes: the files that some look was made with, and what each took away that was there.
 #[derive(Default)]
 pub(super) struct Done {
@@ -99,68 +106,78 @@ impl Checks<'_> {
         Some(chain)
     }
 
-    /// What the first of `chain` comes to, each saying what differs from the next with its `changes`.
-    pub(super) fn look_whole(
-        &mut self,
-        chain: &[&Written<'_>],
-        (changes, needs): (&Changes<'_>, &Needs<'_>),
-        done: &mut Done,
-    ) -> CreatureLookFile {
-        let mut all = CreatureLookFile::default();
-        // What the changes took away: a file that leaves it out as well is not at fault.
-        let mut gone: Vec<String> = Vec::new();
-        for (at, one) in chain.iter().enumerate().rev() {
-            for part in &one.says.without {
-                let there = leave_out(&mut all, part) || gone.iter().any(|gone| holds(gone, part));
-                // What another file leaves out is told with that file.
-                if there || at != 0 {
-                    continue;
-                }
-                self.refuse(if one.says.based_on.is_some() {
-                    format!("`without`: what it is based on has no `{part}` ({PARTS})")
-                } else {
-                    format!("`without`: `{part}`, but it is `based_on` nothing")
-                });
-            }
-            lay_over(&mut all, one.says.clone(), Coats::Whole);
-            for (place, change) in changes.of(one, needs) {
-                done.made.insert(place);
-                for part in &change.says.without {
-                    // What another change took away first is no mistake of this one.
-                    if leave_out(&mut all, part) || gone.iter().any(|gone| holds(gone, part)) {
-                        done.found.insert((place, part.clone()));
-                        gone.push(part.clone());
-                    }
-                }
-                let mut says = change.says.clone();
-                // A picture is laid out for one model: this pack drew it for none it does not know.
-                let model = says.model.as_ref().or(all.model.as_ref());
-                let known = needs.get(change.pack);
-                let unknown = |model: &String| {
-                    let pack = model.split('/').next().unwrap_or_default();
-                    !known.is_some_and(|known| known.contains(pack))
-                };
-                if model.is_some_and(unknown) {
-                    says.coats.retain(|coat| coat.skin.is_none());
-                }
-                lay_over(&mut all, says, Coats::Added);
-            }
+    /// Refuses what the look `one` says it takes nothing of, and that is not in what it is based on: `missing`.
+    pub(super) fn not_there(&mut self, one: &Written<'_>, missing: &[String]) {
+        for part in missing {
+            self.refuse(if one.says.based_on.is_some() {
+                format!("`without`: what it is based on has no `{part}` ({PARTS})")
+            } else {
+                format!("`without`: `{part}`, but it is `based_on` nothing")
+            });
         }
-        all
     }
 }
 
-/// What becomes of the coats laid over others.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Coats {
-    /// They take the place of the others.
-    Whole,
-    /// They come after the others, but for those that are there.
-    Added,
+/// What the first of `chain` comes to, each saying what differs from the next with its `changes`, those at the
+/// places `files` alone. What comes of them goes in `done`.
+pub(super) fn put_together(
+    chain: &[&Written<'_>],
+    (changes, needs): (&Changes<'_>, &Needs<'_>),
+    files: &[usize],
+    done: &mut Done,
+) -> Whole {
+    let knows = |pack: &str, other: &str| needs.get(pack).is_some_and(|its| its.contains(other));
+    // Whether the pack `pack` knows of `model`: a picture is laid out for one model, and nobody paints for one unknown.
+    let paints = |pack: &str, model: Option<&String>| {
+        model.is_none_or(|model| knows(pack, model.split('/').next().unwrap_or_default()))
+    };
+    let mut all = CreatureLookFile::default();
+    let mut missing = Vec::new();
+    // What the changes took away: another that takes it away as well is not at fault.
+    let mut gone: Vec<String> = Vec::new();
+    for (at, one) in chain.iter().enumerate().rev() {
+        for part in &one.says.without {
+            // What another file leaves out is told with that file.
+            if !leave_out(&mut all, part) && at == 0 {
+                missing.push(part.clone());
+            }
+        }
+        let mut says = one.says.clone();
+        if !says.coats.is_empty() {
+            all.coats.clear();
+        }
+        // Its own pictures too, when a change gave another model to the one it is based on.
+        if says.model.is_none() && !paints(one.pack, all.model.as_ref()) {
+            says.coats.retain(|coat| coat.skin.is_none());
+        }
+        lay_over(&mut all, says);
+        let made = changes.of(one, needs);
+        for (place, change) in made.filter(|(at, _)| files.contains(at)) {
+            done.made.insert(place);
+            for part in &change.says.without {
+                if leave_out(&mut all, part) || gone.iter().any(|gone| holds(gone, part)) {
+                    done.found.insert((place, part.clone()));
+                    gone.push(part.clone());
+                }
+            }
+            let mut says = change.says.clone();
+            // It was for the creature's own look: another pack put one in its place, whose clips that model has not.
+            if !knows(change.pack, one.pack) {
+                says.model = None;
+            }
+            if !paints(change.pack, says.model.as_ref().or(all.model.as_ref())) {
+                says.coats.retain(|coat| coat.skin.is_none());
+            }
+            says.coats
+                .retain(|coat| says.model.is_some() || !all.coats.contains(coat));
+            lay_over(&mut all, says);
+        }
+    }
+    Whole { says: all, missing }
 }
 
-/// `over` says what differs from `all`.
-fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile, lists: Coats) {
+/// `over` says what differs from `all`; its coats come after those there, which go when it has a model of its own.
+fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile) {
     let CreatureLookFile {
         based_on: _,
         without: _,
@@ -184,16 +201,11 @@ fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile, lists: Coats) {
             *all = over;
         }
     }
-    if model.is_some() || (lists == Coats::Whole && !coats.is_empty()) {
+    if model.is_some() {
         all.coats.clear();
     }
     one(&mut all.model, model);
-    for coat in coats {
-        // A file that says one twice means it.
-        if lists == Coats::Whole || !all.coats.contains(&coat) {
-            all.coats.push(coat);
-        }
-    }
+    all.coats.extend(coats);
     all.plays.extend(plays);
     all.acts.extend(acts);
     all.gives.extend(gives);

@@ -762,8 +762,13 @@ eyes. `character/animation/creature.rs` poses its model from the body first: `ne
 player, `PartClips` its clip.
 
 A clip of a look may be of another model with the same bones (`CreatureLook::clip_models`): the kit waits for those too, and forgets them once the clips are
-read (`part::Found`). Its bones are found by their names, each held as far from its place as in the model the clip was made for (`Skeleton::held_in`, then `Clip::on`), so that
-one made for a grown one serves a young one. A model that is missing or past `MAX_CLIP_MODEL_BYTES` costs its clips alone.
+read (`part::Found`). Each such model is walked once (`part::Lent`, 512 nodes at most). Its bones are found by their names; `Clip::carried` gives each the turn and the
+way from its rest that it has there, seen from the whole model: another tool points the axes of bones its own way, and holds them at rest its own way. So
+one made for a grown one serves a young one too. A bone that the clip moves and that hangs from another there refuses the clip. The look's own clips have the 32 nodes first
+(`part::bones_for`): a borrowed one that would pass them is left out alone.
+
+`content::load_creature_looks` leaves out a file of changes at fault, and both of two that clash, each told once in the log: the player can mend neither, and the other
+creatures are not at fault. A model of clips that is missing or past `MAX_CLIP_MODEL_BYTES` costs its clips alone, and what they would take the place of stays.
 
 Over that, what the server's `Acts` says (ADR 0097). `Acting` plays the act's clip in a loop while the body rests: it comes in
 over what plays in the look's `fade_ms`, one act over the other, so that one that falls asleep does not stand up in

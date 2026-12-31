@@ -535,6 +535,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-14 | A script changes what a block gives, not what a creature leaves as it dies (`creatures/harmed.rs`), and what it adds carries no data nor tooltip | Open |
 | MS-15 | A pack changes a creature of another, not its look an entry at a time: `replaces` in `assets/creatures/` takes the whole look, for one pack alone, and `based_on` there reaches only a look of the same pack. So the clip of a new act or the sound of a new call asks for a copy of all of it | Written 2026-12-31, neither compiled nor tested: `assets/creature_changes/<name>.ron`, and `model` for a clip of another `.glb` with the same bones |
 | MS-16 | Loot tables have no groups: a pack that adds one thing to many tables of another names them one by one, and misses those that come later. And no script reads a table nor draws from one, for a chest that is found or a reward | Open |
+| MS-17 | A pack that changes an entry of a look (a sound of an act, how its clip comes in) says the whole of the entry, its clip too: when that clip is in a `.glb` of another pack, it asks for a copy of the file, since a pack names only its own files | Open |
 
 ## Later (measured need first)
 

@@ -27,6 +27,14 @@ const GAP: (f32, f32) = (5.0, 0.05);
 /// how a bone is turned, whatever its rest.
 const TURNED: f32 = 1.0;
 
+/// What a bone hangs from takes more than this share of its volume: what is flattened cannot be turned back.
+const NO_SIZE: f32 = 1e-9;
+
+/// `turn` as a rotation, if it is one but for its length.
+fn unit(turn: Quat) -> Option<Quat> {
+    Vec4::from(turn).try_normalize().map(Quat::from_vec4)
+}
+
 /// How a bone is held, from its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BonePose {
@@ -144,41 +152,14 @@ impl Skeleton {
     /// These bones as the clips of `gltf` name them: by its own paths, which an editor may have put
     /// under a node of its own. A bone it lacks is moved by none of its clips.
     pub fn in_model(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
-        self.as_in(gltf, nodes, |bone, there| Bone {
-            target: there.target,
-            ..bone.clone()
-        })
-    }
-
-    /// As [`Self::in_model`], and held at rest as `gltf` holds them: a clip read for these goes on to the bones of this
-    /// model by [`Clip::on`].
-    pub fn held_in(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
-        self.as_in(gltf, nodes, |bone, there| Bone {
-            target: there.target,
-            rest: there.rest,
-            ..bone.clone()
-        })
-    }
-
-    /// These bones, each as `found` makes it of the one of its name in `gltf`.
-    fn as_in(
-        &self,
-        gltf: &Gltf,
-        nodes: &Assets<GltfNode>,
-        found: impl Fn(&Bone, &Bone) -> Bone,
-    ) -> Self {
         let names: Vec<_> = self.names().map(str::to_owned).collect();
         let there = Self::named(gltf, nodes, &names);
         let nowhere = AnimationTargetId(Uuid::nil());
-        let bones = self.bones.iter().map(|bone| {
-            let other = there.bones.iter().find(|other| other.name == bone.name);
-            other.map_or_else(
-                || Bone {
-                    target: nowhere,
-                    ..bone.clone()
-                },
-                |other| found(bone, other),
-            )
+        let bones = self.bones.iter().map(|bone| Bone {
+            target: (there.bones.iter())
+                .find(|other| other.name == bone.name)
+                .map_or(nowhere, |other| other.target),
+            ..bone.clone()
         });
         Self {
             bones: bones.collect(),
@@ -224,6 +205,27 @@ impl Skeleton {
             bones: bones.collect::<Result<_, _>>()?,
             roles: self.roles.clone(),
         })
+    }
+
+    /// The names of those that `clip`, of this model, moves.
+    pub fn moved_by(&self, clip: &AnimationClip) -> impl Iterator<Item = &str> {
+        let moved = self
+            .bones
+            .iter()
+            .filter(move |bone| clip.curves_for_target(bone.target).is_some());
+        moved.map(|bone| bone.name.as_str())
+    }
+
+    /// The nearest of the bones of `among` that the bone at `bone` hangs from, by name.
+    fn above(&self, bone: usize, among: &Self) -> Option<&str> {
+        let mut parent = self.bones.get(bone)?.parent;
+        while let Some(above) = parent.and_then(|parent| self.bones.get(parent)) {
+            if among.names().any(|name| name == above.name) {
+                return Some(&above.name);
+            }
+            parent = above.parent;
+        }
+        None
     }
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
@@ -300,6 +302,90 @@ impl Clip {
         skeleton: &Skeleton,
         farthest: f32,
     ) -> Result<Self, String> {
+        let read = Self::sampled(clip, skeleton)?;
+        read.check(skeleton, farthest)?;
+        Ok(read)
+    }
+
+    /// `clip`, made for the bones of another model that `other` is, for those of the same names of `skeleton`, which may be held
+    /// `farthest` blocks from their places at rest; or why it cannot be played.
+    pub fn read_from(
+        clip: &AnimationClip,
+        other: &Skeleton,
+        skeleton: &Skeleton,
+        farthest: f32,
+    ) -> Result<Self, String> {
+        let read = Self::sampled(clip, other)?.carried(other, skeleton)?;
+        read.check(skeleton, farthest)?;
+        Ok(read)
+    }
+
+    /// This clip of `other` for the bones of the same names of `skeleton`: seen from the whole model, each turns and goes
+    /// from its place at rest as it does there, however the two hold it at rest and whichever way its own axes point. Or
+    /// why it cannot be: a bone that it moves hangs from another.
+    fn carried(&self, other: &Skeleton, skeleton: &Skeleton) -> Result<Self, String> {
+        let rested = |skeleton: &Skeleton| -> Vec<BonePose> {
+            let rests = skeleton.rests().map(|rest| BonePose {
+                rotation: unit(rest.rotation).unwrap_or(Quat::IDENTITY),
+                ..*rest
+            });
+            rests.collect()
+        };
+        let (rests, others) = (rested(skeleton), rested(other));
+        let tracks = skeleton.bones.iter().enumerate().map(|(at, bone)| {
+            let name = &bone.name;
+            let there = (other.bones.iter().zip(&self.tracks).enumerate())
+                .find(|(_, (other, _))| other.name == *name)
+                .filter(|(_, (_, track))| track.rotation.is_some() || track.translation.is_some());
+            let Some((place, (held, track))) = there else {
+                return Ok(Track::default());
+            };
+            let (from, expected) = (other.above(place, skeleton), skeleton.above(at, skeleton));
+            if from != expected {
+                return Err(format!(
+                    "its bone `{name}` hangs from {from:?}, expected {expected:?}"
+                ));
+            }
+            let (its, own) = (other.under(&others, place), skeleton.under(&rests, at));
+            let sound =
+                |from: &Affine3A| from.is_finite() && from.matrix3.determinant().abs() > NO_SIZE;
+            if !(sound(&its) && sound(&own)) {
+                return Err(format!("its bone `{name}` hangs from what has no size"));
+            }
+            // From what it hangs from there to what it hangs from here, by the whole model.
+            let across = own.inverse() * its;
+            // Mirrored both ways, a turn is the same turn.
+            let mut way = across.matrix3;
+            if way.determinant() < 0.0 {
+                way = -way;
+            }
+            let (_, before, _) = Affine3A::from_mat3(way.into()).to_scale_rotation_translation();
+            let rest = |pose: BonePose| unit(pose.rotation).unwrap_or(Quat::IDENTITY);
+            let after = rest(held.rest).inverse() * before.inverse() * rest(bone.rest);
+            let turns = |turns: &Arc<[Quat]>| {
+                let turns = turns.iter().map(|turn| before * *turn * after);
+                // What is no number stays none: it is refused as in any clip.
+                turns.map(|turn| unit(turn).unwrap_or(Quat::NAN)).collect()
+            };
+            let places = |places: &Arc<[Vec3]>| {
+                let moved = places.iter().map(|place| *place - held.rest.translation);
+                moved
+                    .map(|by| bone.rest.translation + across.transform_vector3(by))
+                    .collect()
+            };
+            Ok(Track {
+                rotation: track.rotation.as_ref().map(turns),
+                translation: track.translation.as_ref().map(places),
+            })
+        });
+        Ok(Self {
+            tracks: tracks.collect::<Result<_, _>>()?,
+            ..*self
+        })
+    }
+
+    /// `clip` for the bones of `skeleton`, whatever it says of them.
+    fn sampled(clip: &AnimationClip, skeleton: &Skeleton) -> Result<Self, String> {
         let length = clip.duration();
         if !(length > 0.0 && length <= LONGEST) {
             return Err(format!("it lasts {length} s, at most {LONGEST}"));
@@ -321,13 +407,11 @@ impl Clip {
                 })
                 .collect(),
         });
-        let read = Self {
+        Ok(Self {
             length,
             steps,
             tracks: tracks.collect(),
-        };
-        read.check(skeleton, farthest)?;
-        Ok(read)
+        })
     }
 
     /// Holds `skeleton` at rest.

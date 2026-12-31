@@ -75,24 +75,31 @@ pub struct Models<'a> {
 }
 
 impl<'a> Models<'a> {
-    /// The clip `name` of the one of [`Self::others`] at `model`, with that one, or of the body's own.
+    /// The one of [`Self::others`] at `model`; none without a path, for the body's own.
+    fn other(&self, model: Option<&str>) -> Result<Option<&'a Gltf>, String> {
+        let Some(path) = model else {
+            return Ok(None);
+        };
+        Ok(Some(
+            *self.others.get(path).ok_or("its model is not loaded")?,
+        ))
+    }
+
+    /// The clip `name` of the one at `model`, or of the body's own.
     pub(super) fn find(
         &self,
         model: Option<&str>,
         name: &str,
-    ) -> Result<(&'a AnimationClip, Option<&'a Gltf>), String> {
-        let other = match model {
-            None => None,
-            Some(path) => Some(*self.others.get(path).ok_or("its model is not loaded")?),
-        };
-        let clip = clip_named(other.unwrap_or(self.body), self.animations, name)?;
-        Ok((clip, other))
+    ) -> Result<&'a AnimationClip, String> {
+        let gltf = self.other(model)?.unwrap_or(self.body);
+        clip_named(gltf, self.animations, name)
     }
 
     fn clip(&self, model: Option<&str>, name: &str, skeleton: &Skeleton) -> Result<Clip, String> {
-        match self.find(model, name)? {
-            (clip, None) => Clip::read(clip, skeleton),
-            (clip, Some(other)) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
+        let clip = self.find(model, name)?;
+        match self.other(model)? {
+            None => Clip::read(clip, skeleton),
+            Some(other) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
         }
     }
 

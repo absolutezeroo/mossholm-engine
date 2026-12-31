@@ -473,7 +473,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`, `items`, `pack`, `skins::validate`, `texture_meta`, `worldgen::programs`
-  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 102 more
+  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 103 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, for what it does with an item in hand and for its emotes (ADR 0074), read from packs.
   - uses: `emotes`, `items`, `pack`, `particles::bodies`, `sounds::bodies`
   - used by: `animations::load`, `animations::poise`, `creature_looks`, `creature_looks::based`, `skins`, `skins::validate`, `game_client::character::animation`, `game_client::character::animation::creature`, `game_client::character::animation::fades`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::animation::stance` and 6 more
@@ -695,10 +695,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `catalogue`, `checks`, `pack`
   - used by: `game_client::content`
 - **`changes`** `crates/game_content/src/changes.rs`: What the files with which a pack changes things of others share, be it creatures or their looks: the order they are made in, and which two may not both hold.
-  - used by: `creature_looks`, `creature_looks::based`, `creature_looks::changes`, `creatures::load::based`, `creatures::load::changes`
+  - used by: `creature_looks::based`, `creature_looks::changes`, `creature_looks::load`, `creatures::load::based`, `creatures::load::changes`
 - **`checks`** `crates/game_content/src/checks.rs`: What the readers of a pack's looks share: one entry checked field by field (`Checks`), and what takes the place of something of another pack (`replaced`).
   - uses: `game_voxel::registry`, `(crate root)`, `between`, `pack`
-  - used by: `bodies::load::changes`, `catalogue::load`, `creature_looks`, `creature_looks::based`, `creature_looks::changes`, `creatures::load`, `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `critters`, `particles::blocks`, `particles::load` and 3 more
+  - used by: `bodies::load::changes`, `catalogue::load`, `creature_looks`, `creature_looks::based`, `creature_looks::changes`, `creature_looks::load`, `creatures::load`, `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `critters`, `particles::blocks` and 4 more
 - **`client_options`** `crates/game_content/src/client_options.rs`: What a pack adds to the player's options (options menu stage O-13): `client_settings.ron`, its settings, and `client_actions.ron`, its actions and their default keys.
   - uses: `(crate root)`, `pack`
   - used by: `game_client::fields::read`, `game_client::menu::options`, `game_client::menu::options::rows`, `game_client::menu::solo`, `game_client::settings::edit`, `game_client::settings::layer`, `game_client::settings::packs`, `game_client::settings::sections`, `game_client::settings::store`, `game_client::settings::top_level`, `game_client::texts`, `game_client::video::placement` and 1 more
@@ -724,14 +724,17 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::fluid`, `game_voxel::interact`, `game_voxel::mining`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::registry::multi_cell`, `game_voxel::registry::shapes`, `game_voxel::registry::signal`, `game_voxel::registry::state`, `bodies::load`, `gauges`, `items`, `items::strikes`, `modes`, `recipes`, `screens::definition`, `skies::rules`
   - used by: `report`, `report::size`, `report::types`, `snapshot`, `snapshot::decode`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::opening::database`, `game_server::opening::database::origin`
 - **`creature_looks`** `crates/game_content/src/creature_looks.rs`: What creatures look like (ADR 0096): `assets/creatures/<name>.ron` (`CreatureLookFile`) is the look of the pack's creature of that name: a model, the clips it plays as it moves, what it sounds like, and what its own kind differs by, colours and sizes.
-  - uses: `(crate root)`, `animations`, `changes`, `checks`, `creature_looks::based`, `creature_looks::changes`, `creatures`, `pack`, `particles::bodies`, `skins`, `sounds::bodies`
-  - used by: `creature_looks::based`, `creature_looks::changes`, `game_client::character::animation::creature`, `game_client::character::creatures::coats`, `game_client::content`, `game_client::creatures::looks`
+  - uses: `(crate root)`, `animations`, `checks`, `creature_looks::load`, `creatures`, `pack`, `particles::bodies`, `skins`, `sounds::bodies`
+  - used by: `creature_looks::based`, `creature_looks::changes`, `creature_looks::load`, `game_client::character::animation::creature`, `game_client::character::creatures::coats`, `game_client::content`, `game_client::creatures::looks`
 - **`creature_looks::based`** `crates/game_content/src/creature_looks/based.rs`: The look of a creature that says only what differs from another's (`based_on`), and what other packs change of it (`super::changes`): all of them put together, before anything but its paths is checked.
   - uses: `(crate root)`, `animations`, `changes`, `checks`, `creature_looks`, `creature_looks::changes`, `creatures`
-  - used by: `creature_looks`, `creature_looks::changes`
+  - used by: `creature_looks::changes`, `creature_looks::load`
 - **`creature_looks::changes`** `crates/game_content/src/creature_looks/changes.rs`: What packs change of the looks of others' creatures (`assets/creature_changes/<name>.ron`): whose each file changes, and which two may not both.
-  - uses: `(crate root)`, `changes`, `checks`, `creature_looks`, `creature_looks::based`, `creatures`
-  - used by: `creature_looks`, `creature_looks::based`
+  - uses: `(crate root)`, `changes`, `checks`, `creature_looks`, `creature_looks::based`, `creature_looks::load`, `creatures`
+  - used by: `creature_looks::based`, `creature_looks::load`
+- **`creature_looks::load`** `crates/game_content/src/creature_looks/load.rs`: Reads the looks of the creatures of a set of packs and what packs change of those of others, and puts them together.
+  - uses: `(crate root)`, `changes`, `checks`, `creature_looks`, `creature_looks::based`, `creature_looks::changes`, `pack`
+  - used by: `creature_looks`, `creature_looks::changes`, `game_client::content`
 - **`creatures`** `crates/game_content/src/creatures.rs`: The creatures of a set of packs: `creatures/<name>.ron` (`CreatureFile`) is the creature `pack:name`, the body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
   - uses: `game_voxel::light`, `(crate root)`, `gauges`, `harms`, `loot`, `pack`
   - used by: `creature_looks`, `creature_looks::based`, `creature_looks::changes`, `creatures::load`, `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `creatures::spawns`, `pack_rules`, `test_support`, `game_client::net::creatures`, `game_server::creatures::kinds` and 13 more
@@ -1873,7 +1876,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_protocol::command`, `game_protocol::command::text`, `texts`
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content`, `game_content::animations`, `game_content::animations::load`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::blocks::packs::choice`, `game_content::catalogue`, `game_content::catalogue::load`, `game_content::config::content_dir`, `game_content::creature_looks`, `game_content::critters`, `game_content::item_looks`, `game_content::item_looks::every`, `game_content::lang`, `game_content::listing`, `game_content::lying_looks`, `game_content::pack`, `game_content::particles`, `game_content::particles::load`, `game_content::screens`, `game_content::screens::load`, `game_content::skies::looks`, `game_content::skies::looks::load`, `game_content::skies::slots`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `game_content::skins::wardrobe`, `game_content::sounds`, `game_content::sounds::load`, `game_content::status_looks`, `game_content::status_looks::load`, `game_content::texture_meta`, `game_content::worn_looks`, `block_textures`, `block_textures::look_files`
+  - uses: `game_voxel::registry`, `game_content`, `game_content::animations`, `game_content::animations::load`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::blocks::packs::choice`, `game_content::catalogue`, `game_content::catalogue::load`, `game_content::config::content_dir`, `game_content::creature_looks`, `game_content::creature_looks::load`, `game_content::critters`, `game_content::item_looks`, `game_content::item_looks::every`, `game_content::lang`, `game_content::listing`, `game_content::lying_looks`, `game_content::pack`, `game_content::particles`, `game_content::particles::load`, `game_content::screens`, `game_content::screens::load`, `game_content::skies::looks`, `game_content::skies::looks::load`, `game_content::skies::slots`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `game_content::skins::wardrobe`, `game_content::sounds`, `game_content::sounds::load`, `game_content::status_looks`, `game_content::status_looks::load`, `game_content::texture_meta`, `game_content::worn_looks`, `block_textures`, `block_textures::look_files`
   - used by: `(crate root)`, `character`, `character::held`, `character::held::shape`, `character::reload`, `creatures::looks`, `critters::files`, `looks`, `menu::again`, `particles::looks`, `screens::catalogue::files`, `screens::preview` and 14 more
 - **`cooldowns`** `crates/game_client/src/cooldowns.rs`: What the player waits for before they use some items again, as the server told it (`UiToClient::Cooldown`).
   - uses: `game_voxel::item`, `game_content::items::cooldown`, `game_sim`, `game_sim::physics::statuses`, `game_sim::world`, `session`

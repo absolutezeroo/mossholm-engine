@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context as _;
-use bevy::log::warn;
+use bevy::log::{error, warn};
 use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
     blocks::PackTexts,
     catalogue::{Catalogue, CataloguePack},
-    creature_looks::{CreatureLookPack, CreatureLooks},
+    creature_looks::{CreatureLookPack, CreatureLooks, ModelUse},
     critters::{CritterKinds, CritterPack},
     item_looks::{
         EveryItem, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
@@ -325,7 +325,8 @@ pub fn load_catalogue(
 }
 
 /// What every pack says its creatures look like (ADR 0096), or `packs` alone. A model that is not there, or is
-/// too large, costs the look alone: the creature is drawn as a box. One that only gives clips costs those clips alone.
+/// too large, costs the look alone: the creature is drawn as a box. One that only gives clips costs those clips alone, and
+/// a file of changes at fault, or two that do not go together, themselves alone: a player cannot mend them.
 pub fn load_creature_looks(
     content_dir: &Path,
     packs: Option<&BTreeSet<String>>,
@@ -353,8 +354,18 @@ pub fn load_creature_looks(
             changes,
         })
         .collect();
-    let mut looks = game_content::creature_looks::load_creature_looks(&packs)
+    let (mut looks, left_out) =
+        game_content::creature_looks::load_creature_looks_that_hold(&packs, |model, used| {
+            let most = match used {
+                ModelUse::Drawn => MAX_BODY_MODEL_BYTES,
+                ModelUse::Clips => MAX_CLIP_MODEL_BYTES,
+            };
+            check_model(&content_dir.join(model), most).map_err(|error| format!("{error:#}"))
+        })
         .context("loading the looks of creatures")?;
+    for problem in left_out {
+        error!("left out of the looks of creatures: {problem}");
+    }
     looks.retain(|name, look| {
         let checked = check_model(&content_dir.join(&look.model), MAX_BODY_MODEL_BYTES);
         if let Err(error) = &checked {
@@ -362,24 +373,6 @@ pub fn load_creature_looks(
         }
         checked.is_ok()
     });
-    for (name, look) in &mut looks {
-        let refused: Vec<String> = (look.clip_models().into_iter())
-            .filter(|model| {
-                let checked = check_model(&content_dir.join(model), MAX_CLIP_MODEL_BYTES);
-                if let Err(error) = &checked {
-                    warn!("the creature `{name}` has not the clips of a model: {error:#}");
-                }
-                checked.is_err()
-            })
-            .map(str::to_owned)
-            .collect();
-        if !refused.is_empty() {
-            let look = Arc::make_mut(look);
-            for model in &refused {
-                look.leave_out_model(model);
-            }
-        }
-    }
     Ok(looks)
 }
 
@@ -1391,38 +1384,59 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// A model that only gives clips costs those alone when it is not there or too large; the look's own costs the look.
-    #[test]
-    fn a_model_of_clips_that_cannot_be_costs_its_clips_alone() {
-        let dir = std::env::temp_dir().join(format!("game_client_looks_{}", std::process::id()));
+    /// A content folder of a test's own, with `files`: a pack `one`, and `two` and `three` that depend on it.
+    fn folder_of_looks(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let write = |path: &str, text: &str| {
+        let needs = r#", depends: [(id: "one", version: "*")]"#;
+        let manifests = [("one", ""), ("two", needs), ("three", needs)].map(|(id, needs)| {
+            let manifest = format!(r#"(id: "{id}", version: "1.0.0", api_version: 1{needs})"#);
+            (format!("{id}/pack.ron"), manifest)
+        });
+        let manifests = manifests
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_str()));
+        for (path, text) in manifests.chain(files.iter().copied()) {
             let path = dir.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
-        };
-        write(
-            "one/pack.ron",
-            r#"(id: "one", version: "1.0.0", api_version: 1)"#,
+        }
+        dir
+    }
+
+    fn acts(looks: &CreatureLooks, name: &str) -> Vec<(String, String)> {
+        let acts = looks[name].acts.iter();
+        acts.map(|(name, act)| (name.clone(), act.clip.clone()))
+            .collect()
+    }
+
+    /// A model that only gives clips costs those alone when it is not there or too large, and what they would take the place of
+    /// stays; the look's own costs the look.
+    #[test]
+    fn a_model_of_clips_that_cannot_be_costs_its_clips_alone() {
+        let dir = folder_of_looks(
+            "clips_of_looks",
+            &[
+                (
+                    "one/assets/creatures/walker.ron",
+                    r#"(model: "walker.glb", acts: { "nap": (clip: "nap") })"#,
+                ),
+                ("one/assets/creatures/lost.ron", r#"(model: "none.glb")"#),
+                (
+                    "two/assets/creature_changes/more.ron",
+                    r#"(creatures: ["one:walker"], changes: (
+                        plays: { swim: (clip: "swim", model: "heavy.glb") },
+                        acts: {
+                            "nap": (clip: "sprawl", model: "none.glb"),
+                            "sit": (clip: "sit", model: "none.glb"),
+                            "sniff": (clip: "sniff", model: "right.glb"),
+                        },
+                    ))"#,
+                ),
+                ("one/walker.glb", "read later"),
+                ("two/right.glb", "read later"),
+            ],
         );
-        write(
-            "two/pack.ron",
-            r#"(id: "two", version: "1.0.0", api_version: 1, depends: [(id: "one", version: "*")])"#,
-        );
-        write(
-            "one/assets/creatures/walker.ron",
-            r#"(model: "walker.glb", acts: { "nap": (clip: "nap") })"#,
-        );
-        write("one/assets/creatures/lost.ron", r#"(model: "none.glb")"#);
-        write(
-            "two/assets/creature_changes/more.ron",
-            r#"(creatures: ["one:walker"], changes: (
-                plays: { swim: (clip: "swim", model: "heavy.glb") },
-                acts: { "sit": (clip: "sit", model: "none.glb"), "sniff": (clip: "sniff", model: "right.glb") },
-            ))"#,
-        );
-        write("one/walker.glb", "read later");
-        write("two/right.glb", "read later");
         let heavy = std::fs::File::create(dir.join("two/heavy.glb")).unwrap();
         heavy.set_len(MAX_CLIP_MODEL_BYTES + 1).unwrap();
 
@@ -1430,10 +1444,46 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let names: Vec<&str> = looks.keys().map(String::as_str).collect();
         assert_eq!(names, ["one:walker"]);
-        let look = &looks["one:walker"];
-        let acts: Vec<&str> = look.acts.keys().map(String::as_str).collect();
-        assert_eq!(acts, ["nap", "sniff"]);
-        assert!(look.plays.is_empty());
+        let pair = |act: &str| (act.to_owned(), act.to_owned());
+        assert_eq!(acts(&looks, "one:walker"), [pair("nap"), pair("sniff")]);
+        assert!(looks["one:walker"].plays.is_empty());
+    }
+
+    /// Two packs, each right alone, that do not go together: neither change is made, and every creature has its look all the
+    /// same, with what else is changed.
+    #[test]
+    fn two_packs_that_clash_cost_no_creature_its_look() {
+        let walker = |clip: &str| {
+            format!(
+                r#"(creatures: ["one:walker"], changes: (acts: {{ "nap": (clip: "{clip}"), "sit": (clip: "sit") }}))"#
+            )
+        };
+        let (two, three) = (walker("sprawl"), walker("curl"));
+        let look = r#"(model: "walker.glb", acts: { "nap": (clip: "nap") })"#;
+        let dir = folder_of_looks(
+            "clash_of_looks",
+            &[
+                ("one/assets/creatures/walker.ron", look),
+                ("one/assets/creatures/other.ron", look),
+                ("one/walker.glb", "read later"),
+                ("two/assets/creature_changes/a.ron", two.as_str()),
+                ("three/assets/creature_changes/a.ron", three.as_str()),
+                (
+                    "three/assets/creature_changes/b.ron",
+                    r#"(creatures: ["one:other"], changes: (acts: { "sniff": (clip: "sniff") }))"#,
+                ),
+            ],
+        );
+        let looks = load_creature_looks(&dir, None).unwrap();
+        let pair = |act: &str| (act.to_owned(), act.to_owned());
+        assert_eq!(acts(&looks, "one:walker"), [pair("nap")]);
+        assert_eq!(acts(&looks, "one:other"), [pair("nap"), pair("sniff")]);
+        // Without one of the two, the other holds.
+        let packs = ["one", "two"].map(str::to_owned).into();
+        let looks = load_creature_looks(&dir, Some(&packs)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let nap = ("nap".to_owned(), "sprawl".to_owned());
+        assert_eq!(acts(&looks, "one:walker"), [nap, pair("sit")]);
     }
 
     #[test]

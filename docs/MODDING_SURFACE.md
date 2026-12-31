@@ -164,14 +164,15 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
   where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act, from the
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
-  a creature or of its look otherwise are refused, unless one depends on the other. Looks know of no groups: a change names each creature.
+  a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
+  creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
 - **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
   `creatures.set_data`.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-10`, `MS-14`
+- **Holes**: `MS-03`, `MS-10`, `MS-14`, `MS-17`
 
 ### Small life
 

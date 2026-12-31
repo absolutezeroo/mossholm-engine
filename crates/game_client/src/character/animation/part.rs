@@ -4,7 +4,7 @@
 //! The pose of a part starts from its wearer's body, already posed this frame: [`follow_bodies`] runs after
 //! [`super::animate`], and hears of the body only what it plays and how far it went.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,49 +21,122 @@ use super::{AnimationSettings, Animator, fade};
 
 /// A part's clips move at most this many nodes of its model: they are posed for each wearer, each frame.
 const MOST_BONES: usize = 32;
+/// A model that clips are borrowed from has at most this many nodes: they are walked in the frame it is read.
+const MOST_NODES: usize = 512;
 
-/// A clip that was found, and the model it is of when that is not the one that plays it.
+/// The models that clips are borrowed from, by their paths: every node of each, walked once, or why none of its clips can be
+/// played.
+pub(super) struct Lent(HashMap<String, Result<Skeleton, String>>);
+
+impl Lent {
+    pub fn new(models: Models<'_>) -> Self {
+        let walked = models.others.iter().map(|(path, model)| {
+            let count = model.nodes.len();
+            let bones = if count > MOST_NODES {
+                Err(format!("its model has {count} nodes, at most {MOST_NODES}"))
+            } else {
+                Ok(Skeleton::of(model, models.nodes, |_, _| true))
+            };
+            (path.clone(), bones)
+        });
+        Self(walked.collect())
+    }
+}
+
+/// A clip that was found.
 #[derive(Clone, Copy)]
 pub(super) struct Found<'a> {
     clip: &'a AnimationClip,
-    other: Option<&'a Gltf>,
+    /// The bones of the model it is borrowed from; none for one of the model that plays it.
+    lent: Option<&'a Skeleton>,
 }
 
 impl<'a> Found<'a> {
-    /// The clip `name` of `models`: of the one at `model`, or of the body's own.
-    pub fn new(models: Models<'a>, model: Option<&str>, name: &str) -> Result<Self, String> {
-        let (clip, other) = models.find(model, name)?;
-        Ok(Self { clip, other })
+    /// The clip `name` of `models`: of the one at `model`, whose bones are among `lent`, or of the body's own.
+    pub fn new(
+        models: Models<'a>,
+        lent: &'a Lent,
+        model: Option<&str>,
+        name: &str,
+    ) -> Result<Self, String> {
+        let clip = models.find(model, name)?;
+        let lent = match model {
+            None => None,
+            Some(path) => {
+                let bones = lent.0.get(path).ok_or("its model is not loaded")?;
+                Some(bones.as_ref().map_err(Clone::clone)?)
+            }
+        };
+        Ok(Self { clip, lent })
     }
 
-    /// This clip for `skeleton`, whose bones it may hold `farthest` blocks from their places at rest. One of another model
-    /// moves the bones of the same names, each as far from its place as it goes there.
-    pub fn read(
-        &self,
-        skeleton: &Skeleton,
-        nodes: &Assets<GltfNode>,
-        farthest: f32,
-    ) -> Result<Clip, String> {
-        let Some(other) = self.other else {
-            return Clip::read_within(self.clip, skeleton, farthest);
-        };
-        let there = skeleton.held_in(other, nodes);
-        Ok(Clip::read_within(self.clip, &there, farthest)?.on(&there, skeleton))
-    }
-
-    /// The nodes of the other model it is of that it moves, by name; none for one of the model's own.
-    fn moves_by_name(&self, nodes: &Assets<GltfNode>) -> Vec<String> {
-        let Some(other) = self.other else {
-            return Vec::new();
-        };
-        let moved = Skeleton::of(other, nodes, |_, target| {
-            self.clip.curves_for_target(target).is_some()
-        });
-        moved.names().map(str::to_owned).collect()
+    /// This clip for `skeleton`, whose bones it may hold `farthest` blocks from their places at rest.
+    pub fn read(&self, skeleton: &Skeleton, farthest: f32) -> Result<Clip, String> {
+        match self.lent {
+            None => Clip::read_within(self.clip, skeleton, farthest),
+            Some(lent) => Clip::read_from(self.clip, lent, skeleton, farthest),
+        }
     }
 }
 
+/// The nodes that `clips` move in the model that plays them, and `head`, one more, by name; and for each clip why it is
+/// left out, if it is: a borrowed one never costs the model its own. `None` when its own move too many, and why is
+/// among `problems`.
+pub(super) fn bones_for(
+    models: Models<'_>,
+    head: Option<&str>,
+    clips: &[Found<'_>],
+    problems: &mut Vec<String>,
+) -> Option<(Skeleton, Vec<Option<String>>)> {
+    let skeleton = Skeleton::of(models.body, models.nodes, |name, target| {
+        let mut own = clips.iter().filter(|clip| clip.lent.is_none());
+        head == Some(name) || own.any(|own| own.clip.curves_for_target(target).is_some())
+    });
+    let moved = skeleton.names().count();
+    if moved > MOST_BONES {
+        problems.push(format!(
+            "its clips move {moved} nodes, at most {MOST_BONES}: it stays still"
+        ));
+        return None;
+    }
+    if clips.iter().all(|clip| clip.lent.is_none()) {
+        return Some((skeleton, vec![None; clips.len()]));
+    }
+    let all = Skeleton::of(models.body, models.nodes, |_, _| true);
+    let there: HashSet<&str> = all.names().collect();
+    let mut names: HashSet<&str> = skeleton.names().collect();
+    let mut lacking = BTreeSet::new();
+    let left_out = clips.iter().map(|clip| {
+        let moved = clip.lent?.moved_by(clip.clip);
+        let (its, others): (Vec<&str>, Vec<&str>) = moved.partition(|name| there.contains(name));
+        lacking.extend(others);
+        make_room(&mut names, &its)
+    });
+    let left_out = left_out.collect();
+    for name in lacking {
+        problems.push(format!(
+            "a clip of another model moves `{name}`, which its own has not"
+        ));
+    }
+    let skeleton = Skeleton::of(models.body, models.nodes, |name, _| names.contains(name));
+    Some((skeleton, left_out))
+}
+
+/// Adds the nodes `more`, that a borrowed clip moves, to `names`; or why there are too many, and none is added.
+fn make_room<'a>(names: &mut HashSet<&'a str>, more: &[&'a str]) -> Option<String> {
+    let new = more.iter().filter(|name| !names.contains(*name)).count();
+    let count = names.len() + new;
+    if count > MOST_BONES {
+        return Some(format!(
+            "with it, its clips move {count} nodes, at most {MOST_BONES}"
+        ));
+    }
+    names.extend(more.iter().copied());
+    None
+}
+
 /// What a model plays for a movement.
+#[derive(Clone, Copy)]
 pub(super) struct Plays<'a> {
     pub slot: BodySlot,
     /// The clip's name, and the model it is of when it is not the model's own.
@@ -73,18 +146,23 @@ pub(super) struct Plays<'a> {
     pub fade_ms: Option<u16>,
 }
 
-/// What more than the movements of a body moves in a model.
-#[derive(Default)]
-pub(super) struct Also<'a> {
-    pub clips: Vec<Found<'a>>,
-    /// A node, by name.
-    pub bone: Option<&'a str>,
-}
-
-impl Also<'_> {
-    fn is_empty(&self) -> bool {
-        self.clips.is_empty() && self.bone.is_none()
+/// Each of `plays` whose clip is there, with it.
+pub(super) fn find_plays<'a>(
+    models: Models<'a>,
+    lent: &'a Lent,
+    plays: impl Iterator<Item = Plays<'a>>,
+    problems: &mut Vec<String>,
+) -> Vec<(Plays<'a>, Found<'a>)> {
+    let mut named = Vec::new();
+    for said in plays {
+        match Found::new(models, lent, said.model, said.clip) {
+            Ok(clip) => named.push((said, clip)),
+            Err(problem) => {
+                problems.push(format!("{}: `{}`: {problem}", said.slot.name(), said.clip));
+            }
+        }
     }
+    named
 }
 
 /// The clips of a part's model, read for the nodes they move.
@@ -116,71 +194,22 @@ impl PartClips {
             stride: said.stride,
             fade_ms: said.fade_ms,
         });
-        Self::read_with(models, plays, &Also::default())
+        let mut problems = Vec::new();
+        let lent = Lent::new(models);
+        let named = find_plays(models, &lent, plays, &mut problems);
+        let clips: Vec<Found<'_>> = named.iter().map(|&(_, clip)| clip).collect();
+        let Some((skeleton, _)) = bones_for(models, None, &clips, &mut problems) else {
+            return (None, problems);
+        };
+        let filled = fill(&named, &skeleton, &mut problems);
+        if filled.is_empty() {
+            return (None, problems);
+        }
+        (Some(Self::of(skeleton, &filled)), problems)
     }
 
-    /// As [`Self::read`], its clips of any of `models`, its skeleton having what `also` moves too: with some of it, a model
-    /// is posed even when none of `plays` can be played.
-    pub(super) fn read_with<'a>(
-        models: Models<'_>,
-        plays: impl Iterator<Item = Plays<'a>>,
-        also: &Also<'_>,
-    ) -> (Option<Self>, Vec<String>) {
-        let nodes = models.nodes;
-        let mut problems = Vec::new();
-        let mut named = Vec::new();
-        for said in plays {
-            match Found::new(models, said.model, said.clip) {
-                Ok(clip) => named.push((said, clip)),
-                Err(problem) => {
-                    problems.push(format!("{}: `{}`: {problem}", said.slot.name(), said.clip));
-                }
-            }
-        }
-        let found = || named.iter().map(|(_, clip)| clip).chain(&also.clips);
-        let by_name: HashSet<String> = found().flat_map(|clip| clip.moves_by_name(nodes)).collect();
-        let skeleton = Skeleton::of(models.body, nodes, |name, target| {
-            let mut own = found().filter(|clip| clip.other.is_none());
-            also.bone == Some(name)
-                || by_name.contains(name)
-                || own.any(|own| own.clip.curves_for_target(target).is_some())
-        });
-        for name in &by_name {
-            if !skeleton.names().any(|bone| bone == name) {
-                problems.push(format!(
-                    "a clip of another model moves `{name}`, which its own has not"
-                ));
-            }
-        }
-        let moved = skeleton.names().count();
-        if moved > MOST_BONES {
-            problems.push(format!(
-                "its clips move {moved} nodes, at most {MOST_BONES}: it stays still"
-            ));
-            return (None, problems);
-        }
-        let mut filled = HashMap::new();
-        for (said, clip) in named {
-            let slot = said.slot;
-            let at = format!("{}: `{}`", slot.name(), said.clip);
-            match clip.read(&skeleton, nodes, FARTHEST) {
-                Ok(clip) => {
-                    if let Some(gap) = clip.gap().filter(|_| loops(slot)) {
-                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
-                    }
-                    let clip = SlotClip {
-                        clip: clip.whole(&skeleton),
-                        stride: said.stride,
-                        fade: said.fade_ms.map(|ms| Duration::from_millis(ms.into())),
-                    };
-                    filled.insert(slot, Arc::new(clip));
-                }
-                Err(problem) => problems.push(format!("{at}: {problem}")),
-            }
-        }
-        if filled.is_empty() && also.is_empty() {
-            return (None, problems);
-        }
+    /// The clips `filled` for `skeleton`, held at rest where it has none to stand in.
+    pub(super) fn of(skeleton: Skeleton, filled: &HashMap<BodySlot, Arc<SlotClip>>) -> Self {
         let idle = filled.get(&BodySlot::Idle).cloned();
         let idle = idle.unwrap_or_else(|| {
             Arc::new(SlotClip {
@@ -189,14 +218,42 @@ impl PartClips {
                 fade: None,
             })
         });
-        let slots = Slots::new(&filled, idle);
-        (Some(Self { skeleton, slots }), problems)
+        let slots = Slots::new(filled, idle);
+        Self { skeleton, slots }
     }
 
     /// The nodes its clips move, by name.
     pub fn bones(&self) -> impl Iterator<Item = &str> {
         self.skeleton.names()
     }
+}
+
+/// The clips `named`, read for `skeleton`, by their movements; what is wrong with the others is among `problems`.
+pub(super) fn fill(
+    named: &[(Plays<'_>, Found<'_>)],
+    skeleton: &Skeleton,
+    problems: &mut Vec<String>,
+) -> HashMap<BodySlot, Arc<SlotClip>> {
+    let mut filled = HashMap::new();
+    for (said, clip) in named {
+        let slot = said.slot;
+        let at = format!("{}: `{}`", slot.name(), said.clip);
+        match clip.read(skeleton, FARTHEST) {
+            Ok(clip) => {
+                if let Some(gap) = clip.gap().filter(|_| loops(slot)) {
+                    problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                }
+                let clip = SlotClip {
+                    clip: clip.whole(skeleton),
+                    stride: said.stride,
+                    fade: said.fade_ms.map(|ms| Duration::from_millis(ms.into())),
+                };
+                filled.insert(slot, Arc::new(clip));
+            }
+            Err(problem) => problems.push(format!("{at}: {problem}")),
+        }
+    }
+    filled
 }
 
 /// A node of a part, or of a creature, that its clips move: its `Transform` is written here, every frame.
