@@ -25,11 +25,9 @@ pub(super) use slope::Body;
 use super::boxes::{axis_index, tex_coord_fraction};
 use super::joins::face_texture;
 use super::mesh::quad_indices;
-use super::{
-    ChunkMesh, FACES, FaceAxes, PaddedChunk, add, corner_shading, hidden_faces, scale, vertex_light,
-};
+use super::{ChunkMesh, PaddedChunk, add, corner_shading, hidden_faces, scale, vertex_light};
 use crate::BlockId;
-use crate::appearance::{BlockAppearances, FaceTexture};
+use crate::appearance::{BlockAppearances, FACES, FaceAxes, FaceTexture};
 use crate::light::Light;
 use crate::registry::{BlockRegistry, BlockType};
 use crate::shape::GRID;

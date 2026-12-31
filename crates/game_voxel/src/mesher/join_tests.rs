@@ -7,7 +7,7 @@ use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::{UnitFace, unit_faces};
 use super::*;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
-use crate::appearance::{MovingLooks, MovingState};
+use crate::appearance::{MovingLooks, MovingState, texture_axes};
 use crate::mesher::{mesh_greedy, mesh_naive};
 use crate::registry::BlockFlags;
 use crate::tiles::{FULL_TILES, TileMethod};

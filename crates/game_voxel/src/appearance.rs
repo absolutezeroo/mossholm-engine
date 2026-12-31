@@ -8,12 +8,13 @@ use std::sync::Arc;
 use crate::BlockId;
 use crate::chunk::storage::ChunkStorage;
 use crate::emission::MAX_LIGHT_LEVEL;
-use crate::mesher::texture_axes;
 use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};
 use crate::spatial::coords::BlockPos;
 use crate::spatial::face::Face;
 use crate::tiles::{JoinedSides, Joins, Tiled};
 
+pub use axes::texture_axes;
+pub(crate) use axes::{FACES, FaceAxes, direction_face};
 pub use model::{
     MAX_CHUNK_MODEL_QUADS, MAX_MODEL_QUADS, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner,
     ModelFace, ModelLooks, ModelQuad, ModelState, NumberedFace,
@@ -24,6 +25,7 @@ pub use moving::{
 };
 pub use offset::{Away, FINE_TURN_COS_SIN, FINE_TURNS, MAX_OFFSET, Moved, Offset};
 
+mod axes;
 mod model;
 mod moving;
 mod offset;

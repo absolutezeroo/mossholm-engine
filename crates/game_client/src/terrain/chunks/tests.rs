@@ -218,7 +218,7 @@ fn position(vertex: &TerrainVertex) -> [f32; 3] {
 
 /// The UV the shader derives (`vertex.wesl`): the position along the face's texture axes.
 fn derived_uv(vertex: &TerrainVertex) -> [f32; 2] {
-    let (u, v) = game_voxel::mesher::texture_axes(vertex.face);
+    let (u, v) = game_voxel::appearance::texture_axes(vertex.face);
     let along = |axis: game_voxel::Face| {
         let p = position(vertex);
         let a = axis.offset().map(|c| c as f32);

@@ -1,9 +1,11 @@
 //! The texture of a face, and what joining blocks change of it: the tile their neighbours choose,
 //! and the faces two of them hide between each other.
 
-use super::{FaceAxes, PaddedChunk, add, direction_face, hidden_faces, scale};
+use super::{PaddedChunk, add, hidden_faces, scale};
 use crate::BlockId;
-use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, Moved};
+use crate::appearance::{
+    BlockAppearance, BlockAppearances, FaceAxes, FaceFlags, FaceTexture, Moved, direction_face,
+};
 use crate::registry::BlockRegistry;
 use crate::spatial::face::Face;
 use crate::tiles::{JoinedSides, Joins, SIDE_STEPS, Tiled};

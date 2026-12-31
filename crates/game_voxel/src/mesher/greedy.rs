@@ -44,11 +44,11 @@ use super::buried::Buried;
 use super::joins::{face_texture, joined_texture};
 use super::mesh::quad_indices;
 use super::{
-    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
-    drawn_as_boxes, hidden_by_a_join, models, moving, push_boxes, scale,
+    ChunkMesh, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot, drawn_as_boxes,
+    hidden_by_a_join, models, moving, push_boxes, scale,
 };
 use crate::BlockId;
-use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
+use crate::appearance::{BlockAppearances, FACES, FaceAxes, FaceFlags, FaceTexture};
 use crate::light::Light;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ALL_FACES;

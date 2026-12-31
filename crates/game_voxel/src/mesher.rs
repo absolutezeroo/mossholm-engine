@@ -41,7 +41,7 @@ pub use moving::MovingCell;
 
 use std::sync::Arc;
 
-use crate::appearance::BlockAppearances;
+use crate::appearance::{BlockAppearances, FACES, FaceAxes};
 use crate::chunk::storage::ChunkStorage;
 use crate::emission::MAX_LIGHT_LEVEL;
 use crate::light::{ChunkCells, Light, LightHood};
@@ -384,82 +384,6 @@ impl PaddedChunk {
         let [x, y, z] = p.map(|c| c + 1);
         self.blocks[(x + z * PADDED + y * PADDED * PADDED) as usize]
     }
-}
-
-/// One face direction. The outward normal comes from `face`; `u × v = normal` so quads wind
-/// counter-clockwise seen from outside (Bevy's front face; right-handed, Y up), and
-/// `tex_u × tex_v = -normal` so the texture is not mirrored seen from outside (image `x`
-/// right, image `y` down). Side faces have `tex_v` = down: textures stand upright.
-struct FaceAxes {
-    face: Face,
-    u: [i32; 3],
-    v: [i32; 3],
-    tex_u: [i32; 3],
-    tex_v: [i32; 3],
-}
-
-const FACES: [FaceAxes; 6] = [
-    FaceAxes {
-        face: Face::PosX,
-        u: [0, 1, 0],
-        v: [0, 0, 1],
-        tex_u: [0, 0, -1],
-        tex_v: [0, -1, 0],
-    },
-    FaceAxes {
-        face: Face::NegX,
-        u: [0, 0, 1],
-        v: [0, 1, 0],
-        tex_u: [0, 0, 1],
-        tex_v: [0, -1, 0],
-    },
-    // Seen from above, image right is east (+X) and image top is north (-Z), as on a map.
-    FaceAxes {
-        face: Face::PosY,
-        u: [0, 0, 1],
-        v: [1, 0, 0],
-        tex_u: [1, 0, 0],
-        tex_v: [0, 0, 1],
-    },
-    FaceAxes {
-        face: Face::NegY,
-        u: [1, 0, 0],
-        v: [0, 0, 1],
-        tex_u: [1, 0, 0],
-        tex_v: [0, 0, -1],
-    },
-    FaceAxes {
-        face: Face::PosZ,
-        u: [1, 0, 0],
-        v: [0, 1, 0],
-        tex_u: [1, 0, 0],
-        tex_v: [0, -1, 0],
-    },
-    FaceAxes {
-        face: Face::NegZ,
-        u: [0, 1, 0],
-        v: [1, 0, 0],
-        tex_u: [-1, 0, 0],
-        tex_v: [0, -1, 0],
-    },
-];
-
-/// The directions of `face`'s texture in the world, as the faces they point to: (image right,
-/// image down), as the mesher draws it (an oriented block's appearance turns its
-/// faces' images with the same turn as its shapes, `game_content`'s `oriented`).
-#[must_use]
-pub fn texture_axes(face: Face) -> (Face, Face) {
-    let axes = FACES
-        .iter()
-        .find(|axes| axes.face == face)
-        .map_or(([1, 0, 0], [0, -1, 0]), |axes| (axes.tex_u, axes.tex_v));
-    (direction_face(axes.0), direction_face(axes.1))
-}
-
-/// The face whose outward normal is the unit vector `direction`.
-fn direction_face(direction: [i32; 3]) -> Face {
-    let axis = direction.iter().position(|&c| c != 0).unwrap_or(0);
-    crate::shape::axis_face(axis, direction.get(axis).is_some_and(|&c| c > 0))
 }
 
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {

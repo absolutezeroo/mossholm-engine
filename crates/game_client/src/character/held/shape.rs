@@ -14,8 +14,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_content::item_looks::IconPlace;
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, Face,
-    appearance::{BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved},
-    mesher::texture_axes,
+    appearance::{
+        BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved, texture_axes,
+    },
     registry::Links,
 };
 

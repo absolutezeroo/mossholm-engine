@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use super::{Columns, FaceKey, SIZE, Slices, cell_of, merge_slice, mesh_greedy};
 use crate::BlockId;
-use crate::appearance::BlockAppearances;
-use crate::mesher::{FACES, PaddedChunk};
+use crate::appearance::{BlockAppearances, FACES};
+use crate::mesher::PaddedChunk;
 use crate::registry::BlockRegistry;
 
 /// How the faces of full cubes merge: numbers of quads. What each question leaves out of a face's
