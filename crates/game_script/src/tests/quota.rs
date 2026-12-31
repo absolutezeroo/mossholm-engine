@@ -320,6 +320,59 @@ fn commands_about_creatures_are_not_taken_from_the_edits() {
     assert_eq!(host.decide(Flat, &breaking(7)).1, None);
 }
 
+/// Several packs that each ask for more than their share, at every decision they are given: all together they are made
+/// what a tick has, and what they owe stays within one event each, however long it lasts.
+#[test]
+fn noisy_decisions_never_owe_more_and_more() {
+    let asks = "for _ = 1, 64 do items.craft(7, 'ns:made', 1) end";
+    let mut host = host(Limits::default());
+    for hook in [
+        "blocks.on_breaking",
+        "blocks.on_placing",
+        "containers.on_putting",
+        "items.on_taking_off",
+    ] {
+        let pack = hook.replace('.', "_");
+        host.load(
+            &format!("{pack}:a"),
+            &format!("{hook}(function() {asks} end)"),
+        )
+        .expect("loads");
+    }
+    let events = [
+        breaking(7),
+        Event::BlocksPlacing(BlocksPlacingEvent {
+            player: 7,
+            at: Pos { x: 4, y: 0, z: -4 },
+            block: "ns:block".to_owned(),
+        }),
+        putting(1),
+        Event::ItemsTakingOff(ItemsTakingOffEvent {
+            player: 7,
+            item: "ns:ring".to_owned(),
+            place: "ns:finger".to_owned(),
+            slot: 8194,
+        }),
+    ];
+    let made: Vec<usize> = (0..100)
+        .map(|_| {
+            for event in events.iter().chain(&events) {
+                host.decide(Flat, event);
+            }
+            run(&mut host).commands.len()
+        })
+        .collect();
+    // Of those that count for 16, a tick has 64: each of the four may be one event of 64 past it.
+    assert!(made.iter().sum::<usize>() <= (100 + 4) * 64, "{made:?}");
+    // Nor is any of them kept from asking.
+    assert!(made.iter().sum::<usize>() >= 90 * 64, "{made:?}");
+    let paid = (1..=100).find(|_| {
+        run(&mut host);
+        !host.owes()
+    });
+    assert!(paid.is_some_and(|ticks| ticks <= 5), "{paid:?}");
+}
+
 /// Packs that decide the same thing: one that spends what all of them have leaves the others their share.
 #[test]
 fn a_noisy_pack_closes_no_decision_of_another() {

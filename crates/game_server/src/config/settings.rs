@@ -616,7 +616,8 @@ server_settings! {
             format!(
                 "Seconds in which a script may fail, among the last `script_failure_seconds`, before it is\n\
                  stopped until `/scripts reload`; 1 stops it at its first failure. Past 1, an error of a\n\
-                 script asked about an action refuses that action and does not count.\n\
+                 script asked about an action refuses that action and does not count; one that runs too\n\
+                 long or out of memory there is stopped at once.\n\
                  Range: {} to {}.",
                 scripts::FAILURES_RANGE.start(),
                 scripts::FAILURES_RANGE.end()
@@ -647,8 +648,9 @@ server_settings! {
             format!(
                 "Commands the scripts of one pack ask in one tick, one that moves many stacks\n\
                  counting for more; past them its next events wait. Asked as a player's action is\n\
-                 decided, they have as much again, past which those actions are refused; and as\n\
-                 blocks give, past which the blocks give what their packs say.\n\
+                 decided, they have as much again, past which those actions are refused, those on\n\
+                 creatures apart from the others; and as blocks give, past which the blocks give\n\
+                 what their packs say.\n\
                  Range: {} to {}.",
                 scripts::COMMANDS_PER_TICK_RANGE.start(),
                 scripts::COMMANDS_PER_TICK_RANGE.end()
@@ -656,7 +658,8 @@ server_settings! {
         /// Commands the scripts of all packs ask in one tick.
         script_commands_per_tick: u32 = 1024, range(scripts::COMMANDS_PER_TICK_RANGE),
             format!(
-                "The same for all packs together.\n\
+                "The same for all packs together. Past it, one asked about an action may still ask for less\n\
+                 than an equal share of it, so that a noisy pack has no action of another refused.\n\
                  Range: {} to {}.",
                 scripts::COMMANDS_PER_TICK_RANGE.start(),
                 scripts::COMMANDS_PER_TICK_RANGE.end()

@@ -132,6 +132,25 @@ fn errors_in_decisions_never_stop_the_script() {
     }
 }
 
+/// Where one second of failures stops a script, however the settings say it, an error in a decision does as well.
+#[test]
+fn an_error_in_a_decision_stops_a_script_that_its_first_failure_stops() {
+    for (failures, failure_seconds) in [(1, 60), (10, 1)] {
+        let mut host = host(Limits {
+            failures,
+            failure_seconds,
+            ..Limits::default()
+        });
+        host.load("ns:test", "blocks.on_breaking(function() error('no') end)")
+            .expect("loads");
+        host.decide(Flat, &breaking(7));
+        assert!(
+            run(&mut host).failures[0].stopped,
+            "{failures} of {failure_seconds}"
+        );
+    }
+}
+
 /// The questions too many are an error a script may catch: it goes on with all it holds, and is still told no.
 #[test]
 fn a_question_too_many_is_an_error_of_the_script() {

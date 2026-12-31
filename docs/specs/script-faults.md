@@ -65,6 +65,8 @@ question too many.
   share go first. Without it, two noisy packs with old events spend the total, and a quiet one waits behind them all.
 - A pack that had no turn in a tick has the first of the next (review of 2026-12-31): the share of one tick alone let two
   packs with old events of 1024 commands hold a new one back for minutes.
+- What decisions owe together is paid back by each pack at its equal share a tick, not at its own quota: from three
+  noisy packs up, the total would otherwise grow for as long as they last (second review of 2026-12-31).
 - An account is paid at the end of a run. The server runs the scripts while something is owed, or a debt would last as
   long as nothing happens.
 

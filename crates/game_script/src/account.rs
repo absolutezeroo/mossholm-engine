@@ -41,6 +41,9 @@ pub(crate) enum Asking {
 }
 
 impl Asking {
+    pub(crate) const ALL: [Self; 3] = [Self::Players, Self::Creatures, Self::Gives];
+
+    /// The kind of `hook`, which must be a question.
     pub(crate) fn of(hook: Hook) -> Self {
         match hook {
             Hook::CreaturesUsing | Hook::CreaturesHarming => Self::Creatures,
@@ -69,21 +72,24 @@ impl Accounts {
         }
     }
 
-    /// Counts `cost` more of it.
-    pub(crate) fn spend_beside(&mut self, asking: Asking, cost: usize) {
-        let account = match asking {
+    fn beside_mut(&mut self, asking: Asking) -> &mut Account {
+        match asking {
             Asking::Players => &mut self.players,
             Asking::Creatures => &mut self.creatures,
             Asking::Gives => &mut self.gives,
-        };
-        account.spend(cost);
+        }
     }
 
-    /// Each pays its quota at the end of a tick.
-    pub(crate) fn pay(&mut self, quota: usize) {
-        let beside = [&mut self.players, &mut self.creatures, &mut self.gives];
-        for account in beside.into_iter().chain([&mut self.events]) {
-            account.pay(quota);
+    /// Counts `cost` more of it.
+    pub(crate) fn spend_beside(&mut self, asking: Asking, cost: usize) {
+        self.beside_mut(asking).spend(cost);
+    }
+
+    /// A tick ends: the events pay `quota`, and what was asked about each kind what `beside` says of it.
+    pub(crate) fn pay(&mut self, quota: usize, beside: impl Fn(Asking) -> usize) {
+        self.events.pay(quota);
+        for asking in Asking::ALL {
+            self.beside_mut(asking).pay(beside(asking));
         }
     }
 

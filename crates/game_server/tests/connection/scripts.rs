@@ -11,7 +11,7 @@ use game_persistence::{DbSettings, ModEntry, WorldDb};
 use game_protocol::{BoundedText, ClientIntent, ScreenValue, UiToClient, WorldToClient};
 use game_server::{
     ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings, ServerRights,
-    TouchRules, insert_scripts,
+    TouchRules, insert_scripts, watch_scripts,
 };
 use game_sim::{Items, Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Cell, ItemTypeId};
@@ -1158,6 +1158,42 @@ fn a_script_that_decides_and_runs_too_long_stays_closed_and_an_admin_is_told() {
     }
     let after = [first, second].map(|cell| server_block(&net, cell));
     assert_eq!(after, before);
+}
+
+/// The scripts loaded again are older than what their pack keeps: they are stopped, and who may load them again is told
+/// so, once.
+#[test]
+fn an_admin_is_told_of_a_script_that_a_reload_stops() {
+    const SOURCE: &str = "blocks.on_broken(function() end)";
+    let mut net = Net::new();
+    net.own_player();
+    let newer = PackScript {
+        name: "ns:test".to_owned(),
+        source: SOURCE.to_owned(),
+        data_version: 2,
+    };
+    insert_scripts(&mut net.server, &[newer], &[]);
+    let temp = TempDir::new("script-reload");
+    let pack = temp.path().join("ns");
+    std::fs::create_dir_all(pack.join("scripts")).unwrap();
+    let manifest = r#"(id: "ns", version: "1.0.0", api_version: 1, data_version: 1)"#;
+    std::fs::write(pack.join("pack.ron"), manifest).unwrap();
+    std::fs::write(pack.join("scripts/test.luau"), SOURCE).unwrap();
+    watch_scripts(&mut net.server, temp.path(), &["ns".to_owned()]);
+    let owner = (net.server.world().resource::<ServerRights>())
+        .rights_of(game_persistence::IdentityProvider::LocalHost);
+    net.server.world_mut().entity_mut(net.link).insert(owner);
+
+    send_command(&mut net, 1, "scripts reload");
+    net.step_until(|net| is_told(net, "The script ns:test is stopped"));
+    for _ in 0..60 {
+        net.step();
+    }
+    let received = net.client.world().resource::<Received>();
+    let told = (received.messages.iter()).filter(|message| {
+        matches!(message, WorldToClient::Notice { text, .. } if text.as_str().contains("is stopped"))
+    });
+    assert_eq!(told.count(), 1);
 }
 
 /// The first break gives what a recipe takes, has it made, and drops two of what it took away from

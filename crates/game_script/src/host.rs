@@ -17,7 +17,7 @@ use crate::bindings::{
     StorageUpgradeEvent, TimersFiredEvent,
 };
 use crate::event::Event;
-use crate::faults::{Faults, LoadAgain, LoadedAgain, decides};
+use crate::faults::{Faults, LoadAgain, LoadedAgain, decides, most};
 use crate::limits::{CLOCK_MS, Limits, MOST_STACKS};
 use crate::mods::{Others, pack_of};
 use crate::script::{Fault, Script, ScriptWorld, link, opens, writes_data};
@@ -314,7 +314,7 @@ impl<W: 'static> Hearing<W> {
         fault: Fault,
     ) -> Failure {
         self.counts.failed = self.counts.failed.saturating_add(1);
-        let refused_alone = decides(hook) && !fault.lost && limits.failures > 1;
+        let refused_alone = decides(hook) && !fault.lost && most(limits) > 1;
         let too_many = !refused_alone && self.faults.count(limits, now, rate);
         let closed = fault.lost && self.script.hears.iter().copied().any(decides);
         if too_many || closed {
@@ -343,6 +343,8 @@ pub struct ScriptHost<W: 'static> {
     /// The modules every script may use.
     allowed: Vec<String>,
     scripts: Vec<Hearing<W>>,
+    /// How many packs are asked about each kind of [`Asking`], in its order: a script hears the same while it is there.
+    asked: [usize; Asking::ALL.len()],
     /// What each pack keeps, by name: what was saved, and what its scripts set.
     packs: Vec<(String, Pack)>,
     /// The `data_version` of each pack with a script.
@@ -500,6 +502,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             limits,
             allowed,
             scripts: Vec::new(),
+            asked: [0; Asking::ALL.len()],
             packs: Vec::new(),
             declared: BTreeMap::new(),
             incomplete: BTreeSet::new(),
@@ -554,6 +557,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             failure: None,
             timers: self.kept.remove(name).unwrap_or_default(),
         });
+        self.asked = self.count_asked();
         Ok(lines)
     }
 
@@ -1067,14 +1071,27 @@ impl<W: ScriptWorld> ScriptHost<W> {
         if (self.accounts.beside(asking)).is_open(limits.tick_commands) {
             return true;
         }
-        let is_asked = |hook: Hook| {
-            (decides(hook) || hook == Hook::ItemsBlockGives) && Asking::of(hook) == asking
-        };
-        let packs: BTreeSet<usize> = (self.scripts.iter())
-            .filter(|hearing| hearing.script.hears.iter().any(|&hook| is_asked(hook)))
-            .map(|hearing| hearing.pack)
-            .collect();
-        own.is_open(limits.tick_commands / packs.len().max(1))
+        own.is_open(self.share_of(asking))
+    }
+
+    /// An equal share of what all packs together may ask in a tick beside their answers about `asking`.
+    fn share_of(&self, asking: Asking) -> usize {
+        self.limits.tick_commands / self.asked[asking as usize].max(1)
+    }
+
+    /// How many packs are asked about each kind.
+    fn count_asked(&self) -> [usize; Asking::ALL.len()] {
+        let asks = |hook: Hook| decides(hook) || hook == Hook::ItemsBlockGives;
+        Asking::ALL.map(|asking| {
+            let packs: BTreeSet<usize> = (self.scripts.iter())
+                .filter(|hearing| {
+                    (hearing.script.hears.iter())
+                        .any(|&hook| asks(hook) && Asking::of(hook) == asking)
+                })
+                .map(|hearing| hearing.pack)
+                .collect();
+            packs.len()
+        })
     }
 
     /// Leaves `commands` of `script`, asked as it was asked about `hook`, for the next run, and counts them.
@@ -1605,9 +1622,19 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 0
             };
         }
-        self.accounts.pay(self.limits.tick_commands);
+        // Where all packs together asked for more than a tick has, each pays its share of it and no more: paying all it
+        // has alone, several would ask again sooner than what they asked together is paid, and owe more each tick.
+        let (all, own) = (self.limits.tick_commands, self.limits.pack_tick_commands);
+        let paid = Asking::ALL.map(|asking| {
+            if self.accounts.beside(asking).is_open(all) {
+                own
+            } else {
+                own.min(self.share_of(asking))
+            }
+        });
+        self.accounts.pay(all, |_| all);
         for (name, pack) in &mut self.packs {
-            pack.accounts.pay(self.limits.pack_tick_commands);
+            pack.accounts.pay(own, |asking| paid[asking as usize]);
             pack.take_changes(name, &mut tick.changes);
         }
         for hearing in &mut self.scripts {

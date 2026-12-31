@@ -816,8 +816,9 @@ Written 2026-12-26, not yet built or tested.
 there refuses it. Areas stay the way to protect places: they cost no script and cover nothing
 more. Cases, each settled:
 
-- **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing, is
-  stopped and refuses all it is asked about until `/scripts reload`: nothing is opened by failing (ADR 0104).
+- **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing on what it
+  hears afterwards or on what blocks give, is stopped and refuses all it is asked about until `/scripts reload`:
+  nothing is opened by failing (ADR 0104).
 - **One that does not load**: decides nothing; the log says so.
 - **Cost**: only for an edit the server's checks and cooldown would take, at most
   `script_tick_steps` of decisions a tick, past which edits are refused.

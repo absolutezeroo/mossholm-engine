@@ -53,7 +53,7 @@ Chosen options: **2 and 5**.
 - Positive: the usual mistakes cost one event. No command is refused for want of quota, so `storage` never says that something was done when it was not.
 - Negative: an event that failed is lost. A script that notes what it protects as it is placed may miss one placement, and that block is then not protected, where today everything would be closed.
 - Negative: a player who can make a protecting script trap closes it for everyone, as today; now far rarer, since questions no longer trap.
-- Negative: a tick may make more than 1024 commands: the last event started may add up to 1024 (64 commands of cost 16).
+- Negative: a tick may make more than 1024 commands: the last event started may add up to 1024 (64 commands of cost 16). Asked as actions are decided, one such event of each pack that decides.
 - What changes for agents or the code: INV-09 also allows loading a script again off the tick; `RULES` of the script API, `docs/specs/scripting.md`, `config/server.ron.example`.
 
 ### What packs and scripts can do with it
@@ -96,12 +96,13 @@ The decision stands. Five rules make it hold where it did not:
 
 - **Who waited goes first.** An equal share of each tick was not enough: two packs whose old events each spend a whole tick left none to a newer event until all of theirs had run, minutes later, while a script that notes what it protects had not heard of it. A pack that had something to hear and no turn in a tick now comes before the others in the next, whether the commands or the steps ran out.
 - **What is asked about creatures has an account of its own**, as its steps have.
-- **The total of the decisions closes nobody under an equal share of it**: past 1024, a pack that decides may still ask that much, so that a noisy one never has the edits judged by another refused.
-- **A timer that fails again and again waits twice as long each time**, a minute at most. Heard each second, it stopped its script in nine seconds, and again after each reload.
+- **The total of the decisions closes nobody under an equal share of it**: past 1024, a pack that decides may still ask that much, so that the commands of a noisy one never have the edits judged by another refused. While the total is owed, each pack pays back that share a tick and not its 512: paying more than the total does, three noisy packs would owe more each tick, for as long as they last.
+- **One timer that fails again and again waits twice as long each time**, a minute at most. Heard each second, it stopped its script in nine seconds, and again after each reload. Several of them may still stop it.
 - **A Lua error as a script decides does not count towards its stop** (the owner's decision). That action is refused, and nothing opens. Counted, it let a player who does again and again the one thing a script is wrong about close all it protects, for everyone, in ten seconds. A trap still closes the script at once, and its errors on the events it hears afterwards, or on what blocks give, still count: a script that decides and fails there ten times a minute is closed. With `script_failures: 1`, the first failure stops a script, whatever it is. The price: a script wrong in its decisions is never stopped for it, and says so in the log, at most once an interval.
 
 ## Open points and references
 
 - Settled by the owner on 2026-12-30: a deciding script stays closed after a trap, until a reload.
+- **The steps of the decisions stay common to all packs.** A pack whose handler takes nearly 2 million of them has the edits that others judge refused once five or six edits are decided in one tick, until the next. A share for each pack, as for the commands, would lengthen the worst tick by up to 2 million steps a pack: not decided.
 - Not measured yet: whether each way of running out of memory ends in a Lua error or a trap. Both are handled.
 - wasmtime 48.0.12, read 2026-12-30: `set_trapped` in `src/runtime/func.rs` and `component/store.rs`, refused in `component/func.rs` (`CannotEnterComponent`).
