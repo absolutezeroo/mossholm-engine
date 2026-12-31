@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::{Buckets, Channel, ChunkLightCells, LAST, LightWorld, SIDE};
-use crate::light::MAX_LIGHT_LEVEL;
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::light::region::{LightCell, SKY, emission_channel, sent};
 use crate::spatial::coords::{BlockPos, CHUNK_VOLUME, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;

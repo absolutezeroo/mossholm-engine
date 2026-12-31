@@ -3,9 +3,9 @@
 
 use super::state::{BlockType, Branching, Loss, PropertyId, Remains};
 use super::{BlockFlags, BlockRegistry};
+use crate::emission::{Dampening, Emission, MAX_LIGHT_LEVEL};
 use crate::fluid::{FluidMotion, FluidState};
 use crate::interact::Interact;
-use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
 use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::spatial::raycast::Face;

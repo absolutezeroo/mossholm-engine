@@ -7,7 +7,8 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::chunk::columns::ColumnMask;
-use crate::light::{Dampening, Emission, LightRegion, flood_light};
+use crate::emission::{Dampening, Emission};
+use crate::light::{LightRegion, flood_light};
 use crate::shape::ALL_FACES;
 use crate::{BlockId, Cell};
 

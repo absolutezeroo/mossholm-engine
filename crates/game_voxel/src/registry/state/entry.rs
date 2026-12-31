@@ -5,9 +5,9 @@ use super::{
     BlockType, BlockTypeDef, Branching, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyAlias,
     PropertyDef, PropertyId, Remains, TypeError, ValueAlias,
 };
+use crate::emission::{Dampening, Emission};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
-use crate::light::{Dampening, Emission};
 use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::registry::multi_cell::{PART, Parts};
@@ -242,7 +242,7 @@ impl TypeEntry {
         }
         if def
             .sky_cap
-            .is_some_and(|cap| !(1..crate::light::MAX_LIGHT_LEVEL).contains(&cap))
+            .is_some_and(|cap| !(1..crate::emission::MAX_LIGHT_LEVEL).contains(&cap))
         {
             return Err(TypeError::BadSkyCap(name));
         }

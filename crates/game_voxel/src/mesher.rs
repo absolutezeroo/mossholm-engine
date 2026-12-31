@@ -43,7 +43,8 @@ use std::sync::Arc;
 
 use crate::appearance::BlockAppearances;
 use crate::chunk::storage::ChunkStorage;
-use crate::light::{ChunkCells, Light, LightHood, MAX_LIGHT_LEVEL};
+use crate::emission::MAX_LIGHT_LEVEL;
+use crate::light::{ChunkCells, Light, LightHood};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;

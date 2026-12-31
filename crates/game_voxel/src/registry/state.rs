@@ -14,9 +14,9 @@ mod entry;
 use super::multi_cell::MultiCell;
 use super::signal::SignalShape;
 use super::{MAX_BLOCK_NAME_LEN, MAX_PROPERTIES};
+use crate::emission::{Dampening, Emission};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
-use crate::light::{Dampening, Emission};
 use crate::mining::Mining;
 use crate::motion::Motion;
 #[cfg(doc)]

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use super::world::Part;
-use super::{ChunkLight, Light, MAX_LIGHT_LEVEL};
+use super::{ChunkLight, Light};
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::spatial::coords::{BlockPos, ChunkPos};
 
 /// Side of a mesh's sample: the chunk and one cell around it.

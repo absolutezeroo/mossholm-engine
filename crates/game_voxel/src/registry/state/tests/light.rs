@@ -65,7 +65,7 @@ fn each_state_emits_its_own_light() {
 /// states that all take nothing are a type without any; one entry per state or none.
 #[test]
 fn each_state_dampens_light_on_its_own() {
-    use crate::light::Dampening;
+    use crate::emission::Dampening;
     let shut = Dampening::new(3, 15, 0).unwrap();
     let defs: Vec<BlockDef> = std::iter::once(air())
         .chain(keys(&furnace_type()).iter().map(|key| block(key)))
@@ -126,11 +126,11 @@ fn a_types_sky_cap_is_read_for_its_states_and_bounded() {
     );
     assert_eq!(
         registry.sky_cap(BlockId::AIR),
-        crate::light::MAX_LIGHT_LEVEL
+        crate::emission::MAX_LIGHT_LEVEL
     );
     assert_eq!(
         registry.sky_cap(BlockId(u16::MAX)),
-        crate::light::MAX_LIGHT_LEVEL
+        crate::emission::MAX_LIGHT_LEVEL
     );
     for cap in [0, 15, 200] {
         let refused = BlockTypeDef {

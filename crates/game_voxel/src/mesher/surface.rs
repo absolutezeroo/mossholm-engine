@@ -24,9 +24,9 @@ use super::mesh::quad_indices;
 use super::{ChunkMesh, FACES, FaceAxes};
 use crate::BlockId;
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
 use crate::fluid::FluidState;
-use crate::light::MAX_LIGHT_LEVEL;
 use crate::spatial::coords::CHUNK_SIZE;
 use crate::spatial::raycast::Face;
 

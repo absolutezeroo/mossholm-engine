@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::BlockId;
 use crate::chunk::storage::ChunkStorage;
-use crate::light::MAX_LIGHT_LEVEL;
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::mesher::texture_axes;
 use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};
 use crate::spatial::coords::BlockPos;

@@ -8,6 +8,7 @@ pub mod appearance;
 mod block_id;
 mod cell;
 pub mod chunk;
+mod emission;
 pub mod far;
 pub mod fluid;
 pub mod interact;

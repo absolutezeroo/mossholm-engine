@@ -3,8 +3,8 @@
 //! bottom half that declares `holds_fluid`.
 
 use crate::BlockId;
+use crate::emission::Emission;
 use crate::fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion};
-use crate::light::Emission;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, PropertyDef};
 use crate::shape::{Box16, Shape, StateShapes};
 use crate::spatial::raycast::Face;
