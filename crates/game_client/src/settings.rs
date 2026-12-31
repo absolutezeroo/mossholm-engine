@@ -59,7 +59,7 @@ pub use packs::{PackOptions, load_pack_options};
 pub use player_folder::{TakenOver, data_dir, take_over_old_folders};
 pub use store::{SaveStatus, SettingsStore};
 
-pub use crate::net::view_wanted::ViewDistance;
+pub use crate::video_options::view_distance::ViewDistance;
 
 use crate::content::default_content_dir;
 use crate::fields::FieldType;

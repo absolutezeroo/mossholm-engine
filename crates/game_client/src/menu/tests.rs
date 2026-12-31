@@ -36,7 +36,7 @@ fn app() -> App {
         crate::settings::plugin,
     ))
     .add_sub_state::<ClientPhase>()
-    .init_resource::<crate::net::view_wanted::ViewDistance>()
+    .init_resource::<crate::video_options::view_distance::ViewDistance>()
     .init_resource::<crate::shading::fog::FogSettings>()
     .init_resource::<crate::video_options::VideoSettings>()
     .init_resource::<crate::terrain::far::FarViewSettings>()

@@ -29,7 +29,6 @@ use crate::local_player::LocalPlayer;
 use crate::net::edit_trace::EditTrace;
 use crate::net::inventory::InventoryMirror;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
-use crate::net::view_wanted::ViewDistance;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::FlySpeed;
@@ -40,6 +39,7 @@ use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::GrantedFarView;
 use crate::terrain::far::{FarTiles, FarViewSettings};
 use crate::terrain::meshing::MeshQueue;
+use crate::video_options::view_distance::ViewDistance;
 
 /// A snapshot of the client's debug state, in the game's own types (fixed-point positions,
 /// raw yaw). Conversions to display units happen in the consumers.

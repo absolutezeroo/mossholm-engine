@@ -27,7 +27,6 @@ pub(crate) use pre_game::Downloading;
 pub(crate) use pre_game::ServerPacks;
 pub(crate) use server_files::apply::{ServerFiles, SessionPictures};
 pub mod view_distance;
-pub mod view_wanted;
 mod world_sync;
 
 pub use world_sync::ChunkRevisions;

@@ -1,6 +1,8 @@
 //! What the player chose of the picture: the `video` and `window` sections of `client.ron`.
 //! `video` applies them, above; the terrain and the light read theirs.
 
+pub mod view_distance;
+
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 

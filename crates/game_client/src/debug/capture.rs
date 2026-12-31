@@ -27,9 +27,9 @@ use serde::Serialize;
 use crate::debug_options::chord::key_label;
 use crate::debug_options::remote_settings::RemoteSettings;
 use crate::debug_options::{DebugAction, DebugSettings};
-use crate::net::view_wanted::ViewDistance;
 use crate::terrain::meshing::{MeshThreads, MeshingSettings};
 use crate::terrain::places::WorkPlaces;
+use crate::video_options::view_distance::ViewDistance;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum CaptureError {

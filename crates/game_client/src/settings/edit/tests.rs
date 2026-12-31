@@ -7,8 +7,8 @@ use super::super::disk::write_file_atomically;
 use super::super::store::{self, Forced, StoreInfo};
 use super::*;
 use crate::debug_options::DebugSettings;
-use crate::net::view_wanted::ViewDistance;
 use crate::shading::fog::FogSettings;
+use crate::video_options::view_distance::ViewDistance;
 
 const VIEW: SettingKey = SettingKey::new("", "view_distance");
 const FOG_START: SettingKey = SettingKey::new("fog", "start_fraction");

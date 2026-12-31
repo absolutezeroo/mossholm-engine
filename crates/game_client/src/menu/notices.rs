@@ -17,11 +17,11 @@ use crate::app_state::AppState;
 use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::silence::ServerSilence;
 use crate::net::view_distance::ViewLimit;
-use crate::net::view_wanted::ViewDistance;
 use crate::session::{LocalWorld, ModNotices, SavesStopped};
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 use crate::video_options::VideoSettings;
+use crate::video_options::view_distance::ViewDistance;
 
 /// The notices' root, with the texts shown.
 #[derive(Component, Debug)]

@@ -13,7 +13,7 @@ use game_protocol::{ClientIntent, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use game_voxel::{CHUNK_SIZE, WORLD_MAX_Y, WORLD_MIN_Y};
 use lightyear::prelude::{Connected, MessageSender};
 
-use crate::net::view_wanted::ViewDistance;
+use crate::video_options::view_distance::ViewDistance;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<ViewDistance>()

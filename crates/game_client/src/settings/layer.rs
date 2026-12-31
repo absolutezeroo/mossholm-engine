@@ -30,7 +30,6 @@ use crate::input::KeyBindings;
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
-use crate::net::view_wanted::ViewDistance;
 use crate::particle_options::ParticleSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
@@ -43,6 +42,7 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::texts::InterfaceSettings;
+use crate::video_options::view_distance::ViewDistance;
 use crate::video_options::{VideoSettings, WindowSettings};
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible

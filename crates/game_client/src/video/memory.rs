@@ -22,10 +22,10 @@ use crate::app_state::AppState;
 use crate::net::view_distance::{
     GrantedViewDistance, ViewLimit, columns_held, effective_view_distance,
 };
-use crate::net::view_wanted::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshingSettings;
 use crate::video_options::VideoSettings;
+use crate::video_options::view_distance::ViewDistance;
 
 const MIB: u64 = 1024 * 1024;
 

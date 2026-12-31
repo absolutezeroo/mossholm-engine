@@ -11,12 +11,12 @@ use super::rows::OfRow;
 use super::*;
 use crate::ClientPhase;
 use crate::app_state::AppState;
-use crate::net::view_wanted::ViewDistance;
 use crate::settings::{PackOptions, WrittenFiles, setting_fields, store_for_tests};
 use crate::shading::fog::FogSettings;
 use crate::ui::button::UiButton;
 use crate::ui::slider::UiSlider;
 use crate::ui::test_support::{add_layout, add_widgets, bounds, focus_on, focused, named, tap};
+use crate::video_options::view_distance::ViewDistance;
 
 const VIEW: SettingKey = SettingKey::new("", "view_distance");
 const FOG_START: SettingKey = SettingKey::new("fog", "start_fraction");

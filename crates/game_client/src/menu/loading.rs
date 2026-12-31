@@ -25,11 +25,11 @@ use crate::app_state::AppState;
 use crate::local_player::LocalPlayer;
 use crate::net::connection::ConnectionSettings;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
-use crate::net::view_wanted::ViewDistance;
 use crate::session::LeaveSession;
 use crate::terrain::sight::ChunkSight;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
+use crate::video_options::view_distance::ViewDistance;
 
 /// The loading screen's root.
 #[derive(Component, Default)]

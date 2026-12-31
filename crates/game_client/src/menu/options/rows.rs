@@ -19,7 +19,6 @@ use super::{OptionsScreen, change, say_line};
 use crate::fields::{Apply, FieldKind, FieldMeta, FieldValue, Page, Scale, SettingKey};
 use crate::looks::{self, Facts, Item, MenuValue, Parts, Widget as LookWidget};
 use crate::net::view_distance::{GrantedViewDistance, ViewLimit};
-use crate::net::view_wanted::ViewDistance;
 use crate::schedule::ClientSet;
 use crate::settings::{Save, SettingsStore};
 use crate::terrain::far::GrantedFarView;
@@ -30,6 +29,7 @@ use crate::ui::switch::show_switch;
 use crate::ui::text_field::show_text;
 use crate::video::screens::Screens;
 use crate::video_options::ScreenSize;
+use crate::video_options::view_distance::ViewDistance;
 
 /// What edits a row's setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -31,8 +31,8 @@ use crate::net::edits::PredictedEdits;
 use crate::net::tests::harness::{
     MAX_STEPS, authentication, client_app, netcode_server, peer_addr,
 };
-use crate::net::view_wanted::ViewDistance;
 use crate::player::control::{LocalEditCooldown, predict_edit};
+use crate::video_options::view_distance::ViewDistance;
 
 /// The spawn area: chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
 pub(super) const SPAWN_AREA: RangeInclusive<i32> = -1..=1;

@@ -29,8 +29,8 @@ use super::top_level;
 use super::writer::{SettingsWriter, WriteFn};
 use crate::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
 use crate::messages::{PlayerMessage, Tell};
-use crate::net::view_wanted::ViewDistance;
 use crate::schedule::ClientSet;
+use crate::video_options::view_distance::ViewDistance;
 
 /// How long the last frame waits for the settings to be written when the game exits. Not a
 /// player setting: a write lasts milliseconds; past it the writer's drop still finishes it.

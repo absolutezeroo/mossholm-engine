@@ -13,7 +13,7 @@ use crate::fields::read::Any;
 use crate::fields::{
     Apply, FieldMeta, FieldType, FieldValue, Level, Page, SettingKey, checked, kind_of,
 };
-use crate::net::view_wanted::ViewDistance;
+use crate::video_options::view_distance::ViewDistance;
 
 pub(crate) const CONNECT_ADDR: SettingKey = SettingKey::new("", "connect_addr");
 pub(crate) const VIEW_DISTANCE: SettingKey = SettingKey::new("", "view_distance");

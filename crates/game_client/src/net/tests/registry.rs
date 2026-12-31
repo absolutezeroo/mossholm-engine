@@ -6,7 +6,7 @@ use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkPos, registry::BlockDef};
 
 use super::edits::{Game, flat_world};
-use crate::net::view_wanted::ViewDistance;
+use crate::video_options::view_distance::ViewDistance;
 
 /// The shipped registry with its blocks after air in reverse order: a world whose ids differ
 /// from the content's order (blocks added and removed since it was created, ADR 0009).
