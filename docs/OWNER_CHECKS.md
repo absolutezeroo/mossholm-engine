@@ -466,6 +466,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?
+    On ice, `/creature donkey` and `/creature cow`, and run at both: does the donkey stop where the cow slides?
 
 ## The player (10 minutes)
 

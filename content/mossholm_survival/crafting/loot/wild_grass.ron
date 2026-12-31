@@ -2,8 +2,8 @@
 (
     entries: [
         // Whole for who cuts them with a hoe. `last`: the entries after it are then not read.
-        (itself: true, when: (tool: (class: "mossholm_survival:hoe")), last: true),
+        (name: "itself", itself: true, when: (tool: (class: "mossholm_survival:hoe")), last: true),
         // Else seeds now and then: one time in eight.
-        (item: "mossholm_survival:seeds", chance: 125),
+        (name: "seeds", item: "mossholm_survival:seeds", chance: 125),
     ],
 )

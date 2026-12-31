@@ -1,6 +1,6 @@
 // Loot table `mossholm_survival:feathers` (ADR 0092): what a large bird leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (item: "mossholm_survival:feather", count: (1, 3)),
+        (name: "feather", item: "mossholm_survival:feather", count: (1, 3)),
     ],
 )

@@ -27,9 +27,20 @@ fn told(
     shared: Vec<LootEntry>,
     question: &Question,
 ) -> Result<String, String> {
+    told_changed(entries, shared, &BTreeMap::new(), question)
+}
+
+/// The same, where these files `changed` tables.
+fn told_changed(
+    entries: Vec<LootEntry>,
+    shared: Vec<LootEntry>,
+    changed: &BTreeMap<String, Vec<String>>,
+    question: &Question,
+) -> Result<String, String> {
     let (loaded, rules) = giving(entries, shared);
     Told {
         rules: &rules,
+        changed,
         registry: &loaded.registry,
         items: &loaded.items,
         land: &land(&loaded),
@@ -110,6 +121,27 @@ fn a_table_is_told_inside_what_names_it_and_the_last_says_what_it_leaves() {
         "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. table `ns:shared`: gives 2\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\ngives 2 `{GEM}` (seed 7)\n"
     );
     assert_eq!(text, expected);
+}
+
+/// A table that another pack changed says so, wherever it is named.
+#[test]
+fn a_changed_table_names_the_files_that_changed_it() {
+    let file = "content/other/crafting/loot/more.ron".to_owned();
+    let changed = BTreeMap::from([("ns:shared".to_owned(), vec![file])]);
+    let by = "`ns:shared`, changed by content/other/crafting/loot/more.ron:";
+    let shared = LootEntry {
+        item: None,
+        table: Some("ns:shared".to_owned()),
+        ..item(LAMP)
+    };
+    let text = told_changed(vec![shared], vec![item(LAMP)], &changed, &of(GEM)).unwrap();
+    assert!(text.contains(&format!("  1. table {by} gives 1")), "{text}");
+    let question = Question {
+        table: Some("ns:shared".to_owned()),
+        ..of(GEM)
+    };
+    let text = told_changed(Vec::new(), vec![item(LAMP)], &changed, &question).unwrap();
+    assert!(text.contains(&format!("the table {by}\n")), "{text}");
 }
 
 /// A chance is told in both units, and over many blocks what comes out is near it: the same each time it is asked.

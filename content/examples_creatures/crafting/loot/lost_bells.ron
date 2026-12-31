@@ -1,0 +1,13 @@
+// What the game's horses and donkeys leave is more here, and now and then a bell. This file is no table: it changes one of a
+// pack that this one depends on (ADR 0092), and leaves that pack's file alone. What each field is: `docs/pack-reference/loot.md`.
+(
+    changes: ["mossholm_survival:horse"],
+    // In place of the game's entry of this name.
+    instead: [
+        (name: "leather", item: "mossholm_survival:leather", count: (2, 3)),
+    ],
+    // One more, one time in fifty. Another pack may add to the table too, and both hold.
+    entries: [
+        (item: "examples_creatures:porter_bell", chance: 20),
+    ],
+)

@@ -1,29 +1,48 @@
-//! Reads the bodies of a set of packs (`bodies/<name>.ron`, ADR 0055), every error collected. What
-//! `game_sim` makes of a body is checked there (`BodyMotion::of`): here, that each file says what
-//! it means, within the ranges, and that what it is based on exists.
+//! Reads the bodies of a set of packs (`bodies/<name>.ron`, ADR 0055), with what packs change of
+//! those of others (`body_changes/<name>.ron`), every error collected. What `game_sim` makes of a
+//! body is checked there (`BodyMotion::of`): here, that each file says what it means, within the
+//! ranges, and that what it is based on exists.
 
-use std::collections::BTreeMap;
+mod changes;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::{
     Body, BodyAir, BodyCan, BodyClimb, BodyCling, BodyFall, BodyFeels, BodyFly, BodyGlide,
     BodyJump, BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
+use changes::Changes;
 
 /// Most bodies a set of packs may have: each is sent to every client and held by both sides.
 pub const MAX_BODIES: usize = 1024;
-/// Longest body file, in bytes: one that writes every field with a comment on each is under 8 KiB.
+/// Longest file of a body or of a change, in bytes: one that writes every field with a comment on
+/// each is under 8 KiB.
 pub const MAX_BODY_FILE_BYTES: usize = 64 * 1024;
 
-/// One pack's `bodies/` folder: the pack's own as messages show it (`content/my_mod`), and its
-/// files, `(name in bodies/, contents)`.
+/// One pack's `bodies/` and `body_changes/` folders: the pack's own as messages show it
+/// (`content/my_mod`), and their files, `(name in its folder, contents)`.
 #[derive(Clone, Copy, Debug)]
 pub struct BodySource<'a, S> {
     pub dir: &'a str,
     pub manifest: &'a PackManifest,
     pub files: &'a [(S, S)],
+    /// Those of `body_changes/`.
+    pub changes: &'a [(S, S)],
+}
+
+/// What the files of a set of packs come to.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct LoadedBodies {
+    /// Every body, its changes made.
+    pub bodies: PackBodies,
+    /// The files of changes that each changed body is made with, by its name: its own and those of
+    /// what it is based on. Apart from `bodies`, which both sides must hold alike: a client is never
+    /// told whose files made a body.
+    pub changed_by: BTreeMap<String, Vec<String>>,
 }
 
 /// The bodies of a set of packs. The engine's own is not among them: it is what a body says
@@ -126,6 +145,50 @@ struct BodyFile {
     feels: BodyFeels,
     can: BodyCan,
     cling: BodyCling,
+}
+
+impl BodyFile {
+    /// What it is based on, and what it says itself.
+    fn parts(self) -> (Option<String>, Body) {
+        let Self {
+            based_on,
+            half_width,
+            height,
+            eyes,
+            reach,
+            postures,
+            walk,
+            air,
+            jump,
+            fall,
+            swim,
+            climb,
+            fly,
+            glide,
+            feels,
+            can,
+            cling,
+        } = self;
+        let body = Body {
+            half_width,
+            height,
+            eyes,
+            reach,
+            postures,
+            walk,
+            air,
+            jump,
+            fall,
+            swim,
+            climb,
+            fly,
+            glide,
+            feels,
+            can,
+            cling,
+        };
+        (based_on, body)
+    }
 }
 
 /// `$over` where it says something, else `$under`: every field named, so a new one is not
@@ -298,9 +361,9 @@ fn problem(at: &str, message: String) -> ContentError {
     }
 }
 
-/// Every body of `packs`, each with what it is based on, and the one the game pack gives players
-/// (`player_body`).
-pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBodies, LoadError> {
+/// Every body of `packs`, each with what it is based on and what the packs change of both, and the
+/// one the game pack gives players (`player_body`), which may be changed as any other.
+pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<LoadedBodies, LoadError> {
     let mut errors = Vec::new();
     let mut written: BTreeMap<String, Written> = BTreeMap::new();
     // Bodies whose file is there but is not read: what names them is not at fault.
@@ -343,10 +406,20 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBod
             errors.push(problem(&one.file, message));
         }
     }
+    let known: BTreeSet<&str> = (written.keys().chain(&broken))
+        .map(String::as_str)
+        .collect();
+    let changes = changes::all_changes(packs, &known, &mut errors);
     let mut bodies = Vec::with_capacity(written.len());
+    let mut changed_by = BTreeMap::new();
     for name in written.keys() {
-        match resolved(&written, name) {
-            Ok(body) => bodies.push((name.clone(), body)),
+        match resolved(&written, &changes, name) {
+            Ok((body, by)) => {
+                bodies.push((name.clone(), body));
+                if !by.is_empty() {
+                    changed_by.insert(name.clone(), by);
+                }
+            }
             Err(error) => errors.push(error),
         }
     }
@@ -371,16 +444,29 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBod
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    PackBodies::new(bodies, players)
-        .map_err(|error| LoadError::Invalid(vec![problem("bodies", error.to_string())]))
+    let bodies = PackBodies::new(bodies, players)
+        .map_err(|error| LoadError::Invalid(vec![problem("bodies", error.to_string())]))?;
+    Ok(LoadedBodies { bodies, changed_by })
 }
 
-/// The body `text` writes, and each of its values out of range.
-fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError>), ContentError> {
+/// What the file of a body, or of changes, says.
+fn parsed<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ContentError> {
     if text.len() > MAX_BODY_FILE_BYTES {
         let message = format!("{} bytes, at most {MAX_BODY_FILE_BYTES}", text.len());
         return Err(problem(file, message));
     }
+    // implicit_some: a file writes `height: 1.8`, not `Some(1.8)`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+/// The body `text` writes, and each of its values out of range.
+fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError>), ContentError> {
+    let says: BodyFile = parsed(file, text)?;
     if name.len() > game_voxel::registry::MAX_BLOCK_NAME_LEN {
         let message = format!(
             "the body's name `{name}` is {} bytes, at most {}",
@@ -389,49 +475,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         );
         return Err(problem(file, message));
     }
-    // implicit_some: a file writes `height: 1.8`, not `Some(1.8)`.
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    let BodyFile {
-        based_on,
-        half_width,
-        height,
-        eyes,
-        reach,
-        postures,
-        walk,
-        air,
-        jump,
-        fall,
-        swim,
-        climb,
-        fly,
-        glide,
-        feels,
-        can,
-        cling,
-    } = parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
-        file: file.to_owned(),
-        error,
-    })?;
-    let body = Body {
-        half_width,
-        height,
-        eyes,
-        reach,
-        postures,
-        walk,
-        air,
-        jump,
-        fall,
-        swim,
-        climb,
-        fly,
-        glide,
-        feels,
-        can,
-        cling,
-    };
+    let (based_on, body) = says.parts();
     let ranges = body
         .out_of_range()
         .into_iter()
@@ -466,10 +510,17 @@ fn reachable(pack: &PackManifest, parent: &str) -> Result<(), String> {
     }
 }
 
-/// The body `name` with all it is based on, nearest first. One based on itself is told once, at the
+/// The body `name` with all it is based on, nearest first, and the files of the changes made on the
+/// way. A change of a body comes over that body's own file, and under what is based on it, which so
+/// has the change unless its own file says otherwise. One based on itself is told once, at the
 /// first by name of those that go round; one that is not there was told where it is named.
-fn resolved(written: &BTreeMap<String, Written>, name: &str) -> Result<Body, ContentError> {
+fn resolved(
+    written: &BTreeMap<String, Written>,
+    changes: &Changes<'_>,
+    name: &str,
+) -> Result<(Body, Vec<String>), ContentError> {
     let mut body = Body::default();
+    let mut changed_by = Vec::new();
     let mut chain: Vec<&str> = Vec::new();
     let mut next = Some(name);
     while let Some(one) = next {
@@ -485,10 +536,14 @@ fn resolved(written: &BTreeMap<String, Written>, name: &str) -> Result<Body, Con
             break;
         }
         chain.push(one);
+        for (file, change) in changes.of(one) {
+            body = body.over(*change);
+            changed_by.push(file.to_owned());
+        }
         body = body.over(from.body);
         next = from.based_on.as_deref();
     }
-    Ok(body)
+    Ok((body, changed_by))
 }
 
 #[cfg(test)]
