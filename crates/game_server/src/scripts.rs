@@ -601,6 +601,7 @@ fn used_ground(
             at,
             item,
             count,
+            source: what.source.map(|source| source.name().to_owned()),
         })
     };
     if let Some(mut frame) = frame {

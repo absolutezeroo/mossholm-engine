@@ -426,4 +426,6 @@ fn what_one_leaves_may_be_changed_before_it_is_made() {
     // Two plain ones and one that carries something, twice: not one pile.
     let owed = app.world().resource::<OwedGives>();
     assert_eq!(owed.piles_in(ChunkPos::new(0, 0, 0)), [1, 1, 2, 2]);
+    let sources = owed.sources_in(ChunkPos::new(0, 0, 0));
+    assert_eq!(sources, [Some(LyingSource::Creature); 4]);
 }

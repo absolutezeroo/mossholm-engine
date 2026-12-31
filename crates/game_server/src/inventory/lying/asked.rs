@@ -136,6 +136,7 @@ impl ItemSystem<'_, '_> {
             cell: lies.body.cell(),
             item: held.name.clone(),
             count: count.into(),
+            source: lies.source,
         })
     }
 }

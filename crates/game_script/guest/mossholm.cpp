@@ -3487,6 +3487,8 @@ extern "C" bool exports_mod_ground_picked_up(mod_ground_picked_up_event_t* e, mo
     word("item", e->item);
     lua_pushnumber(script, e->count);
     lua_setfield(script, -2, "count");
+    if (e->source.is_some)
+        word("source", e->source.val);
     mossholm_script_api_types_ground_picked_up_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKED_UP, ret, err);
 }

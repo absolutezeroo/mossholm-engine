@@ -369,6 +369,9 @@ fn it_throws_into_the_world_where_nothing_is_in_the_way() {
         (true, 2),
         "by the free side"
     );
+    let lying = shop.app.world().resource::<Lying>();
+    let (_, id) = lying.in_chunk(cell(0).chunk()).next().unwrap();
+    assert_eq!(lying.get(id).unwrap().source, None, "nobody threw it");
     shop.goes(EVERY * 3);
     assert_eq!(shop.holds(9), []);
     assert_eq!(shop.total(), 5);

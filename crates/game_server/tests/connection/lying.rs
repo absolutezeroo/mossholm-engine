@@ -81,6 +81,7 @@ fn a_script_hears_what_is_thrown_then_picked_up() {
             ground.on_picked_up(function(event)
                 assert(event.id == thrown.id and event.item == thrown.item)
                 assert(event.player == thrown.player and event.count == thrown.count)
+                assert(event.source == "player")
                 items.give(event.player, "mossholm_survival:amber_lamp", event.count)
             end)"#
             .to_owned(),
@@ -234,7 +235,10 @@ fn what_a_script_adds_to_a_block_carries_its_data() {
                 local kept = items.data(player, 1)
                 if kept then players.tell(player, "it says " .. kept.of) end
             end
-            ground.on_picked_up(function(event) read(event.player) end)
+            ground.on_picked_up(function(event)
+                assert(event.source == "block")
+                read(event.player)
+            end)
             blocks.on_broken(function(event) read(event.player) end)"#
         ),
         data_version: 0,

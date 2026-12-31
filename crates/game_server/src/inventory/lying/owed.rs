@@ -22,6 +22,7 @@ use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
 use super::gives::Carrying;
 use crate::loot::Drawn;
+use crate::lying::LyingSource;
 use crate::world::ChunkSaves;
 
 /// What goes within a cube of so many cells is one pile: a part of a chunk, never of two.
@@ -42,8 +43,9 @@ pub(super) struct Pile {
     pub count: u32,
 }
 
-/// The cube of the blocks, the item, and its data.
-type PileKey = ([i32; 3], ItemTypeId, Option<Arc<[u8]>>);
+/// The cube of the blocks, the item, its data, and what gave it: what a block gives never makes one pile with
+/// what a creature leaves.
+type PileKey = ([i32; 3], ItemTypeId, Option<Arc<[u8]>>, Option<LyingSource>);
 
 /// What one chunk is owed.
 #[derive(Default, Debug)]
@@ -113,7 +115,8 @@ impl OwedGives {
                     OwedWhat::Items { name, count, data } => match items.id_of(name) {
                         Some(item) => {
                             let data = data.as_deref().map(Arc::from);
-                            of.add(cell, (item, data), count.get());
+                            // What gave it is not written.
+                            of.add(cell, None, (item, data), count.get());
                         }
                         None => of.unknown.push(give),
                     },
@@ -128,32 +131,39 @@ impl OwedGives {
         self.chunks.is_empty()
     }
 
-    /// `count` of `item`, with this data, are to lie in `cell`.
+    /// `count` of an item, with this data, are to lie in `cell`, `source` having given them.
     pub(super) fn add(
         &mut self,
         cell: BlockPos,
+        source: Option<LyingSource>,
         what: (ItemTypeId, Option<Arc<[u8]>>),
         count: u32,
     ) {
         let of = self.chunks.entry(cell.chunk()).or_default();
-        let key = (cube_of(cell), what.0, what.1);
+        let key = (cube_of(cell), what.0, what.1, source);
         let begins = !of.piles.contains_key(&key);
         if begins && (self.near >= MAX_OWED || of.piles.len() >= MAX_OWED_BY_CHUNK) {
             self.told.lost("too many are to be made at once");
             return;
         }
         self.near += usize::from(begins);
-        of.add(cell, (key.1, key.2), count);
+        of.add(cell, source, (key.1, key.2), count);
         of.changed = true;
     }
 
-    /// What was drawn for a block or a creature that was in `cell`, and what mods add to it with data, are to lie there.
-    pub(crate) fn leaves(&mut self, cell: BlockPos, drawn: Drawn, carrying: Vec<Carrying>) {
+    /// What was drawn for the `source` that was in `cell`, a block or a creature, and what mods add to it with
+    /// data, are to lie there.
+    pub(crate) fn leaves(
+        &mut self,
+        (cell, source): (BlockPos, LyingSource),
+        drawn: Drawn,
+        carrying: Vec<Carrying>,
+    ) {
         for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
-            self.add(cell, (item, None), count);
+            self.add(cell, Some(source), (item, None), count);
         }
         for Carrying { item, count, data } in carrying.into_iter().filter(|more| more.count > 0) {
-            self.add(cell, (item, Some(data)), count);
+            self.add(cell, Some(source), (item, Some(data)), count);
         }
     }
 
@@ -161,9 +171,18 @@ impl OwedGives {
     #[cfg(test)]
     pub(crate) fn owed_in(&self, chunk: ChunkPos) -> Drawn {
         let piles = self.chunks.get(&chunk).into_iter().flat_map(|of| &of.piles);
-        piles
-            .map(|((_, item, _), pile)| (*item, pile.count))
-            .collect()
+        let mut owed = Drawn::new();
+        for ((_, item, ..), pile) in piles {
+            *owed.entry(*item).or_default() += pile.count;
+        }
+        owed
+    }
+
+    /// What gave each pile owed to the chunk `chunk`, in the order they are made.
+    #[cfg(test)]
+    pub(crate) fn sources_in(&self, chunk: ChunkPos) -> Vec<Option<LyingSource>> {
+        let piles = self.chunks.get(&chunk).into_iter().flat_map(|of| &of.piles);
+        piles.map(|(key, _)| key.3).collect()
     }
 
     /// How many items each pile owed to the chunk `chunk` has, the fewest first.
@@ -217,8 +236,14 @@ impl OwedGives {
 }
 
 impl OfChunk {
-    fn add(&mut self, cell: BlockPos, (item, data): (ItemTypeId, Option<Arc<[u8]>>), count: u32) {
-        let key = (cube_of(cell), item, data);
+    fn add(
+        &mut self,
+        cell: BlockPos,
+        source: Option<LyingSource>,
+        (item, data): (ItemTypeId, Option<Arc<[u8]>>),
+        count: u32,
+    ) {
+        let key = (cube_of(cell), item, data, source);
         let pile = self.piles.entry(key).or_insert(Pile { cell, count: 0 });
         pile.count = pile.count.saturating_add(count);
     }
@@ -229,7 +254,7 @@ impl OfChunk {
             local: cell.split().1,
             what: OwedWhat::Container,
         });
-        let piles = self.piles.iter().filter_map(|((_, item, data), pile)| {
+        let piles = self.piles.iter().filter_map(|((_, item, data, _), pile)| {
             Some(OwedGive {
                 local: pile.cell.split().1,
                 what: OwedWhat::Items {

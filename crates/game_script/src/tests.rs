@@ -2911,7 +2911,8 @@ fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
             return function(e) print(what, e.player, e.id, e.at.x, e.item, e.count) end
         end
         ground.on_thrown(say("thrown"))
-        ground.on_picked_up(say("picked up"))"#,
+        ground.on_picked_up(say("picked up"))
+        ground.on_picked_up(function(e) print(e.source) end)"#,
     );
     let (player, id, count) = (7, u32::MAX, 4);
     let at = Pos { x: 1, y: 2, z: 3 };
@@ -2928,13 +2929,16 @@ fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
         item: item.clone(),
         count,
     }));
-    host.push(Event::GroundPickedUp(GroundPickedUpEvent {
-        player,
-        id,
-        at,
-        item,
-        count,
-    }));
+    for source in [Some("creature".to_owned()), None] {
+        host.push(Event::GroundPickedUp(GroundPickedUpEvent {
+            player,
+            id,
+            at,
+            item: item.clone(),
+            count,
+            source,
+        }));
+    }
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     assert_eq!(
@@ -2943,6 +2947,9 @@ fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
             "7\tns:recipe\t3",
             "thrown\t7\t4294967295\t1\tns:item\t4",
             "picked up\t7\t4294967295\t1\tns:item\t4",
+            "creature",
+            "picked up\t7\t4294967295\t1\tns:item\t4",
+            "nil",
         ]
     );
 }

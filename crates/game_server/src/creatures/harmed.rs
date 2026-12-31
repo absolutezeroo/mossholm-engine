@@ -18,6 +18,7 @@ use super::senses::{Met, Other};
 use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::{Asked, Drawn, LootRules};
+use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 
@@ -359,7 +360,7 @@ pub(super) fn die(
             let world = world.bypass_change_detection();
             carrying = judge.change_left(world, &mut creatures, &leaving, &mut drawn);
         }
-        owed.leaves(cell, drawn, carrying);
+        owed.leaves((cell, LyingSource::Creature), drawn, carrying);
         commands.trigger(CreatureDied {
             id,
             kind,

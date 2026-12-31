@@ -98,6 +98,34 @@ impl LyingLimits {
 /// A place among the stacks of a chunk: what `ItemOwner::Lying` and its slot name.
 pub(crate) type LyingSlot = (ChunkPos, u16);
 
+/// What a stack that lies came from. Kept in memory alone, and only while it is sure: scripts count on it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum LyingSource {
+    /// A block that went gave it.
+    Block,
+    /// A creature that died left it.
+    Creature,
+    /// A player threw it.
+    Player,
+    /// It was in a container that went.
+    Container,
+    /// A script made it, or took it out of an inventory.
+    Script,
+}
+
+impl LyingSource {
+    /// As scripts read it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Creature => "creature",
+            Self::Player => "player",
+            Self::Container => "container",
+            Self::Script => "script",
+        }
+    }
+}
+
 /// One stack that lies somewhere. Times are of the `WorldClock`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Lies {
@@ -113,6 +141,8 @@ pub(crate) struct Lies {
     pub taken_from: u64,
     /// Who threw it, and from when they may pick it up again.
     pub thrower: Option<(PlayerId, u64)>,
+    /// `None`: nothing sure is known of it.
+    pub source: Option<LyingSource>,
 }
 
 impl Lies {
@@ -363,11 +393,25 @@ impl Lying {
         }
     }
 
-    /// Another joined it: it is `count` items, and goes no sooner than `until`.
-    pub(crate) fn join(&mut self, id: LyingId, count: NonZeroU16, until: Option<u64>) {
+    /// Nothing sure is known any more of where it came from.
+    pub(crate) fn forget_source(&mut self, id: LyingId) {
+        if let Some(lies) = self.stacks.get_mut(&id) {
+            lies.source = None;
+        }
+    }
+
+    /// Another, which came from `source`, joined it: it is `count` items, and goes no sooner than `until`. It
+    /// has a source still only when both had the same.
+    pub(crate) fn join(
+        &mut self,
+        id: LyingId,
+        count: NonZeroU16,
+        (until, source): (Option<u64>, Option<LyingSource>),
+    ) {
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
         };
+        lies.source = lies.source.filter(|_| lies.source == source);
         if let Some(end) = lies.until {
             self.ends.remove(&(end, id));
         }

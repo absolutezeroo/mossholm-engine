@@ -51,6 +51,29 @@ const EMPTY: &str = "mossholm:air";
 /// A cell of the world a scenario plays in.
 type Cell = (i32, i32, i32);
 
+/// Where a stack that is picked up came from: `block`, `creature`, `player`, `container` or `script`.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum CameFrom {
+    Block,
+    Creature,
+    Player,
+    Container,
+    Script,
+}
+
+impl CameFrom {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Creature => "creature",
+            Self::Player => "player",
+            Self::Container => "container",
+            Self::Script => "script",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 enum Step {
@@ -280,7 +303,8 @@ enum Step {
         #[serde(default)]
         from_slot: Option<u32>,
     },
-    /// A player picked up a stack that lay there, or so many of it.
+    /// A player picked up a stack that lay there, or so many of it, `source` being where it came from when that is
+    /// sure.
     PickedUp {
         player: u32,
         at: (i32, i32, i32),
@@ -289,6 +313,8 @@ enum Step {
         count: u32,
         #[serde(default = "one")]
         id: u32,
+        #[serde(default)]
+        source: Option<CameFrom>,
     },
     /// A player asked for an emote, as a script that decides them hears it.
     Emoted {
@@ -1714,6 +1740,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 item,
                 count,
                 id,
+                source,
             } => {
                 world.players.insert(player);
                 world.lying.remove(&id);
@@ -1723,6 +1750,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     at: at(cell),
                     item,
                     count,
+                    source: source.map(|source| source.name().to_owned()),
                 }));
             }
             Step::Mode { player, mode } => {

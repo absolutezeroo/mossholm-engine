@@ -10,7 +10,7 @@ use game_protocol::ItemId;
 use game_voxel::{BlockId, Cell, ChunkStorage};
 
 use super::super::tests::{
-    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, ticks,
+    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, sources, ticks,
 };
 use super::*;
 use crate::inventory::StackData;
@@ -246,6 +246,8 @@ fn a_container_that_goes_leaves_its_stacks_there() {
         lying(&app),
         [here(BLOCK, 7), here(OTHER, 2), here(CHEST, 1)]
     );
+    let [container, block] = [LyingSource::Container, LyingSource::Block].map(Some);
+    assert_eq!(sources(&app), [container, container, block]);
     let moved: Vec<u64> = (recorded(&app).iter())
         .filter_map(|op| match op {
             ItemOp::Move { from, .. } => {
@@ -355,10 +357,10 @@ fn one_chunk_does_not_take_all_that_may_wait() {
     for kind in [STONE, COBBLE, PICK] {
         for cube in 0..512 {
             let [x, y, z] = [cube % 8, cube / 8 % 8, cube / 64].map(|at| at * 4);
-            owed.add(BlockPos::new(x, y, z), (id(kind), None), 1);
+            owed.add(BlockPos::new(x, y, z), None, (id(kind), None), 1);
         }
     }
-    owed.add(BlockPos::new(3 * 32, 0, 0), (id(STONE), None), 1);
+    owed.add(BlockPos::new(3 * 32, 0, 0), None, (id(STONE), None), 1);
     let piles = |chunk| owed.chunks[&chunk].piles.len();
     assert_eq!((piles(ChunkPos::new(0, 0, 0)), piles(far)), (1024, 1));
 }
@@ -415,6 +417,30 @@ fn one_item_lies_where_its_player_had_no_room_for_it() {
     (app.world_mut().resource_mut::<FrameEdits>()).turned(AT, id(STONE), Gives::One(left));
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    assert_eq!(sources(&app), [None], "the block did not give it");
+}
+
+/// The same item where a block went and a creature died: two stacks, each saying which, and a pile read back
+/// from the world says nothing.
+#[test]
+fn a_block_and_a_creature_share_no_pile() {
+    let mut app = giving();
+    opened_with(&mut app, vec![gives(AT, OTHER, 3)]);
+    let other = ITEMS.id_of(OTHER).unwrap();
+    let mut owed = app.world_mut().resource_mut::<OwedGives>();
+    for source in [LyingSource::Creature, LyingSource::Block] {
+        owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
+        owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
+    }
+    let [block, creature] = [LyingSource::Block, LyingSource::Creature].map(Some);
+    assert_eq!(owed.sources_in(HERE), [None, block, creature]);
+    assert_eq!(owed.piles_in(HERE), [2, 2, 3]);
+    ticks(&mut app, 1);
+    assert_eq!(
+        lying(&app),
+        [here(OTHER, 3), here(OTHER, 2), here(OTHER, 2)]
+    );
+    assert_eq!(sources(&app), [None, block, creature]);
 }
 
 /// Nothing is written for what is made in its own tick.

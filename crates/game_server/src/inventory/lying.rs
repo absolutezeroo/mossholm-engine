@@ -37,7 +37,7 @@ use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, LyingRules, step};
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, LyingSource, step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
@@ -191,12 +191,13 @@ impl Floor<'_> {
     }
 
     /// The stacks of `inventory`, which is `owner`'s, lie in `chunk` from now on, each moving and staying as
-    /// `lies` says of it. What finds no place stays where it was: past the settings' limit, so that only the
-    /// engine's own makes a chunk full, or one whose stacks inside the chunk cannot take.
+    /// `lies` says of it, and come from `source`. What finds no place stays where it was: past the settings'
+    /// limit, so that only the engine's own makes a chunk full, or one whose stacks inside the chunk cannot
+    /// take.
     fn take_all(
         &mut self,
         (owner, inventory): (ItemOwner, &mut Inventory),
-        chunk: ChunkPos,
+        (chunk, source): (ChunkPos, Option<LyingSource>),
         with: Changing<'_>,
         lies: impl Fn(&Self, &HeldStack) -> (LyingBody, Option<u64>),
     ) {
@@ -233,7 +234,8 @@ impl Floor<'_> {
             apply_across(&mut sides, &op);
             left = true;
             let (body, lifetime) = lies(self, &held);
-            self.comes((chunk, to.slot), (body, lifetime, None), items, saves);
+            let at = (chunk, to.slot);
+            self.comes(at, (body, lifetime), (source, None), items, saves);
         }
         if left {
             inventory.revision = inventory.revision.wrapping_add(1);
@@ -264,22 +266,31 @@ impl Floor<'_> {
         let held = self.stacks.get(&chunk)?.get(slot)?;
         let (item, count) = (held.name.clone(), held.quantity.get().into());
         let lifetime = self.lifetime(&item, self.limits.lifetime);
-        let id = self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves)?;
+        let source = Some(LyingSource::Player);
+        let from = (source, Some(thrower));
+        let id = self.comes((chunk, slot), (body, lifetime), from, items, saves)?;
         let cell = body.cell();
         Some(Handled {
             id,
             cell,
             item,
             count,
+            source,
         })
     }
 
+    /// The stack `id`, just thrown, was no player's doing.
+    pub(super) fn not_thrown(&mut self, id: LyingId) {
+        self.lying.forget_source(id);
+    }
+
     /// The stack an operation has just put in `at` moves as `body` says and goes after `lifetime` ticks, if it
-    /// goes; `thrower` waits longer than others to have it back. Its number.
+    /// goes; it comes from `source`, and `thrower` waits longer than others to have it back. Its number.
     fn comes(
         &mut self,
         (chunk, slot): (ChunkPos, u16),
-        (body, lifetime, thrower): (LyingBody, Option<u64>, Option<PlayerId>),
+        (body, lifetime): (LyingBody, Option<u64>),
+        (source, thrower): (Option<LyingSource>, Option<PlayerId>),
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) -> Option<LyingId> {
@@ -296,6 +307,7 @@ impl Floor<'_> {
                 .map(|ticks| now.saturating_add(ticks)),
             taken_from: now.saturating_add(TAKEN_AFTER),
             thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
+            source,
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -370,7 +382,7 @@ impl Floor<'_> {
         if from == into || gone.at.0 != stays.at.0 || !one.stacks_with(other) {
             return false;
         }
-        let (chunk, until) = (gone.at.0, gone.until);
+        let (chunk, joins) = (gone.at.0, (gone.until, gone.source));
         let op = ItemOp::Merge {
             from: saved(gone, one),
             into: saved(stays, other),
@@ -381,7 +393,7 @@ impl Floor<'_> {
         }
         apply(self.inventory(chunk), &op);
         self.lying.remove(from, LyingEnd::Joined);
-        self.lying.join(into, sum, until);
+        self.lying.join(into, sum, joins);
         if let Some(lies) = self.lying.get(into) {
             record_place(saves, lies, self.now);
         }
@@ -546,6 +558,8 @@ impl Floor<'_> {
                     .map(|left| self.now.saturating_add(left)),
                 taken_from: 0,
                 thrower: None,
+                // Not written with it.
+                source: None,
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {
@@ -690,7 +704,7 @@ impl ItemSystem<'_, '_> {
         }
         let chunk = lies.at.0;
         let there = held.quantity.get();
-        let (cell, item) = (lies.body.cell(), held.name.clone());
+        let (cell, item, source) = (lies.body.cell(), held.name.clone(), lies.source);
         let gathered = match (&self.holders, &mut self.ids) {
             (Some(holders), Some(ids)) => gather(
                 items,
@@ -743,6 +757,7 @@ impl ItemSystem<'_, '_> {
             cell,
             item,
             count: there.saturating_sub(left).into(),
+            source,
         })
     }
 
@@ -813,6 +828,8 @@ pub(crate) struct Handled {
     /// The item's name.
     pub(crate) item: String,
     pub(crate) count: u32,
+    /// Where it came from, when that is sure.
+    pub(crate) source: Option<LyingSource>,
 }
 
 /// The player `player` threw a stack or picked one up by itself, for whoever listens. Nothing of what a script, a

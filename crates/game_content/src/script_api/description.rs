@@ -1197,8 +1197,8 @@ pub const API: &[Module] = &[
             Event {
                 name: "picked_up",
                 doc: "A player picked up a stack that lay in the world, or a part of it when all of it had no room. \
-                      It does not say where the stack came from: to know what a player has, \
-                      ask `items.count` and add nothing up.",
+                      The same items may be thrown and picked up again and again: to know what a player \
+                      has, ask `items.count`; to count what they gather, look at `source`.",
                 fields: &[
                     PLAYER,
                     field(
@@ -1209,6 +1209,16 @@ pub const API: &[Module] = &[
                     field("at", Kind::Pos, "The cell it lay in."),
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many were picked up."),
+                    Field {
+                        name: "source",
+                        of: Type::Optional(Kind::Text),
+                        doc: "Where the stack came from: `block` (given by one that went, one a player had \
+                              placed too), `creature` (left by one that died), `player` (thrown), `container` \
+                              (it was in one that went) or `script`. Nothing when that is not sure: two \
+                              stacks of different sources that joined, one that lay there before the server \
+                              started or its chunk was loaded, what a dead player or a closing grid leaves, \
+                              what a block throws.",
+                    },
                 ],
             },
             Event {

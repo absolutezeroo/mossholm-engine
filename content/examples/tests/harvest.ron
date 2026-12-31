@@ -1,0 +1,17 @@
+// What blocks and creatures give is counted, once: neither what was thrown, spilled or made by a script, nor what is not
+// sure.
+[
+    Joined(1),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6, source: Some(block)),
+    Threw(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 6, source: Some(player)),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 60, source: Some(container)),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 60, source: Some(script)),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 60),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:ring", count: 60, source: Some(block)),
+    Asks([]),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 4, source: Some(creature)),
+    Asks(["players.tell"]),
+    PickedUp(player: 1, at: (0, 0, 0), item: "examples:coin", count: 9, source: Some(block)),
+    Asks([]),
+]

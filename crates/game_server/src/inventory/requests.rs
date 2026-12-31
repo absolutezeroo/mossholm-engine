@@ -556,7 +556,13 @@ impl ItemSystem<'_, '_> {
             let count = from.count;
             let rest = SlotAction::Drop { from, count };
             // Refused where nothing may lie: it stays, and is tried again.
-            let _ = self.act(player, &rest, &screen, None, thrown);
+            let left = self.act(player, &rest, &screen, None, thrown);
+            // The grid closed: the player threw nothing.
+            if let Ok(Acted::Threw(threw)) = left
+                && let Some(mut floor) = self.ground.open()
+            {
+                floor.not_thrown(threw.id);
+            }
         }
         seen(self).is_none()
     }
@@ -567,13 +573,16 @@ mod tests {
     use std::num::NonZeroU16;
     use std::sync::LazyLock;
 
+    use bevy::ecs::system::RunSystemOnce as _;
     use game_content::items::ItemRegistry;
     use game_persistence::{PlayerSession, StoredStack};
     use game_protocol::{Container, ItemId, PlayerId, RecipeStop, Seen, SlotRef};
     use game_sim::Items;
 
+    use super::super::lying::LyingStacks;
     use super::super::{Containers, Inventory, InventoryLimits, ItemIds};
     use super::*;
+    use crate::lying::Lying;
     use crate::screens::Held;
     use crate::session::SessionPlayer;
     use crate::world::ChunkSaves;
@@ -1052,6 +1061,32 @@ mod tests {
         });
         app.update();
         assert_eq!(slots(&app, player).last(), Some(&(9, 3)));
+    }
+
+    /// What a closing grid has no room for flies out, and no player threw it: a script does not take it for a
+    /// throw.
+    #[test]
+    fn what_a_closing_grid_throws_has_no_source() {
+        let block = ITEMS.id_of("mossholm_survival:amethyst_block").unwrap();
+        let full = ITEMS.get(block).unwrap().max_stack;
+        let mut stacks: Vec<(u16, u16)> = (0..9).map(|slot| (slot, full)).collect();
+        stacks.push((FIRST_GRID_SLOT, 3));
+        let (mut app, player) = with_a_grid(&stacks);
+        app.insert_resource(ItemIds::of(1000..u64::MAX))
+            .insert_resource(crate::world::WorldClock::at(1000))
+            .init_resource::<Lying>()
+            .init_resource::<crate::lying::LyingLimits>()
+            .init_resource::<LyingStacks>();
+        let body = LyingBody::still(SubBlockPos::from_block(BlockPos::new(5, 0, 5)));
+        let closes = move |mut items: ItemSystem<'_, '_>| {
+            items.take_back(player, FIRST_GRID_SLOT, Some(body))
+        };
+        assert!(app.world_mut().run_system_once(closes).unwrap());
+        let lying = app.world().resource::<Lying>();
+        let sources: Vec<_> = (lying.in_chunk(BlockPos::new(5, 0, 5).chunk()))
+            .map(|(_, id)| lying.get(id).unwrap().source)
+            .collect();
+        assert_eq!(sources, [None]);
     }
 
     #[test]

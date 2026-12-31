@@ -859,6 +859,13 @@ until the inventory changes. `SlotAction::Drop` is planned with the others (`act
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 
+**Where one came from** (`LyingSource`, read by scripts as the `source` of `ground.on_picked_up`) is in memory alone, and
+none as soon as it is not sure: `Lying::join` keeps it only when both had the same, `Floor::found` (a chunk read) gives
+none. It is said by whoever has it lie: `Floor::thrown`, `Floor::take_all` (a container, or the dead with none),
+`Floor::apply_changes` (scripts), and the piles of `OwedGives`, whose key has it so that a block and a creature share
+none. A closing grid throws as a player does, then takes the source back (`Floor::not_thrown`). A new way to have a
+stack lie passes `None` unless its source is one of the five.
+
 **Picked up into a holder** (`inside::gather`): `pick_up` first fills the holders that `collects` and accept it, carried
 or worn, those with some of it before the others, within `inner_stacks`; the rest goes to the inventory. Such an operation
 names the ground and the holder, not the player: `ChunkSaves::record_inside` keeps the player unconfirmed until the
@@ -1012,9 +1019,9 @@ server's come from a secret, so it says nothing of a game. Tests: `src/loot/expl
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
    The mods' scripts are asked then (`GivesJudge`, `src/inventory/lying/gives/asked.rs`, answered by `scripts/judge.rs`
-   with `ScriptHost::give`), before the block's data goes to one of its items: the inventory names no script.
-3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
-   (the chunk's stacks being read, no id) is owed (`OwedGives`, `src/inventory/lying/owed.rs`), 4,096 piles at most in
+   with `ScriptHost::change_gives`), before the block's data goes to one of its items: the inventory names no script.
+3. What is given is added up by item, by cube of 4 cells and by what gave it (a block or a creature), then made into
+   stacks, 256 a tick at most. What is left (the chunk's stacks being read, no id) is owed (`OwedGives`, `src/inventory/lying/owed.rs`), 4,096 piles at most in
    the chunks in memory and 1,024 in one of them, for as long as it takes. In a full chunk it
    takes the place of the stack that would go first, never of one past the settings' limit (what a container or a
    dead player left); said once in the log.

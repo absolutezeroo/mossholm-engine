@@ -744,14 +744,38 @@ Written 2026-12-30, its tests passed on 2026-12-31; API 0.25.0 (hole MS-02 of `d
 - **A block that works by itself** made it for nobody: `containers.on_taken` says who takes it.
 - **A stack that fits in part**: as many as were taken, told once; the rest is not told again while it waits for room.
 - **Picked up again and again**: a stack that was thrown, that a broken container, a closed grid, a death or a block left,
-  is told each time it is picked up, and nothing says where it came from (hole MS-12). A script that adds up what is
-  picked up can be played: it asks `items.count` instead (`content/examples/scripts/gatherer.luau`).
+  is told each time it is picked up. A script that adds up all that is picked up can be played: it asks `items.count`
+  instead (`content/examples/scripts/gatherer.luau`), or counts what `source` says is new ("Where a stack came from"
+  below).
 - **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
   block throws or gathers.
 - **Asked before** with `items.on_crafting`, `ground.on_throwing` and `ground.on_picking_up`: "Refusing what a player makes,
   throws and picks up" below.
 - **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
   later while the player stands there: slow, and within its budget as anything else.
+
+### Where a stack came from
+
+Written 2026-12-31, neither compiled nor tested; API 0.30.0 (hole MS-12 of `docs/MODDING_SURFACE.md`). The `source` of
+`ground.on_picked_up`, so that a script counts what is gathered and not what is picked up again
+(`content/examples/scripts/harvest.luau`). It is one of `block`, `creature`, `player`, `container` and `script`, and
+nothing whenever that is not sure: a script never counts what it is not sure of. Cases, each settled:
+
+- **A block that went**, broken or not, and what scripts add to what it gives: `block`. A block that a player had placed
+  is one too: a script that counts an item that is a block can be played by placing it and breaking it again, and looks
+  at who placed it (`blocks.on_placed`) or counts another item.
+- **A creature that died**, and what scripts add to what it leaves: `creature`. What it leaves is owed apart from what a
+  block gives in the same place.
+- **Thrown by a player**, out of what it carries or of a container it has open: `player`.
+- **In a container that went**: `container`, however it had come in it. The container's own item is given by the block.
+- **Made or taken out of an inventory by a script** (`ground.drop`, `ground.eject_player`, `ground.eject_container`):
+  `script`.
+- **Nothing**: what a dead player leaves and what falls out of a grid that closes (they had it from anywhere, and threw
+  nothing); what a block throws; the item a player had no room for when a block turned (an item emptied or filled).
+- **Two stacks that become one**: the source they share, or nothing.
+- **After a restart, or once its chunk was unloaded**: nothing, since it is not saved. It is the same of what blocks
+  and creatures gave and that no stack was made of yet when the server stopped.
+- **Moved** by a fluid or into another chunk, and picked up in several times: the same source.
 
 ### Refusing what a player makes, throws and picks up
 

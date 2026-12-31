@@ -205,6 +205,7 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
             cell: game_voxel::BlockPos::new(1, 0, 1),
             item: item.to_owned(),
             count,
+            source: None,
         };
         let picking = PickingUp {
             who: PlayerNow {
