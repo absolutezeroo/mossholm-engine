@@ -28,8 +28,7 @@ use game_persistence::{
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos,
-    chunk::{SupportNeeds, scan_supports},
-    fluid::{FluidLayerError, check_fluid_layers},
+    chunk::{FluidLayerError, SupportNeeds, check_fluid_layers, scan_supports},
 };
 use game_worldgen::GENERATOR_VERSION;
 

@@ -52,7 +52,7 @@ pub enum WorldToClient {
         sky: SkyMask,
         /// The chunk's fluid layer, when one of its cells holds a fluid (ADR 0047): each cell's
         /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
-        /// (`game_voxel::fluid::check_fluid_layers`).
+        /// (`game_voxel::chunk::check_fluid_layers`).
         fluids: Option<ChunkPayload>,
         /// The biome of each of its columns (ADR 0019, protocol v36): the same in every chunk
         /// above and under it.

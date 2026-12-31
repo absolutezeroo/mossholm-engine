@@ -4,8 +4,7 @@ use bevy::prelude::*;
 use game_protocol::ChunkPayload;
 use game_voxel::{
     BlockId, BlockRegistry, Cell, ChunkPos, ChunkStorage, LocalPos,
-    chunk::DecodeError,
-    fluid::{FluidLayerError, check_fluid_layers},
+    chunk::{DecodeError, FluidLayerError, check_fluid_layers},
 };
 
 /// A `ChunkData` the client refuses to store.
