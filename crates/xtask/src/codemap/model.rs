@@ -4,7 +4,7 @@
 //!
 //! A path is resolved to the module that defines what it names: `crate::a::b::Item` goes to
 //! `a::b`, and a name re-exported with `pub use` is followed to where it comes from
-//! (`game_voxel::BlockId` goes to `game_voxel::chunk::storage`). A `pub use` is an export, not
+//! (`game_voxel::BlockId` goes to `game_voxel::block_id`). A `pub use` is an export, not
 //! a use: it is followed, but adds no edge.
 
 use std::collections::{BTreeMap, BTreeSet};
