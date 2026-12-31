@@ -35,7 +35,7 @@ use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, LyingRules, step};
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, Taking, step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
@@ -47,14 +47,8 @@ pub use owed::OwedGives;
 pub(super) use scripted::LyingChange;
 pub(crate) use scripted::{GroundView, Lain};
 
-/// How far around the box of a player they pick stacks up: aside, and above and below.
-const REACHED_ASIDE: i32 = SUB_BLOCK_UNITS;
-const REACHED_ABOVE: i32 = SUB_BLOCK_UNITS / 2;
 /// How far around one that comes to rest another like it is joined.
 const JOINED_AROUND: i32 = SUB_BLOCK_UNITS / 2;
-/// The ticks before anybody picks up one that was thrown, and before who threw it does.
-const TAKEN_AFTER: u64 = TICK_HZ as u64 / 2;
-const TAKEN_BACK_AFTER: u64 = 2 * TICK_HZ as u64;
 /// How many whose time is over go in one tick.
 const ENDED_PER_TICK: usize = 64;
 /// The ticks before a read that failed is asked again.
@@ -273,6 +267,7 @@ impl Floor<'_> {
     ) -> Option<LyingId> {
         let now = self.now;
         let held = self.stacks.get(&chunk)?.get(slot)?;
+        let taking = self.taking(&held.name);
         let lies = Lies {
             at: (chunk, slot),
             item: held.item,
@@ -282,8 +277,9 @@ impl Floor<'_> {
             // One that holds stacks never goes: nothing destroys it.
             until: (lifetime.filter(|_| !held.holds_stacks()))
                 .map(|ticks| now.saturating_add(ticks)),
-            taken_from: now.saturating_add(TAKEN_AFTER),
-            thrower: thrower.map(|thrower| (thrower, now.saturating_add(TAKEN_BACK_AFTER))),
+            taken_from: now.saturating_add(taking.after),
+            thrower: thrower.map(|thrower| (thrower, now.saturating_add(taking.thrower_after))),
+            within: taking.within,
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -303,6 +299,11 @@ impl Floor<'_> {
         let after_death = self.limits.death_lifetime?;
         let own = self.lifetime(item, Some(after_death))?;
         Some(own.max(after_death))
+    }
+
+    /// When and from how far a stack of `item` is picked up.
+    fn taking(&self, item: &str) -> Taking {
+        (self.rules).map_or_else(Taking::default, |rules| rules.taking(item))
     }
 
     fn held(&self, id: LyingId) -> Option<(&Lies, &HeldStack)> {
@@ -534,6 +535,7 @@ impl Floor<'_> {
                     .map(|left| self.now.saturating_add(left)),
                 taken_from: 0,
                 thrower: None,
+                within: self.taking(&stack.name).within,
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {
@@ -919,17 +921,20 @@ fn reached(
     let Some(floor) = system.ground.open() else {
         return found;
     };
+    let furthest = (floor.rules).map_or_else(|| Taking::default().within, LyingRules::furthest);
     for (entity, session, at, body, movement, selected, mode) in players {
         if movement.noclipping() || !modes.rules(mode).picks_up {
             continue;
         }
         let body: BodyMotion = bodies.of(body);
         let own = Aabb::from_feet(at.0, body.half_width, body.height);
-        let around = grown(own, REACHED_ASIDE, REACHED_ABOVE);
+        let near = |within: i32| grown(own, within, within / 2);
+        let around = near(furthest);
         let middle = SubBlockPos::new(at.0.x, at.0.y.saturating_add(body.height / 2), at.0.z);
         for id in (floor.lying).within(around.min.block(), around.max.block()) {
             let taken = (floor.lying.get(id)).filter(|lies| {
-                lies.may_be_taken_by(session.player, floor.now) && lies.body.aabb().overlaps(around)
+                lies.may_be_taken_by(session.player, floor.now)
+                    && lies.body.aabb().overlaps(near(lies.within))
             });
             if let Some(lies) = taken {
                 let reached = Reached {

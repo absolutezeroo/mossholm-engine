@@ -185,6 +185,7 @@ fn fluids() -> BTreeMap<String, FluidRule> {
             ends: Vec::new(),
             resets_fall: false,
             harm: None,
+            every_ms: 500,
         },
         reactions: Vec::new(),
     };

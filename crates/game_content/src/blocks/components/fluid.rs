@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Component;
 use super::named::{Named, Turned};
+use super::touch::HURTS_MS_RANGE;
 use crate::ContentError;
 use crate::blocks::BlockEntry;
 
@@ -126,6 +127,15 @@ pub struct FluidContact {
     /// The kind of harm its `damage` is, `pack:name`, a file of `rules/harms/`; needed with a `damage`.
     #[serde(default)]
     pub harm: Option<String>,
+    /// How long goes by between two of its harms, in milliseconds, 100 to 600000: each takes at once what its
+    /// `damage` comes to in that time, the first as a body comes in.
+    #[serde(default = "contact_every_ms")]
+    pub every_ms: u32,
+}
+
+/// How long goes by between two harms of a fluid that does not say, in milliseconds.
+const fn contact_every_ms() -> u32 {
+    500
 }
 
 /// What a fluid makes where it touches another fluid or a block (ADR 0047):
@@ -342,6 +352,13 @@ pub(super) fn fluid_problems(
         problems.push(format!(
             "`contact.damage: {}` is past 100 health points per second",
             contact.damage
+        ));
+    }
+    if !HURTS_MS_RANGE.contains(&contact.every_ms) {
+        let (min, max) = HURTS_MS_RANGE.into_inner();
+        problems.push(format!(
+            "`contact.every_ms: {}`, expected {min} to {max}",
+            contact.every_ms
         ));
     }
     problems

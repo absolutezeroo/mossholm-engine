@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::blocks::BodyDeed;
+use game_content::blocks::{BodyDeed, FluidRule};
 use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_net::{Act, PlayerAction};
@@ -35,7 +35,13 @@ struct Game {
 
 impl Game {
     fn on(floor: &str) -> Self {
-        let loaded = shipped();
+        Self::with_fluids(floor, |_| {})
+    }
+
+    /// The same, once `change` said again what the fluids do.
+    fn with_fluids(floor: &str, change: impl FnOnce(&mut BTreeMap<String, FluidRule>)) -> Self {
+        let mut loaded = shipped();
+        change(&mut loaded.rules.fluids);
         let manifest = parse_manifest(GAME_MANIFEST).unwrap();
         let source = HarmSource {
             dir: GAME_DIR,
@@ -241,6 +247,28 @@ fn a_fluid_that_burns_takes_each_half_second_what_it_does_in_one() {
     assert_eq!(game.life(), 16_000, "8 a second");
     game.stands(TICK_HZ / 2);
     assert_eq!(game.life(), 12_000);
+}
+
+/// As much in a second whatever its pace: less often, each harm takes more.
+#[test]
+fn a_fluid_harms_at_the_pace_its_file_says() {
+    for (every_ms, ticks, each) in [(1000, TICK_HZ, 8000), (100, TICK_HZ / 10, 800)] {
+        let mut game = Game::with_fluids("stone", |fluids| {
+            let rule = fluids.get_mut("mossholm_survival:lava").unwrap();
+            assert_eq!(
+                rule.contact.every_ms, 500,
+                "what the game's file leaves out"
+            );
+            rule.contact.every_ms = every_ms;
+        });
+        game.set(BlockPos::new(0, 0, 0), "lava");
+        game.stands(1);
+        assert_eq!(game.life(), 20_000 - each, "as it comes in, {every_ms}");
+        game.stands(ticks - 1);
+        assert_eq!(game.life(), 20_000 - each, "{every_ms}");
+        game.stands(1);
+        assert_eq!(game.life(), 20_000 - 2 * each, "{every_ms}");
+    }
 }
 
 #[test]

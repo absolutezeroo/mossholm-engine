@@ -27,6 +27,9 @@ pub(super) const BLOCK: &str = "mossholm_survival:amethyst_block";
 pub(super) const OTHER: &str = "mossholm_survival:amber_lamp";
 pub(super) const U: i32 = SUB_BLOCK_UNITS;
 const SLOTS: u16 = 3;
+/// The ticks before anybody picks up a stack of an item that says nothing, and before who threw it does.
+const TAKEN_AFTER: u64 = 15;
+const TAKEN_BACK_AFTER: u64 = 60;
 pub(super) const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
 
 pub(super) static ITEMS: LazyLock<ItemRegistry> =
@@ -581,6 +584,91 @@ fn packs_say(app: &mut App, lies: &str) {
     let items =
         game_content::items::LyingItems::of([(BLOCK.to_owned(), ron::from_str(lies).unwrap())]);
     app.insert_resource(LyingRules::new(Arc::new(touch), &items));
+}
+
+/// What the game always did, for the items whose pack says nothing.
+#[test]
+fn an_item_that_says_nothing_is_picked_up_as_ever() {
+    let says_nothing = Taking {
+        after: TAKEN_AFTER,
+        thrower_after: TAKEN_BACK_AFTER,
+        within: U,
+    };
+    let rules = LyingRules::default();
+    assert_eq!(rules.taking(BLOCK), says_nothing);
+    assert_eq!(rules.furthest(), U);
+    let mut app = game();
+    packs_say(&mut app, "(lasts: Some(Forever))");
+    let rules = app.world().resource::<LyingRules>();
+    assert_eq!(rules.taking(BLOCK), says_nothing);
+    assert_eq!(rules.furthest(), U);
+}
+
+#[test]
+fn an_item_says_when_it_is_picked_up_and_how_much_longer_its_thrower_waits() {
+    let mut app = game();
+    packs_say(
+        &mut app,
+        "(taken_after_s: Some(0.1), thrower_waits_s: Some(0.2))",
+    );
+    let thrower = join(&mut app, 1, 5 * U, &[(0, BLOCK, 9), (1, OTHER, 1)]);
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    throw(&mut app, thrower, (1, 1), still(5 * U)).unwrap();
+    ticks(&mut app, 8);
+    assert_eq!(held(&app, thrower), []);
+    ticks(&mut app, 1);
+    assert_eq!(held(&app, thrower), [(0, BLOCK.to_owned(), 9)]);
+    // Another player waits for the first of the two times alone; the other item has its own.
+    let other = join(&mut app, 2, 25 * U, &[]);
+    throw(&mut app, thrower, (0, 9), still(25 * U)).unwrap();
+    ticks(&mut app, 2);
+    assert_eq!(held(&app, other), []);
+    ticks(&mut app, 1);
+    assert_eq!(held(&app, other), [(0, BLOCK.to_owned(), 9)]);
+    assert_eq!(lying(&app), [(HERE, OTHER.to_owned(), 1)]);
+}
+
+#[test]
+fn an_item_picked_up_at_once_waits_for_nobody() {
+    let mut app = game();
+    packs_say(&mut app, "(taken_after_s: Some(0))");
+    let player = join(&mut app, 1, 5 * U, &[]);
+    let thrower = join(&mut app, 2, 20 * U, &[(0, BLOCK, 9)]);
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    app.update();
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 9)]);
+}
+
+/// Each stack is judged by its own item, those that lie beside it included.
+#[test]
+fn an_item_says_from_how_far_it_is_picked_up() {
+    for (lies, comes) in [
+        ("()", false),
+        ("(taken_within: Some(3))", true),
+        ("(taken_within: Some(0))", false),
+    ] {
+        let mut app = game();
+        packs_say(&mut app, lies);
+        let player = join(&mut app, 1, 5 * U, &[]);
+        let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9), (1, OTHER, 1)]);
+        throw(&mut app, thrower, (0, 9), still(8 * U)).unwrap();
+        throw(&mut app, thrower, (1, 1), still(8 * U)).unwrap();
+        ticks(&mut app, TAKEN_AFTER);
+        let has: &[(u16, String, u16)] = &[(0, BLOCK.to_owned(), 9)];
+        let has = if comes { has } else { &[] };
+        assert_eq!(held(&app, player), has, "{lies}");
+        assert_eq!(lying(&app).len(), 2 - has.len(), "{lies}");
+    }
+    // One that says 0 is picked up only by who touches it.
+    for (lies, comes) in [("()", true), ("(taken_within: Some(0))", false)] {
+        let mut app = game();
+        packs_say(&mut app, lies);
+        let player = join(&mut app, 1, 5 * U, &[]);
+        let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
+        throw(&mut app, thrower, (0, 9), still(6 * U)).unwrap();
+        ticks(&mut app, TAKEN_AFTER);
+        assert_eq!(!held(&app, player).is_empty(), comes, "{lies}");
+    }
 }
 
 /// Lava one cell deep in the middle of the floor, from `x` 10 to 13.

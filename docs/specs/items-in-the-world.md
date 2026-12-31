@@ -75,7 +75,7 @@ Each names a number of this run, never the `ItemId`.
 | Which way it goes | the server's own position and view of the player, never the message's |
 | Thrown against a wall | it starts inside the thrower's own body, so never in a block |
 | A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |
-| Picking up | by walking over it, after half a second; two seconds for whoever threw it |
+| Picking up | by walking over it, after half a second; two seconds for whoever threw it, unless its item's `lies` says otherwise |
 | Inventory full | it stays; what fits is taken, the rest stays with its time |
 | Room comes back while standing on it | taken then: a change of the inventory asks again |
 | Where it goes | stacks that may take it first (`stacks_with`), then the hand's slot if empty, then the first empty one |

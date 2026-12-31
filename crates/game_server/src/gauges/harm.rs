@@ -19,9 +19,7 @@ use super::given::GivenKinds;
 use super::news::{self, News, Source};
 use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
-
-/// Ticks between two harms of a fluid: half a second.
-const FLUID_EVERY: u32 = TICK_HZ / 2;
+use crate::ticks::ticks_of_ms;
 
 /// What the content does to bodies: its fluids, its blocks, and the kinds of harm.
 #[derive(Resource, Debug, Default)]
@@ -384,9 +382,10 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
     {
         add(Hit {
             kind,
-            // What half a second takes, in thousandths.
-            amount: i32::from(contact.damage) * 500,
-            every: FLUID_EVERY,
+            // What that time takes, in thousandths: so much a second is as many thousandths a millisecond.
+            amount: i32::try_from(u32::from(contact.damage).saturating_mul(contact.every_ms))
+                .unwrap_or(i32::MAX),
+            every: ticks_of_ms(contact.every_ms),
             source: Source::Fluid,
         });
     }

@@ -589,7 +589,8 @@ harm `Harmed::take` let through since the last tick, or, each second, the one th
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
-world's ids. In a tick, of each kind the strongest harms, and that kind waits its time before it may
+world's ids. In a tick, of each kind the strongest harms, and that kind waits its time (the `every_ms` of the
+block or of the fluid, which takes at once what that time is worth of its `damage` a second) before it may
 again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
 what the block under it `cushions`. A glide ends a fall in the ticks it comes down no faster than its body glides, not
 while it still slows. Through blocks (noclip), nothing touches.
@@ -860,7 +861,10 @@ is that chunk's. One that a full chunk above or below refuses rests at the edge,
 `inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.
 `lie` runs once a simulated tick, after what each player did in it: reads, motion, crossings, joins, ends,
 then what each player walks over, the nearest first and then the lowest `PlayerId`. What did not fit is not tried again
-until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
+until the inventory changes. How long after it came and from how far is its item's to say (`lies`): `lying/rules.rs` works
+it out into ticks and units as the world opens, a stack takes them with it as it comes (`Lies::taken_from`, `thrower`,
+`within`), and `reached` looks as far as the furthest of all the items, then judges each by its own.
+`SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 

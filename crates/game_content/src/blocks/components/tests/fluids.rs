@@ -121,6 +121,25 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
     );
     assert!(rule.contact.resets_fall);
     assert!(rule.contact.gives.is_none() && rule.contact.ends.is_empty());
+    assert_eq!(rule.contact.every_ms, 500, "when its file does not say");
+}
+
+/// How long goes by between two harms of a fluid: what its file says, within bounds.
+#[test]
+fn a_fluid_says_how_often_it_harms() {
+    let paced = |every_ms: u32| {
+        let paced = format!("resets_fall: true, every_ms: {every_ms}");
+        fluid_file(SPREAD, MOTION).replace("resets_fall: true", &paced)
+    };
+    let file = paced(2000);
+    let loaded = crate::test_support::shipped_with(&[("flow.ron", file.as_str())]).unwrap();
+    let rule = loaded.rules.fluids.get("mossholm_survival:flow").unwrap();
+    assert_eq!(rule.contact.every_ms, 2000);
+    for wrong in [99, 600_001] {
+        let found = errors(&[block("flow", &paced(wrong))]);
+        let expected = format!("`contact.every_ms: {wrong}`, expected 100 to 600000");
+        assert_has(&found, &expected);
+    }
 }
 
 /// ADR 0047: every out-of-range value of a fluid is an error at the component's line, all at

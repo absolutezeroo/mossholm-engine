@@ -454,7 +454,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
 fn the_stacks_that_lie_are_counted() {
     use crate::lying::{Lies, Lying};
     use game_sim::LyingBody;
-    use game_voxel::{BlockPos, SubBlockPos};
+    use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
     let counted = |app: &App| {
         let counters = metrics(app).counters;
@@ -474,6 +474,7 @@ fn the_stacks_that_lie_are_counted() {
         until: None,
         taken_from: 0,
         thrower: None,
+        within: SUB_BLOCK_UNITS,
     };
     lying.put(lies, false).expect("a free slot");
     app.insert_resource(lying);

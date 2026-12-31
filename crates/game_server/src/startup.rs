@@ -976,6 +976,18 @@ mod tests {
         assert!(comes(&changed, "examples_creatures:more_donkeys"));
     }
 
+    /// The repository's own coin says when and from how far it is picked up.
+    #[test]
+    fn the_example_coin_is_picked_up_in_its_own_way() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, worldgen) = load_content(content, &choice(GAME, &["examples"])).unwrap();
+        let mut lying = worldgen.rules.lying.iter();
+        let (_, coin) = lying.find(|&(item, _)| item == "examples:coin").unwrap();
+        let times = (coin.taken_after_s, coin.thrower_waits_s);
+        assert_eq!(times, (Some(200), Some(1800)));
+        assert_eq!(coin.taken_within, Some(2 * game_voxel::SUB_BLOCK_UNITS));
+    }
+
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of
     /// a pack that is only installed; one that does not hold stops the start, naming its file.
     #[test]

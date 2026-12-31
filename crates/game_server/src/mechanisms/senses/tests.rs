@@ -180,6 +180,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
         until: None,
         taken_from: 0,
         thrower: None,
+        within: SUB_BLOCK_UNITS,
     };
     game.lying.put(lies, true).unwrap()
 }

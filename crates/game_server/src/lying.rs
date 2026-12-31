@@ -29,7 +29,7 @@ use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
 use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 pub(crate) use motion::{Crossing, step};
-pub(crate) use rules::LyingRules;
+pub(crate) use rules::{LyingRules, Taking};
 pub(crate) use tell::tell_lying;
 
 /// Default and range of `lying_per_chunk`.
@@ -113,6 +113,8 @@ pub(crate) struct Lies {
     pub taken_from: u64,
     /// Who threw it, and from when they may pick it up again.
     pub thrower: Option<(PlayerId, u64)>,
+    /// How far around the box of a player they pick it up, in units; half as much above and below.
+    pub within: i32,
 }
 
 impl Lies {

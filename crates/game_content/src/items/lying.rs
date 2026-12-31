@@ -4,17 +4,32 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
+use game_voxel::SUB_BLOCK_UNITS;
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
+
+use crate::bodies::units::blocks;
 
 /// The seconds a `lasts` may say.
 pub const LIES_S: RangeInclusive<u32> = 1..=86_400;
 /// The most harms one item may survive.
 pub const MAX_SURVIVED: usize = 32;
+/// How long nobody picks up a stack that has just come to the ground, in milliseconds, when its item does not
+/// say.
+pub const TAKEN_AFTER_MS: u32 = 500;
+/// How much longer who threw it waits, in milliseconds, when its item does not say.
+pub const THROWER_WAITS_MS: u32 = 1500;
+/// How far around the box of a player it is picked up, in 1/4096 of a block, when its item does not say.
+pub const TAKEN_WITHIN: i32 = SUB_BLOCK_UNITS;
+/// The furthest an item may say. The server looks that far around each player at every tick.
+pub const MAX_TAKEN_WITHIN: i32 = 4 * SUB_BLOCK_UNITS;
 
 /// ```ron
 /// // content/mymod/items/anchor.ron: never goes by itself, and `mymod:burn` does nothing to it
 /// (lies: (lasts: Forever, survives: ["mymod:burn"]))
+///
+/// // content/mymod/items/spark.ron: whoever walks near has it at once, but for who threw it
+/// (lies: (taken_after_s: 0, thrower_waits_s: 5, taken_within: 2.5))
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +41,17 @@ pub struct LyingRules {
     /// The harms, `pack:name`, by which no block destroys it, nor by one that is a kind of these.
     #[serde(default)]
     pub survives: BTreeSet<String>,
+    /// How long a stack that was thrown or given lies there before anybody, a block that gathers included,
+    /// picks it up, in seconds, 0 to 60; 0.5 without.
+    #[serde(default, deserialize_with = "crate::seconds::wait_or_none")]
+    pub taken_after_s: Option<u32>,
+    /// How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without.
+    #[serde(default, deserialize_with = "crate::seconds::wait_or_none")]
+    pub thrower_waits_s: Option<u32>,
+    /// How far around its body a player picks it up, in blocks, 0 to 4; 1 without. Half as far above and
+    /// below.
+    #[serde(default, deserialize_with = "blocks")]
+    pub taken_within: Option<i32>,
 }
 
 /// How long a stack lies in the world.
@@ -45,6 +71,14 @@ impl LyingRules {
         {
             let (min, max) = LIES_S.into_inner();
             return Some(format!("`lasts: S({seconds})`, expected {min} to {max}"));
+        }
+        // The two times, in milliseconds once read, are held to theirs by their reader.
+        if let Some(within) = self.taken_within
+            && !(0..=MAX_TAKEN_WITHIN).contains(&within)
+        {
+            let unit = f64::from(SUB_BLOCK_UNITS);
+            let (within, most) = (f64::from(within) / unit, MAX_TAKEN_WITHIN / SUB_BLOCK_UNITS);
+            return Some(format!("`taken_within: {within}`, expected 0 to {most}"));
         }
         if self.survives.len() > MAX_SURVIVED {
             let count = self.survives.len();

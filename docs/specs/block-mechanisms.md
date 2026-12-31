@@ -365,7 +365,7 @@ pedestals or its fuel by the letter of the drawing, however the structure is tur
 | Pulsed again while it still throws its `times` | starts anew |
 | Pulsed with nothing to give | that time is used up |
 | Turned, or changed in what does not concern this | keeps its pace |
-| What was just thrown to the ground | picked up once a player could, half a second later |
+| What was just thrown to the ground | picked up once a player could, half a second later or what its item says (`taken_after_s`) |
 | Something in the way of a throw | the next side |
 | Too many stacks lying in that chunk | it stays inside, tried again a second later |
 | A stack that holds stacks | goes whole, or not at all where those inside have no room |

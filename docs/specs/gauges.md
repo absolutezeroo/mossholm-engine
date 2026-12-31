@@ -139,8 +139,8 @@ come by `/give` alone until drops and recipes exist (step I5).
 
 ## What G2 decides
 
-- One kind harms a player again only after its time (`every_ms` of a block, half a second for a
-  fluid), whatever number of blocks do it; two kinds at once both take. A fall counts whole blocks.
+- One kind harms a player again only after its time (`every_ms` of a block or of a fluid's
+  `contact`), whatever number of blocks do it; two kinds at once both take. A fall counts whole blocks.
 - A fall ends without harm in a fluid that `resets_fall`, on what is climbed, in flight, in a glide once it is held up,
   and where the player is put elsewhere. A `bounce` sends the body back up before it lands.
 - Dead: gauges stop, the body falls and stands alone, edits, items and emotes are refused, blocks

@@ -38,6 +38,7 @@ pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
         until: Some(900),
         taken_from: 0,
         thrower: None,
+        within: SUB_BLOCK_UNITS,
     }
 }
 

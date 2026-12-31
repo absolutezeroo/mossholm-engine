@@ -230,7 +230,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 300 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
-  - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::strikes`, `game_content::modes`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::lying`, `game_protocol::world`, `game_persistence::creature`, `game_persistence::item::lying` and 103 more
+  - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::lying`, `game_content::items::strikes`, `game_content::modes`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::lying`, `game_protocol::world`, `game_persistence::creature` and 104 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `shape::ramp`, `spatial::coords`
   - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 104 more
@@ -555,7 +555,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::fluid`, `blocks::components::multi_cell`, `blocks::shapes`
   - used by: `blocks::components::check`, `blocks::packs::rules`, `blocks::validate`, `game_server::mechanisms::falls`
 - **`blocks::components::fluid`** `crates/game_content/src/blocks/components/fluid.rs`: `fluid`, `holds_fluid` and `floodable` (ADR 0047): how a fluid flows, moves a body and reacts, and what is wrong with the names its reactions give.
-  - uses: `game_voxel::fluid`, `game_voxel::registry`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::named`
+  - uses: `game_voxel::fluid`, `game_voxel::registry`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::named`, `blocks::components::touch`
   - used by: `blocks`, `blocks::components::check`, `blocks::components::falls`, `blocks::components::named`, `blocks::components::parse`, `blocks::components::responds::check`, `blocks::components::spreads`, `blocks::packs`, `blocks::packs::rules`, `blocks::properties`, `test_support`, `worldgen::rest` and 7 more
 - **`blocks::components::generated`** `crates/game_content/src/blocks/components/generated.rs`: What the traits generate: a block's whole list of properties, and their defaults.
   - uses: `game_voxel::fluid`, `game_voxel::shape`, `blocks`, `blocks::components`, `blocks::components::multi_cell`, `blocks::components::pushes`, `blocks::properties`
@@ -622,7 +622,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::components::check`, `blocks::components::spreads`, `blocks::packs`, `blocks::packs::rules`, `game_sim::timed`, `game_server::mechanisms::timed`
 - **`blocks::components::touch`** `crates/game_content/src/blocks/components/touch.rs`: `hurts` and `cushions` (ADR 0086): what a block does to a body that touches it or falls on it; and `destroys_items` (ADR 0091): what it does to the stacks that lie against it.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `blocks`, `blocks::components`, `blocks::components::pushes`
-  - used by: `blocks::components::check`, `blocks::packs::rules`, `game_server::mechanisms::touch`
+  - used by: `blocks::components::check`, `blocks::components::fluid`, `blocks::packs::rules`, `game_server::mechanisms::touch`
 - **`blocks::components::worked`** `crates/game_content/src/blocks/components/worked.rs`: `worked`: a block that what a player holds turns into another, or into another state of itself, at a press of use.
   - uses: `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::drops`, `blocks::shapes`
   - used by: `blocks::components::check`, `blocks::packs::rules`, `recipes::worked`, `snapshot::decode`
@@ -684,7 +684,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::packs`, `content_hash`, `report`, `snapshot`, `snapshot::decode`, `game_sim::physics::body`, `game_server::joining::pre_game`, `game_server::opening::database::origin`, `game_server::world::folder`
 - **`bodies::units`** `crates/game_content/src/bodies/units.rs`: The units of a body's file (ADR 0055): an author writes blocks, blocks per second and shares as decimals, `Body` holds integers.
   - uses: `game_voxel::spatial::fixed`
-  - used by: `bodies`, `items::strikes`, `modes`
+  - used by: `bodies`, `items::lying`, `items::strikes`, `modes`
 - **`catalogue`** `crates/game_content/src/catalogue.rs`: The catalogue (ADR 0099): how the items that a player may take are laid out in tabs.
   - uses: `game_voxel::item`, `items`
   - used by: `catalogue::load`, `game_client::content`, `game_client::screens::catalogue`, `game_client::screens::catalogue::files`
@@ -785,7 +785,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::mining`, `game_voxel::registry`, `(crate root)`, `blocks`, `gauges::load`, `items`, `items::consumed`, `items::cooldown`, `items::fuel`, `items::held`, `items::holders`, `items::lying`, `items::pours`, `items::strikes`, `items::tags`, `items::wear`, `items::worn`, `pack`
   - used by: `blocks::packs`, `blocks::packs::rules`
 - **`items::lying`** `crates/game_content/src/items/lying.rs`: The `lies` section of an item file (ADR 0091): what becomes of the item's stacks when they lie in the world.
-  - uses: `game_voxel::registry`
+  - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `bodies::units`
   - used by: `blocks::packs::rules`, `items::load`, `game_server::lying::rules`, `game_server::mechanisms::rules`
 - **`items::pours`** `crates/game_content/src/items/pours.rs`: The `pours` section of an item file (ADR 0047, amendment of 2026-12-27): the fluid one of it holds.
   - used by: `blocks::packs::rules`, `items::load`
@@ -3204,7 +3204,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::items::held`, `game_protocol::command`, `game_sim::physics::statuses`, `gauges::news`, `gauges::status`
   - used by: `gauges::harm`, `inventory::given`, `inventory::worn`, `joining::join::steps`
 - **`gauges::harm`** `crates/game_server/src/gauges/harm.rs`: How a player is harmed (ADR 0086): by the blocks it touches, the fluid it is in and the falls that end, each by its kind's rules, and never twice by one kind before its time (`Harmed`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::items::consumed`, `game_content::items::held`, `game_content::statuses`, `game_protocol::names`, `game_protocol::player`, `game_sim`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::touch`, `game_sim::world`, `gauges::consumed`, `gauges::given`, `gauges::news`, `gauges::status`, `mechanisms::flow`, `mechanisms::touch`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::items::consumed`, `game_content::items::held`, `game_content::statuses`, `game_protocol::names`, `game_protocol::player`, `game_sim`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::touch`, `game_sim::world`, `gauges::consumed`, `gauges::given`, `gauges::news`, `gauges::status`, `mechanisms::flow`, `mechanisms::touch`, `ticks`
   - used by: `commands::harm`, `commands::status`, `commands::vitals`, `consuming`, `creatures`, `creatures::kept`, `creatures::statuses`, `gauges`, `gauges::by_creatures`, `gauges::explain`, `gauges::status`, `inventory::given` and 10 more
 - **`gauges::news`** `crates/game_server/src/gauges/news.rs`: What became of a player's gauges, statuses and life: noted where it happens (`News`), and told once a tick as an event (`Became`) that whoever listens observes.
   - uses: `game_voxel::item`, `game_content::gauges`, `game_protocol::player`, `game_sim::gauges`, `game_sim::world`, `gauges`, `world::clock`
@@ -3360,8 +3360,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`lying::motion`** `crates/game_server/src/lying/motion.rs`: One tick of the stacks that move (ADR 0091), by the function the clients draw their way with (`step_lying`).
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::lying`, `game_sim::physics::lying`, `game_sim::world`, `lying`
   - used by: `inventory::lying`
-- **`lying::rules`** `crates/game_server/src/lying/rules.rs`: What the content says of the stacks that lie in the world (ADR 0091): how long those of each item stay, and which blocks destroy which.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::items::lying`, `game_sim`, `game_sim::physics::swim`, `game_sim::physics::touch`, `game_sim::world`, `mechanisms::touch`
+- **`lying::rules`** `crates/game_server/src/lying/rules.rs`: What the content says of the stacks that lie in the world (ADR 0091): how long those of each item stay, which blocks destroy which, and when and from how far players pick them up.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::items::lying`, `game_sim`, `game_sim::physics::swim`, `game_sim::physics::touch`, `game_sim::world`, `mechanisms::touch`, `ticks`
   - used by: `inventory::lying`, `inventory::lying::death`, `startup`
 - **`lying::tell`** `crates/game_server/src/lying/tell.rs`: What each client is told of the stacks that lie near its player (ADR 0091): all those of a chunk once it holds the chunk and is near it, then what happens to each, until it is far from it.
   - uses: `game_voxel::spatial::coords`, `game_protocol::command`, `game_protocol::lying`, `game_protocol::world`, `game_net::protocol`, `lying`, `streaming::interest`, `streaming::stream`
@@ -3746,7 +3746,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `striking`
 - **`ticks`** `crates/game_server/src/ticks.rs`: Server ticks, for whoever counts in them: milliseconds in ticks, and whether what a client says it did is ahead of the server.
   - uses: `game_sim`
-  - used by: `config::settings::limits`, `consuming`, `creatures::touched`, `edit::held`, `emotes`, `far`, `inventory::works`, `item_use`, `session::limits`, `session::sessions`, `striking`
+  - used by: `config::settings::limits`, `consuming`, `creatures::touched`, `edit::held`, `emotes`, `far`, `gauges::harm`, `inventory::works`, `item_use`, `lying::rules`, `session::limits`, `session::sessions` and 1 more
 - **`trail`** `crates/game_server/src/trail.rs`: Where a body was in the last ticks: what a blow puts it back by, since its attacker saw it late (ADR 0101).
   - uses: `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::body`
   - used by: `creatures`, `joining::abilities`, `striking`, `striking::players`

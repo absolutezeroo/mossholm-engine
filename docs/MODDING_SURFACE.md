@@ -81,8 +81,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Containers, and stacks lying in the world
 
 - **Files**: `lying`
-- **Data**: the `container` component, `holds` and `lies` of an item. In the code: how far a player picks up, and how long after a
-  throw.
+- **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
+  and from how far it is picked up. In the code: how near two alike join, and how many go or are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
   `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. A mode says who may throw
@@ -90,9 +90,9 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`, `MS-12`, `MS-13`
+- **Holes**: `MS-12`, `MS-13`
 
 ### Drops and recipes
 
@@ -123,8 +123,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Gauges, harms and statuses
 
 - **Files**: `gauges`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
-- **Data**: bounds, what moves a gauge, its ends, kinds of harm, what a status changes of the body and the hands. In the code: a
-  fluid harms each half second.
+- **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
+  body and the hands.
 - **Other packs**: add their own; replace the looks, not the rules.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
@@ -133,7 +133,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`
-- **Holes**: `MS-07`, `MS-08`, `MS-10`, `MS-11`
+- **Holes**: `MS-07`, `MS-10`, `MS-11`
 
 ### Modes
 
