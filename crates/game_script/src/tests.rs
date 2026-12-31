@@ -1,8 +1,10 @@
 //! What a script can do, and everything a hostile one tries.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use game_content::blocks::ScriptParam;
+use wasmtime::{Cache, CacheConfig};
 
 use super::*;
 
@@ -11,8 +13,21 @@ mod gives;
 mod quota;
 mod storage;
 
-/// Compiled once a test process: it takes seconds.
-static GUEST: LazyLock<Guest> = LazyLock::new(|| Guest::compile().expect("the guest compiles"));
+/// Compiled once for every test process, nextest giving each test its own: it takes seconds.
+static GUEST: LazyLock<Guest> =
+    LazyLock::new(|| Guest::compile_cached(&compiled_guests("tests")).expect("the guest compiles"));
+
+/// The compiled guests kept in `target/script-guest/<folder>`, each under what it was made from
+/// (the guest, the engine's settings, wasmtime's version): a changed one is compiled again. Never
+/// in the system's shared temporary folder, where another user could leave code to run.
+fn compiled_guests(folder: &str) -> Cache {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/script-guest")
+        .join(folder);
+    let mut config = CacheConfig::new();
+    config.with_directory(folder);
+    Cache::new(config).expect("the folder of the compiled guests opens")
+}
 
 thread_local! {
     /// The tick of [`Flat`]'s clock, for a test that lets time pass.
@@ -843,6 +858,22 @@ fn scripts_hear_an_event_in_the_order_loaded() {
         .map(|asked| asked.script.as_str())
         .collect();
     assert_eq!(who, ["ns:first", "ns:second"]);
+}
+
+/// Without it every test would compile the guest again, and nothing would say so.
+#[test]
+fn a_compiled_guest_is_read_back_and_runs() {
+    // A folder of its own: the other tests may be writing in theirs.
+    let cache = compiled_guests("read-back");
+    Guest::compile_cached(&cache).expect("the guest compiles");
+    let before = cache.cache_hits();
+    let guest = Guest::compile_cached(&cache).expect("the guest is read back");
+    assert_eq!(cache.cache_hits(), before + 1, "in {:?}", cache.directory());
+
+    let mut host: ScriptHost<Flat> =
+        ScriptHost::new(&guest, Limits::default(), &[]).expect("the guest loads");
+    host.load("ns:test", "local kept = 1")
+        .expect("the script loads");
 }
 
 #[test]

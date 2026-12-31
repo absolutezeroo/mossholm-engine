@@ -384,8 +384,9 @@ fn publish(others: &mut Arc<Others>, name: &str, pack: &mut Pack) {
 /// What a message counts for beside its topic and value, so that empty ones are bounded too.
 const SEND_BYTES: usize = 64;
 
-/// The engine: exceptions, which Luau needs, and no other proposal a guest does without.
-fn engine() -> wasmtime::Result<Engine> {
+/// The engine's settings: exceptions, which Luau needs, and no other proposal a guest does
+/// without.
+fn config() -> Config {
     let mut config = Config::new();
     config.wasm_exceptions(true);
     // The collector that frees what is thrown; the other one never does.
@@ -405,7 +406,12 @@ fn engine() -> wasmtime::Result<Engine> {
     config.wasm_custom_page_sizes(false);
     config.wasm_wide_arithmetic(false);
     config.wasm_stack_switching(false);
-    let engine = Engine::new(&config)?;
+    config
+}
+
+/// The engine, and the clock that ends what its fuel would not.
+fn engine(config: &Config) -> wasmtime::Result<Engine> {
+    let engine = Engine::new(config)?;
     // The clock of the backstop: it ends with the engine.
     let weak = engine.weak();
     thread::Builder::new()
@@ -432,8 +438,21 @@ pub struct Guest {
 impl Guest {
     /// Compiles the guest: seconds, never in a tick.
     pub fn compile() -> Result<Self, LoadError> {
+        Self::with(&config())
+    }
+
+    /// The same guest, compiled only when `cache` does not hold it yet. For the tests alone: what
+    /// the cache reads back is machine code, run as it is, so a server never takes it from a file.
+    #[cfg(test)]
+    pub(crate) fn compile_cached(cache: &wasmtime::Cache) -> Result<Self, LoadError> {
+        let mut config = config();
+        config.cache(Some(cache.clone()));
+        Self::with(&config)
+    }
+
+    fn with(config: &Config) -> Result<Self, LoadError> {
         (|| {
-            let engine = engine()?;
+            let engine = engine(config)?;
             let component = Component::new(&engine, GUEST)?;
             Ok(Self { engine, component })
         })()

@@ -13,6 +13,9 @@ wasmtime.workspace = true
 [dev-dependencies]
 blake3.workspace = true
 divan.workspace = true
+# `cache`: nextest runs each test in a process of its own, and each would compile the guest again
+# (4 s). The tests keep it compiled on disk (`src/tests.rs`); the server never reads such a file.
+wasmtime = { workspace = true, features = ["cache"] }
 
 [[bench]]
 name = "events"

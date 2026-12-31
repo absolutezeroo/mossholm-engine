@@ -18,6 +18,9 @@ side only, no Bevy, no I/O: it takes sources and events and gives back commands.
   `wit/mossholm.wit` or of the Luau release: `cargo xtask script-guest` (needs wasi-sdk, see its
   doc), and commit the two files it writes. A test fails on a stale one. A new Luau release also
   updates `guest/LICENSES`.
+- **Only the tests read a compiled guest from disk** (`Guest::compile_cached`, in
+  `target/script-guest/`): it is machine code, run as it is. A server compiles its own. A test
+  here takes `GUEST`, never `Guest::compile`, which costs it 4 s.
 - **The guest asks its host for nothing but the contract**: no WASI. A new system call of the C
   library is answered in `guest/no_wasi.c`; the build fails on any other import.
 - **Wasm proposals stay off**, exceptions apart (`host::engine`): turning one on needs the ADR.
