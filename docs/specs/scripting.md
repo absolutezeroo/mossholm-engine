@@ -710,7 +710,7 @@ API 0.15.0 (ADR 0101). `harms.on_dealt` has `by`, the player whose blow it was, 
 
 ### What a player makes, throws and picks up
 
-Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `docs/MODDING_SURFACE.md`). `items.on_crafted`,
+Written 2026-12-30, its tests passed on 2026-12-31; API 0.25.0 (hole MS-02 of `docs/MODDING_SURFACE.md`). `items.on_crafted`,
 `ground.on_thrown` and `ground.on_picked_up`, heard after, for quests and progress. Cases, each settled:
 
 - **Made**: the recipe and how many times it was, which may be fewer than asked. Not what it gave by chance.
@@ -727,7 +727,7 @@ Written 2026-12-30, neither built nor tested yet; API 0.25.0 (hole MS-02 of `doc
 
 ### What a block gives
 
-Written 2026-12-30, neither built nor tested yet; API 0.26.0 (hole MS-01 of `docs/MODDING_SURFACE.md`, promised by ADR
+Written 2026-12-30, its tests passed on 2026-12-31; API 0.26.0 (hole MS-01 of `docs/MODDING_SURFACE.md`, promised by ADR
 0092). `items.on_block_gives`, asked once what a block gives is drawn and before it is made; there `items.give_more(item,
 count)` and `items.give_less(item, count)` change it (`content/examples/scripts/plenty.luau`). Cases, each settled:
 
