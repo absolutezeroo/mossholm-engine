@@ -13,7 +13,7 @@ For completion in an editor, give [`mossholm.d.luau`](mossholm.d.luau) to luau-l
 - A command that is refused takes nothing back: what the handler kept in `storage` stays. The script that asked hears `server.on_refused`, but not for what it asks from that handler.
 - A change a script made raises no event of what players do, but `blocks.on_changed` and `on_neighbor_changed` tell it, unless a handler of one of the two asked for it, so two scripts cannot call each other for ever. What the engine does because of a change, a block that falls or a status that follows another, is told; so is what a player no longer wears.
 - A read gives what the world holds now, which may be newer than the event.
-- When the server is busy, a handler runs on a later tick. Each script hears events in the order they happened.
+- When the server is busy, or the pack's scripts asked more commands than they may in a tick, a handler runs on a later tick. Each script hears events in the order they happened.
 - Every script hearing an event gets it, the first loaded first while the server keeps up.
 - A script that fails loses that event: nothing it asked is made, nothing it kept stays, and it hears the next one. One that ran too long or out of memory is loaded again, its local variables lost: what matters is kept in `storage`. If it decides, it is stopped at once instead, as what it protects may rest on them. One that goes on failing is stopped until the next reload.
 - `print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.

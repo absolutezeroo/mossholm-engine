@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
+use crate::account::Accounts;
 use crate::limits::Limits;
 use crate::mods::PUBLIC;
 
@@ -54,6 +55,8 @@ pub(crate) struct Pack {
     unpublished: BTreeSet<String>,
     /// Its data waits to be brought to the pack's version: nothing else of the pack runs.
     pub(crate) upgrading: bool,
+    /// What its scripts asked, all of them together.
+    pub(crate) accounts: Accounts,
 }
 
 impl Pack {

@@ -419,7 +419,7 @@ end)
 | A cell set twice | the transaction is refused |
 | `transactions.open` twice in a call | refused |
 | While an action is decided | nothing is made |
-| Too many commands, saves stopped, a player gone | `done = false`, with why |
+| Saves stopped, a player gone | `done = false`, with why |
 | The server stops | the items, blocks, `storage` and timers of a made exchange are saved in one transaction of the database; `on_ended` may never be heard |
 | A handler of `on_ended` that opens another | `on_ended` is heard a tick later: once a tick at most; what it follows from is carried over |
 | A queue full of events | the end of a transaction is queued all the same: each answers one handler that ran |

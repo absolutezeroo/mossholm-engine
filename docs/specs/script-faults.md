@@ -1,7 +1,7 @@
 # Scripts in fault, and scripts too noisy
 
-Status: **approved by the owner on 2026-12-30**, a deciding script staying closed after a trap. Decision: ADR 0104. Commit 1
-is written; 2 and 3 are not.
+Status: **approved by the owner on 2026-12-30**, a deciding script staying closed after a trap. Decision: ADR 0104. Commits 1
+and 2 are written; 3 is not.
 
 ## What was found
 
@@ -60,6 +60,10 @@ question too many.
   total holds everybody back, nobody waits for ever.
 - `mods.send` counts for one too; today it counts for nothing.
 - The refusal "too many commands in this tick" goes away.
+- Each pack with something waiting has an equal share of the total, as each script has of the steps: those within their
+  share go first. Without it, two noisy packs with old events spend the total, and a quiet one waits behind them all.
+- An account is paid at the end of a run. The server runs the scripts while something is owed, or a debt would last as
+  long as nothing happens.
 
 Failure modes, each a test first: one event above the quota alone; a debt of several ticks; two scripts of one pack; the
 total spent by one pack; a transaction above the quota; an upgrade while in debt; decisions past their account.
@@ -86,7 +90,7 @@ Each is committed only once the owner's run is green.
 
 1. Failures: runtime, guest, settings, notice, docs. Script API 0.24.0.
 2. Quota of each pack: host, server, settings, docs.
-3. `blocks.get_box`: description, guest, server, benchmark, docs. Script API 0.25.0.
+3. `blocks.get_box`: description, guest, server, benchmark, docs. Script API 0.27.0.
 
 ## Tests that change
 

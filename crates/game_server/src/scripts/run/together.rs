@@ -10,7 +10,6 @@ use game_script::{Asked, Command, Event, TransactionsEndedEvent, made_together};
 use game_voxel::{Aabb, BlockRegistry};
 
 use super::super::block_data::{self, BlockWrites, Planned};
-use super::super::commands::About;
 use super::super::containers::ScriptContainers;
 use super::super::items::{self, Hands, Written, label_bytes};
 use super::super::pack_of;
@@ -50,29 +49,18 @@ impl Together {
         (Some(together), rest)
     }
 
-    /// What it counts for against the commands of a tick.
-    pub(super) fn cost(&self) -> usize {
-        (self.commands.iter())
-            .map(|asked| About::of(&asked.command).cost)
-            .fold(usize::from(self.open.is_some()), usize::saturating_add)
-    }
-
-    /// Works all of it out without changing anything, or says what cannot be. `too_many` is whether the tick has
-    /// made as many commands as it may.
+    /// Works all of it out without changing anything, or says what cannot be.
     pub(super) fn plan(
         &self,
-        too_many: bool,
         registry: &BlockRegistry,
         hands: &mut Hands<'_, '_, '_, '_, '_, '_, '_>,
         writes: &BlockWrites<'_>,
         written: &mut (Written, usize),
     ) -> Result<Plan<'_>, Refused<'_>> {
-        let too_many = too_many.then_some("too many commands in this tick");
-        if let Some(open) = &self.open {
-            let twice = self.reopened.then_some("a call opens one transaction");
-            if let Some(why) = twice.or(too_many) {
-                return Err((open, why.to_owned()));
-            }
+        if let Some(open) = &self.open
+            && self.reopened
+        {
+            return Err((open, "a call opens one transaction".to_owned()));
         }
         let saving = hands.inventories.saves().accepts_edits();
         let mut plan = Plan {
@@ -83,11 +71,8 @@ impl Together {
             planned: Planned::default(),
         };
         for asked in &self.commands {
-            let done = match too_many {
-                Some(why) => Err(why.to_owned()),
-                None => plan.work_out(asked, registry, hands, (writes, saving), written),
-            };
-            done.map_err(|why| (asked, why))?;
+            plan.work_out(asked, registry, hands, (writes, saving), written)
+                .map_err(|why| (asked, why))?;
         }
         Ok(plan)
     }

@@ -8,6 +8,7 @@ use super::*;
 
 mod faults;
 mod gives;
+mod quota;
 mod storage;
 
 /// Compiled once a test process: it takes seconds.
@@ -23,6 +24,14 @@ thread_local! {
 struct Flat;
 
 impl ScriptWorld for Flat {
+    fn cost(command: &Command) -> usize {
+        if matches!(command, Command::ItemsCraft(_)) {
+            16
+        } else {
+            1
+        }
+    }
+
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
         (at.1 == 0).then(|| "ns:block".to_owned())
     }

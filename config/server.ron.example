@@ -201,7 +201,13 @@
     // Let mods' scripts use the experimental parts of the script API (`emotes`), which may
     // change or go with a later version. Off by default: a script that uses one is left out.
     script_experimental: false,
-    // Commands of the scripts made in one tick; past them they are refused.
+    // Commands the scripts of one pack ask in one tick, one that moves many stacks
+    // counting for more; past them its next events wait. Asked as a player's action is
+    // decided, they have as much again, past which those actions are refused; and as
+    // blocks give, past which the blocks give what their packs say.
+    // Range: 1 to 100000.
+    script_pack_commands_per_tick: 512,
+    // The same for all packs together.
     // Range: 1 to 100000.
     script_commands_per_tick: 1024,
     // Lines the scripts may put in the log in one tick; the rest are counted.

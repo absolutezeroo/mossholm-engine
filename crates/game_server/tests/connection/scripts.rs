@@ -826,35 +826,104 @@ fn a_transaction_that_fails_leaves_the_item_a_screen_shows() {
     assert_eq!(told_of_screens(&net), expected);
 }
 
-#[test]
-fn commands_past_the_ticks_share_are_refused() {
+/// A server running `scripts`, each a name and its source, whose settings give each pack `commands` a tick, with a
+/// connected player and the cell of a block beside it.
+fn with_few_commands(commands: usize, scripts: &[(&str, &str)]) -> (Net, BlockPos) {
     let mut net = Net::new();
     net.own_player();
     let mut settings = *net.server.world().resource::<ScriptSettings>();
-    settings.commands_per_tick = 1;
+    settings.limits.pack_tick_commands = commands;
     net.server.insert_resource(settings);
-    let source = r#"blocks.on_broken(function(event)
-        blocks.set(event.at, event.block)
-        blocks.set(event.at, "mossholm:air")
-    end)"#;
-    let script = PackScript {
-        name: "ns:test".to_owned(),
-        source: source.to_owned(),
-        data_version: 0,
-    };
-    insert_scripts(&mut net.server, &[script], &[]);
+    let scripts: Vec<PackScript> = (scripts.iter())
+        .map(|&(name, source)| PackScript {
+            name: name.to_owned(),
+            source: source.to_owned(),
+            data_version: 0,
+        })
+        .collect();
+    insert_scripts(&mut net.server, &scripts, &[]);
     let (_, feet) = net.server_players()[0];
     let under = feet.0.block();
     let cell = BlockPos::new(under.x + 1, under.y - 1, under.z);
     net.step_until(|net| server_block(net, cell).is_some_and(|block| block != BlockId::AIR));
+    (net, cell)
+}
+
+/// A mod asks all the commands it may, over and over: another's one command is made all the same. Its own are for a
+/// cell apart: those that wait their turn are made too, a tick later.
+#[test]
+fn a_mod_that_spends_its_commands_leaves_those_of_another() {
+    let noisy = r#"blocks.on_broken(function(event)
+        local above = { x = event.at.x, y = event.at.y + 3, z = event.at.z }
+        for _ = 1, 8 do blocks.set(above, "mossholm:air") end
+    end)"#;
+    let quiet = r#"blocks.on_broken(function(event)
+        blocks.set(event.at, event.block)
+    end)"#;
+    let scripts = [("noisy:a", noisy), ("noisy:b", noisy), ("quiet:a", quiet)];
+    let (mut net, cell) = with_few_commands(8, &scripts);
     let before = server_block(&net, cell).expect("loaded");
     send_break(&mut net, 0, cell);
-    net.step_until(|net| told(net, cell) == [BlockId::AIR, before]);
-    assert_eq!(
-        server_block(&net, cell),
-        Some(before),
-        "the second was refused"
+    net.step_until(|net| told(net, cell).contains(&BlockId::AIR));
+    for _ in 0..30 {
+        net.step();
+    }
+    assert_eq!(told(&net, cell), [BlockId::AIR, before]);
+}
+
+/// What a handler keeps goes with what it asks: a script that has no commands left does not count as done what
+/// the server did not do. Each event writes that it gave an item, and gives it.
+#[test]
+fn no_event_keeps_what_it_wrote_when_its_commands_are_past_the_quota() {
+    let shipped = game_content::test_support::shipped();
+    let (_, kind) = (shipped.items.iter())
+        .find(|(_, item)| item.max_stack >= 8)
+        .expect("the game has an item that stacks");
+    let item = kind.name.clone();
+    // Four messages heard in one tick, each a gift that is written down with it.
+    let source = format!(
+        r#"blocks.on_broken(function(event)
+            for number = 1, 4 do
+                mods.send("ns:gives", "gift", {{ player = event.player }})
+            end
+        end)
+        mods.on_message(function(event)
+            local given = (storage.get("given") or 0) + 1
+            storage.set("given", given)
+            items.give(event.value.player, "{item}", 1)
+            -- All four are written: the gifts are to be there.
+            assert(given <= 4)
+        end)"#
     );
+    let (mut net, cell) = with_few_commands(2, &[("ns:gives", source.as_str())]);
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell).contains(&BlockId::AIR));
+    for _ in 0..60 {
+        net.step();
+    }
+    assert_eq!(holds(&mut net, &item), 4, "as many as are written as given");
+}
+
+/// An event past the commands of a tick is made whole, and the pack's next one waits its turn: nothing is refused.
+#[test]
+fn an_event_past_the_ticks_commands_is_made_whole_and_the_next_waits() {
+    let source = r#"blocks.on_broken(function(event)
+        mods.send("ns:test", "again", { at = event.at, block = event.block })
+        blocks.set(event.at, event.block)
+        blocks.set(event.at, "mossholm:air")
+    end)
+    mods.on_message(function(event)
+        blocks.set(event.value.at, event.value.block)
+    end)"#;
+    let (mut net, cell) = with_few_commands(1, &[("ns:test", source)]);
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell).len() >= 4);
+    for _ in 0..10 {
+        net.step();
+    }
+    let air = BlockId::AIR;
+    assert_eq!(told(&net, cell), [air, before, air, before]);
 }
 
 /// Breaks the block `east` of the player in the world at `path`, on a server running `source`

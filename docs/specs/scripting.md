@@ -239,6 +239,8 @@ What a script may spend (`game_script::Limits`):
 | Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the instance is lost |
 | Questions about the world, per event | 256 | an error of the script |
 | Commands per event | 64 | an error of the script |
+| Commands of a pack, per tick | 512, one that moves many stacks counting for 16 | its next events wait |
+| Commands of all packs, per tick | 1024 | the next events wait |
 | Bytes of one answer | 64 KiB | the instance is lost |
 | Failures | in 10 different seconds of the last 60 | the script is stopped |
 | Events waiting, per script | 4096 | its newest are dropped and counted |
@@ -321,7 +323,11 @@ Commands, each judged alone (one refused is logged, the others run):
   is not saving. What fits of the count is given.
 - `particles.emit`: refused for a name that is no effect name, a cell past the world's edge, or
   past the tick's particle cap. An effect no pack declares is shown by no client.
-- More commands in a tick than `script_commands_per_tick`: the rest are refused, counted.
+- No command is refused for how many there are in a tick. An event starts only while its pack asked for less than
+  `script_pack_commands_per_tick`, and all of them for less than `script_commands_per_tick`; it is then made whole, and
+  what is past them is paid by the next ticks first (ADR 0104). Asked as an action is decided, they are counted apart,
+  with the same two bounds, past which the action is refused; asked from `items.on_block_gives`, apart again, past which
+  the script is not asked and the block gives what the others say.
 
 Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
 left give nothing. `blocks.get` of a cell that holds two blocks gives the first.

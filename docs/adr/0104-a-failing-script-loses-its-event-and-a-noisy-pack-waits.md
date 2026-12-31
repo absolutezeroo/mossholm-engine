@@ -43,8 +43,8 @@ Chosen options: **2 and 5**.
 **Commands.**
 
 - Each pack has `script_pack_commands_per_tick` (512), counted by `About::cost`. An event of a pack starts only while its account is above zero; what it asks is then made whole, and may leave a debt that the next ticks pay back first. An event that waits keeps its place, as for the steps.
-- `script_commands_per_tick` (1024) stays as the bound of all packs together. It too holds events back, and refuses no command any more.
-- Decisions have an account of their own, of the same two sizes. Past it the action is refused before the script is asked, as past the steps.
+- `script_commands_per_tick` (1024) stays as the bound of all packs together. It too holds events back, and refuses no command any more. Among the packs with something waiting, those that asked for less than an equal share of it go first, as with the steps.
+- Decisions have an account of their own, of the same two sizes. Past it the action is refused before the script is asked, as past the steps. A refusal itself counts for nothing. What is asked from `items.on_block_gives` has a third account, past which the script is not asked and the block gives what the others say: a thousand blocks that fall must not close what players do.
 
 > Summary: in the context of mods nobody has read, facing one fault that stops a mod or silences its neighbours, we choose to lose the event and to make a noisy pack wait, to keep each fault with its author, accepting that a mod fails in part and that a protecting script still closes on a trap.
 

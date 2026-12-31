@@ -108,6 +108,8 @@ impl ServerConfig {
                 event_steps: self.script_event_steps.value,
                 tick_steps: self.script_tick_steps.value,
                 call_ms: self.script_call_ms.value,
+                pack_tick_commands: size(self.script_pack_commands_per_tick.value),
+                tick_commands: size(self.script_commands_per_tick.value),
                 reads: self.script_reads.value,
                 answer_bytes: size(self.script_answer_kib.value).saturating_mul(1024),
                 waiting: size(self.script_waiting.value),
@@ -120,7 +122,6 @@ impl ServerConfig {
             },
             areas: size(self.script_areas.value),
             experimental: self.script_experimental.value,
-            commands_per_tick: size(self.script_commands_per_tick.value),
             log_lines_per_tick: size(self.script_log_lines_per_tick.value),
             warn_interval_ticks: self.script_warn_interval_ticks.value,
         }

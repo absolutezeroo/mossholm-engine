@@ -429,6 +429,8 @@ Every command about items is worked out on copies (`Changes`, `scripts/items.rs`
 
 **A script that fails** (ADR 0104) loses the event it failed on. When its instance is lost (`game_script`'s `faults.rs`), `scripts/loading.rs` loads it again on the I/O pool, one at a time, and puts it in place between two ticks; a script that decides is stopped instead. The log names each failing script once an interval (`Trouble::fail`), a stopped one once (`say_stopped`), and the links that may run `/scripts` are shown a line (`tell::Lines::stopped`).
 
+**What scripts ask in a tick** (ADR 0104) is counted by the runtime, for each pack and for all (`game_script`'s `account.rs`), each command for what `About::cost` says through `ScriptWorld::cost`. The run refuses none for their number: an event of a pack past its quota waits in the queue. `run_scripts` goes on running, with nothing to hear, while `ScriptHost::owes`.
+
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
 
 **What each script costs and loses** (`/scripts profile [pack:name]`): the runtime counts, per script, the events received, run and dropped, the steps, what waits and since which tick of the world, the commands refused by name (the server says which, `ScriptHost::count_refused`, those of a handler of refusals too) and why it is stopped. A reply holds totals or one script; every script asked about has a line in the log, and only those count from nothing again.

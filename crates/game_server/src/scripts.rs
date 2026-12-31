@@ -82,7 +82,6 @@ impl Default for ScriptSettings {
     fn default() -> Self {
         Self {
             limits: Limits::DEFAULT,
-            commands_per_tick: DEFAULT_COMMANDS_PER_TICK as usize,
             log_lines_per_tick: DEFAULT_LOG_LINES_PER_TICK as usize,
             warn_interval_ticks: DEFAULT_WARN_INTERVAL_TICKS,
             areas: DEFAULT_AREAS as usize,
@@ -109,7 +108,6 @@ pub(crate) const FAILURES_RANGE: RangeInclusive<u32> = 1..=100;
 pub(crate) const FAILURE_SECONDS_RANGE: RangeInclusive<u32> = 1..=3600;
 pub(crate) const DEFAULT_AREAS: u32 = 256;
 pub(crate) const AREAS_RANGE: RangeInclusive<u32> = 1..=4096;
-pub(crate) const DEFAULT_COMMANDS_PER_TICK: u32 = 1024;
 pub(crate) const COMMANDS_PER_TICK_RANGE: RangeInclusive<u32> = 1..=100_000;
 pub(crate) const DEFAULT_WARN_INTERVAL_TICKS: u32 = 300;
 pub(crate) const WARN_INTERVAL_TICKS_RANGE: RangeInclusive<u32> = 1..=108_000;
@@ -120,8 +118,6 @@ pub(crate) const LOG_LINES_PER_TICK_RANGE: RangeInclusive<u32> = 0..=10_000;
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ScriptSettings {
     pub limits: Limits,
-    /// Commands made in one tick, past which they are refused.
-    pub commands_per_tick: usize,
     /// Lines the scripts put in the server's log in one tick, past which they are counted.
     pub log_lines_per_tick: usize,
     /// Ticks between two warnings about what the scripts could not do.

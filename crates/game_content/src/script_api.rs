@@ -36,8 +36,8 @@ pub const RULES: [&str; 10] = [
      scripts cannot call each other for ever. What the engine does because of a change, a block \
      that falls or a status that follows another, is told; so is what a player no longer wears.",
     "A read gives what the world holds now, which may be newer than the event.",
-    "When the server is busy, a handler runs on a later tick. Each script hears events in the \
-     order they happened.",
+    "When the server is busy, or the pack's scripts asked more commands than they may in a tick, a handler \
+     runs on a later tick. Each script hears events in the order they happened.",
     "Every script hearing an event gets it, the first loaded first while the server keeps up.",
     "A script that fails loses that event: nothing it asked is made, nothing it kept stays, and it \
      hears the next one. One that ran too long or out of memory is loaded again, its local \

@@ -24,6 +24,11 @@ use crate::timers::{MAX_SECONDS, Timers};
 
 /// What a script reads of the world, answered by the server.
 pub trait ScriptWorld: 'static {
+    /// What `command` counts for against the commands a pack may ask in a tick.
+    fn cost(_command: &Command) -> usize {
+        1
+    }
+
     /// The block of a cell, `None` where nothing is loaded.
     fn block(&self, at: (i32, i32, i32)) -> Option<String>;
     /// The first cell of the block of a cell, `None` as [`Self::block`].

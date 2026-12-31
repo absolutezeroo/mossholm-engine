@@ -7,6 +7,7 @@
 //! runs what a tick's budget holds. It holds what each pack keeps, and hands the server what
 //! changed of it.
 
+mod account;
 mod bindings;
 mod event;
 mod faults;

@@ -12,7 +12,8 @@ use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
-    Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack, WornStack,
+    Command, Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack,
+    WornStack,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -31,6 +32,7 @@ use crate::screens::Lists;
 use crate::world::{BlockData, BlockFluids, ChunkMessages};
 
 use super::block_data::BlockWrites;
+use super::commands::About;
 use super::containers::{BlockSlots, ScriptContainers};
 use super::creatures::ScriptCreatures;
 use super::run::script_pos;
@@ -377,6 +379,10 @@ fn creature(seen: SeenCreature<'_>) -> Creature {
 }
 
 impl ScriptWorld for Looked {
+    fn cost(command: &Command) -> usize {
+        About::of(command).cost
+    }
+
     fn creature(&self, id: u32) -> Option<Creature> {
         let seen = self
             .lent

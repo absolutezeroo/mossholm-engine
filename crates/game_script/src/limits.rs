@@ -16,6 +16,12 @@ pub struct Limits {
     /// the server. It is time of the clock, which a loaded machine also spends on other
     /// programs: wide, so that no sound script is stopped by it.
     pub call_ms: u64,
+    /// What the commands of one pack count for in a tick, past which its next event waits. What the scripts ask as
+    /// actions are decided has as much again, past which their actions are refused; and what they ask as blocks give,
+    /// past which they are not asked.
+    pub pack_tick_commands: usize,
+    /// The same for all packs together.
+    pub tick_commands: usize,
     /// Questions about the world in one event.
     pub reads: u32,
     /// Bytes one answer of a script may make the host allocate.
@@ -44,6 +50,8 @@ impl Limits {
         event_steps: 2_000_000,
         tick_steps: 10_000_000,
         call_ms: 250,
+        pack_tick_commands: 512,
+        tick_commands: 1024,
         reads: 256,
         answer_bytes: 64 * 1024,
         waiting: 4096,

@@ -397,7 +397,8 @@ pub(super) fn run_scripts(
     creatures.forget_remains(|| host.unheard_deaths());
     // What an operator cleared is handed over by a run, events or none.
     let idle = host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided();
-    if idle && !host.has_unsaved() {
+    // So is what the packs owe paid.
+    if idle && !host.has_unsaved() && !host.owes() {
         return;
     }
 
@@ -454,7 +455,6 @@ pub(super) fn run_scripts(
     let boxes = present.boxes();
     // What scripts are told of the creatures they asked for, heard at the next run.
     let mut creatures_made = Vec::new();
-    let mut made = 0_usize;
     let mut written = (Written::default(), settings.limits.storage_tick_bytes);
     // What the handlers of one event ask is made before the next runs: none decides on an
     // inventory or a cell that is about to change.
@@ -489,7 +489,6 @@ pub(super) fn run_scripts(
         };
         let (together, mut batch) = Together::part(batch);
         if let Some(call) = &together {
-            made = made.saturating_add(call.cost());
             let mut hands = Hands {
                 items: items.as_deref(),
                 inventories: &mut inventories,
@@ -497,8 +496,7 @@ pub(super) fn run_scripts(
                 present: &present,
                 world: ctx.world,
             };
-            let too_many = made > settings.commands_per_tick;
-            let planned = call.plan(too_many, ctx.registry, &mut hands, &writes, &mut written);
+            let planned = call.plan(ctx.registry, &mut hands, &writes, &mut written);
             let done = planned.and_then(|plan| {
                 let on = (&mut *frame, &mut ctx, boxes.as_slice());
                 plan.make(on, &mut writes, &mut inventories, &mut containers)
@@ -513,379 +511,366 @@ pub(super) fn run_scripts(
         }
         for asked in batch {
             let about = About::of(&asked.command);
-            made = made.saturating_add(about.cost);
-            let refused: Option<String> = if made > settings.commands_per_tick {
-                Some("too many commands in this tick".to_owned())
-            } else {
-                match &asked.command {
-                    // A decision takes its own before they come here.
-                    Command::BlocksRefuse(_)
-                    | Command::ContainersRefuse(_)
-                    | Command::ItemsRefuse(_)
-                    | Command::CreaturesRefuse(_) => {
-                        Some("only while an action is decided".to_owned())
-                    }
-                    Command::ItemsGiveMore(more) => Some(not_given(items.as_deref(), &more.item)),
-                    Command::ItemsGiveLess(less) => Some(not_given(items.as_deref(), &less.item)),
-                    // Taken apart above: never among the rest.
-                    Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
-                    Command::TransactionsOpen(_) => None,
-                    // The runtime takes these before they come here.
-                    Command::ModsSend(_) => None,
-                    Command::BlocksSet(set) => {
-                        frame.quietly(asked.of_a_change, asked.of_a_network);
-                        let done = SetBlock::of(ctx.registry, set)
-                            .and_then(|set| set.make(&mut frame, &mut ctx, &boxes));
-                        frame.quietly(false, false);
-                        done.err()
-                    }
-                    Command::PlayersTeleport(to) => {
-                        let cell = block_pos(to.at);
-                        match present.entity(to.player) {
-                            _ if !cell.is_in_world() => {
-                                Some("the cell is past the world's edge".to_owned())
-                            }
-                            None => Some("the player left".to_owned()),
-                            Some(entity) if !present.has_room(entity, cell) => {
-                                Some("that is past the world's edge for a player".to_owned())
-                            }
-                            Some(entity) => {
-                                commands.entity(entity).insert(put_at(cell, *tick));
-                                // Where later handlers find the player.
-                                if let Some(seen) = looked.players.get_mut(&to.player) {
-                                    seen.feet = (cell.x, cell.y, cell.z);
-                                }
-                                None
-                            }
+            let refused: Option<String> = match &asked.command {
+                // A decision takes its own before they come here.
+                Command::BlocksRefuse(_)
+                | Command::ContainersRefuse(_)
+                | Command::ItemsRefuse(_)
+                | Command::CreaturesRefuse(_) => Some("only while an action is decided".to_owned()),
+                Command::ItemsGiveMore(more) => Some(not_given(items.as_deref(), &more.item)),
+                Command::ItemsGiveLess(less) => Some(not_given(items.as_deref(), &less.item)),
+                // Taken apart above: never among the rest.
+                Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
+                Command::TransactionsOpen(_) => None,
+                // The runtime takes these before they come here.
+                Command::ModsSend(_) => None,
+                Command::BlocksSet(set) => {
+                    frame.quietly(asked.of_a_change, asked.of_a_network);
+                    let done = SetBlock::of(ctx.registry, set)
+                        .and_then(|set| set.make(&mut frame, &mut ctx, &boxes));
+                    frame.quietly(false, false);
+                    done.err()
+                }
+                Command::PlayersTeleport(to) => {
+                    let cell = block_pos(to.at);
+                    match present.entity(to.player) {
+                        _ if !cell.is_in_world() => {
+                            Some("the cell is past the world's edge".to_owned())
                         }
-                    }
-                    Command::PlayersTell(tell) => match present.entity(tell.player) {
                         None => Some("the player left".to_owned()),
-                        Some(entity) => (asked_of.2.tell(entity, &tell.text, tell.seconds))
-                            .err()
-                            .map(str::to_owned),
-                    },
-                    Command::ScreensOpen(open) if present.is_dead(open.player) => {
-                        Some("the player is dead".to_owned())
-                    }
-                    Command::ScreensOpen(open) => {
-                        let done =
-                            present.with_screen(open.player, &open.screen, |number, _, on| {
-                                on.open(number);
-                                Ok(())
-                            });
-                        if done.is_ok()
-                            && let Some(seen) = looked.players.get_mut(&open.player)
-                        {
-                            present.read_screen(seen);
+                        Some(entity) if !present.has_room(entity, cell) => {
+                            Some("that is past the world's edge for a player".to_owned())
                         }
-                        done.err()
-                    }
-                    Command::ScreensClose(close) => {
-                        let done = present.with_open(close.player, &close.screen, |_, on| {
-                            on.dismiss();
-                            Ok(())
-                        });
-                        if done.is_ok()
-                            && let Some(seen) = looked.players.get_mut(&close.player)
-                        {
-                            seen.screen = None;
-                        }
-                        done.err()
-                    }
-                    Command::ScreensSetNumber(set) => present
-                        .set_value(set.player, &set.screen, &set.name, |kind| match kind {
-                            ValueKind::Number { min, max } => (min..=max)
-                                .contains(&set.number)
-                                .then_some(ScreenValue::Number(set.number)),
-                            _ => None,
-                        })
-                        .err(),
-                    Command::ScreensSetFlag(set) => present
-                        .set_value(set.player, &set.screen, &set.name, |kind| {
-                            (kind == ValueKind::Flag).then_some(ScreenValue::Flag(set.flag))
-                        })
-                        .err(),
-                    Command::ScreensSetText(set) => present
-                        .set_value(set.player, &set.screen, &set.name, |kind| match kind {
-                            ValueKind::Text { max_length }
-                                if set.text.chars().count() <= usize::from(max_length) =>
-                            {
-                                BoundedText::new(&set.text).map(ScreenValue::Text)
+                        Some(entity) => {
+                            commands.entity(entity).insert(put_at(cell, *tick));
+                            // Where later handlers find the player.
+                            if let Some(seen) = looked.players.get_mut(&to.player) {
+                                seen.feet = (cell.x, cell.y, cell.z);
                             }
-                            _ => None,
-                        })
-                        .err(),
-                    Command::ScreensSetItem(set) => {
-                        let id_of = |name: &str| items.as_deref()?.id_of(name);
-                        match screens::shown_item(set.item.as_deref(), set.count, id_of) {
-                            Err(why) => Some(why.to_owned()),
-                            Ok(shown) => present
-                                .set_value(set.player, &set.screen, &set.name, |kind| {
-                                    (kind == ValueKind::Item).then_some(ScreenValue::Item(shown))
-                                })
-                                .err(),
+                            None
                         }
                     }
-                    Command::ScreensSetInput(set) => {
-                        let done = present.with_open(set.player, &set.screen, |shown, on| {
-                            // What cannot be read is no wish for nothing.
-                            let to = (set.value.as_deref())
-                                .map(|value| read_scalar(value).ok_or("no input takes that value"))
-                                .transpose()?;
-                            screens::set((shown, on), &set.name, to.as_ref())
-                        });
-                        if done.is_ok()
-                            && let Some(seen) = looked.players.get_mut(&set.player)
-                        {
-                            present.read_screen(seen);
-                        }
-                        done.err()
-                    }
-                    Command::ScreensRefuseOption(set) => present
-                        .with_open(set.player, &set.screen, |shown, on| {
-                            let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((shown.definition, on), option, Some(&set.reason))
-                        })
-                        .err(),
-                    Command::ScreensAllowOption(set) => present
-                        .with_open(set.player, &set.screen, |shown, on| {
-                            let option = (set.name.as_str(), set.option.as_str());
-                            screens::refuse((shown.definition, on), option, None)
-                        })
-                        .err(),
-                    Command::ScreensShowList(show) => {
-                        let done = present.show_list(show, pack_of(&asked.script));
-                        if done.is_ok()
-                            && let Some(seen) = looked.players.get_mut(&show.player)
-                        {
-                            present.read_screen(seen);
-                        }
-                        done.err()
-                    }
-                    command @ (Command::ListsCreate(_)
-                    | Command::ListsAllow(_)
-                    | Command::ListsForbid(_)
-                    | Command::ListsSet(_)
-                    | Command::ListsRemove(_)
-                    | Command::ListsDrop(_)) => {
-                        let id_of = |name: &str| items.as_deref()?.id_of(name);
-                        let of = (&present.screens.defs, &mut *present.lists);
-                        lists::ask(command, pack_of(&asked.script), of, id_of).err()
-                    }
-                    Command::ContainersLoad(load) => containers
-                        .load(
-                            &asked.script,
-                            block_pos(load.at),
-                            asked.of_a_refusal,
-                            ctx.world,
-                        )
+                }
+                Command::PlayersTell(tell) => match present.entity(tell.player) {
+                    None => Some("the player left".to_owned()),
+                    Some(entity) => (asked_of.2.tell(entity, &tell.text, tell.seconds))
                         .err()
                         .map(str::to_owned),
-                    command @ (Command::ItemsGive(_)
-                    | Command::ItemsTake(_)
-                    | Command::ItemsTakeSlot(_)
-                    | Command::ItemsSetData(_)
-                    | Command::ItemsSetLabel(_)
-                    | Command::ContainersSetLabel(_)
-                    | Command::ContainersGive(_)
-                    | Command::ContainersTake(_)
-                    | Command::ContainersTakeSlot(_)
-                    | Command::ContainersSetData(_)
-                    | Command::ContainersDeposit(_)
-                    | Command::ContainersWithdraw(_)
-                    | Command::ItemsPutInside(_)
-                    | Command::ItemsTakeInside(_)
-                    | Command::ContainersPutInside(_)
-                    | Command::ContainersTakeInside(_)
-                    | Command::ItemsCraft(_)
-                    | Command::ContainersCraft(_)
-                    | Command::GroundDrop(_)
-                    | Command::GroundTake(_)
-                    | Command::GroundStore(_)
-                    | Command::GroundGive(_)
-                    | Command::GroundEjectContainer(_)
-                    | Command::GroundEjectPlayer(_)) => {
-                        let mut hands = Hands {
-                            items: items.as_deref(),
-                            inventories: &mut inventories,
-                            containers: &mut containers,
-                            present: &present,
-                            world: ctx.world,
-                        };
-                        let mut changes = Changes::default();
-                        let pack = pack_of(&asked.script);
-                        hands
-                            .work_out(&mut changes, command, (pack, false), &mut written)
-                            .and_then(|()| hands.commit(&mut changes))
-                            .err()
-                    }
-                    command @ (Command::FluidsPut(_)
-                    | Command::FluidsTake(_)
-                    | Command::FluidsMove(_)) => {
-                        // What the blocks set before it replaced held is gone.
-                        writes.follow(&mut frame, ctx.registry, inventories.saves());
-                        let saving = inventories.saves().accepts_edits();
-                        let mut planned = Planned::default();
-                        let cells = (&*ctx.world, ctx.registry);
-                        let done = writes.pour(&mut planned, cells, command, saving);
-                        if done.is_ok() {
-                            let saves = inventories.saves();
-                            writes.commit(planned, &mut frame, ctx.registry, saves);
-                        }
-                        done.err()
-                    }
-                    command @ (Command::CreaturesSpawn(_)
-                    | Command::CreaturesRemove(_)
-                    | Command::CreaturesAdd(_)
-                    | Command::CreaturesHarm(_)
-                    | Command::CreaturesSetData(_)
-                    | Command::CreaturesRequestDeed(_)
-                    | Command::CreaturesSetTrust(_)
-                    | Command::CreaturesGiveStatus(_)
-                    | Command::CreaturesTakeStatus(_)) => {
-                        let by = match command {
-                            Command::CreaturesHarm(harm) => {
-                                harm.by.map(|player| present.attacker(player)).transpose()
-                            }
-                            _ => Ok(None),
-                        };
-                        let ground = Ground {
-                            world: ctx.world,
-                            blocks: &blocks,
-                            bodies: &present.bodies,
-                            areas: &asked_of.1,
-                            saving: inventories.saves().accepts_edits(),
-                        };
-                        let pack = pack_of(&asked.script);
-                        let kept = match command {
-                            Command::CreaturesSetData(set) => {
-                                set.value.as_ref().map_or(0, Vec::len)
-                            }
-                            _ => 0,
-                        };
-                        let done = by.map_err(str::to_owned).and_then(|by| {
-                            written.0.add(pack, kept, written.1)?;
-                            creatures.ask(command, &ground, (pack, by))
-                        });
-                        match done {
-                            Ok(event) => {
-                                let told = |event| Happened::Told(asked.script.clone(), event);
-                                creatures_made.extend(event.map(told));
-                                None
-                            }
-                            Err(why) => Some(why),
-                        }
-                    }
-                    Command::TimeSet(set) => {
-                        sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
-                    }
-                    Command::TimeSetRate(set) => sky
-                        .set_rate(set.times, at_tick.0, inventories.saves())
-                        .err(),
-                    Command::WeatherSet(set) => sky
-                        .set_weather(&set.weather, set.seconds, at_tick.0, inventories.saves())
-                        .err(),
-                    Command::WeatherFree => sky.free_weather(at_tick.0, inventories.saves()).err(),
-                    Command::GaugesAdd(add) => present
-                        .add_to_gauge(add.player, &add.gauge, add.amount, at_tick.0)
-                        .err(),
-                    Command::GaugesSet(set) => present
-                        .put_gauge(set.player, &set.gauge, set.value, at_tick.0)
-                        .err(),
-                    Command::StatusesGive(give) => present
-                        .give_status(give.player, (&give.status, give.seconds), moment, at_tick.0)
-                        .err(),
-                    Command::StatusesTake(take) => present
-                        .take_status(take.player, &take.status, moment, at_tick.0)
-                        .err(),
-                    Command::HarmsDeal(deal) => present
-                        .deal_harm(deal.player, (&deal.harm, deal.amount), moment, at_tick.0)
-                        .err(),
-                    Command::AreasProtect(area) => {
-                        let pack = pack_of(&asked.script);
-                        let (first, second) = (block_pos(area.first), block_pos(area.second));
-                        let rules = AreaRules {
-                            usable: area.usable,
-                            harmless: area.harmless,
-                        };
-                        let new = Area::new(first, second, &area.allowed, rules);
-                        let saved = new.encode();
-                        if asked_of.1.protect(settings.areas, pack, &area.name, new) {
-                            inventories.record_mod_data([area_write(
-                                pack,
-                                &area.name,
-                                Some(saved),
-                            )]);
-                            None
-                        } else {
-                            Some("the mod protects as many areas as it may".to_owned())
-                        }
-                    }
-                    Command::AreasRelease(area) => {
-                        let pack = pack_of(&asked.script);
-                        if asked_of.1.release(pack, &area.name) {
-                            inventories.record_mod_data([area_write(pack, &area.name, None)]);
-                            None
-                        } else {
-                            Some(format!("no area {:?}", area.name))
-                        }
-                    }
-                    Command::ParticlesEmit(emit) => {
-                        let at = block_pos(emit.at);
-                        match EffectName::new(&emit.effect) {
-                            None => Some("no effect name".to_owned()),
-                            Some(_) if !at.is_in_world() => {
-                                Some("the cell is past the world's edge".to_owned())
-                            }
-                            Some(effect) => {
-                                let at = StartsAt::Block(at);
-                                (!asked_of.0.ask(ParticlesStarted { effect, at }))
-                                    .then(|| "too many particles in this tick".to_owned())
-                            }
-                        }
-                    }
-                    Command::SoundsPlay(play) => {
-                        let at = block_pos(play.at);
-                        match SoundName::new(&play.sound) {
-                            None => Some("no sound name".to_owned()),
-                            Some(_) if !at.is_in_world() => {
-                                Some("the cell is past the world's edge".to_owned())
-                            }
-                            Some(sound) => {
-                                let at = StartsAt::Block(at);
-                                (!asked_of.3.ask(SoundStarted { sound, at }))
-                                    .then(|| "too many sounds in this tick".to_owned())
-                            }
-                        }
-                    }
-                    Command::ModesSet(set) => {
-                        let asked = (set.player, set.mode.as_str());
-                        let mut modes = asked_of.4.p1();
-                        match present.set_mode(&mut modes, asked, &mut inventories, ctx.world) {
-                            // What later handlers read; its inventory is lent to them again below.
-                            Ok((mode, shows)) => {
-                                if let Some(seen) = looked.players.get_mut(&set.player) {
-                                    seen.mode = Some(mode);
-                                    seen.screen = seen.screen.take().filter(|_| shows);
-                                }
-                                None
-                            }
-                            Err(why) => Some(why),
-                        }
-                    }
-                    Command::EmotesPlay(play) => match present.entity(play.player) {
-                        Some(entity) => {
-                            (asked_of.4.p0().play(entity, &play.emote).err()).map(ToOwned::to_owned)
-                        }
-                        None => Some("the player left".to_owned()),
-                    },
-                    Command::EmotesOffer(offer) => match present.entity(offer.player) {
-                        Some(entity) => (asked_of.4.p0().offer(entity, &offer.emotes).err())
-                            .map(ToOwned::to_owned),
-                        None => Some("the player left".to_owned()),
-                    },
+                },
+                Command::ScreensOpen(open) if present.is_dead(open.player) => {
+                    Some("the player is dead".to_owned())
                 }
+                Command::ScreensOpen(open) => {
+                    let done = present.with_screen(open.player, &open.screen, |number, _, on| {
+                        on.open(number);
+                        Ok(())
+                    });
+                    if done.is_ok()
+                        && let Some(seen) = looked.players.get_mut(&open.player)
+                    {
+                        present.read_screen(seen);
+                    }
+                    done.err()
+                }
+                Command::ScreensClose(close) => {
+                    let done = present.with_open(close.player, &close.screen, |_, on| {
+                        on.dismiss();
+                        Ok(())
+                    });
+                    if done.is_ok()
+                        && let Some(seen) = looked.players.get_mut(&close.player)
+                    {
+                        seen.screen = None;
+                    }
+                    done.err()
+                }
+                Command::ScreensSetNumber(set) => present
+                    .set_value(set.player, &set.screen, &set.name, |kind| match kind {
+                        ValueKind::Number { min, max } => (min..=max)
+                            .contains(&set.number)
+                            .then_some(ScreenValue::Number(set.number)),
+                        _ => None,
+                    })
+                    .err(),
+                Command::ScreensSetFlag(set) => present
+                    .set_value(set.player, &set.screen, &set.name, |kind| {
+                        (kind == ValueKind::Flag).then_some(ScreenValue::Flag(set.flag))
+                    })
+                    .err(),
+                Command::ScreensSetText(set) => present
+                    .set_value(set.player, &set.screen, &set.name, |kind| match kind {
+                        ValueKind::Text { max_length }
+                            if set.text.chars().count() <= usize::from(max_length) =>
+                        {
+                            BoundedText::new(&set.text).map(ScreenValue::Text)
+                        }
+                        _ => None,
+                    })
+                    .err(),
+                Command::ScreensSetItem(set) => {
+                    let id_of = |name: &str| items.as_deref()?.id_of(name);
+                    match screens::shown_item(set.item.as_deref(), set.count, id_of) {
+                        Err(why) => Some(why.to_owned()),
+                        Ok(shown) => present
+                            .set_value(set.player, &set.screen, &set.name, |kind| {
+                                (kind == ValueKind::Item).then_some(ScreenValue::Item(shown))
+                            })
+                            .err(),
+                    }
+                }
+                Command::ScreensSetInput(set) => {
+                    let done = present.with_open(set.player, &set.screen, |shown, on| {
+                        // What cannot be read is no wish for nothing.
+                        let to = (set.value.as_deref())
+                            .map(|value| read_scalar(value).ok_or("no input takes that value"))
+                            .transpose()?;
+                        screens::set((shown, on), &set.name, to.as_ref())
+                    });
+                    if done.is_ok()
+                        && let Some(seen) = looked.players.get_mut(&set.player)
+                    {
+                        present.read_screen(seen);
+                    }
+                    done.err()
+                }
+                Command::ScreensRefuseOption(set) => present
+                    .with_open(set.player, &set.screen, |shown, on| {
+                        let option = (set.name.as_str(), set.option.as_str());
+                        screens::refuse((shown.definition, on), option, Some(&set.reason))
+                    })
+                    .err(),
+                Command::ScreensAllowOption(set) => present
+                    .with_open(set.player, &set.screen, |shown, on| {
+                        let option = (set.name.as_str(), set.option.as_str());
+                        screens::refuse((shown.definition, on), option, None)
+                    })
+                    .err(),
+                Command::ScreensShowList(show) => {
+                    let done = present.show_list(show, pack_of(&asked.script));
+                    if done.is_ok()
+                        && let Some(seen) = looked.players.get_mut(&show.player)
+                    {
+                        present.read_screen(seen);
+                    }
+                    done.err()
+                }
+                command @ (Command::ListsCreate(_)
+                | Command::ListsAllow(_)
+                | Command::ListsForbid(_)
+                | Command::ListsSet(_)
+                | Command::ListsRemove(_)
+                | Command::ListsDrop(_)) => {
+                    let id_of = |name: &str| items.as_deref()?.id_of(name);
+                    let of = (&present.screens.defs, &mut *present.lists);
+                    lists::ask(command, pack_of(&asked.script), of, id_of).err()
+                }
+                Command::ContainersLoad(load) => containers
+                    .load(
+                        &asked.script,
+                        block_pos(load.at),
+                        asked.of_a_refusal,
+                        ctx.world,
+                    )
+                    .err()
+                    .map(str::to_owned),
+                command @ (Command::ItemsGive(_)
+                | Command::ItemsTake(_)
+                | Command::ItemsTakeSlot(_)
+                | Command::ItemsSetData(_)
+                | Command::ItemsSetLabel(_)
+                | Command::ContainersSetLabel(_)
+                | Command::ContainersGive(_)
+                | Command::ContainersTake(_)
+                | Command::ContainersTakeSlot(_)
+                | Command::ContainersSetData(_)
+                | Command::ContainersDeposit(_)
+                | Command::ContainersWithdraw(_)
+                | Command::ItemsPutInside(_)
+                | Command::ItemsTakeInside(_)
+                | Command::ContainersPutInside(_)
+                | Command::ContainersTakeInside(_)
+                | Command::ItemsCraft(_)
+                | Command::ContainersCraft(_)
+                | Command::GroundDrop(_)
+                | Command::GroundTake(_)
+                | Command::GroundStore(_)
+                | Command::GroundGive(_)
+                | Command::GroundEjectContainer(_)
+                | Command::GroundEjectPlayer(_)) => {
+                    let mut hands = Hands {
+                        items: items.as_deref(),
+                        inventories: &mut inventories,
+                        containers: &mut containers,
+                        present: &present,
+                        world: ctx.world,
+                    };
+                    let mut changes = Changes::default();
+                    let pack = pack_of(&asked.script);
+                    hands
+                        .work_out(&mut changes, command, (pack, false), &mut written)
+                        .and_then(|()| hands.commit(&mut changes))
+                        .err()
+                }
+                command @ (Command::FluidsPut(_)
+                | Command::FluidsTake(_)
+                | Command::FluidsMove(_)) => {
+                    // What the blocks set before it replaced held is gone.
+                    writes.follow(&mut frame, ctx.registry, inventories.saves());
+                    let saving = inventories.saves().accepts_edits();
+                    let mut planned = Planned::default();
+                    let cells = (&*ctx.world, ctx.registry);
+                    let done = writes.pour(&mut planned, cells, command, saving);
+                    if done.is_ok() {
+                        let saves = inventories.saves();
+                        writes.commit(planned, &mut frame, ctx.registry, saves);
+                    }
+                    done.err()
+                }
+                command @ (Command::CreaturesSpawn(_)
+                | Command::CreaturesRemove(_)
+                | Command::CreaturesAdd(_)
+                | Command::CreaturesHarm(_)
+                | Command::CreaturesSetData(_)
+                | Command::CreaturesRequestDeed(_)
+                | Command::CreaturesSetTrust(_)
+                | Command::CreaturesGiveStatus(_)
+                | Command::CreaturesTakeStatus(_)) => {
+                    let by = match command {
+                        Command::CreaturesHarm(harm) => {
+                            harm.by.map(|player| present.attacker(player)).transpose()
+                        }
+                        _ => Ok(None),
+                    };
+                    let ground = Ground {
+                        world: ctx.world,
+                        blocks: &blocks,
+                        bodies: &present.bodies,
+                        areas: &asked_of.1,
+                        saving: inventories.saves().accepts_edits(),
+                    };
+                    let pack = pack_of(&asked.script);
+                    let kept = match command {
+                        Command::CreaturesSetData(set) => set.value.as_ref().map_or(0, Vec::len),
+                        _ => 0,
+                    };
+                    let done = by.map_err(str::to_owned).and_then(|by| {
+                        written.0.add(pack, kept, written.1)?;
+                        creatures.ask(command, &ground, (pack, by))
+                    });
+                    match done {
+                        Ok(event) => {
+                            let told = |event| Happened::Told(asked.script.clone(), event);
+                            creatures_made.extend(event.map(told));
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                }
+                Command::TimeSet(set) => {
+                    sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
+                }
+                Command::TimeSetRate(set) => sky
+                    .set_rate(set.times, at_tick.0, inventories.saves())
+                    .err(),
+                Command::WeatherSet(set) => sky
+                    .set_weather(&set.weather, set.seconds, at_tick.0, inventories.saves())
+                    .err(),
+                Command::WeatherFree => sky.free_weather(at_tick.0, inventories.saves()).err(),
+                Command::GaugesAdd(add) => present
+                    .add_to_gauge(add.player, &add.gauge, add.amount, at_tick.0)
+                    .err(),
+                Command::GaugesSet(set) => present
+                    .put_gauge(set.player, &set.gauge, set.value, at_tick.0)
+                    .err(),
+                Command::StatusesGive(give) => present
+                    .give_status(give.player, (&give.status, give.seconds), moment, at_tick.0)
+                    .err(),
+                Command::StatusesTake(take) => present
+                    .take_status(take.player, &take.status, moment, at_tick.0)
+                    .err(),
+                Command::HarmsDeal(deal) => present
+                    .deal_harm(deal.player, (&deal.harm, deal.amount), moment, at_tick.0)
+                    .err(),
+                Command::AreasProtect(area) => {
+                    let pack = pack_of(&asked.script);
+                    let (first, second) = (block_pos(area.first), block_pos(area.second));
+                    let rules = AreaRules {
+                        usable: area.usable,
+                        harmless: area.harmless,
+                    };
+                    let new = Area::new(first, second, &area.allowed, rules);
+                    let saved = new.encode();
+                    if asked_of.1.protect(settings.areas, pack, &area.name, new) {
+                        inventories.record_mod_data([area_write(pack, &area.name, Some(saved))]);
+                        None
+                    } else {
+                        Some("the mod protects as many areas as it may".to_owned())
+                    }
+                }
+                Command::AreasRelease(area) => {
+                    let pack = pack_of(&asked.script);
+                    if asked_of.1.release(pack, &area.name) {
+                        inventories.record_mod_data([area_write(pack, &area.name, None)]);
+                        None
+                    } else {
+                        Some(format!("no area {:?}", area.name))
+                    }
+                }
+                Command::ParticlesEmit(emit) => {
+                    let at = block_pos(emit.at);
+                    match EffectName::new(&emit.effect) {
+                        None => Some("no effect name".to_owned()),
+                        Some(_) if !at.is_in_world() => {
+                            Some("the cell is past the world's edge".to_owned())
+                        }
+                        Some(effect) => {
+                            let at = StartsAt::Block(at);
+                            (!asked_of.0.ask(ParticlesStarted { effect, at }))
+                                .then(|| "too many particles in this tick".to_owned())
+                        }
+                    }
+                }
+                Command::SoundsPlay(play) => {
+                    let at = block_pos(play.at);
+                    match SoundName::new(&play.sound) {
+                        None => Some("no sound name".to_owned()),
+                        Some(_) if !at.is_in_world() => {
+                            Some("the cell is past the world's edge".to_owned())
+                        }
+                        Some(sound) => {
+                            let at = StartsAt::Block(at);
+                            (!asked_of.3.ask(SoundStarted { sound, at }))
+                                .then(|| "too many sounds in this tick".to_owned())
+                        }
+                    }
+                }
+                Command::ModesSet(set) => {
+                    let asked = (set.player, set.mode.as_str());
+                    let mut modes = asked_of.4.p1();
+                    match present.set_mode(&mut modes, asked, &mut inventories, ctx.world) {
+                        // What later handlers read; its inventory is lent to them again below.
+                        Ok((mode, shows)) => {
+                            if let Some(seen) = looked.players.get_mut(&set.player) {
+                                seen.mode = Some(mode);
+                                seen.screen = seen.screen.take().filter(|_| shows);
+                            }
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                }
+                Command::EmotesPlay(play) => match present.entity(play.player) {
+                    Some(entity) => {
+                        (asked_of.4.p0().play(entity, &play.emote).err()).map(ToOwned::to_owned)
+                    }
+                    None => Some("the player left".to_owned()),
+                },
+                Command::EmotesOffer(offer) => match present.entity(offer.player) {
+                    Some(entity) => {
+                        (asked_of.4.p0().offer(entity, &offer.emotes).err()).map(ToOwned::to_owned)
+                    }
+                    None => Some("the player left".to_owned()),
+                },
             };
             if about.effect == Effect::Sky {
                 looked.sky = sky.view(at_tick.0);

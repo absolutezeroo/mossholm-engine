@@ -641,11 +641,21 @@ server_settings! {
         script_experimental: bool = false, none,
             "Let mods' scripts use the experimental parts of the script API (`emotes`), which may\n\
              change or go with a later version. Off by default: a script that uses one is left out.";
-        /// Commands of the scripts made in one tick.
-        script_commands_per_tick: u32 = scripts::DEFAULT_COMMANDS_PER_TICK,
-            range(scripts::COMMANDS_PER_TICK_RANGE),
+        /// Commands the scripts of one pack ask in one tick.
+        script_pack_commands_per_tick: u32 = 512, range(scripts::COMMANDS_PER_TICK_RANGE),
             format!(
-                "Commands of the scripts made in one tick; past them they are refused.\n\
+                "Commands the scripts of one pack ask in one tick, one that moves many stacks\n\
+                 counting for more; past them its next events wait. Asked as a player's action is\n\
+                 decided, they have as much again, past which those actions are refused; and as\n\
+                 blocks give, past which the blocks give what their packs say.\n\
+                 Range: {} to {}.",
+                scripts::COMMANDS_PER_TICK_RANGE.start(),
+                scripts::COMMANDS_PER_TICK_RANGE.end()
+            );
+        /// Commands the scripts of all packs ask in one tick.
+        script_commands_per_tick: u32 = 1024, range(scripts::COMMANDS_PER_TICK_RANGE),
+            format!(
+                "The same for all packs together.\n\
                  Range: {} to {}.",
                 scripts::COMMANDS_PER_TICK_RANGE.start(),
                 scripts::COMMANDS_PER_TICK_RANGE.end()

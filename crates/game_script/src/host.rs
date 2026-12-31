@@ -10,6 +10,7 @@ use game_content::script_api::{self, API, Refusal};
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Collector, Config, Engine};
 
+use crate::account::Accounts;
 use crate::bindings::{
     Command, Hook, ItemsBlockGivesEvent, ModPre, ModsMessageEvent, ServerRefusedEvent, Stack,
     StorageUpgradeEvent, TimersFiredEvent,
@@ -245,6 +246,14 @@ struct After {
     network: bool,
 }
 
+/// What each may spend of a tick before those that spent less go first.
+struct Share {
+    /// Steps of a script.
+    steps: u64,
+    /// Commands of a pack.
+    commands: usize,
+}
+
 /// A loaded script and what waits for it.
 struct Hearing<W: 'static> {
     script: Script<W>,
@@ -337,6 +346,8 @@ pub struct ScriptHost<W: 'static> {
     now: u64,
     rate: u32,
     dropped: u64,
+    /// What the scripts of every pack asked.
+    accounts: Accounts,
     /// What the decisions made since the last run left for it: the commands they asked, their
     /// lines and failures, and whether there was one at all (what they kept is taken there).
     deferred: Vec<Asked>,
@@ -351,6 +362,11 @@ pub struct ScriptHost<W: 'static> {
     /// The script being loaded again, if one is, and how many were: one at a time.
     loading: Option<u64>,
     loadings: u64,
+}
+
+/// What `commands` count for against those of a tick.
+fn cost_of<W: ScriptWorld>(commands: &[Command]) -> usize {
+    commands.iter().map(W::cost).fold(0, usize::saturating_add)
 }
 
 /// Shows the other scripts the public keys `pack`, of the script or the pack `name`, changed.
@@ -459,6 +475,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             now: 0,
             rate: 1,
             dropped: 0,
+            accounts: Accounts::default(),
             deferred: Vec::new(),
             said: Tick::default(),
             deciding: 0,
@@ -790,6 +807,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
         }
         self.pushed = old.pushed;
+        self.accounts = old.accounts;
         // One the old scripts still wait for is no answer to these.
         self.loadings = old.loadings;
         (self.now, self.rate) = (old.now, old.rate);
@@ -880,6 +898,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
         spent.iter().any(|&steps| steps > 0) || !self.deferred.is_empty()
     }
 
+    /// Whether more was asked than the ticks run so far may pay for: [`Self::run_each`] pays it, events or none.
+    #[must_use]
+    pub fn owes(&self) -> bool {
+        self.accounts.owes() || (self.packs.iter()).any(|(_, pack)| pack.accounts.owes())
+    }
+
     /// Has `asked` made by the next run, before any event. A player is told the same of a refusal once: one
     /// blow may be refused for each it meets.
     pub fn defer(&mut self, asked: Asked) {
@@ -897,7 +921,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// Asks every script that decides `event`, now and in load order, until one refuses. One
-    /// that fails refuses, one that is stopped refuses everything; so does a tick whose decisions spent its steps.
+    /// that fails refuses, one that is stopped refuses everything; so does a tick whose decisions spent its steps, or
+    /// asked for all the commands that a pack or a tick has.
     /// What else they ask is made by the next [`Self::run_each`]. `None` for the world only if
     /// a fault of the engine lost it.
     pub fn decide(&mut self, world: W, event: &Event) -> (Option<W>, Option<Refused>) {
@@ -908,8 +933,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(script) = self.hearer(index, hook) else {
                 continue;
             };
-            let spent = *self.spent_on(hook) >= self.limits.tick_steps;
-            let asked = (!spent).then(|| self.ask(index, &mut world, event));
+            let asked = (!self.is_spent_on(hook)).then(|| self.ask(index, &mut world, event));
             let why = match asked.flatten() {
                 // The last one asked is what is said.
                 Some(answer) => answer.said.into_iter().filter_map(refusal).next_back(),
@@ -923,17 +947,17 @@ impl<W: ScriptWorld> ScriptHost<W> {
     }
 
     /// Asks every script that hears `items.on_block_gives` what `giving` becomes, now and in load order: each is given
-    /// what those before it left. One that fails or is stopped changes nothing, and once the steps such questions
-    /// have in a tick are spent none is asked of the next block, which gives what its pack says: every script answers
-    /// for a block, or none. `size` says how many of an item a stack holds; a change that names one it does not know is
-    /// left to the server to refuse. `None` for the world as [`Self::decide`].
+    /// what those before it left. One that fails or is stopped changes nothing, nor does one whose pack has asked for
+    /// all the commands it may there. Once the steps or the commands that such questions have in a tick are spent, none
+    /// is asked of the next block, which gives what its pack says. `size` says how many of an item a stack holds; a change
+    /// that names one it does not know is left to the server to refuse. `None` for the world as [`Self::decide`].
     pub fn give(
         &mut self,
         world: W,
         mut giving: ItemsBlockGivesEvent,
         size: impl Fn(&str) -> Option<u32>,
     ) -> (Option<W>, Vec<Stack>) {
-        if self.deciding_gives >= self.limits.tick_steps {
+        if self.is_spent_on(Hook::ItemsBlockGives) {
             self.said.not_asked = self.said.not_asked.saturating_add(1);
             return (Some(world), giving.gives);
         }
@@ -948,6 +972,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             else {
                 continue;
             };
+            let mut unknown = Vec::new();
             for command in answer.said {
                 match command {
                     Command::ItemsGiveMore(more) if size(&more.item).is_some() => {
@@ -956,9 +981,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     Command::ItemsGiveLess(less) if size(&less.item).is_some() => {
                         give_less(&mut giving.gives, &less.item, less.count);
                     }
-                    command => self.deferred.push(Asked::by(&script, command)),
+                    command => unknown.push(command),
                 }
             }
+            self.leave(&script, Hook::ItemsBlockGives, unknown);
         }
         (world, giving.gives)
     }
@@ -978,15 +1004,43 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
     }
 
+    /// Whether questions such as `hook` spent all that a tick has for them, steps or commands.
+    fn is_spent_on(&mut self, hook: Hook) -> bool {
+        let asked = *self.accounts.asked_before(hook);
+        *self.spent_on(hook) >= self.limits.tick_steps || !asked.is_open(self.limits.tick_commands)
+    }
+
+    /// Leaves `commands` of `script`, asked as it was asked about `hook`, for the next run, and counts them.
+    fn leave(&mut self, script: &str, hook: Hook, commands: Vec<Command>) {
+        if commands.is_empty() {
+            return;
+        }
+        let cost = cost_of::<W>(&commands);
+        self.accounts.asked_before(hook).spend(cost);
+        let pack = self
+            .packs
+            .iter_mut()
+            .find(|(name, _)| name == pack_of(script));
+        if let Some((_, pack)) = pack {
+            pack.accounts.asked_before(hook).spend(cost);
+        }
+        let commands = commands
+            .into_iter()
+            .map(|command| Asked::by(script, command));
+        self.deferred.extend(commands);
+    }
+
     /// Has the script at `index` hear `event` now, with `world` to read, and defers what it asks that does not answer
-    /// the event. `None` when it does not answer: it is stopped, or it fails. Its caller looks at the tick's steps.
+    /// the event. `None` when it does not answer: it is stopped, it fails, or its pack has asked for all it may. Its
+    /// caller looks at what the tick has for all.
     fn ask(&mut self, index: usize, world: &mut Option<W>, event: &Event) -> Option<Answer> {
         let hook = event.hook();
         let hearing = self.scripts.get_mut(index)?;
         let (_, pack) = self.packs.get_mut(hearing.pack)?;
         let closed = hearing.script.stopped || hearing.again.is_some();
         // A pack whose data is not brought up to date yet decides nothing.
-        if closed || pack.upgrading {
+        let asked = *pack.accounts.asked_before(hook);
+        if closed || pack.upgrading || !asked.is_open(self.limits.pack_tick_commands) {
             return None;
         }
         let lent = world.take()?;
@@ -1033,8 +1087,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let (said, beside): (Vec<_>, Vec<_>) =
             (commands.into_iter()).partition(|command| answers(hook, command));
         if !writes {
-            let beside = beside.into_iter().map(|command| Asked::by(&name, command));
-            self.deferred.extend(beside);
+            self.leave(&name, hook, beside);
         }
         Some(Answer { said, writes })
     }
@@ -1252,21 +1305,27 @@ impl<W: ScriptWorld> ScriptHost<W> {
         }
     }
 
-    /// The script whose event runs next. Each has an equal share of the tick's steps: those
-    /// within their share go first, the oldest event first and, for one event, the first
-    /// loaded. What is left goes to those that spent the least. A costly script so takes what
-    /// the others leave, never their turn.
-    fn next(&self, share: u64) -> Option<usize> {
+    /// The script whose event runs next. Each has an equal share of the tick's steps, and each
+    /// pack of its commands: those within their share go first, the oldest event first and, for
+    /// one event, the first loaded. What is left goes to those that spent the least. A costly
+    /// script so takes what the others leave, never their turn. An event starts only while its
+    /// pack, and all of them together, may ask for more.
+    fn next(&self, share: &Share) -> Option<usize> {
+        let limits = &self.limits;
+        let all_may = self.accounts.events.is_open(limits.tick_commands);
         (self.scripts.iter().enumerate())
             .filter_map(|(index, hearing)| {
                 let front = hearing.queue.front().filter(|_| hearing.is_ready())?;
-                let upgrading =
-                    (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
-                if upgrading && !matches!(*front.event, Event::StorageUpgrade(_)) {
+                let (_, pack) = self.packs.get(hearing.pack)?;
+                let asked = pack.accounts.events;
+                // Its pack waits for it: nothing holds it back.
+                let upgrade = matches!(*front.event, Event::StorageUpgrade(_));
+                let may_ask = all_may && asked.is_open(limits.pack_tick_commands);
+                if !upgrade && (pack.upgrading || !may_ask) {
                     return None;
                 }
                 let place = front.place;
-                let over = hearing.spent >= share;
+                let over = hearing.spent >= share.steps || !asked.is_open(share.commands);
                 let order = if over { hearing.spent } else { place };
                 Some(((over, order), index))
             })
@@ -1286,7 +1345,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         (world, tick)
     }
 
-    /// Runs what waits until the tick's steps are spent, each script's events in order; `world`
+    /// Runs what waits until the tick's steps or its commands are spent, each script's events in order; `world`
     /// is lent to each in turn and given back. `None` only if a fault of the engine lost it.
     ///
     /// What the handlers of an event ask goes to `make` before any other event is run, so that
@@ -1316,10 +1375,14 @@ impl<W: ScriptWorld> ScriptHost<W> {
         for hearing in &mut self.scripts {
             hearing.timers.tick();
         }
-        let waiting = (self.scripts.iter())
-            .filter(|hearing| hearing.is_ready())
-            .count();
-        let share = self.limits.tick_steps / u64::try_from(waiting.max(1)).unwrap_or(u64::MAX);
+        let ready = (self.scripts.iter()).filter(|hearing| hearing.is_ready());
+        let packs_ready: Vec<usize> = ready.map(|hearing| hearing.pack).collect();
+        let scripts = u64::try_from(packs_ready.len().max(1)).unwrap_or(u64::MAX);
+        let packs = packs_ready.into_iter().collect::<BTreeSet<_>>().len();
+        let share = Share {
+            steps: self.limits.tick_steps / scripts,
+            commands: self.limits.tick_commands / packs.max(1),
+        };
         let mut world = Some(world);
         // What was asked while the edits were decided, before anything else is run.
         if !self.deferred.is_empty()
@@ -1334,7 +1397,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             }
         }
         while tick.steps < self.limits.tick_steps {
-            let Some(index) = self.next(share) else {
+            let Some(index) = self.next(&share) else {
                 break;
             };
             let Some(hearing) = self.scripts.get_mut(index) else {
@@ -1393,6 +1456,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
             match answer {
                 Ok(commands) if commands.is_empty() => {}
                 Ok(commands) => {
+                    let cost = cost_of::<W>(&commands);
+                    pack.accounts.events.spend(cost);
+                    self.accounts.events.spend(cost);
                     let of_a_refusal = event.hook() == Hook::ServerRefused;
                     let transaction = commands.iter().any(opens);
                     let name = name.clone();
@@ -1454,7 +1520,9 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 tick.failures.extend(self.end_upgrade(at, version));
             }
         }
+        self.accounts.pay(self.limits.tick_commands);
         for (name, pack) in &mut self.packs {
+            pack.accounts.pay(self.limits.pack_tick_commands);
             pack.take_changes(name, &mut tick.changes);
         }
         for hearing in &mut self.scripts {
