@@ -69,6 +69,7 @@ impl IntentKind {
             | ClientIntent::Emote { .. }
             | ClientIntent::ComeBack
             | ClientIntent::Consume { .. }
+            | ClientIntent::LetGo { .. }
             | ClientIntent::UseItem { .. }
             | ClientIntent::UseOn { .. }
             | ClientIntent::Strike { .. }

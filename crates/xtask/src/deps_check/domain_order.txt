@@ -92,6 +92,7 @@ domain skies
 domain cooldowns
 domain net
 domain lying
+domain flying
 domain creatures
 domain player
 domain screens

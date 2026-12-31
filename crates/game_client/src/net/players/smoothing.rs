@@ -296,15 +296,20 @@ impl OtherPlayer {
         let (action, now) = self.action?;
         match action.act {
             Act::Mining { since, needed } => Self::since(now, since, needed),
-            Act::Consuming { .. } | Act::Nothing => None,
+            Act::Consuming { .. } | Act::Drawing { .. } | Act::Nothing => None,
         }
     }
 
-    /// As [`Self::mining`], what it is drawn consuming: of the item it holds.
+    /// As [`Self::mining`], what it is seen consuming, or drawing for as long as it likes: of the item it holds.
     pub fn consuming(&self) -> Option<DrawnAct> {
         let (action, now) = self.action?;
         match action.act {
             Act::Consuming { since, needed } => Self::since(now, since, needed),
+            Act::Drawing { since, needed } => Some(DrawnAct {
+                start: since,
+                elapsed: (now - f64::from(since)).max(0.0),
+                needed,
+            }),
             Act::Mining { .. } | Act::Nothing => None,
         }
     }

@@ -942,7 +942,11 @@ fn check_items_in_hand(
         .collect();
     let looks = game_content::item_looks::load_item_looks(&sources).map_err(|e| e.to_string())?;
     for (name, look) in &looks {
-        if let ItemDrawn::Model(path) | ItemDrawn::Picture(path) = &look.drawn {
+        let model = match &look.drawn {
+            ItemDrawn::Model(path) => Some(path.as_str()),
+            ItemDrawn::Picture(_) | ItemDrawn::Block => None,
+        };
+        for path in model.into_iter().chain(look.pictures()) {
             // Beside the folder of any pack: the content folder.
             let folder = packs.iter().find_map(|pack| pack.path.parent());
             if !folder.is_some_and(|folder| folder.join(path).is_file()) {

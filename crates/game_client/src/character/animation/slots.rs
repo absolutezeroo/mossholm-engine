@@ -201,7 +201,8 @@ pub struct Clips {
     /// Without one that fits, a character mines with its arms at its sides.
     swings: Vec<(Does, InHand, SwingClip)>,
     holds: Vec<(InHand, HoldClip)>,
-    consumes: Vec<(InHand, OverClip)>,
+    /// Of an item that is drawn, or else consumed.
+    consumes: Vec<((bool, InHand), OverClip)>,
     /// Sorted by name.
     emotes: Vec<(String, OverClip)>,
     /// Sorted by name.
@@ -328,11 +329,14 @@ impl Clips {
             }
         }
         let mut consumes = Vec::new();
-        for (with, entry) in &said.consume {
-            let at = format!("{}: consume with {with}: `{}`", entry.file, entry.clip.clip);
+        let consumed = said.consume.iter().map(|entry| (false, entry));
+        let drawn = said.draw.iter().map(|entry| (true, entry));
+        for (draws, (with, entry)) in consumed.chain(drawn) {
+            let what = if draws { "draw" } else { "consume" };
+            let at = format!("{}: {what} with {with}: `{}`", entry.file, entry.clip.clip);
             match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
                 Ok(clip) => {
-                    if let Some(gap) = clip.gap() {
+                    if let Some(gap) = clip.gap().filter(|_| !draws) {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
                     }
                     let (model, seen) = (entry.clip.model.as_deref(), &entry.clip.first_person);
@@ -344,9 +348,9 @@ impl Clips {
                         }),
                         clip,
                         fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
-                        once: false,
+                        once: draws,
                     };
-                    consumes.push((with.clone(), look));
+                    consumes.push(((draws, with.clone()), look));
                 }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
@@ -494,11 +498,12 @@ impl Clips {
         self.holds.get(place).map(|(_, hold)| hold)
     }
 
-    /// The place, for [`Self::consume`], of the clip `item` is consumed with.
+    /// The place, for [`Self::consume`], of the clip `item` is consumed with, or drawn with if it is drawn.
     pub fn consume_with(&self, item: &ItemType) -> Option<usize> {
         let fitting = self.consumes.iter().enumerate();
         fitting
-            .filter_map(|(place, (with, _))| Some((precision(with, Some(item))?, place)))
+            .filter(|(_, ((draws, _), _))| *draws == item.drawn.is_some())
+            .filter_map(|(place, ((_, with), _))| Some((precision(with, Some(item))?, place)))
             .max()
             .map(|(_, place)| place)
     }

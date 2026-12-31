@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
 use game_content::items::ItemRegistry;
-use game_protocol::{LyingEnd, LyingEvent, LyingId, LyingStack};
+use game_protocol::{LyingEnd, LyingEvent, LyingId, LyingStack, Points};
 use game_sim::{Blocks, Items, LyingBody, VoxelWorld, step_lying};
 use game_voxel::motion::LyingMotion;
 use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
@@ -61,6 +61,8 @@ pub(crate) struct Lies {
     before: SubBlockPos,
     /// `false`: at rest, nothing is computed for it.
     moves: bool,
+    /// Where it points, stuck in a block, of length 1.
+    pub points: Option<Vec3>,
     /// What is left of the last correction, in blocks.
     off: Vec3,
 }
@@ -138,6 +140,7 @@ impl Lying {
             }
             LyingEvent::Moves { id, at, vel } => {
                 if let (Some(body), Some(lies)) = (body_of(at, vel), self.stacks.get_mut(&id)) {
+                    lies.points = None;
                     lies.put(body, true, self.turns.part_of(id.0));
                 }
             }
@@ -200,7 +203,9 @@ impl Lying {
             count: stack.count.get(),
             body,
             before: stack.at,
-            moves: true,
+            // Stuck, it stays until it is said to move.
+            moves: stack.points.is_none(),
+            points: stack.points.map(ahead),
             off: Vec3::ZERO,
         };
         self.stacks.insert(stack.id, lies);
@@ -289,6 +294,14 @@ impl Lies {
             Vec3::ZERO
         };
     }
+}
+
+/// The way `points` says, of length 1.
+fn ahead(points: Points) -> Vec3 {
+    let yaw = f32::from(points.yaw) * std::f32::consts::TAU / 65_536.0;
+    // From the level to straight up is 127 (`MoveInput::pitch`).
+    let pitch = f32::from(points.pitch) / 127.0 * std::f32::consts::FRAC_PI_2;
+    Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Vec3::NEG_Z
 }
 
 /// The body at `at` going by `vel`; `None` where no stack may be, or at a speed none has.

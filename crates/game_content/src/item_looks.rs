@@ -28,6 +28,8 @@ use crate::{
 
 pub use every::{EveryItem, MAX_EVERY_ITEM_FILE_BYTES, load_every_item};
 
+/// The most pictures an item that is drawn goes through (`drawn`).
+pub const MAX_DRAWN_PICTURES: usize = 16;
 /// The most bytes one item look file may have, checked before it is parsed.
 pub const MAX_ITEM_LOOK_FILE_BYTES: usize = 16 * 1024;
 /// The most bytes an item's `.glb` may have, checked before it is loaded. The images in it are
@@ -67,6 +69,10 @@ struct ItemLookFile {
     /// lower left, the head at the upper right, the edge it strikes with on the upper left.
     #[serde(default)]
     picture: Option<String>,
+    /// For an item drawn before it is let go (`drawn` in its file), the pictures it goes through in the hand as it gathers
+    /// power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most.
+    #[serde(default)]
+    drawn: Vec<DrawnPictureFile>,
     /// How the item is held: its size and its place in the hand.
     #[serde(default)]
     hand: HandPlace,
@@ -100,6 +106,16 @@ struct ItemLookFile {
     /// What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out.
     #[serde(default)]
     worn: WornLook,
+}
+
+/// The picture of an item that has gathered some of its power.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DrawnPictureFile {
+    /// From how much of its power it is shown, in percent, 0 to 100.
+    from: u8,
+    /// As `picture` of the item.
+    picture: String,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -147,6 +163,8 @@ pub enum ItemDrawn {
 #[derive(Clone, PartialEq, Debug)]
 pub struct ItemLook {
     pub drawn: ItemDrawn,
+    /// The pictures it goes through as it gathers power, each with the percent from which it is shown, in growing order.
+    pub by_power: Vec<(u8, String)>,
     pub hand: HandPlace,
     /// Over `hand`, for its own player in first person.
     pub first_person: HandPlace,
@@ -166,6 +184,25 @@ pub struct ItemLook {
     pub worn: WornLook,
     /// The file that says so, as messages show it.
     pub file: String,
+}
+
+impl ItemLook {
+    /// Which of [`Self::by_power`] is shown of one that has gathered `power` percent; `None`: what it is drawn from.
+    #[must_use]
+    pub fn at_power(&self, power: u8) -> Option<usize> {
+        let reached = (self.by_power.iter()).take_while(|(from, _)| *from <= power);
+        reached.count().checked_sub(1)
+    }
+
+    /// Every picture it is drawn from.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> {
+        let own = match &self.drawn {
+            ItemDrawn::Picture(picture) => Some(picture.as_str()),
+            ItemDrawn::Model(_) | ItemDrawn::Block => None,
+        };
+        own.into_iter()
+            .chain(self.by_power.iter().map(|(_, picture)| picture.as_str()))
+    }
 }
 
 /// The looks of the items of `packs`, by item (`pack:name`), every error collected.
@@ -237,6 +274,17 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         (None, Some(picture)) => ItemDrawn::Picture(within(picture, "png")?),
         (None, None) => ItemDrawn::Block,
     };
+    if read.drawn.len() > MAX_DRAWN_PICTURES
+        || !read.drawn.is_sorted_by(|one, next| one.from < next.from)
+        || read.drawn.last().is_some_and(|last| last.from > 100)
+    {
+        return Err(refused(format!(
+            "`drawn` takes at most {MAX_DRAWN_PICTURES} pictures, `from` 0 to 100 percent, in growing order"
+        )));
+    }
+    let by_power = (read.drawn.into_iter())
+        .map(|one| Ok((one.from, within(one.picture, "png")?)))
+        .collect::<Result<Vec<_>, ContentError>>()?;
     for (field, place) in [("hand", read.hand), ("first_person", read.first_person)] {
         check_place(place).map_err(|wrong| refused(format!("`{field}`: {wrong}")))?;
     }
@@ -282,6 +330,7 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
         drawn,
+        by_power,
         hand: read.hand,
         first_person: read.first_person,
         icon,

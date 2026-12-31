@@ -29,6 +29,7 @@ use super::block_data::{BlockWrites, Planned};
 use super::commands::{About, Effect};
 use super::containers::ScriptContainers;
 use super::creatures::{Ground, ScriptCreatures};
+use super::flights::ScriptFlights;
 use super::items::{Hands, Written};
 use super::judge::Judged;
 use super::lists;
@@ -327,7 +328,11 @@ pub(super) fn run_scripts(
     ),
     (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
     mut sky: Sky<'_, '_>,
-    (mut containers, mut creatures): (ScriptContainers<'_, '_>, ScriptCreatures<'_, '_>),
+    (mut containers, mut creatures, mut flights): (
+        ScriptContainers<'_, '_>,
+        ScriptCreatures<'_, '_>,
+        ScriptFlights<'_>,
+    ),
     // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
     (
         mut registry,
@@ -774,6 +779,12 @@ pub(super) fn run_scripts(
                         }
                         Err(why) => Some(why),
                     }
+                }
+                Command::ProjectilesLaunch(launch) => {
+                    let by = launch.by.map(|player| present.attacker(player)).transpose();
+                    by.map_err(str::to_owned)
+                        .and_then(|by| flights.launch(launch, by, (ctx.world, items.as_deref())))
+                        .err()
                 }
                 Command::TimeSet(set) => {
                     sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()

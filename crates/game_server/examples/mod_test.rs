@@ -35,11 +35,12 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsBlockGivesEvent,
-    ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
+    ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsReleasedEvent,
+    ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits,
+    ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
+    StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows,
+    read_scalar, stored_value,
 };
 use serde::Deserialize;
 
@@ -316,6 +317,29 @@ enum Step {
         #[serde(default)]
         source: Option<CameFrom>,
     },
+    /// A player let go of an item it drew, with so much of its power, in percent.
+    Released {
+        player: u32,
+        item: String,
+        power: u32,
+    },
+    /// Something that flew met a block, a player or a creature, or nothing.
+    Met {
+        projectile: String,
+        at: (i32, i32, i32),
+        #[serde(default)]
+        item: Option<String>,
+        #[serde(default)]
+        by: Option<u32>,
+        #[serde(default)]
+        block: Option<(i32, i32, i32)>,
+        #[serde(default)]
+        player: Option<u32>,
+        #[serde(default)]
+        creature: Option<u32>,
+        #[serde(default = "yes")]
+        ends: bool,
+    },
     /// A player asked for an emote, as a script that decides them hears it.
     Emoted {
         player: u32,
@@ -370,6 +394,10 @@ enum Step {
 
 fn broken() -> String {
     Way::Broken.name().to_owned()
+}
+
+const fn yes() -> bool {
+    true
 }
 
 const fn one() -> u32 {
@@ -1111,6 +1139,7 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesGiveStatus(_) => "creatures.give_status",
         Command::CreaturesTakeStatus(_) => "creatures.take_status",
         Command::CreaturesSetData(_) => "creatures.set_data",
+        Command::ProjectilesLaunch(_) => "projectiles.launch",
     }
 }
 
@@ -1582,6 +1611,40 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
             Step::Closed { player, screen } => {
                 world.screens.remove(&player);
                 host.push(Event::ScreensClosed(ScreensClosedEvent { player, screen }));
+            }
+            Step::Released {
+                player,
+                item,
+                power,
+            } => {
+                world.players.insert(player);
+                host.push(Event::ItemsReleased(ItemsReleasedEvent {
+                    player,
+                    item,
+                    power,
+                }));
+            }
+            Step::Met {
+                projectile,
+                at: cell,
+                item,
+                by,
+                block,
+                player,
+                creature,
+                ends,
+            } => {
+                world.players.extend(by.into_iter().chain(player));
+                host.push(Event::ProjectilesMet(ProjectilesMetEvent {
+                    projectile,
+                    item,
+                    by,
+                    at: at(cell),
+                    block: block.map(at),
+                    player,
+                    creature,
+                    ends,
+                }));
             }
             Step::Emoted { player, emote } => {
                 world.players.insert(player);

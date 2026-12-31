@@ -37,7 +37,8 @@ pub use poise::Poise;
 pub const MAX_ANIMATIONS_FILE_BYTES: usize = 64 * 1024;
 /// The most bytes of a `.glb` that only gives clips, checked before it is loaded.
 pub const MAX_CLIP_MODEL_BYTES: u64 = 4 * 1024 * 1024;
-/// The most `mine` entries of one character, all packs together; as many `use`, `hold` and `consume`.
+/// The most `mine` entries of one character, all packs together; as many `use`, `hold`, `consume`
+/// and `draw`.
 pub const MAX_HAND_CLIPS: usize = 256;
 /// The most `status` entries of one character, all packs together.
 pub const MAX_STATUS_CLIPS: usize = 256;
@@ -169,6 +170,7 @@ impl BodySlot {
 ///     use: [(clip: "put", contact: 0.1)],
 ///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
 ///     consume: [(clip: "sip", first_person: "sip_seen", with: item("mymod:broth"))],
+///     draw: [(clip: "pull", first_person: "pull_seen", with: item("mymod:launcher"))],
 ///     emote: { "mymod:bow": (clip: "bow", once: true) },
 ///     poise: { head_most: 40, lean: 0 },
 /// )
@@ -200,6 +202,11 @@ pub struct AnimationsFile {
     /// on carrying it.
     #[serde(default)]
     pub consume: Vec<ConsumeClip>,
+    /// As long as the item in hand is being drawn (`drawn` in its file), before it is let go. The clip goes from its
+    /// start to its end as the item gathers all its power, and stays there; what is let go is heard and seen by the
+    /// item that flies (`ground: (flies: ...)` of its look), so an entry has no `end_particles` nor `end_sounds`.
+    #[serde(default)]
+    pub draw: Vec<ConsumeClip>,
     /// By the emote's name, `pack:name` of `player/emotes/<name>.ron`: this pack's, or one it depends on.
     #[serde(default)]
     pub emote: BTreeMap<String, EmoteClip>,
@@ -305,8 +312,8 @@ pub struct HoldClip {
     pub with: InHand,
 }
 
-/// What consuming an item looks like: over what the body does on the bones it keys. Played in a loop, however
-/// long the item takes.
+/// What consuming an item, or drawing it, looks like: over what the body does on the bones it keys. Of one that is
+/// consumed, played in a loop, however long the item takes.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConsumeClip {
@@ -428,6 +435,8 @@ pub struct CharacterAnimations {
     pub uses: BTreeMap<InHand, Filled<StrikeClip>>,
     pub hold: BTreeMap<InHand, Filled<HoldClip>>,
     pub consume: BTreeMap<InHand, Filled<ConsumeClip>>,
+    /// As `consume`, of the items that are drawn.
+    pub draw: BTreeMap<InHand, Filled<ConsumeClip>>,
     /// By the emote's name.
     pub emote: BTreeMap<String, Filled<EmoteClip>>,
     /// By the status's name.
@@ -443,14 +452,19 @@ impl CharacterAnimations {
         slot.nearest(|slot| self.body.contains_key(&slot))
     }
 
-    /// What goes with consuming `item`: the entry for it, else for its class, else for anything.
+    /// What goes with consuming `item`, or drawing it if it is drawn: the entry for it, else for its class, else for anything.
     #[must_use]
     pub fn consumes(&self, item: &ItemType) -> Option<&ConsumeClip> {
+        let entries = if item.drawn.is_some() {
+            &self.draw
+        } else {
+            &self.consume
+        };
         let classes = (item.tools.iter()).map(|tool| InHand::Class(tool.class.clone()));
         std::iter::once(InHand::Item(item.name.clone()))
             .chain(classes)
             .chain([InHand::Anything])
-            .find_map(|with| self.consume.get(&with))
+            .find_map(|with| entries.get(&with))
             .map(|filled| &filled.clip)
     }
 
@@ -462,7 +476,8 @@ impl CharacterAnimations {
         let strikes =
             (arms.chain(self.uses.values())).map(|filled| (&filled.clip.model, &filled.file));
         let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
-        let consume = (self.consume.values()).map(|filled| (&filled.clip.model, &filled.file));
+        let consume = (self.consume.values().chain(self.draw.values()))
+            .map(|filled| (&filled.clip.model, &filled.file));
         let emote = (self.emote.values()).map(|filled| (&filled.clip.model, &filled.file));
         let status = (self.status.values()).map(|filled| (&filled.clip.model, &filled.file));
         body.chain(strikes)
@@ -508,6 +523,7 @@ impl CharacterAnimations {
             .chain(all("use", &self.uses, |entry| &entry.clip))
             .chain(all("hold", &self.hold, |entry| &entry.clip))
             .chain(all("consume", &self.consume, |entry| &entry.clip))
+            .chain(all("draw", &self.draw, |entry| &entry.clip))
     }
 
     /// The entries of the hand that name an item or a class `items` has none of, one line each, its

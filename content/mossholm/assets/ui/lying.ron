@@ -18,10 +18,14 @@
         lands: (sounds: ["item_lands"]),
         taken: (sounds: ["item_taken"]),
         destroyed: (sounds: ["item_destroyed"]),
+        // As it flies: its head ahead, touching with it.
+        flies: (turn: (0, 0, 0), back: 0.45, turn_s: 0, leaves: (sounds: ["item_comes"])),
     ),
     blocks: (
         turn: (0, 0, 0),
         size: 0.25,
         apart: 0.07,
+        // A block has no head: it turns over.
+        flies: (back: 0, turn_s: 0.8),
     ),
 )

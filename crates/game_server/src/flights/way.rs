@@ -10,8 +10,8 @@ use game_protocol::{
     FlightEnd, FlightId, ParticlesStarted, PlayerId, Points, SoundStarted, StartsAt,
 };
 use game_sim::{
-    Blocks, Blow, Bodies, FlightBody, FlightMet, Items, LyingBody, TICK_HZ, Tick, VoxelWorld,
-    flown_into, step_flight, struck,
+    Blocks, Blow, Bodies, FlightBody, FlightMet, Items, LYING_HALF, LyingBody, TICK_HZ, Tick,
+    VoxelWorld, flown_into, step_flight, struck,
 };
 use game_voxel::{Aabb, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -27,8 +27,6 @@ use crate::striking::{Hit, Met, Struck, is_spared, strikes_creature};
 
 /// The ticks during which what is thrown goes through who throws it: it leaves from their eyes.
 const LEAVES_THROWER: u32 = TICK_HZ / 5;
-/// Half of the side of the box of a stack that lies, in units: how far from the block it is stuck in its middle is.
-const LYING_HALF: i32 = SUB_BLOCK_UNITS / 8;
 
 /// The players, by the columns of chunks their boxes are in: whom a flight may meet, without a look at the others.
 struct Near(BTreeMap<(i32, i32), Vec<(PlayerId, Entity, Aabb)>>);

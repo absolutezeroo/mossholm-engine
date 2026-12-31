@@ -25,7 +25,7 @@ use super::trig::{Q16_ONE, cos_q16, sin_q16};
 use crate::VoxelWorld;
 
 /// Half of its box's width: the box is a quarter of a block wide and high.
-const HALF_WIDTH: i32 = SUB_BLOCK_UNITS / 8;
+pub const LYING_HALF: i32 = SUB_BLOCK_UNITS / 8;
 /// Its box's height.
 const HEIGHT: i32 = SUB_BLOCK_UNITS / 4;
 /// How fast one that does not float goes down in a fluid: 1.9 blocks per second.
@@ -50,7 +50,7 @@ const CAST_SPEED: i32 = 2 * SUB_BLOCK_UNITS / 15;
 
 /// What the functions made for players read of it: its size, and how the engine's body falls.
 const AS_BODY: BodyMotion = BodyMotion {
-    half_width: HALF_WIDTH,
+    half_width: LYING_HALF,
     height: HEIGHT,
     ..BodyMotion::DEFAULT
 };
@@ -130,7 +130,7 @@ impl LyingBody {
     /// Its box.
     #[must_use]
     pub fn aabb(&self) -> Aabb {
-        Aabb::from_feet(self.at, HALF_WIDTH, HEIGHT)
+        Aabb::from_feet(self.at, LYING_HALF, HEIGHT)
     }
 
     /// Its middle: what a field draws, or pushes away.
@@ -352,9 +352,9 @@ fn leave_block(world: &VoxelWorld, registry: &BlockRegistry, body: &LyingBody) -
     );
     // Its middle's own cell has room: only its edge is in the block beside it.
     let inside = SubBlockPos::new(
-        body.at.x.clamp(low.x + HALF_WIDTH, high.x - HALF_WIDTH),
+        body.at.x.clamp(low.x + LYING_HALF, high.x - LYING_HALF),
         body.at.y.min(high.y - HEIGHT),
-        body.at.z.clamp(low.z + HALF_WIDTH, high.z - HALF_WIDTH),
+        body.at.z.clamp(low.z + LYING_HALF, high.z - LYING_HALF),
     );
     if inside != body.at && !overlaps_solid(world, registry, LyingBody::still(inside).aabb()) {
         let nearer = |from: i32, to: i32| from + (to - from).clamp(-OUT_STEP, OUT_STEP);

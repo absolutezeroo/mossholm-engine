@@ -68,6 +68,27 @@ pub struct LyingLook {
     pub taken: Option<LyingMoment>,
     /// When something destroys it.
     pub destroyed: Option<LyingMoment>,
+    /// As it flies, thrown or launched, and stuck in a block after that.
+    pub flies: FliesLook,
+}
+
+/// What an item looks and sounds like as it flies: its head where it goes, or turning over. What is left out is as
+/// the packs read before say, and as `all` says of an item.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FliesLook {
+    /// Degrees about x, then y, then z, from the item upright with its head where it goes: a picture has its
+    /// upper right corner ahead.
+    pub turn: Option<[f32; 3]>,
+    /// Times as large as drawn, 0.05 to 4; without it, `size` of the stack that lies there.
+    pub size: Option<f32>,
+    /// How far behind the place where it is its middle is drawn, in times its size, -1 to 1: near 0.5, it touches with
+    /// its head; 0, with its middle.
+    pub back: Option<f32>,
+    /// The seconds it takes to turn over once, 0.05 to 60; 0 keeps its head ahead.
+    pub turn_s: Option<f32>,
+    /// When it leaves, where it does.
+    pub leaves: Option<LyingMoment>,
 }
 
 /// What starts once: where a stack is, or where an item broke.
@@ -103,6 +124,49 @@ impl LyingMoment {
     }
 }
 
+impl FliesLook {
+    /// This, and `under` where it says nothing.
+    fn over(&self, under: &Self) -> Self {
+        Self {
+            turn: self.turn.or(under.turn),
+            size: self.size.or(under.size),
+            back: self.back.or(under.back),
+            turn_s: self.turn_s.or(under.turn_s),
+            leaves: self.leaves.clone().or_else(|| under.leaves.clone()),
+        }
+    }
+
+    /// Checked, its names whole, as [`LyingLook::checked`].
+    fn check(&mut self, pack: &str) -> Result<(), String> {
+        for degrees in self.turn.iter().flatten() {
+            within("flies.turn", Some(*degrees), -360.0, 360.0)?;
+        }
+        within("flies.size", self.size, 0.05, 4.0)?;
+        within("flies.back", self.back, -1.0, 1.0)?;
+        within(
+            "flies.turn_s",
+            self.turn_s.filter(|&s| s != 0.0),
+            0.05,
+            60.0,
+        )?;
+        match &mut self.leaves {
+            Some(moment) => moment.check(pack, "flies.leaves"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `value`, of `field`, is from `least` to `most`, if there is one.
+fn within(field: &str, value: Option<f32>, least: f32, most: f32) -> Result<(), String> {
+    match value {
+        // Not `<`: no number is refused too.
+        Some(value) if !(least..=most).contains(&value) => {
+            Err(format!("`{field}` takes {least} to {most}"))
+        }
+        _ => Ok(()),
+    }
+}
+
 impl LyingLook {
     /// This, and `under` where it says nothing.
     #[must_use]
@@ -122,6 +186,7 @@ impl LyingLook {
             lands: self.lands.clone().or_else(|| under.lands.clone()),
             taken: self.taken.clone().or_else(|| under.taken.clone()),
             destroyed: self.destroyed.clone().or_else(|| under.destroyed.clone()),
+            flies: self.flies.over(&under.flies),
         }
     }
 
@@ -134,13 +199,6 @@ impl LyingLook {
 
     /// Checked, its names whole: those without a pack are of `pack`.
     pub(crate) fn checked(mut self, pack: &str) -> Result<Self, String> {
-        let within = |field: &str, value: Option<f32>, least: f32, most: f32| match value {
-            // Not `<`: no number is refused too.
-            Some(value) if !(least..=most).contains(&value) => {
-                Err(format!("`{field}` takes {least} to {most}"))
-            }
-            _ => Ok(()),
-        };
         for degrees in self.turn.iter().flatten() {
             within("turn", Some(*degrees), -360.0, 360.0)?;
         }
@@ -174,6 +232,7 @@ impl LyingLook {
                 moment.check(pack, field)?;
             }
         }
+        self.flies.check(pack)?;
         Ok(self)
     }
 }
@@ -290,6 +349,22 @@ mod tests {
         assert_eq!(looks.of(Some(&own), true).turn_s, Some(0.0));
     }
 
+    /// One value of what flies is changed, the others stay.
+    #[test]
+    fn what_flies_is_said_a_value_at_a_time() {
+        let looks = load(&[
+            ("a", "(all: (flies: (back: 0.4, turn_s: 0)))"),
+            (
+                "b",
+                "(all: (flies: (turn_s: 0.5, leaves: (sounds: [\"whoosh\"]))))",
+            ),
+        ])
+        .unwrap();
+        let flies = looks.of(None, true).flies;
+        assert_eq!((flies.back, flies.turn_s), (Some(0.4), Some(0.5)));
+        assert_eq!(flies.leaves.unwrap().sounds, ["b:whoosh"]);
+    }
+
     #[test]
     fn copies_grow_with_the_stack() {
         let look = LyingLook {
@@ -315,6 +390,9 @@ mod tests {
             "(all: (copies: [1, 2, 3, 4, 5, 6, 7, 8]))",
             "(all: (lands: (sounds: [\"No Name\"])))",
             "(blocks: (offset: (0, 3, 0)))",
+            "(all: (flies: (back: 2)))",
+            "(all: (flies: (turn_s: 0.01)))",
+            "(all: (flies: (leaves: (sounds: [\"No Name\"]))))",
             "(size: 1)",
         ] {
             assert!(load(&[("a", wrong)]).is_err(), "{wrong}");
@@ -332,6 +410,8 @@ mod tests {
             assert!(look.turn_s.is_some() && look.bob.is_some() && look.bob_s.is_some());
             assert!(look.copies.is_some() && look.apart.is_some() && look.taken_s.is_some());
             assert!(look.comes.is_some() && look.taken.is_some());
+            let flies = look.flies;
+            assert!(flies.turn.is_some() && flies.back.is_some() && flies.turn_s.is_some());
         }
     }
 }

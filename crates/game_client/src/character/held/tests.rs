@@ -261,6 +261,7 @@ fn an_item_is_held_another_way_in_first_person() {
 fn the_first_person_falls_back_on_the_hand() {
     let look = ItemLook {
         drawn: game_content::item_looks::ItemDrawn::Block,
+        by_power: Vec::new(),
         hand: HandPlace {
             offset: Some([0.0, 1.0, 0.0]),
             size: Some(2.0),

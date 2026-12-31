@@ -387,6 +387,10 @@ fn bounded(command: &Command) -> bool {
         Command::GroundDrop(drop) => name(&drop.item) && value(&drop.data) && label(&drop.lines),
         Command::CreaturesSpawn(spawn) => name(&spawn.kind) && spawn.tag.as_ref().is_none_or(name),
         Command::CreaturesHarm(harm) => name(&harm.harm),
+        // How fast and which way is the server's to judge.
+        Command::ProjectilesLaunch(launch) => {
+            name(&launch.projectile) && launch.item.as_ref().is_none_or(name)
+        }
         Command::CreaturesAdd(add) => name(&add.gauge),
         Command::CreaturesRemove(_) | Command::CreaturesSetTrust(_) => true,
         Command::CreaturesRequestDeed(request) => name(&request.deed),
@@ -1188,6 +1192,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksItemRested(event) => exports.call_blocks_item_rested(store, event),
             Event::BlocksMatched(event) => exports.call_blocks_matched(store, event),
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
+            Event::ItemsReleased(event) => exports.call_items_released(store, event),
             Event::ItemsCrafted(event) => exports.call_items_crafted(store, event),
             Event::ItemsBlockGives(event) => exports.call_items_block_gives(store, event),
             Event::ItemsCreatureGives(event) => exports.call_items_creature_gives(store, event),
@@ -1234,6 +1239,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::CreaturesDied(event) => exports.call_creatures_died(store, event),
             Event::CreaturesMade(event) => exports.call_creatures_made(store, event),
             Event::CreaturesCame(event) => exports.call_creatures_came(store, event),
+            Event::ProjectilesMet(event) => exports.call_projectiles_met(store, event),
             Event::CreaturesHarmed(event) => exports.call_creatures_harmed(store, event),
             Event::CreaturesDeed(event) => exports.call_creatures_deed(store, event),
         }

@@ -32,6 +32,7 @@ fn stack(id: u32, at: SubBlockPos) -> LyingStack {
         count: NonZeroU16::new(5).unwrap(),
         at,
         vel: SubBlockPos::default(),
+        points: None,
     }
 }
 
@@ -133,6 +134,42 @@ fn a_server_may_say_anything() {
         left: 0,
     });
     assert_eq!((lying.drawn().count(), lying.flying().count()), (0, 0));
+}
+
+/// Stuck, it stays as it points, in the air as far as the ground is concerned, until it is said to go.
+#[test]
+fn a_stuck_one_points_and_does_not_fall() {
+    let (world, blocks) = land();
+    let mut lying = Lying::default();
+    // A quarter of a turn: to -X, and up.
+    let points = |yaw, pitch| Some(Points { yaw, pitch });
+    for (id, points, way) in [
+        (1, points(16_384, 0), Vec3::NEG_X),
+        (2, points(0, 127), Vec3::Y),
+        (3, points(0, -127), Vec3::NEG_Y),
+    ] {
+        lying.told(LyingEvent::Came(LyingStack {
+            points,
+            ..stack(id, high())
+        }));
+        let lies = &lying.stacks[&LyingId(id)];
+        assert!((lies.points.unwrap() - way).length() < 1e-5, "{lies:?}");
+    }
+    for _ in 0..60 {
+        lying.advance(1.0 / 60.0, (&world, &blocks, None));
+    }
+    assert!(
+        lying
+            .drawn()
+            .all(|(_, _, at)| at == Vec3::new(16.0, 6.0, 16.0))
+    );
+    let (id, at, vel) = (LyingId(1), high(), SubBlockPos::default());
+    lying.told(LyingEvent::Moves { id, at, vel });
+    for _ in 0..200 {
+        lying.advance(1.0 / 60.0, (&world, &blocks, None));
+    }
+    let lies = &lying.stacks[&id];
+    assert!(lies.points.is_none() && lies.body.grounded, "{lies:?}");
 }
 
 /// Thousands that move: every frame has its share of them, none has them all, and each goes the way the

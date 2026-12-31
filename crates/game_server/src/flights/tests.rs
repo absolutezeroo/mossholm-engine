@@ -99,7 +99,8 @@ impl Game {
         let bodies_of = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
             .with_statuses(&statuses, &names);
 
-        let options = ron::Options::default();
+        let implicit = ron::extensions::Extensions::IMPLICIT_SOME;
+        let options = ron::Options::default().with_default_extension(implicit);
         let rules: ProjectileRules = options.from_str(rules).unwrap();
         let bounces = match rules.on_block {
             game_content::projectiles::OnBlock::Bounces { percent, times } => {
@@ -536,7 +537,7 @@ fn players_are_struck_where_they_may_harm_one_another_and_never_from_a_safe_plac
                 harmless: true,
             };
             let (low, high) = (BlockPos::new(-2, -2, z - 1), BlockPos::new(2, 4, z + 1));
-            let area = Area::new(low, high, Vec::new(), harmless);
+            let area = Area::new(low, high, &[], harmless);
             assert!(areas.protect(10, "mossholm", "safe", area));
             game.app.insert_resource(areas);
         }

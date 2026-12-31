@@ -34,6 +34,7 @@ use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
 pub use consuming::Consuming;
+pub(crate) use consuming::power_after;
 use consuming::{consume_in_hand, consume_nothing};
 #[cfg(test)]
 pub use editing::placeable_blocks;

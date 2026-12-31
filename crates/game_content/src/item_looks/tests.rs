@@ -120,6 +120,25 @@ fn each_rule_refuses_and_names_the_file() {
     assert!(refusal("a.ron", &long).contains("at most"));
 }
 
+/// The last picture whose power is reached; under the first, the item as it is.
+#[test]
+fn an_item_goes_through_its_pictures_as_it_is_drawn() {
+    let file = r#"(picture: "a.png", drawn: [(from: 10, picture: "b.png"), (from: 60, picture: "c.png")])"#;
+    let looks = load(&[("a.ron", file)]).unwrap();
+    let look = &looks["mod:a"];
+    let shown = [0, 9, 10, 59, 60, 100].map(|power| look.at_power(power));
+    assert_eq!(shown, [None, None, Some(0), Some(0), Some(1), Some(1)]);
+    let pictures: Vec<_> = look.pictures().collect();
+    assert_eq!(pictures, ["mod/a.png", "mod/b.png", "mod/c.png"]);
+    for wrong in [
+        r#"[(from: 10, picture: "b.png"), (from: 10, picture: "c.png")]"#,
+        r#"[(from: 101, picture: "b.png")]"#,
+        r#"[(from: 1, picture: "../b.png")]"#,
+    ] {
+        refusal("a.ron", &format!("(picture: \"a.png\", drawn: {wrong})"));
+    }
+}
+
 #[test]
 fn what_is_never_seen_is_told() {
     let items = crate::test_support::shipped().items;
@@ -127,6 +146,7 @@ fn what_is_never_seen_is_told() {
     let (_, tool) = (items.iter().find(|(_, item)| item.places.is_none())).unwrap();
     let look = |drawn: ItemDrawn| ItemLook {
         drawn,
+        by_power: Vec::new(),
         hand: HandPlace::default(),
         first_person: HandPlace::default(),
         icon: IconPlace::default(),

@@ -72,13 +72,21 @@ impl FlightBody {
             narrow(i64::from(spread) * TURN.0 * part / (TURN.1 * 32_768))
         };
         let view = looking(input.yaw, input.pitch, (astray(a, b), astray(c, d)));
-        // As `per_tick`, whose speeds are half as great at most.
-        let ticks = 1000 * i64::from(crate::TICK_HZ);
-        let speed = i64::from(speed) * i64::from(SUB_BLOCK_UNITS) / ticks;
-        let [x, y, z] = view.map(|along| narrow(along * speed / i64::from(Q16_ONE)));
         Self {
             at: eyes,
-            vel: SubBlockPos::new(x, y, z),
+            vel: sped_along(view, speed),
+            bounced: 0,
+        }
+    }
+
+    /// One that leaves `at` towards `yaw` and `pitch`, in thousandths of a degree from -Z, to the left and up, at `speed`
+    /// thousandths of a block a second.
+    #[must_use]
+    pub fn towards(at: SubBlockPos, (yaw, pitch): (i32, i32), speed: u32) -> Self {
+        let turn = |angle: i32| narrow(i64::from(angle) * TURN.0 / TURN.1);
+        Self {
+            at,
+            vel: sped_along(looking(0, 0, (turn(yaw), turn(pitch))), speed),
             bounced: 0,
         }
     }
@@ -88,6 +96,15 @@ impl FlightBody {
     pub fn aabb(&self, size: i32) -> Aabb {
         box_at(self.at, size)
     }
+}
+
+/// `speed` thousandths of a block a second along `view`, a way as `looking` gives it, in units per tick.
+fn sped_along(view: [i64; 3], speed: u32) -> SubBlockPos {
+    // As `per_tick`, whose speeds are half as great at most.
+    let ticks = 1000 * i64::from(crate::TICK_HZ);
+    let speed = i64::from(speed) * i64::from(SUB_BLOCK_UNITS) / ticks;
+    let [x, y, z] = view.map(|along| narrow(along * speed / i64::from(Q16_ONE)));
+    SubBlockPos::new(x, y, z)
 }
 
 /// `body`, of a projectile that goes as `flight` says, one tick later. `None` when a cell on its way is in an unloaded
