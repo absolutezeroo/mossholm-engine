@@ -2,6 +2,9 @@
 (
     creature: "heron",
     with_land: (one_in: 14, group: (1, 2)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 3),
+    population: (most: 3, back_s: 2400, from_beside_s: 7200),
     where: (
         on: ["#pasture", "#sand", "#soil"],
         height: (0, 2),

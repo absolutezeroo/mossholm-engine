@@ -4,7 +4,7 @@ use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_status
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, GAME_STATUS_FILES};
 use game_sim::GaugeNames;
 
-use super::super::tests::{MORNING, Shipped, field, shipped_and};
+use super::super::tests::{MORNING, Shipped, field, gauge, shipped_and};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
 
@@ -153,4 +153,31 @@ fn a_status_keeps_a_harm_off() {
     assert_eq!(creatures.status_of(id, ward.0), Some(None));
     let harmed = creatures.harm_asked(id, (burn, 4000), None, &there.kinds);
     assert!(harmed.is_err(), "it takes nothing from it");
+}
+
+/// What goes on giving one has it last its whole time and no more, whatever its file says of one that is given again; and
+/// what it does once is done once.
+#[test]
+fn one_that_is_given_without_end_lasts_as_ever() {
+    for (status, does_once) in [
+        ("mossholm_survival:poison", false),
+        ("mossholm_survival:quick", false),
+        ("mossholm_survival:rot", true),
+    ] {
+        let (shipped, bodies, mut creatures, id) = there();
+        let known = (&bodies, &shipped.kinds);
+        creatures.renew_status(id, status, known);
+        let whole = creatures.status_of(id, status).unwrap().unwrap();
+        let first = gauge((&creatures, &shipped.kinds), id, LIFE).unwrap();
+        assert_eq!(first < 10_000, does_once, "{status}");
+        for _ in 0..3 * SECOND {
+            creatures.now += 1;
+            creatures.renew_status(id, status, known);
+            let left = creatures.status_of(id, status).unwrap().unwrap();
+            assert!(left <= whole && left >= whole - 1.1, "{status}: {left}");
+        }
+        let held = &creatures.all[&id].lasts.held;
+        assert_eq!((held.len(), held[0].times), (1, 1), "{status}");
+        assert_eq!(creatures.ends.len(), 1, "{status}");
+    }
 }

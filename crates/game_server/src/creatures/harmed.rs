@@ -13,12 +13,15 @@ use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
 use super::yields::Tables;
-use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
+use super::{
+    CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK, Spawns,
+    corners,
+};
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
-use crate::world::ChunkSaves;
+use crate::world::{ChunkGenerator, ChunkSaves};
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -231,8 +234,11 @@ impl Creatures {
                 continue;
             };
             let kind = kinds.get(creature.kind);
+            // One born of two that a player fed has its coat of one of them: it is nobody's loss.
+            let is_wild = creature.row.is_none_or(|row| row.coat.is_none());
             buried.push(Buried {
                 id,
+                wild: is_wild.then_some(creature.kind),
                 kind: kind.map_or_else(String::new, |kind| kind.name.as_str().to_owned()),
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
@@ -267,6 +273,8 @@ pub(super) enum DiesOf {
 /// One that died.
 pub(super) struct Buried {
     id: CreatureId,
+    /// Its kind, if the region it lived in has one fewer without it.
+    wild: Option<KindId>,
     kind: String,
     feet: SubBlockPos,
     /// A table of the packs' loot.
@@ -287,6 +295,7 @@ pub(super) fn die(
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,
+    (spawns, generator): (Option<Res<'_, Spawns>>, Option<Res<'_, ChunkGenerator>>),
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
     mut commands: Commands<'_, '_>,
@@ -299,6 +308,7 @@ pub(super) fn die(
     for buried in creatures.bury(&kinds) {
         let Buried {
             id,
+            wild,
             kind,
             feet,
             gives,
@@ -314,6 +324,11 @@ pub(super) fn die(
             DiesOf::Itself | DiesOf::Blow(..) => None,
         };
         let cell = feet.block();
+        if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
+            let biomes = generator.as_deref();
+            let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
+            creatures.is_missed((kind, cell), spawns, biomes);
+        }
         let how = match of {
             DiesOf::Blow(with, _) => (Way::Broken, with),
             DiesOf::Itself => (Way::Changed, None),

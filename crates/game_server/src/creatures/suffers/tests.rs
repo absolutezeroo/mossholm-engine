@@ -6,6 +6,7 @@ use game_voxel::{BlockId, BlockPos};
 use super::super::statuses::tests::bodies;
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, sea, shipped, shipped_and};
 use super::*;
+use crate::creatures::{HowLoud, Perils};
 
 const LIFE: &str = "mossholm_survival:life";
 const LAVA: &str = "mossholm_survival:lava[fluid_falling=false,fluid_level=0]";
@@ -193,6 +194,37 @@ fn one_goes_where_nothing_harms_it() {
         ground.hurts.contains(&magma)
     };
     assert!(hurts("dummy") && hurts("lander") && !hurts("firm"));
+}
+
+/// A harm that is a kind of one it resists does as little to it, on its way too; what it says of that kind itself counts if
+/// it is more.
+#[test]
+fn what_is_a_kind_of_what_one_resists_is_resisted() {
+    let shipped = kinds();
+    let (burn, scald) = ("mossholm_survival:burn", "ns:scald");
+    let vent = BlockId(1);
+    let perils = Perils {
+        hurts: [(vent, vec![scald.to_owned()])].into(),
+        kinds_of: [(
+            scald.to_owned(),
+            vec!["ns:heat".to_owned(), burn.to_owned()],
+        )]
+        .into(),
+        ..Perils::default()
+    };
+    let known = (Some(&shipped.bodies), &HowLoud::default());
+    let kinds = Kinds::new(
+        &shipped.creatures,
+        known,
+        (Some(&shipped.blocks), None),
+        &perils,
+    );
+    let of = |name: &str| {
+        let rules = &kinds.get(kinds.named(name).unwrap()).unwrap().rules;
+        (rules.resists(scald), rules.ground.hurts.contains(&vent))
+    };
+    assert_eq!(of("firm"), (100, false));
+    assert_eq!(of("lander"), (0, true));
 }
 
 /// None of the game's goes down by itself farther than it can land.

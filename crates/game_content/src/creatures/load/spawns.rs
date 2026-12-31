@@ -8,8 +8,9 @@ use crate::ContentError;
 use crate::checks::{Checks, named_files};
 use crate::creatures::{
     CreatureSource, LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_CREATURE_NAME_BYTES,
-    MAX_CREATURE_NAMES, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH, MAX_SPAWNS, SPAWN_AWAY_RANGE,
-    SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile,
+    MAX_CREATURE_NAMES, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH, MAX_SPAWNS,
+    POPULATION_MOST_RANGE, POPULATION_S_RANGE, REGION_RANGE, REGION_STEP, SPAWN_AWAY_RANGE,
+    SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile, SpawnPopulation,
 };
 
 /// Every file of `packs` that says where a creature comes from, but for those that others replace.
@@ -92,6 +93,35 @@ pub(super) fn all_spawns<S: AsRef<str>>(
 }
 
 impl Checks<'_> {
+    fn population(&mut self, population: SpawnPopulation) {
+        let SpawnPopulation {
+            most,
+            back_s,
+            from_beside_s,
+            region,
+        } = population;
+        if !POPULATION_MOST_RANGE.contains(&most) {
+            self.refuse(format!(
+                "`population.most` is {most}, expected 1 to {}",
+                POPULATION_MOST_RANGE.end()
+            ));
+        }
+        self.within("population.back_s", back_s, POPULATION_S_RANGE);
+        if let Some(from_beside_s) = from_beside_s {
+            self.within(
+                "population.from_beside_s",
+                from_beside_s,
+                POPULATION_S_RANGE,
+            );
+        }
+        if !REGION_RANGE.contains(&region) || !region.is_multiple_of(REGION_STEP) {
+            let (least, most) = REGION_RANGE.into_inner();
+            self.refuse(format!(
+                "`population.region` is {region}, expected {least} to {most} by {REGION_STEP}"
+            ));
+        }
+    }
+
     /// `None` when its creature is none; what else is wrong is among the errors.
     pub(super) fn spawn(&mut self, mut spawn: SpawnFile, known: &Known<'_>) -> Option<SpawnFile> {
         if spawn.with_land.is_none() && spawn.over_time.is_none() {
@@ -135,6 +165,15 @@ impl Checks<'_> {
         if let Some(leaves) = spawn.leaves {
             self.within("leaves.beyond", leaves.beyond, LEAVES_BEYOND_RANGE);
             self.within("leaves.after_s", leaves.after_s, LEAVES_AFTER_S_RANGE);
+        }
+        if let Some(population) = spawn.population {
+            self.population(population);
+            if spawn.over_time.is_none() {
+                self.refuse(
+                    "`population`: those that died are made up for `over_time`, which is not there"
+                        .to_owned(),
+                );
+            }
         }
         let place = &mut spawn.place;
         place.biomes = self.names("where.biomes", std::mem::take(&mut place.biomes));

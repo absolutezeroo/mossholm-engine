@@ -2,8 +2,9 @@
 (
     creature: "stag",
     with_land: (one_in: 48, group: (1, 1)),
-    // Some come back where they were hunted, slowly.
-    over_time: (every_s: 2400, most_near: 2),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 2),
+    population: (most: 2, back_s: 3600, from_beside_s: 10800),
     where: (
         biomes: [
             "core:forest",

@@ -33,8 +33,9 @@ pub use breeds::{
 pub use load::load_creatures;
 pub use spawns::{
     LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
-    MAX_SPAWNS, SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile,
-    SpawnLeaves, SpawnOverTime, SpawnPlace, SpawnWithLand, unknown_biomes,
+    MAX_SPAWNS, POPULATION_MOST_RANGE, POPULATION_S_RANGE, REGION_RANGE, REGION_STEP,
+    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile, SpawnLeaves,
+    SpawnOverTime, SpawnPlace, SpawnPopulation, SpawnWithLand, unknown_biomes,
 };
 
 /// The most creatures a set of packs may have.
@@ -319,7 +320,7 @@ pub struct CreatureFile {
     #[serde(default)]
     pub resists_push: Option<u8>,
     /// How much of each kind of harm does nothing to it, in percent, 1 to 100, by the name of the harm, a file of
-    /// `rules/harms/`: `{"fall": 100}` for one that lands on its feet. 16 at most. What hurts by harms that do nothing at all to
+    /// `rules/harms/`: `{"fall": 100}` for one that lands on its feet. A harm that is a `kind_of` it counts too. 16 at most. What hurts by harms that do nothing at all to
     /// it, a fluid or a block, is a way like any other to it. A status it has adds its own to these.
     #[serde(default)]
     pub resists: BTreeMap<String, u8>,

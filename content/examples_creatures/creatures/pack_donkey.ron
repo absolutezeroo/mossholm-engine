@@ -15,6 +15,8 @@
         // Somebody rang: it leaves what it was at, and waits to be shown the way.
         (name: "heed", rank: 15, asked: true, told: true, do: look_at(who: player, s: (6, 8))),
     ],
+    // Sure of its feet: half of what a fall does.
+    resists: {"mossholm_survival:fall": 50},
     // With what it had on its back.
     gives: "examples_creatures:pack_donkey",
 )

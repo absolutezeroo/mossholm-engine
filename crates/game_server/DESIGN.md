@@ -801,6 +801,11 @@ full. `Spawns::asked` is how many groups the files of each biome ask for in all:
 drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
+**How many live there** (`creatures/stocks.rs`, ADR 0105). `Kept::lacks` has, by file and region, what is missing in thousandths, how many of the dead nobody took the place
+of, and when it was so: nothing for a region where none died. `die` tells `is_missed` of each that was not born of two that were fed; `give_around` asks `may_come` once a place is
+found and room is left there, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once
+found whole), and goes with the tick's creatures (`record_land_lacks`). An empty region looks at the four beside, and theirs, three away at most (`FROM_FAR`). Tests: `stocks/tests.rs`.
+
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
 `TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
 player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the

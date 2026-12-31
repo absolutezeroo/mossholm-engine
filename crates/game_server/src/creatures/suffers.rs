@@ -17,7 +17,7 @@ use crate::gauges::{BodyRules, Where, WorldHarm, harms_landing, harms_there};
 /// Every how many ticks what one that moves touches is looked at: it goes less than a block meanwhile.
 const LOOKED_EVERY: u64 = 5;
 
-/// Every how many ticks a fluid gives its status again to one that rests in it.
+/// Every how many ticks a fluid that gives a status is asked again for one that rests in it.
 const GIVEN_EVERY: u64 = TICK_HZ as u64;
 
 /// What one took of the world, and what it may take next.
@@ -174,7 +174,7 @@ impl Creatures {
             self.take_status(id, ended, (rules, kinds)).ok();
         }
         if let Some(status) = of.and_then(|of| of.gives.as_deref()).filter(|_| !spared) {
-            self.harm_gives.push((id, status.into()));
+            self.renew_status(id, status, (rules, kinds));
         }
     }
 

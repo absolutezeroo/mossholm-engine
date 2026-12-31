@@ -2,8 +2,9 @@
 //! chunk it stands in, with what it had of its gauges, whom it trusts (ADR 0102, migration
 //! `20261228190000_creature_trust`), what lasts on it (`20261231120000_creature_statuses`) and what it has from its
 //! parents (`20261231180000_creature_traits`); and the
-//! pieces of land that were given theirs. Written by a
-//! tick ([`CreatureWrite`] and [`LandGiven`] in [`crate::TickBatch`]), read with a chunk
+//! pieces of land that were given theirs, and what is missing in the regions where some died (ADR 0105,
+//! `20261231210000_creature_lack`). Written by a
+//! tick ([`CreatureWrite`], [`LandGiven`] and [`LandLack`] in [`crate::TickBatch`]), read with a chunk
 //! ([`crate::ChunkLoads::try_load_creatures`]).
 //!
 //! A row says what was true at one time of the world's clock: what time did since is the server's to work out.
@@ -161,6 +162,26 @@ pub struct LandGiven {
     pub piece: ColumnKey,
 }
 
+/// The most that a region lacks of what one file brings, in thousandths, and the most of them that no other took the
+/// place of.
+pub const MAX_LACK: i32 = 1_000_000;
+pub const MAX_GONE: u16 = 1000;
+
+/// How many are missing, in the region that begins at the chunk column `region`, of those that the file `spawn` says
+/// live there.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LandLack {
+    /// `pack:name`.
+    pub spawn: String,
+    pub region: ColumnKey,
+    /// In thousandths of one, to [`MAX_LACK`].
+    pub lack: i32,
+    /// How many of those that died no other has taken the place of yet, to [`MAX_GONE`]. With neither, its row goes.
+    pub gone: u16,
+    /// The world's clock when it was so.
+    pub since: u64,
+}
+
 /// What a load reads of the creatures of a chunk.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct StoredCreatures {
@@ -178,6 +199,7 @@ pub struct CreatureIndex {
     /// The highest number ever given, 0 for none.
     pub last: i64,
     pub given: Vec<LandGiven>,
+    pub lacks: Vec<LandLack>,
 }
 
 impl CreatureWrite {
@@ -225,6 +247,33 @@ impl LandGiven {
         (spawn.map(|spawn| Self { spawn, piece }))
             .filter(Self::is_valid)
             .ok_or_else(|| DbError::corrupt("creature_land", "a name that is none".to_owned()))
+    }
+}
+
+impl LandLack {
+    pub(crate) fn is_valid(&self) -> bool {
+        valid_name(&self.spawn, MAX_CREATURE_NAME_LEN)
+            && (0..=MAX_LACK).contains(&self.lack)
+            && self.gone <= MAX_GONE
+    }
+
+    /// A row read back, untrusted.
+    pub(crate) fn from_db(
+        (spawn, region, lack, gone, since): (Option<String>, i64, i64, i64, i64),
+    ) -> Result<Self, DbError> {
+        let region = ColumnKey::from_db("creature_lack", region)?;
+        let read = |spawn| {
+            Some(Self {
+                spawn,
+                region,
+                lack: i32::try_from(lack).ok()?,
+                gone: u16::try_from(gone).ok()?,
+                since: u64::try_from(since).ok()?,
+            })
+        };
+        (spawn.and_then(read))
+            .filter(Self::is_valid)
+            .ok_or_else(|| DbError::corrupt("creature_lack", "a row that is none".to_owned()))
     }
 }
 

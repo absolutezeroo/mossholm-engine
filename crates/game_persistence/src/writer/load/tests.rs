@@ -19,10 +19,10 @@ use crate::test_support::{
 };
 use crate::{
     ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
-    DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace,
-    LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRAITS, MAX_STATUS_LEFT, NewPlayer,
-    Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge, StoredStatus, StoredTrait,
-    StoredTrust, TickBatch, WorldDb,
+    DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LandLack, LoadAnswer,
+    LyingPlace, LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRAITS, MAX_STATUS_LEFT,
+    NewPlayer, Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge, StoredStatus,
+    StoredTrait, StoredTrust, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -695,6 +695,26 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
     index.chunks.sort_unstable();
     assert_eq!(index.chunks, [here, beside]);
     assert_eq!((index.last, index.given), (3, vec![given]));
+    // A region that lacks some has one row, and none once it lacks none.
+    let lacks = |lack, gone, since| LandLack {
+        spawn: "ns:walkers".to_owned(),
+        region: ColumnKey::of_chunk(here),
+        lack,
+        gone,
+        since,
+    };
+    for (lack, gone, since) in [(2000, 2, 5), (0, 2, 9), (0, 0, 12)] {
+        let batch = TickBatch {
+            land_lacks: vec![lacks(lack, gone, since)],
+            ..Default::default()
+        };
+        commit(&mut client, batch);
+        let kept: Vec<LandLack> = (gone > 0)
+            .then(|| lacks(lack, gone, since))
+            .into_iter()
+            .collect();
+        assert_eq!(client.creatures_blocking().unwrap().lacks, kept);
+    }
     // What no server means halts nothing before it is written.
     let mut refused = record(1, 2, &[]);
     refused.kind = "No Name".to_owned();

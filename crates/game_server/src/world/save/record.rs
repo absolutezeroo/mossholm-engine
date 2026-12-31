@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, CooldownSave, CreatureWrite, FluidRecord, GaugeSave, ItemOp, ItemOwner, JournalEdit,
-    LandGiven, LyingPlace, MetaChange, MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive,
+    LandGiven, LandLack, LyingPlace, MetaChange, MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive,
     PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
@@ -137,6 +137,14 @@ impl ChunkSaves {
     pub(crate) fn record_land_given(&mut self, given: impl IntoIterator<Item = LandGiven>) {
         if !self.halted {
             self.rows.land_given.extend(given);
+        }
+    }
+
+    /// These regions of land lack so many: with those that died there, in the tick's batch. Nothing while halted.
+    pub(crate) fn record_land_lacks(&mut self, lacks: impl IntoIterator<Item = LandLack>) {
+        if !self.halted {
+            let by_place = |lack: LandLack| ((lack.spawn.clone(), lack.region), lack);
+            self.rows.land_lacks.extend(lacks.into_iter().map(by_place));
         }
     }
 

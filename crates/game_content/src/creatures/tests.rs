@@ -1010,7 +1010,7 @@ fn what_one_resists_is_read_whole() {
     for (says, said) in [
         (r#""fall": 0"#, "`resists.fall`: 0 is not from 1 to 100"),
         (r#""fall": 101"#, "`resists.fall`: 101"),
-        (r#""fall": 5, "mymod:fall": 6"#, "`resists`: two are named"),
+        (r#""fall": 5, "mymod:fall": 6"#, "is there twice"),
     ] {
         let text = format!(r#"(body: "walker", resists: {{{says}}})"#);
         let error = load(&[("a.ron", &text)]).unwrap_err();
@@ -1300,7 +1300,8 @@ fn a_file_says_where_a_creature_comes_from() {
             (
                 "night.ron",
                 r#"(creature: "mymod:statue", over_time: (every_s: 60, most_near: 3), hours: (20, 5),
-                    where: (under_sky: false), leaves: (beyond: 64))"#,
+                    where: (under_sky: false), leaves: (beyond: 64),
+                    population: (most: 40, back_s: 120, from_beside_s: 900))"#,
             ),
         ],
     )
@@ -1325,6 +1326,13 @@ fn a_file_says_where_a_creature_comes_from() {
     assert_eq!((over_time.near, over_time.group), (64.0, (1, 1)));
     assert_eq!(over_time.away, Between::new(24.0, 64.0));
     assert_eq!(other.leaves.unwrap().after_s, 0.0);
+    let population = SpawnPopulation {
+        most: 40,
+        back_s: 120.0,
+        from_beside_s: Some(900.0),
+        region: 256,
+    };
+    assert_eq!((one.population, other.population), (None, Some(population)));
 }
 
 #[test]
@@ -1376,6 +1384,26 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
         (
             "over_time: (every_s: 9, most_near: 1), leaves: (beyond: 1)",
             "`leaves.beyond`",
+        ),
+        (
+            "with_land: (one_in: 5), population: (most: 5, back_s: 9)",
+            "made up for `over_time`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 0, back_s: 9)",
+            "`population.most` is 0",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 0)",
+            "`population.back_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9, from_beside_s: 0)",
+            "`population.from_beside_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9, region: 100)",
+            "`population.region` is 100",
         ),
         (
             "with_land: (one_in: 5), where: (height: (9, 1))",

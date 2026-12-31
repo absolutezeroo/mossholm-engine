@@ -206,6 +206,54 @@ impl Creatures {
         Ok(())
     }
 
+    /// Gives `id` the status `status`, which where it is goes on giving it, or has it last its whole time again: once a second at
+    /// most, and never less than it had, as a player's.
+    pub(super) fn renew_status(
+        &mut self,
+        id: CreatureId,
+        status: &str,
+        (bodies, kinds): (&BodyRules, &Kinds),
+    ) {
+        let now = self.now;
+        let Some(kind) = bodies.statuses.of_name(status) else {
+            return;
+        };
+        let Some(creature) = self.all.get_mut(&id) else {
+            return;
+        };
+        let mut held = creature.lasts.held.iter_mut();
+        let Some(held) = held.find(|held| held.name == *kind.name()) else {
+            // Nothing is done if it cannot be had.
+            self.give_status(id, (status, None), (bodies, kinds)).ok();
+            return;
+        };
+        let Some((until, lasts)) = held.until.zip(kind.lasts().map(u64::from)) else {
+            return;
+        };
+        let left = until.saturating_sub(now);
+        if left.saturating_add(u64::from(TICK_HZ).min(lasts / 2).max(1)) > lasts {
+            return;
+        }
+        // What it does is the same: neither a row nor a thought for it.
+        held.until = Some(now.saturating_add(lasts));
+        self.notes_end(id);
+    }
+
+    /// Notes when the first of its statuses that end is over.
+    fn notes_end(&mut self, id: CreatureId) {
+        let Some(creature) = self.all.get_mut(&id) else {
+            return;
+        };
+        let next = creature.lasts.held.iter().filter_map(|held| held.until);
+        let next = next.min();
+        if let Some(noted) = std::mem::replace(&mut creature.lasts.next_end, next) {
+            self.ends.remove(&(noted, id));
+        }
+        if let Some(next) = next {
+            self.ends.insert((next, id));
+        }
+    }
+
     /// Takes the status `status` off `id`.
     pub(crate) fn take_status(
         &mut self,
@@ -312,14 +360,7 @@ impl Creatures {
         creature.lasts.resists.clone_from(&sway.resists);
         (creature.lasts.body, creature.lasts.fights) = (body, fights);
         creature.mind.sway(rules, sway, now);
-        let next = creature.lasts.held.iter().filter_map(|held| held.until);
-        let next = next.min();
-        if let Some(noted) = std::mem::replace(&mut creature.lasts.next_end, next) {
-            self.ends.remove(&(noted, id));
-        }
-        if let Some(next) = next {
-            self.ends.insert((next, id));
-        }
+        self.notes_end(id);
         // Its row says what it had.
         self.write_by(id, now);
         self.thinks_soon(id);

@@ -195,6 +195,8 @@ pub(crate) struct Perils {
     pub hurts: BTreeMap<BlockId, Vec<String>>,
     /// The fluids that cannot be breathed.
     pub airless: BTreeSet<BlockId>,
+    /// The kinds of harm that are kinds of others, each with these.
+    pub kinds_of: BTreeMap<String, Vec<String>>,
 }
 
 /// What of `blocks` harms a body or leaves it no breath, by the rules of a world.
@@ -210,6 +212,11 @@ pub(crate) fn what_hurts(
         let harms = harms.chain(burns(id).and_then(|contact| contact.harm.clone()));
         harms.collect::<Vec<String>>()
     };
+    let kinds_of = (0..).zip(touch.kinds()).filter_map(|(number, kind)| {
+        let of = touch.family(number).skip(1);
+        let of: Vec<String> = of.map(|kind| kind.name.clone()).collect();
+        (!of.is_empty()).then(|| (kind.name.clone(), of))
+    });
     let is_airless = |id| (flow.contact(id)).is_some_and(|contact| !contact.breathable);
     Perils {
         hurts: (blocks.ids())
@@ -217,6 +224,7 @@ pub(crate) fn what_hurts(
             .map(|id| (id, by(id)))
             .collect(),
         airless: (blocks.ids()).filter(|&id| is_airless(id)).collect(),
+        kinds_of: kinds_of.collect(),
     }
 }
 

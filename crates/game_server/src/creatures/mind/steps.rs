@@ -286,7 +286,9 @@ impl Mind {
                 doing.until = doing.until.max(ask.now + takes(ask, long, pace));
             }
         }
-        let goes = if doing.until <= ask.now {
+        // One that was answered had it, however late it thinks of it.
+        let answered = matches!(doing.act, Act::Eats) && self.ate.is_some();
+        let goes = if doing.until <= ask.now && !answered {
             match doing.act {
                 Act::Stands
                 | Act::Looks { .. }

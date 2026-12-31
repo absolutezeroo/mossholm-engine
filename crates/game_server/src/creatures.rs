@@ -23,6 +23,8 @@
 //! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]): falls, blocks and fluids too ([`suffers`]). They strike one another, and the
 //! players ([`blows`]).
 //!
+//! How many live in each region, and how those that died are made up for, is counted apart ([`stocks`]).
+//!
 //! They are saved with the world ([`kept`]): each comes back with its chunk. Where they come from in the first
 //! place, the packs say ([`spawns`]).
 
@@ -46,6 +48,7 @@ mod scripted;
 mod senses;
 mod spawns;
 mod statuses;
+mod stocks;
 mod suffers;
 mod tell;
 mod touched;

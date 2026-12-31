@@ -69,7 +69,7 @@
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         // What lies on the ground that it would take from a hand: the nearest, one at a time.
-        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat"], within: 12), then: [
+        (name: "find_food", rank: 2, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat"], within: 12), then: [
             act(name: "graze", s: (1.5, 3)),
             adds(gauge: "hunger", amount: 30),
         ], again_s: (2, 6)),
