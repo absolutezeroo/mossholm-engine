@@ -1,7 +1,7 @@
 use super::*;
 use crate::blocks::{LootCount, PackSource, ToolOfClass, Way, load_packs};
-use crate::items::{ItemTagSource, load_item_tags};
 use crate::pack::parse_manifest;
+use crate::pack_rules::{ItemTagSource, load_item_tags};
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_ITEM_TAG_FILES,
     GAME_LOOT_FILES, GAME_MANIFEST, shipped,

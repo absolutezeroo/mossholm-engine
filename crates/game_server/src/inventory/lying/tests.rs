@@ -5,12 +5,12 @@ use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::{PackSource, load_packs};
-use game_content::harms::{HarmSource, load_harms};
-use game_content::items::{ItemTags, load_holders};
 use game_content::pack::parse_manifest;
+use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST,
 };
+use game_content::{items::ItemTags, pack_rules::load_holders};
 use game_persistence::{PlayerSession, StoredStack};
 use game_protocol::{Container, ItemId, MoveInput, Seen, SlotAction, SlotRef};
 use game_sim::Items;

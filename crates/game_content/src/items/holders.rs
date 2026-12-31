@@ -1,16 +1,12 @@
 //! What goes into an item that holds stacks, and the screen that shows it: `holds`' `accepts`, `rejects`,
 //! `collects` and `screen`
 //! (`docs/specs/item-components.md`): read by the server alone, and neither hashed nor sent. Its items and
-//! tags are looked up once the packs' tags of items are read ([`load_holders`]).
+//! tags are looked up once the packs' tags of items are read ([`load_holders`](crate::pack_rules::load_holders)).
 //!
 //! It judges what goes in alone. What a type accepted before an update and no longer does stays inside, and
 //! may come out.
 
 use std::collections::{BTreeMap, BTreeSet};
-
-use super::{ItemError, ItemTags, tags::named};
-use crate::blocks::LoadedPacks;
-use crate::{ContentError, LoadError};
 
 /// The most items and tags one of these lists names.
 pub const MAX_HOLDER_NAMES: usize = 64;
@@ -19,9 +15,9 @@ pub const MAX_HOLDER_NAMES: usize = 64;
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct HolderRules {
     /// The items and `#tags` that go in; every one without it.
-    pub(super) accepts: Option<Vec<String>>,
+    pub(crate) accepts: Option<Vec<String>>,
     /// Those that do not, whatever `accepts` says.
-    pub(super) rejects: Vec<String>,
+    pub(crate) rejects: Vec<String>,
     pub(super) collects: bool,
     /// The screen that its use opens on what is inside, `pack:name`.
     pub(super) screen: Option<String>,
@@ -53,18 +49,18 @@ impl HolderRules {
 
 /// What goes into one of a type, by the items' names.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-struct Taken {
-    only: Option<BTreeSet<String>>,
-    never: BTreeSet<String>,
+pub(crate) struct Taken {
+    pub(crate) only: Option<BTreeSet<String>>,
+    pub(crate) never: BTreeSet<String>,
 }
 
 /// What goes into the items of a set of packs that hold stacks, by the item's name.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct HolderItems {
     /// As their files write them: those that say something of it.
-    pub(super) written: BTreeMap<String, HolderRules>,
-    /// The same with their names looked up: none before [`load_holders`].
-    taken: BTreeMap<String, Taken>,
+    pub(crate) written: BTreeMap<String, HolderRules>,
+    /// The same with their names looked up: none before [`load_holders`](crate::pack_rules::load_holders).
+    pub(crate) taken: BTreeMap<String, Taken>,
 }
 
 impl HolderItems {
@@ -110,35 +106,4 @@ impl HolderItems {
     pub fn count(&self) -> usize {
         self.written.len()
     }
-}
-
-/// The holders of `loaded`, the items and the `tags` they name looked up. Every error is collected.
-pub fn load_holders(loaded: &LoadedPacks, tags: &ItemTags) -> Result<HolderItems, LoadError> {
-    let mut errors = Vec::new();
-    let mut holders = loaded.rules.holders.clone();
-    let mut taken = BTreeMap::new();
-    for (name, rules) in &holders.written {
-        let (pack, stem) = name.split_once(':').unwrap_or(("", name));
-        let mut look_up = |field: &str, names: &[String]| -> BTreeSet<String> {
-            let (items, problems) = named(names, loaded.manifest(pack), &loaded.items, tags);
-            errors.extend(problems.into_iter().map(|problem| ContentError::Item {
-                at: format!("{pack}/items/{stem}.ron"),
-                error: ItemError::BadHolder {
-                    name: name.clone(),
-                    problem: format!("`{field}`: {problem}"),
-                },
-            }));
-            (items.into_iter())
-                .filter_map(|item| Some(loaded.items.get(item)?.name.clone()))
-                .collect()
-        };
-        let only = (rules.accepts.as_ref()).map(|names| look_up("accepts", names));
-        let never = look_up("rejects", &rules.rejects);
-        taken.insert(name.clone(), Taken { only, never });
-    }
-    if !errors.is_empty() {
-        return Err(LoadError::Invalid(errors));
-    }
-    holders.taken = taken;
-    Ok(holders)
 }

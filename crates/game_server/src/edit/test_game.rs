@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use game_content::items::ItemRegistry;
-use game_content::structures::{StructureSource, load_structures};
+use game_content::pack_rules::{StructureSource, load_structures};
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};

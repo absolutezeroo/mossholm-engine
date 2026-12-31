@@ -21,7 +21,7 @@ mod slots;
 mod tests;
 
 pub use draw::secret_draw;
-pub use load::{load_skies, unknown_biomes};
+pub use load::load_skies;
 pub use rules::{
     BiomeSky, NamedPart, PackSkies, PackSkiesError, Precipitation, SkyRules, WeatherRules,
 };

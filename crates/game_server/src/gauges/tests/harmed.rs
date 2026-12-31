@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use game_content::blocks::BodyDeed;
-use game_content::harms::{HarmSource, load_harms};
+use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_net::{Act, PlayerAction};
 use game_protocol::MoveInput;

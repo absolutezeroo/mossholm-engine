@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::{LoadedPacks, PackSource, load_moved, load_packs};
-use game_content::items::load_item_tags;
+use game_content::pack_rules::load_item_tags;
 use game_content::recipes::RecipeTable;
 use game_content::screens::SlotRules;
 use game_content::slot_rules::load_slot_rules;

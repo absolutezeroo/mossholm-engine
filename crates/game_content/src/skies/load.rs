@@ -11,7 +11,7 @@ use super::{
     WeatherRules,
 };
 use crate::named::unique_names;
-use crate::{ContentError, LoadError, worldgen::WorldgenSettings};
+use crate::{ContentError, LoadError};
 
 /// `world/skies/<name>.ron`: the rules of a sky, or what a pack adds to one. Every entry may be left out: a
 /// sky without `day` is at noon for ever, one without `weathers` has none.
@@ -310,22 +310,4 @@ pub fn load_skies<S: AsRef<str>>(packs: &[SkyPack<'_, S>]) -> Result<PackSkies, 
     }
     PackSkies::new(skies, world)
         .map_err(|error| LoadError::Invalid(vec![problem("skies", error.to_string())]))
-}
-
-/// The biomes that `skies` name and that none of `lands` has: `lands` are the generation of the game
-/// and what the packs make of it, since a pack may take a biome out.
-pub fn unknown_biomes(skies: &PackSkies, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
-    let known = |name: &str| {
-        let mut biomes = lands.iter().flat_map(|land| &land.biomes);
-        biomes.any(|biome| biome.name == name)
-    };
-    let named = (skies.iter())
-        .flat_map(|(sky, rules)| rules.biomes.iter().map(move |(biome, _)| (sky, biome)));
-    named
-        .filter(|(_, biome)| !known(biome))
-        .map(|(sky, biome)| {
-            let message = format!("biome `{biome}`: the land has none of this name");
-            problem(&format!("sky `{sky}`"), message)
-        })
-        .collect()
 }

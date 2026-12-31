@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::blocks::{Counted, LoadedPacks, PackSource, load_packs, load_sensed};
-use crate::items::{ItemTagSource, ItemTags, load_item_tags};
+use crate::items::ItemTags;
+use crate::pack_rules::{ItemTagSource, load_item_tags};
 
 const GEM: &str = r#"(tags: ["mossholm:gems"])"#;
 

@@ -1,7 +1,7 @@
 //! `/harm` headless: which names are harms, what it takes, and whom it spares.
 
-use game_content::harms::{HarmSource, load_harms};
 use game_content::pack::parse_manifest;
+use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_persistence::{IdentityKey, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};

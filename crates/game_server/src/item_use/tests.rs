@@ -76,8 +76,10 @@ impl Game {
         let slots = load_worn_slots(&[slots]).unwrap();
         game_content::worn::settle(&mut loaded, &slots).unwrap();
         let worn = WornItems(loaded.rules.held.clone().into());
-        let holders =
-            game_content::items::load_holders(&loaded, &game_content::items::ItemTags::default());
+        let holders = game_content::pack_rules::load_holders(
+            &loaded,
+            &game_content::items::ItemTags::default(),
+        );
         let holders = Holders(holders.unwrap().into());
         let screens = PackScreens {
             inventory: None,

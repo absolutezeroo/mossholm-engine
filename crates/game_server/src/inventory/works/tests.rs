@@ -5,8 +5,8 @@ use std::num::NonZeroU16;
 use std::sync::{Arc, LazyLock};
 
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
-use game_content::items::load_item_tags;
 use game_content::pack::parse_manifest;
+use game_content::pack_rules::load_item_tags;
 use game_content::recipes::{RecipeSource, load_recipes};
 use game_content::screens::{SlotHolder, SlotRules};
 use game_content::slot_rules::load_slot_rules;

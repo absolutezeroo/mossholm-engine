@@ -1,8 +1,10 @@
 use super::*;
 use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
-use crate::harms::{HarmSource, PackHarms, load_harms};
+use crate::harms::PackHarms;
 use crate::pack::parse_manifest;
+use crate::pack_rules::{HarmSource, load_harms};
+use crate::statuses::StatusGauge;
 use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped};
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,

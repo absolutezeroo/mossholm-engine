@@ -181,7 +181,7 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
 /// A script hears who struck a player and with what, by their names; of any other harm, that nobody did.
 #[test]
 fn a_blow_is_heard_with_who_struck_and_with_what() {
-    use game_content::harms::{HarmSource, load_harms};
+    use game_content::pack_rules::{HarmSource, load_harms};
     use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, shipped};
 
     let loaded = shipped();

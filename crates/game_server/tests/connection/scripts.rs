@@ -1330,17 +1330,17 @@ fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
 
     let mut shipped = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
-    let harms = game_content::harms::HarmSource {
+    let harms = game_content::pack_rules::HarmSource {
         dir: game_content::test_support::GAME_DIR,
         manifest: &manifest.unwrap(),
         files: &game_content::test_support::GAME_HARM_FILES,
     };
-    let harms = game_content::harms::load_harms(&[harms], &shipped).unwrap();
+    let harms = game_content::pack_rules::load_harms(&[harms], &shipped).unwrap();
     let touch = TouchRules::new(&shipped.rules.touch, &harms, &shipped.registry);
     let manifest = game_content::pack::parse_manifest(
         r#"(id: "m", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "*")])"#,
     );
-    let statuses = game_content::statuses::StatusSource {
+    let statuses = game_content::pack_rules::StatusSource {
         dir: "content/m",
         manifest: &manifest.unwrap(),
         files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
@@ -1351,7 +1351,7 @@ fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
     shipped.rules.responds = Default::default();
     shipped.gauges = Default::default();
     let none = game_content::harms::PackHarms::default();
-    let statuses = game_content::statuses::load_statuses(&[statuses], &shipped, &none).unwrap();
+    let statuses = game_content::pack_rules::load_statuses(&[statuses], &shipped, &none).unwrap();
     game_server::insert_content_rules(
         &mut net.server,
         std::sync::Arc::new(ContentRules {
@@ -1477,12 +1477,12 @@ fn a_script_makes_a_creature_and_harms_it_to_death() {
         let shipped = game_content::test_support::shipped();
         let manifest =
             game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
-        let harms = game_content::harms::HarmSource {
+        let harms = game_content::pack_rules::HarmSource {
             dir: game_content::test_support::GAME_DIR,
             manifest: &manifest.unwrap(),
             files: &game_content::test_support::GAME_HARM_FILES,
         };
-        let harms = game_content::harms::load_harms(&[harms], &shipped).unwrap();
+        let harms = game_content::pack_rules::load_harms(&[harms], &shipped).unwrap();
         let touch = TouchRules::new(&shipped.rules.touch, &harms, &shipped.registry);
         game_server::insert_content_rules(
             &mut net.server,

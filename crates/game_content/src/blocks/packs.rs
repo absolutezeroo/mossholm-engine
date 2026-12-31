@@ -157,7 +157,7 @@ pub struct LoadedPacks {
     /// once the server has read the tables (`crafting/loot/`).
     pub drops: BTreeMap<String, BlockDrops>,
     /// The tags the item files join, resolved once `tags/items/` is read
-    /// ([`crate::items::load_item_tags`]).
+    /// ([`crate::pack_rules::load_item_tags`]).
     pub item_joins: Vec<ItemJoins>,
 }
 

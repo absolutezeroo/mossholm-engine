@@ -3,9 +3,9 @@
 use std::cell::Cell;
 
 use game_content::blocks::{Condition, LoadedPacks, LootCount, ToolOfClass};
-use game_content::items::{ItemTagSource, load_item_tags};
 use game_content::loot::{LootSource, LootTable, load_loot};
 use game_content::pack::parse_manifest;
+use game_content::pack_rules::{ItemTagSource, load_item_tags};
 use game_content::test_support::{
     GAME_DIR, GAME_ITEM_TAG_FILES, GAME_LOOT_FILES, GAME_MANIFEST, shipped,
 };

@@ -38,7 +38,7 @@ pub enum LiesFor {
 
 impl LyingRules {
     /// What is wrong with it by itself; the harms it names are looked for once they are read
-    /// ([`crate::harms::load_harms`]).
+    /// ([`crate::pack_rules::load_harms`]).
     pub(super) fn problem(&self) -> Option<String> {
         if let Some(LiesFor::S(seconds)) = self.lasts
             && !LIES_S.contains(&seconds)

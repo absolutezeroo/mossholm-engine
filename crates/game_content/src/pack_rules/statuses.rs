@@ -4,15 +4,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{
+use crate::blocks::{BodyDeed, LoadedPacks};
+use crate::gauges::may_name;
+use crate::harms::PackHarms;
+use crate::statuses::{
     Again, Allows, Cannot, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES,
     MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses,
     StatusBody, StatusHands, StatusRules,
 };
-use crate::blocks::{BodyDeed, LoadedPacks};
-use crate::gauges::may_name;
-use crate::harms::PackHarms;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
+
+#[cfg(test)]
+mod tests;
 
 /// One pack's `rules/statuses/` folder as the caller read it.
 #[derive(Clone, Copy, Debug)]

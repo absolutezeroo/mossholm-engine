@@ -34,7 +34,8 @@ pub use consumed::{
 pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub use held::{HeldItems, HeldRules, MAX_GIVEN};
-pub use holders::{HolderItems, MAX_HOLDER_NAMES, load_holders};
+pub(crate) use holders::Taken;
+pub use holders::{HolderItems, MAX_HOLDER_NAMES};
 pub(crate) use load::{ItemBlock, ItemPack, ItemRules, LoadedItems, load_hand, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
@@ -43,7 +44,7 @@ pub use strikes::{
     StrikeBlow, Strikes, StrikesRules, StrikingItems,
 };
 pub(crate) use tags::named;
-pub use tags::{ItemJoins, ItemTagSource, ItemTags, load_item_tags};
+pub use tags::{ItemJoins, ItemTags};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
 pub use worn::WornRules;
 

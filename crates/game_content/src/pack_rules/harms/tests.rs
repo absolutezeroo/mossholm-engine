@@ -1,5 +1,6 @@
 use super::*;
 use crate::blocks::{PackSource, load_packs};
+use crate::harms::FallHarm;
 use crate::pack::parse_manifest;
 use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 

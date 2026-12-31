@@ -3,9 +3,8 @@
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
-use game_content::harms::{HarmSource, load_harms};
 use game_content::pack::parse_manifest;
-use game_content::statuses::{StatusSource, load_statuses};
+use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::{ItemOp, PlayerSession};
 use game_protocol::PlayerId;

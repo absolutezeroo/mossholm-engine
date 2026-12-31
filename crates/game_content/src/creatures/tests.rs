@@ -3,9 +3,8 @@
 use super::*;
 use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
-use crate::harms::{HarmSource, load_harms};
-use crate::items::{ItemTagSource, load_item_tags};
 use crate::pack::parse_manifest;
+use crate::pack_rules::{HarmSource, ItemTagSource, load_harms, load_item_tags};
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
     GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,

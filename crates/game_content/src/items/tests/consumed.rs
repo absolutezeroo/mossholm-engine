@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::harms::PackHarms;
-use crate::statuses::{PackStatuses, StatusSource, load_statuses};
+use crate::pack_rules::{StatusSource, load_statuses};
+use crate::statuses::PackStatuses;
 
 const LIFE: (&str, &str) = ("life.ron", "(max: 20)");
 

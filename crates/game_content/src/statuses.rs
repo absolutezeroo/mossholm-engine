@@ -2,7 +2,7 @@
 //! the status `pack:name`. It moves gauges, changes how the body moves and what the hands do, keeps the
 //! body from doing some things and resists harms.
 //!
-//! Read by the server alone, once the harms are ([`load_statuses`]), and neither hashed nor sent: what a
+//! Read by the server alone, once the harms are ([`crate::pack_rules::load_statuses`]), and neither hashed nor sent: what a
 //! client predicts of a status comes with the player that has it.
 
 use std::collections::BTreeMap;
@@ -12,13 +12,6 @@ use serde::Deserialize;
 use game_voxel::SUB_BLOCK_UNITS;
 
 use crate::gauges::{thousandths, thousandths_or_none};
-
-mod load;
-
-#[cfg(test)]
-mod tests;
-
-pub use load::{StatusSource, load_statuses};
 
 /// The most statuses a set of packs may have.
 pub const MAX_PACK_STATUSES: usize = 256;
@@ -222,7 +215,7 @@ pub enum Allows {
 
 /// The statuses of a set of packs, by name (`pack:name`).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct PackStatuses(BTreeMap<String, StatusRules>);
+pub struct PackStatuses(pub(crate) BTreeMap<String, StatusRules>);
 
 impl PackStatuses {
     /// Each with its name, sorted by it.

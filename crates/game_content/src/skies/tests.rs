@@ -2,6 +2,7 @@
 //! same sky, and what no file of ours may have written.
 
 use super::*;
+use crate::pack_rules::unknown_sky_biomes;
 use crate::{ContentError, LoadError, pack::PackManifest};
 
 fn manifest(id: &str, needs: &[&str], sky: Option<&str>) -> PackManifest {
@@ -371,8 +372,8 @@ fn a_sky_names_biomes_of_the_land() {
     };
     let skies = one("(biomes: {\"b:one\": (), \"b:two\": ()})").unwrap();
     let (base, merged) = (land(&["b:one", "b:two"]), land(&["b:one"]));
-    assert!(unknown_biomes(&skies, &[&merged, &base]).is_empty());
-    let errors = unknown_biomes(&skies, &[&merged]);
+    assert!(unknown_sky_biomes(&skies, &[&merged, &base]).is_empty());
+    let errors = unknown_sky_biomes(&skies, &[&merged]);
     assert_eq!(errors.len(), 1);
     assert!(errors[0].to_string().contains("`b:two`"));
 }
