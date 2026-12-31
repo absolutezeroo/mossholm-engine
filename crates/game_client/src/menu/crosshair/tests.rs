@@ -9,7 +9,7 @@ use super::Crosshair;
 use crate::ClientPhase;
 use crate::app_state::AppState;
 use crate::looks::Menus;
-use crate::menu::Pause;
+use crate::player::input_gate::Pause;
 
 fn app() -> App {
     let mut app = App::new();

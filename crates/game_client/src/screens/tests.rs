@@ -20,6 +20,7 @@ use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, scale_f
 use super::{ScreenAction, ScreenRoot};
 use crate::content::ContentDir;
 use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};
+use crate::player::input_gate::KeysTaken;
 use crate::texts::{Texts, texts_of};
 use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
@@ -297,6 +298,16 @@ fn opening_twice_in_one_frame_leaves_one_screen() {
         roots.single(app.world()).expect("one screen").id,
         "ns:second"
     );
+}
+
+/// The player stands still behind it (`player::input_gate`), until its root is gone.
+#[test]
+fn an_open_screen_takes_the_keys_from_the_player() {
+    let mut app = opened(true);
+    let mut taken = app
+        .world_mut()
+        .query_filtered::<(), (With<ScreenRoot>, With<KeysTaken>)>();
+    assert_eq!(taken.iter(app.world()).count(), 1);
 }
 
 #[test]

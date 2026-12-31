@@ -31,30 +31,15 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
 use crate::looks::{self, DrawAgain, DrawnAgain, Facts, Item, Menus, Parts, Status};
 use crate::player::aim::TargetedBlock;
-use crate::player::input_gate::PlayerControls;
+use crate::player::input_gate::{Pause, PlayerControls};
 use crate::session::{LeaveSession, LocalWorld};
 use crate::texts::Texts;
 use crate::ui::recall::Step;
 use crate::ui::theme::UiTheme;
 use crate::world_picture::TakePicture;
-
-/// Whether the game is paused: a sub-state of [`ClientPhase::InGame`] (ADR 0028's state
-/// graph), so it exists only in game, starts `Running` in each game, and ends (with its
-/// screen) when the game does, whether the player quits or the connection is lost.
-#[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-#[source(ClientPhase = ClientPhase::InGame)]
-pub enum Pause {
-    #[default]
-    Running,
-    /// The pause menu is open: gameplay input is off.
-    Paused,
-    /// The options, opened from the pause menu (`super::options`): still paused.
-    Options,
-}
 
 /// What a pause menu button does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]

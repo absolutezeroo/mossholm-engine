@@ -29,9 +29,8 @@ use bevy::window::{Ime, PrimaryWindow, Window};
 use crate::debug_options::{DebugAction, DebugSettings};
 
 use super::*;
-use crate::AppState;
-use crate::menu::Pause;
-use crate::player::input_gate::player_controls_active;
+use crate::player::input_gate::{Pause, player_controls_active};
+use crate::{AppState, ClientPhase};
 
 /// The primary window the key events come from.
 #[derive(Resource)]

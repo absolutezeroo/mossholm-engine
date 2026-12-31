@@ -46,7 +46,6 @@ pub(crate) use loading::LoadingScreen;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
 pub(crate) use options::SettingRow;
-pub use pause::Pause;
 pub(crate) use pause::show_lan_status;
 pub use solo::{
     DamagedSummary, MissingSummary, NewLandSummary, SoloRequest, WorldEntry, WorldList,
@@ -57,6 +56,7 @@ pub use title::{SoloAvailable, TitleAction};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::player::input_gate::Pause;
 use crate::ui::recall::Recall;
 
 /// The screen shown while on the title.

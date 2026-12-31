@@ -59,12 +59,14 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use game_content::screens::Screen;
 
+use crate::player::input_gate::KeysTaken;
 use crate::schedule::ClientSet;
 use crate::ui::long::LongLists;
 
 /// The root of an open screen: a node over the whole window holding the screen and its
 /// [`state::ScreenState`]. At most one exists.
 #[derive(Component, Clone, Debug)]
+#[require(KeysTaken)]
 pub struct ScreenRoot {
     /// `pack:name`.
     pub id: String,

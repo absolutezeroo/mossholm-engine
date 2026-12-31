@@ -7,8 +7,9 @@ use super::{
     character, console, console_app, controls_active, escape, field, field_text, fields, key_event,
     keys, open, pause, pending, press, release, sent, tap, type_text,
 };
+use crate::ClientPhase;
 use crate::console::*;
-use crate::menu::Pause;
+use crate::player::input_gate::Pause;
 
 #[test]
 fn t_opens_the_console_with_its_field_focused_and_the_t_is_not_typed() {

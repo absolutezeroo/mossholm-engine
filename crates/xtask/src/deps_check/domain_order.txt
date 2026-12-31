@@ -113,7 +113,3 @@ domain video
 domain menu
 domain debug
 
-up player console # nobody walks while they type
-up player menu # nobody walks behind a menu
-up player screens # nobody walks behind a screen
-up sounds menu # what is heard stops as the game is paused

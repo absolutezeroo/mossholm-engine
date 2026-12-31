@@ -6,7 +6,7 @@ use game_net::EmotePlayed;
 use super::*;
 use crate::app_state::AppState;
 use crate::character::shipped_clips;
-use crate::menu::Pause;
+use crate::player::input_gate::Pause;
 
 const KEY: KeyCode = KeyCode::KeyB;
 

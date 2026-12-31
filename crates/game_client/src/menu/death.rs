@@ -14,13 +14,13 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 use game_sim::MoveAbilities;
 
-use super::{LoadingScreen, Pause};
+use super::LoadingScreen;
 use crate::ClientPhase;
 use crate::app_state::AppState;
-use crate::console::Console;
 use crate::local_player::LocalPlayer;
 use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::death::AskComeBack;
+use crate::player::input_gate::{Console, KeysTaken, Pause};
 use crate::session::{Died, LeaveSession, LocalWorld};
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -31,6 +31,7 @@ const HELD: Duration = Duration::from_millis(500);
 
 /// The death screen's root.
 #[derive(Component)]
+#[require(KeysTaken)]
 pub struct DeathScreen;
 
 /// What a button of the death screen does.

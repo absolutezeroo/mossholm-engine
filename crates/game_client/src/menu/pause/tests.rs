@@ -8,6 +8,7 @@ use bevy::text::EditableText;
 
 use super::super::title::tests::{button, press, texts};
 use super::*;
+use crate::ClientPhase;
 use crate::app_state::AppState;
 
 /// The `LeaveSession`s triggered so far.

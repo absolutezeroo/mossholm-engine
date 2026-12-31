@@ -34,7 +34,8 @@ use bevy::text::{EditableText, TextEdit};
 
 use crate::app_state::AppState;
 use crate::console::ConsoleField;
-use crate::menu::{MenuScreen, Pause, SettingRow, UiField};
+use crate::menu::{MenuScreen, SettingRow, UiField};
+use crate::player::input_gate::Pause;
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
 use crate::ui::long::{self, LongList};

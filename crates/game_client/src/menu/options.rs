@@ -28,13 +28,13 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
-use super::{MenuScreen, Pause};
+use super::MenuScreen;
 use crate::fields::{FieldValue, Level, Page, SettingKey};
 use crate::input::Keymap;
 use crate::input::action::ActionList;
 use crate::input::label::KeyLabels;
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
-use crate::player::input_gate::PlayerControls;
+use crate::player::input_gate::{Pause, PlayerControls};
 use crate::schedule::ClientSet;
 use crate::settings::{Save, SettingError, SettingsStore, change_setting};
 use crate::texts::Texts;

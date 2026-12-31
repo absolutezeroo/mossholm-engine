@@ -7,8 +7,7 @@ use bevy::ui_widgets::{Activate, ValueChange};
 
 use super::looks::Looks;
 use super::voices::{Play, Plays};
-use crate::console::Console;
-use crate::menu::Pause;
+use crate::player::input_gate::{Console, Pause};
 use crate::screens::ScreenRoot;
 use crate::screens::pick::Picked;
 use crate::ui::Refused;

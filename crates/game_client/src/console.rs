@@ -61,13 +61,12 @@ use lightyear::prelude::{Connected, MessageSender, MessageSystems};
 use history::CommandHistory;
 use text::{LogLine, Prepared, Tone};
 
-use crate::ClientPhase;
 use crate::debug_options::chord::ChordState;
 use crate::input::trigger::Trigger;
 use crate::input::{Keymap, action};
 use crate::looks::{self, Facts, MenuValue, Menus, Parts, Widget};
 use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
-use crate::player::input_gate::PlayerControls;
+use crate::player::input_gate::{Console, PlayerControls};
 use crate::session::reset_on_leave;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -85,17 +84,6 @@ const LOG_LINES: usize = 50;
 /// Requests waiting for their reply, remembered to mark a failure in the line sent: a
 /// safety bound (the server answers each in order; past it, the oldest reply shows no mark).
 const PENDING_REQUESTS: usize = 32;
-
-/// Whether the console is open: a sub-state of [`ClientPhase::InGame`], so it exists only in
-/// game, starts `Closed` in each game, and closes (with its screen) when the game ends.
-#[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-#[source(ClientPhase = ClientPhase::InGame)]
-pub enum Console {
-    #[default]
-    Closed,
-    /// The field has the keyboard: the player's controls are off.
-    Open,
-}
 
 /// The most command names kept for completion: a server sending more is cut there (the list
 /// only helps typing; the server checks every command).

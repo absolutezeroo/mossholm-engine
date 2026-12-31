@@ -13,6 +13,7 @@ use game_protocol::MoveInput;
 use super::*;
 use crate::ClientPhase;
 use crate::app_state::AppState;
+use crate::menu::{DeathScreen, LoadingScreen};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 
@@ -139,6 +140,25 @@ fn behind_the_loading_screen_the_player_stands_still() {
     assert!(!active(&mut app));
 
     app.world_mut().despawn(screen);
+    assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
+    assert!(active(&mut app));
+}
+
+/// Whatever is drawn over the game stops the player for as long as it is there: the mark alone, and the
+/// death screen with it.
+#[test]
+fn behind_a_screen_drawn_over_the_game_the_player_stands_still() {
+    let (mut app, player) = game_app();
+    let screens = [
+        app.world_mut().spawn(KeysTaken).id(),
+        app.world_mut().spawn(DeathScreen).id(),
+    ];
+    for screen in screens {
+        assert!(app.world().get::<KeysTaken>(screen).is_some());
+        assert_eq!(sent(&mut app, player), 0);
+        assert!(!active(&mut app));
+        app.world_mut().despawn(screen);
+    }
     assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
     assert!(active(&mut app));
 }

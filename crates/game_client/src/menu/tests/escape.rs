@@ -3,11 +3,11 @@
 use bevy::prelude::*;
 
 use super::super::MenuScreen;
-use super::super::pause::Pause;
 use super::super::solo::{SoloRequest, WorldEntry, WorldList, WorldStatus};
 use super::super::title::tests::{Requests, button, menu_app, press, screen};
 use crate::ClientPhase;
 use crate::app_state::AppState;
+use crate::player::input_gate::Pause;
 use crate::session::LeaveSession;
 
 /// Presses Escape for one frame (no `InputPlugin` here to clear it), then lets the screen follow.

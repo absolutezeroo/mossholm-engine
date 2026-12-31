@@ -17,6 +17,7 @@ use game_sim::SimPos;
 use crate::ClientPhase;
 use crate::looks::{self, Facts, Item, MenuProgress, MenuProgressFill, Menus, Parts, Status};
 use crate::net::Downloading;
+use crate::player::input_gate::KeysTaken;
 use crate::ui::escape::EscapePresses;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
@@ -33,6 +34,7 @@ use crate::video_options::view_distance::ViewDistance;
 
 /// The loading screen's root.
 #[derive(Component, Default)]
+#[require(KeysTaken)]
 pub struct LoadingScreen {
     /// How long the land has been awaited, the player being there.
     waited: Duration,

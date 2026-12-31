@@ -7,10 +7,10 @@
 //! - the game is paused ([`Pause::Paused`], the pause menu, or its options);
 //! - the command console is open ([`Console::Open`]): even when a click on the world took the
 //!   focus from its field for a frame, the keys are its text;
-//! - a mod screen is open (`crate::screens`): the mouse is its own;
 //! - something on the screen reads the mouse while the player walks on ([`MouseTaken`]: the emotes);
-//! - the loading screen is up (`crate::menu`): the player may be there already, unseen;
-//! - the player is dead and told so (`crate::menu`): it does nothing until it is back;
+//! - a screen is drawn over the game ([`KeysTaken`]): a mod's (`crate::screens`), whose the mouse is; the
+//!   loading screen (`crate::menu`), behind which the player may be there already, unseen; the one that
+//!   tells the player it is dead (`crate::menu`), which does nothing until it is back;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
@@ -27,9 +27,37 @@ use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::EditableText;
 
-use crate::console::Console;
-use crate::menu::{DeathScreen, LoadingScreen, Pause};
-use crate::screens::ScreenRoot;
+use crate::ClientPhase;
+
+/// Whether the game is paused: a sub-state of [`ClientPhase::InGame`] (ADR 0028's state
+/// graph), so it exists only in game, starts `Running` in each game, and ends (with its
+/// screen) when the game does, whether the player quits or the connection is lost.
+#[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[source(ClientPhase = ClientPhase::InGame)]
+pub enum Pause {
+    #[default]
+    Running,
+    /// The pause menu is open: gameplay input is off.
+    Paused,
+    /// The options, opened from the pause menu (`menu::options`): still paused.
+    Options,
+}
+
+/// Whether the console is open: a sub-state of [`ClientPhase::InGame`], so it exists only in
+/// game, starts `Closed` in each game, and closes (with its screen) when the game ends.
+#[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[source(ClientPhase = ClientPhase::InGame)]
+pub enum Console {
+    #[default]
+    Closed,
+    /// The field has the keyboard: the player's controls are off.
+    Open,
+}
+
+/// On the root of a screen drawn over the game, whose keys and mouse are its own: the player stands still
+/// until it is gone.
+#[derive(Component, Default, Debug)]
+pub struct KeysTaken;
 
 /// On what reads the mouse in the player's place, who walks on meanwhile: the camera, the blocks and
 /// every other key wait until it is gone.
@@ -46,9 +74,7 @@ pub struct PlayerControls<'w, 's> {
     console: Option<Res<'w, State<Console>>>,
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
-    screens: Query<'w, 's, (), With<ScreenRoot>>,
-    loading: Query<'w, 's, (), With<LoadingScreen>>,
-    death: Query<'w, 's, (), With<DeathScreen>>,
+    keys_taken: Query<'w, 's, (), With<KeysTaken>>,
     mouse_taken: Query<'w, 's, (), With<MouseTaken>>,
 }
 
@@ -81,19 +107,10 @@ impl PlayerControls<'_, '_> {
             .is_some_and(|focused| self.text_fields.contains(focused))
     }
 
-    /// A mod screen is open.
-    pub fn screen_open(&self) -> bool {
-        !self.screens.is_empty()
-    }
-
-    /// The loading screen hides the world.
-    pub fn loading(&self) -> bool {
-        !self.loading.is_empty()
-    }
-
-    /// The player is told that it is dead.
-    pub fn dead(&self) -> bool {
-        !self.death.is_empty()
+    /// A screen is drawn over the game: a mod's, the loading screen, or the one that tells the player it is
+    /// dead.
+    pub fn keys_taken(&self) -> bool {
+        !self.keys_taken.is_empty()
     }
 
     /// The player's controls read the keys and the mouse.
@@ -108,9 +125,7 @@ impl PlayerControls<'_, '_> {
             && !self.paused()
             && !self.console_open()
             && !self.typing()
-            && !self.screen_open()
-            && !self.loading()
-            && !self.dead()
+            && !self.keys_taken()
     }
 }
 
