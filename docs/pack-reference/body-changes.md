@@ -19,9 +19,9 @@ Contents of a `body_changes/<name>.ron` file: what this pack changes of the bodi
 )
 ```
 
-What a change says holds for the bodies that are `based_on` the changed one too, unless their own files say
-otherwise. Two files may change one body, as long as they do not say one field of it otherwise: that is refused, unless
-the pack of one depends on the pack of the other, which then comes first.
+What a change says holds for the bodies that are `based_on` the changed one too, unless their own files, or a change
+that names them, say otherwise. Two files may change one body, as long as they do not say one field of it otherwise: that is refused, unless
+the pack of one depends on the pack of the other, and then has the last word.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|

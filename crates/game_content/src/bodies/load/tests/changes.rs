@@ -202,7 +202,7 @@ fn two_changes_of_one_field_are_refused_with_both_files() {
         "{faults:#?}"
     );
 
-    // Each field at once, and a value that no number holds.
+    // All that the two disagree on is told at once, a value that no number holds too.
     let guard = |guard: &str| {
         format!(
             r#"(bodies: ["game:horse"], changes: (can: (swim: {}), walk: (edge_guard: {guard})))"#,
@@ -215,7 +215,11 @@ fn two_changes_of_one_field_are_refused_with_both_files() {
         changing("fast", &[("a.ron", never.as_str())]),
         changing("high", &[("a.ron", always.as_str())]),
     ]);
-    assert_eq!(faults.len(), 2, "{faults:#?}");
+    assert_eq!(faults.len(), 1, "{faults:#?}");
+    assert!(
+        faults[0].contains("`can.swim`, `walk.edge_guard` of `game:horse`"),
+        "{faults:#?}"
+    );
 }
 
 /// The pack that depends on the other has the last word, by the pack between them too, whatever its name and the order.

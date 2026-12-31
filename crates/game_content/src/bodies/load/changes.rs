@@ -28,9 +28,9 @@ const MAX_BODY_CHANGE_NAMES: usize = 64;
 /// )
 /// ```
 ///
-/// What a change says holds for the bodies that are `based_on` the changed one too, unless their own files say
-/// otherwise. Two files may change one body, as long as they do not say one field of it otherwise: that is refused, unless
-/// the pack of one depends on the pack of the other, which then comes first.
+/// What a change says holds for the bodies that are `based_on` the changed one too, unless their own files, or a change
+/// that names them, say otherwise. Two files may change one body, as long as they do not say one field of it otherwise: that is refused, unless
+/// the pack of one depends on the pack of the other, and then has the last word.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BodyChangeFile {
@@ -195,13 +195,17 @@ impl<'a> Changes<'a> {
                     let clashing = (its.iter()).filter(|(field, value)| {
                         (others.get(field.as_str())).is_some_and(|other| other != *value)
                     });
-                    for (field, _) in clashing {
-                        let message = format!(
-                            "`{field}` of `{body}` is changed by {} too, otherwise: one must leave it, or its pack depend on the other's",
-                            other.file
-                        );
-                        errors.push(problem(&one.file, message));
+                    let clashing: Vec<&str> = clashing.map(|(field, _)| field.as_str()).collect();
+                    if clashing.is_empty() {
+                        continue;
                     }
+                    // One message for the two files, however much they disagree on.
+                    let message = format!(
+                        "`{}` of `{body}` is changed by {} too, otherwise: one must leave it, or its pack depend on the other's",
+                        clashing.join("`, `"),
+                        other.file
+                    );
+                    errors.push(problem(&one.file, message));
                 }
             }
         }

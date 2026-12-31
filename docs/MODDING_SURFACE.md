@@ -114,7 +114,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
 - **Other packs**: a body `based_on` another, some fields of one there is, the one players have too (`body_changes/`), clips and
   wardrobes for a character they depend on. Two that say one field of a body otherwise are refused, unless one depends on the other.
-  Which body players have stays the game's to say, and a change names each body: they are few, and in no group.
+  Which body players have stays the game's to say, and a change names each body: they are few, and in no group. A field is not
+  taken away, only said otherwise: a value that does the same can be written.
 - **Scripts**: `players`, `emotes`. Movement is predicted, so a script changes it by a status, never by a value.
 - **Shown**: all of it is packs' models, skins and clips.
 - **Kept**: a look is resolved to the nearest one there is.
