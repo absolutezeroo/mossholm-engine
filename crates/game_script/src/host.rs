@@ -11,12 +11,12 @@ use wasmtime::component::{Component, Linker};
 use wasmtime::{Collector, Config, Engine};
 
 use crate::bindings::{
-    Command, Hook, ModPre, ModsMessageEvent, ServerRefusedEvent, StorageUpgradeEvent,
-    TimersFiredEvent,
+    Command, Hook, ItemsBlockGivesEvent, ModPre, ModsMessageEvent, ServerRefusedEvent, Stack,
+    StorageUpgradeEvent, TimersFiredEvent,
 };
 use crate::event::Event;
 use crate::faults::{Faults, LoadAgain, LoadedAgain, decides};
-use crate::limits::{CLOCK_MS, Limits};
+use crate::limits::{CLOCK_MS, Limits, MOST_STACKS};
 use crate::mods::{Others, pack_of};
 use crate::script::{Fault, Script, ScriptWorld, link, opens, writes_data};
 use crate::storage::{Change, Pack, Space};
@@ -64,6 +64,86 @@ pub struct Asked {
     pub of_a_change: bool,
     /// It follows from a network that changed: the networks tell nobody of what it changes.
     pub of_a_network: bool,
+}
+
+impl Asked {
+    /// Asked by `script` as it was asked about something else.
+    fn by(script: &str, command: Command) -> Self {
+        Self {
+            script: script.to_owned(),
+            command,
+            of_a_refusal: false,
+            of_a_change: false,
+            of_a_network: false,
+        }
+    }
+}
+
+/// What a script answered as it was asked about what is being done.
+struct Answer {
+    /// What answers it, in the order asked.
+    said: Vec<Command>,
+    /// It also wrote data or opened a transaction: nothing it asked beside is made.
+    writes: bool,
+}
+
+/// Whether `command` answers a script being asked about `hook`: any other is one like those of any event.
+fn answers(hook: Hook, command: &Command) -> bool {
+    let changes = matches!(
+        command,
+        Command::ItemsGiveMore(_) | Command::ItemsGiveLess(_)
+    );
+    let refuses = matches!(
+        command,
+        Command::BlocksRefuse(_)
+            | Command::ContainersRefuse(_)
+            | Command::ItemsRefuse(_)
+            | Command::CreaturesRefuse(_)
+    );
+    if hook == Hook::ItemsBlockGives {
+        changes
+    } else {
+        refuses
+    }
+}
+
+/// Why `command` refuses, when it does.
+fn refusal(command: Command) -> Option<String> {
+    match command {
+        Command::BlocksRefuse(refuse) => Some(refuse.why),
+        Command::ContainersRefuse(refuse) => Some(refuse.why),
+        Command::ItemsRefuse(refuse) => Some(refuse.why),
+        Command::CreaturesRefuse(refuse) => Some(refuse.why),
+        _ => None,
+    }
+}
+
+/// Adds `count` of `item` to `gives`, as far as all of it makes [`MOST_STACKS`] at most, `size` being how many of an item
+/// one holds: what a pack gives past that stays.
+fn give_more(gives: &mut Vec<Stack>, item: String, count: u32, size: impl Fn(&str) -> Option<u32>) {
+    let size = |item: &str| size(item).unwrap_or(1).max(1);
+    let others = gives.iter().filter(|given| given.item != item);
+    let others = others.map(|given| given.count.div_ceil(size(&given.item)));
+    let room = MOST_STACKS.saturating_sub(others.fold(0, u32::saturating_add));
+    let most = room.saturating_mul(size(&item));
+    if let Some(given) = gives.iter_mut().find(|given| given.item == item) {
+        let most = most.max(given.count);
+        given.count = given.count.saturating_add(count).min(most);
+    } else if count.min(most) > 0 {
+        gives.push(Stack {
+            item,
+            count: count.min(most),
+            wear: 0,
+        });
+    }
+}
+
+/// Takes `count` of `item` out of `gives`, or all there is.
+fn give_less(gives: &mut Vec<Stack>, item: &str, count: u32) {
+    for given in gives.iter_mut().filter(|given| given.item == item) {
+        given.count = given.count.saturating_sub(count);
+    }
+    gives.retain(|given| given.count > 0);
 }
 
 /// A script refused what a player is about to do.
@@ -152,6 +232,8 @@ pub struct Tick {
     pub dropped: u64,
     /// Steps spent.
     pub steps: u64,
+    /// Blocks that gave what their packs say without a script being asked, the steps for it being spent.
+    pub not_asked: u64,
 }
 
 /// What a queued event follows from, which what its handler asks inherits.
@@ -264,6 +346,8 @@ pub struct ScriptHost<W: 'static> {
     /// The same for those about creatures, counted apart: one blow asks about several, and must not leave
     /// the players' edits without a judge.
     deciding_creatures: u64,
+    /// The same for what blocks give: a thousand that fall at once spend no step of a player's own actions.
+    deciding_gives: u64,
     /// The script being loaded again, if one is, and how many were: one at a time.
     loading: Option<u64>,
     loadings: u64,
@@ -379,6 +463,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             said: Tick::default(),
             deciding: 0,
             deciding_creatures: 0,
+            deciding_gives: 0,
             loading: None,
             loadings: 0,
         })
@@ -791,7 +876,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// Whether [`Self::run_each`] has something to do for the decisions made since it last ran.
     #[must_use]
     pub fn decided(&self) -> bool {
-        self.deciding > 0 || self.deciding_creatures > 0 || !self.deferred.is_empty()
+        let spent = [self.deciding, self.deciding_creatures, self.deciding_gives];
+        spent.iter().any(|&steps| steps > 0) || !self.deferred.is_empty()
     }
 
     /// Has `asked` made by the next run, before any event. A player is told the same of a refusal once: one
@@ -818,95 +904,139 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let hook = event.hook();
         debug_assert!(decides(hook), "{hook:?} is not known to decide");
         let mut world = Some(world);
-        let spent = match hook {
-            Hook::CreaturesUsing | Hook::CreaturesHarming => &mut self.deciding_creatures,
-            _ => &mut self.deciding,
-        };
-        for hearing in &mut self.scripts {
-            let script = &mut hearing.script;
-            if !script.hears.contains(&hook) {
+        for index in 0..self.scripts.len() {
+            let Some(script) = self.hearer(index, hook) else {
                 continue;
-            }
-            let refused = |why: String| Refused {
-                script: script.name.clone(),
-                why,
             };
-            // A pack whose data is not brought up to date yet decides nothing.
-            let upgrading = (self.packs.get(hearing.pack)).is_some_and(|(_, pack)| pack.upgrading);
-            let closed = script.stopped || hearing.again.is_some();
-            if closed || upgrading || *spent >= self.limits.tick_steps {
-                return (world, Some(refused(String::new())));
-            }
-            let Some((_, pack)) = self.packs.get_mut(hearing.pack) else {
-                return (world, Some(refused(String::new())));
+            let spent = *self.spent_on(hook) >= self.limits.tick_steps;
+            let asked = (!spent).then(|| self.ask(index, &mut world, event));
+            let why = match asked.flatten() {
+                // The last one asked is what is said.
+                Some(answer) => answer.said.into_iter().filter_map(refusal).next_back(),
+                None => Some(String::new()),
             };
-            let Some(lent) = world.take() else {
-                return (world, Some(refused(String::new())));
-            };
-            let timers = &mut hearing.timers;
-            let (answer, lines, steps, back) =
-                script.call(&self.limits, event, lent, pack, timers, &self.others);
-            world = back;
-            // Never made while an action is decided: nor is what it wrote kept.
-            if (answer.as_ref()).is_ok_and(|commands| commands.iter().any(opens)) {
-                pack.undo();
-                timers.undo();
-            }
-            publish(&mut self.others, &script.name, pack);
-            // At least one: a decision is work the next run answers for.
-            *spent = spent.saturating_add(steps.max(1));
-            hearing.counts.events = hearing.counts.events.saturating_add(1);
-            hearing.counts.steps = hearing.counts.steps.saturating_add(steps);
-            let name = &script.name;
-            (self.said.lines).extend(lines.into_iter().map(|line| (name.clone(), line)));
-            match answer {
-                Ok(commands) => {
-                    let mut why = None;
-                    // What is read before the action and written after it may have changed
-                    // between: a decision that writes data, or opens a transaction, is made of
-                    // nothing but its refusal. Dropping the write alone would give or take what
-                    // it was to go with.
-                    let writes = commands.iter().any(writes_data);
-                    if writes {
-                        self.said.lines.push((
-                            name.clone(),
-                            "data is not written while an action is decided: nothing it asked \
-                             is made"
-                                .to_owned(),
-                        ));
-                    }
-                    for command in commands {
-                        match command {
-                            Command::BlocksRefuse(refuse) => why = Some(refuse.why),
-                            Command::ContainersRefuse(refuse) => why = Some(refuse.why),
-                            Command::ItemsRefuse(refuse) => why = Some(refuse.why),
-                            Command::CreaturesRefuse(refuse) => why = Some(refuse.why),
-                            _ if writes => {}
-                            command => self.deferred.push(Asked {
-                                script: name.clone(),
-                                command,
-                                of_a_refusal: false,
-                                of_a_change: false,
-                                of_a_network: false,
-                            }),
-                        }
-                    }
-                    if let Some(why) = why {
-                        let script = name.clone();
-                        return (world, Some(Refused { script, why }));
-                    }
-                }
-                Err(fault) => {
-                    let at = (self.now, self.rate);
-                    let failure = hearing.failed(&mut self.others, &self.limits, at, fault);
-                    let script = failure.script.clone();
-                    self.said.failures.push(failure);
-                    let why = String::new();
-                    return (world, Some(Refused { script, why }));
-                }
+            if let Some(why) = why {
+                return (world, Some(Refused { script, why }));
             }
         }
         (world, None)
+    }
+
+    /// Asks every script that hears `items.on_block_gives` what `giving` becomes, now and in load order: each is given
+    /// what those before it left. One that fails or is stopped changes nothing, and once the steps such questions
+    /// have in a tick are spent none is asked of the next block, which gives what its pack says: every script answers
+    /// for a block, or none. `size` says how many of an item a stack holds; a change that names one it does not know is
+    /// left to the server to refuse. `None` for the world as [`Self::decide`].
+    pub fn give(
+        &mut self,
+        world: W,
+        mut giving: ItemsBlockGivesEvent,
+        size: impl Fn(&str) -> Option<u32>,
+    ) -> (Option<W>, Vec<Stack>) {
+        if self.deciding_gives >= self.limits.tick_steps {
+            self.said.not_asked = self.said.not_asked.saturating_add(1);
+            return (Some(world), giving.gives);
+        }
+        let mut world = Some(world);
+        for index in 0..self.scripts.len() {
+            let Some(script) = self.hearer(index, Hook::ItemsBlockGives) else {
+                continue;
+            };
+            let event = Event::ItemsBlockGives(giving.clone());
+            // What goes with a write that is not made is not made either.
+            let Some(answer) = (self.ask(index, &mut world, &event)).filter(|asked| !asked.writes)
+            else {
+                continue;
+            };
+            for command in answer.said {
+                match command {
+                    Command::ItemsGiveMore(more) if size(&more.item).is_some() => {
+                        give_more(&mut giving.gives, more.item, more.count, &size);
+                    }
+                    Command::ItemsGiveLess(less) if size(&less.item).is_some() => {
+                        give_less(&mut giving.gives, &less.item, less.count);
+                    }
+                    command => self.deferred.push(Asked::by(&script, command)),
+                }
+            }
+        }
+        (world, giving.gives)
+    }
+
+    /// The name of the script at `index`, if it hears `hook`.
+    fn hearer(&self, index: usize, hook: Hook) -> Option<String> {
+        let script = &self.scripts.get(index)?.script;
+        script.hears.contains(&hook).then(|| script.name.clone())
+    }
+
+    /// The steps that questions such as `hook` spent since the last run.
+    fn spent_on(&mut self, hook: Hook) -> &mut u64 {
+        match hook {
+            Hook::CreaturesUsing | Hook::CreaturesHarming => &mut self.deciding_creatures,
+            Hook::ItemsBlockGives => &mut self.deciding_gives,
+            _ => &mut self.deciding,
+        }
+    }
+
+    /// Has the script at `index` hear `event` now, with `world` to read, and defers what it asks that does not answer
+    /// the event. `None` when it does not answer: it is stopped, or it fails. Its caller looks at the tick's steps.
+    fn ask(&mut self, index: usize, world: &mut Option<W>, event: &Event) -> Option<Answer> {
+        let hook = event.hook();
+        let hearing = self.scripts.get_mut(index)?;
+        let (_, pack) = self.packs.get_mut(hearing.pack)?;
+        let closed = hearing.script.stopped || hearing.again.is_some();
+        // A pack whose data is not brought up to date yet decides nothing.
+        if closed || pack.upgrading {
+            return None;
+        }
+        let lent = world.take()?;
+        let script = &mut hearing.script;
+        let timers = &mut hearing.timers;
+        let (answer, lines, steps, back) =
+            script.call(&self.limits, event, lent, pack, timers, &self.others);
+        *world = back;
+        // Never made while an action is decided: nor is what it wrote kept.
+        if (answer.as_ref()).is_ok_and(|commands| commands.iter().any(opens)) {
+            pack.undo();
+            timers.undo();
+        }
+        publish(&mut self.others, &script.name, pack);
+        let name = script.name.clone();
+        hearing.counts.events = hearing.counts.events.saturating_add(1);
+        hearing.counts.steps = hearing.counts.steps.saturating_add(steps);
+        (self.said.lines).extend(lines.into_iter().map(|line| (name.clone(), line)));
+        let commands = match answer {
+            Ok(commands) => Some(commands),
+            Err(fault) => {
+                let at = (self.now, self.rate);
+                let failure = hearing.failed(&mut self.others, &self.limits, at, fault);
+                self.said.failures.push(failure);
+                None
+            }
+        };
+        // At least one: a decision is work the next run answers for.
+        let spent = self.spent_on(hook);
+        *spent = spent.saturating_add(steps.max(1));
+        let commands = commands?;
+        // What is read before the action and written after it may have changed
+        // between: a decision that writes data, or opens a transaction, is made of
+        // nothing but its answer. Dropping the write alone would give or take what
+        // it was to go with.
+        let writes = commands.iter().any(writes_data);
+        if writes {
+            self.said.lines.push((
+                name.clone(),
+                "data is not written while an action is decided: nothing it asked is made"
+                    .to_owned(),
+            ));
+        }
+        let (said, beside): (Vec<_>, Vec<_>) =
+            (commands.into_iter()).partition(|command| answers(hook, command));
+        if !writes {
+            let beside = beside.into_iter().map(|command| Asked::by(&name, command));
+            self.deferred.extend(beside);
+        }
+        Some(Answer { said, writes })
     }
 
     /// The `/name` commands the scripts added, each with its script, in load order.
@@ -1176,6 +1306,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         tick.dropped = std::mem::take(&mut self.dropped);
         self.deciding = 0;
         self.deciding_creatures = 0;
+        self.deciding_gives = 0;
         for hearing in &mut self.scripts {
             hearing.spent = 0;
         }

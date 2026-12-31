@@ -41,7 +41,7 @@ use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
-pub(crate) use gives::{give_blocks, stop_if_cut_short};
+pub(crate) use gives::{ChangesGives, GivesJudge, Giving, give_blocks, stop_if_cut_short};
 pub(super) use moved::{Lifted, casting};
 pub use owed::OwedGives;
 pub(super) use scripted::LyingChange;

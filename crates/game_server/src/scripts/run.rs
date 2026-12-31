@@ -436,6 +436,7 @@ pub(super) fn run_scripts(
             worn: (worn.as_ref()).map_or_else(Arc::default, |worn| Arc::clone(&worn.0)),
             scripted: scripted.as_deref().cloned().unwrap_or_default(),
             data: writes.shared(),
+            gone: None,
             reservoirs: writes.reservoirs(),
             networks: networks.as_deref().cloned().unwrap_or_default(),
             matches: writes.matches(),
@@ -524,6 +525,8 @@ pub(super) fn run_scripts(
                     | Command::CreaturesRefuse(_) => {
                         Some("only while an action is decided".to_owned())
                     }
+                    Command::ItemsGiveMore(more) => Some(not_given(items.as_deref(), &more.item)),
+                    Command::ItemsGiveLess(less) => Some(not_given(items.as_deref(), &less.item)),
                     // Taken apart above: never among the rest.
                     Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
                     Command::TransactionsOpen(_) => None,
@@ -964,6 +967,14 @@ fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: 
     }
 }
 
+/// Why a change of what a block gives comes here instead of being made there: it names no item, or no block gives.
+fn not_given(items: Option<&Items>, item: &str) -> String {
+    if items.is_some_and(|items| items.id_of(item).is_none()) {
+        return format!("no item {item:?}");
+    }
+    "only while a block gives: from `items.on_block_gives`".to_owned()
+}
+
 /// Puts what the tick's scripts said in the server's log, `lines` of them at most, and says which are stopped.
 fn report(ran: Tick, lines: usize, trouble: &mut Trouble, told: &mut Lines) {
     for failure in ran.failures {
@@ -979,11 +990,18 @@ fn report(ran: Tick, lines: usize, trouble: &mut Trouble, told: &mut Lines) {
     let left = ran.lines.len().saturating_sub(lines);
     trouble.leave_lines(u64::try_from(left).unwrap_or(u64::MAX));
     trouble.drop_events(ran.dropped);
+    trouble.leave_blocks(ran.not_asked);
 }
 
 fn warn_of(missed: &Missed) {
     for (script, (events, why)) in &missed.failed {
         warn!(script = %script, events, "script failed, the events are lost: {why}");
+    }
+    if missed.not_asked > 0 {
+        warn!(
+            blocks = missed.not_asked,
+            "too many blocks went at once: they gave what the packs say, no script was asked"
+        );
     }
     if (missed.refused, missed.dropped, missed.lines) == (0, 0, 0) {
         return;

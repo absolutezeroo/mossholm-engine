@@ -26,17 +26,6 @@ const NAMED: usize = 6;
 /// How many entries read the first block is told by: a table read many times over says no more.
 const TOLD: usize = 200;
 
-/// The ways a block goes, as the packs' files name them.
-const WAYS: [(&str, Way); 7] = [
-    ("broken", Way::Broken),
-    ("unsupported", Way::Unsupported),
-    ("washed", Way::Washed),
-    ("landed", Way::Landed),
-    ("crushed", Way::Crushed),
-    ("changed", Way::Changed),
-    ("hunted", Way::Hunted),
-];
-
 /// A block that goes, by names: full ones (`pack:name`), or without their pack where one alone has it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Question {
@@ -91,8 +80,9 @@ impl Told<'_> {
             return Err(format!("{} times: from 1 to {MAX_TIMES}", question.times));
         }
         let block = self.block(&question.block)?;
-        let way = (WAYS.iter().find(|(name, _)| *name == question.way)).ok_or_else(|| {
-            let ways: Vec<&str> = WAYS.iter().map(|(name, _)| *name).collect();
+        let known = Way::ALL.into_iter().find(|way| way.name() == question.way);
+        let way = known.ok_or_else(|| {
+            let ways = Way::ALL.map(Way::name);
             format!("no way `{}`: {}", question.way, ways.join(", "))
         })?;
         let tool = question.tool.as_deref().map(|name| self.item(name));
@@ -116,7 +106,7 @@ impl Told<'_> {
             }),
         );
         // As the server does: asked of who breaks a block, whatever is given, never of one that falls.
-        if way.1 == Way::Broken
+        if way == Way::Broken
             && let Some(refused) = self.not_harvested(block, tool)
         {
             text.push_str(&refused);
@@ -127,7 +117,7 @@ impl Told<'_> {
         let asked = Asked {
             registry: self.registry,
             block,
-            way: way.1,
+            way,
             tool,
             biomes: &|| biomes,
         };
@@ -279,8 +269,8 @@ impl Told<'_> {
     fn unmet(&self, unmet: Unmet<'_>) -> String {
         match unmet {
             Unmet::Way(ways) => {
-                let named = WAYS.iter().filter(|(_, way)| ways.contains(way));
-                format!("only {}", some(named.map(|(name, _)| *name)))
+                let named = Way::ALL.into_iter().filter(|way| ways.contains(way));
+                format!("only {}", some(named.map(Way::name)))
             }
             Unmet::Tool(tools) if tools.is_empty() => "asks for a tool that no item is".to_owned(),
             Unmet::Tool(tools) => {

@@ -7,6 +7,7 @@ use game_content::blocks::ScriptParam;
 use super::*;
 
 mod faults;
+mod gives;
 mod storage;
 
 /// Compiled once a test process: it takes seconds.

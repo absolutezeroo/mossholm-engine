@@ -99,11 +99,13 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
 - **Other packs**: add recipes, replace or remove one with `replaces`. Not so a table.
 - **Scripts**: `recipes`; made by `items.craft` and `containers.craft`, heard with `items.on_crafted` when a player made it.
+  What a block gives is changed with `items.on_block_gives`, `items.give_more` and `items.give_less`.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
-- **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`
-- **Holes**: `MS-01`, `MS-06`, `MS-13`
+- **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
+  `content/examples/tests/plenty.ron`
+- **Holes**: `MS-06`, `MS-13`, `MS-14`
 
 ### The player's body and character
 
@@ -157,7 +159,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-04`, `MS-10`
+- **Holes**: `MS-03`, `MS-04`, `MS-10`, `MS-14`
 
 ### Small life
 

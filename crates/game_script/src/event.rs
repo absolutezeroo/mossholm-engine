@@ -9,12 +9,12 @@ use crate::bindings::{
     CreaturesHarmedEvent, CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent,
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
     GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
-    ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent,
-    ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
-    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    WeatherChangedEvent,
+    ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
+    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent,
+    StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -41,6 +41,8 @@ pub enum Event {
     BlocksItemRested(BlocksItemRestedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsCrafted(ItemsCraftedEvent),
+    /// Asked before it is made, by [`ScriptHost::give`](crate::ScriptHost::give): never to be queued.
+    ItemsBlockGives(ItemsBlockGivesEvent),
     ItemsUsed(ItemsUsedEvent),
     /// Asked before the action, as [`Self::BlocksBreaking`].
     ItemsWearing(ItemsWearingEvent),
@@ -117,6 +119,7 @@ impl Event {
             Self::BlocksItemRested(_) => Hook::BlocksItemRested,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsCrafted(_) => Hook::ItemsCrafted,
+            Self::ItemsBlockGives(_) => Hook::ItemsBlockGives,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::ItemsWearing(_) => Hook::ItemsWearing,
             Self::ItemsTakingOff(_) => Hook::ItemsTakingOff,

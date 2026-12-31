@@ -190,6 +190,8 @@ pub(super) struct Looked {
     pub worn: Arc<HeldItems>,
     /// What the blocks of the loaded chunks keep.
     pub data: BlockData,
+    /// The block asked about when it is there no more: its cell, and what it kept.
+    pub gone: Option<(BlockPos, Option<Arc<[u8]>>)>,
     /// Which blocks keep a fluid, and how: none while an edit is decided.
     pub reservoirs: Arc<ReservoirRules>,
     /// The networks of connected blocks: those the tick keeps.
@@ -620,10 +622,11 @@ impl ScriptWorld for Looked {
 
     fn block_data(&self, pack: &str, (x, y, z): (i32, i32, i32)) -> Option<Vec<u8>> {
         let pos = BlockPos::new(x, y, z);
-        let data = pos
-            .is_in_world()
-            .then(|| self.data.get(&self.lent.world, &self.blocks, pos))
-            .flatten()?;
+        let data = match &self.gone {
+            Some((at, kept)) if *at == pos => kept.clone(),
+            _ if pos.is_in_world() => self.data.get(&self.lent.world, &self.blocks, pos),
+            _ => None,
+        }?;
         StackData::new(data).compartment(pack).map(<[u8]>::to_vec)
     }
 

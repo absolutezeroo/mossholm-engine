@@ -6,8 +6,12 @@
 //! stacks. What cannot be made at once (the chunk's stacks are being read, the tick has made enough) is owed
 //! (`owed`), up to a bound, and saved: a server that stops then makes it once it runs again.
 //!
+//! The mods' scripts may change what a block gives once it is drawn ([`GivesJudge`]).
+//!
 //! What mods kept on a block (`docs/specs/mod-data.md`) goes to one item of the block itself, when the
 //! block gives one; else it is gone with the block.
+
+mod asked;
 
 use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
@@ -31,7 +35,9 @@ use super::owed::{NEVER, OwedGives, Pile};
 use super::{Changing, Floor, ItemSlot, tossing};
 use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
-use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
+use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves, DataGone};
+
+pub(crate) use asked::{ChangesGives, GivesJudge, Giving};
 
 /// The most stacks made in a tick: the others wait for the next ones.
 const MADE_PER_TICK: usize = 256;
@@ -55,10 +61,14 @@ pub(crate) fn give_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     (tick, world, blocks): (
         Res<'_, Tick>,
-        Option<Res<'_, VoxelWorld>>,
+        Option<ResMut<'_, VoxelWorld>>,
         Option<Res<'_, Blocks>>,
     ),
-    (rules, generator): (Option<Res<'_, LootRules>>, Option<Res<'_, ChunkGenerator>>),
+    (rules, generator, mut judge): (
+        Option<Res<'_, LootRules>>,
+        Option<Res<'_, ChunkGenerator>>,
+        Option<ResMut<'_, GivesJudge>>,
+    ),
     modes: PlayModes<'_>,
     (mut containers, holds): (ResMut<'_, Containers>, Res<'_, EditHolds>),
     breakers: Query<'_, '_, (Option<&SelectedSlot>, Option<&PlayerMode>)>,
@@ -76,7 +86,7 @@ pub(crate) fn give_blocks(
     if gone.is_empty() && owed.is_empty() {
         return;
     }
-    let (Some(world), Some(blocks)) = (world, blocks) else {
+    let (Some(mut world), Some(blocks)) = (world, blocks) else {
         return;
     };
     let now = tick.0;
@@ -138,14 +148,26 @@ pub(crate) fn give_blocks(
         };
         let mut drawn = Drawn::new();
         rules.draw(&asked, table, &mut draw, &mut drawn);
+        let kind = blocks.block_type(went.block);
+        let is_its = |kept: &DataGone| kept.pos == went.pos && Some(kept.kind) == kind;
+        if let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) {
+            let breaker = went.by.and_then(|by| system.players.get(by.player).ok());
+            let giving = Giving {
+                at: went.pos,
+                block: went.block,
+                way: went.way,
+                breaker: breaker.map(|(session, inventory)| (session.player, inventory)),
+                tool,
+                data: kept.iter().find(|kept| is_its(kept)).map(|kept| &kept.data),
+            };
+            judge.change_gives(&mut world, &giving, &mut drawn);
+        }
         // Taken only by an item of the block itself: a rule that turns a block and then has it
         // give says two goings, the first of which gives nothing.
-        let kind = blocks.block_type(went.block);
         if let Some(own) = rules.own_item(&blocks, went.block)
             && let Some(count) = drawn.get_mut(&own)
             && *count > 0
-            && let Some(index) =
-                (kept.iter()).position(|kept| kept.pos == went.pos && Some(kept.kind) == kind)
+            && let Some(index) = kept.iter().position(is_its)
         {
             *count -= 1;
             owed.add(went.pos, (own, Some(kept.remove(index).data)), 1);

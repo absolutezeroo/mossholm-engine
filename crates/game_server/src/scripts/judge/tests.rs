@@ -1,9 +1,11 @@
-//! The scripts asked about a creature: what they read while they decide, and what is given back.
+//! The scripts asked about a creature or what a block gives: what they read meanwhile, and what is given back.
 
+use game_content::blocks::Way;
 use game_script::Guest;
 
 use super::*;
 use crate::creatures::tests::{field, shipped};
+use crate::inventory::StackData;
 use crate::scripts::ScriptSettings;
 
 #[test]
@@ -54,4 +56,102 @@ fn a_script_reads_the_creature_it_is_asked_about() {
     // Nothing is done to one that is gone: there is nothing to refuse.
     creatures.take_away(sheep).expect("there");
     assert!(judge.lets_touch(&mut world, &mut creatures, &harmed));
+}
+
+/// A stack of `count` of `item`, in the first slot.
+fn holding(item: &str, count: u16) -> Inventory {
+    Inventory::from_stored(vec![game_persistence::StoredStack {
+        item: game_protocol::ItemId::new(1).expect("an id"),
+        name: item.to_owned(),
+        quantity: std::num::NonZeroU16::new(count).expect("some"),
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    }])
+}
+
+fn seen(inventory: Inventory) -> Seen {
+    Seen {
+        entity: Entity::PLACEHOLDER,
+        feet: (0, 0, 0),
+        slot: Some(0),
+        look: (0, 0),
+        screen: None,
+        inventory: Some(inventory),
+        vitals: Vitals::default(),
+        mode: None,
+    }
+}
+
+/// The scripts read the world, what their mod kept on the block that is gone, and of the players the one who broke it,
+/// as it is by now: none for a block that nobody broke.
+#[test]
+fn a_script_changes_what_a_block_gives() {
+    let shipped = game_content::test_support::shipped();
+    let item = |name: &str| shipped.items.id_of(name).expect("an item");
+    let lost = "mossholm_survival:cobblestone";
+    let found = "mossholm_survival:amber_lamp";
+    let mut world = field();
+    let limits = ScriptSettings::default().limits;
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host = ScriptHost::new(&guest, limits, &[]).expect("a runtime");
+    let source = format!(
+        r#"items.on_block_gives(function(event)
+            assert(event.at.x == 1 and blocks.get(event.at))
+            assert(#event.gives == 1 and event.gives[1].count == 2)
+            if event.player then
+                assert(event.way == "broken" and blocks.data(event.at) == 7)
+                assert(#players.all() == 1 and items.count(event.player, "{lost}") == 5)
+            else
+                assert(event.way == "crushed" and blocks.data(event.at) == nil)
+                assert(#players.all() == 0)
+            end
+            items.give_less("{lost}", 2)
+            items.give_more("{found}", 3)
+        end)"#
+    );
+    host.load("ns:test", &source).expect("it loads");
+    let view = Judged::default();
+    let breaker = game_protocol::PlayerId::FIRST;
+    {
+        let mut view = view.0.lock().expect("not poisoned");
+        view.blocks = Some(Arc::new(shipped.registry.clone()));
+        view.items = Arc::new(Items(shipped.items.clone()));
+        // As they were when the frame began.
+        for player in [breaker.get(), breaker.get() + 1] {
+            view.players.insert(player, seen(holding(lost, 1)));
+        }
+    }
+    let mut judge = ScriptJudge {
+        host: Arc::new(Mutex::new(host)),
+        view,
+    };
+    let at = game_voxel::BlockPos::new(1, 0, 1);
+    let kept = game_script::stored_value(&game_content::blocks::ScriptParam::Int(7));
+    let kept = StackData::with(None, "ns", Some(&kept)).expect("data");
+    let (kept, now) = (Arc::from(kept.bytes()), holding(lost, 5));
+    let stone = "mossholm_survival:stone";
+    let by_itself = Giving {
+        at,
+        block: shipped.registry.id_of(stone).expect("a block"),
+        way: Way::Crushed,
+        breaker: None,
+        tool: None,
+        data: None,
+    };
+    let broken = Giving {
+        way: Way::Broken,
+        breaker: Some((breaker, &now)),
+        data: Some(&kept),
+        ..by_itself
+    };
+    for giving in [by_itself, broken] {
+        let mut drawn = Drawn::from([(item(lost), 2)]);
+        judge.change_gives(&mut world, &giving, &mut drawn);
+        assert_eq!(drawn, Drawn::from([(item(found), 3)]), "{giving:?}");
+        assert!(world.cell(at).is_some(), "given back");
+        let view = judge.view.0.lock().expect("not poisoned");
+        assert_eq!(view.players.len(), 2, "all the players are there again");
+    }
 }

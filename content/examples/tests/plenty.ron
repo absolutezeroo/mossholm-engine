@@ -1,0 +1,21 @@
+// What the ring adds to what blocks give, and to whom.
+[
+    Joined(1),
+    Gives(player: Some(1), at: (0, 0, 0), block: "examples:post", gives: [("examples:coin", 2)], wanted: [("examples:coin", 2)]),
+    Holds(player: 1, slot: 1, item: "examples:ring"),
+    Worn(player: 1, item: "examples:ring", place: "examples:finger", from_slot: Some(1)),
+    Asks(["items.set_data", "items.set_label", "players.tell"]),
+    Gives(player: Some(1), at: (0, 0, 0), block: "examples:post", gives: [("examples:coin", 2)], wanted: [("examples:coin", 3)]),
+    // Not the block itself, which could be placed again; nor out of nothing.
+    Gives(
+        player: Some(1),
+        at: (0, 0, 0),
+        block: "examples:cable",
+        gives: [("examples:cable", 1), ("examples:ticket", 1)],
+        wanted: [("examples:cable", 1), ("examples:ticket", 2)],
+    ),
+    Gives(player: Some(1), at: (0, 0, 0), block: "examples:post", wanted: []),
+    // It came down by itself.
+    Gives(at: (0, 0, 0), block: "examples:post", way: "unsupported", gives: [("examples:coin", 2)], wanted: [("examples:coin", 2)]),
+    Asks([]),
+]

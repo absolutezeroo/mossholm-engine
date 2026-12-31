@@ -3227,6 +3227,10 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`inventory::lying::gives`** `crates/game_server/src/inventory/lying/gives.rs`: What comes out of the blocks that go (ADR 0092): the items `crate::loot` draws, and the stacks of a container that is there no more (ADR 0088).
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::spatial::coords`, `game_content::items`, `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_sim`, `game_sim::mining`, `game_sim::modes`, `game_sim::physics::lying`, `game_sim::world`, `edit`, `edit::gone`, `edit::holds`, `inventory`, `inventory::actions`, `inventory::containers`, `inventory::lying`, `inventory::lying::owed`, `inventory::requests`, `inventory::system`, `loot`, `world::generation::generator`, `world::save`
   - used by: `inventory`
+- **`inventory::lying::gives::asked`** `crates/game_server/src/inventory/lying/gives/asked.rs`: Who else is asked what a block gives, once it is drawn and before it is made: the mods' scripts, which may add to it and take away from it.
+  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_content::blocks::drops`, `game_protocol::player`, `game_sim::world`, `inventory`, `loot`
+  - used by: `inventory::lying::gives`
+
 - **`inventory::lying::moved`** `crates/game_server/src/inventory/lying/moved.rs`: What blocks pick up and throw by themselves (ADR 0095): the ground's side of the moves of `inventory::movers`.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol::item`, `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_sim::physics::lying`, `inventory`, `inventory::actions`, `inventory::lying`, `inventory::movers`, `inventory::system`, `lying`, `mechanisms::movers`
   - used by: `inventory::lying::scripted`, `inventory::movers`

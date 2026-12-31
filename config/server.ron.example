@@ -160,7 +160,8 @@
     // Range: 10000 to 1000000000.
     script_event_steps: 2000000,
     // Steps of all scripts in one tick; past them the rest waits, each script
-    // keeping an equal share.
+    // keeping an equal share. As many again for each of what they are asked before
+    // it is done: the players' actions, those on creatures, what blocks give.
     // Range: 10000 to 1000000000.
     script_tick_steps: 10000000,
     // Milliseconds one call of a script may take, whatever its steps say.

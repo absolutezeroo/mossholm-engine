@@ -224,6 +224,32 @@ pub enum Way {
     Hunted,
 }
 
+impl Way {
+    pub const ALL: [Self; 7] = [
+        Self::Broken,
+        Self::Unsupported,
+        Self::Washed,
+        Self::Landed,
+        Self::Crushed,
+        Self::Changed,
+        Self::Hunted,
+    ];
+
+    /// As a pack writes it in `by`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Broken => "broken",
+            Self::Unsupported => "unsupported",
+            Self::Washed => "washed",
+            Self::Landed => "landed",
+            Self::Crushed => "crushed",
+            Self::Changed => "changed",
+            Self::Hunted => "hunted",
+        }
+    }
+}
+
 /// The `drops` of a block, and where it is written.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockDrops {

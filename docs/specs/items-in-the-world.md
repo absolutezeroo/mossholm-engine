@@ -201,7 +201,8 @@ with nothing more to write.
   guess nor retry them.
 - If the journal refuses the tick, neither the break nor what it gives happens.
 - They appear inside the cell that emptied and leave it slowly.
-- A mod may hear `items.on_block_gives` and change the list, before anything is made.
+- A mod may hear `items.on_block_gives` and change the list, before anything is made (`scripting.md`, "What a block
+  gives"; written 2026-12-30).
 
 ## L3: recipes
 

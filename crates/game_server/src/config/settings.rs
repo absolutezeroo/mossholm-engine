@@ -536,11 +536,13 @@ server_settings! {
                 scripts::STEPS_RANGE.start(),
                 scripts::STEPS_RANGE.end()
             );
-        /// Steps of all scripts in one tick, past which the rest waits.
+        /// Steps of all scripts in one tick, past which the rest waits. What is asked before it is done has as many of
+        /// its own: the players' actions, what they do to creatures, what blocks give.
         script_tick_steps: u64 = Limits::DEFAULT.tick_steps, range(scripts::STEPS_RANGE),
             format!(
                 "Steps of all scripts in one tick; past them the rest waits, each script\n\
-                 keeping an equal share.\n\
+                 keeping an equal share. As many again for each of what they are asked before\n\
+                 it is done: the players' actions, those on creatures, what blocks give.\n\
                  Range: {} to {}.",
                 scripts::STEPS_RANGE.start(),
                 scripts::STEPS_RANGE.end()

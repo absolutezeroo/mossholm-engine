@@ -138,6 +138,12 @@ impl<'a> About<'a> {
                 .count(take.count)
                 .heavy(),
             Command::ItemsRefuse(_) => Self::new("items.refuse"),
+            Command::ItemsGiveMore(more) => Self::new("items.give_more")
+                .named(&more.item)
+                .count(more.count),
+            Command::ItemsGiveLess(less) => Self::new("items.give_less")
+                .named(&less.item)
+                .count(less.count),
             Command::CreaturesRefuse(_) => Self::new("creatures.refuse"),
             Command::ContainersLoad(load) => Self::new("containers.load").at(load.at),
             Command::ContainersGive(give) => Self::stacks("containers.give")

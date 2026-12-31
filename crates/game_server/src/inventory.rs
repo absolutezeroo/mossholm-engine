@@ -50,7 +50,9 @@ pub(crate) use data::{label_name, write_label};
 pub use ids::ItemIds;
 pub(crate) use inside::Holders;
 pub use lying::OwedGives;
-pub(crate) use lying::{DropsOnDeath, GroundUsed, GroundView, Lain, RestedStacks};
+pub(crate) use lying::{
+    ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed, GroundView, Lain, RestedStacks,
+};
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
 pub(crate) use moves::{plain, room};
