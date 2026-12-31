@@ -160,7 +160,7 @@ pub struct ParticleMaterial {
     /// 1: draws those seen through, not the others.
     #[uniform(3)]
     blended: u32,
-    /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `shading::lighting::sync_materials`.
+    /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `scene_light::materials`.
     #[uniform(110)]
     pub shading: ShadingLook,
     #[storage(111, read_only, visibility(fragment))]

@@ -20,7 +20,7 @@ use bevy::render::storage::ShaderBuffer;
 use super::DrawnSky;
 use super::limit::LimitedSky;
 use crate::shading::finite_clamp;
-use crate::shading::fog::fit_fog;
+use crate::shading::fog::FitsFog;
 use crate::shading::frame_light::write_in_place;
 
 /// `objects.wesl`: a library, imported as `game_client::shading::sky::objects`.
@@ -334,7 +334,7 @@ pub fn plugin(app: &mut App) {
     }
     app.add_systems(
         PostUpdate,
-        write_objects.after(fit_fog).before(AssetEventSystems),
+        write_objects.after(FitsFog).before(AssetEventSystems),
     );
 }
 

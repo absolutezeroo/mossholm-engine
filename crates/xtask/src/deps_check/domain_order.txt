@@ -82,9 +82,9 @@ domain input
 domain ui
 domain previews
 domain session
-domain terrain
 domain shading
 domain particle_options
+domain terrain
 domain world_picture
 domain skies
 domain cooldowns
@@ -105,6 +105,7 @@ domain particles
 domain critters
 domain sounds
 domain character
+domain scene_light
 domain emotes
 domain settings
 domain video
@@ -117,9 +118,5 @@ up net screens # a session drawn from a server's files says where the screens re
 up player console # nobody walks while they type
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
-up shading character # the materials of the characters are lit with the others
-up shading net # the fog ends where the view does
-up shading player # the light an item gives in the hand
 up sounds menu # what is heard stops as the game is paused
 up terrain character # the poses follow the ground that falls
-up terrain shading # its materials hold the light of the frame

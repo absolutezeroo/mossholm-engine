@@ -10,7 +10,7 @@
 //! - Discs that would jump fade out where they are, then in where they go.
 //!
 //! Outside of it: what falls and how much of the sky clouds cover, which `skies::now` eases as fast;
-//! how far one sees, `fog::fit_fog`; and what the world itself holds, blocks and fluids, the one
+//! how far one sees, `scene_light::fog`; and what the world itself holds, blocks and fluids, the one
 //! around the eye too, which are a server's to change.
 //!
 //! These are not settings: they bound what files and servers ask. Published thresholds (WCAG 2.2, three
@@ -23,7 +23,7 @@ use super::objects::{CloudShade, HungBolt, SkyObjects};
 use super::options::{Flashes, SkySettings};
 use super::{SkyHeld, SkyNow};
 use crate::app_state::AppState;
-use crate::shading::fog::{OpenFog, fit_fog};
+use crate::shading::fog::{FitsFog, OpenFog};
 
 /// The most a strike adds to the light and to the sky's colours, linear.
 const PULSE: f32 = 0.06;
@@ -303,7 +303,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<SkyObjects>()
         .init_resource::<SkySettings>()
         .init_resource::<OpenFog>()
-        .add_systems(PostUpdate, limit.before(fit_fog));
+        .add_systems(PostUpdate, limit.before(FitsFog));
 }
 
 /// Says what may be drawn of the sky of this moment.

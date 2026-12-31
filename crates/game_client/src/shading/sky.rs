@@ -2,7 +2,7 @@
 //! colours of the sky itself, which the fog takes too. `skies::now` writes it each frame from the
 //! hour and the packs, unless `game/sky` (the debug channel) holds it ([`SkyHeld`]).
 //!
-//! [`DrawnSky`] is what a frame draws of it, chosen by `fog::fit_fog`: the menus keep the constant
+//! [`DrawnSky`] is what a frame draws of it, chosen by `scene_light::fog`: the menus keep the constant
 //! sky they are written over, and an eye in a fluid sees that fluid's fog all around.
 //! [`frame_light`](super::frame_light) takes it to the shaders, and [`triangle`] draws it, with what
 //! hangs in it ([`objects`]).
@@ -100,6 +100,6 @@ impl SkyNow {
     }
 }
 
-/// The sky this frame draws, no faster than [`limit`] lets it change. Written by `fog::fit_fog` alone.
+/// The sky this frame draws, no faster than [`limit`] lets it change. Written by `scene_light::fog` alone.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct DrawnSky(pub SkyNow);

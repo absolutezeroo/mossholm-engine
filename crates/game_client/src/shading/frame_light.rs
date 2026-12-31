@@ -19,8 +19,8 @@ use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 
 use super::finite_clamp;
-use super::fog::fit_fog;
-use super::held_light::{HeldLight, follow_held_light};
+use super::fog::FitsFog;
+use super::held_light::{FollowsHand, HeldLight};
 use super::sky::{DrawnSky, SkyNow};
 use super::tints::{TINTS, Tints};
 
@@ -154,8 +154,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
         write_frame_light
-            .after(follow_held_light)
-            .after(fit_fog)
+            .after(FollowsHand)
+            .after(FitsFog)
             .before(AssetEventSystems),
     );
 }

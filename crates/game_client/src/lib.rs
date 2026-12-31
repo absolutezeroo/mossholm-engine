@@ -33,6 +33,7 @@ mod particle_options;
 mod particles;
 mod player;
 mod previews;
+mod scene_light;
 mod schedule;
 mod screens;
 mod search;
@@ -338,6 +339,7 @@ fn assemble(
         terrain::fall::view_plugin,
         terrain::far::view_plugin,
         shading::plugin,
+        scene_light::plugin,
         skies::view_plugin,
         happened::plugin,
         particles::plugin,
@@ -401,7 +403,7 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
         shading::no_clusters::GRID,
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
-        // Its distances follow the view distance the server grants (`shading::fog`).
+        // Its distances follow the view distance the server grants (`scene_light::fog`).
         DistanceFog {
             color: SKY,
             ..default()

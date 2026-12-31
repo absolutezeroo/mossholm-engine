@@ -3,7 +3,7 @@
 //! each applied in the running game when its setting changes.
 //!
 //! - Field of view: vertical, written into every 3D camera's `Projection`.
-//! - Brightness: taken into every lit material by `shading::lighting::sync_materials`.
+//! - Brightness: taken into every lit material by `scene_light::materials`.
 //! - Window mode: "fullscreen" is a borderless window over the monitor the game is on; the
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
 //!   unless the player confirms it. Its size is one of the screen's (`screens`).

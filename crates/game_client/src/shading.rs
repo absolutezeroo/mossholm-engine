@@ -7,15 +7,18 @@
 //! player-installed shader packs (ROADMAP row "Shader packs").
 //!
 //! - [`lighting`]: the shared function and its [`ShadingLook`] uniform, built from
-//!   [`ShadingSettings`], written into every lit material;
+//!   [`ShadingSettings`], bound by every lit material;
 //! - [`frame_light`]: what every lit pixel of a frame shares, in one buffer written in place
 //!   (ADR 0080): the held light and the sky's;
-//! - [`held_light`]: the local player's held light (ADR 0042);
+//! - [`held_light`]: the light the local player holds, as the shaders read it (ADR 0042);
 //! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
 //! - [`particles`]: how particles are drawn (ADR 0083);
 //! - [`no_clusters`]: Bevy's grid of lights, which none of this uses, kept from costing a frame;
 //! - [`tints`]: the colours statuses and harms lay over characters (ADR 0086);
-//! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
+//! - [`fog`]: the range of the distance fog, of the sky's colour.
+//!
+//! What follows the player, the server and the materials above it is in `scene_light`: this is only how a
+//! pixel is lit.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
 
@@ -115,13 +118,11 @@ pub(crate) fn shader_struct_fields<'a>(source: &'a str, name: &str) -> Vec<&'a s
 pub fn plugin(app: &mut App) {
     app.init_resource::<ShadingSettings>().add_plugins((
         lighting::plugin,
-        held_light::plugin,
         frame_light::plugin,
         sky::triangle::plugin,
         sky::clouds::plugin,
         sky::falling::plugin,
         particles::plugin,
-        fog::plugin,
         no_clusters::plugin,
     ));
 }

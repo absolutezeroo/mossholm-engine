@@ -35,7 +35,7 @@ pub type SkinMaterial = ExtendedMaterial<StandardMaterial, SkinExtension>;
 /// (114) and the shape's numbers (115).
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct SkinExtension {
-    /// Written by `shading::lighting::sync_materials` when the settings change.
+    /// Written by `scene_light::materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
     /// What the whole frame shares (the held light, the sky's), as the other lit materials have it.

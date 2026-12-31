@@ -45,7 +45,7 @@ pub type CharacterMaterial = ExtendedMaterial<StandardMaterial, CharacterExtensi
 /// (as the terrain's): there are only a few character materials, one per source material.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct CharacterExtension {
-    /// Written by `shading::lighting::sync_materials` when the settings change.
+    /// Written by `scene_light::materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
     /// What the whole frame shares (the held light, the sky's), as the terrain's material has it.
@@ -317,7 +317,7 @@ mod tests {
 
         world.insert_resource(changed_look());
         world
-            .run_system_cached(crate::shading::lighting::sync_materials)
+            .run_system_cached(crate::scene_light::materials::sync_materials)
             .unwrap();
         assert_eq!(look(&world), ShadingLook::new(&changed_look()));
     }

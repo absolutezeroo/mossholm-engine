@@ -22,7 +22,7 @@ use crate::content::DrawnLook;
 use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;
 use crate::shading::ShadingSettings;
-use crate::shading::fog::{OpenFog, fit_fog};
+use crate::shading::fog::{FitsFog, OpenFog};
 use crate::shading::sky::falling::{FallingMaterial, FallsMaterial};
 use crate::shading::sky::limit::A_SECOND;
 use crate::shading::sky::objects::{
@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<WeatherShares>()
         .init_resource::<CloudsNow>()
         .init_resource::<FallingNow>()
-        .add_systems(PostUpdate, follow_biomes.after(fit_fog))
+        .add_systems(PostUpdate, follow_biomes.after(FitsFog))
         .add_systems(
             Update,
             (

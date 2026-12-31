@@ -89,7 +89,7 @@ pub struct TerrainExtension {
     #[texture(100, dimension = "2d_array")]
     #[sampler(101)]
     pub textures: Handle<Image>,
-    /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `shading::lighting::sync_materials`.
+    /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `scene_light::materials`.
     #[uniform(110)]
     pub shading: ShadingLook,
     /// What the whole frame shares (the held light, the sky's), at
@@ -403,7 +403,7 @@ pub fn create_material(
         },
         extension: TerrainExtension {
             textures: array,
-            // `shading::lighting::sync_materials` writes the current look on the first frame.
+            // `scene_light::materials` writes the current look on the first frame.
             shading: ShadingLook::default(),
             frame_light: frame_light_buffer(frame_light.as_deref()),
             tints: tints.map_or_else(

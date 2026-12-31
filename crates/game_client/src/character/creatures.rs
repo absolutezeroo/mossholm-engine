@@ -116,7 +116,7 @@ pub(super) fn plugin(app: &mut App) {
             .before(HoldsItems)
             // They are drawn where they were a frame ago, which nobody sees.
             .before(crate::critters::live)
-            .before(crate::shading::lighting::sync_materials),
+            .before(crate::shading::lighting::WritesLook),
         );
 }
 

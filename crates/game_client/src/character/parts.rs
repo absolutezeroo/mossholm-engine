@@ -86,7 +86,7 @@ pub(super) fn plugin(app: &mut App) {
             // Through `Commands`, which no test sees: a part never hangs from a bone going away.
             .after(super::spawn::drop_models)
             .after(super::spawn::spawn_models)
-            .before(crate::shading::lighting::sync_materials),
+            .before(crate::shading::lighting::WritesLook),
     );
 }
 

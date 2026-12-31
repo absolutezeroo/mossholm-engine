@@ -151,7 +151,7 @@ pub(super) fn plugin(app: &mut App) {
                 .after(super::spawn::drop_models)
                 .after(super::spawn::spawn_models)
                 // Which then writes the look of what was just built, if it changed too.
-                .before(crate::shading::lighting::sync_materials),
+                .before(crate::shading::lighting::WritesLook),
         )
         .add_systems(
             Update,
