@@ -192,6 +192,7 @@ impl Game {
             screen_files: &[("box.ron", BOX)],
             sky_files: &[],
             gauge_files: &[],
+            gauge_change_files: &[],
             mode_files: &[],
             hand_files: &[],
         }])

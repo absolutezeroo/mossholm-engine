@@ -1,0 +1,9 @@
+// Out of the water, the breath of the game's players is back twice as fast. A pack changes the gauges of a pack it depends
+// on so, one thing at a time, and leaves their files alone: a field, a status given, or a change by its `name`, `back` here.
+// What each field is: `docs/pack-reference/gauge-changes.md`.
+(
+    gauges: ["mossholm_survival:breath"],
+    changes: (
+        instead: [(name: "back", each_s: 8, when: not(breathless))],
+    ),
+)

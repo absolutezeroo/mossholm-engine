@@ -30,9 +30,10 @@ fn owner_app(cheats: bool) -> (App, Entity, Entity) {
             dir: "content",
             manifest,
             files,
+            changes: &[],
         })
         .collect();
-    let gauges = load_gauges(&sources).unwrap();
+    let gauges = load_gauges(&sources).unwrap().gauges;
     let names = GaugeNames(gauges.table());
     let rules = GaugeRules(Gauges::new(&gauges));
     let mut app = App::new();

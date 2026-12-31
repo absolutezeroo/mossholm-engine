@@ -28,8 +28,9 @@ fn app() -> App {
         dir: "content/m",
         manifest: &manifest,
         files: &files,
+        changes: &[],
     };
-    let gauges = load_gauges(&[source]).unwrap();
+    let gauges = load_gauges(&[source]).unwrap().gauges;
     let mut world = VoxelWorld::default();
     for y in -1..=0 {
         for z in -1..=0 {

@@ -404,6 +404,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };

@@ -30,6 +30,7 @@ fn load(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         screen_files: &[("box.ron", SCREEN)],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     }]);

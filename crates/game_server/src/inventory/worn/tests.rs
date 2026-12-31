@@ -43,6 +43,7 @@ static CONTENT: LazyLock<LoadedPacks> = LazyLock::new(|| {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };

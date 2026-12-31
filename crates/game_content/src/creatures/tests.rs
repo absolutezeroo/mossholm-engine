@@ -36,6 +36,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };
@@ -635,6 +636,11 @@ fn each_rule_of_a_file_is_told() {
             "say `player` or `one_of`",
         ),
         ("a.ron", gauge("max: 9, shown_to: nobody"), "of players"),
+        (
+            "a.ron",
+            gauge(r#"max: 9, changes: [(name: "x", each_s: 1)]"#),
+            "of players",
+        ),
         (
             "a.ron",
             gauge("max: 9, changes: [(each_s: 1, when: gliding)]"),
