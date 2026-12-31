@@ -10,7 +10,7 @@
 -- A read gives what the world holds now, which may be newer than the event.
 -- When the server is busy, or the pack's scripts asked more commands than they may in a tick, a handler runs on a later tick. Each script hears events in the order they happened.
 -- Every script hearing an event gets it, the first loaded first while the server keeps up.
--- A script that fails loses that event: nothing it asked is made, nothing it kept stays, and it hears the next one. One that ran too long or out of memory is loaded again, its local variables lost: what matters is kept in `storage`. If it decides, it is stopped at once instead, as what it protects may rest on them. One that goes on failing is stopped until the next reload.
+-- A script that fails loses that event: nothing it asked is made, nothing it kept stays, and it hears the next one. What it changed in its local variables stays changed: change them last. One that ran too long or out of memory is loaded again, its local variables lost: what matters is kept in `storage`. If it decides, it is stopped at once instead, as what it protects may rest on them. One that goes on failing is stopped until the next reload, but its own errors as it decides do not count: each refuses that action alone.
 -- `print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.
 
 --- A block's cell.

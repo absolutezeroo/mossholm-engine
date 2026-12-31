@@ -43,7 +43,9 @@ pub use bindings::{
 pub use block_box::box_of;
 pub use event::Event;
 pub use faults::{LoadAgain, LoadedAgain};
-pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Stored, Tick};
+pub use host::{
+    Asked, Back, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Stored, Tick,
+};
 pub use kept::{
     NotRows, RowFields, rows as read_rows, scalar as read_scalar, value as stored_value,
 };

@@ -242,7 +242,7 @@ What a script may spend (`game_script::Limits`):
 | Commands of a pack, per tick | 512, one that moves many stacks counting for 16 | its next events wait |
 | Commands of all packs, per tick | 1024 | the next events wait |
 | Bytes of one answer | 64 KiB | the instance is lost |
-| Failures | in 10 different seconds of the last 60 | the script is stopped |
+| Failures, but for its own errors as it decides | in 10 different seconds of the last 60 | the script is stopped |
 | Events waiting, per script | 4096 | its newest are dropped and counted |
 | `print` | 16 lines an event, 1024 bytes each | ignored |
 
@@ -325,9 +325,11 @@ Commands, each judged alone (one refused is logged, the others run):
   past the tick's particle cap. An effect no pack declares is shown by no client.
 - No command is refused for how many there are in a tick. An event starts only while its pack asked for less than
   `script_pack_commands_per_tick`, and all of them for less than `script_commands_per_tick`; it is then made whole, and
-  what is past them is paid by the next ticks first (ADR 0104). Asked as an action is decided, they are counted apart,
-  with the same two bounds, past which the action is refused; asked from `items.on_block_gives`, apart again, past which
-  the script is not asked and the block gives what the others say.
+  what is past them is paid by the next ticks first (ADR 0104). A pack that had no turn in a tick has the first of the
+  next. Asked as an action is decided, they are counted apart, those about creatures too, with the same two bounds, past
+  which the action is refused; asked from `items.on_block_gives`, apart again, past which the script is not asked and the
+  block gives what the others say. There, a pack under an equal share is never closed by what the others asked.
+- A timer whose handler fails is heard again after a second, then after twice as long each time, a minute at most.
 
 Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
 left give nothing. `blocks.get` of a cell that holds two blocks gives the first.

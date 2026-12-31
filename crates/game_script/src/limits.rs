@@ -37,7 +37,7 @@ pub struct Limits {
     /// Timers one script has at once.
     pub timers: usize,
     /// Seconds in which a script may fail, among the last `failure_seconds` of the world, before it is stopped: 1
-    /// for the first failure.
+    /// for the first failure, whatever it is. Past 1, its own errors as it decides do not count.
     pub failures: u32,
     pub failure_seconds: u32,
 }

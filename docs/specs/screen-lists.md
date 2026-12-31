@@ -161,7 +161,7 @@ Messages, appended; a new protocol version and content hash version. The inputs 
 
 The last two are settings of `server.ron` (INV-22), `screen_list_bytes_per_player` and `screen_list_bytes_per_tick`; what is sent is also taken from what each link may be sent, as its chunks are. The rows
 do not wait for the chunks: they take half of what a tick gives a link at most, and stop only when a slow link has too much on its way. The others are of the format: a script can count on them. Past one, the command is refused whole and the script told; nothing is
-cut in silence. What does not fit in a command or an event stops the script, as for all it asks. A source of more than some hundred rows is thus filled in several events, with a timer; the first ones can
+cut in silence. What does not fit in a command or an event is an error of the script, which loses that event (ADR 0104), as for all it asks. A source of more than some hundred rows is thus filled in several events, with a timer; the first ones can
 be shown meanwhile.
 
 ## 6. What the plan has that is left out, and the room kept for it

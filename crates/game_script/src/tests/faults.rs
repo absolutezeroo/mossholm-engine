@@ -24,7 +24,9 @@ fn after(host: &mut ScriptHost<Flat>, ticks: u64) -> Tick {
 fn load_again(host: &mut ScriptHost<Flat>) -> Vec<Failure> {
     let mut stopped = Vec::new();
     while let Some(script) = host.to_load_again() {
-        stopped.extend(host.loaded_again(script.run()));
+        if let Back::Stopped(failure) = host.loaded_again(script.run()) {
+            stopped.push(failure);
+        }
     }
     stopped
 }
@@ -96,6 +98,37 @@ fn a_script_that_fails_deciding_refuses_that_action_alone() {
         assert_eq!(refused.expect("refused").why, "kept", "after {fault}");
         let (_, refused) = host.decide(Flat, &breaking(9));
         assert_eq!(refused, None, "after {fault}");
+    }
+}
+
+/// A player who does again and again what a script is wrong about closes nothing else, however long it lasts. The
+/// script's failures on what it hears afterwards count as ever, and those were not among them.
+#[test]
+fn errors_in_decisions_never_stop_the_script() {
+    for fault in ["error('boom')", TOO_MANY_READS] {
+        let mut host = loaded(&format!(
+            "blocks.on_breaking(function(event) if event.player == 7 then {fault} end end)
+            players.on_joined(function() error('boom') end)"
+        ));
+        for second in 0..60 {
+            let (_, refused) = host.decide(Flat, &breaking(7));
+            assert!(refused.is_some(), "{fault}, second {second}");
+            let (_, refused) = host.decide(Flat, &breaking(9));
+            assert_eq!(refused, None, "{fault}, second {second}");
+            let tick = after(&mut host, 30);
+            assert_eq!(tick.failures.len(), 1, "{fault}, second {second}");
+            assert!(!tick.failures[0].stopped, "{fault}, second {second}");
+        }
+        host.push(joined(1));
+        a_second(&mut host);
+        assert_eq!(stopped(&mut host), None, "after {fault}");
+        for player in 2..=10 {
+            host.push(joined(player));
+            a_second(&mut host);
+        }
+        assert!(stopped(&mut host).is_some(), "after {fault}");
+        let (_, refused) = host.decide(Flat, &breaking(9));
+        assert!(refused.is_some(), "stopped, it opens nothing, {fault}");
     }
 }
 
@@ -276,9 +309,9 @@ fn scripts_are_loaded_again_one_at_a_time_and_a_reload_comes_first() {
     run(&mut new);
     after(&mut new, 30);
     let own = new.to_load_again().expect("its own");
-    assert_eq!(new.loaded_again(first.run()), None);
+    assert_eq!(new.loaded_again(first.run()), Back::Left);
     assert!(new.to_load_again().is_none(), "its own is still awaited");
-    assert_eq!(new.loaded_again(own.run()), None);
+    assert_eq!(new.loaded_again(own.run()), Back::Loaded);
     assert!(new.to_load_again().is_some(), "then the other one");
 }
 
@@ -295,7 +328,9 @@ fn a_script_loaded_again_otherwise_is_stopped() {
         after(&mut host, 30);
         let mut script = host.to_load_again().expect("lost");
         script.source = source.into();
-        let failure = host.loaded_again(script.run()).expect("stopped");
+        let Back::Stopped(failure) = host.loaded_again(script.run()) else {
+            panic!("it is taken back");
+        };
         assert!(failure.stopped && failure.why.contains(why), "{failure:?}");
         assert!(stopped(&mut host).is_some());
         assert!(!host.hears(Hook::PlayersJoined));
@@ -368,4 +403,46 @@ fn a_call_without_its_arguments_never_ends_the_instance() {
         assert_eq!(tick.failures, [], "{name}");
         assert_eq!(printed(&tick), [number.to_string()], "{name}");
     }
+}
+
+/// A timer whose value its script cannot digest is heard less and less often: it neither stops the script, nor again
+/// after each reload.
+#[test]
+fn a_timer_that_always_fails_never_stops_its_script() {
+    let mut host = loaded(
+        "players.on_joined(function() timers.start('bad', 1) end)
+        timers.on_fired(function() error('every time') end)
+        players.on_left(function() print('here') end)",
+    );
+    host.push(joined(1));
+    run(&mut host);
+    let mut failed = Vec::new();
+    for second in 1..=600_u32 {
+        let tick = after(&mut host, 30);
+        failed.extend(tick.failures.iter().map(|failure| {
+            assert!(!failure.stopped, "after {second} seconds");
+            second
+        }));
+    }
+    // One second later, then two, four...
+    assert_eq!(failed[..7], [1, 2, 4, 8, 16, 32, 64]);
+    assert!(
+        failed.windows(2).all(|two| two[1] - two[0] <= 64),
+        "{failed:?}"
+    );
+    host.push(Event::PlayersLeft(PlayersLeftEvent { player: 1 }));
+    assert_eq!(printed(&run(&mut host)), ["here"]);
+}
+
+/// With the limits of a server: a script that fails at every event takes nothing from its neighbour, stopped or not.
+#[test]
+fn a_script_that_goes_on_failing_leaves_the_others_running() {
+    let mut host = loaded("players.on_joined(function() error('boom') end)");
+    let other = "players.on_joined(function(event) print(event.player) end)";
+    host.load("other:mod", other).expect("loads");
+    for second in 1..=20 {
+        host.push(joined(second));
+        assert_eq!(a_second(&mut host), [second.to_string()]);
+    }
+    assert!(stopped(&mut host).is_some());
 }

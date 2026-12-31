@@ -615,7 +615,8 @@ server_settings! {
         script_failures: u32 = Limits::DEFAULT.failures, range(scripts::FAILURES_RANGE),
             format!(
                 "Seconds in which a script may fail, among the last `script_failure_seconds`, before it is\n\
-                 stopped until `/scripts reload`; 1 stops it at its first failure.\n\
+                 stopped until `/scripts reload`; 1 stops it at its first failure. Past 1, an error of a\n\
+                 script asked about an action refuses that action and does not count.\n\
                  Range: {} to {}.",
                 scripts::FAILURES_RANGE.start(),
                 scripts::FAILURES_RANGE.end()

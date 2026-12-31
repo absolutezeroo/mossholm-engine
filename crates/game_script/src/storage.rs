@@ -57,6 +57,10 @@ pub(crate) struct Pack {
     pub(crate) upgrading: bool,
     /// What its scripts asked, all of them together.
     pub(crate) accounts: Accounts,
+    /// Ticks in a row in which it had something to hear and no turn: who waited longest goes first.
+    pub(crate) missed: u32,
+    /// Whether it had one in the tick being run.
+    pub(crate) heard: bool,
 }
 
 impl Pack {

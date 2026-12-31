@@ -10,6 +10,8 @@ use crate::limits::Limits;
 pub(crate) const MAX_TIMER_VALUE: usize = 1024;
 /// The longest a timer waits, in seconds: about thirty years.
 pub(crate) const MAX_SECONDS: f64 = 1.0e9;
+/// The times that the wait of a timer that fails again and again is doubled: 64 seconds.
+const MOST_DOUBLED: u32 = 6;
 
 #[derive(Clone, Debug)]
 struct Timer {
@@ -17,6 +19,8 @@ struct Timer {
     due: u64,
     /// The tick it may be heard from: later than `due` for one whose handler failed.
     from: u64,
+    /// How many times in a row its handler failed.
+    failed: u32,
     value: Option<Vec<u8>>,
 }
 
@@ -77,7 +81,16 @@ impl Timers {
         let due = u64::from_le_bytes(*due);
         let value = (!value.is_empty()).then(|| value.to_vec());
         let from = due;
-        self.put(name, Some(Timer { due, from, value }));
+        let failed = 0;
+        self.put(
+            name,
+            Some(Timer {
+                due,
+                from,
+                failed,
+                value,
+            }),
+        );
     }
 
     /// Starts the timer `name`, or starts it again. `false`, with nothing changed, when the
@@ -100,7 +113,16 @@ impl Timers {
         }
         self.written += cost;
         let from = due;
-        let before = self.put(&name, Some(Timer { due, from, value }));
+        let failed = 0;
+        let before = self.put(
+            &name,
+            Some(Timer {
+                due,
+                from,
+                failed,
+                value,
+            }),
+        );
         self.before.push((name, before));
         true
     }
@@ -141,15 +163,18 @@ impl Timers {
         Some((name, value))
     }
 
-    /// Has the timer `name`, whose handler failed, wait until the tick `from`: heard again at once, it would fail
-    /// at every tick. What is saved of it is the same.
-    pub(crate) fn put_off(&mut self, name: &str, from: u64) {
+    /// Has the timer `name`, whose handler failed at the tick `now`, wait: a `second` of ticks, then twice as long
+    /// each time it fails again, a minute or so at most. Heard again sooner, the one timer its script cannot digest
+    /// would stop it, and once more after each reload. What is saved of it is the same.
+    pub(crate) fn put_off(&mut self, name: &str, now: u64, second: u64) {
         let Some(timer) = self.entries.get_mut(name) else {
             return;
         };
         if self.waiting.remove(&(timer.from, name.to_owned())) {
-            timer.from = from;
-            self.waiting.insert((from, name.to_owned()));
+            let wait = second.saturating_mul(1 << timer.failed.min(MOST_DOUBLED));
+            timer.failed = timer.failed.saturating_add(1);
+            timer.from = now.saturating_add(wait);
+            self.waiting.insert((timer.from, name.to_owned()));
         }
     }
 

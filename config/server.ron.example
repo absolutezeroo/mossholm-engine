@@ -189,7 +189,8 @@
     // Range: 16 to 16384.
     script_timers: 1024,
     // Seconds in which a script may fail, among the last `script_failure_seconds`, before it is
-    // stopped until `/scripts reload`; 1 stops it at its first failure.
+    // stopped until `/scripts reload`; 1 stops it at its first failure. Past 1, an error of a
+    // script asked about an action refuses that action and does not count.
     // Range: 1 to 100.
     script_failures: 10,
     // Seconds a failure of a script counts for (`script_failures`).

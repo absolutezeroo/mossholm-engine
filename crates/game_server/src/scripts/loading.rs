@@ -8,7 +8,7 @@ use bevy::log::info;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_script::LoadedAgain;
+use game_script::{Back, LoadedAgain};
 
 use super::Scripts;
 use super::log::say_stopped;
@@ -36,8 +36,10 @@ pub(super) fn load_again(
         let done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
         let name = done.name().to_owned();
         match host.loaded_again(done) {
-            Some(failure) => say_stopped(&failure, &mut lines),
-            None => info!(script = %name, "script loaded again"),
+            Back::Loaded => info!(script = %name, "script loaded again"),
+            Back::Stopped(failure) => say_stopped(&failure, &mut lines),
+            // Said by what came in between.
+            Back::Left => {}
         }
     }
     if let Some(script) = host.to_load_again() {
