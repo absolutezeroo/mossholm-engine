@@ -24,7 +24,7 @@ use super::{OptionsOpen, OptionsScreen, change, say_line};
 use crate::fields::{FieldType as _, Page, SettingKey};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
-use crate::input::pad::{PadAsked, PadSettings};
+use crate::input::pad::{PadAsked, PadReading, PadSettings};
 use crate::input::trigger::{PAUSES, RESERVED, StickWay, Trigger};
 use crate::input::{Bound, Device, KeyBindings, Keymap};
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
@@ -88,6 +88,8 @@ pub(super) fn plugin(app: &mut App) {
             // They follow every key's press and release: they see them first.
             .after(crate::debug_options::chord::read_chords)
             .after(crate::console::swallow_keys)
+            // Which takes none while one is asked for.
+            .after(PadReading::Takes)
             .before(crate::ui::escape::press_back)
             .before(super::leave_on_escape)
             .before(super::super::pause::toggle_pause)

@@ -64,6 +64,12 @@ fn a_border_that_is_hardly_seen_is_brighter_and_wider() {
     assert_eq!(boxed(&dark, false, true), (Color::NONE, theme.text, px(2)));
     let bright = text("ffdb73");
     assert_eq!(boxed(&bright, false, true).1, hex("ffdb73"));
+    // A pack's contrast that has thinner borders has these so too.
+    let mut thin = UiTheme::default().for_player(true);
+    thin.button_border = 1.0;
+    let mut node = Node::default();
+    assert!(framed((&dark, false), &thin, &mut node, 1.0).is_some());
+    assert_eq!(node.border.left, px(1));
     // One that is there for its room alone.
     let none = text("00000000");
     assert_eq!(boxed(&none, false, true).1, hex("00000000"));

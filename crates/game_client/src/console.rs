@@ -238,7 +238,10 @@ pub fn plugin(app: &mut App) {
                 // In a session only: a part read after it ended (messages live two frames)
                 // must not refill the list `SessionReset` emptied.
                 learn_command_names.run_if(in_state(crate::AppState::Session)),
-                keep_field_focused.run_if(in_state(Console::Open)),
+                keep_field_focused
+                    .run_if(in_state(Console::Open))
+                    // Which are drawn at the slot that has the focus.
+                    .before(crate::screens::Tooltips),
                 show_log
                     .run_if(in_state(Console::Open))
                     .run_if(log_stale),

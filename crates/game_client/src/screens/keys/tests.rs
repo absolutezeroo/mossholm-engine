@@ -190,6 +190,20 @@ fn the_keys_have_the_pointer_until_the_mouse_moves() {
     app.world_mut().run_system_once(give_back).unwrap();
     assert_eq!(under(&app), before);
 
+    // On something else than a slot, the one the mouse was left on is not pointed at either.
+    let other = app.world_mut().spawn_empty().id();
+    app.world_mut()
+        .resource_mut::<HoverMap>()
+        .insert(PointerId::Mouse, EntityHashMap::from_iter([(slot, hit())]));
+    app.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(other, FocusCause::Navigated);
+    app.world_mut().run_system_once(lend).unwrap();
+    assert!(under(&app).is_empty());
+    app.world_mut().run_system_once(give_back).unwrap();
+    assert_eq!(under(&app), [slot]);
+    let before = under(&app);
+
     app.world_mut()
         .resource_mut::<AccumulatedMouseMotion>()
         .delta = Vec2::X;

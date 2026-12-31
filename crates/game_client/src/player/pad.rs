@@ -2,14 +2,15 @@
 //! its right stick is a mouse that moves ([`look`]). In the interface it presses the interface's keys ([`press_keys`]): every
 //! menu, list, field and slot is used by it as from the keyboard, with no code of its own.
 //!
-//! A button counts where it went down: what opened a screen does nothing in it, and what closed one is taken away from the
-//! game until it is pressed again. Several controllers are one.
+//! A button counts where it went down: what opened a screen does nothing in it, and one pressed in a screen is taken away
+//! ([`take_buttons`]) before the actions read it, until it is pressed again. Several controllers are one. The system tells
+//! of them in every window: one that has not the focus reads nothing.
 
 use std::time::Duration;
 
 use bevy::input::ButtonState;
 use bevy::input::InputSystems;
-use bevy::input::gamepad::GamepadButton as Button;
+use bevy::input::gamepad::{GamepadButton as Button, GamepadInput};
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::picking::PickingSystems;
@@ -20,7 +21,7 @@ use bevy_enhanced_input::EnhancedInputSystems;
 
 use super::input_gate::PlayerControls;
 use crate::ClientPhase;
-use crate::input::pad::{PadAsked, PadSettings};
+use crate::input::pad::{PadAsked, PadReading, PadSettings};
 use crate::input::trigger::PAUSES;
 
 /// The key that `button` presses in the interface, and whether with Shift.
@@ -95,8 +96,6 @@ fn typed(key: KeyCode) -> Key {
 pub(super) struct Held {
     /// They pressed the interface's keys.
     in_interface: bool,
-    /// One was asked for, for an action.
-    asked: bool,
     /// The way held, and in how long it repeats; never one held since before the interface was there.
     way: Option<(KeyCode, Option<Duration>)>,
     /// Shift is down, for the key of the last frame.
@@ -109,46 +108,50 @@ fn is_in_interface(phase: Option<&State<ClientPhase>>, controls: &PlayerControls
 }
 
 /// A press of `key`, told at once with its release: a held one is only told again.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Stroke {
     key: KeyCode,
     shift: bool,
     repeat: bool,
 }
 
-/// Writes the interface's keys as the keyboard would, from what the controllers did in the frame before.
-pub(super) fn press_keys(
+/// The keys of the buttons that [`take_buttons`] took, for the next frame.
+#[derive(Resource, Default, Debug)]
+pub(super) struct Taken(Vec<Stroke>);
+
+/// Takes the buttons that went down in the interface away from the game, for [`press_keys`]: an action that has one of
+/// them as its own does not begin. What went down in the game is the game's, but for the pause.
+pub(super) fn take_buttons(
     mut pads: Query<'_, '_, &mut Gamepad>,
     (phase, controls): (Option<Res<'_, State<ClientPhase>>>, PlayerControls<'_, '_>),
-    (asked, settings): (Res<'_, PadAsked>, Res<'_, PadSettings>),
-    time: Res<'_, Time<Real>>,
-    windows: Query<'_, '_, Entity, With<PrimaryWindow>>,
-    mut held: Local<'_, Held>,
-    mut keys: MessageWriter<'_, KeyboardInput>,
+    asked: Res<'_, PadAsked>,
+    windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
+    mut taken: ResMut<'_, Taken>,
 ) {
-    let Ok(window) = windows.single() else {
+    if windows.single().is_ok_and(|window| !window.focused) {
+        for mut pad in &mut pads {
+            let_go(&mut pad);
+        }
         return;
-    };
+    }
     // A button asked for an action is that action's, and no key.
-    let now = !asked.0 && is_in_interface(phase.as_deref(), &controls);
-    let before = std::mem::replace(&mut held.in_interface, now);
-    let asked = std::mem::replace(&mut held.asked, asked.0) || asked.0;
-    let mut strokes = Vec::new();
+    if asked.0 {
+        return;
+    }
+    let in_interface = is_in_interface(phase.as_deref(), &controls);
     for mut pad in &mut pads {
         let down: Vec<Button> = pad.get_just_pressed().copied().collect();
         for button in down {
-            // What went down in the game is the game's, but for the pause.
-            let ours = (now && before) || (button == PAUSES && !asked);
+            let ours = in_interface || button == PAUSES;
             let Some((key, shift)) = key_of(button).filter(|_| ours) else {
                 continue;
             };
-            // The game does not find it held once the interface is gone.
             pad.digital_mut().reset(button);
             pad.analog_mut().set(button, 0.0);
             // In a text these would be typed.
             let types = matches!(key, KeyCode::Space | KeyCode::KeyR | KeyCode::Delete);
             if !(types && controls.typing()) {
-                strokes.push(Stroke {
+                taken.0.push(Stroke {
                     key,
                     shift,
                     repeat: false,
@@ -156,6 +159,34 @@ pub(super) fn press_keys(
             }
         }
     }
+}
+
+/// Nothing of `pad` is held.
+fn let_go(pad: &mut Gamepad) {
+    pad.digital_mut().reset_all();
+    let all: Vec<GamepadInput> = pad.analog().all_axes().copied().collect();
+    for input in all {
+        pad.analog_mut().set(input, 0.0);
+    }
+}
+
+/// Writes the interface's keys as the keyboard would, from what the controllers did in the frame before.
+pub(super) fn press_keys(
+    pads: Query<'_, '_, &Gamepad>,
+    (phase, controls): (Option<Res<'_, State<ClientPhase>>>, PlayerControls<'_, '_>),
+    (asked, settings): (Res<'_, PadAsked>, Res<'_, PadSettings>),
+    time: Res<'_, Time<Real>>,
+    windows: Query<'_, '_, Entity, With<PrimaryWindow>>,
+    mut taken: ResMut<'_, Taken>,
+    mut held: Local<'_, Held>,
+    mut keys: MessageWriter<'_, KeyboardInput>,
+) {
+    let mut strokes = std::mem::take(&mut taken.0);
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let now = !asked.0 && is_in_interface(phase.as_deref(), &controls);
+    let before = std::mem::replace(&mut held.in_interface, now);
     let way = (pads.iter())
         .find_map(|pad| way_of(pad, settings.stick_press))
         .filter(|_| now);
@@ -227,13 +258,17 @@ pub(super) fn look(
 
 pub(super) fn plugin(app: &mut App) {
     crate::input::ensure_keymap(app);
-    app.add_systems(
+    app.init_resource::<Taken>().add_systems(
         PreUpdate,
         (
             // The keyboard's own system reads them in this frame.
-            press_keys.before(InputSystems),
-            look.after(InputSystems)
-                .before(PickingSystems::Hover)
+            press_keys.in_set(PadReading::Types).before(InputSystems),
+            (
+                take_buttons.in_set(PadReading::Takes),
+                look.before(PickingSystems::Hover),
+            )
+                .chain()
+                .after(InputSystems)
                 .before(EnhancedInputSystems::Prepare),
         ),
     );

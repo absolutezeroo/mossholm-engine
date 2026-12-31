@@ -9,7 +9,7 @@ use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
-use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, FocusGained, FocusedInput, InputFocus, InputFocusVisible};
 use bevy::picking::backend::HitData;
@@ -214,7 +214,9 @@ pub(super) fn roam(
     let Some(way) = Way::of(input.input.key_code) else {
         return;
     };
-    if input.input.state != ButtonState::Pressed || input.event_target() != input.focused_entity {
+    if input.input.state != ButtonState::Pressed
+        || input.event_target() != input.original_event_target()
+    {
         return;
     }
     let (Ok(screen), true) = (screens.single(), popups.is_empty()) else {
@@ -406,30 +408,37 @@ pub(super) fn keep_stops(
     }
 }
 
-/// Puts the slot that has the keyboard under the mouse, for what asks what is there, until [`give_back`]. The mouse has
-/// it again as it moves or a button of it goes down.
+/// Puts the slot that has the keyboard under the mouse, for what asks what is there, until [`give_back`]; nothing, while
+/// it is on something else: what the mouse was left on is not pointed at. The mouse has it again as it moves, turns its
+/// wheel or a button of it goes down.
 pub(super) fn lend(
     map: Option<ResMut<'_, HoverMap>>,
     slots: Query<'_, '_, (), With<SlotStyle>>,
     focus: Option<Res<'_, InputFocus>>,
-    moved: Option<Res<'_, AccumulatedMouseMotion>>,
+    (moved, wheel): (
+        Option<Res<'_, AccumulatedMouseMotion>>,
+        Option<Res<'_, AccumulatedMouseScroll>>,
+    ),
     buttons: Option<Res<'_, ButtonInput<MouseButton>>>,
     mut keys: ResMut<'_, Keys>,
 ) {
     if !keys.pointing {
         return;
     }
-    let moves = moved.is_some_and(|moved| moved.delta != Vec2::ZERO);
+    let moves = moved.is_some_and(|moved| moved.delta != Vec2::ZERO)
+        || wheel.is_some_and(|wheel| wheel.delta != Vec2::ZERO);
     if moves || buttons.is_some_and(|buttons| buttons.get_just_pressed().next().is_some()) {
         keys.pointing = false;
         return;
     }
-    let slot = (focus.and_then(|focus| focus.get())).filter(|slot| slots.contains(*slot));
-    let (Some(mut map), Some(slot)) = (map, slot) else {
+    let focused = focus.and_then(|focus| focus.get());
+    let (Some(mut map), Some(focused)) = (map, focused) else {
         return;
     };
     let mut there = EntityHashMap::default();
-    there.insert(slot, hit());
+    if slots.contains(focused) {
+        there.insert(focused, hit());
+    }
     let before = map.insert(PointerId::Mouse, there);
     keys.lent = Some(Lent(before));
 }

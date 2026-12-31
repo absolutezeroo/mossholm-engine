@@ -266,7 +266,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `screen_list_bytes_per_player`, `screen_list_bytes_per_tick`; every choice of a player is judged there.
 - **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`,
   `content/examples/assets/ui/hud`, `content/examples/scripts/errand.luau`, `content/examples/tests/errand.ron`
-- **Holes**: none known
+- **Holes**: `MS-11`
 
 ### The player's options and keys
 

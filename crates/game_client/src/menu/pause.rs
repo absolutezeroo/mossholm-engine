@@ -110,6 +110,8 @@ pub fn plugin(app: &mut App) {
                 // Never both: the console opens only in the running game, this line only
                 // shows while it is paused.
                 .ambiguous_with(crate::console::keep_field_focused)
+                // Which are drawn at the slot that has the focus.
+                .before(crate::screens::Tooltips)
                 // Each screen writes its own line.
                 .ambiguous_with(super::loading::follow_loading)
                 .ambiguous_with(super::saving::follow_leaving),

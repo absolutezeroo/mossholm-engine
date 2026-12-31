@@ -44,6 +44,15 @@ impl PadSettings {
     }
 }
 
+/// When `player::pad` reads the controllers for the interface, in `PreUpdate`: a set, for what reads or writes the same.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum PadReading {
+    /// The keys are written, before the keyboard's own system reads them.
+    Types,
+    /// The buttons that are the interface's are taken away, before the actions read them.
+    Takes,
+}
+
 /// A button is asked for, for an action: no other is pressed by it.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct PadAsked(pub bool);

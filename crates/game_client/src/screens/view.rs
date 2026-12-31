@@ -954,7 +954,7 @@ fn spawn_screen(
                         .and_then(|look| look.backdrop.as_deref()),
                     theme.backdrop,
                 ),
-                theme,
+                &theme,
             )),
             EscapePresses::Screen,
             TabGroup::default(),

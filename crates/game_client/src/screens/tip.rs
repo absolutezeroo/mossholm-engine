@@ -116,6 +116,10 @@ fn lines_of(spans: Vec<Span>) -> Vec<Vec<Span>> {
             }
         }
     }
+    // A break that ends the words begins no line.
+    if lines.last().is_some_and(Vec::is_empty) {
+        lines.pop();
+    }
     lines
 }
 
@@ -445,6 +449,10 @@ mod tests {
                 vec![role("three"), item]
             ]
         );
+        let ended = vec![Span::plain("one\n\ntwo\n")];
+        let lines = [vec![Span::plain("one")], vec![], vec![Span::plain("two")]];
+        assert_eq!(lines_of(ended), lines);
+        assert!(lines_of(vec![Span::plain("")]).is_empty());
     }
 
     #[test]

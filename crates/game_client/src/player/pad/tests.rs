@@ -10,6 +10,7 @@ use bevy::time::TimeUpdateStrategy;
 
 use super::*;
 use crate::app_state::AppState;
+use crate::input::{Actions, action};
 use crate::player::input_gate::{KeysTaken, Pause};
 
 /// The keys that went down, frame after frame: with Shift, and whether they were told as repeated.
@@ -29,6 +30,14 @@ fn see(
     }
 }
 
+/// How many times the inventory's action began.
+#[derive(Resource, Default)]
+struct Asked(usize);
+
+fn begin(actions: Actions<'_, '_>, mut asked: ResMut<'_, Asked>) {
+    asked.0 += usize::from(actions.just_pressed(action::INVENTORY));
+}
+
 struct Bench {
     app: App,
     pad: Entity,
@@ -46,8 +55,11 @@ impl Bench {
             .add_sub_state::<Pause>()
             .init_resource::<InputFocus>()
             .init_resource::<Seen>()
-            .add_systems(Update, see);
+            .init_resource::<Asked>()
+            .add_systems(Update, (see, begin));
+        crate::input::ensure(&mut app);
         plugin(&mut app);
+        app.finish();
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let pad = app.world_mut().spawn(Gamepad::default()).id();
         app.update();
@@ -161,6 +173,58 @@ fn a_button_counts_where_it_went_down() {
     bench.button(Button::South, false);
     bench.button(Button::South, true);
     assert!(bench.holds(Button::South));
+}
+
+/// The button of the inventory opens it in the game. In a screen it is the interface's alone: the action, which closes
+/// the screen, does not begin.
+#[test]
+fn a_button_of_the_interface_begins_no_action() {
+    let mut bench = Bench::new();
+    let asked = |bench: &Bench| bench.app.world().resource::<Asked>().0;
+    let tap = |bench: &mut Bench| {
+        bench.button(Button::North, true);
+        bench.frames(1);
+        bench.button(Button::North, false);
+        bench.frames(1);
+    };
+    tap(&mut bench);
+    assert_eq!((asked(&bench), bench.seen()), (1, Vec::new()));
+    let screen = bench.screen();
+    tap(&mut bench);
+    let all = vec![(KeyCode::Enter, true, false)];
+    assert_eq!((asked(&bench), bench.seen()), (1, all));
+    bench.app.world_mut().despawn(screen);
+    bench.frames(2);
+    tap(&mut bench);
+    assert_eq!((asked(&bench), bench.seen()), (2, Vec::new()));
+}
+
+/// A window that has not the focus is not the one played in: what was held is let go, and nothing is pressed.
+#[test]
+fn a_window_behind_another_reads_no_controller() {
+    let mut bench = Bench::new();
+    bench.stick(GamepadAxis::LeftStickY, 1.0);
+    bench.button(Button::South, true);
+    let focus = |bench: &mut Bench, focused: bool| {
+        let world = bench.app.world_mut();
+        let mut windows = world.query::<&mut Window>();
+        windows.single_mut(world).unwrap().focused = focused;
+    };
+    focus(&mut bench, false);
+    bench.frames(1);
+    assert!(!bench.holds(Button::South));
+    let pad = bench.app.world().get::<Gamepad>(bench.pad).unwrap();
+    assert_eq!(pad.left_stick(), Vec2::ZERO);
+    bench.button(Button::North, true);
+    bench.button(Button::Start, true);
+    bench.frames(2);
+    assert_eq!(bench.seen(), []);
+    assert_eq!(bench.app.world().resource::<Asked>().0, 0);
+    focus(&mut bench, true);
+    bench.button(Button::Start, false);
+    bench.button(Button::Start, true);
+    bench.frames(1);
+    assert_eq!(bench.seen(), [(KeyCode::Escape, false, false)]);
 }
 
 /// A way held goes on after a while, faster; let go, or the controller taken away, it stops.

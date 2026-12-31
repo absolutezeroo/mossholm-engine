@@ -23,7 +23,7 @@ The menus are used whole from the keyboard. A mod's screen was not: only one tha
 - These are the interface's own keys, as Enter and the arrows of the menus: they are not in the list of the player's keys. A key of the player's that is also one of these (the inventory's, on R) does both.
 - A key held repeats the arrows alone: a held Enter takes one thing.
 - **A column is kept**: going down through a short row and out of it comes back under where it began.
-- The mouse has the pointer again as soon as it moves or a button goes down. The keyboard then stays where it was, for the next arrow.
+- The mouse has the pointer again as soon as it moves, turns its wheel or a button goes down. Until then nothing is pointed at where it was left, on a button either. The keyboard then stays where it was, for the next arrow.
 - What is in hand is drawn at the corner of the slot, not over what it holds.
 - Every screen has this, those that ask nothing too.
 
@@ -46,7 +46,10 @@ The menus are used whole from the keyboard. A mod's screen was not: only one tha
 | Start | Escape | Pause: nobody else's |
 
 - The buttons of the game are the player's, on a page of the options and in `client.ron` (`keys.pads`, by names such as `PadSouth` or `StickUp`), apart from the keys: who changes a key keeps the button. A pack's action says its own, `pads`.
-- **A press that opened a screen does nothing in it**, and one that closed it does nothing in the game: a button counts where it went down.
+- **A press that opened a screen does nothing in it**, and one that closed it does nothing in the game: a button counts where it went down. In the interface it is
+  the interface's alone: Y, which opens the inventory in the game, does not close it, it is Shift+Enter there. The cross and the stick are also
+  read by an action that a screen listens to, if the player gives it one.
+- A window that has not the focus reads no controller, and lets go of what was held: the system tells every window of them.
 - Sensitivity, the dead zone and the vertical way are settings (`client.ron`, section `pad`).
 - The right stick is a mouse that moves: the free camera and the wheel of the emotes have it too, and the mouse's own sensitivity counts.
 - Several controllers are one. One that is taken away lets go of all it held.

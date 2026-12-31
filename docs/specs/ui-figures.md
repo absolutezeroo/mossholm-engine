@@ -54,7 +54,7 @@ What was asked: a cached picture or a view one turns, of a block, a tool or a cr
 **The picture is the one that was missing.** A block and an item with a picture had theirs; an item with a `.glb` had none, and its slot said its name.
 It is drawn from the model once loaded (`character/held/modelled.rs`), by what draws the character (`character/pieces.rs`): its head at the upper right,
 its edge at the upper left, as the picture of an item is. `icon: (turn: .., size: ..)` of its look changes that, as for a block. Until it is
-loaded, or if it cannot be, the slot says the name, as before. A file read again (F3+R of the characters) has its picture drawn again.
+drawn, by a task, or if it cannot be (no such file, more than 20 000 triangles), the slot says the name, as before. A file read again (F3+R of the characters) has its picture drawn again.
 
 **The view one turns is not written.** A screen that shows one item apart would ask for it: a `Figure` that says of what. It would be drawn as the
 character is, on the CPU and only when it changes, and end with the screen. A creature the same way, the day a screen has one.

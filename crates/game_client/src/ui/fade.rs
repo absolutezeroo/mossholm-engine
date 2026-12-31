@@ -59,7 +59,8 @@ struct Paint<T> {
     shown: T,
 }
 
-/// What to write in the place of `now` for `left` of it to be left, if anything; `kept` is what is known of it.
+/// What to write in the place of `now` for `left` of it to be left, if anything; `kept` is what is known of it. A new
+/// whole colour that is just what was written here is taken for it: it is shown whole, until another is written.
 fn fade<T: Clone + PartialEq>(
     kept: &mut Option<Paint<T>>,
     now: &T,

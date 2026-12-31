@@ -11,12 +11,26 @@ use super::raster::{Canvas, brightness};
 use super::skin::{LookRow, SkinData};
 use crate::shading::ShadingLook;
 
+/// Corners three by three: where each is, and where it reads its texture.
+pub(super) type Triangles = Vec<[(Vec3, Vec2); 3]>;
+
+/// How many triangles `mesh` has, before any is copied.
+pub(super) fn count(mesh: &Mesh) -> usize {
+    let corners = match mesh.try_indices_option().ok().flatten() {
+        Some(indices) => indices.len(),
+        None => (mesh.try_attribute_option(Mesh::ATTRIBUTE_POSITION).ok())
+            .flatten()
+            .map_or(0, VertexAttributeValues::len),
+    };
+    corners / 3
+}
+
 /// The triangles of `mesh`, moved by `place`, or by the `joints` each of its corners follows.
 pub(super) fn triangles(
     mesh: &Mesh,
     place: Affine3A,
     joints: Option<&[Affine3A]>,
-) -> Option<Vec<[(Vec3, Vec2); 3]>> {
+) -> Option<Triangles> {
     if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
         return None;
     }
@@ -130,7 +144,7 @@ impl Paint<'_> {
 
 /// A mesh of a model, in its place in it.
 pub(super) struct Piece<'a> {
-    pub(super) triangles: Vec<[(Vec3, Vec2); 3]>,
+    pub(super) triangles: Triangles,
     /// Which side of its faces is not drawn.
     pub(super) culled: Option<Face>,
     pub(super) paint: Paint<'a>,

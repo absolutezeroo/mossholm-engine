@@ -73,20 +73,17 @@ fn a_model_lies_as_a_picture_does() {
     assert!(draw(&[], place, &ShadingLook::default()).is_none());
 }
 
-/// Each mesh where the nodes above it put it, once, from the ones that hang from nothing.
-#[test]
-fn the_meshes_of_a_file_are_in_their_places() {
+/// The assets of a file whose one mesh is `count` triangles, and that mesh.
+fn file_of(count: usize) -> (World, Handle<GltfMesh>) {
     let mut world = World::new();
     let mut meshes = Assets::<Mesh>::default();
+    let corners = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; 3]);
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![corners; count].concat())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; 3 * count]);
     let primitive = GltfPrimitive {
         index: 0,
         parent_mesh_index: 0,
@@ -103,8 +100,13 @@ fn the_meshes_of_a_file_are_in_their_places() {
         primitives: vec![primitive],
         extras: None,
     });
-    let mut nodes = Assets::<GltfNode>::default();
-    let node = |x: f32, children: Vec<Handle<GltfNode>>, mesh: Option<Handle<GltfMesh>>| GltfNode {
+    world.insert_resource(meshes);
+    world.insert_resource(parts);
+    (world, part)
+}
+
+fn node(x: f32, children: Vec<Handle<GltfNode>>, mesh: Option<Handle<GltfMesh>>) -> GltfNode {
+    GltfNode {
         index: 0,
         name: "n".to_owned(),
         children,
@@ -113,22 +115,55 @@ fn the_meshes_of_a_file_are_in_their_places() {
         transform: Transform::from_xyz(x, 0.0, 0.0),
         is_animation_root: false,
         extras: None,
-    };
+    }
+}
+
+/// Each mesh where the nodes above it put it, once, from the ones that hang from nothing.
+#[test]
+fn the_meshes_of_a_file_are_in_their_places() {
+    let (mut world, part) = file_of(1);
+    let mut nodes = Assets::<GltfNode>::default();
     let leaf = nodes.add(node(2.0, Vec::new(), Some(part.clone())));
     let root = nodes.add(node(10.0, vec![leaf.clone()], None));
     let alone = nodes.add(node(5.0, Vec::new(), Some(part)));
-    world.insert_resource(meshes);
-    world.insert_resource(parts);
     world.insert_resource(nodes);
     let all = [leaf, root, alone];
     let mut found = world
         .run_system_once(move |held: HeldAssets<'_>| {
             let images = Assets::<Image>::default();
-            let pieces = held.pieces(&all, &images);
-            let firsts = pieces.iter().map(|piece| piece.triangles[0][0].0.x);
+            let model = held.model(&all, &images).unwrap();
+            let firsts = model.parts.iter().map(|part| part.triangles[0][0].0.x);
             firsts.collect::<Vec<f32>>()
         })
         .unwrap();
     found.sort_by(f32::total_cmp);
     assert_eq!(found, [5.0, 12.0]);
+}
+
+/// A small file whose nodes share one large mesh, or one another, says more than is copied.
+#[test]
+fn a_file_that_says_too_much_is_not_copied() {
+    let is_copied = |triangles: usize, shared: usize, doubled: usize| {
+        let (mut world, part) = file_of(triangles);
+        let mut nodes = Assets::<GltfNode>::default();
+        let mut all: Vec<_> = (0..shared)
+            .map(|_| nodes.add(node(0.0, Vec::new(), Some(part.clone()))))
+            .collect();
+        // Each node twice in the one above it.
+        let mut last = nodes.add(node(0.0, Vec::new(), None));
+        all.push(last.clone());
+        for _ in 0..doubled {
+            last = nodes.add(node(0.0, vec![last.clone(), last], None));
+            all.push(last.clone());
+        }
+        world.insert_resource(nodes);
+        world
+            .run_system_once(move |held: HeldAssets<'_>| {
+                held.model(&all, &Assets::<Image>::default()).is_some()
+            })
+            .unwrap()
+    };
+    assert!(is_copied(MOST_TRIANGLES / 2, 2, 5));
+    assert!(!is_copied(MOST_TRIANGLES / 2, 3, 0));
+    assert!(!is_copied(1, 1, 25));
 }

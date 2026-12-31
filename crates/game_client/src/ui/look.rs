@@ -65,7 +65,8 @@ pub(crate) fn framed(
     if frame.border.is_some() {
         let width = frame.border_width.map_or(theme.button_border, f32::from);
         let width = if theme.has_contrast() {
-            width.max(LEAST_BORDER)
+            // A pack that wants its buttons' thinner in contrast has these so too.
+            width.max(LEAST_BORDER.min(theme.button_border))
         } else {
             width
         };
