@@ -2,7 +2,7 @@
 //! 2026-12-12) and its phases ([`ClientPhase`]).
 //!
 //! When the announcement names a list of the server's files, the client asks for the list, then
-//! for the files it has not ([`super::server_files`]), draws the session from them, and only then
+//! for the files it has not ([`super::server_files`]), has the session drawn from them, and only then
 //! asks for the snapshot; [`Downloading`] says how far it is. Each part received starts the
 //! deadline again.
 //!
@@ -39,8 +39,7 @@ use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
 use super::connection::ConnectionSettings;
 use super::inventory::ServerScreens;
-use super::server_files::apply::{self, ServerFiles};
-use super::server_files::{Fetch, FetchError, SessionFolder, Store};
+use super::server_files::{Fetch, FetchError, ServerFiles, SessionFolder, Store};
 use crate::app_state::AppState;
 use crate::block_textures::look_files::LookFiles;
 use crate::local_player::LocalPlayer;
@@ -138,7 +137,6 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<RequestedSnapshot>(app);
     crate::session::reset_on_leave::<PreGameDeadline>(app);
     crate::session::reset_on_leave::<Downloading>(app);
-    apply::plugin(app);
     app.add_systems(
         OnExit(AppState::Session),
         forget_packs.in_set(crate::session::SessionReset),
@@ -245,7 +243,7 @@ fn answer_pre_game(
                     if let Some(folder) = folder {
                         // Applied before the next frame: the snapshot, whose looks these
                         // files are, cannot come sooner.
-                        commands.queue(move |world: &mut World| draw_from(world, folder));
+                        commands.trigger(FilesReady(Some(folder)));
                     }
                     requested.asked = true;
                     sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
@@ -561,11 +559,13 @@ fn fail_files(
     commands.trigger(Disconnect { entity: client });
 }
 
-/// [`apply::apply`], a failure ending the connection.
-fn draw_from(world: &mut World, folder: SessionFolder) {
-    let Err(error) = apply::apply(world, folder) else {
-        return;
-    };
+/// Every file of the server's is here, in this folder: the session is to be drawn from it, before the next
+/// frame. Whoever does takes it; dropped, it goes from the disk.
+#[derive(Event, Debug)]
+pub(crate) struct FilesReady(pub(crate) Option<SessionFolder>);
+
+/// The server's files are here and cannot be drawn: the connection ends, and the player is told why.
+pub(crate) fn end_for_files(world: &mut World, error: &anyhow::Error) {
     error!(%error, "the server's files cannot be drawn: disconnecting");
     let notice = Said::with("mossholm.lost.bad_files", &[&format!("{error:#}")]);
     let clients: Vec<Entity> = world

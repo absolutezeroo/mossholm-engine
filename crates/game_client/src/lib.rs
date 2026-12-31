@@ -37,6 +37,7 @@ mod scene_light;
 mod schedule;
 mod screens;
 mod search;
+mod server_content;
 mod session;
 pub mod settings;
 mod shading;
@@ -150,6 +151,7 @@ impl Plugin for ClientCorePlugin {
                 session::plugin,
                 world_picture::leave_with_the_session,
                 net::plugin,
+                server_content::plugin,
                 terrain::chunks::plugin,
                 terrain::light::plugin,
                 terrain::meshing::plugin,

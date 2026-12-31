@@ -1,5 +1,5 @@
 //! Makes the client draw from another content folder: a server's, for the session
-//! ([`super::Fetch::session_folder`]), then the program's again when the session ends.
+//! ([`FilesReady`]), then the program's again when the session ends.
 //!
 //! The block textures and their looks, the pictures and models of the items, and the words are
 //! read again from the folder; the screens, their pictures ([`PictureSource`]) and the skies
@@ -14,20 +14,12 @@ use bevy::asset::io::AssetSourceBuilder;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use super::SessionFolder;
 use crate::app_state::AppState;
 use crate::content;
 use crate::content::ContentDir;
+use crate::net::{FilesReady, ServerFiles, SessionFolder, end_for_files};
 use crate::screens::PictureSource;
 use crate::terrain;
-
-/// Where the server's files are kept and how much of them stays, and the content folder the
-/// program started with. Without a place to keep them, a server with files cannot be joined.
-#[derive(Resource, Clone, Debug)]
-pub(crate) struct ServerFiles {
-    pub(crate) program: PathBuf,
-    pub(crate) store: Option<PathBuf>,
-}
 
 /// The name of the asset source rooted where the session folders are made.
 const PICTURE_SOURCE: &str = "session";
@@ -55,7 +47,7 @@ struct Applied(
 );
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(
+    app.add_observer(draw_from).add_systems(
         OnExit(AppState::Session),
         restore
             .run_if(resource_exists::<Applied>)
@@ -65,8 +57,20 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
+/// It changes the whole world: once the handshake's system is over.
+fn draw_from(mut ready: On<'_, '_, FilesReady>, mut commands: Commands<'_, '_>) {
+    let Some(folder) = ready.event_mut().0.take() else {
+        return;
+    };
+    commands.queue(move |world: &mut World| {
+        if let Err(error) = apply(world, folder) {
+            end_for_files(world, &error);
+        }
+    });
+}
+
 /// Draws the session from `folder`. An error leaves what was drawn until now, and removes it.
-pub(crate) fn apply(world: &mut World, folder: SessionFolder) -> anyhow::Result<()> {
+fn apply(world: &mut World, folder: SessionFolder) -> anyhow::Result<()> {
     read(world, folder.path())?;
     if let Some(name) = folder.path().file_name().and_then(|name| name.to_str()) {
         world.insert_resource(PictureSource(format!("{PICTURE_SOURCE}://{name}/")));

@@ -1,6 +1,6 @@
 //! The files a server sends (ADR 0012, amendment of 2026-12-26): which of them this client
 //! lacks, their parts put back together and checked, the cache they are kept in by hash, and
-//! the folder a session then reads its packs from ([`apply`]).
+//! the folder a session then reads its packs from (`server_content`).
 //!
 //! Nothing is written before its hash matches the server's list, and a path of that list is one
 //! `game_content::assets` accepts, so it stays under the folder it is joined to. A file is
@@ -9,8 +9,6 @@
 //!
 //! Planning ([`Fetch::new`]) and building the folder ([`Fetch::session_folder`]) read and write
 //! many files: the handshake runs them on the I/O pool.
-
-pub(crate) mod apply;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -21,10 +19,19 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 
 use bevy::log::{debug, warn};
+use bevy::prelude::Resource;
 use game_content::assets::{
     AssetEntry, AssetError, AssetManifest, MAX_ASSET_FILE_BYTES, is_asset_path, served_form,
 };
 use game_protocol::AssetSet;
+
+/// Where the server's files are kept and how much of them stays, and the content folder the
+/// program started with. Without a place to keep them, a server with files cannot be joined.
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct ServerFiles {
+    pub(crate) program: PathBuf,
+    pub(crate) store: Option<PathBuf>,
+}
 
 /// Why the server's files cannot be used.
 #[derive(Debug, thiserror::Error)]

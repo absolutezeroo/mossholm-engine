@@ -25,9 +25,11 @@ pub(crate) use creatures::{CreaturesTake, CreaturesTold};
 pub use pre_game::ClientPhase;
 pub(crate) use pre_game::Downloading;
 pub(crate) use pre_game::ServerPacks;
-pub(crate) use server_files::apply::{ServerFiles, SessionPictures};
 pub mod view_distance;
 mod world_sync;
+
+pub(crate) use pre_game::{FilesReady, end_for_files};
+pub(crate) use server_files::{ServerFiles, SessionFolder};
 
 pub use world_sync::ChunkRevisions;
 pub use world_sync::WorldInbox;

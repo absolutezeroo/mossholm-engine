@@ -106,15 +106,13 @@ domain critters
 domain sounds
 domain character
 domain scene_light
+domain server_content
 domain emotes
 domain settings
 domain video
 domain menu
 domain debug
 
-up net character # the other players are drawn as they are placed, and a server's files change their looks
-up net player # which one is the local player, and where its camera looks from
-up net screens # a session drawn from a server's files says where the screens read theirs
 up player console # nobody walks while they type
 up player menu # nobody walks behind a menu
 up player screens # nobody walks behind a screen
