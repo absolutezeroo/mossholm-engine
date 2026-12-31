@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use game_content::creatures::FluidWays;
+use game_content::skies::Daylight;
 use game_protocol::CreatureId;
 use game_sim::{Bodies, DayAnchor, TICK_HZ, VoxelWorld};
 use game_voxel::registry::BlockType;
@@ -19,6 +20,7 @@ use game_voxel::{
 
 use super::harmed::DiesOf;
 use super::rules::{Rules, Step, Test};
+use super::senses::HowLoud;
 use super::{
     Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, Kind, KindId, Kinds, Land, Over, floor_near,
     what_hurts,
@@ -126,7 +128,8 @@ pub fn run_creature_lab(
     lab: &CreatureLab,
 ) -> Result<CreatureLabReport, CreatureLabError> {
     let (kinds, bodies, day, harms) = read(blocks, content)?;
-    live(&kinds, (blocks, &bodies, &harms), day.anchor(), lab)
+    let days = (day.anchor(), content.rules.daylight);
+    live(&kinds, (blocks, &bodies, &harms), days, lab)
 }
 
 /// The creatures, the bodies, the days and the harms of a world to be made of `blocks` and `content`.
@@ -142,7 +145,7 @@ fn read(
     let perils = what_hurts(blocks, (&flow, &touch));
     let kinds = Kinds::new(
         &content.content.creatures,
-        Some(&bodies),
+        (Some(&bodies), &HowLoud::new(&rules.noises, &bodies)),
         (Some(blocks), Some(&content.content.items)),
         &perils,
     );
@@ -212,7 +215,7 @@ struct Lived {
 fn live(
     kinds: &Kinds,
     (blocks, bodies, harms): (&BlockRegistry, &Bodies, &TouchRules),
-    day: &DayAnchor,
+    (day, daylight): (&DayAnchor, Daylight),
     lab: &CreatureLab,
 ) -> Result<CreatureLabReport, CreatureLabError> {
     if !(lab.days > 0.0 && lab.days <= MOST_DAYS) {
@@ -267,7 +270,8 @@ fn live(
     };
     let ticks = ((f64::from(lab.days) * f64::from(day_ticks)).ceil() as u64).max(1);
     for tick in 0..ticks {
-        creatures.tick(kinds, land, Over::at(day.hour(tick)), usize::MAX);
+        let over = Over::under(daylight, day.hour(tick));
+        creatures.tick(kinds, land, over, usize::MAX);
         // No script hears of it.
         creatures.news.clear();
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);

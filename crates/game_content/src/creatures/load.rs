@@ -16,7 +16,7 @@ use super::{
     MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
     MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
     MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
-    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, SEEKS_RANGE,
+    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE,
     SENSES_EVERY_S_RANGE, SENSES_RANGE, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice,
     WITHIN_RANGE, WhenStruck, Who, Worth,
 };
@@ -711,12 +711,24 @@ impl Checks<'_> {
         let CreatureSenses {
             sees,
             hears,
+            through_walls,
+            asleep,
             smells,
             every_s,
+            remembers_s,
+            blames_s,
         } = senses;
         if let Some(sight) = sees {
             self.within("senses.sees.range", sight.range, SENSES_RANGE);
             self.within("senses.sees.dark", sight.dark, 0.0..=1.0);
+            self.within("senses.sees.sneaking", sight.sneaking, 0.0..=1.0);
+            let (dark, whole) = sight.lit;
+            if dark >= whole || whole > MAX_LIGHT_LEVEL {
+                self.refuse(format!(
+                    "`senses.sees.lit` is ({dark}, {whole}), expected a light, then a greater one, 0 to \
+                     {MAX_LIGHT_LEVEL}"
+                ));
+            }
             // Not `<=`: no number is refused too.
             if !(sight.angle > 0.0 && sight.angle <= 360.0) {
                 let angle = sight.angle;
@@ -726,8 +738,12 @@ impl Checks<'_> {
             }
         }
         self.within("senses.hears", *hears, 0.0..=3.0);
+        self.within("senses.through_walls", *through_walls, 0.0..=1.0);
+        self.within("senses.asleep", *asleep, 0.0..=1.0);
         self.within("senses.smells", *smells, SENSES_RANGE);
         self.within("senses.every_s", *every_s, SENSES_EVERY_S_RANGE);
+        self.within("senses.remembers_s", *remembers_s, REMEMBERS_S_RANGE);
+        self.within("senses.blames_s", *blames_s, REMEMBERS_S_RANGE);
     }
 
     fn feeling(&mut self, at: &str, feeling: &mut Feeling, known: &Known<'_>, own: &mut Own) {

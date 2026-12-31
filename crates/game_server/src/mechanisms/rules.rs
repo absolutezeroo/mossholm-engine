@@ -7,10 +7,12 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
+use game_content::bodies::BodyNoises;
 use game_content::items::{
     ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems, StrikingItems,
 };
 use game_content::screens::SlotRules;
+use game_content::skies::Daylight;
 use game_content::statuses::PackStatuses;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockRegistry};
@@ -127,6 +129,10 @@ pub struct ContentRules {
     pub lying: Arc<LyingItems>,
     /// The blocks that work alone, and what slots take: likewise.
     pub works: BlockWorks,
+    /// How far creatures hear what the bodies do, by the name of the body: likewise.
+    pub noises: Arc<BodyNoises>,
+    /// The light that falls from the open sky, as creatures go by it: likewise.
+    pub daylight: Daylight,
 }
 
 impl ContentRules {
@@ -166,6 +172,8 @@ impl ContentRules {
             fuels,
             accepts: _,
             slots,
+            noises,
+            daylight,
             // Resolved by the recipes' table, where the edits read them.
             worked: _,
             pouring: _,
@@ -208,6 +216,8 @@ impl ContentRules {
                 fuels: fuels.clone(),
                 slots: slots.clone(),
             })),
+            noises: Arc::new(noises.clone()),
+            daylight: *daylight,
         }
     }
 }

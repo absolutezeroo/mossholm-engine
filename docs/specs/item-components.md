@@ -308,11 +308,13 @@ Whole numbers in percent, as the `body` of a status: `game_sim` holds no fractio
 | `floats` | how much of it is out of what it floats in, 0 to 100; `sinks` for a stone | 25 |
 | `bounce` | the part of its speed it keeps as it meets a floor or a wall, 0 to 90 | 0; the floor's own `surface` is added |
 | `slides` | how much it keeps sliding, 0 to 400 of what the floor gives | 100 |
-| `taken_after_s` | before it can be picked up, 0 to 60; who threw it waits 1.5 s more | 0.5 |
+| `taken_after_s` | before it can be picked up, 0 to 60 | 0.5 |
+| `thrower_waits_s` | how much longer who threw it waits, 0 to 60 | 1.5 |
+| `taken_within` | how far around a player it is picked up, 0 to 4 blocks; half as far above and below; past the default, with nothing solid on the way | 1 |
 | `joins_within` | how near one alike is, both at rest, to become one with it, 0 (never) to 2 blocks | 0.5 |
 
 - **The motion is told to the clients**, with the item's type: they draw the way with the server's function. `lasts`,
-  `survives`, `taken_after_s` and `joins_within` stay the server's.
+  `survives`, `taken_after_s`, `thrower_waits_s`, `taken_within` and `joins_within` stay the server's.
 - **Whatever it is, it comes to rest**: a rebound under a small speed is none, `bounce` stays under 100, a gravity of 0
   still ends in the air's drag. One at rest costs nothing (ADR 0091), and the budget per tick bounds the others.
 - `joins_within` is looked at once, as a stack comes to rest, in the cells around it; never again and again.

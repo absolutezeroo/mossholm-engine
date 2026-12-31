@@ -85,7 +85,7 @@ pub const MAX_STEP_BLOWS: u8 = 32;
 pub const GROWS_S_RANGE: RangeInclusive<f32> = 1.0..=604_800.0;
 /// The most a creature trusts a player, in thousandths.
 pub const MAX_TRUST: i32 = 100_000;
-/// How seldom a creature may look about it, in seconds: well under what it takes to forget one.
+/// How seldom a creature may look about it, in seconds.
 pub const SENSES_EVERY_S_RANGE: RangeInclusive<f32> = 0.0..=5.0;
 /// How far the others of its group may be, in blocks.
 pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
@@ -93,6 +93,8 @@ pub const GROUP_WITHIN_RANGE: RangeInclusive<f32> = 4.0..=48.0;
 pub const GROUP_MOST_RANGE: RangeInclusive<u8> = 2..=32;
 /// How long between two calls that a creature makes by itself, in seconds.
 pub const VOICE_EVERY_S_RANGE: RangeInclusive<f32> = 0.5..=3600.0;
+/// How long a creature may remember one it senses no more, or hold one to be the cause of what it feels, in seconds.
+pub const REMEMBERS_S_RANGE: RangeInclusive<f32> = 0.1..=600.0;
 /// How far a creature may sense another, in blocks.
 pub const SENSES_RANGE: RangeInclusive<f32> = 0.0..=48.0;
 /// How deep a creature may go down at once, in blocks.
@@ -540,18 +542,29 @@ const fn its_group() -> Who {
 }
 
 /// How a creature knows that another, or a player, is there. One way is enough. It knows of the 8 nearest
-/// that matter to its file, and forgets one it has not sensed for 10 seconds.
-#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+/// that matter to its file, and forgets one it has not sensed for a while (`remembers_s`).
+///
+/// ```ron
+/// // Hard to come up to, by night as by day, and long to calm down
+/// senses: (sees: (range: 24, dark: 1, sneaking: 0.9), hears: 2, asleep: 1, remembers_s: 60, blames_s: 120)
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureSenses {
     /// What it sees, no block between; it sees nothing without it, nor while it sleeps.
     #[serde(default)]
     pub sees: Option<Sight>,
-    /// How well it hears, 0 to 3. At 1: a step at 8 blocks, a run at 16, a block broken or placed at 24. One
-    /// that sneaks or stands makes no noise. It hears half as well while it sleeps, and through a wall. The same
-    /// work in the same place is heard less and less.
+    /// How well it hears, 0 to 3. At 1, as far as the body of the other says (`noise`, in a file of `bodies/`): a step at
+    /// 8 blocks, a run at 16, a block broken or placed at 24 without it. One that sneaks or stands makes no noise. The
+    /// same work in the same place is heard less and less.
     #[serde(default)]
     pub hears: f32,
+    /// What a wall leaves of how far it hears, 0 to 1. The calls it heeds go through walls.
+    #[serde(default = "half")]
+    pub through_walls: f32,
+    /// What is left of how well it hears while it sleeps or hides, 0 to 1.
+    #[serde(default = "half")]
+    pub asleep: f32,
     /// How far it smells, in blocks, through walls: 0 to 48.
     #[serde(default)]
     pub smells: f32,
@@ -559,21 +572,63 @@ pub struct CreatureSenses {
     /// far from all without it. For small ones that come in numbers; what strikes it or what it hears still wakes it.
     #[serde(default)]
     pub every_s: f32,
+    /// How long it remembers where one was that it senses no more, in seconds, 0.1 to 600.
+    #[serde(default = "ten_seconds")]
+    pub remembers_s: f32,
+    /// How long the one that struck it, or that a call it heeds was about, is a `cause` of what it feels, whatever this
+    /// file says of its kind, in seconds, 0.1 to 600.
+    #[serde(default = "half_a_minute")]
+    pub blames_s: f32,
+}
+
+impl Default for CreatureSenses {
+    /// What `()` says: it senses nothing.
+    fn default() -> Self {
+        Self {
+            sees: None,
+            hears: 0.0,
+            through_walls: half(),
+            asleep: half(),
+            smells: 0.0,
+            every_s: 0.0,
+            remembers_s: ten_seconds(),
+            blames_s: half_a_minute(),
+        }
+    }
+}
+
+const fn ten_seconds() -> f32 {
+    10.0
+}
+
+const fn half_a_minute() -> f32 {
+    30.0
 }
 
 /// What a creature sees.
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sight {
-    /// How far, in blocks: 0 to 48. Half of it for one that sneaks.
+    /// How far, in blocks: 0 to 48.
     pub range: f32,
     /// How wide, in degrees, its front in the middle: above 0, to 360.
     #[serde(default = "all_around")]
     pub angle: f32,
-    /// What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day. One in a light of 9 or
-    /// more, of 15, is seen from the whole of it, and one under the night sky, 4, from this part.
+    /// What the dark leaves of `range`, 0 to 1: 1 for one that sees at night as by day.
     #[serde(default = "half")]
     pub dark: f32,
+    /// The light, from 0 to 15, in which one is in the dark, and the one from which it is seen from the whole of
+    /// `range`; between the two, from a part. `(4, 9)` without it: 4 is the light of the night, unless the sky says
+    /// otherwise (`daylight`).
+    #[serde(default = "night_to_day")]
+    pub lit: (u8, u8),
+    /// What is left of `range` for one that sneaks, 0 to 1: 1 for one that nobody comes up to unseen.
+    #[serde(default = "half")]
+    pub sneaking: f32,
+}
+
+const fn night_to_day() -> (u8, u8) {
+    (4, 9)
 }
 
 const fn half() -> f32 {
@@ -594,8 +649,8 @@ pub enum Who {
     /// `"#pack:name"`.
     OneOf(Vec<String>),
     /// The one it knows that moves this gauge of its own the most, by what it `feels`: who it fears, who it
-    /// is drawn to. For 30 seconds, also the one that a call it `heeds` was about, and the one that struck it, by what
-    /// that adds to the gauge.
+    /// is drawn to. For a while (`blames_s` of its `senses`), also the one that a call it `heeds` was about, and the one
+    /// that struck it, by what that adds to the gauge.
     Cause(String),
     /// The one that leads its group; none when it leads it itself, or is alone.
     Leader,
@@ -668,7 +723,8 @@ pub enum CreatureTest {
     HoldsOn,
     /// They are so many in its group at least, itself counted: alone is `not(group_of(2))`.
     GroupOf(u8),
-    /// The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4.
+    /// The light where it is, from 0 to 15, is from the least to the most: the night sky gives 4, unless its file says
+    /// otherwise (`daylight`).
     Lit {
         #[serde(default)]
         least: u8,
@@ -791,7 +847,7 @@ pub enum Step {
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
     },
-    /// Sleeps: it sees nothing, hears half as well, and plays the act `sleep`.
+    /// Sleeps: it sees nothing, hears less well (`asleep` of its `senses`), and plays the act `sleep`.
     Sleep {
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,
@@ -901,7 +957,7 @@ pub enum Step {
         pace: Pace,
     },
     /// Hides where it stands, in the ground or in a hole: nobody senses it, nor strikes it, nor uses anything on it. It sees
-    /// nothing, hears half as well, and plays the act `hide`.
+    /// nothing, hears less well (`asleep` of its `senses`), and plays the act `hide`.
     Hide {
         /// How long, in seconds: a number, or the least and the most, 0 to 3600.
         s: Between,

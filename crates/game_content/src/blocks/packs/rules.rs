@@ -1,5 +1,6 @@
-//! What the server follows of a set of packs: the rules of the blocks and items it alone reads, gathered once the
-//! packs are judged and the blocks have their registry. A component read here and its field go together.
+//! What the server follows of a set of packs: the rules of the blocks and items it alone reads, and what it alone
+//! reads of the bodies and the skies, gathered once the packs are judged and the blocks have their registry. A component
+//! read here and its field go together.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,8 +15,10 @@ use super::super::components::{
 use super::super::tags::BlockTag;
 use super::super::{BlockEntry, CollapseRule, FallRule, Flooding, FluidRule, RevertRule};
 use super::shown::Shown;
+use crate::bodies::BodyNoises;
 use crate::items::ItemRules;
 use crate::screens::ScreenDef;
+use crate::skies::Daylight;
 
 /// What the blocks of a set of packs do on their own, by type name: server-side data, never in the
 /// registry, its snapshot or its hash (clients see the cells change). One value from here to the
@@ -98,6 +101,10 @@ pub struct ServerRules {
     pub accepts: BTreeMap<String, Vec<(std::ops::Range<u16>, crate::screens::Accepts)>>,
     /// What those slots take, once the server has read the recipes and the tags of items.
     pub slots: crate::screens::SlotRules,
+    /// How far creatures hear what the bodies do, by the name of the body.
+    pub noises: BodyNoises,
+    /// The light that falls from the sky of the worlds, for the creatures.
+    pub daylight: Daylight,
 }
 
 impl ServerRules {
@@ -113,6 +120,7 @@ impl ServerRules {
             BTreeMap<String, Vec<(std::ops::Range<u16>, crate::screens::Accepts)>>,
         ),
         items: ItemRules,
+        (noises, daylight): (BodyNoises, Daylight),
     ) -> Self {
         let all = || blocks.iter().copied();
         let ItemRules {
@@ -171,6 +179,8 @@ impl ServerRules {
             pouring,
             accepts,
             slots: crate::screens::SlotRules::default(),
+            noises,
+            daylight,
         }
     }
 }

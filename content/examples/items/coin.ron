@@ -1,4 +1,6 @@
-// What `scripts/shop.luau` is paid in.
+// What `scripts/shop.luau` is paid in. One that lies on the ground comes to whoever walks near it, sooner and from
+// further than other items; whoever threw it waits as long as ever.
 (
     stack: (max: 999),
+    lies: (taken_after_s: 0.2, thrower_waits_s: 1.8, taken_within: 2),
 )

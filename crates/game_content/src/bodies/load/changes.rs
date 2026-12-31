@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use super::{Body, BodyFile, BodySource, parsed, problem};
+use super::{BodyFile, BodySource, Says, parsed, problem};
 use crate::checks::Checks;
 use crate::pack::{PackManifest, pack_set};
 use crate::{ContentError, file_stem};
@@ -57,7 +57,7 @@ pub(super) struct Changes<'a> {
 struct Change<'a> {
     file: String,
     pack: &'a str,
-    says: Body,
+    says: Says,
 }
 
 /// What the packs change of the bodies `known`, those that have a file.
@@ -156,7 +156,7 @@ impl<'a> Changes<'a> {
     }
 
     /// Those of the body `name`, each with its file, the one that has the last word first.
-    pub(super) fn of(&self, name: &str) -> impl Iterator<Item = (&str, &Body)> {
+    pub(super) fn of(&self, name: &str) -> impl Iterator<Item = (&str, &Says)> {
         let places = self.of.get(name).into_iter().flatten().rev();
         places.filter_map(move |&at| {
             let change = self.all.get(at)?;

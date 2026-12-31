@@ -11,6 +11,7 @@ use game_sim::{Bodies, BodyId, BodyState, Posture};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
 use super::rules::Rules;
+use super::senses::{HowLoud, Loudness};
 use crate::mechanisms::{FlowRules, TouchRules};
 
 /// One of [`Kinds`], for as long as they are the same.
@@ -21,6 +22,8 @@ pub(crate) struct KindId(usize);
 pub(crate) struct Kind {
     pub name: CreatureName,
     pub body: BodyId,
+    /// How far its body is heard.
+    pub(super) loud: Loudness,
     pub(super) rules: Rules,
     /// The groups of creatures it is in, by their whole names.
     tags: BTreeSet<Box<str>>,
@@ -89,10 +92,10 @@ pub(crate) struct Kinds(Vec<Kind>);
 
 impl Kinds {
     /// Those of `creatures` whose body is among `bodies`, in a world of `blocks` and of `items`, where a body
-    /// is to keep out of `perils` ([`what_hurts`]): the content was checked, so all of them.
+    /// is to keep out of `perils` ([`what_hurts`]) and is as loud as `loud` says: the content was checked, so all of them.
     pub(crate) fn new(
         creatures: &PackCreatures,
-        bodies: Option<&Bodies>,
+        (bodies, loud): (Option<&Bodies>, &HowLoud),
         (blocks, items): (Option<&BlockRegistry>, Option<&ItemRegistry>),
         perils: &Perils,
     ) -> Self {
@@ -113,7 +116,8 @@ impl Kinds {
         let kinds = kept.iter().map(|(name, body, creature)| Kind {
             name: name.clone(),
             body: *body,
-            rules: Rules::new(creature, &ids, (blocks, items), perils),
+            loud: loud.of(*body),
+            rules: Rules::new(creature, &ids, (blocks, items), (perils, loud.loudest())),
             tags: creatures.tags_of(name.as_str()).map(Into::into).collect(),
             scripted: ScriptUses::default(),
         });
@@ -217,6 +221,7 @@ mod tests {
         let kind = |name: &str| Kind {
             name: CreatureName::new(name).unwrap(),
             body: BodyId(1),
+            loud: Loudness::DEFAULT,
             rules: Rules::default(),
             tags: BTreeSet::new(),
             scripted: ScriptUses::default(),

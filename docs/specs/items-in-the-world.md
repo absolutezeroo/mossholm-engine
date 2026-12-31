@@ -75,14 +75,14 @@ Each names a number of this run, never the `ItemId`.
 | Which way it goes | the server's own position and view of the player, never the message's |
 | Thrown against a wall | it starts inside the thrower's own body, so never in a block |
 | A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |
-| Picking up | by walking over it, after half a second; two seconds for whoever threw it |
+| Picking up | by walking over it, after half a second; two seconds for whoever threw it, unless its item's `lies` says otherwise |
 | Inventory full | it stays; what fits is taken, the rest stays with its time |
 | Room comes back while standing on it | taken then: a change of the inventory asks again |
 | Where it goes | stacks that may take it first (`stacks_with`), then the hand's slot if empty, then the first empty one |
 | Two players in the same tick | the nearest; at equal distance the lowest `PlayerId`. One `Move`, so one winner |
 | Dead, spectator, noclip | picks up nothing |
 | A player leaving in that tick | leaves first or takes first, in the order of the tick; the stack follows (INV-27's planned scenario becomes its test) |
-| Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept |
+| Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept, and the later wait before it is picked up. Not while two players both wait for what they threw |
 | It falls in water | floats, carried by the current |
 | Lava, fire | a block says `destroys_items(harm: "ns:harm")`; an item says `lies: (survives: ["ns:harm"])`. Gone, with its sound |
 | A full holder in lava | its stacks go with it, each noted in the ledger |

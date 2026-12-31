@@ -1,6 +1,9 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
-use game_content::creatures::{CreatureSource, FluidWays, PackCreatures, load_creatures};
+use game_content::bodies::{BodyNoise, BodyNoises};
+use game_content::creatures::{
+    CreatureSenses, CreatureSource, FluidWays, PackCreatures, load_creatures,
+};
 use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{
     GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
@@ -9,6 +12,7 @@ use game_content::test_support::{
 use game_sim::HOUR;
 use game_voxel::{BlockId, ChunkStorage, LocalPos};
 
+use super::senses::{Loudness, MOST_HEARD, reach};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
 
@@ -60,10 +64,11 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
     let touch = TouchRules::new(&rules.touch, &harms, blocks);
     let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
     let perils = what_hurts(blocks, (&flow, &touch));
+    let loud = HowLoud::new(&rules.noises, &bodies);
     Shipped {
         kinds: Kinds::new(
             &creatures,
-            Some(&bodies),
+            (Some(&bodies), &loud),
             (Some(blocks), Some(&loaded.items)),
             &perils,
         ),
@@ -447,6 +452,7 @@ pub(super) fn player(feet: SubBlockPos) -> Met {
         eyes: 6636,
         half: 1229,
         loud: 8.0,
+        works: 24.0,
         sneaks: false,
         is_nothing: false,
         lit: None,
@@ -529,16 +535,75 @@ fn what_it_does_is_kept_to_be_told_when_it_changes() {
     assert_eq!(act(&creatures), (None, Some(met.who)));
 }
 
-/// A block broken is heard from farther than a step.
+/// How far each body is heard is for its file to say, and a value it leaves out is what it was before one could.
+#[test]
+fn a_body_is_as_loud_as_its_file_says() {
+    let bodies = shipped().bodies;
+    let noise = BodyNoise {
+        step: Some(U / 2),
+        run: None,
+        work: Some(40 * U),
+    };
+    let noises = [
+        ("mossholm_survival:cow".to_owned(), noise),
+        ("nobody:here".to_owned(), noise),
+    ];
+    let loud = HowLoud::new(&BodyNoises::from(noises), &bodies);
+    let cow = loud.of(bodies.named("cow").unwrap());
+    assert_eq!((cow.step, cow.run, cow.work), (0.5, 16.0, 40.0));
+    let plain = Loudness::DEFAULT;
+    assert_eq!((plain.step, plain.run, plain.work), (8.0, 16.0, 24.0));
+    assert_eq!(loud.of(bodies.named("wolf").unwrap()), plain);
+    assert_eq!(loud.of_player(None, &bodies), plain);
+    let of_cow = BodyState {
+        body: bodies.named("cow").unwrap(),
+        ..BodyState::default()
+    };
+    assert_eq!(loud.of_player(Some(&of_cow), &bodies), cow);
+    assert_eq!((loud.loudest(), HowLoud::default().loudest()), (40.0, 24.0));
+
+    let on_ground = |prev_buttons: u8| MoveState {
+        on_ground: true,
+        prev_buttons,
+        ..MoveState::default()
+    };
+    let (goes, stands) = (SimVel(SubBlockPos::new(9, 0, 0)), SimVel::default());
+    assert_eq!(cow.moved(goes, &on_ground(0)), 0.5);
+    assert_eq!(cow.moved(goes, &on_ground(MoveInput::SPRINT)), 16.0);
+    assert_eq!(cow.moved(goes, &on_ground(MoveInput::SNEAK)), 0.0);
+    assert_eq!(cow.moved(stands, &on_ground(0)), 0.0);
+    assert_eq!(cow.moved(goes, &MoveState::default()), 0.0, "in the air");
+}
+
+/// One looks no farther than the loudest noise there is, and never past a bound.
+#[test]
+fn it_looks_as_far_as_the_loudest_noise() {
+    let hears = |hears| CreatureSenses {
+        hears,
+        ..CreatureSenses::default()
+    };
+    assert_eq!(reach(&hears(1.0), 24.0), 24.0);
+    assert_eq!(reach(&hears(1.0), 48.0), 48.0);
+    assert_eq!(reach(&hears(3.0), 24.0), MOST_HEARD);
+    assert_eq!(reach(&hears(3.0), 48.0), MOST_HEARD);
+}
+
+/// A block broken is heard from farther than a step, as far as the body of who breaks it says.
 #[test]
 fn who_is_at_work_is_heard_from_far() {
+    assert!(hears_work_at_20_blocks(24.0));
+    assert!(!hears_work_at_20_blocks(16.0));
+}
+
+/// Whether one that hears at 1 knows of a player who breaks a block 20 blocks away, which is heard at `works`.
+fn hears_work_at_20_blocks(works: f32) -> bool {
     let file = TIMID.replace("sees: (range: 16), ", "");
     let shipped = shipped_and(&[("timid.ron", &file[..])]);
     let world = field();
     let mut creatures = Creatures::default();
     let id = shipped.put(&mut creatures, &world, "timid", 0, 0);
     let mut met = player(feet(20, 0, 0));
-    met.loud = 0.0;
+    (met.loud, met.works) = (0.0, works);
     let knows = |creatures: &Creatures| {
         let land = shipped.land(&world);
         let lines = creatures.why(id, &shipped.kinds, land, MORNING).unwrap();
@@ -554,7 +619,7 @@ fn who_is_at_work_is_heard_from_far() {
         creatures.meet(vec![met], &shipped.kinds);
         creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
     }
-    assert!(knows(&creatures));
+    knows(&creatures)
 }
 
 /// Both ways: a hunter follows what it hunts, which runs from it.

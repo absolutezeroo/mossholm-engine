@@ -307,6 +307,7 @@ fn one_of_each() -> Vec<Component> {
                 ends: Vec::new(),
                 resets_fall: false,
                 harm: None,
+                every_ms: 500,
             },
             reactions: Vec::new(),
         },

@@ -589,7 +589,8 @@ harm `Harmed::take` let through since the last tick, or, each second, the one th
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
-world's ids. In a tick, of each kind the strongest harms, and that kind waits its time before it may
+world's ids. In a tick, of each kind what takes the most as time passes harms (`Hit::outdoes`), and that kind waits its time (the `every_ms` of the
+block or of the fluid, which takes at once what that time is worth of its `damage` a second) before it may
 again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
 what the block under it `cushions`. A glide ends a fall in the ticks it comes down no faster than its body glides, not
 while it still slows. Through blocks (noclip), nothing touches.
@@ -719,14 +720,19 @@ holds one way until it ends, looking ahead as far as it goes between two looks. 
 comes down first. No way is searched for. In a fluid it lets go and swims. A push makes it let go (`push_from`). Its row does not say that it held on: `holds_again` (`kept.rs`) finds it again from what is before it or over it. `gauges/harm.rs`: one that holds on ends its fall. The lab ignores `clings`: its field is flat. Tests: `mind/tests/clings.rs`.
 
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
-`Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
+`Creatures::about` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for
-hearing), eight are remembered for ten seconds, and `feels` moves its gauges by the time since the last look. A block
+hearing), eight are remembered for as long as its file says (`Rules::remembers`), and `feels` moves its gauges by the time since the last look. A block
 broken or placed (`FrameEdits::at_work`) wakes at once those that hear it, and is heard for a
 second by those that just looked. A player who builds without paying is known and moves no gauge; the dead are not there.
 
 How far one is seen goes by the light at its place, for those whose file says `dark` (`creatures/over.rs`: the hour, the weather and the
-sky of this tick, and `Lights`, which keeps each cell's light a while); through a wall, what is heard is halved.
+sky of this tick, and `Lights`, which keeps each cell's light a while). What falls from the open sky by the hour is the `daylight` of the
+file of the sky (`WorldDaylight`); what a wall, sleep, sneaking and the dark leave of each sense, that of the creature.
+
+How loud one is, is said by the file of its body (`noise`): `HowLoud` has it by `BodyId`, for creatures and players alike, beside
+`Bodies`, which clients have too and which knows nothing of it. `Rules::reach`, how far a kind looks, is worked out once from the loudest body of all, and stops at
+`MOST_HEARD`, whatever the files say: a look costs the chunks it goes through.
 
 **Groups** (`creatures/herd.rs`). Every 45 ticks, and when one of them is gone, a creature with a `group` sorts those of its
 kinds around by age (the number they are saved under) and takes its place: every one of them finds the same leader, with
@@ -754,7 +760,7 @@ new speed: the clients step it from there.
 and thinks again at the tick it lands, where the thought `deals` it. `Creatures::tick` gathers them; `land_blows`, once all have thought and moved, judges each by where both are: the reach and half a block, and
 nothing solid between (`game_sim::struck`). So the order of thoughts changes nothing. Between two looks an attacker keeps its eyes on that one (`Creatures::quarry`), but for one that hides. One
 killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `gauges::StruckPlayers`, and `gauges/by_creatures.rs` deals it
-in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for 30 seconds (`Inner::blames`), so that `cause` finds one this kind feels nothing for by itself.
+in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for a while (`Inner::blames`, as long as `blames_s` of the file says), so that `cause` finds one this kind feels nothing for by itself.
 
 **Homes and hiding.** `Mind::settles` takes the first place it stands on for its home, on what its file says; a `go_home` that finds no way gives it up. One at the step `hide` is
 `Rests::Hidden`: `about`, `boxes_back`, `found_at` and `touched` pass it over. `Herd::young_of` looks for its young, by the row of their mother, only for a kind whose file speaks of them.
@@ -855,7 +861,14 @@ is that chunk's. One that a full chunk above or below refuses rests at the edge,
 `inventory/lying.rs` holds what the stacks are (`LyingStacks`, one `Inventory` a chunk) and does all that changes one.
 `lie` runs once a simulated tick, after what each player did in it: reads, motion, crossings, joins, ends,
 then what each player walks over, the nearest first and then the lowest `PlayerId`. What did not fit is not tried again
-until the inventory changes. `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
+until the inventory changes. How long after it came and from how far is its item's to say (`lies`): `lying/rules.rs` works
+it out into ticks and units as the world opens, a stack takes them with it as it comes (`Lies::taken_from`, `thrower`,
+`within`), and `reached` looks as far as the furthest of all the items, then judges each by its own. One read again from
+the save waits for nobody. Two that join keep the later waits (`Lies::waits_with`), and do not when two players still wait
+for what they threw. Past the engine's own reach (`TAKEN_WITHIN`), one about to be taken is only once nothing solid is on
+the way from the middle of the player (`is_way_open`, by `game_sim::struck`, as a creature's blow); a way that was closed is
+looked at again a third of a second later (`Hidden`), so that a pile behind a wall costs little.
+`SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 

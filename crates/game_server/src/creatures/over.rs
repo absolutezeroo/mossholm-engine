@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_content::skies::Daylight;
 use game_sim::{Skies, TICK_HZ, VoxelWorld};
 use game_voxel::light::MAX_LIGHT_LEVEL;
 use game_voxel::{BlockPos, BlockRegistry};
 
-use super::light::{level, of_the_sky};
+use super::light::{WorldDaylight, level, of_the_sky};
 use super::{Land, hour};
 use crate::skies::{Stretch, WorldDay, WorldWeather};
 use crate::world::{ServerSky, WorldClock};
@@ -26,6 +27,8 @@ const MOST_PLACES: usize = 512;
 pub(crate) struct Over<'a> {
     /// In the units of [`game_sim::HOUR`], under a day.
     pub hour: u32,
+    /// How much light falls from the open sky by the hour.
+    pub daylight: Daylight,
     /// The name of the weather, where there is one.
     pub weather: Option<&'a str>,
     /// `None`: open everywhere.
@@ -37,8 +40,17 @@ impl Over<'static> {
     pub(crate) const fn at(hour: u32) -> Self {
         Self {
             hour,
+            daylight: Daylight::DEFAULT,
             weather: None,
             sky: None,
+        }
+    }
+
+    /// The same under another light of the sky.
+    pub(crate) const fn under(daylight: Daylight, hour: u32) -> Self {
+        Self {
+            daylight,
+            ..Self::at(hour)
         }
     }
 }
@@ -55,7 +67,7 @@ impl Over<'_> {
 
     /// The light at `at`, from 0 to 15, worked out from the blocks around.
     pub(super) fn light(&self, land: Land<'_>, at: BlockPos) -> u8 {
-        let falls = of_the_sky(self.hour);
+        let falls = of_the_sky(self.daylight, self.hour);
         (self.sky).map_or(falls, |sky| level(land, sky, at, falls))
     }
 }
@@ -73,7 +85,7 @@ pub(super) struct Lights {
 impl Lights {
     /// The light at `at` at the tick `now`: as it is, or was a moment ago nearby.
     pub fn at(&mut self, land: Land<'_>, over: Over<'_>, at: BlockPos, now: u64) -> u8 {
-        let sky = of_the_sky(over.hour);
+        let sky = of_the_sky(over.daylight, over.hour);
         let open = over.falls_to((land.world, land.blocks), at);
         if open && sky >= MAX_LIGHT_LEVEL {
             return sky;
@@ -111,6 +123,7 @@ pub(crate) struct Above<'w, 's> {
     weather: Option<Res<'w, WorldWeather>>,
     skies: Option<Res<'w, Skies>>,
     sky: Option<Res<'w, ServerSky>>,
+    daylight: Option<Res<'w, WorldDaylight>>,
     /// The weather as it was last worked out: it is drawn from numbers, at some cost.
     stretch: Local<'s, Option<Stretch>>,
 }
@@ -125,6 +138,7 @@ impl Above<'_, '_> {
         });
         Over {
             hour: hour(self.day.as_deref(), self.clock.as_deref()),
+            daylight: self.daylight.as_deref().copied().unwrap_or_default().0,
             weather,
             sky: self.sky.as_deref(),
         }

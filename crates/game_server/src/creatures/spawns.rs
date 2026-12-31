@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
+use game_content::skies::Daylight;
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{ColumnKey, LandGiven};
 use game_protocol::{CreatureId, PlayerId};
@@ -23,7 +24,7 @@ use game_voxel::registry::BlockType;
 use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::splitmix64;
 
-use super::light::{level, of_the_sky};
+use super::light::{WorldDaylight, level, of_the_sky};
 use super::mind::{Draws, is_between};
 use super::rules::hours;
 use super::senses::{apart, sees_through, turned_from};
@@ -158,6 +159,8 @@ struct Site<'a> {
     sky: &'a ServerSky,
     generator: Option<&'a ChunkGenerator>,
     hour: u32,
+    /// How much light falls from the open sky by the hour.
+    daylight: Daylight,
 }
 
 /// Where the ground of a column is.
@@ -265,7 +268,8 @@ impl Site<'_> {
                 .is_none_or(|open| self.sky.falls_to(land.world, land.blocks, at) == open)
             && (place.biomes.as_ref()).is_none_or(|biomes| biomes.has(self.biomes(at)))
             && place.lit.is_none_or(|(least, most)| {
-                (least..=most).contains(&level(land, self.sky, at, of_the_sky(self.hour)))
+                let falls = of_the_sky(self.daylight, self.hour);
+                (least..=most).contains(&level(land, self.sky, at, falls))
             })
     }
 
@@ -636,7 +640,11 @@ pub(super) fn make_spawns(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
     (sky, generator): (Option<Res<'_, ServerSky>>, Option<Res<'_, ChunkGenerator>>),
-    (day, clock): (Option<Res<'_, WorldDay>>, Option<Res<'_, WorldClock>>),
+    (day, clock, daylight): (
+        Option<Res<'_, WorldDay>>,
+        Option<Res<'_, WorldClock>>,
+        Res<'_, WorldDaylight>,
+    ),
     players: Query<'_, '_, Playing>,
     mut creatures: ResMut<'_, Creatures>,
 ) {
@@ -654,6 +662,7 @@ pub(super) fn make_spawns(
         sky: &sky,
         generator: generator.as_deref(),
         hour: super::hour(day.as_deref(), clock.as_deref()),
+        daylight: daylight.0,
     };
     creatures.give_land(&spawns, &kinds, site, &limits);
     let players: Vec<Near> = (players.iter())

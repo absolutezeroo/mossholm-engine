@@ -27,6 +27,8 @@ engine's own.
 | `glide` | [BodyGlide](#bodyglide) | allowed | How it moves gliding, which only a status allows it. |
 | `feels` | [BodyFeels](#bodyfeels) | allowed | How much of what blocks do to a body it feels. |
 | `can` | [BodyCan](#bodycan) | allowed | What it is capable of. |
+| `cling` | [BodyCling](#bodycling) | allowed | How it moves holding on to solid blocks, where `can` says it does. |
+| `noise` | [BodyNoise](#bodynoise) | allowed | How far the creatures hear what it does. |
 
 ## BodyPostures
 
@@ -167,17 +169,41 @@ How much of what blocks do to a body it feels (ADR 0051); 0: nothing of it.
 
 ## BodyCan
 
-The modes it is capable of, every one when left out. What a player may do is asked too: a body
+The modes it is capable of, every one but `cling` when left out. What a player may do is asked too: a body
 that can fly gives nobody the right to.
 
-| Field | Value | Left out |
-|---|---|---|
-| `walk` | `true` or `false` | allowed |
-| `sprint` | `true` or `false` | allowed |
-| `sneak` | `true` or `false` | allowed |
-| `jump` | `true` or `false` | allowed |
-| `climb` | `true` or `false` | allowed |
-| `swim` | `true` or `false` | allowed |
-| `fly` | `true` or `false` | allowed |
-| `noclip` | `true` or `false` | allowed |
-| `glide` | `true` or `false` | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `walk` | `true` or `false` | allowed |  |
+| `sprint` | `true` or `false` | allowed |  |
+| `sneak` | `true` or `false` | allowed |  |
+| `jump` | `true` or `false` | allowed |  |
+| `climb` | `true` or `false` | allowed |  |
+| `swim` | `true` or `false` | allowed |  |
+| `fly` | `true` or `false` | allowed |  |
+| `noclip` | `true` or `false` | allowed |  |
+| `glide` | `true` or `false` | allowed |  |
+| `cling` | `true` or `false` | allowed | Holds on to any solid block: up its sides, along them, and under it. The only one that is no when left out. |
+
+## BodyCling
+
+Holding on to solid blocks (ADR 0097): up their sides, along them, and under them.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `speed` | number | allowed | How fast it goes, any way, in blocks per second. |
+| `sprint` | number | allowed | The share of `speed` its sprint reaches. |
+
+## BodyNoise
+
+How far what a body does is heard, in blocks, by a creature that hears at 1 (`senses`, in its file): 0 to 48, 0 being
+never. The body of a creature says it as that of a player. It is as loud on any ground, and makes no noise
+while it sneaks, stands or is off the ground.
+
+Read by the server alone, whose creatures hear: neither in the content hash nor sent, and so no field of `Body`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `step` | number of blocks | allowed | Its steps; 8 when left out. |
+| `run` | number of blocks | allowed | Its steps while it sprints; 16 when left out. |
+| `work` | number of blocks | allowed | A block that a player of this body breaks or places; 24 when left out. |

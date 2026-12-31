@@ -81,8 +81,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Containers, and stacks lying in the world
 
 - **Files**: `lying`
-- **Data**: the `container` component, `holds` and `lies` of an item. In the code: how far a player picks up, and how long after a
-  throw.
+- **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
+  and from how far it is picked up. In the code: how near two alike join, and how many go or are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
   `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. A mode says who may throw
@@ -90,9 +90,9 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`, `MS-12`, `MS-13`
+- **Holes**: `MS-12`, `MS-13`
 
 ### Drops and recipes
 
@@ -117,7 +117,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### The player's body and character
 
 - **Files**: `bodies`, `body-changes`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
-- **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
+- **Data**: size, every movement, reach, postures, how far creatures hear it, a bare hand's blow, clips, parts, layers, emotes.
 - **Other packs**: a body `based_on` another, some fields of one there is, the one players have too (`body_changes/`), clips and
   wardrobes for a character they depend on. Two that say one field of a body otherwise are refused, unless one depends on the other.
   Which body players have stays the game's to say, and a change names each body: they are few, and in no group. A field is not
@@ -132,8 +132,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Gauges, harms and statuses
 
 - **Files**: `gauges`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
-- **Data**: bounds, what moves a gauge, its ends, kinds of harm, what a status changes of the body and the hands. In the code: a
-  fluid harms each half second.
+- **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
+  body and the hands.
 - **Other packs**: add their own; replace the looks, not the rules.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
@@ -142,7 +142,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`
-- **Holes**: `MS-07`, `MS-08`, `MS-10`, `MS-11`
+- **Holes**: `MS-07`, `MS-10`, `MS-11`, `MS-18`
 
 ### Modes
 
@@ -159,8 +159,10 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`
-- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from. In the code: how far steps and work are
-  heard, how long it remembers, what sneaking, sleep, a wall and the dark take from its senses, the light of the night.
+- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from; what it senses, how long it remembers,
+  and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
+  a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
+  bounds of the server's cost (eight known, no noise past 72 blocks).
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
   where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act, from the
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
@@ -172,7 +174,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-10`, `MS-14`, `MS-17`
+- **Holes**: `MS-10`, `MS-14`, `MS-17`
 
 ### Small life
 
@@ -190,7 +192,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Sky, hours and weather
 
 - **Files**: `skies`, `sky-looks`
-- **Data**: the length and the parts of the day, the weathers, colours and light by hour, biome and weather.
+- **Data**: the length and the parts of the day, the weathers, colours and light by hour, biome and weather; the light that
+  creatures go by, hour by hour (`daylight`), which is not what is drawn.
 - **Other packs**: add to a sky, or write over its entries, with `extends`.
 - **Scripts**: `time`, `weather`
 - **Shown**: sun, moon, stars, clouds and fog, by packs.

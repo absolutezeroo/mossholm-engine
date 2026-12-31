@@ -16,6 +16,7 @@ sky without `day` is at noon for ever, one without `weathers` has none.
 | `biomes` | map from text to [BiomeSkyFile](#biomeskyfile) | allowed | The biomes that vary, by the name the land gives them. A look that varies a biome needs it here, if only as `()`. |
 | `first_weather` | text | allowed | The weather a world begins with (`pack:name`), needed if there are weathers. |
 | `weathers` | map from text to [WeatherFile](#weatherfile) | allowed | The weathers, by name (`pack:name`). |
+| `daylight` | [DaylightFile](#daylightfile) | allowed | How much light falls from the open sky as the hours go by, for the creatures: those that ask for it (`lit`), that see less far in the dark, or that come in some light only. Left out, 4 of 15 at night, from 19.5 to 5, and all of it from 7.5 to 17. What is drawn is for the look of the sky to say. |
 
 ## DayFile
 
@@ -66,3 +67,18 @@ The rules of a weather.
 | `comes_s` | whole number, 0 to 65535 | `60` | How long it takes to come, in seconds: 1 to 600, and no more than the least it lasts. |
 | `precipitation` | number | allowed | How much falls from the sky, 0 to 1. |
 | `after` | map from text to whole number, 0 to 65535 | allowed | The weathers it may come after, each with a weight of 1 to 1,000: how often, beside the others that may. One that no other comes after gives way to the first weather. |
+
+## DaylightFile
+
+How much light falls from the open sky, from 0 to 15, as the hours go by.
+
+```ron
+// A bright night, gone early
+daylight: (night: 8, dawn: (3.5, 5), dusk: (19, 22))
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `night` | whole number, 0 to 255 | `4` | What falls at night, 0 to 15; by day, it is 15. |
+| `dawn` | `(…)` of number, number | allowed | The hour from which it grows and the one from which it is whole, 0 to 24, the first before the second; 5 and 7.5 when left out. |
+| `dusk` | `(…)` of number, number | allowed | The hour from which it fades and the one from which it is night, not before the end of `dawn`; 17 and 19.5 when left out. |

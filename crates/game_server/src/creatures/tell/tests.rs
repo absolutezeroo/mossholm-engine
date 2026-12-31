@@ -255,6 +255,7 @@ fn a_client_is_not_told_where_a_player_is_that_it_does_not_receive() {
             eyes: 0,
             half: 1229,
             loud: 0.0,
+            works: 0.0,
             sneaks: false,
             is_nothing: false,
             lit: None,
