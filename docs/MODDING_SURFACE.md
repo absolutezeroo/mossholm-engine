@@ -110,15 +110,17 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### The player's body and character
 
-- **Files**: `bodies`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
+- **Files**: `bodies`, `body-changes`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
 - **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
-- **Other packs**: a body `based_on` another, clips and wardrobes for a character they depend on; no body of another pack is changed.
+- **Other packs**: a body `based_on` another, some fields of one there is, the one players have too (`body_changes/`), clips and
+  wardrobes for a character they depend on. Two that say one field of a body otherwise are refused, unless one depends on the other.
+  Which body players have stays the game's to say, and a change names each body: they are few, and in no group.
 - **Scripts**: `players`, `emotes`. Movement is predicted, so a script changes it by a status, never by a value.
 - **Shown**: all of it is packs' models, skins and clips.
 - **Kept**: a look is resolved to the nearest one there is.
 - **Server**: `allow_flight`, `max_fly_speed`, `emote_cooldown_ticks`, `script_experimental` for `emotes`.
-- **Example**: `content/examples_worn/player/wardrobes`
-- **Holes**: `MS-05`
+- **Example**: `content/examples_worn/player/wardrobes`, `content/examples_creatures/body_changes`
+- **Holes**: none known
 
 ### Gauges, harms and statuses
 

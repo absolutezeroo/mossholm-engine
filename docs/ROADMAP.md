@@ -525,7 +525,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
 | MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |
 | MS-08 | Fixed in the code: how far and how long after a throw a stack is picked up (`inventory/lying.rs`), and the half second between two harms of a fluid (`gauges/harm.rs`) | Open |
-| MS-05 | `body_changes/`, a pack that changes fields of a body of another (ADR 0055, step 10 of `docs/specs/bodies.md`): it waited for the add-on packs, which are there since ADR 0072 | Open |
+| MS-05 | `body_changes/`, a pack that changes fields of a body of another (ADR 0055, step 10 of `docs/specs/bodies.md`): it waited for the add-on packs, which are there since ADR 0072 | Written 2026-12-31, neither compiled nor tested: `body_changes/<name>.ron`, for any body of a pack it depends on, the players' own too |
 | MS-07 | A pack cannot change a block, an item, a gauge, a harm, a status or a mode of another. To decide first: which of them should be, since two packs that change one thing must be refused or put in order | Open, a decision first |
 | MS-10 | Only a block has `aliases`: an item, a creature, a gauge, a status or a mode that is renamed is another one for the worlds there are | Open |
 | MS-09 | A key or a setting that a pack adds to the options reaches no script (step O-14 of `docs/specs/options-menu.md`) | Open |

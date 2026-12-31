@@ -39,6 +39,7 @@ fn load_with(works: &str, screen: &str) -> Result<LoadedPacks, String> {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

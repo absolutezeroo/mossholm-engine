@@ -1,0 +1,9 @@
+// The game's donkeys do not slip on ice, nor do their foals, whose body is based on theirs. A pack changes the bodies of a
+// pack it depends on so, a field at a time, and leaves their files alone; the one that the game gives players too. What
+// each field is: `docs/pack-reference/body-changes.md`.
+(
+    bodies: ["mossholm_survival:donkey"],
+    changes: (
+        feels: (slip: 0),
+    ),
+)

@@ -260,6 +260,14 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 
 `PackBodies::new` asks the same of any list (order, names, ranges, `MAX_BODIES`), so the snapshot, which ends with the bodies (`CONTENT_HASH_VERSION` 18), brings nothing a pack could not say. What the ranges do not tell (eyes over the head, a speed that never builds up, a box reading too many cells) is `game_sim`'s: `Bodies::of_packs` refuses it: the server's `load_content` tells every such body at its file, before a world is made of the content, `insert_world_registry` asks again, and a client that installs a snapshot disconnects, nothing installed. `cargo xtask content-report` cannot tell it (this crate knows no simulation), and says so. The report writes each body with what it says, in its author's units (`Body::said`, digits enough to read back the same integer), and compares two reports value by value.
 
+`body_changes/<name>.ron` (`src/bodies/load/changes.rs`) says what a pack changes of the bodies of those it depends on, `bodies` and `changes`,
+the latter a `BodyFile` without `based_on`. `Changes` holds every such file, a pack after those it depends on whatever the order they
+are given in; `resolved` lays them over the body's own file at each level of `based_on`, so that what is based on a changed body has the change
+and still says otherwise. Two files clash when a field, as `Body::said` writes it, is not said alike by both: refused, unless one's pack
+depends on the other's. All of it happens in `load_bodies`, before `PackBodies`, which holds the bodies as they come out and nothing of who
+changed them: the snapshot and the hash keep their layout, and packs without changes their bytes. `LoadedPacks::body_changes` has the files
+that made each changed body, for the server to name when `game_sim` refuses it. Tests: `src/bodies/load/tests/changes.rs`.
+
 ## Modes and catalogue
 
 **Modes** (`src/modes.rs`, ADR 0099): each `rules/modes/<name>.ron` is a `ModeRules`, an empty file being survival.

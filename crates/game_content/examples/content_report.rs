@@ -251,8 +251,9 @@ fn run() -> Result<bool, String> {
         Check {
             name: "bodies",
             result: Ok(format!(
-                "{} read; whether each can move is told when a server starts",
-                loaded.bodies.iter().len()
+                "{} read, {} of them as packs change them; whether each can move is told when a server starts",
+                loaded.bodies.iter().len(),
+                loaded.body_changes.len()
             )),
         },
         // The start-up encoder, checked as a client would check its bytes.

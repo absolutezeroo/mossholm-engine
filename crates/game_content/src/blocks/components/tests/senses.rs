@@ -18,6 +18,7 @@ fn packs(files: &[(&str, &str)]) -> LoadedPacks {
         tag_files: &[],
         item_files: &[("gem.ron", GEM), ("ore.ron", GEM), ("rag.ron", "()")],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

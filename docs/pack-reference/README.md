@@ -17,6 +17,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`crafting/recipes/<name>.ron`](recipes.md) | What is made of what, laid in a grid. |
 | [`crafting/recipe_kinds/<name>.ron`](recipe_kinds.md) | A kind of place where recipes are made. |
 | [`bodies/<name>.ron`](bodies.md) | A body: its size and how it moves. |
+| [`body_changes/<name>.ron`](body-changes.md) | What a pack changes of the bodies of others. |
 | [`player/characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
 | [`player/wardrobes/<name>.ron`](wardrobes.md) | Skin layers, categories, colours, parts and body shapes a pack adds to the character of another. |
 | [`player/emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |

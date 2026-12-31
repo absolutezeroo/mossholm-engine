@@ -1,7 +1,8 @@
 //! What a pack says of a body (ADR 0055): the outcomes an author reads in the game, not the
 //! per-tick values `game_sim` derives from them (`BodyMotion::of`). A value left out is the
 //! engine's own, exactly. A pack writes one in `bodies/<name>.ron` (`load`), in blocks, blocks per
-//! second and shares (`units`).
+//! second and shares (`units`), and changes those of the packs it depends on in
+//! `body_changes/<name>.ron` (`load::changes`).
 //!
 //! In integers, as they travel in the snapshot: lengths in 1/4096 of a block, speeds in
 //! thousandths of a block per second, shares in thousandths, durations in milliseconds.
@@ -13,7 +14,8 @@ use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};
 
 pub use load::{
-    BodySource, MAX_BODIES, MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError, load_bodies,
+    BodySource, LoadedBodies, MAX_BODIES, MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError,
+    load_bodies,
 };
 use units::{blocks, half_blocks, thousandths};
 

@@ -136,6 +136,7 @@ fn packs() -> LoadedPacks {
         tag_files: &[],
         item_files: &[("gem.ron", "()"), ("ore.ron", "()")],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

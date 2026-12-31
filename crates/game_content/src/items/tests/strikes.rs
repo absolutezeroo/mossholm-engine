@@ -142,6 +142,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            body_change_files: &[],
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],

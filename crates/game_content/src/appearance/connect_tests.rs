@@ -166,6 +166,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         tag_files: &[("clear.ron", "()"), ("empty.ron", "()")],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
