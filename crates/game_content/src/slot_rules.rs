@@ -77,7 +77,7 @@ fn named(
     errors: &mut Vec<ContentError>,
 ) -> BTreeSet<ItemTypeId> {
     let (pack, file) = screen.split_once(':').unwrap_or(("", screen));
-    let (items, problems) = items::named(names, pack, loaded, tags);
+    let (items, problems) = items::named(names, loaded.manifest(pack), &loaded.items, tags);
     errors.extend(problems.into_iter().map(|problem| ContentError::Screen {
         at: format!("{pack}/screens/{file}.ron"),
         message: format!("`accepts`: {problem}"),

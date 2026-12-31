@@ -120,7 +120,7 @@ pub fn load_holders(loaded: &LoadedPacks, tags: &ItemTags) -> Result<HolderItems
     for (name, rules) in &holders.written {
         let (pack, stem) = name.split_once(':').unwrap_or(("", name));
         let mut look_up = |field: &str, names: &[String]| -> BTreeSet<String> {
-            let (items, problems) = named(names, pack, loaded, tags);
+            let (items, problems) = named(names, loaded.manifest(pack), &loaded.items, tags);
             errors.extend(problems.into_iter().map(|problem| ContentError::Item {
                 at: format!("{pack}/items/{stem}.ron"),
                 error: ItemError::BadHolder {
