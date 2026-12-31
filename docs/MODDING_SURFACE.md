@@ -87,14 +87,17 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
   `ground.on_thrown` and `ground.on_picked_up`, whose `source` says where the stack came from when that is sure;
-  `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack refused is asked about again (2 s), and how many are in a tick (64).
+  `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
+  refused is asked about again (2 s), and how many are in a tick (64). A refusal is no lock: a block that gathers stacks takes
+  them past `ground.on_picking_up`, and `containers.on_taking` cannot read what is kept on the stack it is about. Nor is
+  anybody asked of what a death leaves.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
 - **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/harvest.luau`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`
+- **Holes**: `MS-08`, `MS-19`
 
 ### Drops and recipes
 

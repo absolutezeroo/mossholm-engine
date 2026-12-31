@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use game_voxel::{BlockId, BlockPos};
+
 use super::super::tests::{
     BLOCK, HERE, OTHER, U, deadly, game, held, join, lying, recorded, still, throw, ticks,
 };
-use super::super::{TAKEN_AFTER, TAKEN_BACK_AFTER};
+use super::super::tests::{BLOCKS, TAKEN_AFTER, TAKEN_BACK_AFTER, packs_say};
 use super::*;
 use crate::gauges::Dead;
 use crate::inventory::GroundView;
@@ -19,6 +21,8 @@ type Asked = (u32, u32, bool);
 struct Keeper {
     /// The players nothing is given to.
     refuses: Arc<Mutex<BTreeSet<u32>>>,
+    /// How many questions it has left; for ever without a number.
+    left: Arc<Mutex<Option<usize>>>,
     asked: Arc<Mutex<Vec<Asked>>>,
 }
 
@@ -27,7 +31,7 @@ impl LetsHandle for Keeper {
         unreachable!("nothing is made here")
     }
 
-    fn lets_throw(&mut self, _: &mut VoxelWorld, _: &Throwing<'_>) -> bool {
+    fn lets_throw(&mut self, _: &mut VoxelWorld, _: &Throwing<'_>) -> Answer {
         unreachable!("no action is asked here")
     }
 
@@ -40,7 +44,13 @@ impl LetsHandle for Keeper {
         world: &mut VoxelWorld,
         ground: &mut GroundView,
         picking: &PickingUp<'_>,
-    ) -> bool {
+    ) -> Answer {
+        if let Some(left) = self.left.lock().unwrap().as_mut() {
+            let Some(less) = left.checked_sub(1) else {
+                return Answer::NotAsked;
+            };
+            *left = less;
+        }
         let PickingUp { who, what, again } = *picking;
         // All there is to read is lent.
         assert!(world.chunk(HERE).is_some());
@@ -49,7 +59,11 @@ impl LetsHandle for Keeper {
         assert!(u32::from(there.count) >= what.count);
         let player = who.player.get();
         self.asked.lock().unwrap().push((player, what.count, again));
-        !self.refuses.lock().unwrap().contains(&player)
+        if self.refuses.lock().unwrap().contains(&player) {
+            Answer::Refuses
+        } else {
+            Answer::Lets
+        }
     }
 }
 
@@ -141,6 +155,50 @@ fn a_heap_is_asked_about_over_several_ticks() {
     ticks(&mut app, 1);
     assert_eq!(taken(&keeper), []);
     assert_eq!(lying(&app).len(), usize::from(more));
+}
+
+/// One in reach from afar is asked about once nothing hides it: scripts hear of those alone that would be taken.
+#[test]
+fn what_lies_behind_a_wall_is_not_asked_about() {
+    let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
+    let wall = [(0, 15), (0, 16), (1, 15), (1, 16)].map(|(y, z)| BlockPos::new(6, y, z));
+    let (mut app, keeper) = kept(&[]);
+    packs_say(&mut app, "(taken_within: Some(4))");
+    for pos in wall {
+        (app.world_mut().resource_mut::<VoxelWorld>()).set_block(pos, stone);
+    }
+    let player = join(&mut app, 1, 5 * U, &[]);
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
+    throw(&mut app, thrower, (0, 9), still(8 * U)).unwrap();
+    ticks(&mut app, TAKEN_AFTER + 40);
+    assert_eq!((taken(&keeper), held(&app, player)), (vec![], vec![]));
+    for pos in wall {
+        (app.world_mut().resource_mut::<VoxelWorld>()).set_block(pos, BlockId::AIR);
+    }
+    ticks(&mut app, 40);
+    assert_eq!(taken(&keeper), [(1, 9, false)]);
+    assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 9)]);
+}
+
+/// A tick with nothing left to ask with refuses nothing: what was not asked about is at the next, for the first time.
+#[test]
+fn what_could_not_be_asked_about_is_no_refusal() {
+    let (mut app, keeper) = kept(&[]);
+    let player = join(&mut app, 1, 5 * U, &[]);
+    let thrower = join(&mut app, 2, 20 * U, &[(0, BLOCK, 9), (1, OTHER, 1)]);
+    throw(&mut app, thrower, (0, 9), still(5 * U)).unwrap();
+    throw(&mut app, thrower, (1, 1), still(5 * U)).unwrap();
+    *keeper.left.lock().unwrap() = Some(0);
+    ticks(&mut app, TAKEN_AFTER + 3);
+    assert_eq!((taken(&keeper), lying(&app).len()), (vec![], 2));
+    *keeper.left.lock().unwrap() = Some(1);
+    ticks(&mut app, 1);
+    assert_eq!((taken(&keeper).len(), lying(&app).len()), (1, 1));
+    *keeper.left.lock().unwrap() = None;
+    ticks(&mut app, 1);
+    let last = taken(&keeper);
+    assert!(matches!(last[..], [(1, _, false)]), "{last:?}");
+    assert_eq!(held(&app, player).len(), 2);
 }
 
 /// What it threw and may not have back waits for others; and once it leaves, nobody is asked for it.

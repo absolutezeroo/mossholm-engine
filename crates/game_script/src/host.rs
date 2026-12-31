@@ -178,6 +178,8 @@ pub struct Refused {
     pub script: String,
     /// What it says to the player, empty for nothing.
     pub why: String,
+    /// It was not even asked: the tick, or its pack, has nothing left for such questions. It may be at another.
+    pub not_asked: bool,
 }
 
 /// What one pack keeps for its scripts' `storage`.
@@ -384,9 +386,11 @@ pub struct ScriptHost<W: 'static> {
     said: Tick,
     /// Steps the decisions spent since the last run.
     deciding: u64,
-    /// The same for those about creatures and about stacks to pick up, counted apart: one blow asks about several,
-    /// and a heap to walk over about each, which must not leave the players' edits without a judge.
+    /// The same for those about creatures, counted apart: one blow asks about several, which must not leave the
+    /// players' edits without a judge.
     deciding_creatures: u64,
+    /// The same for the stacks they walk over: a heap underfoot asks about many.
+    deciding_stacks: u64,
     /// The same for what blocks and creatures give: a thousand that fall at once spend no step of a player's own actions.
     deciding_gives: u64,
     /// The script being loaded again, if one is, and how many were: one at a time.
@@ -530,6 +534,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             said: Tick::default(),
             deciding: 0,
             deciding_creatures: 0,
+            deciding_stacks: 0,
             deciding_gives: 0,
             loading: None,
             loadings: 0,
@@ -948,7 +953,12 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// Whether [`Self::run_each`] has something to do for the decisions made since it last ran.
     #[must_use]
     pub fn decided(&self) -> bool {
-        let spent = [self.deciding, self.deciding_creatures, self.deciding_gives];
+        let spent = [
+            self.deciding,
+            self.deciding_creatures,
+            self.deciding_stacks,
+            self.deciding_gives,
+        ];
         spent.iter().any(|&steps| steps > 0) || !self.deferred.is_empty()
     }
 
@@ -976,7 +986,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
 
     /// Asks every script that decides `event`, now and in load order, until one refuses. One
     /// that fails refuses, one that is stopped refuses everything; so does a tick whose decisions spent its steps, or
-    /// asked for all the commands that its pack has ([`Self::may_ask`]).
+    /// asked for all the commands that its pack has ([`Self::may_ask`]): [`Refused::not_asked`] tells that apart.
     /// What else they ask is made by the next [`Self::run_each`]. `None` for the world only if
     /// a fault of the engine lost it.
     pub fn decide(&mut self, world: W, event: &Event) -> (Option<W>, Option<Refused>) {
@@ -987,14 +997,22 @@ impl<W: ScriptWorld> ScriptHost<W> {
             let Some(script) = self.hearer(index, hook) else {
                 continue;
             };
-            let asked = (!self.is_spent_on(hook)).then(|| self.ask(index, &mut world, event));
+            let not_asked = self.is_spent_on(hook)
+                || (self.scripts.get(index))
+                    .is_none_or(|hearing| !self.may_ask(hearing.pack, Asking::of(hook)));
+            let asked = (!not_asked).then(|| self.ask(index, &mut world, event));
             let why = match asked.flatten() {
                 // The last one asked is what is said.
                 Some(answer) => answer.said.into_iter().filter_map(refusal).next_back(),
                 None => Some(String::new()),
             };
             if let Some(why) = why {
-                return (world, Some(Refused { script, why }));
+                let refused = Refused {
+                    script,
+                    why,
+                    not_asked,
+                };
+                return (world, Some(refused));
             }
         }
         (world, None)
@@ -1084,6 +1102,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
     fn spent_on(&mut self, hook: Hook) -> &mut u64 {
         match Asking::of(hook) {
             Asking::Creatures => &mut self.deciding_creatures,
+            Asking::Stacks => &mut self.deciding_stacks,
             Asking::Gives => &mut self.deciding_gives,
             Asking::Players => &mut self.deciding,
         }
@@ -1490,6 +1509,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         tick.dropped = std::mem::take(&mut self.dropped);
         self.deciding = 0;
         self.deciding_creatures = 0;
+        self.deciding_stacks = 0;
         self.deciding_gives = 0;
         for hearing in &mut self.scripts {
             hearing.spent = 0;

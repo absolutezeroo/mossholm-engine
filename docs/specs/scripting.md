@@ -326,8 +326,8 @@ Commands, each judged alone (one refused is logged, the others run):
 - No command is refused for how many there are in a tick. An event starts only while its pack asked for less than
   `script_pack_commands_per_tick`, and all of them for less than `script_commands_per_tick`; it is then made whole, and
   what is past them is paid by the next ticks first (ADR 0104). A pack that had no turn in a tick has the first of the
-  next. Asked as an action is decided, they are counted apart, those about creatures and stacks picked up too, with the same
-  two bounds, past which the action is refused; asked from `items.on_block_gives` or `items.on_creature_gives`, apart
+  next. Asked as an action is decided, they are counted apart, those about creatures and those about stacks picked up each
+  apart again, with the same two bounds, past which the action is refused; asked from `items.on_block_gives` or `items.on_creature_gives`, apart
   again, past which the script is not asked and the block or the creature gives what the others say. There, a pack under an equal share is never closed by what the others asked.
 - A timer whose handler fails is heard again after a second, then after twice as long each time, a minute at most.
 
@@ -766,6 +766,8 @@ nothing whenever that is not sure: a script never counts what it is not sure of.
 - **A block that went**, broken or not, and what scripts add to what it gives: `block`. A block that a player had placed
   is one too: a script that counts an item that is a block can be played by placing it and breaking it again, and looks
   at who placed it (`blocks.on_placed`) or counts another item.
+- **A block that stays** and gave something as a tool worked it or a rule turned it into another: `block` too, each time
+  it gives.
 - **A creature that died**, and what scripts add to what it leaves: `creature`. What it leaves is owed apart from what a
   block gives in the same place.
 - **Thrown by a player**, out of what it carries or of a container it has open: `player`.
@@ -788,17 +790,26 @@ Cases, each settled:
 
 - **Many made at once** (Shift): asked once, with how many times it would be made. One refusal keeps them all: what the
   recipe takes stays in the grid. Laying it there is not asked, for it makes nothing.
-- **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves;
-  what a grid that closes gives back. So **a throw that is refused can be made another way**: laid in the grid of a full
-  inventory that then closes. A script that must keep a stack looks after it where it is picked up.
+- **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves.
+- **A block that gathers** takes a stack that was refused to every player (hole MS-19). From its container anybody takes
+  it out: `containers.on_taking` says the item and the slot, but `containers` answers nothing while an edit is decided, so
+  that a script cannot read whose the stack is there. So **a refusal keeps no stack for its owner**: a script that must do
+  so makes it useless to the others, as one that refuses to have it worn (`content/examples/scripts/bound.luau`), or
+  refuses every taking of that item from a container.
+- **A grid that closes** on an inventory with no room throws what is left in it: asked as any throw, its `from_slot` being
+  the slot of the grid. Refused, the stack stays there as where nothing may lie: it is the player's still, saved with the
+  rest, comes back as soon as a slot is free, and a grid opened meanwhile gives back what is laid in it. It is asked about
+  again every 2 seconds. Nobody is asked about the dead, whose things are left anyway, nor as a player changes of mode:
+  while scripts run, nothing is thrown then, and what has no room is set aside with the stacks of the mode it was in.
 - **Where nothing would be thrown** (a mode without `throws`, a chunk that is not loaded) nobody is asked.
 - **What is picked up** is asked about with as many as have room, and not at all when none has. Refused, the stack lies
   there still, for the next player who stands on it, in the same tick. It is asked about again 2 seconds later for as long
   as the player stays; `why` is said the first time alone. What was kept on it is read with `ground.data(event.id)`.
 - **What is read then**: of the players, the one it is about, as they are now. `ground` answers in `on_picking_up` alone.
-- **Cost**: nothing is asked nor worked out while no script listens. 64 questions about stacks a tick at most, the next
-  ones waiting for the tick after; their steps are those of the questions about creatures, so that a heap to walk over does
-  not leave the players' edits without a judge.
+- **Cost**: nothing is asked nor worked out while no script listens. 64 questions about stacks a tick at most, with steps
+  and commands of their own (`script_tick_steps`, `script_pack_commands_per_tick`), so that a heap to walk over leaves
+  neither the players' edits nor the blows on creatures without a judge. A question for which nothing is left is no
+  refusal: it is asked at the next tick.
 - **Two scripts that disagree**: the refusal wins, whichever is loaded first.
 
 ### What a block gives

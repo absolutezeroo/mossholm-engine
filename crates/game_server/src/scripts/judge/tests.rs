@@ -157,7 +157,7 @@ fn a_script_changes_what_a_block_gives() {
 }
 
 /// Of the players, the script reads the one that walks over the stack, as it is now; the others and the stacks that lie
-/// are there again after. One that makes a recipe is read with what it holds by then.
+/// are there again after. Likewise of one whose grid closes. One that makes a recipe is read with what it holds by then.
 #[test]
 fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
     let shipped = game_content::test_support::shipped();
@@ -171,6 +171,11 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
         r#"ground.on_picking_up(function(e)
             assert(#players.all() == 1 and items.count(e.player, "{item}") == 5)
             assert(players.position(e.player).x == 3 and players.slot(e.player) == 2)
+            if e.count == 9 then ground.refuse("too many") end
+        end)
+        ground.on_throwing(function(e)
+            assert(#players.all() == 1 and items.count(e.player, "{item}") == 5)
+            assert(players.position(e.player).x == 3 and e.from_slot == 2)
             if e.count == 9 then ground.refuse("too many") end
         end)
         items.on_crafting(function(e)
@@ -226,7 +231,19 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
         };
         let mut ground = GroundView::default();
         let answer = judge.lets_pick_up(&mut world, &mut ground, &picking);
-        assert_eq!(answer, lets, "{count}");
+        let expected = if lets { Answer::Lets } else { Answer::Refuses };
+        assert_eq!(answer, expected, "{count}");
+        // As a grid that closes asks: no request had the players looked at.
+        let throwing = Throwing {
+            player: who,
+            from: Some(1),
+            item,
+            count: u16::try_from(count).expect("few"),
+            inventory: &now,
+            who: Some(picking.who),
+            again: false,
+        };
+        assert_eq!(judge.lets_throw(&mut world, &throwing), expected, "{count}");
         let crafting = Crafting {
             player: who,
             recipe,

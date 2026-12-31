@@ -1,6 +1,7 @@
 //! What a player's client asked of its inventory and screens (ADR 0025 and 0071): queued by
 //! the intent reader and applied the same tick, in the order asked, at a bounded rate.
 
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use bevy::ecs::system::SystemParam;
@@ -8,14 +9,17 @@ use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
 use game_content::screens::{MAX_SCREEN_INPUTS, MAX_SCREEN_NAMES, SlotHolder};
 use game_protocol::{
-    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, Seen, SlotAction, SlotRef,
+    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, ItemId, Seen, SlotAction,
+    SlotRef,
 };
 use game_sim::{
-    Bodies, BodyState, LyingBody, PlayModes, PlayerInput, PlayerMode, SimPos, Tick, VoxelWorld,
+    Bodies, BodyState, LyingBody, PlayModes, PlayerInput, PlayerMode, SimPos, TICK_HZ, Tick,
+    VoxelWorld,
 };
 use game_voxel::{BlockPos, SubBlockPos};
 
 use super::actions::{OpenGrid, OpenScreen, Rejected};
+use super::asked::{Answer, LetsHandle, PlayerItem, PlayerNow, PlayerParts, StackJudge, Throwing};
 use super::containers::ContainerTold;
 use super::sync::Told;
 use super::system::{Acted, ItemSystem};
@@ -434,15 +438,20 @@ pub(super) fn apply_ui_requests(
 /// Closes the screens of the stacks that moved since they were opened (`opened`), then gives back to each
 /// inventory what lies in a grid that is no longer the one open (ADR 0092): the screen closed or another opened,
 /// however that came, or the player is back from a stop that found it full. What has no room is thrown before
-/// the player; what may not lie there stays, and is tried again at each tick.
+/// the player; what may not lie there, or whoever is asked refuses, stays, and is tried again at each tick: it comes
+/// back as soon as there is room. Nobody is asked about one who is dead, whose things are left anyway. The world is
+/// taken to be written because whoever is asked is lent it.
 pub(super) fn give_grids_back(
-    mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands), With<Inventory>>,
+    mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands, Has<Dead>), With<Inventory>>,
     mut items: ItemSystem<'_, '_>,
     screens: Res<'_, PackScreens>,
-    (bodies, world): (Option<Res<'_, Bodies>>, Option<Res<'_, VoxelWorld>>),
-    modes: PlayModes<'_>,
+    (bodies, mut world): (Option<Res<'_, Bodies>>, Option<ResMut<'_, VoxelWorld>>),
+    (modes, tick): (PlayModes<'_>, Res<'_, Tick>),
+    (mut judge, about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
+    mut kept_in: Local<'_, KeptIn>,
 ) {
-    for (player, mut session, stands) in &mut players {
+    kept_in.forget(|player| players.contains(player));
+    for (player, mut session, stands, dead) in &mut players {
         // It opened a stack that is no more where it was.
         if (session.holder()).is_some_and(|(_, slot, item)| !items.is_there(player, (slot, item))) {
             session.dismiss();
@@ -463,9 +472,88 @@ pub(super) fn give_grids_back(
         }
         let thrown = (bodies.as_ref().zip(world.as_ref()))
             .and_then(|(bodies, world)| thrown(bodies, world, &modes, stands));
-        items.take_all_back(player, strays, thrown);
+        let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
+        let judge = judge.filter(|_| !dead && thrown.is_some());
+        let world = world.as_mut().map(|world| world.bypass_change_detection());
+        if let Some((judge, world)) = judge.zip(world) {
+            for slot in strays {
+                if items.bring_back(player, slot) {
+                    continue;
+                }
+                let who = about.get(player).ok();
+                let lets = kept_in.lets(judge, world, &items, who, (slot, *tick));
+                if !lets || !items.throw_out(player, slot, thrown) {
+                    break;
+                }
+            }
+        } else {
+            items.take_all_back(player, strays, thrown);
+        }
         if items.laid_past(player, FIRST_GRID_SLOT).is_empty() {
             session.settle();
+        }
+    }
+}
+
+/// The ticks before a stack refused as its grid closed is asked about again.
+const KEPT_IN_TICKS: u32 = 2 * TICK_HZ;
+
+/// The last stack of each player that was refused as a grid gave it back, which stays there, and the tick it was: it
+/// is not asked about at every one.
+#[derive(Default)]
+pub(super) struct KeptIn(BTreeMap<Entity, (ItemId, u32)>);
+
+impl KeptIn {
+    /// Those of the players that are not `there` any more are forgotten.
+    fn forget(&mut self, there: impl Fn(Entity) -> bool) {
+        self.0.retain(|&player, _| there(player));
+    }
+
+    /// Whether what lies in the slot `slot` of the grid of the player `who` may be thrown at `tick`: `judge` answers,
+    /// and is not asked again for [`KEPT_IN_TICKS`] when it refuses.
+    fn lets(
+        &mut self,
+        judge: &mut Box<dyn LetsHandle>,
+        world: &mut VoxelWorld,
+        items: &ItemSystem<'_, '_>,
+        who: Option<PlayerItem<'_>>,
+        (slot, tick): (u16, Tick),
+    ) -> bool {
+        // Not in the world yet: it stays.
+        let Some(who) = who else {
+            return false;
+        };
+        let player = who.0;
+        let Ok((session, inventory)) = items.players.get(player) else {
+            return false;
+        };
+        let Some(held) = inventory.get(slot) else {
+            return true;
+        };
+        let refused = (self.0.get(&player)).filter(|(item, _)| *item == held.item);
+        if refused.is_some_and(|(_, at)| tick.0.wrapping_sub(*at) < KEPT_IN_TICKS) {
+            return false;
+        }
+        let throwing = Throwing {
+            player: session.player,
+            from: Some(slot),
+            item: &held.name,
+            count: held.quantity.get(),
+            inventory,
+            who: Some(PlayerNow::of(who, inventory)),
+            again: refused.is_some(),
+        };
+        match judge.lets_throw(world, &throwing) {
+            Answer::Lets => {
+                self.0.remove(&player);
+                true
+            }
+            Answer::Refuses => {
+                self.0.insert(player, (held.item, tick.0));
+                false
+            }
+            // At the next tick.
+            Answer::NotAsked => false,
         }
     }
 }
@@ -476,10 +564,12 @@ pub(crate) struct GridsBack<'w, 's> {
     stands: Query<'w, 's, Stands>,
     bodies: Option<Res<'w, Bodies>>,
     modes: PlayModes<'w>,
+    judge: Option<Res<'w, StackJudge>>,
 }
 
 impl GridsBack<'_, '_> {
-    /// As [`give_grids_back`], for `player` alone; without a `world`, nothing is thrown.
+    /// As [`give_grids_back`], for `player` alone; without a `world`, nothing is thrown. Nor is anything where somebody
+    /// is to be asked first, whom the caller may hold: it stays in the grid, for the caller to keep.
     pub(crate) fn give_back(
         &self,
         player: Entity,
@@ -490,6 +580,8 @@ impl GridsBack<'_, '_> {
         if strays.is_empty() {
             return;
         }
+        let asks = (self.judge.as_ref()).is_some_and(|judge| judge.0.is_some());
+        let world = world.filter(|_| !asks);
         let thrown = (self.bodies.as_ref().zip(world)).and_then(|(bodies, world)| {
             thrown(bodies, world, &self.modes, self.stands.get(player).ok()?)
         });
@@ -498,10 +590,10 @@ impl GridsBack<'_, '_> {
 }
 
 impl ItemSystem<'_, '_> {
-    /// [`Self::take_back`] of each of `strays`.
+    /// Each of `strays` goes [back](Self::bring_back), or [flies](Self::throw_out).
     fn take_all_back(&mut self, player: Entity, strays: Vec<u16>, thrown: Option<LyingBody>) {
         for slot in strays {
-            if !self.take_back(player, slot, thrown) {
+            if !self.bring_back(player, slot) && !self.throw_out(player, slot, thrown) {
                 // No room anywhere: the others wait too, rather than each being tried at every tick.
                 break;
             }
@@ -517,10 +609,24 @@ impl ItemSystem<'_, '_> {
         laid.map(|(&slot, _)| slot).collect()
     }
 
-    /// What lies in the slot `slot` of a grid goes to the inventory of `player`, and what is left of it flies
-    /// as `thrown` says. Whether nothing stays there.
-    fn take_back(&mut self, player: Entity, slot: u16, thrown: Option<LyingBody>) -> bool {
-        let screen = OpenScreen {
+    /// What lies in the slot `slot` of a grid of `player`, as one who asks for it says it.
+    fn seen_in(&self, player: Entity, slot: u16) -> Option<Seen> {
+        let (_, inventory) = self.players.get(player).ok()?;
+        let held = inventory.get(slot)?;
+        Some(Seen {
+            at: SlotRef {
+                container: Container::Player,
+                slot,
+            },
+            item: held.item,
+            count: held.quantity,
+            revision: inventory.revision(),
+        })
+    }
+
+    /// The screen of a grid up to `slot`, for what lies there to leave it.
+    fn grid_of(&self, slot: u16) -> OpenScreen {
+        OpenScreen {
             groups: vec![
                 (SlotHolder::Player, self.limits.slots),
                 (SlotHolder::Grid, 0),
@@ -533,30 +639,27 @@ impl ItemSystem<'_, '_> {
             }),
             takes: Takes::default(),
             catalogue: false,
-        };
-        let seen = |items: &Self| {
-            let (_, inventory) = items.players.get(player).ok()?;
-            let held = inventory.get(slot)?;
-            Some(Seen {
-                at: SlotRef {
-                    container: Container::Player,
-                    slot,
-                },
-                item: held.item,
-                count: held.quantity,
-                revision: inventory.revision(),
-            })
-        };
-        if let Some(from) = seen(self) {
+        }
+    }
+
+    /// What lies in the slot `slot` of a grid goes to the inventory of `player`, or what of it has room. Whether
+    /// nothing stays there.
+    fn bring_back(&mut self, player: Entity, slot: u16) -> bool {
+        if let Some(from) = self.seen_in(player, slot) {
             let back = SlotAction::QuickMove { from };
             // Refused when nothing of it has room.
-            let _ = self.act(player, &back, &screen, None, None);
+            let _ = self.act(player, &back, &self.grid_of(slot), None, None);
         }
-        if let Some(from) = seen(self) {
+        self.seen_in(player, slot).is_none()
+    }
+
+    /// What lies there flies as `thrown` says. Whether nothing stays there.
+    fn throw_out(&mut self, player: Entity, slot: u16, thrown: Option<LyingBody>) -> bool {
+        if let Some(from) = self.seen_in(player, slot) {
             let count = from.count;
             let rest = SlotAction::Drop { from, count };
             // Refused where nothing may lie: it stays, and is tried again.
-            let left = self.act(player, &rest, &screen, None, thrown);
+            let left = self.act(player, &rest, &self.grid_of(slot), None, thrown);
             // The grid closed: the player threw nothing.
             if let Ok(Acted::Threw(threw)) = left
                 && let Some(mut floor) = self.ground.open()
@@ -564,7 +667,7 @@ impl ItemSystem<'_, '_> {
                 floor.not_thrown(threw.id);
             }
         }
-        seen(self).is_none()
+        self.seen_in(player, slot).is_none()
     }
 }
 
@@ -1079,9 +1182,10 @@ mod tests {
             .init_resource::<LyingStacks>();
         let body = LyingBody::still(SubBlockPos::from_block(BlockPos::new(5, 0, 5)));
         let closes = move |mut items: ItemSystem<'_, '_>| {
-            items.take_back(player, FIRST_GRID_SLOT, Some(body))
+            items.take_all_back(player, vec![FIRST_GRID_SLOT], Some(body));
+            items.laid_past(player, FIRST_GRID_SLOT)
         };
-        assert!(app.world_mut().run_system_once(closes).unwrap());
+        assert_eq!(app.world_mut().run_system_once(closes).unwrap(), []);
         let lying = app.world().resource::<Lying>();
         let sources: Vec<_> = (lying.in_chunk(BlockPos::new(5, 0, 5).chunk()))
             .map(|(_, id)| lying.get(id).unwrap().source)

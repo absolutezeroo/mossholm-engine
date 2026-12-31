@@ -313,13 +313,13 @@ The stacks that lie in the world. Each has an `id`, good while it lies there and
 
 ### Events
 
-- `ground.on_picking_up(handler)`: A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives. The handler gets a `GroundPickingUpEvent`:
+- `ground.on_picking_up(handler)`: A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives, nor of a block that gathers stacks: it takes one that was refused to everybody. The handler gets a `GroundPickingUpEvent`:
   - `player: Player`: The player.
   - `id: number`: The stack, as `ground.data` takes it.
   - `at: Pos`: The cell it lies in.
   - `item: ItemName`: The item.
   - `count: number`: How many would be picked up.
-- `ground.on_throwing(handler)`: A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Not asked for what a death leaves, nor for what a grid that closes gives back when the inventory has no room for it. The handler gets a `GroundThrowingEvent`:
+- `ground.on_throwing(handler)`: A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Asked too of what a grid that closes has no room to give back: refused, it stays in the grid, comes back once there is room, and is asked about again every 2 seconds, the reason said the first time alone. Of the players only that one is read then. Not asked for what a death leaves. The handler gets a `GroundThrowingEvent`:
   - `player: Player`: The player.
   - `from_slot: number?`: The slot of the player's inventory they come from, as `items.data` takes it; nothing when they come from a container.
   - `item: ItemName`: The item.
@@ -330,7 +330,7 @@ The stacks that lie in the world. Each has an `id`, good while it lies there and
   - `at: Pos`: The cell it lay in.
   - `item: ItemName`: The item.
   - `count: number`: How many were picked up.
-  - `source: string?`: Where the stack came from: `block` (given by one that went, one a player had placed too), `creature` (left by one that died), `player` (thrown), `container` (it was in one that went) or `script`. Nothing when that is not sure: two stacks of different sources that joined, one that lay there before the server started or its chunk was loaded, what a dead player or a closing grid leaves, what a block throws.
+  - `source: string?`: Where the stack came from: `block` (given by one that went, one a player had placed too, or by one that was worked or changed and stays), `creature` (left by one that died), `player` (thrown), `container` (it was in one that went) or `script`. Nothing when that is not sure: two stacks of different sources that joined, one that lay there before the server started or its chunk was loaded, what a dead player or a closing grid leaves, what a block throws.
 - `ground.on_thrown(handler)`: A player threw items, out of what it carries or of a container. Not heard for what a death or a grid that closes leaves. The handler gets a `GroundThrownEvent`:
   - `player: Player`: The player.
   - `id: number`: The stack that lies there now, which `ground.stack` finds while it does. Its number goes when it joins another like it.

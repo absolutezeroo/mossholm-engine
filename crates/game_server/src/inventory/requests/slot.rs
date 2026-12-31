@@ -11,7 +11,7 @@ use game_sim::{Bodies, PlayModes, VoxelWorld};
 use game_voxel::BlockPos;
 
 use super::super::actions::{Made, OpenScreen, Rejected};
-use super::super::asked::{Crafting, StackJudge, Throwing};
+use super::super::asked::{Answer, Crafting, StackJudge, Throwing};
 use super::super::containers::Containers;
 use super::super::lying::GroundUsed;
 use super::super::moves;
@@ -222,8 +222,10 @@ impl SlotActions<'_, '_> {
             item: &item,
             count,
             inventory,
+            who: None,
+            again: false,
         };
-        !judge.lets_throw(world, &throwing)
+        judge.lets_throw(world, &throwing) != Answer::Lets
     }
 }
 

@@ -28,8 +28,8 @@ pub(super) const OTHER: &str = "mossholm_survival:amber_lamp";
 pub(super) const U: i32 = SUB_BLOCK_UNITS;
 const SLOTS: u16 = 3;
 /// The ticks before anybody picks up a stack of an item that says nothing, and before who threw it does.
-const TAKEN_AFTER: u64 = 15;
-const TAKEN_BACK_AFTER: u64 = 60;
+pub(super) const TAKEN_AFTER: u64 = 15;
+pub(super) const TAKEN_BACK_AFTER: u64 = 60;
 pub(super) const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
 
 pub(super) static ITEMS: LazyLock<ItemRegistry> =
@@ -661,7 +661,7 @@ fn what_is_picked_up_goes_into_what_collects_it_and_the_rest_in_the_inventory() 
 }
 
 /// What the shipped packs say of what destroys stacks, and of `item`, which is `lies`.
-fn packs_say(app: &mut App, lies: &str) {
+pub(super) fn packs_say(app: &mut App, lies: &str) {
     let loaded = game_content::test_support::shipped();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let source = HarmSource {

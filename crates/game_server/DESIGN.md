@@ -377,7 +377,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 ### Deciding an edit
 
-`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses that action; one that is stopped refuses everything until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
+`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses that action; one that is stopped refuses everything until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. What is asked about creatures, about stacks to pick up and about what blocks and creatures give is counted apart, each in its own account (`game_script::account::Asking`). Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
 
 `items.on_block_gives` is asked by the same judge later in the frame, for each block that gives (`ChangesGives`). It refuses nothing, so all is the other way round: a script that fails, is stopped or has no steps left changes nothing. Its steps are counted apart (`ScriptHost::deciding_gives`), or a collapse would leave the players' edits without a judge. `judge::look` runs each frame for it, but copies the players only in one where a player asks for something; so only the player who broke the block, copied before that very edit, is lent, with its inventory as it is now. What a creature leaves is asked the same way by `creatures::harmed::die` (`LeftJudge`, `ChangesLeft`), after `GaugeStep::Told`, so that who killed it is read as the tick left them (`PlayerNow`); the creature is buried by then, and `Looked::remains` answers for its data. What scripts add with data (`Carrying`) comes back beside what was drawn, and is owed apart (`OwedGives::leaves`): the runtime counts its stacks, the judge its bytes (`View::written`).
 
@@ -933,7 +933,8 @@ throw, where one may lie: `would_move` says both, on copies. `lying::lie` asks o
 (`inventory/lying/asked.rs`): `would_pick_up` says how many would be taken without giving an id; the world and all that
 lies are lent, with the player as it is now (`PlayerNow`: no request had it copied). A refusal is remembered 2 s for that
 player and that stack (`Refusals`), 64 are asked about in a tick at most, and nothing of it runs while no script decides
-it. A grid that closes and a death throw without asking. Tests: `inventory/lying/asked/tests.rs`,
+it. A question may be left unasked (`Answer::NotAsked`: no turn, no step or no command left in the tick): that is noted
+nowhere, and it is asked at the next. A death throws without asking. Tests: `inventory/lying/asked/tests.rs`,
 `inventory/requests/slot/tests.rs`, `tests/connection/asked.rs`, `tests/connection/craft.rs`.
 
 What a player made is told to whoever listens (`ItemsCrafted`), as what it threw or picked up is (`GroundUsed`, by the
@@ -957,6 +958,9 @@ all of it holds:
 `requests::give_grids_back` (stage `Commands`, after all that may close a screen or move a player) gives back what lies
 in a grid that is not the open one: closed, replaced, walked away from, or found after a stop. What has no room is
 thrown; where nothing may lie it stays, the others after it too, and is tried again. The dead leave it with the rest.
+The scripts are asked of what it would throw, and what they refuse stays likewise; it is asked about again 2 s later
+(`KeptIn`), and given back meanwhile once there is room. As a player changes of mode (`GridsBack`), whoever does it may hold
+the runtime already: with scripts, nothing is thrown there, and what has no room goes aside with the rest.
 
 A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its screen in the frame of its use
 (`ScreenSession::open_at`) and closes it out of reach or when the block is another.

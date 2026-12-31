@@ -1167,7 +1167,8 @@ pub const API: &[Module] = &[
                       only that one is read; `ground.stack` and `ground.data` read the stack. One \
                       refused is asked about again 2 seconds later while the player stays on it, and \
                       the reason is said the first time alone. Past 64 of these questions in a tick, \
-                      the others wait for the next one. Not asked for what a script gives.",
+                      the others wait for the next one. Not asked for what a script gives, nor of a \
+                      block that gathers stacks: it takes one that was refused to everybody.",
                 fields: &[
                     PLAYER,
                     field("id", Kind::Count, "The stack, as `ground.data` takes it."),
@@ -1179,9 +1180,11 @@ pub const API: &[Module] = &[
             Event {
                 name: "throwing",
                 doc: "A player is about to throw items, out of what it carries or of a container: \
-                      asked before, so that `ground.refuse` leaves them where they are. Not asked \
-                      for what a death leaves, nor for what a grid that closes gives back when the \
-                      inventory has no room for it.",
+                      asked before, so that `ground.refuse` leaves them where they are. Asked too of \
+                      what a grid that closes has no room to give back: refused, it stays in the grid, \
+                      comes back once there is room, and is asked about again every 2 seconds, the \
+                      reason said the first time alone. Of the players only that one is read then. Not \
+                      asked for what a death leaves.",
                 fields: &[
                     PLAYER,
                     Field {
@@ -1213,7 +1216,7 @@ pub const API: &[Module] = &[
                         name: "source",
                         of: Type::Optional(Kind::Text),
                         doc: "Where the stack came from: `block` (given by one that went, one a player had \
-                              placed too), `creature` (left by one that died), `player` (thrown), `container` \
+                              placed too, or by one that was worked or changed and stays), `creature` (left by one that died), `player` (thrown), `container` \
                               (it was in one that went) or `script`. Nothing when that is not sure: two \
                               stacks of different sources that joined, one that lay there before the server \
                               started or its chunk was loaded, what a dead player or a closing grid leaves, \

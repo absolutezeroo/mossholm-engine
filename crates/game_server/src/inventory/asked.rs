@@ -1,6 +1,7 @@
 //! Who else is asked before a player makes a recipe, throws items or picks a stack up: the mods' scripts, which may
-//! refuse it. What a player asks on its slots is asked about where it is done (`requests::slot`), what it walks over
-//! in the pass of the stacks that lie (`lying`).
+//! refuse it. What a player asks on its slots is asked about where it is done (`requests::slot`), what a grid that
+//! closes has no room for as it is given back (`requests`), what it walks over in the pass of the stacks that lie
+//! (`lying`).
 
 use bevy::prelude::*;
 use game_protocol::PlayerId;
@@ -9,6 +10,16 @@ use game_sim::{PlayerInput, PlayerMode, SimPos, Statuses, VoxelWorld};
 use super::{GroundView, Handled, Inventory, SelectedSlot};
 use crate::gauges::PlayerGauges;
 use crate::session::SessionPlayer;
+
+/// What came of asking whether something may be done.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Answer {
+    Lets,
+    Refuses,
+    /// Nobody was asked: nothing is left in this tick for such a question. It is not done, and may be asked at the
+    /// next.
+    NotAsked,
+}
 
 /// A player about to make a recipe.
 #[derive(Clone, Copy, Debug)]
@@ -22,8 +33,8 @@ pub(crate) struct Crafting<'a> {
     pub inventory: &'a Inventory,
 }
 
-/// A player about to throw items.
-#[derive(Clone, Copy, Debug)]
+/// A player about to throw items, or whose grid that closes is.
+#[derive(Clone, Copy)]
 pub(crate) struct Throwing<'a> {
     pub player: PlayerId,
     /// The slot of its inventory they leave, from 0: `None` for one of a container.
@@ -31,6 +42,10 @@ pub(crate) struct Throwing<'a> {
     pub item: &'a str,
     pub count: u16,
     pub inventory: &'a Inventory,
+    /// The player as it is now, for one that asked nothing in this frame.
+    pub who: Option<PlayerNow<'a>>,
+    /// It was refused already, and is tried by itself: the player was told why.
+    pub again: bool,
 }
 
 /// What a query gives of a player for a [`PlayerNow`].
@@ -45,7 +60,8 @@ pub(crate) type PlayerParts = (
     Option<&'static PlayerMode>,
 );
 
-type PlayerItem<'a> = (
+/// What a query of [`PlayerParts`] gives.
+pub(super) type PlayerItem<'a> = (
     Entity,
     &'a SessionPlayer,
     &'a SimPos,
@@ -101,7 +117,7 @@ pub(crate) trait LetsHandle: Send + Sync {
     fn lets_craft(&mut self, world: &mut VoxelWorld, crafting: &Crafting<'_>) -> bool;
 
     /// Whether the items may be thrown.
-    fn lets_throw(&mut self, world: &mut VoxelWorld, throwing: &Throwing<'_>) -> bool;
+    fn lets_throw(&mut self, world: &mut VoxelWorld, throwing: &Throwing<'_>) -> Answer;
 
     /// Whether somebody is asked before a stack is picked up: what would be is worked out for them alone.
     fn decides_picking_up(&self) -> bool;
@@ -112,7 +128,7 @@ pub(crate) trait LetsHandle: Send + Sync {
         world: &mut VoxelWorld,
         ground: &mut GroundView,
         picking: &PickingUp<'_>,
-    ) -> bool;
+    ) -> Answer;
 }
 
 /// The one asked, if there is one.

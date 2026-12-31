@@ -413,7 +413,7 @@ export type ContainersTakenEvent = {
 	count: number,
 }
 
---- A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives.
+--- A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives, nor of a block that gathers stacks: it takes one that was refused to everybody.
 export type GroundPickingUpEvent = {
 	--- The player.
 	player: Player,
@@ -427,7 +427,7 @@ export type GroundPickingUpEvent = {
 	count: number,
 }
 
---- A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Not asked for what a death leaves, nor for what a grid that closes gives back when the inventory has no room for it.
+--- A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Asked too of what a grid that closes has no room to give back: refused, it stays in the grid, comes back once there is room, and is asked about again every 2 seconds, the reason said the first time alone. Of the players only that one is read then. Not asked for what a death leaves.
 export type GroundThrowingEvent = {
 	--- The player.
 	player: Player,
@@ -451,7 +451,7 @@ export type GroundPickedUpEvent = {
 	item: ItemName,
 	--- How many were picked up.
 	count: number,
-	--- Where the stack came from: `block` (given by one that went, one a player had placed too), `creature` (left by one that died), `player` (thrown), `container` (it was in one that went) or `script`. Nothing when that is not sure: two stacks of different sources that joined, one that lay there before the server started or its chunk was loaded, what a dead player or a closing grid leaves, what a block throws.
+	--- Where the stack came from: `block` (given by one that went, one a player had placed too, or by one that was worked or changed and stays), `creature` (left by one that died), `player` (thrown), `container` (it was in one that went) or `script`. Nothing when that is not sure: two stacks of different sources that joined, one that lay there before the server started or its chunk was loaded, what a dead player or a closing grid leaves, what a block throws.
 	source: string?,
 }
 
@@ -1003,9 +1003,9 @@ declare recipes: {
 
 --- The stacks that lie in the world. Each has an `id`, good while it lies there and never to be kept: once the server restarts it may name another. Nothing answers while an action is decided, but for `on_picking_up`.
 declare ground: {
-	--- A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives.
+	--- A player walks over a stack and is about to pick up what of it has room: asked before, so that `ground.refuse` leaves it there, for others too. Of the players only that one is read; `ground.stack` and `ground.data` read the stack. One refused is asked about again 2 seconds later while the player stays on it, and the reason is said the first time alone. Past 64 of these questions in a tick, the others wait for the next one. Not asked for what a script gives, nor of a block that gathers stacks: it takes one that was refused to everybody.
 	on_picking_up: (handler: (event: GroundPickingUpEvent) -> ()) -> (),
-	--- A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Not asked for what a death leaves, nor for what a grid that closes gives back when the inventory has no room for it.
+	--- A player is about to throw items, out of what it carries or of a container: asked before, so that `ground.refuse` leaves them where they are. Asked too of what a grid that closes has no room to give back: refused, it stays in the grid, comes back once there is room, and is asked about again every 2 seconds, the reason said the first time alone. Of the players only that one is read then. Not asked for what a death leaves.
 	on_throwing: (handler: (event: GroundThrowingEvent) -> ()) -> (),
 	--- A player picked up a stack that lay in the world, or a part of it when all of it had no room. The same items may be thrown and picked up again and again: to know what a player has, ask `items.count`; to count what they gather, look at `source`.
 	on_picked_up: (handler: (event: GroundPickedUpEvent) -> ()) -> (),

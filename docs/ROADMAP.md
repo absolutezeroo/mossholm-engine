@@ -537,6 +537,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-16 | Loot tables have no groups: a pack that adds one thing to many tables of another names them one by one, and misses those that come later. And no script reads a table nor draws from one, for a chest that is found or a reward | Open |
 | MS-17 | A pack that changes an entry of a look (a sound of an act, how its clip comes in) says the whole of the entry, its clip too: when that clip is in a `.glb` of another pack, it asks for a copy of the file, since a pack names only its own files | Open |
 | MS-18 | No status and no script makes a player quieter or louder to creatures (muffled boots, a potion): `noise` is of the body alone, where speed, reach and blows have a field in the `body` of a status | Open |
+| MS-19 | A block that gathers the stacks that lie (`inventory/lying/moved.rs`) asks no script and tells none: one refused to every player by `ground.on_picking_up` goes into its container, where anybody takes it, since `containers.on_taking` cannot read what is kept on that stack. A script so keeps no stack for its owner. To decide: whether scripts are asked about blocks too, at what cost (they gather without a player near), or whether a stack may be marked as nobody's to gather | Open |
 
 ## Later (measured need first)
 

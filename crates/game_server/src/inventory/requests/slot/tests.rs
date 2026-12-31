@@ -1,5 +1,5 @@
-//! What a player makes and throws, asked before it is done: once for all that one action makes, and a refusal leaves
-//! every stack where it was.
+//! What a player makes and throws, and what a grid throws as it closes, asked before it is done: once for all that one
+//! action makes, and a refusal leaves every stack where it was.
 
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
@@ -12,11 +12,14 @@ use game_protocol::{
 use game_sim::{Items, PlayerInput, Recipes, SimPos, Tick};
 use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
-use super::super::super::asked::{LetsHandle, PickingUp};
+use super::super::super::asked::{Answer, LetsHandle, PickingUp};
 use super::super::super::lying::LyingStacks;
 use super::super::super::{GroundView, Inventory, InventoryLimits, ItemIds};
-use super::super::{SlotActionLimits, UiRequest, UiRequests, apply_ui_requests};
+use super::super::{
+    KEPT_IN_TICKS, SlotActionLimits, UiRequest, UiRequests, apply_ui_requests, give_grids_back,
+};
 use super::*;
+use crate::gauges::Dead;
 use crate::lying::{Lying, LyingLimits};
 use crate::screens::Lists;
 use crate::session::SessionPlayer;
@@ -29,6 +32,8 @@ const PLANKS: &str = "mossholm_survival:oak_planks";
 #[derive(Clone, Default)]
 struct Keeper {
     refuses: Arc<Mutex<Vec<&'static str>>>,
+    /// It has nothing left to be asked with.
+    spent: Arc<Mutex<bool>>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
@@ -52,18 +57,31 @@ impl LetsHandle for Keeper {
         self.answer(format!("make {} {}", crafting.recipe, crafting.times))
     }
 
-    fn lets_throw(&mut self, _: &mut VoxelWorld, throwing: &Throwing<'_>) -> bool {
+    fn lets_throw(&mut self, _: &mut VoxelWorld, throwing: &Throwing<'_>) -> Answer {
+        if *self.spent.lock().unwrap() {
+            return Answer::NotAsked;
+        }
         let Throwing {
             from, item, count, ..
         } = *throwing;
-        self.answer(format!("throw {item} {count} {from:?}"))
+        let again = if throwing.again { " again" } else { "" };
+        if self.answer(format!("throw {item} {count} {from:?}{again}")) {
+            Answer::Lets
+        } else {
+            Answer::Refuses
+        }
     }
 
     fn decides_picking_up(&self) -> bool {
         false
     }
 
-    fn lets_pick_up(&mut self, _: &mut VoxelWorld, _: &mut GroundView, _: &PickingUp<'_>) -> bool {
+    fn lets_pick_up(
+        &mut self,
+        _: &mut VoxelWorld,
+        _: &mut GroundView,
+        _: &PickingUp<'_>,
+    ) -> Answer {
         unreachable!("nothing is picked up here")
     }
 }
@@ -243,6 +261,117 @@ fn what_is_thrown_is_asked_about_and_stays_when_it_is_refused() {
     assert_eq!(game.keeper.taken().len(), 1);
     assert_eq!(game.stacks(), [(0, LOG.to_owned(), 5)]);
     assert!(!game.app.world().resource::<LyingStacks>().is_empty());
+}
+
+/// [`game`] with its screen closed, its one slot full, and 3 of [`LOG`] in the grid that closed.
+fn closed_on_a_full_inventory() -> Game {
+    let mut game = game();
+    game.request(UiRequest::CloseScreen { session: 1 });
+    let stored = [(0, PLANKS, 1 << 41, 1), (FIRST_GRID_SLOT, LOG, 1 << 40, 3)];
+    let stored = stored.map(|(slot, name, item, quantity)| StoredStack {
+        item: ItemId::new(item).unwrap(),
+        name: name.to_owned(),
+        quantity: NonZeroU16::new(quantity).unwrap(),
+        slot,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    });
+    let held = Inventory::from_stored(stored.to_vec());
+    (game.app.world_mut().entity_mut(game.player)).insert(held);
+    game.app
+        .insert_resource(InventoryLimits {
+            slots: 1,
+            ..InventoryLimits::default()
+        })
+        .add_systems(Update, give_grids_back.after(apply_ui_requests));
+    game
+}
+
+impl Game {
+    fn ticks(&mut self, count: u32) {
+        for _ in 0..count {
+            let now = self.app.world().resource::<Tick>().0;
+            self.app.insert_resource(Tick(now + 1));
+            self.app.update();
+        }
+    }
+
+    fn laid(&self) -> Option<u16> {
+        let held = self.held().get(FIRST_GRID_SLOT)?;
+        Some(held.quantity.get())
+    }
+
+    fn lies(&self) -> bool {
+        !self.app.world().resource::<LyingStacks>().is_empty()
+    }
+}
+
+/// Refused, what a closing grid has no room for stays in it, as where nothing may lie: neither lost nor thrown, and
+/// not asked about at every tick.
+#[test]
+fn what_a_closing_grid_would_throw_is_asked_about() {
+    let mut game = closed_on_a_full_inventory();
+    game.keeper.refuses.lock().unwrap().push("throw");
+    let before = (game.stacks(), game.recorded());
+    let question = format!("throw {LOG} 3 Some({FIRST_GRID_SLOT})");
+    game.ticks(1);
+    assert_eq!(game.keeper.taken(), [question.as_str()]);
+    game.ticks(KEPT_IN_TICKS - 1);
+    assert_eq!(game.keeper.taken(), Vec::<String>::new());
+    game.ticks(1);
+    assert_eq!(game.keeper.taken(), [format!("{question} again")]);
+    assert_eq!((game.stacks(), game.recorded()), before);
+    assert!(!game.lies());
+
+    // Allowed from now on, it goes the next time it is asked about.
+    game.keeper.refuses.lock().unwrap().clear();
+    game.ticks(KEPT_IN_TICKS);
+    assert_eq!(game.keeper.taken().len(), 1);
+    assert_eq!(game.laid(), None);
+    assert!(game.lies());
+}
+
+/// The player is not locked: whatever makes room brings it back, without a question.
+#[test]
+fn what_was_refused_comes_back_from_the_grid_once_there_is_room() {
+    let mut game = closed_on_a_full_inventory();
+    game.keeper.refuses.lock().unwrap().push("throw");
+    game.ticks(1);
+    assert_eq!(game.laid(), Some(3));
+    game.app.insert_resource(InventoryLimits {
+        slots: 2,
+        ..InventoryLimits::default()
+    });
+    game.ticks(1);
+    let expected = [(0, PLANKS.to_owned(), 1), (1, LOG.to_owned(), 3)];
+    assert_eq!(game.stacks(), expected);
+    assert_eq!(game.keeper.taken().len(), 1);
+}
+
+/// A tick with nothing left to ask with is no refusal: it is asked at the next, as for the first time.
+#[test]
+fn what_could_not_be_asked_about_waits_for_the_next_tick() {
+    let mut game = closed_on_a_full_inventory();
+    *game.keeper.spent.lock().unwrap() = true;
+    game.ticks(3);
+    assert_eq!((game.laid(), game.lies()), (Some(3), false));
+    *game.keeper.spent.lock().unwrap() = false;
+    game.ticks(1);
+    let question = format!("throw {LOG} 3 Some({FIRST_GRID_SLOT})");
+    assert_eq!(game.keeper.taken(), [question]);
+    assert_eq!((game.laid(), game.lies()), (None, true));
+}
+
+/// What a dead player held is left anyway: nobody is asked, and nothing stays behind.
+#[test]
+fn the_grid_of_the_dead_is_not_asked_about() {
+    let mut game = closed_on_a_full_inventory();
+    game.keeper.refuses.lock().unwrap().push("throw");
+    (game.app.world_mut().entity_mut(game.player)).insert(Dead::default());
+    game.ticks(1);
+    assert_eq!(game.keeper.taken(), Vec::<String>::new());
+    assert_eq!((game.laid(), game.lies()), (None, true));
 }
 
 /// Where nothing can lie nothing is thrown, and a request that is wrong does nothing: nobody is asked.

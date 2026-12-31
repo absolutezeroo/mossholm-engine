@@ -38,9 +38,9 @@ use crate::creatures::{
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{
-    Carrying, ChangesGives, Crafting, Giving, GroundView, Inventory, InventoryLimits, LetsHandle,
-    LetsWear, PickingUp, PlayerNow, SelectedSlot, StackData, Throwing, UiRequests, Wearing,
-    WornItems,
+    Answer, Carrying, ChangesGives, Crafting, Giving, GroundView, Inventory, InventoryLimits,
+    LetsHandle, LetsWear, PickingUp, PlayerNow, SelectedSlot, StackData, Throwing, UiRequests,
+    Wearing, WornItems,
 };
 use crate::item_use::UsingItem;
 use crate::loot::Drawn;
@@ -315,14 +315,13 @@ impl LetsHandle for ScriptJudge {
         )
     }
 
-    fn lets_throw(&mut self, world: &mut VoxelWorld, throwing: &Throwing<'_>) -> bool {
+    fn lets_throw(&mut self, world: &mut VoxelWorld, throwing: &Throwing<'_>) -> Answer {
         let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
         if !host.decides(Hook::GroundThrowing) {
-            return true;
+            return Answer::Lets;
         }
         let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
         let player = throwing.player.get();
-        view.holds(player, throwing.inventory);
         let event = Event::GroundThrowing(GroundThrowingEvent {
             player,
             // Scripts count slots from 1, as their lists.
@@ -330,13 +329,17 @@ impl LetsHandle for ScriptJudge {
             item: throwing.item.to_owned(),
             count: throwing.count.into(),
         });
-        ask_scripts(
-            &mut host,
-            &mut view,
-            Beside::of(world),
-            (player, true),
-            &event,
-        )
+        let beside = Beside::of(world);
+        let told = (player, !throwing.again);
+        let Some(who) = &throwing.who else {
+            view.holds(player, throwing.inventory);
+            return answer_of(&mut host, &mut view, beside, told, &event);
+        };
+        // No request of this player had the players looked at in this frame.
+        let others = view.alone(who);
+        let answer = answer_of(&mut host, &mut view, beside, told, &event);
+        view.players = others;
+        answer
     }
 
     fn decides_picking_up(&self) -> bool {
@@ -349,10 +352,10 @@ impl LetsHandle for ScriptJudge {
         world: &mut VoxelWorld,
         ground: &mut GroundView,
         picking: &PickingUp<'_>,
-    ) -> bool {
+    ) -> Answer {
         let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
         if !host.decides(Hook::GroundPickingUp) {
-            return true;
+            return Answer::Lets;
         }
         let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (player, what) = (picking.who.player.get(), picking.what);
@@ -364,21 +367,15 @@ impl LetsHandle for ScriptJudge {
             count: what.count,
         });
         // No request of this player had the others looked at: they may be as they were long ago.
-        let seen = view.seen_now(&picking.who);
-        let others = std::mem::replace(&mut view.players, BTreeMap::from([(player, seen)]));
+        let others = view.alone(&picking.who);
         let beside = Beside {
             ground: Some(ground),
             ..Beside::of(world)
         };
-        let lets = ask_scripts(
-            &mut host,
-            &mut view,
-            beside,
-            (player, !picking.again),
-            &event,
-        );
+        let told = (player, !picking.again);
+        let answer = answer_of(&mut host, &mut view, beside, told, &event);
         view.players = others;
-        lets
+        answer
     }
 }
 
@@ -389,6 +386,15 @@ impl View {
         if let Some(seen) = self.players.get_mut(&player) {
             seen.inventory = Some(inventory.clone());
         }
+    }
+
+    /// The only player to be read is `who`, as it is now. Those there were, to be put back.
+    fn alone(&mut self, who: &PlayerNow<'_>) -> BTreeMap<u32, Seen> {
+        let seen = self.seen_now(who);
+        std::mem::replace(
+            &mut self.players,
+            BTreeMap::from([(who.player.get(), seen)]),
+        )
     }
 
     /// A player as it is now. No screen is told to be open: it is not looked at.
@@ -646,23 +652,37 @@ fn take_back(back: Option<Looked>, view: &mut View, beside: Beside<'_>) {
     }
 }
 
-/// Whether the scripts that decide `event` allow it; if it is to be `told`, `player` is told why one does not.
+/// Whether the scripts that decide `event` allow it: not either when they could not be asked.
 fn ask_scripts(
+    host: &mut ScriptHost<Looked>,
+    view: &mut View,
+    beside: Beside<'_>,
+    told: (u32, bool),
+    event: &Event,
+) -> bool {
+    answer_of(host, view, beside, told, event) == Answer::Lets
+}
+
+/// What the scripts that decide `event` answer; if it is to be `told`, `player` is told why one refuses.
+fn answer_of(
     host: &mut ScriptHost<Looked>,
     view: &mut View,
     mut beside: Beside<'_>,
     (player, told): (u32, bool),
     event: &Event,
-) -> bool {
+) -> Answer {
     // Looked at before any request is applied: without it, what decides cannot be asked.
     let Some(looked) = lend(view, &mut beside) else {
-        return false;
+        return Answer::NotAsked;
     };
     let (back, refused) = host.decide(looked, event);
     take_back(back, view, beside);
     let Some(refused) = refused else {
-        return true;
+        return Answer::Lets;
     };
+    if refused.not_asked {
+        return Answer::NotAsked;
+    }
     if told && !refused.why.is_empty() {
         let told = PlayersTellCommand {
             player,
@@ -677,12 +697,12 @@ fn ask_scripts(
             of_a_network: false,
         });
     }
-    false
+    Answer::Refuses
 }
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
 /// decide and a script that decides. What blocks and creatures give is asked later in the frame, of blocks that no player
-/// touched too, and what is picked up as the stacks move: what is read beside the players is there for them each frame.
+/// touched too, what is picked up as the stacks move, and what a grid throws as it closes: what is read beside the players is there for them each frame.
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
@@ -746,14 +766,15 @@ pub(super) fn look(
     let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
     let gives = host.hears(Hook::ItemsBlockGives);
     let left = host.hears(Hook::ItemsCreatureGives);
-    let picks = host.decides(Hook::GroundPickingUp);
+    // A grid that closes throws in a frame where nobody asked anything.
+    let lies = decided(&[Hook::GroundPickingUp, Hook::GroundThrowing]);
     let asked = edits && (gives || decided(&EDITS))
         || moves && decided(&MOVES)
         || wears && decided(&WEARS)
         || moves && decided(&HANDLES)
         || touched && decided(&[Hook::CreaturesUsing])
         || struck && decided(&[Hook::CreaturesHarming]);
-    if !(asked || gives || left || picks) {
+    if !(asked || gives || left || lies) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);

@@ -11,14 +11,15 @@ use game_sim::{TICK_HZ, VoxelWorld};
 
 use super::{Handled, max_stack, picked_up, saved};
 use crate::inventory::ItemIds;
-use crate::inventory::asked::{LetsHandle, PickingUp, PlayerNow, PlayerParts};
+use crate::inventory::asked::{Answer, LetsHandle, PickingUp, PlayerNow, PlayerParts};
 use crate::inventory::inside::gather;
 use crate::inventory::movers::brought;
 use crate::inventory::system::ItemSystem;
 
 /// The ticks before a stack refused to a player is asked about again for them.
 const ASKED_AGAIN_AFTER: u64 = 2 * TICK_HZ as u64;
-/// How long after that it is still the same refusal, whose reason was told: a tick may have no question left for it.
+/// How long after that it is still the same refusal, whose reason was told: a tick may have nothing left to ask it
+/// again.
 const SAME_REFUSAL: u64 = TICK_HZ as u64 / 2;
 /// The stacks asked about in one tick at most: past them, those walked over wait for the next.
 const MOST_ASKED: usize = 64;
@@ -31,6 +32,7 @@ pub(crate) struct Refusals(BTreeMap<(Entity, LyingId), u64>);
 pub(super) struct Asking<'a> {
     judge: Option<&'a mut Box<dyn LetsHandle>>,
     refusals: &'a mut Refusals,
+    /// How often in this tick; [`MOST_ASKED`] too once nothing is left for one more.
     asked: usize,
     now: u64,
 }
@@ -57,49 +59,54 @@ impl<'a> Asking<'a> {
         self.judge.is_some() && until.is_some_and(|&until| until > self.now)
     }
 
-    /// Whether `player`, who walks over the stack `id` and holds the slot `selected`, may pick it up in this tick. One
-    /// none of which has room is let through, for its caller to find that out.
+    /// Whether `player`, who walks over the stack `id` and holds the slot `selected`, may pick it up in this tick,
+    /// when it [was not refused](Self::is_refused) lately. One none of which has room is let through, for its caller
+    /// to find that out. What was not asked about is noted nowhere: it is no refusal.
     pub(super) fn lets(
         &mut self,
         system: &mut ItemSystem<'_, '_>,
         world: &mut VoxelWorld,
         players: &Query<'_, '_, PlayerParts>,
         (player, id, selected): (Entity, LyingId, u16),
-    ) -> bool {
-        if self.is_refused(player, id) {
-            return false;
-        }
+    ) -> Answer {
         let Some(judge) = self.judge.as_mut() else {
-            return true;
+            return Answer::Lets;
         };
-        let refused = self.refusals.0.get(&(player, id)).copied();
-        let Some(what) = system.would_pick_up(player, id, selected) else {
-            return true;
-        };
+        // Before what would be taken is worked out, which costs as much as taking it.
         if self.asked >= MOST_ASKED {
-            return false;
+            return Answer::NotAsked;
         }
+        let refused = self.refusals.0.contains_key(&(player, id));
+        let Some(what) = system.would_pick_up(player, id, selected) else {
+            return Answer::Lets;
+        };
         self.asked += 1;
         let mut ground = system.lend_ground();
-        let lets = match (players.get(player), system.players.get(player)) {
+        let answer = match (players.get(player), system.players.get(player)) {
             (Ok(parts), Ok((_, inventory))) => {
                 let picking = PickingUp {
                     who: PlayerNow::of(parts, inventory),
                     what: &what,
-                    again: refused.is_some(),
+                    again: refused,
                 };
                 judge.lets_pick_up(world, &mut ground, &picking)
             }
-            _ => false,
+            // It is not there any more.
+            _ => Answer::NotAsked,
         };
         system.give_back_ground(ground);
-        if lets {
-            self.refusals.0.remove(&(player, id));
-        } else {
-            let until = self.now.saturating_add(ASKED_AGAIN_AFTER);
-            self.refusals.0.insert((player, id), until);
+        match answer {
+            Answer::Lets => {
+                self.refusals.0.remove(&(player, id));
+            }
+            Answer::Refuses => {
+                let until = self.now.saturating_add(ASKED_AGAIN_AFTER);
+                self.refusals.0.insert((player, id), until);
+            }
+            // Nor would there be anything left for the stacks after it.
+            Answer::NotAsked => self.asked = MOST_ASKED,
         }
-        lets
+        answer
     }
 }
 

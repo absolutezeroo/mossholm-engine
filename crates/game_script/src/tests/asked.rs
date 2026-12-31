@@ -152,13 +152,50 @@ fn what_picking_up_costs_is_not_taken_from_what_players_do() {
         ..Limits::default()
     });
     let source = "ground.on_picking_up(function() end)
-        ground.on_throwing(function() end)";
+        ground.on_throwing(function() end)
+        creatures.on_using(function() end)";
     host.load("ns:test", source).expect("loads");
-    let answers = asked(
-        &mut host,
-        &[picking_up(1), picking_up(1), throwing(Some(1))],
-    );
-    assert_eq!(answers, [None, why(""), None]);
+    let (_, first) = host.decide(Flat, &picking_up(1));
+    assert_eq!(first, None);
+    let (_, refused) = host.decide(Flat, &picking_up(1));
+    let refused = refused.expect("nothing is left for it");
+    assert_eq!((refused.why.as_str(), refused.not_asked), ("", true));
+    // Nor from the questions about creatures, which are asked many at a time as well.
+    let using = Event::CreaturesUsing(CreaturesUsingEvent {
+        player: 7,
+        id: 1,
+        kind: "ns:kind".to_owned(),
+        at: Pos { x: 1, y: 2, z: 3 },
+        item: None,
+    });
+    for event in [throwing(Some(1)), using] {
+        assert_eq!(host.decide(Flat, &event).1, None, "{event:?}");
+    }
+    run(&mut host);
+    assert_eq!(host.decide(Flat, &picking_up(1)).1, None, "the next tick");
+}
+
+/// A pack that asked for all it may is not asked again in the tick: that is no answer of its own.
+#[test]
+fn a_refusal_is_told_from_a_question_that_was_not_asked() {
+    let mut host = host(Limits {
+        pack_tick_commands: 1,
+        ..Limits::default()
+    });
+    let source = r#"ground.on_picking_up(function(e)
+        players.tell(e.player, "a line")
+        if e.count == 2 then ground.refuse("kept") end
+    end)"#;
+    host.load("ns:test", source).expect("loads");
+    let answers = [2, 1].map(|count| {
+        let (_, refused) = host.decide(Flat, &picking_up(count));
+        refused.map(|refused| (refused.why, refused.not_asked))
+    });
+    let expected = [
+        Some(("kept".to_owned(), false)),
+        Some((String::new(), true)),
+    ];
+    assert_eq!(answers, expected);
 }
 
 /// Refusing is an answer: said from anywhere else, the server is left to refuse it.

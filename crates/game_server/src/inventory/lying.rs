@@ -33,7 +33,7 @@ use game_voxel::{
 };
 
 use super::actions::{Sides, apply, apply_across};
-use super::asked::{PlayerParts, StackJudge};
+use super::asked::{Answer, PlayerParts, StackJudge};
 use super::inside::{apply_gathered, gather};
 use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
@@ -967,7 +967,7 @@ pub(crate) fn lie(
         }
         // Once nothing else is in the way.
         let asked = (player, id, picks.selected);
-        if !known && !asking.lets(&mut system, world, &asked_about, asked) {
+        if !known && asking.lets(&mut system, world, &asked_about, asked) != Answer::Lets {
             continue;
         }
         let picked = if known {
