@@ -117,11 +117,13 @@ def log_of(job):
 def wait_for(run, word):
     """The jobs of `run`, once those whose name holds `word` are over."""
     while True:
+        # Asked before its jobs: a job that waits for another may be listed only once that one is over.
+        whole = word != "all" or asked(f"runs/{run['id']}")["status"] == "completed"
         jobs = jobs_of(run)
         waited = [job for job in jobs if word == "all" or word in job["name"]]
         if not waited and (jobs or run["status"] == "completed"):
             raise CannotTell(f"no job is named {word}")
-        if waited and all(job["status"] == "completed" for job in waited):
+        if waited and whole and all(job["status"] == "completed" for job in waited):
             return jobs
         time.sleep(WAIT_EVERY_S)
 
