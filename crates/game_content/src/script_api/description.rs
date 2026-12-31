@@ -298,6 +298,18 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Block),
             },
             Read {
+                name: "get_box",
+                doc: "The blocks of every cell of a box, 4096 cells at most, in one list: along x first, then z, \
+                      then y. In a box `w` wide along x and `d` along z, the cell at `(dx, dy, dz)` from the \
+                      lowest corner is at `1 + dx + dz * w + dy * w * d`. `false` where the world is not loaded \
+                      or ends, never air. Counts as a question for each 32 cells begun.",
+                takes: &[
+                    field("first", Kind::Pos, "One corner of the box."),
+                    field("second", Kind::Pos, "The other one, whichever way round."),
+                ],
+                gives: Type::One(Kind::BlockBox),
+            },
+            Read {
                 name: "params",
                 doc: "The `params` a block's `script` component gives this script, nothing for a \
                   block without one or with another script's.",

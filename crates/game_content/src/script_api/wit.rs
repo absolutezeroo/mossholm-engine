@@ -95,6 +95,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Recipe => "recipe",
         Kind::GroundStack => "ground-stack",
         Kind::Creature => "creature",
+        Kind::BlockBox => "block-box",
     }
 }
 
@@ -189,6 +190,12 @@ pub(super) fn write() -> String {
          \x20   record creature {{\n        /// Good while it is there.\n        id: u32,\n        \
          /// Its kind, `pack:name`.\n        kind: string,\n        \
          /// The cell its feet are in.\n        at: pos,\n    }}\n\
+         \x20   /// The blocks of a box of cells: no cell at all when their names are too long together.\n\
+         \x20   record block-box {{\n        /// Each different one, once.\n        \
+         names: list<block-name>,\n        \
+         /// For each cell, along x, then z, then y, the place of its block among the names, from 1: 0 where the\n        \
+         /// world is not loaded or ends.\n        \
+         cells: list<u16>,\n    }}\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

@@ -12,8 +12,8 @@ use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
-    Command, Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld, Stack,
-    WornStack,
+    BlockBox, Command, Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld,
+    Stack, WornStack, box_of,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -473,6 +473,26 @@ impl ScriptWorld for Looked {
         let pos = BlockPos::new(x, y, z);
         let cell = self.cell(pos)?;
         self.blocks.name(cell.first).map(str::to_owned)
+    }
+
+    fn block_box(&self, lowest: (i32, i32, i32), highest: (i32, i32, i32)) -> BlockBox {
+        // The chunk of the cell before: a box is in a few of them.
+        let mut last = None;
+        let block = |(x, y, z)| {
+            let pos = BlockPos::new(x, y, z);
+            let (chunk, local) = pos.is_in_world().then(|| pos.split())?;
+            let stored = match last {
+                Some((was, stored)) if was == chunk => stored,
+                _ => {
+                    let stored = self.lent.world.chunk(chunk);
+                    last = Some((chunk, stored));
+                    stored
+                }
+            };
+            Some(stored?.get(local))
+        };
+        let name = |block: &BlockId| self.blocks.name(*block).map(str::to_owned);
+        box_of(lowest, highest, block, name)
     }
 
     fn origin(&self, (x, y, z): (i32, i32, i32)) -> Option<(i32, i32, i32)> {

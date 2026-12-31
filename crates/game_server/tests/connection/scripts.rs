@@ -13,8 +13,8 @@ use game_server::{
     ContentRules, Inventory, PackScreens, PackScript, ReservoirRules, ScriptSettings, ServerRights,
     TouchRules, insert_scripts,
 };
-use game_sim::{Items, Tick};
-use game_voxel::{BlockId, BlockPos, ItemTypeId};
+use game_sim::{Items, Tick, VoxelWorld};
+use game_voxel::{BlockId, BlockPos, Cell, ItemTypeId};
 use lightyear::prelude::MessageSender;
 
 use crate::commands::send_command;
@@ -824,6 +824,40 @@ fn a_transaction_that_fails_leaves_the_item_a_screen_shows() {
         shows_text("not made"),
     ];
     assert_eq!(told_of_screens(&net), expected);
+}
+
+/// A box says of each cell what a question about that cell alone says: the first block of a cell of two, and `false`
+/// where the world is not loaded.
+#[test]
+fn a_box_of_blocks_is_what_each_cell_says() {
+    let source = r#"blocks.on_broken(function(event)
+        local at = event.at
+        local low = { x = at.x - 3, y = at.y - 2, z = at.z - 1 }
+        local box = blocks.get_box({ x = at.x + 3, y = at.y + 2, z = at.z + 1 }, low)
+        assert(#box == 7 * 5 * 3)
+        for dy = 0, 4 do for dz = 0, 2 do for dx = 0, 6 do
+            local alone = blocks.get({ x = low.x + dx, y = low.y + dy, z = low.z + dz })
+            assert(box[1 + dx + dz * 7 + dy * 7 * 3] == (alone or false))
+        end end end
+        -- The cell of two blocks, two to the west.
+        assert(box[1 + 1 + 1 * 7 + 2 * 7 * 3] == "mossholm_survival:oak_planks")
+        local far = blocks.get_box({ x = at.x + 100000, y = at.y, z = at.z },
+                                   { x = at.x + 100001, y = at.y, z = at.z })
+        assert(#far == 2 and far[1] == false and far[2] == false)
+        blocks.set(at, event.block)
+    end)"#;
+    let (mut net, [cell, west]) = with_script(source);
+    let blocks = game_content::test_support::shipped_registry();
+    let id = |name: &str| blocks.id_of(name).unwrap();
+    let two = Cell {
+        first: id("mossholm_survival:oak_planks"),
+        second: id("mossholm_survival:amethyst_block"),
+    };
+    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    world.set_cell(west, two).expect("loaded");
+    let before = server_block(&net, cell).expect("loaded");
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told(net, cell) == [BlockId::AIR, before]);
 }
 
 /// A server running `scripts`, each a name and its source, whose settings give each pack `commands` a tick, with a

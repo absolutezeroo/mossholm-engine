@@ -120,8 +120,14 @@ double whole(lua_State* L, int index, double least, double most, const char* wha
     return value;
 }
 
+// `index` counted from the bottom of the stack. `lua_absindex` alone ends the instance on an argument that was not
+// given; its type then says that there is none, which is an error like any other.
+int place(lua_State* L, int index) {
+    return index > 0 ? index : lua_absindex(L, index);
+}
+
 mossholm_script_api_types_pos_t position(lua_State* L, int index) {
-    index = lua_absindex(L, index);
+    index = place(L, index);
     if (lua_type(L, index) != LUA_TTABLE)
         luaL_error(L, "a position is a table { x, y, z }");
     mossholm_script_api_types_pos_t at;
@@ -331,7 +337,7 @@ void put(lua_State* L, std::string& out, const void* bytes, size_t size) {
 
 // Writes the value at `index`, inside `depth` tables, at the end of `out`.
 void encode(lua_State* L, int index, int depth, std::string& out) {
-    index = lua_absindex(L, index);
+    index = place(L, index);
     char tag;
     switch (lua_type(L, index)) {
     case LUA_TBOOLEAN:
@@ -711,6 +717,49 @@ int blocks_structure(lua_State* L) {
         lua_rawseti(L, -2, static_cast<int>(i) + 1);
     }
     std::free(found.ptr);
+    return 1;
+}
+
+// The cells a box has at most, and those one question pays for: as the host's `block_box.rs`. Few enough for a script
+// that reads too many of them to be told so before it runs out of steps, which would end the instance.
+constexpr uint64_t MAX_BOX_CELLS = 4096;
+constexpr uint64_t CELLS_A_QUESTION = 32;
+
+int blocks_get_box(lua_State* L) {
+    reading(L);
+    mossholm_script_api_blocks_pos_t first = position(L, 1);
+    mossholm_script_api_blocks_pos_t second = position(L, 2);
+    const int64_t sides[3] = {int64_t{first.x} - second.x, int64_t{first.y} - second.y,
+                              int64_t{first.z} - second.z};
+    uint64_t cells = 1;
+    for (int64_t side : sides) {
+        uint64_t length = static_cast<uint64_t>(side < 0 ? -side : side) + 1;
+        // Each is looked at before it is multiplied: the product cannot overflow.
+        if (length > MAX_BOX_CELLS || cells * length > MAX_BOX_CELLS)
+            luaL_error(L, "a box of more than %d cells", static_cast<int>(MAX_BOX_CELLS));
+        cells *= length;
+    }
+    question(L, static_cast<uint32_t>((cells + CELLS_A_QUESTION - 1) / CELLS_A_QUESTION) - 1);
+    mossholm_script_api_blocks_block_box_t found{};
+    mossholm_script_api_blocks_get_box(&first, &second, &found);
+    if (found.cells.len == 0)
+        luaL_error(L, "the names of its blocks are too long: `script_answer_kib` in server.ron");
+    // Each name is one string of the VM, whatever the cells that hold it.
+    lua_createtable(L, static_cast<int>(found.names.len), 0);
+    for (size_t i = 0; i < found.names.len; i++) {
+        push_name(L, &found.names.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.names.ptr);
+    lua_createtable(L, static_cast<int>(found.cells.len), 0);
+    for (size_t i = 0; i < found.cells.len; i++) {
+        if (found.cells.ptr[i] == 0)
+            lua_pushboolean(L, false);
+        else
+            lua_rawgeti(L, -2, found.cells.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.cells.ptr);
     return 1;
 }
 
@@ -2579,6 +2628,7 @@ const std::vector<Module>& modules() {
           {"on_matched", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_MATCHED},
           {"on_item_rested", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_ITEM_RESTED}},
          {{"get", blocks_get},
+          {"get_box", blocks_get_box},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
           {"params", blocks_params},

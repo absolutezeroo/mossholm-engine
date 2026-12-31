@@ -9,6 +9,7 @@
 
 mod account;
 mod bindings;
+mod block_box;
 mod event;
 mod faults;
 mod host;
@@ -20,7 +21,7 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
+    BlockBox, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
     BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
     BlocksSetCommand, BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent,
     BlocksUsingEvent, Command, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
@@ -39,6 +40,7 @@ pub use bindings::{
     TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand,
     WeatherChangedEvent, WornStack,
 };
+pub use block_box::box_of;
 pub use event::Event;
 pub use faults::{LoadAgain, LoadedAgain};
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Stored, Tick};

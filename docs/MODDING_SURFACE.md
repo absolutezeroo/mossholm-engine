@@ -45,7 +45,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   In the code: how each mechanism is worked out.
 - **Other packs**: join a tag from their own block; nothing changes a block of another pack.
 - **Scripts**: `blocks`, `fluids`, `networks`, `areas`; asked before with `blocks.on_breaking`, `blocks.on_placing` and
-  `blocks.on_using`, a block of their own by the script its file names, data with `blocks.set_data`.
+  `blocks.on_using`, a block of their own by the script its file names, data with `blocks.set_data`, up to 4096 cells read
+  at once with `blocks.get_box`.
 - **Shown**: models, textures and sound sets of packs.
 - **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
 - **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
