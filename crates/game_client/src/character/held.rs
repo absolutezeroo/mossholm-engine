@@ -12,6 +12,7 @@
 
 mod icons;
 mod lying;
+mod modelled;
 mod moments;
 pub(super) mod shape;
 

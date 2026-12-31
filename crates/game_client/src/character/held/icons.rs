@@ -1,6 +1,7 @@
 //! The picture of each item of the inventory and of the block bar, for their slots: what its pack
 //! draws it from (`assets/items/`), else the block it places, as it is in the world
-//! ([`shape::block_icon`]). An item drawn from a model has none: its slot says its name.
+//! ([`shape::block_icon`]). That of an item with a model of its own comes once its file is loaded
+//! ([`modelled`](super::modelled)): until then its slot says its name.
 
 use bevy::prelude::*;
 use game_content::item_looks::ItemDrawn;
@@ -8,7 +9,8 @@ use game_content::screens::BLOCK_BAR_PLACES;
 use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 
-use super::{ItemLooks, shape};
+use super::modelled::ItemModels;
+use super::{EMPTIED_FRAMES, ItemLooks, shape};
 use crate::block_textures::BlockPixels;
 use crate::net::inventory::InventoryMirror;
 use crate::player::control::{Hotbar, SelectedBlock};
@@ -36,6 +38,7 @@ pub(super) fn draw_icons(
     wanted: Res<'_, WantedIcons>,
     mut icons: ResMut<'_, ItemIcons>,
     mut images: ResMut<'_, Assets<Image>>,
+    mut models: ItemModels<'_, '_>,
 ) {
     let changed = looks.is_changed()
         || shading.is_changed()
@@ -43,14 +46,20 @@ pub(super) fn draw_icons(
         || blocks.as_ref().is_some_and(|blocks| blocks.is_changed())
         || appearances.as_ref().is_some_and(|looks| looks.is_changed())
         || pixels.as_ref().is_some_and(|pixels| pixels.is_changed());
-    if changed && !icons.0.is_empty() {
-        icons.0.clear();
+    if changed {
+        if !icons.0.is_empty() {
+            icons.0.clear();
+        }
+        // Once no hand holds what the files said before.
+        models.forget(EMPTIED_FRAMES + 1);
+    } else {
+        models.step();
     }
     let Some(items) = items else {
         return;
     };
     let shading = ShadingLook::new(&shading);
-    let draw = |kind: ItemTypeId| -> Option<Image> {
+    let still = |kind: ItemTypeId| -> Option<Image> {
         let item = items.0.get(kind)?;
         let look = looks.0.looks.get(&item.name);
         match look.map(|look| &look.drawn) {
@@ -59,6 +68,7 @@ pub(super) fn draw_icons(
                 let side = picture.side;
                 Some(shape::image(side, side, picture.rgba.clone()))
             }
+            // Below: it may have to wait.
             Some(ItemDrawn::Model(_)) => None,
             Some(ItemDrawn::Block) | None => {
                 let blocks = &blocks.as_ref()?.0;
@@ -68,6 +78,14 @@ pub(super) fn draw_icons(
                 let pixels = pixels.as_ref()?;
                 shape::block_icon(blocks, appearances, pixels, block, place, &shading)
             }
+        }
+    };
+    // `None` while its model loads.
+    let mut draw = |kind: ItemTypeId, images: &Assets<Image>| -> Option<Option<Image>> {
+        let look = (items.0.get(kind)).and_then(|item| looks.0.looks.get(&item.name));
+        match look.map(|look| (&look.drawn, look.icon)) {
+            Some((ItemDrawn::Model(path), place)) => models.picture(path, place, &shading, images),
+            _ => Some(still(kind)),
         }
     };
     let carried = mirror.iter().flat_map(|mirror| mirror.kinds());
@@ -85,8 +103,11 @@ pub(super) fn draw_icons(
         if left == 0 {
             break;
         }
+        let Some(icon) = draw(kind, &images) else {
+            continue;
+        };
         left -= 1;
-        let icon = draw(kind).map(|image| images.add(image));
+        let icon = icon.map(|image| images.add(image));
         icons.0.insert(kind, icon);
     }
 }

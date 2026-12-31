@@ -63,7 +63,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
   None reads what an item's file says, its tools and its `places` (`MS-20`).
-- **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
+- **Shown**: models, tooltips and sounds of packs; a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`

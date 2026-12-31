@@ -668,6 +668,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     stays in hand, and the character is back as the window grows or the recipes close.
 15k. **What a trade sounds like.** At the market of the examples (15c), a purchase is heard as something picked up, once it is made. With a second player, the ring
     that the other has just bought: a refusal, once, and the screen says why.
+15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
+    `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
 
 ## Stopping (5 minutes)
 

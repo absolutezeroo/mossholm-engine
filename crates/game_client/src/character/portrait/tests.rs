@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::asset::RenderAssetUsages;
-use bevy::mesh::Indices;
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+use bevy::render::render_resource::Face;
 
 use super::super::looks::LookTable;
+use super::super::skin::{LookRow, SkinData};
 use super::super::skin_material::{SkinExtension, SkinInfo};
 use super::*;
 use crate::content::{default_content_dir, load_player_skins};

@@ -36,6 +36,7 @@ pub(crate) mod material;
 mod own_view;
 mod particles;
 mod parts;
+mod pieces;
 mod portrait;
 mod raster;
 mod reload;

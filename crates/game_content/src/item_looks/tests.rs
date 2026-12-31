@@ -100,6 +100,11 @@ fn each_rule_refuses_and_names_the_file() {
             r#"(picture: "a.png", icon: (flat: true))"#,
             "of a block",
         ),
+        (
+            "a.ron",
+            r#"(model: "a.glb", icon: (flat: true))"#,
+            "a `model` has a `turn`",
+        ),
         ("a.ron", "(colour: 3)", "colour"),
         (
             "a.ron",
@@ -244,4 +249,16 @@ fn the_engines_own_file_says_how_an_item_breaks() {
     let every = load_every_item([(ENGINE_DIR, &manifest, text)]).unwrap();
     let breaks = every.breaks.unwrap();
     assert!(!breaks.sounds.is_empty() && !breaks.particles.is_empty());
+}
+
+#[test]
+fn a_model_is_turned_in_its_slot() {
+    let file = r#"(model: "a.glb", icon: (turn: (0, 90, 0), size: 0.8))"#;
+    let looks = load(&[("a.ron", file)]).unwrap();
+    let icon = IconPlace {
+        turn: Some([0.0, 90.0, 0.0]),
+        size: Some(0.8),
+        flat: false,
+    };
+    assert_eq!(looks["mod:a"].icon, icon);
 }

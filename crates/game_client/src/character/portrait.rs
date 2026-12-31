@@ -14,10 +14,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::image::ImageSampler;
 use bevy::math::Affine3A;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
-use bevy::mesh::{MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::render::render_resource::Face;
 
 use super::animation::{Clips, PlaysOn, Standing};
 use super::assets::CharacterKit;
@@ -25,8 +23,8 @@ use super::held::shape::image;
 use super::looks::LookSlot;
 use super::material::CharacterMaterial;
 use super::parts::{Overlays, PartsOn, Worn};
-use super::raster::{Canvas, POINTS, brightness};
-use super::skin::{LookRow, SkinData};
+use super::pieces::{Paint, Piece, Skin, View, paint_all, triangles};
+use super::raster::{Canvas, POINTS};
 use super::skin_material::{SkinLooks, SkinMaterial};
 use super::spawn::{CharacterBones, CharacterModel};
 use crate::local_player::LocalPlayer;
@@ -269,131 +267,6 @@ impl Models<'_, '_> {
     }
 }
 
-/// The triangles of `mesh`, moved by `place`, or by the `joints` each of its corners follows.
-fn triangles(
-    mesh: &Mesh,
-    place: Affine3A,
-    joints: Option<&[Affine3A]>,
-) -> Option<Vec<[(Vec3, Vec2); 3]>> {
-    if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
-        return None;
-    }
-    // An error for what only the card holds now.
-    let read = |attribute: MeshVertexAttribute| mesh.try_attribute_option(attribute).ok().flatten();
-    let positions = read(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
-    let VertexAttributeValues::Float32x2(uvs) = read(Mesh::ATTRIBUTE_UV_0)? else {
-        return None;
-    };
-    let follows = match joints {
-        None => None,
-        Some(joints) => {
-            let VertexAttributeValues::Uint16x4(bones) = read(Mesh::ATTRIBUTE_JOINT_INDEX)? else {
-                return None;
-            };
-            let VertexAttributeValues::Float32x4(weights) = read(Mesh::ATTRIBUTE_JOINT_WEIGHT)?
-            else {
-                return None;
-            };
-            Some((joints, bones, weights))
-        }
-    };
-    let corner = |vertex: usize| -> Option<(Vec3, Vec2)> {
-        let at = Vec3::from(*positions.get(vertex)?);
-        let uv = Vec2::from(*uvs.get(vertex)?);
-        let Some((joints, bones, weights)) = follows else {
-            return Some((place.transform_point3(at), uv));
-        };
-        let followed = bones.get(vertex)?.iter().zip(weights.get(vertex)?);
-        let moved = followed.filter_map(|(&bone, &weight)| {
-            Some(joints.get(usize::from(bone))?.transform_point3(at) * weight)
-        });
-        Some((moved.sum(), uv))
-    };
-    let order: Vec<usize> = match mesh.try_indices_option().ok()? {
-        Some(indices) => indices.iter().collect(),
-        None => (0..positions.len()).collect(),
-    };
-    let faces = order.as_chunks::<3>().0.iter();
-    faces
-        .map(|&[a, b, c]| Some([corner(a)?, corner(b)?, corner(c)?]))
-        .collect()
-}
-
-/// A look, and the data of its body shape.
-#[derive(Clone, Copy)]
-struct Skin<'a> {
-    data: &'a SkinData,
-    row: &'a LookRow,
-}
-
-/// What gives the colours of a mesh.
-enum Paint<'a> {
-    Skin(Skin<'a>),
-    Texture {
-        /// In linear light, its opacity last.
-        colour: Vec4,
-        texture: Option<&'a Image>,
-        alpha: AlphaMode,
-    },
-}
-
-impl Paint<'_> {
-    /// What is there at `uv`, in linear light and its opacity; `None` where it is cut out.
-    fn at(&self, uv: Vec2) -> Option<Vec4> {
-        // The float casts stop at 0.
-        let texel = |share: f32, side: u32| ((share * side as f32) as u32).min(side - 1);
-        match self {
-            Self::Skin(skin) => {
-                let (width, height) = skin.data.layout;
-                let across =
-                    |share: f32, side: u16| u16::try_from(texel(share, u32::from(side))).ok();
-                let (x, y) = (across(uv.x, width)?, across(uv.y, height)?);
-                let [r, g, b] = skin.data.texel(skin.row, x, y)?;
-                Some(LinearRgba::from(Srgba::rgb_u8(r, g, b)).to_vec4())
-            }
-            Self::Texture {
-                colour,
-                texture,
-                alpha,
-            } => {
-                let read = match texture {
-                    Some(texture) => {
-                        let (x, y) = (uv.x.rem_euclid(1.0), uv.y.rem_euclid(1.0));
-                        let (width, height) = (texture.width(), texture.height());
-                        let read = texture.get_color_at(texel(x, width), texel(y, height));
-                        read.ok()?.to_linear().to_vec4()
-                    }
-                    None => Vec4::ONE,
-                };
-                let there = read * *colour;
-                match alpha {
-                    AlphaMode::Opaque => Some(there.truncate().extend(1.0)),
-                    AlphaMode::Mask(least) => {
-                        (there.w >= *least).then(|| there.truncate().extend(1.0))
-                    }
-                    _ => (there.w > 0.0).then_some(there),
-                }
-            }
-        }
-    }
-
-    /// Whether what is behind it may show through.
-    fn is_clear(&self) -> bool {
-        let Self::Texture { alpha, .. } = self else {
-            return false;
-        };
-        !matches!(alpha, AlphaMode::Opaque | AlphaMode::Mask(_))
-    }
-}
-
-/// A mesh of the character, in its place in the model.
-struct Piece<'a> {
-    triangles: Vec<[(Vec3, Vec2); 3]>,
-    /// Which side of its faces is not drawn.
-    culled: Option<Face>,
-    paint: Paint<'a>,
-}
-
 /// `pieces` in a picture of `size`, as large as it holds them whichever way they are turned, `turn` away from
 /// facing the one who looks. Models face -Z.
 fn draw(pieces: &[Piece<'_>], turn: f32, size: UVec2, look: &ShadingLook) -> Vec<u8> {
@@ -422,30 +295,12 @@ fn draw(pieces: &[Piece<'_>], turn: f32, size: UVec2, look: &ShadingLook) -> Vec
         Vec3::new(room.x + seen.x * scale, room.y - seen.y * scale, seen.z)
     };
 
-    let (clear, whole): (Vec<_>, Vec<_>) = pieces.iter().partition(|piece| piece.paint.is_clear());
-    for piece in whole.into_iter().chain(clear) {
-        for corners in &piece.triangles {
-            let [a, b, c] = corners.map(|(at, _)| at);
-            // Lit from where the one who looks stands: turned, its face is as bright.
-            let normal = round * (b - a).cross(c - a).normalize_or_zero();
-            let towards = (above * normal).z;
-            let is_drawn = match piece.culled {
-                Some(Face::Back) => towards > 0.0,
-                Some(Face::Front) => towards < 0.0,
-                None => true,
-            };
-            if !is_drawn {
-                continue;
-            }
-            let light = brightness(if towards < 0.0 { -normal } else { normal }, look);
-            let corners = corners.map(|(at, uv)| (on_canvas(at), uv));
-            canvas.triangle(corners, true, |uv| {
-                let there = piece.paint.at(uv)?;
-                let lit = (there.truncate() * light).min(Vec3::ONE);
-                Some(lit.extend(there.w))
-            });
-        }
-    }
+    // Lit from where the one who looks stands: turned, its face is as bright.
+    let view = View {
+        seen: above * round,
+        lit: round,
+    };
+    paint_all(&mut canvas, pieces, view, on_canvas, look);
     canvas.pixels()
 }
 
