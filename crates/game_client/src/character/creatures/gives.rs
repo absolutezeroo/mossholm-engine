@@ -139,7 +139,7 @@ pub(in crate::character) fn call(
         let Some((creature, feet)) = creatures.get(*id).zip(creatures.feet(*id)) else {
             continue;
         };
-        let Some(look) = looks.0.get(creature.kind.as_str()) else {
+        let Some(look) = looks.of(creature) else {
             continue;
         };
         let size = look.size(creature.own);

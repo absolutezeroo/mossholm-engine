@@ -1,6 +1,8 @@
 // He crows as the day comes, and keeps an eye on the sky and on the hens. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "hen",
+    // No egg of his.
+    without: ["gauges.egg", "does.lay"],
     body: "mossholm_survival:rooster",
     gauges: {
         "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),

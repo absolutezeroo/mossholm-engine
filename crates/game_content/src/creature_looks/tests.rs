@@ -213,6 +213,42 @@ fn a_pack_gives_the_creature_of_another_its_look() {
     assert!(own.contains("one of this pack itself"), "{own}");
 }
 
+/// The look of what is seen of one is another of the set, of no creature maybe; one based on it has it too.
+#[test]
+fn a_look_names_the_one_it_has_while_something_is_seen() {
+    let a = [
+        (
+            "ewe.ron",
+            r#"(model: "m.glb", shown: {"bare": "ewe_bare", "wet": "a:ewe_bare"})"#,
+        ),
+        ("ewe_bare.ron", r#"(based_on: "ewe", model: "n.glb")"#),
+        ("lamb.ron", r#"(based_on: "ewe", without: ["shown.wet"])"#),
+    ];
+    let b = [(
+        "ram.ron",
+        r#"(based_on: "a:ewe", shown: {"bare": "ram"}, without: ["shown.wet"])"#,
+    )];
+    let looks = load(&a, &b).unwrap();
+    let of = |name: &str| -> Vec<(&str, &str)> {
+        let shown = looks[name].shown.iter();
+        shown.map(|(what, look)| (&**what, &**look)).collect()
+    };
+    assert_eq!(of("a:ewe"), [("bare", "a:ewe_bare"), ("wet", "a:ewe_bare")]);
+    assert_eq!(of("a:lamb"), [("bare", "a:ewe_bare")]);
+    assert_eq!(of("b:ram"), [("bare", "b:ram")]);
+    for (text, said) in [
+        (
+            r#"(model: "m.glb", shown: {"bare": "ghost"})"#,
+            "`shown.bare`: there is no look `a:ghost`",
+        ),
+        (r#"(model: "m.glb", shown: {"A": "x"})"#, "`shown`: `A`"),
+        (r#"(model: "m.glb", shown: {"a": "b:ram"})"#, "`shown.a`"),
+    ] {
+        let error = load(&[("x.ron", text)], &[("ram.ron", PLAIN)]).unwrap_err();
+        assert!(error.contains(said), "{said}: {error}");
+    }
+}
+
 #[test]
 fn what_cannot_be_is_refused() {
     let long = " ".repeat(MAX_CREATURE_LOOK_BYTES + 1);
@@ -321,7 +357,7 @@ fn what_cannot_be_is_refused() {
     }
 }
 
-/// Each shipped creature has its look, and each look its model, and its creature or its critter.
+/// Each shipped creature has its look, and each look its model, and its creature or its critter, or a look that names it.
 #[test]
 fn the_shipped_looks_are_those_of_the_shipped_creatures() {
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
@@ -339,7 +375,13 @@ fn the_shipped_looks_are_those_of_the_shipped_creatures() {
     let critters = names(&GAME_CRITTER_FILES[..]);
     assert!(critters.iter().all(|name| !worn.contains(name)));
     worn.extend(critters);
+    let shown = (looks.values()).flat_map(|look| look.shown.values());
+    let shown: Vec<String> = shown
+        .filter_map(|name| Some(format!("{}.ron", name.split_once(':')?.1)))
+        .collect();
+    worn.extend(shown.iter().map(String::as_str));
     worn.sort_unstable();
+    worn.dedup();
     assert_eq!(worn, names(&GAME_CREATURE_LOOK_FILES[..]));
     let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     for (name, look) in &looks {

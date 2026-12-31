@@ -16,7 +16,7 @@ use lightyear::prelude::MessageSender;
 
 use super::mind::Shown;
 use super::senses::Other;
-use super::{Creature, CreatureLimits, Creatures, Kind, KindId, Kinds};
+use super::{Creature, CreatureLimits, Creatures, Kind, KindId, Kinds, Mark};
 use crate::player_interest::PlayerInterest;
 use crate::session::{LinkControls, Sessions};
 use crate::streaming::{ChunkStream, distance_squared};
@@ -111,6 +111,11 @@ impl KnownCreatures {
                 events.push(acts(creatures, (id, creature), &sees));
             }
         }
+        for &id in &creatures.marked {
+            if let Some(creature) = creatures.get(id).filter(|_| self.known.contains(&id)) {
+                events.push(shows((id, creature), kinds));
+            }
+        }
         for (id, call) in &creatures.called {
             if self.known.contains(id) {
                 let (id, call) = (*id, call.clone());
@@ -148,6 +153,10 @@ impl KnownCreatures {
             let Some(kind) = kinds.get(creature.kind) else {
                 continue;
             };
+            // It would be seen as it is not: found once it is known, when the client is next looked at.
+            if creature.mark == Mark::NotYet && !kind.rules.shows.is_empty() {
+                continue;
+            }
             if self.known.insert(id) {
                 if self.kinds.insert(creature.kind) {
                     self.new_kinds.push(creature.kind);
@@ -163,6 +172,9 @@ impl KnownCreatures {
                 if creature.shown != Shown::default() {
                     events.push(acts(creatures, (id, creature), &sees));
                 }
+                if matches!(creature.mark, Mark::Is(Some(_))) {
+                    events.push(shows((id, creature), kinds));
+                }
             }
         }
         events
@@ -175,6 +187,17 @@ fn own(id: CreatureId, creature: &Creature) -> u8 {
     let seed = (creature.row).map_or(u64::from(id.0), |row| row.key.get().unsigned_abs());
     let [own, ..] = splitmix64(seed).to_be_bytes();
     own
+}
+
+/// What is seen of `creature` besides what it does.
+fn shows((id, creature): (CreatureId, &Creature), kinds: &Kinds) -> CreatureEvent {
+    let what = match creature.mark {
+        Mark::NotYet | Mark::Is(None) => None,
+        Mark::Is(Some(number)) => (kinds.get(creature.kind))
+            .and_then(|kind| kind.rules.shows.get(number))
+            .map(|(name, _)| name.clone()),
+    };
+    CreatureEvent::Shows { id, what }
 }
 
 /// What `creature` does now, for a client to draw that receives the players for which `sees` is true.
@@ -203,6 +226,7 @@ impl Creatures {
     fn has_news(&self) -> bool {
         !(self.changed.is_empty()
             && self.acted.is_empty()
+            && self.marked.is_empty()
             && self.called.is_empty()
             && self.hurt.is_empty()
             && self.gone.is_empty())
@@ -272,6 +296,7 @@ pub(super) fn tell_creatures(
     if creatures.has_news() {
         creatures.changed.clear();
         creatures.acted.clear();
+        creatures.marked.clear();
         creatures.called.clear();
         creatures.hurt.clear();
         creatures.gone.clear();

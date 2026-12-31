@@ -9,6 +9,8 @@
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.35)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
+        // Its fleece: whole again some seventeen minutes after it was cut, and not while it starves.
+        "wool": (max: 100, start: 100, changes: [(each_s: 0.1, when: gauge(name: "hunger", at_least: 10))]),
     },
     // A fence holds it, a ford does not.
     ways: (never: ["#fences"], fluids: wades),
@@ -74,9 +76,14 @@
         (name: "fed", of: ["#fodder"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder"], does: "turn_away"),
+        // Not its liking, but it stands for it.
+        (name: "shorn", of: ["#shears"], when: gauge(name: "wool", at_least: 100), gauges: [(gauge: "wool", by: -100)],
+            trust: -2, gives: "wool", does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
             trust: 3, does: "enjoy"),
     ],
+    // Bare until most of its fleece is back: its look says how (`shown`).
+    shows: [(name: "shorn", when: gauge(name: "wool", under: 70))],
     // What it leaves where it dies.
     gives: "mossholm_survival:sheep",
     // Who strikes it is a stranger again, or nearly.

@@ -22,19 +22,25 @@ fn player() -> PlayerId {
 }
 
 /// A sheep on a field, and a player two blocks from it who holds ten of an item.
-struct Game {
-    app: App,
-    shipped: Shipped,
-    player: Entity,
-    link: Entity,
-    sheep: CreatureId,
+pub(in crate::creatures) struct Game {
+    pub app: App,
+    pub shipped: Shipped,
+    pub player: Entity,
+    pub link: Entity,
+    pub sheep: CreatureId,
 }
 
 impl Game {
     fn new(holds: Option<&str>) -> Self {
-        let (shipped, world) = (shipped(), field());
+        let stacks: Vec<_> = holds.map(|name| (name, 10)).into_iter().collect();
+        Self::of(shipped(), "sheep", &stacks)
+    }
+
+    /// One of `kind` in place of the sheep, and a player who holds `stacks`, the first in hand.
+    pub fn of(shipped: Shipped, kind: &str, stacks: &[(&str, u16)]) -> Self {
+        let world = field();
         let mut creatures = Creatures::default();
-        let sheep = shipped.put(&mut creatures, &world, "sheep", 0, 0);
+        let sheep = shipped.put(&mut creatures, &world, kind, 0, 0);
         let server = ServerRights::builtin();
         let rights = server.rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0);
         let mut app = App::new();
@@ -54,11 +60,11 @@ impl Game {
             .world_mut()
             .spawn((rights, KnownCreatures::of([sheep])))
             .id();
-        let stacks = holds.map(|name| StoredStack {
-            item: ItemId::new(1).unwrap(),
+        let stacks = (0..).zip(stacks).map(|(slot, &(name, count))| StoredStack {
+            item: ItemId::new(u64::from(slot) + 1).unwrap(),
             name: name.to_owned(),
-            quantity: NonZeroU16::new(10).unwrap(),
-            slot: 0,
+            quantity: NonZeroU16::new(count).unwrap(),
+            slot,
             wear: 0,
             data: None,
             inside: Vec::new(),
@@ -75,7 +81,7 @@ impl Game {
                     lifetime: Lifetime::SessionBased,
                 },
                 SimPos(feet(2, 0, 0)),
-                Inventory::from_stored(stacks.into_iter().collect()),
+                Inventory::from_stored(stacks.collect()),
                 PlayerAction::default(),
                 TouchesCreature::default(),
             ))
@@ -89,12 +95,12 @@ impl Game {
         }
     }
 
-    fn item(&self, name: &str) -> Option<ItemTypeId> {
+    pub fn item(&self, name: &str) -> Option<ItemTypeId> {
         Some(self.shipped.items.id_of(name).unwrap())
     }
 
     /// Uses `item` on `creature`, then lets the time between two uses go by.
-    fn press(&mut self, item: Option<ItemTypeId>, creature: CreatureId) {
+    pub fn press(&mut self, item: Option<ItemTypeId>, creature: CreatureId) {
         self.ask(item, creature);
         self.frames(BETWEEN_TOUCHES + 1);
     }
@@ -114,7 +120,7 @@ impl Game {
     }
 
     /// The creatures live a tick.
-    fn lives(&mut self) {
+    pub fn lives(&mut self) {
         let Self { app, shipped, .. } = self;
         app.world_mut()
             .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
@@ -123,7 +129,7 @@ impl Game {
             });
     }
 
-    fn creatures(&self) -> &Creatures {
+    pub fn creatures(&self) -> &Creatures {
         self.app.world().resource()
     }
 
@@ -155,7 +161,7 @@ impl Game {
         inventory.get(0).map_or(0, |held| held.quantity.get())
     }
 
-    fn refused(&self) -> u32 {
+    pub fn refused(&self) -> u32 {
         let world = self.app.world();
         world.get::<TouchesCreature>(self.player).unwrap().refused
     }

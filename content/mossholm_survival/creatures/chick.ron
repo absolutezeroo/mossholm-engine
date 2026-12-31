@@ -3,11 +3,16 @@
     based_on: "hen",
     body: "mossholm_survival:chick",
     // Nothing to have of one so small.
-    without: ["gives"],
+    without: ["gives", "gauges.egg", "does.lay"],
     grows: (into: "hen", after_s: (900, 1200)),
     gauges: {
         "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
     },
+    // What it eats from the hand has it grow sooner.
+    takes: [
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 5, does: "eat_from_hand", ages_s: 120),
+    ],
     does: [
         // To its mother before all but what it fears, and before it sleeps.
         (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 3))]),

@@ -798,13 +798,20 @@ drawn does not come (`share_of`), by a draw apart, so that the others are the sa
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
 `TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
 player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
-hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::spend` or `take_uses`), and only then done
+hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::exchange` or `take_uses`), and only then done
 (`Mind::touched`): gauges, trust, and the deed that it asks for, which the next thought begins (`do_what_is_wanted`) unless one of a higher rank is on. The creature's row is
 recorded in the same frame as the item, so both are in one batch. No rule that fits is no refusal. Trust is `Inner::trusts`: 8 players at most, saved with
 the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
 Tests: `touched/tests.rs`, `mind/tests.rs`.
 
-**Ages and families** (`creatures/grown.rs`, ADR 0102). After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
+**What they give** (`creatures/yields.rs`, ADR 0102). What a rule or a deed of a living one gives is noted (`Creatures::yields`) and drawn once in the frame by `leave_yields`, right after
+`answer_touches`, into `OwedGives`: the batch that has the stacks has the gauges they were paid with. `Tables` draws for the dead too (`harmed::die`). While the saves take nothing the
+list waits, 1024 long at most. Tests: `yields/tests.rs`.
+
+**What is seen of one** (`Mark`, `Mind::mark`). The first of its kind's `shows` whose test holds, worked out after each thought, and at once for one that becomes another. `tell.rs` does not
+tell of one before it is known, when its kind shows anything, then sends `Shows` with it and at each change.
+
+**Ages and families** (`creatures/grown.rs`, ADR 0102). A rule of `takes` that says `becomes` uses the same `Creatures::turns` as those that grow, once `has_room_as` said there is room. After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
 its number: a new `CreatureId` in its place, the same row (`Creatures::hand_row`). Those that come `with` a group are placed around its first (`spawns.rs`); one that grows has one of the group
 for `Row::mother`, which `parent_of` finds by its number, if it is loaded and near.
 

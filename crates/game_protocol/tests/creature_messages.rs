@@ -136,6 +136,10 @@ fn event() -> impl Strategy<Value = CreatureEvent> {
             by: kind(&name)
         }),
         id().prop_map(|id| CreatureEvent::Dies { id }),
+        (id(), prop::option::of("[a-z0-9_]{1,32}")).prop_map(|(id, name)| CreatureEvent::Shows {
+            id,
+            what: name.map(|name| act(&name)),
+        }),
     ]
 }
 
@@ -255,6 +259,10 @@ fn no_event_takes_more_than_it_counts_for() {
             by: kind(&format!("a:{}", "b".repeat(MAX_CONTENT_NAME_BYTES - 2))),
         },
         CreatureEvent::Dies { id },
+        CreatureEvent::Shows {
+            id,
+            what: Some(act(&"a".repeat(MAX_ACT_NAME_BYTES))),
+        },
     ] {
         assert_eq!(encode(&event).len(), event.most_bytes(), "{event:?}");
     }
@@ -267,7 +275,7 @@ fn what_no_server_says_is_refused() {
     assert!(refused(&[2, 0]));
     // A kind without a name takes nothing.
     assert!(refused(&[1, 0, 0, 0]));
-    assert!(refused(&[0, 1, 7, 1]));
+    assert!(refused(&[0, 1, 8, 1]));
     assert!(refused(&[0, 1, 2]));
     // A kind that is no `pack:name`.
     let mut bytes = encode(&message(vec![largest()]));
@@ -290,6 +298,14 @@ fn what_no_server_says_is_refused() {
     // A harm that is no `pack:name`.
     assert!(!refused(&[0, 1, 5, 1, 3, b'a', b':', b'b']));
     assert!(refused(&[0, 1, 5, 1, 3, b'a', b'/', b'b']));
+    // What is seen of one that is no name, or too long; that nothing is seen of it is no error.
+    assert!(!refused(&[0, 1, 7, 1, 0]));
+    assert!(!refused(&[0, 1, 7, 1, 1, 1, b'a']));
+    assert!(refused(&[0, 1, 7, 1, 1, 1, b'A']));
+    assert!(refused(&[0, 1, 7, 1, 1, 0]));
+    let mut long = vec![0, 1, 7, 1, 1, 33];
+    long.extend([b'a'; 33]);
+    assert!(refused(&long));
     // A posture there is not: the byte after the two places.
     let mut bytes = encode(&message(vec![CreatureEvent::Does {
         id: CreatureId(1),
@@ -390,6 +406,19 @@ fn golden_wire_format() {
                     by: kind("my_mod:cut"),
                 },
                 CreatureEvent::Dies { id },
+            ]),
+        ),
+        (
+            "`bare` is seen of 300, and nothing of 5",
+            message(vec![
+                CreatureEvent::Shows {
+                    id,
+                    what: Some(act("bare")),
+                },
+                CreatureEvent::Shows {
+                    id: CreatureId(5),
+                    what: None,
+                },
             ]),
         ),
     ];

@@ -65,6 +65,8 @@ pub const MAX_CALLS: usize = 16;
 pub const MAX_TAKES: usize = 16;
 /// The most items that one kind of creature takes (`game_protocol::MAX_TAKEN_ITEMS`).
 pub const MAX_TAKEN_ITEMS: usize = 256;
+/// The most names one kind shows ([`Shows`]).
+pub const MAX_SHOWS: usize = 8;
 /// The most gauges one rule moves.
 pub const MAX_TAKES_GAUGES: usize = 8;
 /// The most files of changes of a set of packs.
@@ -162,9 +164,9 @@ pub struct CreatureChangeFile {
     /// `"#pack:name"`: those of these packs that are in it by their own files. One of this pack says it in its own file.
     pub creatures: Vec<String>,
     /// What changes, in the words of a creature's own file; a name without its pack is of this pack, a gauge of
-    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `does` or `takes`
-    /// takes the place of the one of the same name, and a new one comes after those there, but in `takes`, where it comes
-    /// before them, since the first that fits is done; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
+    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `does`, `takes` or `shows`
+    /// takes the place of the one of the same name, and a new one comes after those there, but in `takes` and `shows`, where it comes
+    /// before them, since the first that fits is done, or shown; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
     /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
     /// or a new call looks and sounds like is for a file of `assets/creature_changes/` to say.
     pub changes: CreatureFile,
@@ -180,6 +182,7 @@ pub struct CreatureChangeFile {
 ///     gauges: {
 ///         "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),
 ///         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+///         "coat": (max: 100, start: 100, changes: [(each_s: 0.1)]),
 ///     },
 ///     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
 ///     feels: [(of: player, gauge: "fear", within: 8, each_s: 60)],
@@ -207,7 +210,10 @@ pub struct CreatureChangeFile {
 ///     takes: [
 ///         (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
 ///             gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
+///         (name: "clipped", of: ["#mymod:clippers"], when: gauge(name: "coat", at_least: 100),
+///             gauges: [(gauge: "coat", by: -100)], gives: "mymod:clipped"),
 ///     ],
+///     shows: [(name: "bare", when: gauge(name: "coat", under: 60))],
 ///     strikes: { "kick": (harm: "mymod:blow", amount: 2, push: 5) },
 ///     struck: (trust: -40, gauges: [(gauge: "fear", by: 50)]),
 ///     home: (on: ["#mymod:pasture"]),
@@ -217,13 +223,13 @@ pub struct CreatureChangeFile {
 #[serde(deny_unknown_fields)]
 pub struct CreatureFile {
     /// Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise.
-    /// `gauges`, `calls`, `does` and `takes` go entry by entry, by their names: one of the same name takes the
+    /// `gauges`, `calls`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the
     /// place of the other's, a new one comes after them. Any other field that is written here is the whole of it.
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
     /// What it does not take from the one it is based on: a field (`"group"`), or an entry of one
-    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`).
+    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"shows.bare"`).
     #[serde(default)]
     pub without: Vec<String>,
     /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the
@@ -267,6 +273,10 @@ pub struct CreatureFile {
     /// does nothing.
     #[serde(default)]
     pub takes: Vec<Takes>,
+    /// What may be seen of it besides what it does, 8 at most: the first whose `when` holds is shown, and its look says how
+    /// (`shown`, in `assets/creatures/`). As it is without any.
+    #[serde(default)]
+    pub shows: Vec<Shows>,
     /// What it makes of the ground on its way.
     #[serde(default)]
     pub ways: Option<CreatureWays>,
@@ -392,6 +402,31 @@ pub struct Takes {
     /// that is of a higher rank.
     #[serde(default)]
     pub does: Option<String>,
+    /// What comes of it, where it stands: a table, `pack:name`, a file of `crafting/loot/`. In that table, `tool` is what was
+    /// in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing.
+    #[serde(default)]
+    pub gives: Option<String>,
+    /// The item, `pack:name`, that comes in hand in place of what goes, as a full one for an empty one: one of it, however
+    /// many go. With no room for it, it lies where the creature stands. For a rule that `takes` some.
+    #[serde(default)]
+    pub leaves: Option<String>,
+    /// The creature it becomes at once, `name` or `pack:name`, as one that `grows`: it keeps what both have. One that only
+    /// passes stays from then on. Nothing is done, nor spent, without room for its new body. Not with `does`.
+    #[serde(default)]
+    pub becomes: Option<String>,
+    /// How much sooner it grows for it, in seconds, 0 to 604800: for one that `grows`.
+    #[serde(default)]
+    pub ages_s: f32,
+}
+
+/// Something that may be seen of a creature besides what it does.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    /// What its look knows it by, `[a-z0-9_]+`, once in the file.
+    pub name: String,
+    /// When it is so.
+    pub when: CreatureTest,
 }
 
 /// What a rule does to a gauge.
@@ -985,6 +1020,10 @@ pub enum Step {
         #[serde(deserialize_with = "thousandths")]
         amount: i32,
     },
+    /// Leaves something where it stands, at once: what a table gives, `pack:name`, a file of `crafting/loot/`. In that table, no
+    /// `tool` is in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing. A gauge says
+    /// how often it may (`adds`, in the same deed): both are kept, or neither.
+    Gives(String),
 }
 
 /// Where a creature holds on to a block.
@@ -1059,6 +1098,7 @@ impl Step {
             | Self::LookAt { .. }
             | Self::Call(_)
             | Self::Hide { .. }
+            | Self::Gives(_)
             | Self::Adds { .. } => None,
         }
     }
@@ -1110,6 +1150,7 @@ pub struct Creature {
     pub does: Vec<Deed>,
     /// `of` holds items by their whole names, those of the tags too, sorted.
     pub takes: Vec<Takes>,
+    pub shows: Vec<Shows>,
     pub ways: CreatureWays,
     /// `harm` is a kind of harm, by its whole name ([`unknown_harms`]).
     pub strikes: BTreeMap<String, CreatureStrike>,
@@ -1124,17 +1165,36 @@ pub struct Creature {
     pub resists_push: u8,
 }
 
+impl Creature {
+    /// The tables it gives from, each with the field that names it.
+    fn tables(&self) -> Vec<(String, &str)> {
+        let dies = (self.gives.iter()).map(|table| ("gives".to_owned(), table.as_str()));
+        let used = (self.takes.iter()).filter_map(|rule| {
+            Some((format!("takes.{}.gives", rule.name), rule.gives.as_deref()?))
+        });
+        let done = self.does.iter().flat_map(|deed| {
+            deed.steps().filter_map(|step| match step {
+                Step::Gives(table) => Some((format!("does.{}", deed.name), table.as_str())),
+                _ => None,
+            })
+        });
+        dies.chain(used).chain(done).collect()
+    }
+}
+
 /// What `creatures` give from that is no table of `loot`, which is read after them.
 #[must_use]
 pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<ContentError> {
-    let given =
-        (creatures.iter()).filter_map(|(name, creature)| Some((name, creature.gives.as_deref()?)));
+    let given = (creatures.iter()).flat_map(|(name, creature)| {
+        let tables = creature.tables().into_iter();
+        tables.map(move |(at, table)| (name, at, table))
+    });
     given
-        .filter(|(_, table)| !loot.tables.contains_key(*table))
-        .map(|(name, table)| ContentError::Creature {
+        .filter(|(_, _, table)| !loot.tables.contains_key(*table))
+        .map(|(name, at, table)| ContentError::Creature {
             at: format!("creature `{name}`"),
             message: format!(
-                "`gives`: no loaded pack has the table `{table}`, or its file only changes those of others and is none"
+                "`{at}`: no loaded pack has the table `{table}`, or its file only changes those of others and is none"
             ),
         })
         .collect()

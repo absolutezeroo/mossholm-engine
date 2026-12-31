@@ -1223,6 +1223,25 @@ impl ItemSystem<'_, '_> {
         Ok(())
     }
 
+    /// `count` of the stack go, as [`Self::spend`] says, and one of `leaves` comes in their place: that one, when the
+    /// player has no room for it or no id is left for it. It is to lie somewhere then.
+    pub(crate) fn exchange(
+        &mut self,
+        player: Entity,
+        stack: (u16, ItemId),
+        count: NonZeroU16,
+        leaves: Option<ItemTypeId>,
+    ) -> Result<Option<ItemTypeId>, &'static str> {
+        let name = leaves.and_then(|kind| Some(self.items.as_ref()?.get(kind)?.name.clone()));
+        match self.spend(player, stack, Some(count), name.as_deref()) {
+            Err(NO_ROOM | NO_ID) if leaves.is_some() => {
+                self.spend(player, stack, Some(count), None)?;
+                Ok(leaves)
+            }
+            spent => spent.map(|()| None),
+        }
+    }
+
     /// Takes what a block worked costs. What then comes out of the block: its rule's table, and the item its player
     /// is left when it has no room for it, or no id is left for it: that one waits for an id. Nothing for what could
     /// not be paid.
@@ -1239,19 +1258,14 @@ impl ItemSystem<'_, '_> {
             }
             WorkCost::Taken(count, leaves) => (count, leaves),
         };
-        let name = leaves.and_then(|kind| Some(self.items.as_ref()?.get(kind)?.name.clone()));
-        let taken = self.spend(player, stack, Some(count), name.as_deref());
-        let (taken, left) = if matches!(taken, Err(NO_ROOM | NO_ID)) {
-            (self.spend(player, stack, Some(count), None), leaves)
-        } else {
-            (taken, None)
-        };
-        if let Err(reason) = taken {
-            // Counted at the end of the last frame: never expected.
-            debug!(?player, reason, "what worked a block was not taken");
-            return Vec::new();
+        match self.exchange(player, stack, count, leaves) {
+            Ok(left) => table.into_iter().chain(left.map(Gives::One)).collect(),
+            Err(reason) => {
+                // Counted at the end of the last frame: never expected.
+                debug!(?player, reason, "what worked a block was not taken");
+                Vec::new()
+            }
         }
-        table.into_iter().chain(left.map(Gives::One)).collect()
     }
 
     /// The saves, which this holds: for what is saved with a change of items, in the same batch.

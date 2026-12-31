@@ -9,6 +9,8 @@
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.6)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
+        // An egg some fourteen minutes after the last, as long as it eats.
+        "egg": (max: 100, start: 40, changes: [(each_s: 0.12, when: gauge(name: "hunger", at_least: 20))]),
     },
     // A fence holds it; it flutters down from a roof.
     ways: (never: ["#fences"], drops: 4),
@@ -52,6 +54,11 @@
         (name: "peck", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#soil"], within: 6), then: [
             act(name: "graze", s: (1.5, 4)),
             adds(gauge: "hunger", amount: 6),
+        ]),
+        // It settles, then an egg is there.
+        (name: "lay", rank: 4, when: all([gauge(name: "egg", at_least: 100), gauge(name: "fear", under: 12)]), do: act(name: "lie", s: (6, 12)), then: [
+            adds(gauge: "egg", amount: -100),
+            gives("egg"),
         ]),
         (name: "lie", weight: 1.5, when: hours(from: 12.5, to: 14.5), do: act(name: "lie", s: (15, 40)), again_s: (20, 60)),
         (name: "watch", weight: 1, when: knows(who: player, within: 6), do: look_at(who: player, s: (0.5, 1.5)), again_s: (10, 30)),

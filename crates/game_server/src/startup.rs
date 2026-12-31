@@ -967,6 +967,18 @@ mod tests {
         assert!(!does(&plain, donkey));
         assert!(does(&changed, donkey));
         assert!(!does(&changed, "examples_creatures:pack_donkey"));
+        // A saddle makes a porter of the donkey, neither of its foal nor of a porter.
+        let porter = "examples_creatures:pack_donkey";
+        let saddled = |name: &str| {
+            let takes = &changed.get(name).unwrap().takes;
+            let rule = takes.iter().find(|rule| rule.name == "saddled");
+            rule.and_then(|rule| rule.becomes.as_deref())
+        };
+        assert_eq!(saddled(donkey), Some(porter));
+        assert_eq!(
+            [saddled("mossholm_survival:donkey_foal"), saddled(porter)],
+            [None, None]
+        );
         // What its own says of its senses, and what it leaves out of them.
         let own = changed.get("examples_creatures:pack_donkey").unwrap();
         let senses = own.senses.unwrap();

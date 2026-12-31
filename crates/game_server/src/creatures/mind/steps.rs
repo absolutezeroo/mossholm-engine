@@ -746,6 +746,10 @@ impl Mind {
                 gauges.add(&mut self.inner.needs, *gauge, *amount, now);
                 Begun::Done
             }
+            Step::Gives(table) => {
+                self.gives.push(table.clone());
+                Begun::Done
+            }
         }
     }
 

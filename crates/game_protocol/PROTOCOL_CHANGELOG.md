@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v79 — 2026-12-31
+
+- What is seen of a creature besides what it does (ADR 0102). A variant appended to `CreatureEvent`: 7, `Shows { id, what }`, a varint of 32 bits, then an option of one raw byte before a string of 32 bytes at most, a name `[a-z0-9_]+`, refused when it is none. Sent after `Here` for one of which something is seen, and when that changes.
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` (one line added); `PROTOCOL_VERSION` 79: the LAN token request's and announcement's version byte becomes `4f` (`tests/lan_golden.rs`).
+
 ## v78 — 2026-12-30
 
 - Bodies that hold on to solid blocks: up their sides, along them, and under them (ADR 0097, `docs/specs/fauna.md`). `MoveInput::modes` has a second bit, `CLING`, 2, honoured only for a body whose file lets it. `MoveState::prev_modes` keeps it while the body did hold on, with a bit no input can set, 64, for what holds on to what is over it. No byte is added, but both sides must step such a body alike; every other one moves as it did.

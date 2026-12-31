@@ -211,6 +211,7 @@ pub(crate) fn went(creatures: &mut Creatures, id: CreatureId, ago: u64, to: SubB
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.marked.clear();
     creatures.called.clear();
     creatures.hurt.clear();
     creatures.gone.clear();

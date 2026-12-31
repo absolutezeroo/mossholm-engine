@@ -66,6 +66,14 @@ pub(super) struct Takes {
     pub trust: i32,
     /// Among its deeds.
     pub does: Option<usize>,
+    /// The table of what comes of it.
+    pub gives: Option<Box<str>>,
+    /// What comes in hand in place of what goes.
+    pub leaves: Option<ItemTypeId>,
+    /// What it becomes at once.
+    pub becomes: Option<KindId>,
+    /// How much sooner it grows, in ticks.
+    pub ages: u64,
 }
 
 impl Takes {
@@ -284,6 +292,8 @@ pub(super) enum Step {
         blows: Option<u8>,
         pace: Pace,
     },
+    /// From this table.
+    Gives(Box<str>),
 }
 
 /// How one is that stays where it is and plays something.
@@ -317,6 +327,7 @@ impl Step {
             Self::GoHome { .. } => "go_home",
             Self::GoToPlace { .. } => "go_to_place",
             Self::Attack { .. } => "attack",
+            Self::Gives(_) => "gives",
         }
     }
 
@@ -338,6 +349,7 @@ impl Step {
             | Self::Act { .. }
             | Self::LookAt { .. }
             | Self::Adds { .. }
+            | Self::Gives(_)
             | Self::Call(_) => None,
         }
     }
@@ -393,6 +405,8 @@ pub(super) struct Rules {
     pub does: Vec<Deed>,
     /// The first that fits is done.
     pub takes: Vec<Takes>,
+    /// What may be seen of it besides what it does: the first that holds is.
+    pub shows: Vec<(ActName, Test)>,
     pub matters: Matters,
     /// Shared with the searches of its ways.
     pub ground: Arc<Ground>,
@@ -460,6 +474,9 @@ impl Rules {
         let takes: Vec<Takes> = (creature.takes.iter())
             .filter_map(|rule| maker.takes(rule, &does))
             .collect();
+        let shows: Vec<(ActName, Test)> = (creature.shows.iter())
+            .filter_map(|shows| Some((ActName::new(&shows.name)?, maker.test(&shows.when)?)))
+            .collect();
         // All of them, or the numbers of its steps and voices would name others.
         let calls: Vec<Call> = (creature.calls.iter())
             .map(|(name, call)| maker.call(name, call))
@@ -486,6 +503,7 @@ impl Rules {
             .filter_map(|heeds| maker.heeds(heeds))
             .collect();
         let asks = !voice.is_empty()
+            || !shows.is_empty()
             || does.iter().any(|deed| {
                 deed.when.is_some()
                     || deed.lasts.is_some()
@@ -512,6 +530,7 @@ impl Rules {
             heeds,
             does,
             takes,
+            shows,
             asks,
             gives: creature.gives.as_deref().map(Into::into),
             resists_push: creature.resists_push,
@@ -540,6 +559,7 @@ impl Rules {
             .chain(self.voice.iter().flat_map(|voice| &voice.when))
             .chain(self.heeds.iter().flat_map(|heeds| &heeds.when))
             .chain(self.takes.iter().flat_map(|takes| &takes.when))
+            .chain(self.shows.iter().map(|(_, when)| when))
             .chain(deeds)
     }
 }
@@ -627,6 +647,13 @@ impl Maker<'_> {
                 .collect::<Option<_>>()?,
             trust: rule.trust,
             does: rule.does.as_ref().and_then(deed),
+            gives: rule.gives.as_deref().map(Into::into),
+            leaves: (rule.leaves.as_ref()).and_then(|item| self.items?.id_of(item)),
+            becomes: match &rule.becomes {
+                None => None,
+                Some(kind) => Some(*self.kinds.get(&**kind)?),
+            },
+            ages: ticks(rule.ages_s),
         })
     }
 
@@ -906,6 +933,7 @@ impl Maker<'_> {
                 pace: *pace,
             },
             files::Step::Call(call) => Step::Call(self.call_of(call)?),
+            files::Step::Gives(table) => Step::Gives(table.as_str().into()),
         })
     }
 }
@@ -980,6 +1008,7 @@ fn matters(rules: &Rules) -> (Matters, bool) {
                 | Step::GoTo { .. }
                 | Step::Circle { .. }
                 | Step::Adds { .. }
+                | Step::Gives(_)
                 | Step::ToCover { .. }
                 | Step::GoHome { .. }
                 | Step::GoToPlace { .. }

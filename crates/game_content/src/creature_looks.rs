@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use crate::animations::BodySlot;
 pub use crate::between::Between;
 use crate::checks::Checks;
-use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS};
+use crate::creatures::{MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_SHOWS};
 use crate::pack::{PackManifest, is_valid_pack_id};
 use crate::particles::ClipParticles;
 use crate::skins::PartClip;
@@ -93,7 +93,7 @@ pub struct CreatureLookChangeFile {
     /// groups: each is named. One of this pack says it in its own file.
     pub creatures: Vec<String>,
     /// What changes, in the words of a look's own file; a file it names (`model`, `skin`) is of this pack.
-    /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives` or `calls` takes the place of the one
+    /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives`, `calls` or `shown` takes the place of the one
     /// of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()`
     /// is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there
     /// were. No `based_on` nor `replaces`. In the game, an entry whose clip is in a file that is not there, or is too large, leaves the one
@@ -124,19 +124,20 @@ pub struct CreatureLookChangeFile {
 ///     sizes: (0.9, 1.1),
 ///     glides: (for_s: (2, 5), beats_s: (0.8, 1.6)),
 ///     leans: 40,
+///     shown: { "bare": "walker_bare" },
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureLookFile {
     /// The look of another creature of this pack, by its name: what it says holds here too, unless this file says
-    /// otherwise. `plays`, `acts`, `gives` and `calls` go entry by entry; any other field that is written here is the
+    /// otherwise. `plays`, `acts`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the
     /// whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model.
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
     /// What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`,
-    /// `acts`, `gives` or `calls` (`"acts.graze"`, `"plays.run"`).
+    /// `acts`, `gives`, `calls` or `shown` (`"acts.graze"`, `"plays.run"`).
     #[serde(default)]
     pub without: Vec<String>,
     /// The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that
@@ -189,6 +190,12 @@ pub struct CreatureLookFile {
     /// strikes them all.
     #[serde(default)]
     pub swarm: Option<Swarm>,
+    /// The look it has in place of this one while it shows something (`shows`, in `creatures/`), by the name it is
+    /// shown by, 8 at most: another file of `assets/creatures/`, `name` or `pack:name`, that need be of no creature. One that is
+    /// `based_on` this one says only what differs, its model as a rule. What is left out changes nothing. With as many
+    /// `coats` there, of the same weights, a creature keeps its own.
+    #[serde(default)]
+    pub shown: BTreeMap<String, String>,
 }
 
 const AS_IT_IS: (f32, f32) = (1.0, 1.0);
@@ -386,6 +393,8 @@ pub struct CreatureLook {
     /// In degrees; 0: not at all.
     pub leans: f32,
     pub swarm: Option<Swarm>,
+    /// Each a look of the same set, by its whole name.
+    pub shown: BTreeMap<String, String>,
 }
 
 impl CreatureLook {
@@ -474,6 +483,7 @@ impl Checks<'_> {
             glides: file.glides,
             leans: file.leans.unwrap_or(0.0),
             swarm: file.swarm,
+            shown: file.shown,
         };
         let models = look.clip_models().len();
         self.count(
@@ -528,6 +538,14 @@ impl Checks<'_> {
             if sounds.iter().any(|sound| sound.every_s.is_some()) {
                 self.refuse(format!(
                     "`calls.{name}`: `every_s`, but a call is made once"
+                ));
+            }
+        }
+        self.count("shown", file.shown.len(), 0..=MAX_SHOWS);
+        for name in file.shown.keys() {
+            if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+                self.refuse(format!(
+                    "`shown`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
                 ));
             }
         }

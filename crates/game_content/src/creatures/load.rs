@@ -15,10 +15,10 @@ use super::{
     GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
     MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
     MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
-    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
-    MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE,
-    SENSES_EVERY_S_RANGE, SENSES_RANGE, Step, Takes, TakesGauge, VOICE_EVERY_S_RANGE, Voice,
-    WITHIN_RANGE, WhenStruck, Who, Worth,
+    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
+    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, REMEMBERS_S_RANGE,
+    SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step, Takes, TakesGauge,
+    VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -245,6 +245,7 @@ struct Own {
     calls: BTreeSet<String>,
     strikes: BTreeSet<String>,
     home: bool,
+    grows: bool,
     /// The tests it holds, those inside another counted.
     tests: usize,
 }
@@ -271,6 +272,7 @@ impl Checks<'_> {
             calls: file.calls.keys().cloned().collect(),
             strikes: file.strikes.keys().cloned().collect(),
             home: file.home.is_some(),
+            grows: file.grows.is_some(),
             tests: 0,
         };
         if let Some(senses) = &file.senses {
@@ -313,7 +315,9 @@ impl Checks<'_> {
         }
         self.count("takes", file.takes.len(), 0..=MAX_TAKES);
         let mut takes = file.takes;
-        self.all_takes(&mut takes, &does, known, &mut own);
+        self.all_takes(&mut takes, (&does, name), known, &mut own);
+        let mut shows = file.shows;
+        self.shows(&mut shows, known, &mut own);
         if own.tests > MAX_CREATURE_TESTS {
             self.refuse(format!(
                 "{} tests in all, at most {MAX_CREATURE_TESTS}",
@@ -405,6 +409,7 @@ impl Checks<'_> {
             heeds,
             does,
             takes,
+            shows,
             ways,
             strikes,
             struck,
@@ -843,11 +848,17 @@ impl Checks<'_> {
     }
 
     /// The rules of what may be done to it, whose deeds are among `does`.
-    fn all_takes(&mut self, takes: &mut [Takes], does: &[Deed], known: &Known<'_>, own: &mut Own) {
+    fn all_takes(
+        &mut self,
+        takes: &mut [Takes],
+        (does, kind): (&[Deed], &str),
+        known: &Known<'_>,
+        own: &mut Own,
+    ) {
         let mut names = BTreeSet::new();
         let mut items = BTreeSet::new();
         for rule in takes.iter_mut() {
-            self.takes(rule, does, known, own);
+            self.takes(rule, (does, kind), known, own);
             if !names.insert(rule.name.clone()) {
                 self.refuse(format!("`takes`: two are named `{}`", rule.name));
             }
@@ -882,7 +893,14 @@ impl Checks<'_> {
         }
     }
 
-    fn takes(&mut self, rule: &mut Takes, all: &[Deed], known: &Known<'_>, own: &mut Own) {
+    /// A rule of the creature `kind`, whose deeds are `all`.
+    fn takes(
+        &mut self,
+        rule: &mut Takes,
+        (all, kind): (&[Deed], &str),
+        known: &Known<'_>,
+        own: &mut Own,
+    ) {
         let Takes {
             name,
             of,
@@ -892,6 +910,10 @@ impl Checks<'_> {
             gauges,
             trust,
             does,
+            gives,
+            leaves,
+            becomes,
+            ages_s,
         } = rule;
         if !is_valid_pack_id(name) || name.len() > MAX_CREATURE_NAME_BYTES {
             self.refuse(format!("`takes`: `{name}`, expected a name `[a-z0-9_]+`"));
@@ -923,6 +945,61 @@ impl Checks<'_> {
             self.refuse(format!(
                 "`{at}.does`: it has no deed `{deed}` among its `does`"
             ));
+        }
+        if let Some(table) = gives {
+            self.whole(&format!("{at}.gives"), table);
+        }
+        if let Some(item) = leaves {
+            if *takes == 0 {
+                self.refuse(format!(
+                    "`{at}.leaves`: nothing goes, so nothing comes in its place: say how many it `takes`"
+                ));
+            }
+            if self.whole(&format!("{at}.leaves"), item) && known.loaded.items.id_of(item).is_none()
+            {
+                self.refuse(format!("`{at}.leaves`: no pack has the item `{item}`"));
+            }
+        }
+        if let Some(into) = becomes {
+            if self.whole(&format!("{at}.becomes"), into) && !known.kinds.contains(&*into) {
+                self.refuse(format!("`{at}.becomes`: no pack has the creature `{into}`"));
+            } else if *into == *kind {
+                self.refuse(format!("`{at}.becomes`: it is that one already"));
+            }
+            if does.is_some() {
+                self.refuse(format!(
+                    "`{at}`: either `does` or `becomes`: what it does ends as it becomes another"
+                ));
+            }
+        }
+        // Not `!=`: no number is refused too.
+        if !(*ages_s >= 0.0 && *ages_s <= *GROWS_S_RANGE.end()) {
+            let most = GROWS_S_RANGE.end();
+            self.refuse(format!("`{at}.ages_s` is {ages_s}, expected 0 to {most}"));
+        } else if *ages_s > 0.0 && !own.grows {
+            self.refuse(format!("`{at}.ages_s`: it does not grow (`grows`)"));
+        }
+    }
+
+    /// Makes `name`, that something at `at` says, whole; whether it is a name.
+    fn whole(&mut self, at: &str, name: &mut String) -> bool {
+        let whole = self.name(at, name);
+        let is_name = whole.is_some();
+        if let Some(whole) = whole {
+            *name = whole;
+        }
+        is_name
+    }
+
+    fn shows(&mut self, shows: &mut [Shows], known: &Known<'_>, own: &mut Own) {
+        self.count("shows", shows.len(), 0..=MAX_SHOWS);
+        let mut names = BTreeSet::new();
+        for Shows { name, when } in shows {
+            self.call_name("shows", name);
+            if !names.insert(name.clone()) {
+                self.refuse(format!("`shows`: two are named `{name}`"));
+            }
+            self.creature_test(&format!("shows.{name}.when"), when, 1, known, own);
         }
     }
 
@@ -1277,6 +1354,9 @@ impl Checks<'_> {
                 if *amount == 0 {
                     self.refuse(format!("`{at}.amount` is 0: it changes nothing"));
                 }
+            }
+            Step::Gives(table) => {
+                self.whole(at, table);
             }
         }
     }

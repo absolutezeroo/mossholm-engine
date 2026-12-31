@@ -484,6 +484,28 @@ fn a_new_rule_of_what_is_done_to_it_comes_first() {
     assert_eq!(takes[2].trust, 2000);
 }
 
+/// The first that holds is shown: a new one comes before those there too, and one goes by its name.
+#[test]
+fn a_new_name_that_is_shown_comes_first() {
+    let herd = Mod {
+        creatures: &[(
+            "ewe.ron",
+            r#"(body: "walker", shows: [(name: "wet", when: in_fluid), (name: "up", when: holds_on)])"#,
+        )],
+        spawns: &[],
+        ..FARM
+    };
+    let marked = [(
+        "a.ron",
+        r#"(creatures: ["farm:ewe"], changes: (without: ["shows.up"], shows: [
+            (name: "out", when: under_sky)]))"#,
+    )];
+    let creatures = load_mods(&[herd, changing("calm", &marked)]).unwrap();
+    let shows = &creatures.get("farm:ewe").unwrap().shows;
+    let names: Vec<&str> = shows.iter().map(|shows| shows.name.as_str()).collect();
+    assert_eq!(names, ["out", "wet"]);
+}
+
 /// Taken away, or another in its place; what replaces is replaced in turn by a pack that knows of it.
 #[test]
 fn a_pack_changes_where_the_creatures_of_another_come_from() {

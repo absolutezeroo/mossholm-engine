@@ -12,7 +12,7 @@ WAYS = {
     "fox": BITES + ("hide",), "fox_cub": BITES + ("hide",), "arctic_fox": BITES + ("hide",), "arctic_fox_cub": BITES + ("hide",),
     "badger": BITES + ("hide",), "badger_cub": BITES + ("hide",),
     "bear": MAULS, "bear_cub": MAULS, "polar_bear": MAULS, "polar_cub": MAULS,
-    "boar": RAMS, "boarlet": RAMS, "cow": RAMS, "calf": RAMS, "bull": RAMS, "ram": RAMS,
+    "boar": RAMS, "boarlet": RAMS, "cow": RAMS, "calf": RAMS, "bull": RAMS, "ram": RAMS, "ram_shorn": RAMS,
     "goat": RAMS, "kid": RAMS,
     "moose": RAMS, "moose_cow": RAMS, "moose_calf": RAMS,
     "horse": STOMPS, "foal": STOMPS, "donkey": STOMPS, "donkey_foal": STOMPS, "pack_donkey": STOMPS,

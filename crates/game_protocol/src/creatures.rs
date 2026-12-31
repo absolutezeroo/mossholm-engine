@@ -86,6 +86,13 @@ pub enum CreatureEvent {
     Hurt { id: CreatureId, by: ContentName },
     /// It died where it is: it is no more, as after `Gone`.
     Dies { id: CreatureId },
+    /// This is seen of it from here on besides what it does, a name of its look's `shown`, in place of what was
+    /// (protocol v79, ADR 0102); `None`: nothing is, as after `Here`. Sent when it changes, and after `Here` for one of
+    /// which something is seen. For the client to draw, nothing else.
+    Shows {
+        id: CreatureId,
+        what: Option<ActName>,
+    },
 }
 
 /// Whom a creature looks at.
@@ -107,6 +114,7 @@ impl CreatureEvent {
             Self::Gone { .. } | Self::Dies { .. } => 6,
             Self::Acts { .. } => 57,
             Self::Calls { .. } => 39,
+            Self::Shows { .. } => 40,
             Self::Hurt { .. } => 71,
         }
     }

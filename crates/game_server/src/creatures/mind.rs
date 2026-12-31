@@ -216,6 +216,8 @@ pub(super) struct Mind {
     place: Option<BlockPos>,
     /// What became of the told deeds since the last thought.
     news: Vec<DeedNews>,
+    /// The tables it gave from since then.
+    gives: Vec<Box<str>>,
 }
 
 /// Who is near a creature, gathered as it is to look about it.
@@ -252,6 +254,8 @@ pub(super) struct Thought {
     pub next: u64,
     /// What became of its told deeds.
     pub told: Vec<DeedNews>,
+    /// The tables it gives from now.
+    pub gives: Vec<Box<str>>,
 }
 
 /// What a mind is asked with: its rules, its body and the world around it at one tick.
@@ -368,6 +372,7 @@ impl Mind {
             wanted: None,
             place: None,
             news: Vec::new(),
+            gives: Vec::new(),
         }
     }
 
@@ -498,6 +503,7 @@ impl Mind {
             deals: self.deals.take(),
             next: next.max(now + 1),
             told: std::mem::take(&mut self.news),
+            gives: std::mem::take(&mut self.gives),
         }
     }
 
@@ -741,6 +747,12 @@ impl Mind {
         (harmed.and_then(|harmed| harmed.by).into_iter())
             .chain(self.inner.blamed(ticks, now))
             .collect()
+    }
+
+    /// Which of what its kind may show is seen of it, if any: its number.
+    pub fn mark(&self, ask: &Ask<'_>) -> Option<usize> {
+        let mut shows = ask.rules.shows.iter();
+        shows.position(|(_, when)| ask.holds(when, &self.inner))
     }
 
     /// What it plays at rest is not seen while it is `aloft`: it comes down first.

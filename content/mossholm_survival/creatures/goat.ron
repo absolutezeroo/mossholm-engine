@@ -1,11 +1,15 @@
 // Into everything, onto everything: it eats what others leave, and leaps for the fun of it. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "sheep",
+    // It has no fleece.
+    without: ["gauges.wool", "takes.shorn", "shows"],
     body: "mossholm_survival:goat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
         "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+        // Full again some eleven minutes after it was milked, as long as it eats.
+        "milk": (max: 100, start: 100, changes: [(each_s: 0.15, when: gauge(name: "hunger", at_least: 10))]),
     },
     // It leaps down from ledge to ledge; a fence holds it all the same.
     ways: (never: ["#fences"], fluids: wades, drops: 6),
@@ -38,6 +42,10 @@
         (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
             trust: 6, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits", "#grains"], does: "turn_away"),
+        // By one who fed it at least once.
+        (name: "milked", of: ["bucket"], takes: 1, trusts: 5, when: gauge(name: "milk", at_least: 100),
+            gauges: [(gauge: "milk", by: -100)], leaves: "milk_bucket", does: "enjoy"),
+        (name: "not_milked", of: ["bucket"], does: "turn_away"),
     ],
     // How it strikes: the act of that name is played meanwhile.
     strikes: {

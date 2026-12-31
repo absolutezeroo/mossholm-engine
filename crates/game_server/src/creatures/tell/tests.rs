@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use game_protocol::CreatureState;
 
 use super::super::senses::Met;
-use super::super::tests::{MORNING, Shipped, field, shipped};
+use super::super::tests::{MORNING, Shipped, field, shipped, shipped_and};
 use super::*;
 
 const HOME: ChunkPos = ChunkPos::new(0, 0, 0);
@@ -39,6 +39,9 @@ impl Client {
                 CreatureEvent::Acts { id, .. } => {
                     assert!(self.states.contains_key(id), "{event:?}");
                 }
+                CreatureEvent::Shows { id, .. } => {
+                    assert!(self.states.contains_key(id), "{event:?}");
+                }
                 CreatureEvent::Calls { id, .. } => {
                     assert!(self.states.contains_key(id), "{event:?}");
                 }
@@ -57,6 +60,7 @@ impl Client {
 fn heard(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.marked.clear();
     creatures.called.clear();
     creatures.hurt.clear();
     creatures.gone.clear();
@@ -209,6 +213,65 @@ fn what_one_does_is_told_when_it_changes() {
         looks_at: None,
     };
     assert_eq!(told, [nothing]);
+}
+
+/// One is not told of before what is seen of it is known, then with it, then when that changes; one whose kind shows
+/// nothing waits for nothing.
+#[test]
+fn what_is_seen_of_one_is_told_with_it() {
+    let shipped = shipped_and(&[
+        (
+            "clipped.ron",
+            r#"(body: "cow", gauges: {"coat": (max: 100, start: 10, changes: [])},
+                does: [(name: "wait", do: stand(s: 1000))],
+                shows: [(name: "bare", when: gauge(name: "coat", under: 20)),
+                        (name: "thin", when: gauge(name: "coat", under: 50))])"#,
+        ),
+        ("plain.ron", r#"(body: "cow")"#),
+    ]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "clipped", 5, 5);
+    let plain = shipped.put(&mut creatures, &world, "plain", 15, 5);
+    let mut client = Client::default();
+    let near = (HOME, 4);
+    let told = client.hears((&creatures, &shipped), near, |_| true, true);
+    assert!(
+        matches!(told[..], [CreatureEvent::Here { id, .. }] if id == plain),
+        "{told:?}"
+    );
+    let shown = |told: &[CreatureEvent]| -> Vec<Option<String>> {
+        let what = told.iter().filter_map(|event| match event {
+            CreatureEvent::Shows { id: of, what } if *of == id => Some(what),
+            _ => None,
+        });
+        what.map(|what| what.as_ref().map(|name| name.as_str().to_owned()))
+            .collect()
+    };
+    let mut hears = |creatures: &mut Creatures, ticks: u32| {
+        let mut all = Vec::new();
+        for _ in 0..ticks {
+            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            all.extend(client.hears((creatures, &shipped), near, |_| true, true));
+            heard(creatures);
+        }
+        all
+    };
+    let told = hears(&mut creatures, 40);
+    let here =
+        |event: &CreatureEvent| matches!(event, CreatureEvent::Here { id: of, .. } if *of == id);
+    assert_eq!(told.iter().filter(|event| here(event)).count(), 1);
+    assert_eq!(shown(&told), [Some("bare".to_owned())]);
+    let coat = |creatures: &mut Creatures, by| {
+        let gauge = ("mossholm_survival:coat", by);
+        creatures.add_to_gauge(id, gauge, &shipped.kinds).unwrap();
+    };
+    coat(&mut creatures, 20_000);
+    assert_eq!(shown(&hears(&mut creatures, 40)), [Some("thin".to_owned())]);
+    coat(&mut creatures, 5000);
+    assert_eq!(shown(&hears(&mut creatures, 40)), []);
+    coat(&mut creatures, 50_000);
+    assert_eq!(shown(&hears(&mut creatures, 40)), [None]);
 }
 
 /// A call is told once, to who knows the caller; and what tells one from another stays the same.

@@ -3,6 +3,7 @@
     entries: [
         // A hunter eats it.
         (name: "mutton", item: "mossholm_survival:mutton", count: (1, 2), when: (by: [broken, changed])),
+        (name: "wool", item: "mossholm_survival:wool"),
         (name: "leather", item: "mossholm_survival:leather", chance: 300),
     ],
 )

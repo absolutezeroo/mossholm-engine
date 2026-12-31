@@ -35,6 +35,7 @@ fn started(calls: &[&str]) -> Vec<(String, f32)> {
         glides: None,
         leans: 0.0,
         swarm: None,
+        shown: Default::default(),
     };
     let sounds = crate::sounds::tests::sounds(&[("bark", r#"(files: ["bark_1"])"#)]);
     let mut app = App::new();
