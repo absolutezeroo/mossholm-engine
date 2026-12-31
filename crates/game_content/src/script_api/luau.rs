@@ -32,6 +32,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
         Kind::Creature => "Creature",
+        Kind::BlockBox => "{ BlockName | false }",
         Kind::Rows => "{ Row }",
         Kind::Amount => "number",
     }

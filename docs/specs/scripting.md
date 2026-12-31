@@ -331,6 +331,7 @@ Commands, each judged alone (one refused is logged, the others run):
 
 Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
 left give nothing. `blocks.get` of a cell that holds two blocks gives the first.
+`blocks.get_box` answers a box whole, "Many cells at once" below.
 `players.held` is the item of the player's selected slot, as the server's inventory has it.
 
 Logs: a script's lines are logged at most `script_log_lines_per_tick` a tick; a stopped script
@@ -643,6 +644,32 @@ what may be consumed is the pack's (`consumed`, its gauges).
 told: a mod puts a block of its own that reads where it wants to hear. Sending is `blocks.set` of
 a state that gives a signal. A script so makes a clock of itself, at the pace of signals and
 within their budgets.
+
+### Many cells at once
+
+`blocks.get_box(first, second)` (API 0.27.0) gives the blocks of every cell of a box in one list: a cube of 7 a side takes
+11 questions of the 256 an event has, and took 343.
+
+```lua
+-- How many blocks there are within three cells.
+local at = event.at
+local box = blocks.get_box({ x = at.x - 3, y = at.y - 3, z = at.z - 3 }, { x = at.x + 3, y = at.y + 3, z = at.z + 3 })
+local count = 0
+for _, block in box do
+    if block and block ~= "mossholm:air" then count += 1 end
+end
+```
+
+| Case | What happens |
+|---|---|
+| The order | along x, then z, then y: in a box `w` wide along x and `d` along z, `1 + dx + dz * w + dy * w * d` |
+| Corners the other way round | the same box |
+| A cell not loaded, or past the world's edge | `false`: `nil` would leave a hole in the list, and air would be a lie |
+| A cell of two blocks | the first, as `blocks.get` |
+| More than 4096 cells, whatever the sides | an error of the script |
+| More questions than are left, one for each 32 cells begun | an error of the script, which `pcall` catches |
+| Names longer together than `script_answer_kib` | an error of the script |
+| While an action is decided | answered as in an event |
 
 ### Structures
 

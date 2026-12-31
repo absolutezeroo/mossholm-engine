@@ -1,7 +1,7 @@
 # Scripts in fault, and scripts too noisy
 
-Status: **approved by the owner on 2026-12-30**, a deciding script staying closed after a trap. Decision: ADR 0104. Commits 1
-and 2 are written; 3 is not.
+Status: **approved by the owner on 2026-12-30**, a deciding script staying closed after a trap. Decision: ADR 0104. The three
+commits are made, each built and tested on `game_script`, `game_server` and `game_content` by the owner.
 
 ## What was found
 
@@ -71,9 +71,10 @@ total spent by one pack; a transaction above the quota; an upgrade while in debt
 ## 3. `blocks.get_box(first, second)`
 
 - **Volume**: 4096 cells at most (16 a side, or any other shape); more is a Lua error. The corners come in any order.
-- **Cost**: one question, thus 1000 steps, for each 64 cells begun. 7x7x7 costs 6 of the 256 questions, the largest box
-  64. What the guest does to build the table is counted by its own steps. A benchmark in `benches/events.rs` settles the
-  64 before the commit.
+- **Cost**: one question, thus 1000 steps, for each 32 cells begun. 7x7x7 costs 11 of the 256 questions, the largest box
+  128. What the guest does to build the table is counted by its own steps. It was 64 cells in the plan: the run of
+  2026-12-31 showed four of the largest boxes past the two million steps of an event before its questions were spent,
+  and running out of steps ends the instance, where a question too many is an error that a script goes on from.
 - **Answer**: one list of names, in the order of x, then z, then y; the cell at `(dx, dy, dz)` from the lowest corner is
   `1 + dx + dz * width + dy * width * depth`. A cell of two blocks gives the first, as `blocks.get`.
 - **Not loaded**, or past the world's edge: `false`, never `nil`, which would leave a hole in the list, and never air.

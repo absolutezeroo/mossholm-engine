@@ -10,8 +10,12 @@ use game_script::{
 struct Nowhere;
 
 impl ScriptWorld for Nowhere {
-    fn block(&self, _: (i32, i32, i32)) -> Option<String> {
-        None
+    fn block(&self, (x, y, z): (i32, i32, i32)) -> Option<String> {
+        // Eight kinds, none beside itself: the worst a box is made of.
+        Some(format!(
+            "ns:block_{}[facing=north]",
+            (x + y + z).rem_euclid(8)
+        ))
     }
 
     fn origin(&self, _: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
@@ -182,6 +186,49 @@ fn a_hundred_events(bencher: divan::Bencher<'_, '_>) {
             tick.failures
         );
     });
+}
+
+/// One handler of a broken block, `source`, run once.
+fn one_event(bencher: divan::Bencher<'_, '_>, source: &str) {
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host: ScriptHost<Nowhere> =
+        ScriptHost::new(&guest, Limits::default(), &[]).expect("the guest loads");
+    let source = format!("blocks.on_broken(function(event) {source} end)");
+    host.load("ns:bench", &source).expect("loads");
+    bencher.bench_local(|| {
+        host.push(Event::BlocksBroken(BlocksBrokenEvent {
+            player: 1,
+            at: Pos { x: 0, y: 0, z: 0 },
+            origin: Pos { x: 0, y: 0, z: 0 },
+            part: 0,
+            block: "ns:block".to_owned(),
+            was: "ns:block".to_owned(),
+            revision: 1,
+        }));
+        let (_, tick) = host.run(Nowhere);
+        assert!(tick.failures.is_empty(), "{:?}", tick.failures);
+        tick.steps
+    });
+}
+
+/// A box of so many cells a side: 1, 2, 11 and 128 questions. A question should cost about as much whatever it asks, or
+/// the steps of a tick no longer say how long it lasts: to be put beside `cells_one_by_one`.
+#[divan::bench(args = [1, 4, 7, 16])]
+fn a_box_of_cells(bencher: divan::Bencher<'_, '_>, side: u32) {
+    let last = side - 1;
+    let source = format!(
+        "blocks.get_box({{ x = 0, y = 0, z = 0 }}, {{ x = {last}, y = {last}, z = {last} }})"
+    );
+    one_event(bencher, &source);
+}
+
+/// As many questions of a cell each.
+#[divan::bench(args = [1, 2, 11, 128])]
+fn cells_one_by_one(bencher: divan::Bencher<'_, '_>, questions: u32) {
+    one_event(
+        bencher,
+        &format!("for _ = 1, {questions} do blocks.get(event.at) end"),
+    );
 }
 
 /// Compiling the guest, once a server's run.

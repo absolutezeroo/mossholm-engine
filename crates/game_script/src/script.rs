@@ -12,9 +12,10 @@ use crate::bindings::mossholm_script::api::{
     players, recipes, screens, statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{
-    Command, Creature, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre, Pos,
-    Recipe, Stack, WornStack,
+    BlockBox, Command, Creature, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre,
+    Pos, Recipe, Stack, WornStack,
 };
+use crate::block_box::{self, box_of};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
@@ -31,6 +32,17 @@ pub trait ScriptWorld: 'static {
 
     /// The block of a cell, `None` where nothing is loaded.
     fn block(&self, at: (i32, i32, i32)) -> Option<String>;
+
+    /// The blocks of the cells from `lowest` to `highest`, a few thousand at most, as [`box_of`] puts them.
+    fn block_box(&self, lowest: (i32, i32, i32), highest: (i32, i32, i32)) -> BlockBox {
+        box_of(
+            lowest,
+            highest,
+            |at| self.block(at),
+            |name| Some(name.clone()),
+        )
+    }
+
     /// The first cell of the block of a cell, `None` as [`Self::block`].
     fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)>;
     /// The cells of the structure that stands around the core at `at`, those of `letter` or all, after `after`:
@@ -575,6 +587,16 @@ impl<W: ScriptWorld> blocks::Host for State<W> {
 
     fn get(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.block((at.x, at.y, at.z)))
+    }
+
+    fn get_box(&mut self, first: Pos, second: Pos) -> wasmtime::Result<BlockBox> {
+        let questions = block_box::questions(&first, &second)
+            .ok_or_else(|| wasmtime::Error::msg("a box of more cells than one may have"))?;
+        // The last one is counted as any is.
+        self.reads = self.reads.saturating_add(questions.saturating_sub(1));
+        let (lowest, highest) = block_box::corners(&first, &second);
+        let found = self.read()?.block_box(lowest, highest);
+        Ok(block_box::bounded(found, self.limits.answer_bytes))
     }
 
     fn data(&mut self, at: Pos) -> wasmtime::Result<Option<Vec<u8>>> {

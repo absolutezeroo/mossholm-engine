@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-31)
 date: 2026-12-30
 decision-makers: project owner
 consulted: Claude agent
@@ -92,6 +92,6 @@ Chosen options: **2 and 5**.
 
 ## Open points and references
 
-- For the owner: is a deciding script loaded again after a trap (closed meanwhile, its local variables lost), or closed until a reload as proposed?
+- Settled by the owner on 2026-12-30: a deciding script stays closed after a trap, until a reload.
 - Not measured yet: whether each way of running out of memory ends in a Lua error or a trap. Both are handled.
 - wasmtime 48.0.12, read 2026-12-30: `set_trapped` in `src/runtime/func.rs` and `component/store.rs`, refused in `component/func.rs` (`CannotEnterComponent`).

@@ -8,6 +8,7 @@ use wasmtime::{Cache, CacheConfig};
 
 use super::*;
 
+mod boxes;
 mod faults;
 mod gives;
 mod quota;
@@ -34,6 +35,9 @@ thread_local! {
     static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(1234 * 30) };
 }
 
+/// The height at which [`Flat`] has a block whose name is past any answer of the tests that bound them.
+const LONG_NAMES: i32 = -5;
+
 /// A world with one block and one player.
 #[derive(Default)]
 struct Flat;
@@ -49,6 +53,14 @@ impl ScriptWorld for Flat {
 
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
         (at.1 == 0).then(|| "ns:block".to_owned())
+    }
+
+    fn block_box(&self, lowest: (i32, i32, i32), highest: (i32, i32, i32)) -> BlockBox {
+        let block = |at: (i32, i32, i32)| match at.1 {
+            LONG_NAMES => Some("x".repeat(2000)),
+            _ => self.block(at),
+        };
+        box_of(lowest, highest, block, |name| Some(name.clone()))
     }
 
     fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)> {

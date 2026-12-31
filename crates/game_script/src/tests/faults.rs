@@ -340,3 +340,32 @@ fn failures_far_apart_never_stop_a_script() {
     let stats = host.take_stats(None).remove(0);
     assert_eq!((stats.failed, stats.stopped), (1000, None));
 }
+
+/// Whatever a script calls without what it takes, the mistake is an error it hears of: never the end of its instance,
+/// which would keep closed all that a script decides.
+#[test]
+fn a_call_without_its_arguments_never_ends_the_instance() {
+    let names: Vec<String> = (API.iter())
+        .flat_map(|module| {
+            let reads = module.reads.iter().map(|read| read.name);
+            let commands = module.commands.iter().map(|command| command.name);
+            reads
+                .chain(commands)
+                .map(|name| format!("{}.{name}", module.name))
+        })
+        .collect();
+    let mut host = loaded(&format!(
+        "local calls = {{ {} }}
+        players.on_joined(function(event)
+            pcall(calls[event.player])
+            print(event.player)
+        end)",
+        names.join(", ")
+    ));
+    for (number, name) in (1..).zip(&names) {
+        host.push(joined(number));
+        let tick = run(&mut host);
+        assert_eq!(tick.failures, [], "{name}");
+        assert_eq!(printed(&tick), [number.to_string()], "{name}");
+    }
+}
