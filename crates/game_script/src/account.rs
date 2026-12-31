@@ -48,7 +48,9 @@ impl Asking {
     /// The kind of `hook`, which must be a question.
     pub(crate) fn of(hook: Hook) -> Self {
         match hook {
-            Hook::CreaturesUsing | Hook::CreaturesHarming | Hook::GroundPickingUp => Self::Creatures,
+            Hook::CreaturesUsing | Hook::CreaturesHarming | Hook::GroundPickingUp => {
+                Self::Creatures
+            }
             hook if changes_gives(hook) => Self::Gives,
             _ => Self::Players,
         }

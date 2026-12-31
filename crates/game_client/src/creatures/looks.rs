@@ -78,4 +78,26 @@ mod tests {
             assert!(looks.contains_key(&name), "{name}");
         }
     }
+    /// The repository's own pack of creatures gives one of the game's what it does more a clip and a sound, the clip from a
+    /// model of its own; without that pack, the look is as the game has it.
+    #[test]
+    fn the_example_pack_changes_the_look_of_a_creature_of_the_game() {
+        let read = |packs: &[&str]| {
+            let packs = packs.iter().map(|pack| (*pack).to_owned()).collect();
+            load_creature_looks(&default_content_dir(), Some(&packs)).unwrap()
+        };
+        let plain = read(&["mossholm", "mossholm_survival"]);
+        let changed = read(&["mossholm", "mossholm_survival", "examples_creatures"]);
+        let model = "examples_creatures/assets/models/creatures/pack_donkey.glb";
+        for name in ["mossholm_survival:donkey", "mossholm_survival:donkey_foal"] {
+            let (was, is) = (&plain[name], &changed[name]);
+            assert!(!was.acts.contains_key("wonder") && !was.calls.contains_key("greet"));
+            assert_eq!(is.acts["wonder"].model.as_deref(), Some(model), "{name}");
+            assert_eq!(is.calls["greet"].len(), 1, "{name}");
+            assert_eq!((&was.model, &was.coats), (&is.model, &is.coats), "{name}");
+            assert_eq!(is.acts.len(), was.acts.len() + 1, "{name}");
+        }
+        let cow = "mossholm_survival:cow";
+        assert_eq!(plain[cow], changed[cow]);
+    }
 }

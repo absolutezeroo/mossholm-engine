@@ -1,12 +1,18 @@
-// The game's donkeys come to see one that bears a load. A pack changes the creatures of a pack it depends on so, a deed, a
+// The game's donkeys come to see one that bears a load, call to it, and look back at their own bare backs. What that looks and
+// sounds like is `assets/creature_changes/curious.ron`. A pack changes the creatures of a pack it depends on so, a deed, a
 // gauge or a field at a time, and leaves their files alone. What each field is: `docs/pack-reference/creature-changes.md`.
 (
     creatures: ["mossholm_survival:donkey"],
     changes: (
+        calls: { "greet": (reaches: 16) },
         // A name of its own: another pack may add a deed too, and both hold.
         does: [
             (name: "see_the_load", weight: 0.5, when: knows(who: one_of(["pack_donkey"]), within: 14),
-                do: approach(who: one_of(["pack_donkey"]), stops: 3), then: [look_at(who: one_of(["pack_donkey"]), s: (2, 5))], again_s: (60, 180)),
+                do: approach(who: one_of(["pack_donkey"]), stops: 3), then: [
+                    call("greet"),
+                    look_at(who: one_of(["pack_donkey"]), s: (2, 5)),
+                    act(name: "wonder", s: 3),
+                ], again_s: (60, 180)),
         ],
     ),
 )

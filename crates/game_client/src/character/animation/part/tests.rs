@@ -119,3 +119,16 @@ fn the_nodes_of_a_part_are_written() {
     );
     assert!(left.iter().all(|bone| at(bone) == far));
 }
+
+/// What borrowed clips move is counted after the model's own: one that would be too many is left out, and another still fits.
+#[test]
+fn a_borrowed_clip_that_moves_too_much_is_left_out_alone() {
+    let many: Vec<String> = (0..MOST_BONES).map(|at| format!("bone_{at}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let mut names: HashSet<&str> = ["body", "bone_0"].into_iter().collect();
+    let why = make_room(&mut names, &many).unwrap();
+    assert!(why.contains("33 nodes, at most 32"), "{why}");
+    assert_eq!(names.len(), 2);
+    assert_eq!(make_room(&mut names, &many[..MOST_BONES - 1]), None);
+    assert_eq!(names.len(), MOST_BONES);
+}

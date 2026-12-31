@@ -45,7 +45,8 @@ pub const RULES: [&str; 10] = [
      One that ran too long or out of memory is loaded again, its local variables lost: what matters \
      is kept in `storage`. If it decides, it is stopped at once instead, as what it protects may \
      rest on them. One that goes on failing is stopped until the next reload, but its own errors as \
-     it decides do not count: each refuses that action alone. Those in `items.on_block_gives` do.",
+     it decides do not count: each refuses that action alone. Those in `items.on_block_gives` and \
+     `on_creature_gives` do.",
     "`print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.",
 ];
 

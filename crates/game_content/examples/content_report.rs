@@ -43,7 +43,7 @@ use game_content::{
     ContentError, LoadError,
     animations::AnimationPack,
     blocks::{LoadedPacks, PackChoice},
-    creature_looks::{CreatureLook, CreatureLookPack},
+    creature_looks::CreatureLookPack,
     creatures::CreatureSource,
     critters::{CritterKinds, CritterPack},
     emotes::{EmoteSource, PackEmotes},
@@ -755,13 +755,14 @@ fn optional_files(
 }
 
 /// The packs' creatures as a server reads them, and their looks as a client does (ADR 0096): each has its
-/// look, whose model is there.
+/// look, whose models and pictures are there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
     let changes = optional_files(packs, "creature_changes")?;
     let tags = optional_files(packs, "tags/creatures")?;
     let spawns = optional_files(packs, "world/spawns")?;
     let looks = optional_files(packs, "assets/creatures")?;
+    let look_changes = optional_files(packs, "assets/creature_changes")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
     };
@@ -781,12 +782,13 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
     let items = read_item_tags(packs, loaded)?;
     let creatures = game_content::creatures::load_creatures(&sources, loaded, &items)
         .map_err(|e| e.to_string())?;
-    let sources = (packs.iter().zip(&looks))
-        .map(|(pack, files)| {
+    let sources = (packs.iter().zip(looks.iter().zip(&look_changes)))
+        .map(|(pack, (files, changes))| {
             Ok(CreatureLookPack {
                 dir: &pack.texts.dir,
                 manifest: of(pack)?,
                 files,
+                changes,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -806,11 +808,14 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         wrong.extend(unknown.iter().map(ToString::to_string));
     }
     for (name, look) in &looks {
-        let pack = packs.iter().find(|pack| pack.id == look.pack);
-        if !pack.is_some_and(|pack| pack.path.join(&look.model).is_file()) {
-            let CreatureLook { pack, model, .. } = &**look;
-            wrong.push(format!("`{name}`: no file `{pack}/{model}`"));
-        }
+        // Each is from the content folder, its pack first: several packs may have a part in a look.
+        let there = |file: &str| {
+            let (pack, path) = file.split_once('/')?;
+            let pack = packs.iter().find(|one| one.id == pack)?;
+            Some(pack.path.join(path).is_file())
+        };
+        let missing = look.files().filter(|file| there(file) != Some(true));
+        wrong.extend(missing.map(|file| format!("`{name}`: no file `{file}`")));
     }
     let critters = read_critters(packs, loaded)?;
     wrong.extend(

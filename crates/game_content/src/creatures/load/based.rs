@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::changes::Changes;
 use super::{Written, problem};
 use crate::ContentError;
+use crate::changes::holds;
 use crate::checks::{Checks, whole_name};
 use crate::creatures::{
     CreatureFile, CreatureHome, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON, Step,
@@ -263,11 +264,6 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
     one(&mut all.struck, struck);
     one(&mut all.home, home);
     one(&mut all.grows, grows);
-}
-
-/// Whether the part `gone` of a file is `part`, or the field it is in.
-fn holds(gone: &str, part: &str) -> bool {
-    (part.strip_prefix(gone)).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// What a `without` of the pack `pack` names, a gauge by its whole name.

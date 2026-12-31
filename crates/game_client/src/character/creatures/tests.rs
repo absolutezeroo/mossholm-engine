@@ -139,8 +139,7 @@ fn new_looks_make_them_again() {
     app.world_mut().resource_mut::<Looks>().0.insert(
         "nobody:else".to_owned(),
         Arc::new(CreatureLook {
-            pack: "nobody".to_owned(),
-            model: "assets/models/else.glb".to_owned(),
+            model: "nobody/assets/models/else.glb".to_owned(),
             plays: Default::default(),
             acts: Default::default(),
             head: None,

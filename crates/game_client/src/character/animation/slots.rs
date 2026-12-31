@@ -74,14 +74,30 @@ pub struct Models<'a> {
     pub animations: &'a Assets<AnimationClip>,
 }
 
-impl Models<'_> {
-    fn clip(&self, model: Option<&str>, name: &str, skeleton: &Skeleton) -> Result<Clip, String> {
-        let other = match model {
-            None => None,
-            Some(path) => Some(*self.others.get(path).ok_or("its model is not loaded")?),
+impl<'a> Models<'a> {
+    /// The one of [`Self::others`] at `model`; none without a path, for the body's own.
+    fn other(&self, model: Option<&str>) -> Result<Option<&'a Gltf>, String> {
+        let Some(path) = model else {
+            return Ok(None);
         };
-        let clip = clip_named(other.unwrap_or(self.body), self.animations, name)?;
-        match other {
+        Ok(Some(
+            *self.others.get(path).ok_or("its model is not loaded")?,
+        ))
+    }
+
+    /// The clip `name` of the one at `model`, or of the body's own.
+    pub(super) fn find(
+        &self,
+        model: Option<&str>,
+        name: &str,
+    ) -> Result<&'a AnimationClip, String> {
+        let gltf = self.other(model)?.unwrap_or(self.body);
+        clip_named(gltf, self.animations, name)
+    }
+
+    fn clip(&self, model: Option<&str>, name: &str, skeleton: &Skeleton) -> Result<Clip, String> {
+        let clip = self.find(model, name)?;
+        match self.other(model)? {
             None => Clip::read(clip, skeleton),
             Some(other) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
         }

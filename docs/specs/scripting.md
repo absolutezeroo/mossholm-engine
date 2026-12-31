@@ -326,9 +326,9 @@ Commands, each judged alone (one refused is logged, the others run):
 - No command is refused for how many there are in a tick. An event starts only while its pack asked for less than
   `script_pack_commands_per_tick`, and all of them for less than `script_commands_per_tick`; it is then made whole, and
   what is past them is paid by the next ticks first (ADR 0104). A pack that had no turn in a tick has the first of the
-  next. Asked as an action is decided, they are counted apart, those about creatures too, with the same two bounds, past
-  which the action is refused; asked from `items.on_block_gives`, apart again, past which the script is not asked and the
-  block gives what the others say. There, a pack under an equal share is never closed by what the others asked.
+  next. Asked as an action is decided, they are counted apart, those about creatures and stacks picked up too, with the same
+  two bounds, past which the action is refused; asked from `items.on_block_gives` or `items.on_creature_gives`, apart
+  again, past which the script is not asked and the block or the creature gives what the others say. There, a pack under an equal share is never closed by what the others asked.
 - A timer whose handler fails is heard again after a second, then after twice as long each time, a minute at most.
 
 Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
@@ -883,7 +883,7 @@ there refuses it. Areas stay the way to protect places: they cost no script and 
 more. Cases, each settled:
 
 - **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing on what it
-  hears afterwards or on what blocks give, is stopped and refuses all it is asked about until `/scripts reload`:
+  hears afterwards or on what blocks and creatures give, is stopped and refuses all it is asked about until `/scripts reload`:
   nothing is opened by failing (ADR 0104).
 - **One that does not load**: decides nothing; the log says so.
 - **Cost**: only for an edit the server's checks and cooldown would take, at most

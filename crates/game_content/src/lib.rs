@@ -19,7 +19,7 @@
 //! its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`,
 //! [`status_looks::load_status_looks`], ADR 0086), and its creatures (`creatures/<name>.ron`,
 //! [`creatures::load_creatures`], ADR 0096) with their looks (`assets/creatures/<name>.ron`,
-//! [`creature_looks::load_creature_looks`]), and the small life that only makes a place alive
+//! `assets/creature_changes/<name>.ron`, [`creature_looks::load_creature_looks`]), and the small life that only makes a place alive
 //! (`assets/critters/<name>.ron`, [`critters::load_critters`], ADR 0103), and the tabs of its catalogue (`assets/catalogue/<name>.ron`,
 //! [`catalogue::load_catalogue`], ADR 0099), and the slots where its players wear things
 //! (`player/worn_slots/<name>.ron`, [`worn::load_worn_slots`]) with what they show while empty
@@ -47,6 +47,7 @@ mod between;
 pub mod blocks;
 pub mod bodies;
 pub mod catalogue;
+mod changes;
 mod checks;
 pub mod client_options;
 mod condition;

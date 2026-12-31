@@ -440,7 +440,8 @@ fn stacks_and_the_items_they_hold_are_counted() {
     rest(&mut game);
     assert_eq!(shown(&game), [2, 2, 1]);
     // Joined, then taken in part: as many stacks, other items.
-    game.lying.join(ore, NonZeroU16::new(60).unwrap(), (None, None));
+    game.lying
+        .join(ore, NonZeroU16::new(60).unwrap(), (None, None));
     rest(&mut game);
     assert_eq!(shown(&game), [2, 15, 1], "61 items: the last step");
     let to = SubBlockPos::from_block(START);

@@ -1,12 +1,14 @@
 //! The shipped models, moved by the bodies of their kinds.
 
+use std::collections::BTreeSet;
+
 use bevy::gltf::{Gltf, GltfNode};
 use game_content::creature_looks::CreatureLooks;
 use game_content::creatures::Between;
 use game_sim::BodyMotion;
 
 use super::super::clips::BonePose;
-use super::super::clips::tests::{apart, loaded};
+use super::super::clips::tests::{apart, loaded, wait_for};
 use super::*;
 use crate::content::{default_content_dir, load_creature_looks, load_critters};
 
@@ -26,19 +28,33 @@ fn looks() -> CreatureLooks {
 
 fn animator(looks: &CreatureLooks, name: &str) -> CreatureAnimator {
     let look = &looks[name];
-    let (app, model) = loaded(
-        &default_content_dir(),
-        format!("{}/{}", look.pack, look.model),
-    );
-    let world = app.world();
-    let (clips, problems) = CreatureClips::read(
-        world.resource::<Assets<Gltf>>().get(&model).unwrap(),
-        world.resource::<Assets<GltfNode>>(),
-        world.resource::<Assets<AnimationClip>>(),
-        look,
-    );
+    let (clips, problems) = clips(look, &look.clip_models());
     assert!(problems.is_empty(), "{name}: {problems:?}");
     CreatureAnimator::new(Arc::new(clips.unwrap()), Vec::new())
+}
+
+/// What `look` plays, of its own model and of `others`, those that only give it clips and are loaded.
+fn clips(look: &CreatureLook, others: &BTreeSet<&str>) -> (Option<CreatureClips>, Vec<String>) {
+    let (mut app, model) = loaded(&default_content_dir(), look.model.clone());
+    let server = app.world().resource::<AssetServer>().clone();
+    let others: Vec<(String, Handle<Gltf>)> = (others.iter())
+        .map(|path| ((*path).to_owned(), server.load((*path).to_owned())))
+        .collect();
+    for (_, other) in &others {
+        wait_for(&mut app, other);
+    }
+    let world = app.world();
+    let gltfs = world.resource::<Assets<Gltf>>();
+    let others = (others.iter())
+        .map(|(path, other)| (path.clone(), gltfs.get(other).unwrap()))
+        .collect();
+    let models = Models {
+        body: gltfs.get(&model).unwrap(),
+        others: &others,
+        nodes: world.resource::<Assets<GltfNode>>(),
+        animations: world.resource::<Assets<AnimationClip>>(),
+    };
+    CreatureClips::read(models, look)
 }
 
 fn motion(speed: f32, on_ground: bool) -> Motion {
@@ -292,6 +308,37 @@ fn the_shipped_creatures_do_what_they_are_told_to() {
             );
         }
     }
+}
+
+/// A clip of the model of another pack, made for a larger one, moves the bones of the same names from where this one
+/// has them. One whose model is not loaded shows nothing, and costs nothing else.
+#[test]
+fn an_act_may_play_the_clip_of_another_model() {
+    let looks = looks();
+    let name = "mossholm_survival:donkey_foal";
+    let look = &looks[name];
+    assert_ne!(look.acts["wonder"].model, None);
+    let mut foal = animator(&looks, name);
+    let rests: Vec<BonePose> = foal.clips.body.skeleton.rests().copied().collect();
+    let still = motion(0.0, true);
+    let stands = played(&mut foal, still, 30);
+    let mut turned: f32 = 0.0;
+    for _ in 0..180 {
+        let now = does(&mut foal, still, (Some("wonder"), None), 1);
+        turned = turned.max(widest(&stands, &now));
+        for (rest, bone) in rests.iter().zip(&now) {
+            let far = rest.translation.distance(bone.translation);
+            // The larger one's body is 0.3 higher.
+            assert!(far < 0.1, "{far}");
+        }
+    }
+    assert!(turned > 20.0, "{turned}");
+
+    let (clips, problems) = clips(look, &BTreeSet::new());
+    let told = "the act `wonder`: `load`: its model is not loaded";
+    assert_eq!(problems, [told]);
+    let clips = clips.unwrap();
+    assert!(!clips.acts.contains_key("wonder") && clips.acts.contains_key("graze"));
 }
 
 /// One that strikes on the run is seen to strike, over the steps it goes on with.

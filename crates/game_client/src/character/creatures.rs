@@ -34,7 +34,7 @@ use self::gives::Gives;
 use self::swarm::{Member, fly_about};
 use super::PosesCharacters;
 use super::animation::{
-    CreatureAnimator, CreatureClips, CreatureMoves, Faces, animate_creatures, facing_yaw,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, Models, animate_creatures, facing_yaw,
     follow_bodies,
 };
 use super::assets::never_loads;
@@ -60,11 +60,20 @@ const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 /// What a kind of creature is drawn from.
 #[derive(Clone, Debug)]
 enum Kit {
-    /// With the pictures of its coats, in their order.
-    Loading(Handle<Gltf>, Vec<Option<Handle<Image>>>),
+    Loading(Loading),
     /// Its scene, what it plays, if it moves, and its coats.
     Model(Handle<WorldAsset>, Option<Arc<CreatureClips>>, Arc<[Paint]>),
     Box(Handle<Mesh>, Handle<CharacterMaterial>),
+}
+
+/// The files of a kit, as they are read.
+#[derive(Clone, Debug)]
+struct Loading {
+    model: Handle<Gltf>,
+    /// The models that only give it clips, by their paths.
+    clips: Vec<(String, Handle<Gltf>)>,
+    /// The pictures of its coats, in their order.
+    skins: Vec<Option<Handle<Image>>>,
 }
 
 /// One creature as it was last drawn.
@@ -169,8 +178,8 @@ impl Workshop<'_> {
         let kit = kits
             .entry(kind.clone())
             .or_insert_with(|| self.start((kind, held), imported));
-        if let Kit::Loading(gltf, skins) = kit
-            && let Some(loaded) = self.loaded((kind, held), (gltf, skins), imported)
+        if let Kit::Loading(loading) = kit
+            && let Some(loaded) = self.loaded((kind, held), loading, imported)
         {
             *kit = loaded;
         }
@@ -185,12 +194,16 @@ impl Workshop<'_> {
     ) -> Kit {
         let look = self.looks.0.get(kind.as_str());
         if let (Some(look), Some(server)) = (look, &self.server) {
-            let skin = |skin: &String| read_skin(server, format!("{}/{skin}", look.pack));
-            let skins = (look.coats.iter()).map(|coat| coat.skin.as_ref().map(skin));
-            return Kit::Loading(
-                server.load(format!("{}/{}", look.pack, look.model)),
-                skins.collect(),
-            );
+            let skin = |skin: &String| read_skin(server, skin.clone());
+            let clips = (look.clip_models().into_iter())
+                .map(|path| (path.to_owned(), server.load(path.to_owned())));
+            return Kit::Loading(Loading {
+                model: server.load(look.model.clone()),
+                clips: clips.collect(),
+                skins: (look.coats.iter())
+                    .map(|coat| coat.skin.as_ref().map(skin))
+                    .collect(),
+            });
         }
         debug!("the creature `{}` has no look", kind.as_str());
         self.boxed(held, imported)
@@ -210,14 +223,18 @@ impl Workshop<'_> {
         Kit::Box(self.meshes.add(mesh), material)
     }
 
-    /// What became of the kit of `kind`, whose body is `held`, of which `gltf` and the `skins` are loading;
-    /// `None` while they are.
+    /// What became of the kit of `kind`, whose body is `held`, once its files are read; `None` while they are.
     fn loaded(
         &mut self,
         (kind, held): (&CreatureName, BodyState),
-        (gltf, skins): (&Handle<Gltf>, &[Option<Handle<Image>>]),
+        loading: &Loading,
         imported: &mut HashSet<AssetId<StandardMaterial>>,
     ) -> Option<Kit> {
+        let Loading {
+            model: gltf,
+            clips,
+            skins,
+        } = loading;
         let name = kind.as_str();
         let server = self.server.as_ref()?;
         if let Some(problem) = never_loads(server, gltf) {
@@ -227,8 +244,19 @@ impl Workshop<'_> {
         let there = |skin: &Handle<Image>| {
             server.is_loaded_with_dependencies(skin) || never_loads(server, skin).is_some()
         };
-        if !server.is_loaded_with_dependencies(gltf) || !skins.iter().flatten().all(there) {
+        let read = |(_, model): &(String, Handle<Gltf>)| {
+            server.is_loaded_with_dependencies(model) || never_loads(server, model).is_some()
+        };
+        if !server.is_loaded_with_dependencies(gltf)
+            || !clips.iter().all(read)
+            || !skins.iter().flatten().all(there)
+        {
             return None;
+        }
+        for (path, model) in clips {
+            if let Some(problem) = never_loads(server, model) {
+                error!("the creature `{name}` has not the clips of `{path}`: {problem}");
+            }
         }
         let coats = self
             .looks
@@ -251,17 +279,32 @@ impl Workshop<'_> {
             error!("the creature `{name}` is drawn as a box: its model has no scene");
             return Some(self.boxed(held, imported));
         };
-        Some(Kit::Model(scene, self.clips(name, model), coats))
+        Some(Kit::Model(scene, self.clips(name, model, clips), coats))
     }
 
-    /// What the creature `name` plays, of its own `model`.
-    fn clips(&self, name: &str, model: &Gltf) -> Option<Arc<CreatureClips>> {
+    /// What the creature `name` plays, of its own `model` and of those that only give it clips, which are `others`.
+    fn clips(
+        &self,
+        name: &str,
+        model: &Gltf,
+        others: &[(String, Handle<Gltf>)],
+    ) -> Option<Arc<CreatureClips>> {
         let look = self.looks.0.get(name)?;
         if look.plays.is_empty() && look.acts.is_empty() && look.head.is_none() {
             return None;
         }
-        let (nodes, animations) = (self.nodes.as_ref()?, self.animations.as_ref()?);
-        let (clips, problems) = CreatureClips::read(model, nodes, animations, look);
+        let gltfs = self.gltfs.as_ref()?;
+        // One that did not load is not there: the clips it would give are told, and left out.
+        let others = (others.iter())
+            .filter_map(|(path, other)| Some((path.clone(), gltfs.get(other)?)))
+            .collect();
+        let models = Models {
+            body: model,
+            others: &others,
+            nodes: self.nodes.as_ref()?,
+            animations: self.animations.as_ref()?,
+        };
+        let (clips, problems) = CreatureClips::read(models, look);
         for problem in problems {
             warn!("the creature `{name}`: {problem}");
         }
