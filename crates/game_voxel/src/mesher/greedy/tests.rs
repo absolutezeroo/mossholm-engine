@@ -15,7 +15,7 @@ use crate::mesher::unit_faces::{UnitFace, unit_faces};
 use crate::mesher::{ChunkBuckets, mesh_naive};
 use crate::registry::BlockFlags;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use proptest::prelude::*;
 
 const STONE: BlockId = BlockId(1);

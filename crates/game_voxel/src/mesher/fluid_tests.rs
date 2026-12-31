@@ -16,7 +16,7 @@ use crate::chunk::storage::ChunkStorage;
 use crate::fluid::test_registry::{CAPPED, CUBE, GLOWING, HALF, PASSABLE, registry};
 use crate::light::ChunkCells;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 const AIR: BlockId = BlockId::AIR;

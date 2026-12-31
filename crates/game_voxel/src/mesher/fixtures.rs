@@ -46,7 +46,7 @@ pub(super) fn shaped_registry_with_branches(
 ) -> BlockRegistry {
     use crate::registry::{BlockTypeDef, Branching, PropertyDef};
     use crate::shape::{Shape, StateShapes};
-    use crate::spatial::raycast::Face;
+    use crate::spatial::face::Face;
     let def = |name: &str, flags| BlockDef {
         name: name.to_owned(),
         flags,

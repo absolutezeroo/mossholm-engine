@@ -7,7 +7,7 @@
 use crate::BlockId;
 use crate::cell::Cell;
 use crate::spatial::coords::BlockPos;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 use super::BlockRegistry;
 use super::state::{BlockType, PropertyDef, PropertyId, TypeEntry};

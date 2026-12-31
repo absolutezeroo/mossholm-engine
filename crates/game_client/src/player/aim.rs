@@ -9,8 +9,8 @@ use game_protocol::{CreatureId, Edit, PlaceAim};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Face,
     appearance::Moved,
+    raycast::{RayCell, RayHit, raycast_cells},
     shape::{Box16, Ramp, Shape},
-    spatial::{RayCell, RayHit, raycast_cells},
 };
 
 use crate::creatures::Creatures;

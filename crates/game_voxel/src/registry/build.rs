@@ -14,7 +14,7 @@ use super::{
 use crate::BlockId;
 use crate::fluid::FluidState;
 use crate::shape::{CONNECTION_VARIANTS, StateShapes};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 impl BlockRegistry {
     /// Assigns `BlockId(i)` to `defs[i]`. The caller decides the order (the content loader

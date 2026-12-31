@@ -22,7 +22,7 @@ use game_sim::{
     Edit, Obstruction, PlaceBranch, PlaceStep, PlaceTrace, VoxelWorld, collision_in, part_at,
     selection_in,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, spatial::RayHit};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, raycast::RayHit};
 
 use super::block_reports::BlockReports;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};

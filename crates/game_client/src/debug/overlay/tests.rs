@@ -2,7 +2,7 @@
 
 use game_protocol::PROTOCOL_VERSION;
 use game_sim::MoveState;
-use game_voxel::{BlockPos, Face, SubBlockPos, spatial::RayHit};
+use game_voxel::{BlockPos, Face, SubBlockPos, raycast::RayHit};
 
 use super::lines::*;
 use super::*;

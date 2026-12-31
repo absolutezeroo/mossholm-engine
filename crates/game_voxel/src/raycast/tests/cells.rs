@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 
 use super::{small_world, unit};
-use crate::spatial::raycast::*;
+use crate::raycast::*;
 
 /// A bottom slab at the origin cell: `(0, 0, 0)` to `(16, 8, 16)` sixteenths.
 const SLAB: [Box16; 1] = [Box16 {

@@ -18,6 +18,7 @@ pub mod mesher;
 pub mod mining;
 pub mod motion;
 mod names;
+pub mod raycast;
 pub mod registry;
 pub mod shape;
 pub mod spatial;
@@ -35,5 +36,5 @@ pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
+pub use spatial::face::Face;
 pub use spatial::fixed::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
-pub use spatial::raycast::Face;

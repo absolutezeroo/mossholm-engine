@@ -7,7 +7,7 @@ use crate::emission::Emission;
 use crate::fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion};
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, PropertyDef};
 use crate::shape::{Box16, Shape, StateShapes};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// A full opaque cube.
 pub(crate) const CUBE: BlockId = BlockId(1);

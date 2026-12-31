@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::BlockId;
 use crate::fluid::FluidState;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 mod behaviour;
 mod build;

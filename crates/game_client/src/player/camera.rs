@@ -18,7 +18,7 @@ use bevy::{
 };
 use game_voxel::{
     BlockPos,
-    spatial::{RayCell, raycast_cells},
+    raycast::{RayCell, raycast_cells},
 };
 
 use game_sim::{Blocks, Bodies, BodyState, MoveState, VoxelWorld};

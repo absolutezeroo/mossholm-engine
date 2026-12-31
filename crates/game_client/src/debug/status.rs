@@ -16,7 +16,7 @@ use game_sim::{
     Blocks, Bodies, BodyState, Items, MoveAbilities, MoveState, SimPos, SimVel, Skies, Tick,
     VoxelWorld, fly_speed_level,
 };
-use game_voxel::{SubBlockPos, spatial::RayHit};
+use game_voxel::{SubBlockPos, raycast::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 

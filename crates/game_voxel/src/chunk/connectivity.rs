@@ -11,7 +11,7 @@ use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::shape::ALL_FACES;
 use crate::spatial::coords::{CHUNK_SIZE, CHUNK_VOLUME, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// The pairs of a chunk's faces that see each other through it, one bit per unordered pair.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]

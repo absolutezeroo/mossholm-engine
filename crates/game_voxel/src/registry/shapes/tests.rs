@@ -8,7 +8,7 @@ use super::super::{
 use super::*;
 use crate::BlockId;
 use crate::shape::{ALL_FACES, Box16, FaceSupport, Footprint};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 fn def(name: &str, flags: BlockFlags) -> BlockDef {
     BlockDef {

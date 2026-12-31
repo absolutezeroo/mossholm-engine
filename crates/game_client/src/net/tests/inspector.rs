@@ -178,7 +178,7 @@ fn the_host_sees_why_the_block_it_aims_at_changed() {
     // As a plugin it would come too late: the app is finished.
     crate::debug::block_reports::plugin(client);
     client.insert_resource(reports);
-    client.insert_resource(TargetedBlock(Some(game_voxel::spatial::RayHit {
+    client.insert_resource(TargetedBlock(Some(game_voxel::raycast::RayHit {
         block: NEAR,
         face: Some(game_voxel::Face::PosY),
         point: [2.5, 1.0, 0.5],

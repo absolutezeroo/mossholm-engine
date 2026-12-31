@@ -8,7 +8,7 @@ use crate::BlockId;
 use crate::appearance::{BlockAppearances, Moved};
 use crate::registry::BlockRegistry;
 use crate::shape::ShapeVariant;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (ADR 0034):
 /// positions in sixteenths of a block (exact in the client's `Float16`

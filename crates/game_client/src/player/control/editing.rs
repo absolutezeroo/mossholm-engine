@@ -10,7 +10,7 @@ use game_sim::{
     VoxelWorld, breaks_at_once, mining_outcome, pace_tick, part_at, try_edit_by, try_edit_traced,
     worked_by,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, raycast::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 

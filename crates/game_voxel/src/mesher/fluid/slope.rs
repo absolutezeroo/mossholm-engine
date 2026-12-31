@@ -13,7 +13,7 @@ use crate::BlockId;
 use crate::mesher::{PaddedChunk, add, hidden_faces};
 use crate::registry::{BlockRegistry, BlockType};
 use crate::shape::GRID;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// From this height (sixteenths) a cell weighs [`FULL_WEIGHT`]: four fifths of a block.
 const NEARLY_FULL: u8 = 13;

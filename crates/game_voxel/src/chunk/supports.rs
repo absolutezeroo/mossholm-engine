@@ -14,7 +14,7 @@ use crate::cell::Cell;
 use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// For every id of a registry, the faces across which something must hold its state (ADR 0034's
 /// `requires_support`, turned with the state, and ADR 0056's other parts), so a chunk is filtered

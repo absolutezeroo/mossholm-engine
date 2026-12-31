@@ -4,7 +4,7 @@
 
 use super::{BlockFlags, BlockRegistry, BlockType};
 use crate::shape::{ALL_FACES, CONNECTION_FACES, FaceSupport};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::{BlockId, Cell};
 
 /// What a block type with a part in signals shows of it: how strong a signal is, and what comes of it,

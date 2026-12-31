@@ -5,7 +5,7 @@ use super::{FaceAxes, PaddedChunk, add, direction_face, hidden_faces, scale};
 use crate::BlockId;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, Moved};
 use crate::registry::BlockRegistry;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::tiles::{JoinedSides, Joins, SIDE_STEPS, Tiled};
 
 /// Texture of `face` of a block drawn as `appearance`, with [`FaceFlags::RANDOM_ROTATION`]

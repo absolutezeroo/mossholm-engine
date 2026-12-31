@@ -8,7 +8,7 @@ use crate::fluid::{FluidMotion, FluidState};
 use crate::interact::Interact;
 use crate::mining::Mining;
 use crate::motion::Motion;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::surface::{Climb, Surface};
 use crate::{BlockId, Cell};
 

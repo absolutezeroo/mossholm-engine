@@ -11,7 +11,7 @@ use crate::appearance::{BlockAppearances, MAX_CHUNK_MODEL_QUADS, Moved};
 use crate::registry::{BlockRegistry, Links};
 use crate::shape::ALL_FACES;
 use crate::spatial::coords::LocalPos;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// A cell that shows its block's model.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

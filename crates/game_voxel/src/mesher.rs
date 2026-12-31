@@ -47,7 +47,7 @@ use crate::emission::MAX_LIGHT_LEVEL;
 use crate::light::{ChunkCells, Light, LightHood};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::{BlockId, Cell};
 
 pub(super) use boxes::push_boxes;

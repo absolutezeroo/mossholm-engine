@@ -8,7 +8,7 @@ use crate::chunk::columns::ColumnMask;
 use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{CHUNK_SIZE, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::{BlockId, Cell};
 
 /// The faces a blocker hides at least one of.

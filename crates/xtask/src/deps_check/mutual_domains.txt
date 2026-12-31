@@ -12,5 +12,4 @@ game_content blocks structures # likewise, for the cores that name one
 game_persistence error player
 game_persistence error request
 game_voxel appearance mesher
-game_voxel shape spatial
 game_worldgen column sea

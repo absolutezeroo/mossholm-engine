@@ -15,7 +15,7 @@ use game_sim::{
     Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, Statuses, body_in, hands_of,
     ray_cell,
 };
-use game_voxel::{BlockPos, SUB_BLOCK_UNITS, spatial::raycast_cells};
+use game_voxel::{BlockPos, SUB_BLOCK_UNITS, raycast::raycast_cells};
 use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};

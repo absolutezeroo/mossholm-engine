@@ -8,7 +8,7 @@ use crate::appearance::{BlockAppearances, moving_phase};
 use crate::light::Light;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::LocalPos;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// A cell whose block has moving parts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -34,7 +34,7 @@ use crate::light::Light;
 use crate::registry::{BlockRegistry, BlockType};
 use crate::shape::GRID;
 use crate::spatial::coords::LocalPos;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Everything a fluid face's vertices carry apart from their place in the plane: the greedy
 /// mesher merges the faces of one fluid type with equal keys.

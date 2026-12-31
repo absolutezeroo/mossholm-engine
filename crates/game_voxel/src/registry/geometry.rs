@@ -9,7 +9,7 @@ use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
     ShapeVariant, StateShapes, face_axis,
 };
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 use crate::{BlockId, Cell};
 
 impl BlockRegistry {

@@ -8,7 +8,7 @@ use super::drawn_as_boxes;
 use crate::BlockId;
 use crate::registry::BlockRegistry;
 use crate::shape::{CONNECTION_VARIANTS, Corner, GRID, ShapeVariant, branch_arm_face, face_axis};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Most faces a cell of `id` draws in a chunk full of it, whatever shape its neighbours choose;
 /// `None` for a block that is not drawn box by box. A cell shared by two blocks draws both.

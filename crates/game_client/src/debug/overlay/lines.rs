@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
 use game_sim::{FlyMotion, MoveState, fly_speed_factor};
-use game_voxel::{Face, SubBlockPos, spatial::RayHit};
+use game_voxel::{Face, SubBlockPos, raycast::RayHit};
 
 use super::ConnectionState;
 use crate::debug::free_camera;
