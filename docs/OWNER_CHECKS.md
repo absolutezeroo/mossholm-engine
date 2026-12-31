@@ -666,6 +666,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     "Opacity over the game" at 30 %: the bar, the gauges and the displays, not the messages; back at 100 % they are as before.
 15j. **The recipes beside the character.** The inventory, "Recipes": they open beside the character. Make the window narrower with a stack in hand: they take its place, the stack
     stays in hand, and the character is back as the window grows or the recipes close.
+15k. **What a trade sounds like.** At the market of the examples (15c), a purchase is heard as something picked up, once it is made. With a second player, the ring
+    that the other has just bought: a refusal, once, and the screen says why.
 
 ## Stopping (5 minutes)
 

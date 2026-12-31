@@ -109,6 +109,9 @@ What a client sees happen, it sounds by itself; the server sends nothing for it.
 
 **The interface**
 - a button, a switch, a slider, a tab, the bar's slot, opening and closing a screen, a refusal.
+- One sound for all that happens in a frame, the one that says the most: a cycler's arrow is pressed and its choice changes, only the second is heard. A slider that moves, every 60 ms at most. Nothing for what the pointer passes over nor for the keyboard's focus.
+- **A trade in a pack's screen** (UI-15): the press sounds as any, and says nothing of what comes of it. Once the exchange is made, the script that sells plays what it likes (`sounds.play`; `content/examples/scripts/market.luau`). A choice the server refuses, or a price that changed under the press, has the sound of a refusal, once an answer, and the screen says why.
+- Every pack changes these for all the interface, or makes them silent with `""` (`theme.ron`, `sounds`). A sound of one style or one button is not written: no pack asks for one. It would be a property of the style, over the theme's, with `""` for silence as there.
 
 **The server** (a rule of a block, `/sound`)
 - a name and a place, bounded as particles are.

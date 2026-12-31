@@ -145,6 +145,8 @@ pub(super) enum Said<'a> {
 pub(super) struct Asked {
     inputs: Vec<Input>,
     commits: Vec<Commit>,
+    /// How often the server refused what the player asked for.
+    refusals: u32,
 }
 
 impl Asked {
@@ -164,7 +166,14 @@ impl Asked {
         Self {
             inputs: inputs.collect(),
             commits: commits.collect(),
+            refusals: 0,
         }
+    }
+
+    /// How often the server refused a choice, or answered a press with another offer than the one pressed for. What the
+    /// player sees of it is on the screen: this is for who sounds it, once each.
+    pub(super) fn refusals(&self) -> u32 {
+        self.refusals
     }
 
     fn input(&mut self, input: u8) -> Option<&mut Input> {
@@ -289,8 +298,12 @@ impl Asked {
             InputAnswer::TooFast => Some(Why::TooFast),
             InputAnswer::Dead => Some(Why::Dead),
         };
+        let refused = asked.why.is_some();
         if same {
             self.came_to_nothing(input);
+        }
+        if refused {
+            self.refusals = self.refusals.wrapping_add(1);
         }
         true
     }
@@ -328,6 +341,9 @@ impl Asked {
             commit.passed = true;
         } else {
             let moved = commit.seen && (crossed || !commit.expected);
+            if crossed {
+                self.refusals = self.refusals.wrapping_add(1);
+            }
             commit.hold = if moved { HOLD } else { 0.0 };
             commit.expected = false;
             commit.passed = false;
@@ -445,6 +461,7 @@ impl Asked {
 
     /// Answers itself, for a screen no server has opened: every choice is taken, every action has an offer.
     pub(super) fn play_alone(&mut self) {
+        let refusals = self.refusals;
         for (input, made) in self.take_unsent() {
             self.told(input, &made, Some(InputAnswer::Accepted), |_, _| None);
         }
@@ -455,6 +472,7 @@ impl Asked {
         for (action, last) in wanting {
             self.offered(action, Some(last.wrapping_add(1)));
         }
+        self.refusals = refusals;
     }
 }
 

@@ -205,6 +205,7 @@ pub fn plugin(app: &mut App) {
                     lists::draw_icons,
                     inputs::draw,
                     inputs::reach,
+                    inputs::tell_refusals,
                     keys::keep_stops,
                 )
                     .chain()

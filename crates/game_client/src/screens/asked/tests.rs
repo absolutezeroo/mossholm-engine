@@ -347,3 +347,69 @@ fn a_row_is_chosen_as_an_option_is() {
     assert_eq!(asked.row_of(OFFERS), None);
     assert!(!asked.holds("offer.refused"));
 }
+
+/// A choice refused and a press for another offer count, once each; what is accepted, or set by the server, does not.
+#[test]
+fn what_is_refused_is_counted_once() {
+    let mut asked = asked();
+    asked.choose(WAY, 1);
+    asked.take_unsent();
+    told(&mut asked, 0, Some(InputAnswer::NotAllowed));
+    assert_eq!(asked.refusals(), 1);
+    told(&mut asked, 2, None);
+    asked.choose(WAY, 1);
+    asked.take_unsent();
+    told(&mut asked, 1, Some(InputAnswer::Accepted));
+    assert!(asked.offered(GO, Some(7)));
+    assert_eq!(asked.press("go"), Some(7));
+    assert!(asked.offered(GO, Some(8)));
+    assert_eq!(asked.refusals(), 2);
+    asked.run(HOLD);
+    assert_eq!(asked.press("go"), Some(8));
+    // Taken: there is no offer until the next.
+    assert!(asked.offered(GO, None));
+    assert!(asked.offered(GO, Some(9)));
+    assert_eq!(asked.refusals(), 2);
+}
+
+/// Heard once for each, whatever else the screen's state does, and not for those of the screen before.
+#[test]
+fn a_refusal_is_told_once() {
+    use bevy::prelude::*;
+
+    use super::super::inputs::tell_refusals;
+    use super::super::state::ScreenState;
+
+    #[derive(Resource, Default)]
+    struct Heard(usize);
+    let mut app = App::new();
+    app.init_resource::<Heard>()
+        .add_systems(Update, tell_refusals)
+        .add_observer(
+            |_: On<'_, '_, crate::ui::Refused>, mut heard: ResMut<'_, Heard>| heard.0 += 1,
+        );
+    let screen = |refusals: u32| {
+        let mut state = ScreenState::default();
+        state.asked.refusals = refusals;
+        state
+    };
+    let heard = |app: &mut App| {
+        app.update();
+        app.world().resource::<Heard>().0
+    };
+    let root = app.world_mut().spawn(screen(0)).id();
+    assert_eq!(heard(&mut app), 0);
+    let refuse = |app: &mut App, refusals| {
+        let mut state = app.world_mut().get_mut::<ScreenState>(root).unwrap();
+        state.asked.refusals = refusals;
+    };
+    refuse(&mut app, 1);
+    assert_eq!(heard(&mut app), 1);
+    refuse(&mut app, 1);
+    assert_eq!(heard(&mut app), 1);
+    refuse(&mut app, 2);
+    assert_eq!(heard(&mut app), 2);
+    app.world_mut().despawn(root);
+    app.world_mut().spawn(screen(0));
+    assert_eq!(heard(&mut app), 2);
+}

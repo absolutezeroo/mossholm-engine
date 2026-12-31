@@ -18,6 +18,24 @@ use crate::ui::button::UiButton;
 use crate::ui::choice::{Chooses, Shown, UiChoice};
 use crate::ui::long;
 
+/// Says once that something the player asked for is refused, as a click that does nothing is said: the screen shows why.
+pub(super) fn tell_refusals(
+    screens: Query<'_, '_, (Entity, &ScreenState), Changed<ScreenState>>,
+    mut told: Local<'_, Option<(Entity, u32)>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (root, state) in &screens {
+        let refusals = state.asked.refusals();
+        let before = told
+            .filter(|(of, _)| *of == root)
+            .map_or(0, |(_, told)| told);
+        if refusals != before {
+            commands.trigger(crate::ui::Refused);
+        }
+        *told = Some((root, refusals));
+    }
+}
+
 /// A choice to be drawn on its node, as `element` says or as the menus' are.
 #[derive(Component, Clone, Debug)]
 pub(crate) struct ScreenChoice {
