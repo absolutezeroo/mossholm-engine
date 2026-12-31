@@ -17,6 +17,7 @@ use super::motion::{
     ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
     shift_problem,
 };
+use super::place;
 use super::provenance;
 use super::responsive;
 use super::{
@@ -634,13 +635,27 @@ impl<'a> LookCheck<'a> {
         }
         check.element(&look.root, 1);
         check.origin = None;
-        let takes_rules = menu.is_some() && !check.is_hud();
+        if let Some(short) = &look.short {
+            check.element(short, 1);
+            check.origin = None;
+        }
+        let of = menu.map_or("", |menu| menu.name);
+        let shown_over = check.is_hud() || place::ARRANGED.contains(&of);
+        let shortens = !place::NEVER_LEFT_OUT.contains(&of);
+        place::check(look, (shown_over, shortens), &mut |message| {
+            check.error(message);
+        });
+        // One that is placed is as large as what it holds: no rule could measure the room it leaves.
+        let takes_rules = menu.is_some() && !check.is_hud() && look.place.is_none();
         if let Some(room) = look.least_room {
             responsive::check_least(room, takes_rules, &mut |message| check.error(message));
         }
         responsive::check(&look.root, takes_rules, &mut |index, message| {
             check.error(origins.tell(index, message));
         });
+        if let Some(short) = &look.short {
+            responsive::check(short, false, &mut |_, message| check.error(message));
+        }
         if menu.is_some() && look.root.kind != ElementKind::Panel {
             check.error("a menu's root is a Panel".to_owned());
         }

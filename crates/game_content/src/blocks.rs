@@ -509,6 +509,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            gauge_change_files: &[],
             mode_files: &[],
             hand_files: &[],
         };

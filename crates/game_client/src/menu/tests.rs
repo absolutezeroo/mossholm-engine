@@ -23,7 +23,7 @@ use crate::ui::recall::Step;
 use crate::ui::test_support::{add_widgets, delete_in_the_rows, focus_on, focused, named, tap};
 use crate::ui::text_field::replace;
 
-fn app() -> App {
+pub(super) fn app() -> App {
     let (store, _) = store_for_tests(Vec::new());
     let mut app = App::new();
     app.insert_resource(ActionList::with_packs(&PackOptions::default().actions));
@@ -49,20 +49,20 @@ fn app() -> App {
 }
 
 /// Presses the button `name` with the keyboard, then lets the screens follow.
-fn enter(app: &mut App, name: &str) {
+pub(super) fn enter(app: &mut App, name: &str) {
     let entity = named(app, name);
     focus_on(app, entity);
     tap(app, KeyCode::Enter);
     app.update();
 }
 
-fn escape(app: &mut App) {
+pub(super) fn escape(app: &mut App) {
     tap(app, KeyCode::Escape);
     app.update();
 }
 
 /// The name of the focused button, when it is still there.
-fn on(app: &App) -> String {
+pub(super) fn on(app: &App) -> String {
     focused(app)
         .and_then(|entity| app.world().get::<UiButton>(entity))
         .map(|button| button.name.clone())

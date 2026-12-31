@@ -38,7 +38,9 @@ use game_content::screens::MAX_WORN_SLOTS;
 use game_persistence::{MAX_INNER_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, StoredStack};
 use game_protocol::{FIRST_WORN_SLOT, ItemId};
 
-use crate::edit::{BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolStock, UseStock};
+use crate::edit::{
+    AskingHand, BlockStock, EditHolds, HandStock, OwedUses, RoomStock, ToolStock, UseStock,
+};
 use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -198,6 +200,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     ScreenSession,
     BlockStock,
     HandStock,
+    AskingHand,
     ToolStock,
     UseStock,
     RoomStock,

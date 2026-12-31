@@ -1,3 +1,5 @@
+use std::slice::from_ref;
+
 use game_voxel::mining::{MAX_MINING_PERCENT, MAX_MINING_TICKS, MIN_MINING_PERCENT, Mining, Tool};
 use proptest::prelude::*;
 
@@ -29,9 +31,9 @@ fn outcome(ticks: u32, harvest: bool) -> MiningOutcome {
 
 #[test]
 fn a_block_without_rules_breaks_at_once() {
-    assert_eq!(mining_outcome(None, None), outcome(0, true));
+    assert_eq!(mining_outcome(None, &[]), outcome(0, true));
     let pick = tool(CLASS, 3, 800);
-    assert_eq!(mining_outcome(None, Some(&pick)), outcome(0, true));
+    assert_eq!(mining_outcome(None, from_ref(&pick)), outcome(0, true));
 }
 
 #[test]
@@ -39,16 +41,37 @@ fn the_tool_of_its_class_divides_and_anything_else_multiplies() {
     let block = block(30, 1, false);
     let pick = tool(CLASS, 1, 200);
     let other = tool("ns:shovel", 1, 200);
-    assert_eq!(mining_outcome(Some(&block), Some(&pick)), outcome(15, true));
-    assert_eq!(mining_outcome(Some(&block), None), outcome(90, true));
     assert_eq!(
-        mining_outcome(Some(&block), Some(&other)),
+        mining_outcome(Some(&block), from_ref(&pick)),
+        outcome(15, true)
+    );
+    assert_eq!(mining_outcome(Some(&block), &[]), outcome(90, true));
+    assert_eq!(
+        mining_outcome(Some(&block), from_ref(&other)),
         outcome(90, true)
     );
     // Rounded up: a time never becomes nothing.
     let quick = tool(CLASS, 1, MAX_MINING_PERCENT);
     let short = self::block(1, 0, false);
-    assert_eq!(mining_outcome(Some(&short), Some(&quick)), outcome(1, true));
+    assert_eq!(
+        mining_outcome(Some(&short), from_ref(&quick)),
+        outcome(1, true)
+    );
+}
+
+#[test]
+fn an_item_of_several_classes_is_each_of_them() {
+    let both = [tool("ns:shovel", 1, 400), tool(CLASS, 2, 200)];
+    let digs = Mining {
+        tool: Some("ns:shovel".to_owned()),
+        ..block(40, 1, true)
+    };
+    assert_eq!(mining_outcome(Some(&digs), &both), outcome(10, true));
+    let mines = block(30, 2, true);
+    assert_eq!(mining_outcome(Some(&mines), &both), outcome(15, true));
+    // The tier of one class says nothing of the other.
+    let hard = Mining { tier: 2, ..digs };
+    assert_eq!(mining_outcome(Some(&hard), &both), outcome(10, false));
 }
 
 #[test]
@@ -56,14 +79,14 @@ fn a_block_that_requires_its_tool_yields_nothing_without_it() {
     let block = block(30, 2, true);
     let weak = tool(CLASS, 1, 200);
     let enough = tool(CLASS, 2, 200);
-    assert_eq!(mining_outcome(Some(&block), None), outcome(90, false));
+    assert_eq!(mining_outcome(Some(&block), &[]), outcome(90, false));
     // The class still speeds it up; only the tier decides what it yields.
     assert_eq!(
-        mining_outcome(Some(&block), Some(&weak)),
+        mining_outcome(Some(&block), from_ref(&weak)),
         outcome(15, false)
     );
     assert_eq!(
-        mining_outcome(Some(&block), Some(&enough)),
+        mining_outcome(Some(&block), from_ref(&enough)),
         outcome(15, true)
     );
 }
@@ -75,8 +98,11 @@ fn a_block_that_names_no_tool_takes_its_time_with_anything() {
         ..block(30, 0, false)
     };
     let pick = tool(CLASS, 3, 800);
-    assert_eq!(mining_outcome(Some(&block), Some(&pick)), outcome(30, true));
-    assert_eq!(mining_outcome(Some(&block), None), outcome(30, true));
+    assert_eq!(
+        mining_outcome(Some(&block), from_ref(&pick)),
+        outcome(30, true)
+    );
+    assert_eq!(mining_outcome(Some(&block), &[]), outcome(30, true));
 }
 
 proptest! {
@@ -90,8 +116,8 @@ proptest! {
     ) {
         let block = Mining { wrong_tool, ..block(ticks, 0, false) };
         let fitting = tool(CLASS, 0, speed);
-        let with = mining_outcome(Some(&block), Some(&fitting)).ticks;
-        let without = mining_outcome(Some(&block), None).ticks;
+        let with = mining_outcome(Some(&block), from_ref(&fitting)).ticks;
+        let without = mining_outcome(Some(&block), &[]).ticks;
         prop_assert!((1..=u32::from(ticks)).contains(&with));
         prop_assert!(without >= u32::from(ticks));
     }

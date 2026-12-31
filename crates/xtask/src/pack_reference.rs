@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 54] = [
+const KINDS: [Kind; 55] = [
     kind(
         "pack",
         "pack.ron",
@@ -270,6 +270,12 @@ const KINDS: [Kind; 54] = [
         "What is measured of a player: its bounds and what makes it go up or down.",
     ),
     kind(
+        "gauge-changes",
+        "rules/gauge_changes/<name>.ron",
+        "GaugeChangeFile",
+        "What a pack changes of the gauges of others.",
+    ),
+    kind(
         "hand",
         "player/hand.ron",
         "StrikesRules",
@@ -411,9 +417,11 @@ const RECIPE: &str =
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.
-const HELD_BY_HAND: [(&str, &str); 2] = [
+const HELD_BY_HAND: [(&str, &str); 4] = [
     ("FluidOutcomes", "FluidOutcome"),
     ("LootTool", "ToolOfClass"),
+    ("PlacesSection", "PlacesRules"),
+    ("ToolSections", "ToolSection"),
 ];
 
 /// A field without a doc has the one the same field has there.

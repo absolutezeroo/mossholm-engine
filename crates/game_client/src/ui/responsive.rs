@@ -73,7 +73,7 @@ fn room_in(parent: &Node, laid: &ComputedNode) -> Option<Vec2> {
 
 /// Gives each element the layout of the room its parent now leaves. `moved`: whether the last run
 /// changed one, since laid out.
-fn answer(
+pub(super) fn answer(
     mut elements: Query<'_, '_, (Entity, &mut Responsive, &ChildOf, Has<Text>)>,
     mut nodes: Query<'_, '_, &mut Node>,
     laid: Query<'_, '_, &ComputedNode>,

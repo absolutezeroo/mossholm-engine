@@ -154,6 +154,8 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
                 .map(str::to_owned),
         );
     }
+    // What each display of the engine is called where they are arranged.
+    named.extend(game_content::screens::ARRANGED.map(|name| format!("mossholm.hud.{name}")));
     // The engine pack's sounds say what they are.
     let sounds = crate::content::default_content_dir().join("mossholm/assets/sounds");
     for entry in std::fs::read_dir(sounds).unwrap() {

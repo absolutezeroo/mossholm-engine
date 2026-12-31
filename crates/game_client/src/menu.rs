@@ -29,6 +29,7 @@ mod block_bar;
 mod create;
 mod crosshair;
 mod death;
+mod displays;
 mod keep_display;
 mod loading;
 mod multiplayer;
@@ -84,7 +85,7 @@ pub fn plugin(app: &mut App) {
         .add_plugins((crate::previews::plugin, crate::ui::long::plugin))
         .add_plugins((crate::ui::popup::plugin, crate::ui::choice::plugin))
         .add_plugins((crate::looks::choices::plugin, crate::looks::tips::plugin, crate::looks::actions::plugin))
-        .add_plugins((crate::messages::plugin, again::plugin))
+        .add_plugins((crate::messages::plugin, again::plugin, crate::looks::sizes::plugin, displays::plugin))
         .add_systems(OnExit(AppState::Title), forget_the_way)
         // As the game starts, and each time the pause is left for it.
         .add_systems(OnEnter(Pause::Running), forget_the_way);

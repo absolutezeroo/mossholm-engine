@@ -372,6 +372,43 @@ pub fn edit_cells(
     }
 }
 
+/// Whether the block that `edit`, a placement, puts down stands against one of `on`, type names in order: none, any. That is
+/// the block aimed at, or the one behind it when the new one takes its place or completes it. A placement that the rules
+/// refuse for something else is not judged here: they say why.
+#[must_use]
+pub fn goes_on(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    edit: Edit,
+    players: &[Aabb],
+    on: &[String],
+) -> bool {
+    let Edit::Place { against, face, .. } = edit else {
+        return true;
+    };
+    if on.is_empty() {
+        return true;
+    }
+    let Ok(cells) = edit_cells(world, registry, edit, players, None) else {
+        return true;
+    };
+    let behind = if cells.first() == Some(&against) {
+        face.opposite().neighbor(against)
+    } else {
+        against
+    };
+    let named = |block: BlockId| {
+        // A block without a type goes by its own name.
+        let of_type = registry
+            .block_type(block)
+            .and_then(|of| registry.type_name(of));
+        let name = of_type.or_else(|| registry.name(block))?;
+        on.binary_search_by(|one| one.as_str().cmp(name)).ok()
+    };
+    let cell = world.cell(behind);
+    cell.is_some_and(|cell| cell.parts().any(|part| named(part).is_some()))
+}
+
 /// Block at `pos`, which must be in the world and loaded.
 fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError> {
     if !pos.is_in_world() {

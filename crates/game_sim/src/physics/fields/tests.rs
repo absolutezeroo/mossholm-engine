@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use game_content::blocks::load_engine_pack;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_voxel::motion::LyingMotion;
 use game_voxel::{BlockId, BlockRegistry, ChunkStorage};
 use proptest::prelude::*;
 
@@ -72,7 +73,7 @@ fn lies(cell: BlockPos) -> LyingBody {
 }
 
 fn step(world: &VoxelWorld, body: &LyingBody) -> LyingBody {
-    step_lying(world, &REGISTRY, body).expect("a loaded world")
+    step_lying(world, &REGISTRY, body, &LyingMotion::DEFAULT).expect("a loaded world")
 }
 
 /// `body` once it rests, and after how many ticks.

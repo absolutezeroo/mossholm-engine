@@ -1,2 +1,6 @@
 // The item `mossholm_survival:feather`: left by a hen or a small bird (`crafting/loot/`). Nothing is made of it yet.
-(stack: (max: 64))
+(
+    stack: (max: 64),
+    // It drifts to the ground, and lies on the water.
+    lies: (motion: (gravity: 12, floats: 75, slides: 40)),
+)

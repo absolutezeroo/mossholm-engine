@@ -107,6 +107,7 @@ A change of a gauge as time passes.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `name` | text | allowed | What another pack calls it by to change it or take it away (`rules/gauge_changes/`): 1 to 32 of `[a-z0-9_]`, once in a gauge. Without it, it can only go with all the others. A creature's own gauge has none: it is changed whole, in `creature_changes/`. |
 | `each_s` | number | refused | How much it goes up in a second, or down under 0. |
 | `when` | [GaugeTest](#gaugetest) | allowed | When it does; always without it. |
 | `harm` | text | allowed | The kind of harm it is when it goes down, `pack:name`, a file of `rules/harms/` that takes from this gauge: what is said of a death by it. |

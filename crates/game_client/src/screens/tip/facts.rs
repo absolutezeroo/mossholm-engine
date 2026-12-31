@@ -121,16 +121,8 @@ mod tests {
     /// `a:bar`, and `a:pick` of 10 uses that waits half a second.
     fn items() -> ItemRegistry {
         let bar = ItemType {
-            name: "a:bar".to_owned(),
             max_stack: 1,
-            durability: None,
-            places: None,
-            tool: None,
-            consumed: None,
-            cooldown: None,
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..ItemType::plain("a:bar")
         };
         let pick = ItemType {
             name: "a:pick".to_owned(),

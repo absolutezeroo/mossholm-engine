@@ -1,0 +1,80 @@
+// Where the player arranges what is shown over the game, from the pause (`docs/specs/displays.md`). The game goes on behind, with a
+// frame around each display, which the engine draws: this is only the buttons beside them, in the middle where no display goes by itself.
+// A pack after this one replaces it with its own `assets/ui/menus/arrange.ron`. Lengths are pixels.
+//
+// Actions: arrange-done and arrange-reset-all (required), arrange-undo, and on the display whose frame was used last arrange-larger,
+// arrange-smaller, arrange-hide (hides it, or shows it again) and arrange-reset. Those that would do nothing are disabled.
+// Values: "name", that display, and "size", how large it is.
+(
+    least_room: (width: 800, height: 450),
+    root: (
+        kind: Panel,
+        layout: (direction: Column),
+        children: [
+            (
+                kind: Panel,
+                layout: (direction: Column, gap: 8, center: true, padding: 14),
+                frame: (background: "backdrop", radius: 8),
+                children: [
+                    (kind: Text(text: "mossholm.arrange.title", size: 20)),
+                    (kind: Text(text: "mossholm.arrange.how", size: 14, color: "faint_text"), layout: (max_width: Px(490))),
+                    (
+                        kind: Panel,
+                        layout: (gap: 10, center: true),
+                        children: [
+                            (kind: Text(value: "name", size: 17, color: "focus")),
+                            (kind: Text(value: "size", size: 15, color: "faint_text")),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (gap: 8, center: true),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("arrange-smaller")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.smaller", size: 18))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("arrange-larger")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.larger", size: 18))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("arrange-hide")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.hide", size: 18))],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (gap: 8, center: true),
+                        children: [
+                            (
+                                kind: Button(on_click: [Do("arrange-undo")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.undo", size: 18))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("arrange-reset")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.reset", size: 18))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("arrange-reset-all")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.reset_all", size: 18))],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Button(on_click: [Do("arrange-done")]),
+                        layout: (width: Px(316), height: Px(42)),
+                        children: [(kind: Text(text: "mossholm.arrange.done", size: 18))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

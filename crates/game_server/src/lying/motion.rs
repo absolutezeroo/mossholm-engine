@@ -4,8 +4,10 @@
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
+use game_content::items::ItemRegistry;
 use game_protocol::LyingId;
 use game_sim::{LyingBody, VoxelWorld, step_lying};
+use game_voxel::motion::LyingMotion;
 use game_voxel::{BlockRegistry, ChunkPos};
 
 use super::Lying;
@@ -36,7 +38,7 @@ const PARKED_LOOKED: usize = 64;
 /// client holds the chunk: elsewhere they are parked, and take no turn from the others, until one does.
 pub(crate) fn step(
     lying: &mut Lying,
-    (world, blocks): (&VoxelWorld, &BlockRegistry),
+    (world, blocks, items): (&VoxelWorld, &BlockRegistry, &ItemRegistry),
     held: impl Fn(ChunkPos) -> bool,
     most: usize,
 ) -> Stepped {
@@ -60,8 +62,10 @@ pub(crate) fn step(
             continue;
         }
         let was = lies.body;
+        let kind = lies.kind.and_then(|kind| items.get(kind));
+        let motion = kind.map_or(LyingMotion::DEFAULT, |kind| kind.lies);
         // Beside a chunk that is not loaded.
-        let Some(now) = step_lying(world, blocks, &was) else {
+        let Some(now) = step_lying(world, blocks, &was, &motion) else {
             continue;
         };
         done.stepped.push(id);

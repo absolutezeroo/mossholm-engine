@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
+use game_content::items::ItemRegistry;
 use game_protocol::{LyingEnd, LyingEvent, LyingId, LyingStack};
-use game_sim::{Blocks, LyingBody, VoxelWorld, step_lying};
+use game_sim::{Blocks, Items, LyingBody, VoxelWorld, step_lying};
+use game_voxel::motion::LyingMotion;
 use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::coords::sub_block_to_vec3;
@@ -205,7 +207,7 @@ impl Lying {
     }
 
     /// `seconds` go by.
-    fn advance(&mut self, seconds: f32, world: &VoxelWorld, blocks: &BlockRegistry) {
+    fn advance(&mut self, seconds: f32, land: Land<'_>) {
         for flies in self.flying.values_mut() {
             flies.since_s += seconds;
         }
@@ -220,12 +222,12 @@ impl Lying {
             }
         }
         let landed = if turns.len() <= SHARE {
-            step(&mut turns, world, blocks)
+            step(&mut turns, land)
         } else {
             // Each reads the world and writes itself alone; the scope ends before anything else does.
             let shares = ComputeTaskPool::get().scope(|scope| {
                 for share in turns.chunks_mut(SHARE) {
-                    scope.spawn(async move { step(share, world, blocks) });
+                    scope.spawn(async move { step(share, land) });
                 }
             });
             shares.concat()
@@ -236,19 +238,23 @@ impl Lying {
     }
 }
 
+/// What a stack moves in, and what the items say of how each does.
+type Land<'a> = (&'a VoxelWorld, &'a BlockRegistry, Option<&'a ItemRegistry>);
+
 /// Moves each by its number of ticks. Returns what came down, and where.
 fn step(
     turns: &mut [(&mut Lies, u32)],
-    world: &VoxelWorld,
-    blocks: &BlockRegistry,
+    (world, blocks, items): Land<'_>,
 ) -> Vec<(ItemTypeId, Vec3)> {
     let mut landed = Vec::new();
     for (lies, ticks) in turns {
+        let kind = items.and_then(|items| items.get(lies.kind));
+        let motion = kind.map_or(LyingMotion::DEFAULT, |kind| kind.lies);
         for _ in 0..*ticks {
             let was = lies.body;
             lies.before = was.at;
             // Its chunk may still be on its way: tried again.
-            let Some(now) = step_lying(world, blocks, &was) else {
+            let Some(now) = step_lying(world, blocks, &was, &motion) else {
                 break;
             };
             if now == was {
@@ -316,6 +322,7 @@ pub(crate) fn plugin(app: &mut App) {
 pub(crate) fn follow(
     time: Res<'_, Time>,
     (world, blocks): (Res<'_, VoxelWorld>, Res<'_, Blocks>),
+    items: Option<Res<'_, Items>>,
     mut told: ResMut<'_, LyingTold>,
     mut lying: ResMut<'_, Lying>,
 ) {
@@ -325,7 +332,8 @@ pub(crate) fn follow(
     }
     let lying = &mut *lying;
     lying.happened.clear();
-    lying.advance(time.delta_secs(), &world, &blocks.0);
+    let items = items.as_ref().map(|items| &items.0);
+    lying.advance(time.delta_secs(), (&world, &blocks.0, items));
     for event in std::mem::take(&mut told.0) {
         lying.told(event);
     }

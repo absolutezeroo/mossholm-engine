@@ -18,7 +18,8 @@ use crate::local_player::{CameraTarget, EasedCorrection};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{Hotbar, Mining, OwnMode, SelectedBlock};
 use game_sim::{
-    Blocks, Bodies, BodyState, HandsChange, Recipes, Tick, VoxelWorld, body_in, worked_by,
+    Blocks, Bodies, BodyMotion, BodyState, HandsChange, Items, Recipes, Tick, VoxelWorld, body_in,
+    worked_by,
 };
 
 use crate::coords::block_min;
@@ -34,6 +35,11 @@ pub struct TargetedBlock(pub Option<RayHit>);
 #[derive(Resource, Default, PartialEq, Eq, Debug)]
 pub struct TargetedSource(pub Option<(BlockPos, BlockId)>);
 
+/// What a placement by what is in hand is aimed at, when its item says how far it places (`Placing::range`): nothing
+/// within that is `Some(None)`. `None`: as [`TargetedBlock`].
+#[derive(Resource, Default)]
+pub struct TargetedPlace(pub Option<Option<RayHit>>);
+
 /// The creature under the crosshair, nearer than any block and within reach (ADR 0102).
 #[derive(Resource, Default, PartialEq, Eq, Debug)]
 pub struct TargetedCreature(pub Option<CreatureId>);
@@ -41,6 +47,7 @@ pub struct TargetedCreature(pub Option<CreatureId>);
 pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<TargetedBlock>(app);
     crate::session::reset_on_leave::<TargetedSource>(app);
+    crate::session::reset_on_leave::<TargetedPlace>(app);
     crate::session::reset_on_leave::<TargetedCreature>(app);
     keep_aiming(app);
     app.add_systems(
@@ -54,6 +61,7 @@ pub fn plugin(app: &mut App) {
 fn keep_aiming(app: &mut App) {
     app.init_resource::<TargetedBlock>()
         .init_resource::<TargetedSource>()
+        .init_resource::<TargetedPlace>()
         .init_resource::<TargetedCreature>()
         .add_systems(
             RunFixedMainLoop,
@@ -80,16 +88,18 @@ fn update_target(
         (&Transform, Option<&EasedCorrection>, Option<&BodyState>),
         With<CameraTarget>,
     >,
-    (selected, hotbar, recipes): (
+    (selected, hotbar, recipes, items): (
         Option<Res<'_, SelectedBlock>>,
         Option<Res<'_, Hotbar>>,
         Option<Res<'_, Recipes>>,
+        Option<Res<'_, Items>>,
     ),
     (mode, tick): (OwnMode<'_, '_>, Option<Res<'_, Tick>>),
     creatures: Option<Res<'_, Creatures>>,
-    (mut targeted, mut source, mut creature): (
+    (mut targeted, mut source, mut place, mut creature): (
         ResMut<'_, TargetedBlock>,
         ResMut<'_, TargetedSource>,
+        ResMut<'_, TargetedPlace>,
         ResMut<'_, TargetedCreature>,
     ),
 ) {
@@ -115,7 +125,17 @@ fn update_target(
         creatures.aimed((from, dir, most), (eye, reach), &bodies)
     });
     creature.set_if_neq(TargetedCreature(nearer));
-    let item = (selected.zip(hotbar))
+    let hand = selected.zip(hotbar);
+    let held = (hand.as_ref()).and_then(|(selected, hotbar)| hotbar.get(selected.0).item);
+    let range = held.and_then(|item| items.as_ref()?.get(item)?.placing.range);
+    // As the server counts it: in place of the body's own reach, and changed as that is.
+    let range = range.map(|reach| hands.on(BodyMotion { reach, ..body }).reach);
+    place.0 = range.map(|reach| {
+        aim(from, dir, eye, to_blocks_f32(reach), |p| {
+            chunks::ray_cell(&world, &blocks.0, p)
+        })
+    });
+    let item = hand
         .and_then(|(selected, hotbar)| hotbar.in_use(selected.0))
         .map(|hand| hand.item);
     let taken = item.zip(recipes.as_deref()).and_then(|(item, recipes)| {
@@ -676,6 +696,7 @@ mod tests {
                 .insert_resource(crate::units::tall_body())
                 .init_resource::<TargetedBlock>()
                 .init_resource::<TargetedCreature>()
+                .init_resource::<TargetedPlace>()
                 .init_resource::<TargetedSource>();
             app.world_mut().spawn((
                 CameraTarget,

@@ -256,6 +256,14 @@ fn run() -> Result<bool, String> {
                 loaded.body_changes.len()
             )),
         },
+        Check {
+            name: "gauges",
+            result: Ok(format!(
+                "{} read, {} of them as packs change them",
+                loaded.gauges.iter().len(),
+                loaded.gauge_changes.len()
+            )),
+        },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",

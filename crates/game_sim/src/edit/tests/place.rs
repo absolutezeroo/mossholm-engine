@@ -22,6 +22,28 @@ fn place_accepted() {
     assert_eq!(w.block(pos), Some(STONE));
 }
 
+/// What an item goes on is what the new block would stand against: the one aimed at, or the one behind it when it
+/// takes the place of what is aimed at.
+#[test]
+fn an_item_goes_only_on_the_blocks_it_says() {
+    let w = world();
+    let name = |id| test_registry().name(id).unwrap().to_owned();
+    let (stone, bedrock) = ([name(STONE)], [name(BEDROCK)]);
+    let goes = |edit, on: &[String]| goes_on(&w, test_registry(), edit, &[], on);
+    assert!(goes(place_on_floor(2, 2), &stone));
+    assert!(goes(place_on_floor(2, 2), &[]));
+    assert!(!goes(place_on_floor(2, 2), &bedrock));
+    assert!(goes(place(BlockPos::new(0, 0, 1), STONE), &bedrock));
+    // What the rules refuse, they say why.
+    assert!(goes(place(BlockPos::new(2, 3, 2), STONE), &bedrock));
+    assert!(goes(
+        Edit::Break {
+            block: BlockPos::new(2, 0, 2)
+        },
+        &bedrock
+    ));
+}
+
 #[test]
 fn place_accepted_with_player_on_cell_boundary() {
     // Target cell (2,1,2): one player standing on top of it, one touching its +X face.

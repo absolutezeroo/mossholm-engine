@@ -99,6 +99,23 @@ which pictures, colours, words and conditions are the packs'; fixed here: a disp
 menu and screen, takes no click, and a value reads as a whole number, rounded up. Tests
 `src/hud/tests.rs`, `game_content::screens::hud`.
 
+### Who has which place over the game
+
+`docs/specs/displays.md`. A look with a `place` (a display of a pack, or one of `ARRANGED`: the block bar, the
+notices, the messages, the statuses, the subtitles) is built by `looks::over_game` under a root over the whole
+window (`OverGame`), as one or two `Form`s, hidden until they have a place. In `First`, `ui::places::place` reads
+their sizes from the last layout and gives each its form and its corner; `ui::places::arrange` decides, a function
+without state. It does nothing while the window, the sizes and the player's choices are the same. A look without
+`place` is where it says, and is only hidden.
+
+What the player chose is `Arrangement`, the section `displays` of `client.ron` (`ui::places::own`). Its size is
+given to the look (`MenuLook::scale`, by `looks::sizes`), which is drawn again: words are drawn at their size,
+never stretched. `menu::displays` is the screen of the pause that writes it (`Pause::Arranging`): it gives a
+place to what shows nothing too (`AlsoPlaced`), and its frames follow in `First`, with the displays. Those with no
+room are counted (`LeftOut`), and `hud` says how many in the look `crowded`, itself placed in what is left. Tests
+`src/ui/places/`, `src/hud/tests.rs` (the shipped ones, all at once in every window), `src/menu/displays/tests.rs`,
+`src/looks/sizes/tests.rs`.
+
 ### The death screen
 
 ADR 0086, `src/menu/death.rs`, look `death`. Shown while the local player is `inert` and neither the

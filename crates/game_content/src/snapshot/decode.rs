@@ -16,14 +16,15 @@ use std::collections::BTreeMap;
 use super::shapes::read_shape_tables;
 use super::{Definitions, MAX_BLOCKS, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
-use game_voxel::mining::Tool;
+use game_voxel::mining::{MAX_TOOL_CLASSES, Tool};
+use game_voxel::motion::LyingMotion;
 
 use crate::blocks::MAX_WORKED_RULES;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
     Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_BLOWS, MAX_CONSUMED_ENTRIES,
-    MAX_ITEM_TYPES, StrikeBlow, Strikes,
+    MAX_ITEM_TYPES, Placing, StrikeBlow, Strikes,
 };
 use crate::modes::{MAX_MODES, ModeRules, ModeTable};
 use crate::recipes::{
@@ -146,13 +147,8 @@ fn decode_items(reader: &mut Reader<'_>) -> Result<Vec<ItemType>, SnapshotError>
             max_stack: reader.take()?,
             durability: reader.take::<Option<u16>>()?.map(Durability::of),
             places: reader.option(Reader::text)?,
-            tool: reader.option(|reader| {
-                Ok(Tool {
-                    class: reader.text()?,
-                    tier: reader.take()?,
-                    speed: reader.take()?,
-                })
-            })?,
+            placing: decode_placing(reader)?,
+            tools: decode_tools(reader)?,
             consumed: reader.option(decode_consumed)?,
             cooldown: reader.option(|reader| {
                 Ok(Cooldown {
@@ -163,9 +159,43 @@ fn decode_items(reader: &mut Reader<'_>) -> Result<Vec<ItemType>, SnapshotError>
             holds: None,
             spares_blocks: reader.flag()?,
             strikes: reader.option(decode_strikes)?,
+            lies: LyingMotion {
+                gravity: reader.take()?,
+                floats: reader.take()?,
+                bounce: reader.take()?,
+                slides: reader.take()?,
+            },
         });
     }
     Ok(items)
+}
+
+/// What an item asks to place its block, the names it goes on counted before they are read.
+fn decode_placing(reader: &mut Reader<'_>) -> Result<Placing, SnapshotError> {
+    let (consumes, range) = (reader.take()?, reader.take()?);
+    let mut on = Vec::new();
+    for _ in 0..reader.len("blocks an item is placed on", MAX_BLOCKS)? {
+        on.push(reader.text()?);
+    }
+    Ok(Placing {
+        consumes,
+        range,
+        on,
+    })
+}
+
+/// The tools an item is, their count checked before anything is allocated.
+fn decode_tools(reader: &mut Reader<'_>) -> Result<Vec<Tool>, SnapshotError> {
+    let count = reader.len("classes of a tool", MAX_TOOL_CLASSES)?;
+    let mut tools = Vec::with_capacity(count);
+    for _ in 0..count {
+        tools.push(Tool {
+            class: reader.text()?,
+            tier: reader.take()?,
+            speed: reader.take()?,
+        });
+    }
+    Ok(tools)
 }
 
 /// How an item is consumed; [`ItemRegistry::new`] holds it to the loader's rules.

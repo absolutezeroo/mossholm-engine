@@ -1,9 +1,10 @@
-// Fifteen seconds with the eyes under what cannot be breathed, back in four (ADR 0086).
+// Fifteen seconds with the eyes under what cannot be breathed, back in four (ADR 0086). Each change has a `name`, by which
+// another pack changes it (`rules/gauge_changes/`): kept as it is, or their packs are refused.
 (
     max: 15,
     changes: [
-        (each_s: -1, when: breathless),
-        (each_s: 4, when: not(breathless)),
+        (name: "held", each_s: -1, when: breathless),
+        (name: "back", each_s: 4, when: not(breathless)),
     ],
     gives: [
         // Nearly out of it, its eyes still under.

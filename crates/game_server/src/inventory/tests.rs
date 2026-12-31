@@ -16,7 +16,9 @@ use proptest::prelude::*;
 
 use super::broken::ItemsBroken;
 use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
-use crate::edit::{BlockStock, FrameEdits, Gives, InUse, ToolStock, UseStock, WorkCost, Worked};
+use crate::edit::{
+    AskingHand, BlockStock, FrameEdits, Gives, InUse, ToolStock, UseStock, WorkCost, Worked,
+};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -126,6 +128,57 @@ fn a_stack_with_data_pays_only_from_the_hand() {
         .run_system_once(super::system::take_placed)
         .unwrap();
     assert_eq!(held(&app, player), [(0, BLOCK.to_owned(), 1)]);
+}
+
+/// An item that asks for two pays with the stack in the hand alone, both at once, and never counts as a stock of its
+/// block.
+#[test]
+fn an_item_that_asks_for_two_pays_with_the_hand_alone() {
+    let (mut app, player) = app(9);
+    let blocks = game_content::test_support::shipped_registry();
+    let items = ITEMS.iter().map(|(_, item)| {
+        let mut item = item.clone();
+        if item.name == BLOCK {
+            item.placing.consumes = 2;
+        }
+        item
+    });
+    let items = ItemRegistry::new(items.collect(), &blocks).unwrap();
+    app.insert_resource(Items(items))
+        .insert_resource(Blocks(blocks))
+        .init_resource::<FrameEdits>();
+    give(&mut app, player, BLOCK, 102).unwrap();
+    let counted = |app: &mut App, slot: u16| {
+        app.world_mut()
+            .entity_mut(player)
+            .insert(SelectedSlot(slot));
+        assert_eq!(stock(app, player), Vec::<u32>::new());
+        let asking = app.world().get::<AskingHand>(player).unwrap();
+        asking.0.as_ref().map(|asks| (asks.left, asks.each))
+    };
+    assert_eq!(counted(&mut app, 0), Some((99, 2)));
+    assert_eq!(counted(&mut app, 1), Some((3, 2)));
+    assert_eq!(counted(&mut app, 2), None);
+    let block = {
+        let blocks = app.world().resource::<Blocks>();
+        blocks
+            .default_state(blocks.type_of(BLOCK).unwrap())
+            .unwrap()
+    };
+    let mut pay_from = |slot: u16| {
+        app.world_mut()
+            .entity_mut(player)
+            .insert(SelectedSlot(slot));
+        let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+        frame.placed_block(player, block, true);
+        app.world_mut()
+            .run_system_once(super::system::take_placed)
+            .unwrap();
+        held(&app, player)
+    };
+    let named = |slot: u16, count: u16| (slot, BLOCK.to_owned(), count);
+    assert_eq!(pay_from(1), [named(0, 99), named(1, 1)]);
+    assert_eq!(pay_from(0), [named(0, 97), named(1, 1)]);
 }
 
 /// Counts the stock of `player`, then takes the item of one `block` it placed.
@@ -404,6 +457,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };

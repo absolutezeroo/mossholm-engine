@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::component::Origins;
 use super::load::{LookCheck, error_at, parse};
+use super::place::DisplayPlace;
 use super::provenance;
 use super::{Element, Errors, MAX_SCREEN_FILE_BYTES, MenuSpec, ScreenDef, ScreenLook, SlotLook};
 use crate::gauges::{GaugeBounds, MAX_GAUGE_VALUE};
@@ -26,7 +27,15 @@ pub struct HudLook {
     /// The displays of other packs this one takes the place of, written `pack:name`.
     #[serde(default)]
     pub replaces: Vec<String>,
-    /// The outermost element, a `Panel` over the whole window unless its `layout` says otherwise. In
+    /// Where it would like to be: the game gives it a place there, clear of the others, and the player may
+    /// move it. Without it, it is over the whole window and its elements say where they are.
+    #[serde(default)]
+    pub place: Option<DisplayPlace>,
+    /// With a `place`: the same said in less, shown instead when there is no room for all.
+    #[serde(default)]
+    pub short: Option<Element>,
+    /// The outermost element, a `Panel`: with a `place`, no larger than what it holds or than its `layout`
+    /// says; without one, over the whole window unless its `layout` says otherwise. In
     /// it, `visible_if` takes the name of a rule of the player's mode that holds or not (`harmed`, ADR 0099) or a comparison of a
     /// gauge: `life < 30%`, `breath < max`, `life > min`, `life <= 6`.
     pub root: Element,
@@ -74,14 +83,20 @@ pub fn check_hud(
         let message = format!("{} bytes, at most {MAX_SCREEN_FILE_BYTES}", src.len());
         return Err(LoadError::Invalid(vec![error_at(file, message)]));
     }
-    let HudLook { replaces, root } =
-        parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
+    let HudLook {
+        replaces,
+        place,
+        short,
+        root,
+    } = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
     let mut look = ScreenLook {
         root,
         backdrop: None,
         slot: SlotLook::default(),
         least_room: None,
         appears: None,
+        place,
+        short,
     };
     let mut errors = Errors::new();
     for replaced in &replaces {

@@ -477,6 +477,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 ## The player (10 minutes)
 
+11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
+    `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
+    `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some
+    in water: they float half out; thrown apart by a block, two piles become one once at rest. `/give mossholm_survival:feather 5`, thrown from a height: does
+    it drift down well, and is it good on the water?
+
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.
     Its motions (ADR 0043): stand, walk, run, jump, land, swim, tread water, mine, dance.
@@ -636,6 +642,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     is sold at the market already gone. The titles of the columns stand over them; nothing cut at 100 % and 150 %. With a second
     player (point 15), both on the same ring: one has it, the other is told, and sees neither your purchases nor the club's.
 
+15d. **What is over the game, arranged.** In a world, life and hunger stand over the block bar as wide as it, breath over hunger under water, and no
+    display covers another: `/status`, subtitles on (Options, Audio) and a small window together. Then the pause, "Arrange the displays": drag
+    the bar, the gauges, the subtitles (they hold to edges and to one another, not with Alt), enlarge one, hide one, undo; the same with Tab and the
+    arrows. Resize the window, quit and come back: all is where you put it. "Reset all" brings back the packs' own places.
 ## Stopping (5 minutes)
 
 16. **A clean stop.** Each must log "stop requested", "world saved", "world closed": Ctrl+C and closing

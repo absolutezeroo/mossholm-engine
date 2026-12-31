@@ -1,5 +1,6 @@
 //! Gauges (ADR 0086): what measures a body, and what makes it go up or down. `rules/gauges/<name>.ron`
-//! ([`GaugeRules`]) is the gauge `pack:name`.
+//! ([`GaugeRules`]) is the gauge `pack:name`, and `rules/gauge_changes/<name>.ron` ([`GaugeChangeFile`]) what a pack
+//! changes of those of others.
 //!
 //! The rules are the server's alone. What a client needs to show a gauge, its name and its bounds
 //! ([`GaugeTable`]), is in the content hash and in the registry snapshot; both sides number the
@@ -12,12 +13,14 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod changes;
 mod load;
 
 #[cfg(test)]
 mod tests;
 
-pub use load::{GaugeSource, load_gauges};
+pub use changes::{GaugeChangeFile, GaugeSays, MAX_GAUGE_CHANGE_FILES, MAX_GAUGES_CHANGED};
+pub use load::{GaugeSource, LoadedGauges, load_gauges};
 pub(crate) use load::{may_name, problems, reachable};
 
 /// The most gauges a set of packs may have: each player may hold them all.
@@ -30,6 +33,8 @@ pub const MAX_GAUGE_NAME_BYTES: usize = 64;
 pub const MAX_GAUGE_VALUE: i32 = 1_000_000_000;
 /// The most changes a gauge may list.
 pub const MAX_GAUGE_CHANGES: usize = 32;
+/// The most bytes of the `name` of a change.
+pub const MAX_GAUGE_CHANGE_NAME_BYTES: usize = 32;
 /// The most tests a gauge may hold in all, those inside another counted.
 pub const MAX_GAUGE_TESTS: usize = 128;
 /// The most statuses the gauges of a set of packs may give, all together.
@@ -91,6 +96,11 @@ pub struct GaugeRules {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeChange {
+    /// What another pack calls it by to change it or take it away (`rules/gauge_changes/`): 1 to 32 of `[a-z0-9_]`, once in a
+    /// gauge. Without it, it can only go with all the others. A creature's own gauge has none: it is changed whole, in
+    /// `creature_changes/`.
+    #[serde(default)]
+    pub name: Option<String>,
     /// How much it goes up in a second, or down under 0.
     #[serde(deserialize_with = "thousandths")]
     pub each_s: i32,

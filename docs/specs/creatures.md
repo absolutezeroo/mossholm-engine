@@ -466,7 +466,7 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
 
 ### What V7b is (written 2026-12-31, neither compiled nor tested)
 
-What a creature gives while it lives, what it turns into, and what is seen of it. Protocol 79. Where it differs from the plan below, this is what is there:
+What a creature gives while it lives, what it turns into, and what is seen of it. Protocol 80. Where it differs from the plan below, this is what is there:
 
 - A rule of `takes` has `gives` (a table of `crafting/loot/`, drawn with the item in hand as its `tool`), `leaves` (one item in hand in place of what goes), `becomes` (another kind, at once)
   and `ages_s` (so much older, for one that `grows`).
@@ -478,7 +478,7 @@ What a creature gives while it lives, what it turns into, and what is seen of it
 - What is seen of one is worked out as it thinks, so a second late at most; a client is not told of it before that is known, or a bare one would come in with its wool.
 - The game's: shears (iron), wool (a block), a bucket of milk (drunk, it ends poison), eggs. Sheep and rams are shorn, by anyone; cows and goats milked by one who fed them once; hens
   lay. A young one that is fed from the hand grows two minutes sooner. The mod of the pack donkey saddles it by a rule instead of thirty lines of script.
-- Left: a script is not asked about what a living creature gives, nor hears of it (`MS-20`); grey wool for a grey sheep, since a table does not know the coat (`MS-21`).
+- Left: a script is not asked about what a living creature gives, nor hears of it (`MS-21`); grey wool for a grey sheep, since a table does not know the coat (`MS-22`).
 
 ### What the player lives
 

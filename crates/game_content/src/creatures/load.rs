@@ -655,6 +655,10 @@ impl Checks<'_> {
                     rules.changes.iter().any(|change| change.harm.is_some()),
                     "harm",
                 ),
+                (
+                    rules.changes.iter().any(|change| change.name.is_some()),
+                    "name",
+                ),
             ];
             for (_, field) in players.iter().filter(|(is, _)| *is) {
                 self.refuse(format!(

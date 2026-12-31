@@ -5,10 +5,16 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v79 — 2026-12-31
+## v80 — 2026-12-31
 
 - What is seen of a creature besides what it does (ADR 0102). A variant appended to `CreatureEvent`: 7, `Shows { id, what }`, a varint of 32 bits, then an option of one raw byte before a string of 32 bytes at most, a name `[a-z0-9_]+`, refused when it is none. Sent after `Here` for one of which something is seen, and when that changes.
-- Goldens, for the owner's review: `creature_messages__golden_wire_format` (one line added); `PROTOCOL_VERSION` 79: the LAN token request's and announcement's version byte becomes `4f` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` (one line added); `PROTOCOL_VERSION` 80: the LAN token request's and announcement's version byte becomes `50` (`tests/lan_golden.rs`).
+
+## v79 — 2026-12-31
+
+- What items say of themselves (ADR 0023, ADR 0091; `docs/specs/item-components.md`, C2). In the registry snapshot, each item type has, after the option of the block it places, what it asks for that: how many of it go, a varint of 16 bits; an option of how far, a zigzag varint of 32 bits in 1/4096 of a block; and a count of the blocks it goes on, then their names. Its tool, an option until then, is a count, 8 at most, then each as before. It ends with how its stacks move where they lie: its weight, a varint of 16 bits, an option of one raw byte, how much of it is out of a fluid, one raw byte, its bounce, and a varint of 16 bits, how long it slides, all in percent. `CONTENT_HASH_VERSION` 42.
+- Stacks that lie (ADR 0091) move so on both sides: no byte of a message changes, and one of an item that says nothing moves as it did.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `2a`); `PROTOCOL_VERSION` 79: the LAN token request's and announcement's version byte becomes `4f` (`tests/lan_golden.rs`).
 
 ## v78 — 2026-12-30
 

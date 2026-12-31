@@ -158,6 +158,7 @@ pub fn screen_shown(screen: Option<MenuScreen>, pause: Option<Pause>) -> Option<
         (Some(screen), _) => Some(screen_name(screen)),
         (None, Some(Pause::Paused)) => Some("pause"),
         (None, Some(Pause::Options)) => Some("options"),
+        (None, Some(Pause::Arranging)) => Some("arrange"),
         (None, Some(Pause::Running) | None) => None,
     }
 }

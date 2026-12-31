@@ -6,20 +6,13 @@ use super::*;
 
 fn item(name: &str, class: &str) -> ItemType {
     ItemType {
-        name: name.to_owned(),
         max_stack: 1,
-        durability: None,
-        places: None,
-        tool: Some(Tool {
+        tools: vec![Tool {
             class: class.to_owned(),
             tier: 1,
             speed: 100,
-        }),
-        consumed: None,
-        cooldown: None,
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        }],
+        ..ItemType::plain(name)
     }
 }
 

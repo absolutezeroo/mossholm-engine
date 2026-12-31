@@ -9,6 +9,8 @@ pub const MAX_MINING_TICKS: u16 = 6000;
 /// times that.
 pub const MIN_MINING_PERCENT: u16 = 100;
 pub const MAX_MINING_PERCENT: u16 = 10_000;
+/// The most classes of tool one item is.
+pub const MAX_TOOL_CLASSES: usize = 8;
 /// The wrong-tool penalty of a block that declares none, in percent.
 pub const DEFAULT_WRONG_TOOL_PERCENT: u16 = 300;
 
@@ -61,5 +63,22 @@ impl Tool {
     pub fn is_valid(&self) -> bool {
         is_valid_name(&self.class)
             && (MIN_MINING_PERCENT..=MAX_MINING_PERCENT).contains(&self.speed)
+    }
+
+    /// The one of `tools`, those one item is, that is of `class`.
+    #[must_use]
+    pub fn of_class<'a>(tools: &'a [Self], class: &str) -> Option<&'a Self> {
+        tools.iter().find(|tool| tool.class == class)
+    }
+
+    /// Whether what `tools` are, all of one item, may be: [`MAX_TOOL_CLASSES`] at most, each valid and of its
+    /// own class.
+    #[must_use]
+    pub fn are_valid(tools: &[Self]) -> bool {
+        tools.len() <= MAX_TOOL_CLASSES
+            && tools.iter().enumerate().all(|(place, tool)| {
+                let before = tools.get(..place).unwrap_or_default();
+                tool.is_valid() && Self::of_class(before, &tool.class).is_none()
+            })
     }
 }

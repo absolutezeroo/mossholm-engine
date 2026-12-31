@@ -457,6 +457,14 @@
         // Range: 0 to 1.
         // lean: 1.0,
     ),
+    // Where what is shown over the game stands. The screen of the pause that arranges it writes this itself.
+    displays: (
+        // What you changed of each display, by its name; the others are where their pack says. For
+        // example { "block_bar": (from: "bottom", x: 0, y: -40, size: 120) }: 40 pixels above the
+        // middle of the lower edge, and a fifth larger; (hidden: true) hides one.
+        // A size goes from 50 to 200, in percent.
+        // places: {},
+    ),
     // What is heard: how loud, and how well the place one is in is taken into account.
     sounds: (
         // How loud everything is, all the others together.

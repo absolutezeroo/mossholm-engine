@@ -147,16 +147,8 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
     assert_eq!(animations.hold[&digger].clip.clip, "carry");
     assert_eq!(animations.consume[&digger].clip.clip, "sip");
     let item = |name: &str| ItemType {
-        name: name.to_owned(),
         max_stack: 1,
-        durability: None,
-        places: None,
-        tool: None,
-        consumed: None,
-        cooldown: None,
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        ..ItemType::plain(name)
     };
     for (name, clip) in [("base:digger", "sip"), ("base:other", "bite")] {
         assert_eq!(animations.consumes(&item(name)).unwrap().clip, clip);

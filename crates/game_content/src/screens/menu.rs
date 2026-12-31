@@ -126,7 +126,7 @@ const fn statuses_listed(name: &'static str) -> ListSpec {
 pub const TIPS: &str = "tips";
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 21] = [
+pub const MENUS: [MenuSpec; 23] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -144,7 +144,7 @@ pub const MENUS: [MenuSpec; 21] = [
     },
     MenuSpec {
         name: "pause",
-        actions: &["resume", "open-lan", "options", "quit-to-title"],
+        actions: &["resume", "open-lan", "options", "arrange", "quit-to-title"],
         required: &["resume", "quit-to-title"],
         answers: &[],
         values: &[],
@@ -596,6 +596,46 @@ pub const MENUS: [MenuSpec; 21] = [
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/subtitles.ron"),
     },
+    // Where the player arranges what is over the game, which goes on behind.
+    MenuSpec {
+        name: "arrange",
+        actions: &[
+            "arrange-done",
+            "arrange-undo",
+            "arrange-larger",
+            "arrange-smaller",
+            "arrange-hide",
+            "arrange-reset",
+            "arrange-reset-all",
+        ],
+        required: &["arrange-done", "arrange-reset-all"],
+        answers: &[],
+        values: &["name", "size"],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/arrange.ron"),
+    },
+    // How many displays have no room over the game (`super::place`).
+    MenuSpec {
+        name: "crowded",
+        actions: &[],
+        required: &[],
+        answers: &[],
+        values: &["words", "count"],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/crowded.ron"),
+    },
     // The emotes around the centre: the engine places them, their templates say how.
     MenuSpec {
         name: "emote_wheel",
@@ -777,6 +817,9 @@ pub fn check_menu(
     }
     for list in spec.lists {
         check_list(&look.root, list, file, &mut errors);
+        if let Some(short) = &look.short {
+            check_list(short, list, file, &mut errors);
+        }
         let templates = count(
             &look.root,
             &|element| matches!(&element.kind, ElementKind::Template { of } if of == list.name),

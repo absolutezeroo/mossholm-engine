@@ -87,16 +87,8 @@ mod tests {
     fn a_hold_comes_and_goes_smoothly() {
         let clips = shipped_clips();
         let hold = clips.hold_with(&game_content::items::ItemType {
-            name: "mod:thing".to_owned(),
             max_stack: 1,
-            durability: None,
-            places: None,
-            tool: None,
-            consumed: None,
-            cooldown: None,
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..game_content::items::ItemType::plain("mod:thing")
         });
         assert!(hold.is_some(), "the shipped player holds any item");
         let mut carry = Carry::default();

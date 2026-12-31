@@ -1004,7 +1004,25 @@ mod tests {
         assert_eq!(coin.taken_within, Some(2 * game_voxel::SUB_BLOCK_UNITS));
     }
 
-    /// The same pack changes how the game's donkeys move, and those whose body is based on it; the player and every other
+    /// The repository's own pack of what a hand does: a tool of two classes, and an item that says how it is placed, whose
+    /// tag of blocks is the game's.
+    #[test]
+    fn the_example_items_of_the_hand_say_what_they_do() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, worldgen) = load_content(content, &choice(GAME, &["examples_hands"])).unwrap();
+        let items = &worldgen.content.items;
+        let get = |name: &str| items.get(items.id_of(name).unwrap()).unwrap();
+        let auger = get("examples_hands:auger");
+        assert!(auger.is_tool("mossholm_survival:pickaxe", 2));
+        assert!(auger.is_tool("mossholm_survival:shovel", 2));
+        let stake = get("examples_hands:stake");
+        assert_eq!(stake.placing.consumes, 2);
+        let on = |block: &str| stake.placing.on.iter().any(|on| on == block);
+        assert!(on("mossholm_survival:dirt") && !on("mossholm_survival:stone"));
+        assert_eq!(stake.lies.floats, Some(50));
+    }
+
+    /// The pack of creatures changes how the game's donkeys move, and those whose body is based on it; the player and every other
     /// body stay as they are, and each keeps its place.
     #[test]
     fn the_example_pack_changes_a_body_of_the_game() {
@@ -1059,6 +1077,55 @@ mod tests {
         let own = format!("{}, changed by ", own.display());
         assert!(
             error.contains(&own) && error.contains("body_changes/player.ron: `eyes`"),
+            "{error}"
+        );
+        // The worlds without it play on.
+        load_content(&content, &game(GAME)).unwrap();
+    }
+
+    /// It changes a gauge of the game too: one change by its name, and nothing else, so that the clients are told the same.
+    #[test]
+    fn the_example_pack_changes_a_gauge_of_the_game() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.gauges
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        assert_eq!(plain.table(), changed.table());
+        let mut back = Vec::new();
+        for ((name, was), (same, is)) in plain.iter().zip(changed.iter()) {
+            assert_eq!(name, same);
+            assert_eq!(was.changes.len(), is.changes.len(), "{name}");
+            for (was, is) in was.changes.iter().zip(&is.changes) {
+                if was != is {
+                    back.push((name, is.name.as_deref(), was.each_s, is.each_s));
+                }
+            }
+        }
+        let breath = "mossholm_survival:breath";
+        assert_eq!(back, [(breath, Some("back"), 4_000, 8_000)]);
+    }
+
+    /// What is only wrong beside the packs' other files is told with the files that changed the gauge: its own is not at
+    /// fault.
+    #[test]
+    fn a_harm_that_a_changed_gauge_cannot_have_is_told_with_the_change() {
+        let folder = crate::test_support::TempDir::new("content", "gauge_changes");
+        let content = crate::test_support::copied_content(&folder.0);
+        let on_game = format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*")"#);
+        write_pack(&content, "cold", &on_game, &[]);
+        let changes = content.join("cold").join("rules/gauge_changes");
+        std::fs::create_dir_all(&changes).unwrap();
+        // It takes from another gauge.
+        let text = format!(
+            r#"(gauges: ["{GAME}:breath"], changes: (changes: [(each_s: -1, harm: "{GAME}:drowning")]))"#
+        );
+        std::fs::write(changes.join("breath.ron"), text).unwrap();
+        let error = load_content(&content, &choice(GAME, &["cold"])).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("rules/gauge_changes/breath.ron: harm") && error.contains("takes from"),
             "{error}"
         );
         // The worlds without it play on.
@@ -1334,6 +1401,7 @@ mod tests {
                 "examples",
                 "examples_bank",
                 "examples_creatures",
+                "examples_hands",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1352,6 +1420,7 @@ mod tests {
                 "examples",
                 "examples_bank",
                 "examples_creatures",
+                "examples_hands",
                 "examples_worn"
             ]
         );

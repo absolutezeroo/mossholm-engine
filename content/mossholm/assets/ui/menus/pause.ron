@@ -2,7 +2,7 @@
 // its own `assets/ui/menus/pause.ron`. Lengths are pixels.
 //
 // Actions of its buttons: resume and quit-to-title (required), open-lan (shown only where this
-// game runs the world), options. `visible_if`: "local" where it does, "remote" against a
+// game runs the world), options, arrange (what is shown over the game). `visible_if`: "local" where it does, "remote" against a
 // server. The engine's element: Status, the address of a world opened to the LAN.
 (
     root: (
@@ -28,6 +28,11 @@
                 kind: Button(on_click: [Do("options")]),
                 layout: (width: Px(440)),
                 children: [(kind: Text(text: "mossholm.menu.options"))],
+            ),
+            (
+                kind: Button(on_click: [Do("arrange")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.arrange.title"))],
             ),
             (
                 kind: Button(on_click: [Do("quit-to-title")]),

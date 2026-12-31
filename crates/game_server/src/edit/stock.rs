@@ -49,6 +49,24 @@ pub(crate) struct Carried {
     pub data: Arc<[u8]>,
 }
 
+/// On a player: the stack in its hand, when its item asks something to place its block
+/// ([`Placing`](game_content::items::Placing)). Such an item places from the hand alone, so [`BlockStock`] leaves it out.
+#[derive(Component, Default, PartialEq, Eq, Debug)]
+pub(crate) struct AskingHand(pub Option<AskingStack>);
+
+/// See [`AskingHand`].
+#[derive(PartialEq, Eq, Debug)]
+pub(crate) struct AskingStack {
+    pub block: BlockId,
+    pub kind: ItemTypeId,
+    /// How many of the item are left.
+    pub left: u32,
+    /// How many of them one block takes.
+    pub each: u16,
+    /// What is kept on the stack: each block placed takes it.
+    pub data: Option<Arc<[u8]>>,
+}
+
 /// What pays for one block placed.
 #[derive(PartialEq, Eq, Debug)]
 pub(crate) enum Spent {
@@ -56,6 +74,8 @@ pub(crate) enum Spent {
     Free,
     /// An item without data, from any slot.
     Plain,
+    /// The item in the hand, without data, as many as it asks for.
+    Hand,
     /// The item in the hand, whose data goes to the block.
     Held(Arc<[u8]>),
 }
@@ -152,6 +172,7 @@ pub(crate) struct Purse<'w, 's> {
     in_mode: Query<'w, 's, &'static PlayerMode>,
     stocks: Query<'w, 's, &'static mut BlockStock>,
     hands: Query<'w, 's, &'static mut HandStock>,
+    asking: Query<'w, 's, &'static mut AskingHand>,
     tools: Query<'w, 's, &'static mut ToolStock>,
     owed: Query<'w, 's, &'static mut OwedUses>,
     in_use: Query<'w, 's, &'static mut UseStock>,
@@ -179,6 +200,10 @@ impl Purse<'_, '_> {
 
     /// Whether `player` holds one `block` to place.
     pub(super) fn holds(&self, player: Option<Entity>, block: BlockId) -> bool {
+        if let Some(asks) = self.asking(player, block) {
+            let free = player.is_some_and(|player| self.rules(player).free_blocks);
+            return asks.left >= if free { 1 } else { asks.each.into() };
+        }
         self.asks_none.is_some()
             || self.carried(player, block).is_some()
             || player
@@ -189,7 +214,16 @@ impl Purse<'_, '_> {
     /// The bytes of data the next `block` that `player` places brings with it, when its hand
     /// holds such a stack.
     pub(super) fn carried_len(&self, player: Option<Entity>, block: BlockId) -> Option<usize> {
+        if let Some(asks) = self.asking(player, block) {
+            return Some(asks.data.as_ref()?.len());
+        }
         Some(self.carried(player, block)?.data.len())
+    }
+
+    /// The stack in the hand of `player`, when it places `block` and asks something for that.
+    pub(super) fn asking(&self, player: Option<Entity>, block: BlockId) -> Option<&AskingStack> {
+        let asks = self.asking.get(player?).ok()?.0.as_ref()?;
+        (asks.block == block).then_some(asks)
     }
 
     fn carried(&self, player: Option<Entity>, block: BlockId) -> Option<&Carried> {
@@ -394,6 +428,11 @@ impl Purse<'_, '_> {
             && carried.block == block
         {
             carried.left = carried.left.saturating_sub(count.into());
+        } else if let Ok(mut asking) = self.asking.get_mut(player)
+            && let Some(asks) = &mut asking.0
+            && asks.block == block
+        {
+            asks.left = asks.left.saturating_sub(count.into());
         } else if let Ok(mut stock) = self.stocks.get_mut(player)
             && let Some(left) = stock.0.get_mut(&block)
         {
@@ -406,17 +445,30 @@ impl Purse<'_, '_> {
     /// its data goes with the block, and is not there twice.
     pub(super) fn spend(&mut self, player: Entity, block: BlockId) -> Spent {
         let free = self.rules(player).free_blocks;
-        if self.asks_none.is_some() || (free && self.carried(Some(player), block).is_none()) {
+        let asks = self.asking(Some(player), block);
+        let data = match asks {
+            Some(asks) => asks.data.is_some(),
+            None => self.carried(Some(player), block).is_some(),
+        };
+        if self.asks_none.is_some() || (free && !data) {
             return Spent::Free;
         }
+        let each = asks.map_or(1, |asks| asks.each);
         // The stack in the hand pays before any other: it works blocks with one less.
         if let Ok(mut in_use) = self.in_use.get_mut(player)
             && let Some(held) = in_use
                 .0
                 .filter(|held| held.places == Some(block) && held.left > 0)
         {
-            let left = held.left - 1;
+            let left = held.left.saturating_sub(each);
             in_use.0 = (left > 0).then_some(InUse { left, ..held });
+        }
+        if let Ok(mut asking) = self.asking.get_mut(player)
+            && let Some(asks) = &mut asking.0
+            && asks.block == block
+        {
+            asks.left = asks.left.saturating_sub(each.into());
+            return asks.data.clone().map_or(Spent::Hand, Spent::Held);
         }
         if let Ok(mut hand) = self.hands.get_mut(player)
             && let Some(carried) = &mut hand.0
@@ -576,6 +628,31 @@ mod tests {
         assert_eq!(done, (true, Spent::Plain, false));
     }
 
+    /// An item that asks for three of it pays from the hand alone, whatever else places the same block.
+    #[test]
+    fn an_item_that_asks_for_several_pays_them_from_the_hand() {
+        let mut app = App::new();
+        let hand = |left| {
+            AskingHand(Some(AskingStack {
+                block: BLOCK,
+                kind: TOOL,
+                left,
+                each: 3,
+                data: None,
+            }))
+        };
+        let player = (app.world_mut())
+            .spawn((BlockStock(BTreeMap::from([(BLOCK, 9)])), hand(5)))
+            .id();
+        let done = holds_then_spends(&mut app, player);
+        assert_eq!(done, (true, Spent::Hand, false));
+        assert_eq!(app.world().get::<AskingHand>(player), Some(&hand(2)));
+        // Where blocks are free, one held is enough, and it stays.
+        live_by(&mut app, player, free_blocks());
+        let done = holds_then_spends(&mut app, player);
+        assert_eq!(done, (true, Spent::Free, true));
+    }
+
     #[test]
     fn nothing_is_asked_of_who_has_no_inventory_to_ask() {
         let mut app = App::new();
@@ -592,19 +669,13 @@ mod tests {
         use game_content::items::{Cooldown, Durability, ItemType};
         use game_content::recipes::Makes;
         let item = ItemType {
-            name: "a:tool".to_owned(),
             max_stack: 1,
             durability: Some(Durability::of(9)),
-            places: None,
-            tool: None,
-            consumed: None,
             cooldown: Some(Cooldown {
                 lasts_ms: 1000,
                 group: "a:tools".to_owned(),
             }),
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..ItemType::plain("a:tool")
         };
         let registry = game_content::test_support::shipped_registry();
         let work = Work {

@@ -104,7 +104,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
             areas: None,
             judge: None,
             holds: None,
-            stocked: true,
+            unmet: None,
             asked_at: Tick(NOW.0 + EDIT_REFILL_TICKS),
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,

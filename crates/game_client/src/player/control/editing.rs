@@ -7,8 +7,8 @@ use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
     Actor, Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, Recipes, SimPos, Tick,
-    VoxelWorld, breaks_at_once, mining_outcome, pace_tick, part_at, try_edit_by, try_edit_traced,
-    worked_by,
+    VoxelWorld, breaks_at_once, goes_on, mining_outcome, pace_tick, part_at, try_edit_by,
+    try_edit_traced, worked_by,
 };
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, raycast::RayHit};
 use lightyear::prelude::client::Client;
@@ -27,7 +27,7 @@ use crate::local_player::{LocalHand, LocalPlayer};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
-use crate::player::aim::{TargetedBlock, TargetedSource};
+use crate::player::aim::{TargetedBlock, TargetedPlace, TargetedSource};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::Hotbar;
 use crate::terrain::moving::passages::CellWritten;
@@ -142,7 +142,11 @@ pub(crate) fn mine_nothing(
 pub(crate) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
-    (targeted, source): (Res<'_, TargetedBlock>, Option<Res<'_, TargetedSource>>),
+    (targeted, source, place): (
+        Res<'_, TargetedBlock>,
+        Option<Res<'_, TargetedSource>>,
+        Option<Res<'_, TargetedPlace>>,
+    ),
     (selected, hotbar, recipes): (
         Res<'_, SelectedBlock>,
         Res<'_, Hotbar>,
@@ -218,10 +222,30 @@ pub(crate) fn edit_from_mouse(
     let with_fluid = |hit: Option<&RayHit>| {
         hand.and_then(|hand| crate::player::aim::fluid_edit(&blocks, hit, source, hand))
     };
+    // Where the block in hand would go, further or nearer than what is aimed at when its item says how far.
+    let place = place.and_then(|place| place.0).unwrap_or(hit);
+    let puts = |block| {
+        let (hit, held) = (place?, hotbar.get(selected.0));
+        let asks = (held.item.zip(items.as_deref()))
+            .and_then(|(item, items)| Some(&items.get(item)?.placing));
+        if asks.is_some_and(|asks| !mode.rules().free_blocks && held.count < asks.consumes) {
+            return None;
+        }
+        let (sneak, orbit) = (actions.pressed(action::SNEAK), cameras.single().ok()?);
+        let edit =
+            crate::player::aim::place_edit(&hit, block, orbit.move_yaw(), orbit.pitch, sneak)?;
+        let on = asks.map_or(&[][..], |asks| asks.on.as_slice());
+        goes_on(&world, &blocks, edit, &[], on).then_some(edit)
+    };
     let Some(hit) = hit else {
         if uses && grabbed && !breaking {
             if let Some(edit) = with_fluid(None) {
                 return Some(edit);
+            }
+            if let Some(block) = hotbar.get(selected.0).block
+                && place.is_some()
+            {
+                return puts(block);
             }
             consuming.press();
             use_in_hand(
@@ -261,8 +285,7 @@ pub(crate) fn edit_from_mouse(
             }
             return None;
         };
-        let orbit = cameras.single().ok()?;
-        return crate::player::aim::place_edit(&hit, block, orbit.move_yaw(), orbit.pitch, sneak);
+        return puts(block);
     }
     if !breaking || strikes {
         return None;
@@ -270,9 +293,10 @@ pub(crate) fn edit_from_mouse(
     let edit = crate::player::aim::break_edit(&world, &hit)?;
     let (cell, block) = broken(&world, &blocks, &hit, edit)?;
     let item = hotbar.tool(selected.0, items.as_deref());
-    let tool = item
+    let tools = item
         .zip(items.as_deref())
-        .and_then(|(item, items)| items.get(item)?.tool.as_ref());
+        .and_then(|(item, items)| items.get(item))
+        .map_or(&[][..], |item| item.tools.as_slice());
     let held = (hotbar.in_use(selected.0))
         .and_then(|hand| items.as_deref().and_then(|items| items.get(hand.item)));
     if breaks_at_once(mode.rules(), held) {
@@ -284,7 +308,7 @@ pub(crate) fn edit_from_mouse(
         mining.gone(item);
         return Some(edit);
     }
-    let ticks = mining_outcome(blocks.mining(block), tool).ticks;
+    let ticks = mining_outcome(blocks.mining(block), tools).ticks;
     if ticks == 0 {
         // A block that takes no time goes at the press, one for each.
         stop_mining(&mut mining, *tick, &mut senders);
