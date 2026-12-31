@@ -99,6 +99,10 @@ which pictures, colours, words and conditions are the packs'; fixed here: a disp
 menu and screen, takes no click, and a value reads as a whole number, rounded up. Tests
 `src/hud/tests.rs`, `game_content::screens::hud`.
 
+A display that `shows` a screen reads its values before the gauges (`looks::Reads`, by which each name is found once,
+as it is built): what follows either is a `Measure`. `net::inventory` keeps what the server tells of them in
+`ToldDisplays`, only what the screen's definition allows; the display is there while its screen is.
+
 ### Who has which place over the game
 
 `docs/specs/displays.md`. A look with a `place` (a display of a pack, or one of `ARRANGED`: the block bar, the

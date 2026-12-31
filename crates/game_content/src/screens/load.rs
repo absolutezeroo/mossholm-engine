@@ -11,7 +11,7 @@ use super::component::{Origins, written_name};
 use super::contexts::Context;
 use super::definition::AS_GIVEN;
 use super::effects::{BoxGradient, FrameShadow, MAX_BREATHING, WordShadow};
-use super::hud::{HUD, HudCondition, gauge_name, said_of_gauge};
+use super::hud::{HUD, HudCondition, full_name, said_of};
 use super::menu::{ListSpec, MenuSpec};
 use super::motion::{
     ButtonMotion, ButtonStates, MAX_APPEARS_SHIFT, MAX_MOTION_MS, MAX_STATE_SHIFT, Opening,
@@ -948,8 +948,9 @@ impl<'a> LookCheck<'a> {
             return of_item || menu.conditions.contains(&condition);
         }
         match HudCondition::parse(self.pack, condition) {
-            Some(HudCondition::Gauge(gauge, ..)) => self.is_gauge(&gauge),
-            Some(HudCondition::Mode(_)) => true,
+            Some(HudCondition::Compares(gauge, ..)) => self.is_gauge(&gauge),
+            // Whether the display shows anything that has flags is judged with its file.
+            Some(HudCondition::Mode(_) | HudCondition::Flag(_)) => true,
             None => false,
         }
     }
@@ -957,7 +958,7 @@ impl<'a> LookCheck<'a> {
     /// Whether `gauge` may name one: in a form a gauge's name has, of a pack this one may use.
     /// Whether that pack has it is known in a world alone.
     fn is_gauge(&self, gauge: &str) -> bool {
-        let name = gauge_name(self.pack, gauge);
+        let name = full_name(self.pack, gauge);
         is_valid_name(&name)
             && name
                 .split_once(':')
@@ -1066,7 +1067,7 @@ impl<'a> LookCheck<'a> {
                     (Some(text), None) => {
                         self.text_key(text);
                     }
-                    (None, Some(value)) if self.is_hud() => self.gauge(said_of_gauge(value).0),
+                    (None, Some(value)) if self.is_hud() => self.gauge(said_of(value).0),
                     (None, Some(value)) if self.menu.is_some() => {
                         let of_item = self
                             .item

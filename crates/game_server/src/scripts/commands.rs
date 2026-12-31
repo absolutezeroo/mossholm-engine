@@ -256,6 +256,21 @@ impl<'a> About<'a> {
             Command::ScreensShowList(show) => Self::new("screens.show_list")
                 .player(show.player)
                 .named(&show.list),
+            Command::DisplaysShow(show) => Self::new("displays.show")
+                .player(show.player)
+                .named(&show.screen),
+            Command::DisplaysHide(hide) => Self::new("displays.hide")
+                .player(hide.player)
+                .named(&hide.screen),
+            Command::DisplaysSetNumber(set) => Self::new("displays.set_number")
+                .player(set.player)
+                .named(&set.name),
+            Command::DisplaysSetFlag(set) => Self::new("displays.set_flag")
+                .player(set.player)
+                .named(&set.name),
+            Command::DisplaysSetText(set) => Self::new("displays.set_text")
+                .player(set.player)
+                .named(&set.name),
             Command::ListsCreate(create) => Self::new("lists.create").named(&create.source),
             Command::ListsAllow(allow) => Self::new("lists.allow")
                 .player(allow.player)

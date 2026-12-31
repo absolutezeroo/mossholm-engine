@@ -49,3 +49,6 @@ UiToClient action 4 commits to nothing yet: 0a 01 04 00
 UiToClient list 2 of screen 1 is shown, whole: 0b 01 02 00
 UiToClient row 300 of list 2, 5 of type 3 then 12, and row 301, refused for reason 1, true: all have come: 0c 01 02 01 11 ac 02 00 02 03 01 03 05 00 18 ad 02 01 01 01 01 01
 UiToClient rows 1 and 300 of list 2 are gone: 0d 01 02 02 01 ac 02
+UiToClient screen 300 is shown over the game: 0e ac 02 01
+UiToClient value 1 of screen 300, over the game, is the text ab: 0f ac 02 01 02 02 61 62
+UiToClient screen 300 is over the game no more: 0e ac 02 00

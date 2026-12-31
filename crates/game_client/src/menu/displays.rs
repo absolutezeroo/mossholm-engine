@@ -23,6 +23,7 @@ use game_sim::GaugeNames;
 use crate::fields::{FieldType as _, SettingKey};
 use crate::hud;
 use crate::looks::{self, DrawAgain, DrawnAgain, Facts, Huds, Item, MenuValue, Menus, Parts};
+use crate::net::inventory::ServerScreens;
 use crate::player::input_gate::Pause;
 use crate::settings::{Save, change_setting};
 use crate::texts::Texts;
@@ -104,7 +105,7 @@ fn label(id: &str, texts: &Texts) -> String {
 /// Puts a frame over each display of this world that is given its place, those that show nothing included.
 fn frame(
     (menus, huds): (Res<'_, Menus>, Res<'_, Huds>),
-    gauges: Option<Res<'_, GaugeNames>>,
+    (gauges, screens): (Option<Res<'_, GaugeNames>>, Option<Res<'_, ServerScreens>>),
     (theme, texts): (Res<'_, UiTheme>, Res<'_, Texts>),
     mut also: ResMut<'_, AlsoPlaced>,
     mut editing: ResMut<'_, Editing>,
@@ -114,7 +115,9 @@ fn frame(
     let engines = (ARRANGED.iter())
         .filter(|name| **name != CROWDED)
         .filter_map(|name| menus.0.get(name));
-    let packs = (gauges.iter()).flat_map(|gauges| hud::of_this_world(&huds, gauges));
+    let world = gauges.as_deref().zip(screens.as_deref());
+    let packs = (world.into_iter())
+        .flat_map(|(gauges, screens)| hud::of_this_world(&huds, gauges, screens));
     also.0 = engines
         .chain(packs)
         .filter_map(|look| Some((look.id.clone(), look.look.place?)))

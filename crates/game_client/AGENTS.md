@@ -226,7 +226,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | The menus read again (F3+R): each look drawn again, the player where they were | `src/menu/again.rs`, `src/looks/again.rs` | Menus and console |
 | What just happened, told for a few seconds (`Tell`) | `src/messages.rs` | Menus and console |
 | The picture of a world, taken as the pause opens | `src/world_picture.rs`, `src/world_picture/` | Menus and console |
-| Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
+| Displays of the player's gauges (ADR 0086) and of what scripts say | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Which place each has over the game, and the screen where the player arranges them | `src/ui/places.rs`, `src/ui/places/`, `src/looks/sizes.rs`, `src/menu/displays.rs` | Menus and console, "Who has which place over the game" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |
 | Creatures near the player: followed, drawn (ADR 0096) | `src/creatures.rs`, `src/creatures/`, `src/character/creatures.rs`, `src/character/animation/creature.rs` | Characters, "Creatures" |

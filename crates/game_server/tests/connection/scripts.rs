@@ -681,6 +681,86 @@ fn a_script_opens_a_screen_and_hears_its_button() {
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
 }
 
+/// The first block broken shows a display, whose values are told once with their last; the second hides it. What is
+/// asked of one that is not shown, or that is a screen to open, is refused.
+#[test]
+fn a_script_writes_over_the_game_and_takes_it_away() {
+    let (mut net, [first, second]) = with_script(
+        r#"
+        blocks.on_broken(function(event)
+            local player = event.player
+            if storage.get("shown") then
+                displays.hide(player, "ns:quest")
+                return
+            end
+            storage.set("shown", true)
+            displays.set_number(player, "ns:quest", "done", 9)
+            displays.show(player, "ns:shop")
+            displays.show(player, "ns:gone")
+            displays.show(player, "ns:quest")
+            for done = 1, 4 do
+                displays.set_number(player, "ns:quest", "done", done)
+            end
+            displays.set_number(player, "ns:quest", "done", 11)
+            displays.set_flag(player, "ns:quest", "done", true)
+            displays.set_text(player, "ns:quest", "title", "To the mill")
+            displays.set_text(player, "ns:quest", "title", string.rep("x", 17))
+            displays.set_text(player, "ns:quest", "gone", "x")
+        end)
+        "#,
+    );
+    let value = |name: &str, kind| ValueDef {
+        name: name.to_owned(),
+        kind,
+    };
+    let quest = ScreenDef {
+        values: vec![
+            value("title", ValueKind::Text { max_length: 16 }),
+            value("done", ValueKind::Number { min: 0, max: 10 }),
+        ],
+        ..ScreenDef::default()
+    };
+    let shop = ScreenDef {
+        actions: vec!["buy".to_owned()],
+        ..quest.clone()
+    };
+    let screens = [("ns:quest".to_owned(), quest), ("ns:shop".to_owned(), shop)];
+    net.server.insert_resource(PackScreens {
+        defs: ScreenDefs::new(screens.into()),
+        inventory: None,
+    });
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told_of_screens(net).len() >= 3);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    let shown = [
+        UiToClient::DisplayShown {
+            screen: 0,
+            shown: true,
+        },
+        UiToClient::DisplayValue {
+            screen: 0,
+            value: 1,
+            now: ScreenValue::Number(4),
+        },
+        UiToClient::DisplayValue {
+            screen: 0,
+            value: 0,
+            now: ScreenValue::Text(BoundedText::new("To the mill").unwrap()),
+        },
+    ];
+    assert_eq!(told_of_screens(&net), shown);
+    send_break(&mut net, 1, second);
+    net.step_until(|net| told_of_screens(net).len() == 4);
+    let hidden = UiToClient::DisplayShown {
+        screen: 0,
+        shown: false,
+    };
+    assert_eq!(told_of_screens(&net).last(), Some(&hidden));
+}
+
 /// The screen `ns:shop`, which shows an item and a text.
 fn with_shown_item(net: &mut Net) {
     let value = |name: &str, kind| ValueDef {

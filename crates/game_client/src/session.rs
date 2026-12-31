@@ -13,10 +13,13 @@
 //! (`ClientIdInUse`). A later session spawns a new client entity (a connect token expires, an
 //! in-memory link cannot be reused).
 
+use std::collections::BTreeMap;
+
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use game_content::gauges::GaugeBounds;
-use game_protocol::GaugesNow;
+use game_content::screens::{ScreenDefs, ValueKind};
+use game_protocol::{GaugesNow, ScreenValue};
 use game_sim::{Blocks, Flow, Items, Recipes, Skies, Tick, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
@@ -141,6 +144,58 @@ impl ToldGauges {
         let max = gauge.max.max(bounds.min);
         let bounds = GaugeBounds { max, ..bounds };
         Some((flow.value(u64::from(passed), bounds), bounds))
+    }
+}
+
+/// What the server's scripts say over the game: the values of each screen shown there, by their numbers.
+#[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]
+pub struct ToldDisplays(BTreeMap<u16, BTreeMap<u8, ScreenValue>>);
+
+impl ToldDisplays {
+    /// Shows the screen of that number, with none of its values given yet, or no more. One that is not of `screens`, or
+    /// that would be asked something, is nothing.
+    pub(crate) fn show(&mut self, screens: &ScreenDefs, screen: u16, shown: bool) {
+        self.0.remove(&screen);
+        let is_display =
+            (screens.get(screen)).is_some_and(|(_, definition)| definition.is_display());
+        if shown && is_display {
+            self.0.insert(screen, BTreeMap::new());
+        }
+    }
+
+    /// Gives a value of a screen that is shown, when it is what the screen's file says it holds.
+    pub(crate) fn set(
+        &mut self,
+        screens: &ScreenDefs,
+        (screen, value): (u16, u8),
+        now: ScreenValue,
+    ) {
+        let values = screens
+            .get(screen)
+            .map(|(_, definition)| &definition.values);
+        let kind = values.and_then(|values| Some(values.get(usize::from(value))?.kind));
+        let fits = match (kind, &now) {
+            (Some(ValueKind::Number { min, max }), ScreenValue::Number(now)) => {
+                (min..=max).contains(now)
+            }
+            (Some(ValueKind::Flag), ScreenValue::Flag(_)) => true,
+            (Some(ValueKind::Text { max_length }), ScreenValue::Text(text)) => {
+                text.as_str().chars().count() <= usize::from(max_length)
+            }
+            _ => false,
+        };
+        if fits && let Some(shown) = self.0.get_mut(&screen) {
+            shown.insert(value, now);
+        }
+    }
+
+    pub(crate) fn is_shown(&self, screen: u16) -> bool {
+        self.0.contains_key(&screen)
+    }
+
+    /// What a value holds, once it was given.
+    pub(crate) fn value(&self, screen: u16, value: u8) -> Option<&ScreenValue> {
+        self.0.get(&screen)?.get(&value)
     }
 }
 

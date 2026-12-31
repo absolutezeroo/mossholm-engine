@@ -699,7 +699,9 @@ inherited alone; `LookCheck` refuses them out of a menu. `ScreenLook::background
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the
-world has the gauge is not known here: the client leaves out what names one that is not there.
+world has the gauge is not known here: the client leaves out what names one that is not there. One that `shows` a
+screen reads its values too, by the same names; its definition may be of another pack, so the client alone finds
+them. `ScreenDef::is_display` says which definitions may be shown so, for the server and the client.
 
 ## Script API
 

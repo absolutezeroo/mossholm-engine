@@ -1,17 +1,17 @@
 //! The elements of a look that show a picture or how full something is (`Image`, `Icon`, `Preview`, `Progress`), and
-//! the gauge that fills one over the game.
+//! what fills one over the game.
 
 use bevy::prelude::*;
 use game_content::screens::{Direction, Element, ElementKind, Fill, Focus, ImageFit};
 
-use super::{Blinks, Builder, HudFill, Item, MenuProgress, MenuProgressFill, NotBuilt};
+use super::{Blinks, Builder, HudFill, Item, Measure, MenuProgress, MenuProgressFill, NotBuilt};
 use crate::previews::{Previewed, stands_for};
 use crate::ui::fit::Covering;
 use crate::ui::look::{length, picture, revealed, text_colour};
 
 impl Builder<'_> {
-    /// The number of the gauge that fills an element of this `kind`, in a display that reads them.
-    pub(super) fn filled_by(&self, kind: &ElementKind) -> Result<Option<usize>, NotBuilt> {
+    /// What fills an element of this `kind`, in a display.
+    pub(super) fn filled_by(&self, kind: &ElementKind) -> Result<Option<Measure>, NotBuilt> {
         let (ElementKind::Image {
             fill: Some(Fill { value, .. }),
             ..
@@ -22,23 +22,23 @@ impl Builder<'_> {
         else {
             return Ok(None);
         };
-        if self.gauges.is_none() {
+        let Some(reads) = &self.reads else {
             return Ok(None);
-        }
-        self.gauge(value).map(Some).ok_or(NotBuilt)
+        };
+        reads.number(value).map(Some).ok_or(NotBuilt)
     }
 
-    /// Puts on `entity` what `element` shows, if it is one of these, `gauge` filling it ([`Self::filled_by`]).
+    /// Puts on `entity` what `element` shows, if it is one of these, filled `by` this ([`Self::filled_by`]).
     pub(super) fn pictured(
         &self,
         entity: &mut EntityCommands<'_>,
         element: &Element,
-        gauge: Option<usize>,
+        by: Option<Measure>,
         item: Option<&Item>,
     ) {
         match &element.kind {
             ElementKind::Progress { color, back, .. } => {
-                self.progress(entity, (color.as_deref(), back.as_deref()), gauge);
+                self.progress(entity, (color.as_deref(), back.as_deref()), by);
             }
             ElementKind::Icon { blinks_s, .. } => {
                 if let Some(icon) = item.and_then(|item| item.icon.as_deref()) {
@@ -62,14 +62,14 @@ impl Builder<'_> {
             } => {
                 let mut picture = picture(self.image(texture), element.slice, self.pixels.scale);
                 picture.color = text_colour(tint.as_deref(), self.parts.theme, picture.color);
-                if let (Some(fill), Some(gauge)) = (fill, gauge) {
+                if let (Some(fill), Some(by)) = (fill, by) {
                     let toward = fill.toward;
                     let layout = &element.layout;
                     let size = |side| length(side, self.pixels.scale);
                     let (window, full) = revealed(toward, size(layout.width), size(layout.height));
                     entity.with_child((
                         window,
-                        HudFill { gauge, toward },
+                        HudFill { by, toward },
                         Pickable::IGNORE,
                         children![(full, picture, Pickable::IGNORE)],
                     ));
@@ -85,22 +85,22 @@ impl Builder<'_> {
         }
     }
 
-    /// A bar of these colours, filled by `gauge` or, in a menu, by the menu.
+    /// A bar of these colours, filled `by` this or, in a menu, by the menu.
     fn progress(
         &self,
         entity: &mut EntityCommands<'_>,
         (color, back): (Option<&str>, Option<&str>),
-        gauge: Option<usize>,
+        by: Option<Measure>,
     ) {
         let theme = self.parts.theme;
         let back = text_colour(back, theme, theme.faint_text);
         let filled = text_colour(color, theme, theme.text);
-        if let Some(gauge) = gauge {
+        if let Some(by) = by {
             let toward = Direction::Right;
             let (window, _) = revealed(toward, Val::ZERO, Val::ZERO);
             entity.insert(BackgroundColor(back)).with_child((
                 window,
-                HudFill { gauge, toward },
+                HudFill { by, toward },
                 BackgroundColor(filled),
                 Pickable::IGNORE,
             ));

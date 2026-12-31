@@ -3,7 +3,7 @@
 //! nothing else.
 
 use bevy::prelude::*;
-use game_content::screens::{ElementKind, SCREEN_TEXT_SIZE, said_of_gauge};
+use game_content::screens::{ElementKind, SCREEN_TEXT_SIZE, said_of};
 
 use super::{Builder, HudText, MenuValue, NotBuilt, Within, version};
 use crate::ui::look::{text_colour, word_shadow};
@@ -17,8 +17,8 @@ pub(super) struct Words<'a> {
     shadow: Option<TextShadow>,
     /// The menu's value it shows.
     shows: Option<String>,
-    /// The gauge it says.
-    gauge: Option<HudText>,
+    /// What it says of what a display reads.
+    follows: Option<HudText>,
     /// What marks it for the menu to follow.
     mark: Option<&'a dyn Fn(&mut EntityCommands<'_>)>,
 }
@@ -39,7 +39,7 @@ impl<'a> Builder<'a> {
                 color: text_colour(color, theme, its),
                 shadow: None,
                 shows: None,
-                gauge: None,
+                follows: None,
                 mark: None,
             };
         Ok(Some(match kind {
@@ -50,16 +50,21 @@ impl<'a> Builder<'a> {
                 color,
                 shadow,
             } => {
-                let (mut shows, mut gauge) = (None, None);
-                let said = match value {
-                    Some(value) if self.gauges.is_some() => {
-                        let (name, max) = said_of_gauge(value);
-                        let number = self.gauge(name).ok_or(NotBuilt)?;
-                        gauge = Some(HudText { gauge: number, max });
+                let (mut shows, mut follows) = (None, None);
+                let said = match (value, &self.reads) {
+                    (Some(value), Some(reads)) => {
+                        let (name, max) = said_of(value);
+                        let says = if max {
+                            reads.number(name)
+                        } else {
+                            reads.words(name)
+                        };
+                        let says = says.ok_or(NotBuilt)?;
+                        follows = Some(HudText { says, max });
                         String::new()
                     }
                     // An item's text, else the menu's; nothing to show is not built.
-                    Some(name) => {
+                    (Some(name), None) => {
                         let of_item = within.item.and_then(|item| {
                             let found = item.values.iter().find(|(own, _)| own == name);
                             found.map(|(_, value)| value.clone())
@@ -69,7 +74,7 @@ impl<'a> Builder<'a> {
                             .or_else(|| (self.facts.value)(name))
                             .ok_or(NotBuilt)?
                     }
-                    None => text
+                    (None, _) => text
                         .as_ref()
                         .map(|key| self.parts.texts.get(key))
                         .unwrap_or_default(),
@@ -85,7 +90,7 @@ impl<'a> Builder<'a> {
                 Words {
                     shadow: shadow.map(|said| word_shadow(said, theme, self.pixels.scale)),
                     shows,
-                    gauge,
+                    follows,
                     ..of(said, *size, own, color.as_deref(), theme.text)
                 }
             }
@@ -156,8 +161,8 @@ impl Words<'_> {
         if let Some(name) = self.shows {
             entity.insert(MenuValue(name));
         }
-        if let Some(gauge) = self.gauge {
-            entity.insert(gauge);
+        if let Some(follows) = self.follows {
+            entity.insert(follows);
         }
         if let Some(mark) = self.mark {
             mark(entity);

@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v79 — 2026-12-31
+
+- What scripts say over the game (ADR 0071, `docs/specs/displays.md`). Two variants appended to `UiToClient`: 14, `DisplayShown { screen, shown }`, a varint of 16 bits, the place of a screen of the registry snapshot, then one raw byte, 0 or 1; 15, `DisplayValue { screen, value, now }`, the same number, one raw byte, then a `ScreenValue`. They name no session: several are shown at once, and nothing is asked of one.
+- A client ignores a value of a screen that is not shown so, and one of another kind than its definition says.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (three lines added); `PROTOCOL_VERSION` 79: the LAN token request's and announcement's version byte becomes `4f` (`tests/lan_golden.rs`).
+
 ## v78 — 2026-12-30
 
 - Bodies that hold on to solid blocks: up their sides, along them, and under them (ADR 0097, `docs/specs/fauna.md`). `MoveInput::modes` has a second bit, `CLING`, 2, honoured only for a body whose file lets it. `MoveState::prev_modes` keeps it while the body did hold on, with a bit no input can set, 64, for what holds on to what is over it. No byte is added, but both sides must step such a body alike; every other one moves as it did.

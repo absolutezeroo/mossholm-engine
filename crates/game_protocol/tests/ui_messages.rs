@@ -213,6 +213,15 @@ fn list_message() -> impl Strategy<Value = UiToClient> {
     ]
 }
 
+fn display_message() -> impl Strategy<Value = UiToClient> {
+    prop_oneof![
+        (any::<u16>(), any::<bool>())
+            .prop_map(|(screen, shown)| UiToClient::DisplayShown { screen, shown }),
+        (any::<u16>(), any::<u8>(), screen_value())
+            .prop_map(|(screen, value, now)| { UiToClient::DisplayValue { screen, value, now } }),
+    ]
+}
+
 fn ui_message() -> impl Strategy<Value = UiToClient> {
     let changes = proptest::collection::vec(
         (any::<u16>(), proptest::option::of(wire_stack()))
@@ -222,6 +231,7 @@ fn ui_message() -> impl Strategy<Value = UiToClient> {
     .prop_filter_map("within the bound", BoundedList::new);
     prop_oneof![
         list_message(),
+        display_message(),
         (container(), any::<u32>(), any::<bool>(), changes).prop_map(
             |(container, revision, clear, changes)| UiToClient::Slots {
                 container,
@@ -448,6 +458,12 @@ fn largest_messages_hit_the_max_size() {
         rows: BoundedList::new(vec![last; MAX_GONE_ROWS]).unwrap(),
     };
     assert!(encode(&gone).len() <= MAX_UI_SIZE);
+    let said = UiToClient::DisplayValue {
+        screen: u16::MAX,
+        value: u8::MAX,
+        now: ScreenValue::Text(BoundedText::new(&"x".repeat(MAX_SCREEN_VALUE_BYTES)).unwrap()),
+    };
+    assert!(encode(&said).len() <= MAX_UI_SIZE);
     // Under the 1200-byte fragmentation threshold: one packet each.
     const { assert!(MAX_SPLIT_SIZE < 1200 && MAX_UI_SIZE < 1200) };
 }
@@ -465,8 +481,12 @@ fn invalid_bytes_are_rejected() {
     // Container variant 2 and slot action 14 do not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[8, 14, 0, 0]).is_err());
-    // UiToClient variant 14, ListExtent variant 1, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
-    assert!(postcard::from_bytes::<UiToClient>(&[14, 0, 0, 0, 0, 0]).is_err());
+    // UiToClient variant 16, ListExtent variant 1, ScreenValue variant 4 and RecipeStop variant 6 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[16, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[14, 0, 1]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[14, 0, 2]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[15, 0, 0, 1, 1]).is_ok());
+    assert!(postcard::from_bytes::<UiToClient>(&[15, 0, 0, 4, 0]).is_err());
     assert!(postcard::from_bytes::<UiToClient>(&[11, 1, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<UiToClient>(&[11, 1, 0, 1]).is_err());
     // Neither do InputValue variant 2 nor InputAnswer variant 4.
@@ -875,6 +895,30 @@ fn golden_wire_format() {
             },
         ),
     ];
+    let displays = [
+        (
+            "screen 300 is shown over the game",
+            UiToClient::DisplayShown {
+                screen: 300,
+                shown: true,
+            },
+        ),
+        (
+            "value 1 of screen 300, over the game, is the text ab",
+            UiToClient::DisplayValue {
+                screen: 300,
+                value: 1,
+                now: ScreenValue::Text(BoundedText::new("ab").unwrap()),
+            },
+        ),
+        (
+            "screen 300 is over the game no more",
+            UiToClient::DisplayShown {
+                screen: 300,
+                shown: false,
+            },
+        ),
+    ];
     let mut dump = String::new();
     for (name, action) in actions {
         dump += &format!(
@@ -885,7 +929,7 @@ fn golden_wire_format() {
     for (name, intent) in intents {
         dump += &format!("ClientIntent {name}: {}\n", hex(&intent));
     }
-    for (name, message) in ui.into_iter().chain(lists) {
+    for (name, message) in ui.into_iter().chain(lists).chain(displays) {
         dump += &format!("UiToClient {name}: {}\n", hex(&message));
     }
     insta::assert_snapshot!(dump);

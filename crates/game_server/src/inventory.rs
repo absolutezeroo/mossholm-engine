@@ -306,7 +306,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             // After the screen and what it shows, on one path.
-            (works::tell_courses, crate::session::tell_cooldowns)
+            (
+                works::tell_courses,
+                crate::session::tell_cooldowns,
+                crate::screens::send_displays,
+            )
                 .chain()
                 .in_set(ServerSet::Send)
                 .after(containers::send_containers)

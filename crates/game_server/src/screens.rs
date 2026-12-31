@@ -4,7 +4,8 @@
 //! (`inventory::requests`), in the order asked. Whoever changes a session, a player's request
 //! or a mod's script, leaves here what the client is to be told, and [`send_screens`] sends it:
 //! one path, so the messages keep the order of the changes. What a player gives a screen, and what its
-//! actions commit it to, is `inputs`; the lists it shows are `shown`, and what scripts put in them `lists`.
+//! actions commit it to, is `inputs`; the lists it shows are `shown`, and what scripts put in them `lists`. The screens
+//! shown over the game, which have no session, are `displays`.
 
 use std::collections::BTreeMap;
 
@@ -17,10 +18,12 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::streaming::ChunkStream;
 
+mod displays;
 mod inputs;
 mod lists;
 mod shown;
 
+pub(crate) use displays::{Displays, send_displays};
 pub(crate) use inputs::{OnScreen, Taken};
 pub(crate) use lists::{Audience, ListOf, Lists, Looking, NewRow};
 pub use shown::{
@@ -52,6 +55,7 @@ impl PackScreens {
 /// On a player: the screen it has open, the numbers its sessions took, and what its client is
 /// still to be told.
 #[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
+#[require(Displays)]
 pub struct ScreenSession {
     /// The session and its screen's number.
     open: Option<(u16, u16)>,

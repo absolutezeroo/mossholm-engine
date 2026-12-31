@@ -317,4 +317,13 @@ pub enum UiToClient {
         list: u8,
         rows: BoundedList<RowNumber, MAX_GONE_ROWS>,
     },
+    /// What the screen of that number says is `shown` over the game from now on, with none of its values told yet, or no
+    /// more. No session: nothing is asked of it, and several are shown at once.
+    DisplayShown { screen: u16, shown: bool },
+    /// The value of that index of a screen shown over the game is now `now`.
+    DisplayValue {
+        screen: u16,
+        value: u8,
+        now: ScreenValue,
+    },
 }

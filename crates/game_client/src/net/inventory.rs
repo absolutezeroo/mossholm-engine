@@ -18,6 +18,7 @@ use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageReceiver, MessageSender};
 
 use crate::cooldowns::Cooldowns;
+use crate::session::ToldDisplays;
 
 /// The definitions of the server's screens, from its registry snapshot: a screen's number is
 /// its place among them.
@@ -310,8 +311,10 @@ impl InventoryMirror {
                 self.labels.insert(mark, label);
                 None
             }
-            // Of the player, not of what it holds: `apply_inventory_messages` keeps it.
-            UiToClient::Cooldown { .. } => None,
+            // Of the player, not of what it holds: `apply_inventory_messages` keeps them.
+            UiToClient::Cooldown { .. }
+            | UiToClient::DisplayShown { .. }
+            | UiToClient::DisplayValue { .. } => None,
             UiToClient::OpenScreen { session, screen } => {
                 // Its container, if it has one, is told after.
                 self.container = None;
@@ -419,10 +422,12 @@ impl InventoryMirror {
 pub(crate) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<InventoryMirror>(app);
     crate::session::reset_on_leave::<ServerScreens>(app);
+    crate::session::reset_on_leave::<ToldDisplays>(app);
     crate::cooldowns::plugin(app);
     // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<InventoryMirror>()
         .init_resource::<ServerScreens>()
+        .init_resource::<ToldDisplays>()
         .add_message::<ScreenTold>()
         .add_message::<ScreenRequest>()
         .add_systems(
@@ -442,16 +447,29 @@ fn apply_inventory_messages(
     mut mirror: ResMut<'_, InventoryMirror>,
     mut told: MessageWriter<'_, ScreenTold>,
     mut cooldowns: ResMut<'_, Cooldowns>,
+    mut displays: ResMut<'_, ToldDisplays>,
+    screens: Res<'_, ServerScreens>,
     items: Option<Res<'_, Items>>,
 ) {
     for mut receiver in &mut links {
         for message in receiver.receive() {
-            if let UiToClient::Cooldown { item, since, until } = message {
-                if let Some(items) = &items {
-                    cooldowns.tell(items, item, (since, until));
+            match message {
+                UiToClient::Cooldown { item, since, until } => {
+                    if let Some(items) = &items {
+                        cooldowns.tell(items, item, (since, until));
+                    }
                 }
-            } else if let Some(screen) = mirror.apply(message) {
-                told.write(screen);
+                UiToClient::DisplayShown { screen, shown } => {
+                    displays.show(&screens.0, screen, shown);
+                }
+                UiToClient::DisplayValue { screen, value, now } => {
+                    displays.set(&screens.0, (screen, value), now);
+                }
+                message => {
+                    if let Some(screen) = mirror.apply(message) {
+                        told.write(screen);
+                    }
+                }
             }
         }
     }

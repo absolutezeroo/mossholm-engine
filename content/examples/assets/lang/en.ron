@@ -1,6 +1,9 @@
 // The words of this pack in English (ADR 0073).
 (
     texts: {
+        "examples.hud.errand": "The errand",
+        "examples.hud.errand.last": "One more",
+        "examples.hud.errand.of": "of",
         "examples.key.opens": "Opens lock {0}",
         "examples.ring.bound": "Bound to who first wore it",
         "examples.screen.booth.quantity.five": "Five tickets",

@@ -242,15 +242,18 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Screens and menus
 
-- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`
-- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion.
+- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`, `displays`
+- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion. A screen of values alone may be shown over
+  the game, by a display that `shows` it.
 - **Other packs**: replace a menu, a style, a colour and a component by its whole name. Displays of several packs share the
   room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word.
-- **Scripts**: `screens`, `lists`
+- **Scripts**: `screens`, `lists`, and `displays` for what is written over the game (a quest, a score). What is shown there is not read back: it
+  is what scripts said.
 - **Shown**: it is nothing but a look; the words are keys.
 - **Kept**: nothing is saved: a mod keeps what its screens show in its storage.
 - **Server**: `screen_list_bytes_per_player`, `screen_list_bytes_per_tick`; every choice of a player is judged there.
-- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`
+- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`,
+  `content/examples/assets/ui/hud`, `content/examples/scripts/errand.luau`, `content/examples/tests/errand.ron`
 - **Holes**: none known
 
 ### The player's options and keys

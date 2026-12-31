@@ -73,23 +73,29 @@ From the pause menu, "Arrange the displays". The game goes on behind.
 
 ## 4. What scripts say in a display
 
-Until here a display reads gauges, and a gauge is a number. A quest has a title and a boss a name. Nothing lets a script write one: this is the hole a second pack would meet first.
+A display reads gauges, and a gauge is a number that measures a body. A quest has a title and a boss a name: nothing let a script write one. This is the hole a second pack would meet first.
 
-**`assets/ui/hud/<name>.ron` reads what a script tells the player**, by the names that `displays/<name>.ron` declares on the server's side:
+**A display `shows` a screen of values alone.** The definition of a screen (`screens/<name>.ron`) already says names, kinds and bounds, checked at start and known to both sides before a player joins. One that has only `values`, none of them an item, may be shown over the game as well as opened:
 
-    // displays/quest.ron
-    (values: [(name: "title", kind: Text(max: 48)), (name: "done", kind: Number(min: 0, max: 99)), (name: "of", kind: Number(min: 1, max: 99))])
+    // screens/errand.ron
+    (values: [(name: "title", kind: Text(max_length: 48)), (name: "done", kind: Number(min: 0, max: 5)), (name: "last", kind: Flag)])
+
+    // assets/ui/hud/errand.ron
+    (shows: "errand", place: (at: TopRight, line: 1), root: (kind: Panel, children: [(kind: Text(value: "title")), (kind: Progress(value: "done")), ...]))
 
 | | |
 |---|---|
-| `displays.show(player, display, values)` | Shows it to that player, with every value; said again, changes those given |
-| `displays.hide(player, display)` | It goes |
+| `displays.show(player, screen)` | Shows it to that player, with none of its values given; one that is shown stays as it is |
+| `displays.set_number`, `set_flag`, `set_text` `(player, screen, name, value)` | Gives a value, judged as those of an open screen are |
+| `displays.hide(player, screen)` | It goes, with what it says |
 
-- Declared, so that both sides agree on names, kinds and bounds before a player joins, as for a screen (ADR 0071). At most 64 displays in all the packs, 16 values each.
-- It is told to one player at a time, once a tick at most and only when it differs. It takes no click and answers nothing.
-- Nothing is saved: a player who comes back is shown it again by the script, in `players.on_joined`. It goes with the session, and when the scripts are read again.
-- `visible_if` compares a number as it does a gauge, or names a flag.
-- A text is shown as it is given, never looked up as a key: a title may be a player's own words.
+- In such a display a name is first one of the screen's values, else a gauge: life may stand beside the name of the boss. `visible_if` compares a number between the bounds of its file as it does a gauge, or names a flag.
+- It has no session: nothing is asked of the player there, and several are shown at once, 16 at most.
+- A player is told once a tick at most of a value, with the last one, and only when it differs. 64 messages a tick, the rest in the next ones, the first changed first.
+- Any pack may show any, as any may open any screen; a second pack draws it its own way with a display that `shows` the same screen and `replaces` the first.
+- Nothing is saved: a player who comes back is shown it again by the script, in `players.on_joined`. It goes with the session, and when the scripts are read again, since who wrote it knows of it no more.
+- A text is shown as it is given, on one line that wraps where the look says, never looked up as a key: a title may be a player's own words. The words that never change are the look's, by key. A text of a script in the reader's language is UI-11's.
+- No script reads what is shown: it is what scripts said.
 
 A line that lasts a while and goes by itself is still `players.tell`; a bar over a creature, a mark in the world or a number that flies off a blow are drawn in the world, not here: they need a rule of who may
 know what, and are a feature of their own.
@@ -102,7 +108,7 @@ know what, and are a feature of their own.
 - A display that grows and shrinks at each frame: the others follow, none flickers between two forms at one size.
 - A choice for a pack that is not there; a file with 10,000 choices, a size of 0 or 100,000 %, a distance out of the window.
 - Undo after nothing, reset of what was not moved, the pause closed while one is dragged, the link lost meanwhile.
-- A script that shows a display of another pack, one that is not declared, a text too long, a value left out the first time, a thousand changes in a tick, a player who left.
+- A script that shows a screen that asks something, one that is not declared, a text too long, a value never given, a value before it is shown, a thousand changes in a tick, one hidden and shown again in a tick, a player who left.
 
 ## 6. Steps
 
@@ -112,7 +118,7 @@ know what, and are a feature of their own.
 | 2 | `ui::places`: the arrangement, the client's displays placed by it; the shipped looks say their place; `crowded` | written 2026-12-31 |
 | 3 | The player's choices in `client.ron`, their sizes | written 2026-12-31 |
 | 4 | The screen where they are arranged | written 2026-12-31 |
-| 5 | What scripts say in a display, with its example and its test | |
+| 5 | What scripts say in a display, with its example (`content/examples`, the errand) and its test | written 2026-12-31 |
 
 ## Decisions
 
@@ -121,3 +127,4 @@ know what, and are a feature of their own.
 3. **Two forms at most, written by the pack** (chosen), or the engine dropping decoration by itself. It cannot tell what is decoration.
 4. **One arrangement for all worlds** (chosen). By world, a player would do it again for each.
 5. **Scripts tell values, the look is the pack's file** (chosen), or a script that builds a display. The second would send looks to clients, which INV-17 and ADR 0071 leave out.
+6. **What it may say is a screen's definition** (chosen), or a kind of file of its own. The second would say names, kinds and bounds a second time, in the registry snapshot too, for the same thing.
