@@ -93,5 +93,8 @@ fn a_size_is_that_of_the_words() {
         )
         .unwrap();
     let mut fonts = world.query_filtered::<&TextFont, With<Text>>();
-    assert_eq!(fonts.single(world).unwrap().font_size, FontSize::Px(26.0));
+    assert_eq!(
+        fonts.single(world).unwrap().font_size,
+        crate::ui::scale::text_size(26.0)
+    );
 }

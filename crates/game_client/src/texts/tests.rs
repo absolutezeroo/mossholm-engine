@@ -8,6 +8,8 @@ use game_content::lang::{ENGINE_ENGLISH, is_text_key};
 
 use super::*;
 use crate::input::action::{ACTIONS, ActionMeta};
+use crate::input::label::pad_key;
+use crate::input::trigger::Trigger;
 use crate::settings::setting_fields;
 
 fn code(code: &str) -> LanguageCode {
@@ -165,6 +167,7 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
         named.extend(said.map(str::to_owned));
     }
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
+    named.extend(Trigger::of_pads().map(pad_key));
     named.insert("mossholm.section.general".to_owned());
     for meta in setting_fields() {
         let key = meta.key.text_key();

@@ -565,9 +565,8 @@ fn telling() -> Facts<'static> {
 /// The words of `entity`, their size, their colour and the side they start from.
 fn said(app: &App, entity: Entity) -> (String, f32, Color, Justify) {
     let world = app.world();
-    let FontSize::Px(size) = world.get::<TextFont>(entity).unwrap().font_size else {
-        panic!("a size that is no number of pixels");
-    };
+    let size = world.get::<TextFont>(entity).unwrap().font_size;
+    let size = crate::ui::scale::pixels(size).expect("words that follow the player's size");
     (
         world.get::<Text>(entity).unwrap().0.clone(),
         size,

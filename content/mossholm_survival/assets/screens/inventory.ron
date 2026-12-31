@@ -50,7 +50,14 @@
             (
                 name: "character",
                 kind: Panel,
-                layout: (direction: Column, width: Px(96), height: Px(182), center: true),
+                layout: (
+                    direction: Column,
+                    width: Px(96),
+                    height: Px(182),
+                    center: true,
+                    // The recipes, the character and the slots take 406 side by side: in less, the recipes are in its place.
+                    responsive: [(when: (max_width: 410), gives_way_to: "recipes")],
+                ),
                 children: [(kind: Figure(turn: 15), layout: (width: Px(92), height: Px(174)))],
                 frame: (gradient: (round: true, colors: ["648771", "294b45", "10252b"]), border: "d0b07b", border_width: 1, radius: 0),
             ),
@@ -82,7 +89,7 @@
                             (kind: Made(slot: (image: "gr_gold", border: "f4c578", background: "1a1a1e", side: 22, item_inset: 2))),
                             (
                                 kind: Button(
-                                    on_click: [Toggle("recipes"), Toggle("character")],
+                                    on_click: [Toggle("recipes")],
                                     textures: (normal: "gr_tab", hover: "gr_hover", pressed: "gr_down", disabled: "gr_dim"),
                                 ),
                                 layout: (width: Px(56), height: Px(19), center: true, gap: 3),

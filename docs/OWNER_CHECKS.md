@@ -663,6 +663,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and come back in between: it is there again. It can be arranged as the others ("The errand").
 15f. **Colours and pictures in the texts.** The same world, the inventory open: a ring worn once says "Bound" in gold, then the rest of the line; a tool worn out says
     so in orange. The picture of a post in the errand is as high as the words, on their line. A long line of a tooltip goes on under itself, never out of the window.
+15g. **The inventory without the mouse.** Open it, leave the mouse alone: the arrows go through every slot, the grid, the recipes (past the last row shown too), the tabs;
+    the tooltip and the colour follow. Enter takes a stack, Space puts one, Escape puts it back then closes, Delete throws one. Tab goes from one part to the next.
+15h. **A controller.** Plugged in at the title: make a world, enter it, walk, look, break and place, open the inventory (Y), move a stack, close (B), pause (Start), without touching
+    anything else. The button that closes a screen does not make the character jump. Options, Controller: another button for the jump.
+15i. **Easier to read.** Options, Video: "Size of the words" at 150 %, then the title, Solo, the inventory and a tooltip, in the window then in a small one: every word whole,
+    every button in sight. "More contrast": nothing is seen through the panels, the borders and the outline of the focus stand out, the game is still seen in play.
+    "Opacity over the game" at 30 %: the bar, the gauges and the displays, not the messages; back at 100 % they are as before.
+15j. **The recipes beside the character.** The inventory, "Recipes": they open beside the character. Make the window narrower with a stack in hand: they take its place, the stack
+    stays in hand, and the character is back as the window grows or the recipes close.
+15k. **What a trade sounds like.** At the market of the examples (15c), a purchase is heard as something picked up, once it is made. With a second player, the ring
+    that the other has just bought: a refusal, once, and the screen says why.
 
 ## Stopping (5 minutes)
 

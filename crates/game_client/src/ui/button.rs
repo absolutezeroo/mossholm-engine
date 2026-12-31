@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
+use super::scale::text_size;
 use super::theme::UiTheme;
 
 mod face;
@@ -98,7 +99,7 @@ fn face(
         children![(
             Text::new(label),
             TextFont {
-                font_size: FontSize::Px(font_size),
+                font_size: text_size(font_size),
                 ..default()
             },
             TextColor(theme.text),

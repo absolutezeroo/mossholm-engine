@@ -27,14 +27,18 @@ const EXCLUSIVE_LIBRARY_SYSTEMS: [&str; 2] = [
 /// no replicated component nor replayed tick. `validate_inputs` and `mark_local_input` handle
 /// the inputs' own components (`game_net`). The handshake does install and remove the `Blocks`
 /// the replayed ticks read, but no predicted player exists before the first, and the second
-/// happens once the link is lost: there is nothing to replay.
-const INDIFFERENT_TO_THE_LIBRARY: [&str; 14] = [
+/// happens once the link is lost: there is nothing to replay. What is under the mouse is the interface's alone.
+const INDIFFERENT_TO_THE_LIBRARY: [&str; 18] = [
     "game_client::console::open_console",
     "game_client::console::swallow_keys",
     "game_client::debug_options::chord::read_chords",
     "game_client::net::edit_decisions::read_edit_decisions",
     "game_client::input::label::learn_labels",
     "game_client::ui::escape::press_back",
+    "game_client::player::pad::press_keys",
+    "game_client::player::pad::look",
+    "game_client::screens::keys::lend",
+    "game_client::screens::keys::give_back",
     "game_client::menu::options::keys::capture_key",
     "game_client::menu::options::leave_on_escape",
     "game_client::menu::pause::toggle_pause",

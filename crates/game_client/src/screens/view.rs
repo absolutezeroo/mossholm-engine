@@ -10,8 +10,8 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::screens::{
-    Click, Direction, Element, ElementKind, Flow, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
-    SCREEN_TEXT_SIZE, Screen, SlotLook, input_text_key,
+    Click, Direction, Element, ElementKind, Flow, Layout, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE,
+    Screen, SlotLook, input_text_key,
 };
 use game_sim::Items;
 
@@ -22,8 +22,10 @@ use super::catalogue::{
 };
 use super::figure::Figure;
 use super::inputs::{Gives, ScreenChoice, ScreenInput, choice_of};
+use super::keys::OneStop;
 use super::lists::{self, RowIcon};
 use super::made::MadeNode;
+use super::room::{self, Adapts, Aside, CANVAS};
 use super::rows::{InRow, RowAt};
 use super::shelf::{FieldLook, search_field};
 use super::state::{ScreenOp, ScreenState};
@@ -35,11 +37,12 @@ use crate::ui::cycler::cycler;
 use crate::ui::escape::EscapePresses;
 use crate::ui::fit::Covering;
 use crate::ui::look::{
-    colour, framed, image, length, node, of_words, opened, picture, revealed, text_colour,
-    word_shadow,
+    behind_words, colour, framed, image, length, node, of_words, opened, picture, revealed,
+    text_colour, word_shadow,
 };
 use crate::ui::origin;
 use crate::ui::rich::{self, Worded};
+use crate::ui::scale::text_size;
 use crate::ui::scroll;
 use crate::ui::search;
 use crate::ui::text_field::FieldHint;
@@ -62,13 +65,26 @@ pub(super) struct ViewElement {
     chooses: bool,
     /// It empties the search of that list: usable while something is typed.
     clears: Option<u8>,
+    /// What the room makes of it.
+    aside: Aside,
 }
 
 impl ViewElement {
+    /// Whether it is of the screen of that root.
+    pub(super) fn is_of(&self, root: Entity) -> bool {
+        self.root == root
+    }
+
+    /// Takes what a new room makes of it.
+    pub(super) fn put_aside(&mut self, aside: Aside) {
+        self.aside = aside;
+    }
+
     fn is_shown(&self, state: &ScreenState) -> bool {
         let named = self.name.as_deref().and_then(|name| state.shown(name));
         named.unwrap_or(self.initially)
             && (self.visible_if.as_deref()).is_none_or(|flag| state.flag_in(self.row, flag))
+            && !self.aside.holds(state)
     }
 
     fn is_usable(&self, state: &ScreenState) -> bool {
@@ -78,10 +94,6 @@ impl ViewElement {
             && (self.clears).is_none_or(|list| !state.lists.typed(list).is_empty())
     }
 }
-
-/// On the root of a screen that asks something: the keyboard goes through its buttons.
-#[derive(Component, Debug)]
-pub(super) struct ByKeys;
 
 /// A text that follows a value.
 #[derive(Component, Debug)]
@@ -167,30 +179,6 @@ const SEARCH_WIDTH: f32 = 96.0;
 /// Between the border of a search and its letters, on each side and over them, in look pixels.
 const SEARCH_INSIDE: (f32, f32) = (2.0, 1.0);
 
-/// How many of the interface's pixels a look pixel takes, where one of those takes `interface`
-/// window pixels (`ui::scale`): a whole number of window pixels, the largest with the whole canvas
-/// in the window, or less for a player who has the interface smaller; at least 1.
-pub(super) fn scale_for(window: Vec2, interface: f32) -> f32 {
-    let (width, height) = SCREEN_CANVAS;
-    let largest = (window.x / f32::from(width))
-        .min(window.y / f32::from(height))
-        .floor();
-    (largest * interface.min(1.0)).floor().max(1.0) / interface
-}
-
-/// [`scale_for`] the game's window; `interface` is absent in an app that draws none.
-fn scale_now(window: &Window, interface: Option<Res<'_, UiScale>>) -> f32 {
-    // The integer canvas already adapts to the window. Only apply the
-    // player's relative reduction, then compensate for Bevy's global scale.
-    let actual = interface.map_or(1.0, |scale| scale.0);
-    let base = crate::ui::scale::automatic(window.size());
-    if base <= 0.0 || actual <= 0.0 {
-        return 1.0;
-    }
-    let relative = actual / base;
-    scale_for(window.size(), relative) * relative / actual
-}
-
 /// What a look needs to become nodes.
 #[derive(Clone, Copy)]
 pub(super) struct Skin<'a> {
@@ -262,6 +250,7 @@ impl Skin<'_> {
             is,
             SlotStyle(style),
             Hovered::default(),
+            TabIndex(0),
             background,
             border,
         )
@@ -276,10 +265,18 @@ impl Skin<'_> {
         is: impl Fn(u16) -> B,
     ) {
         let style = self.slot_look(own);
+        let first = places.start;
         for place in places {
             let mut entity = parent.spawn(self.slot(Node::default(), is(place), style.clone()));
             if let Some(texture) = &style.image {
                 entity.insert(self.picture(texture, None));
+            }
+            if place == first {
+                let slot = entity.id();
+                let rows = parent.target_entity();
+                parent.commands_mut().entity(rows).insert(OneStop(slot));
+            } else {
+                entity.insert(TabIndex(-1));
             }
         }
     }
@@ -307,16 +304,28 @@ impl Skin<'_> {
         own.map_or_else(|| screen.clone(), |own| own.over(&screen))
     }
 
-    /// `element` and those inside it, under `parent`: its node.
-    pub(super) fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) -> Entity {
-        let mut node = node(&element.layout, self.scale);
-        match &element.kind {
+    /// The node of an element of this `kind` in the room there is now, as far as rules may change it.
+    pub(super) fn laid(&self, kind: &ElementKind, layout: &Layout) -> Node {
+        let room = self.open.room;
+        let ruled = (!layout.responsive.is_empty()).then(|| layout.in_room(room.x, room.y).0);
+        let layout = ruled.as_ref().unwrap_or(layout);
+        let mut node = node(layout, self.scale);
+        match kind {
             ElementKind::Text { .. } => of_words(&mut node),
-            ElementKind::Scroll => node = self.scrolling(node, element),
-            ElementKind::List { .. } if element.layout.direction == Some(Flow::Row) => {
+            ElementKind::List { .. } if layout.direction == Some(Flow::Row) => {
                 node.flex_wrap = FlexWrap::Wrap;
             }
             ElementKind::List { .. } => node.flex_direction = FlexDirection::Column,
+            _ => {}
+        }
+        node
+    }
+
+    /// `element` and those inside it, under `parent`: its node.
+    pub(super) fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) -> Entity {
+        let mut node = self.laid(&element.kind, &element.layout);
+        match &element.kind {
+            ElementKind::Scroll => node = self.scrolling(node, element),
             // The field is over all of it, and so gives it no size.
             ElementKind::TextField { size, .. } => {
                 let line = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE)) * 1.25;
@@ -340,10 +349,7 @@ impl Skin<'_> {
             let style = self.slot_look(slot.as_ref());
             slot_grid(&mut node, columns, element.layout.gap, self.scale, &style);
         }
-        let frame = element
-            .frame
-            .as_ref()
-            .map(|frame| framed(frame, self.theme, &mut node, self.scale));
+        let frame = framed((element, false), self.theme, &mut node, self.scale);
         let view = ViewElement {
             root: self.root,
             row: self.row,
@@ -354,6 +360,7 @@ impl Skin<'_> {
             commits: self.commits(element),
             chooses: self.row.is_some() && chooses(element),
             clears: self.clears(element),
+            aside: Aside::of(&element.layout, self.open.room),
         };
         // A row is built while the screen is used: what it shows and what takes the keyboard in it is right at once.
         let usable = view.is_shown(self.state) && view.is_usable(self.state);
@@ -369,6 +376,7 @@ impl Skin<'_> {
                     index: *index,
                 };
                 let mut entity = parent.spawn((self.slot(node, is, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -378,6 +386,7 @@ impl Skin<'_> {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
                 let mut entity = parent.spawn((self.slot(node, MadeNode, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -387,6 +396,7 @@ impl Skin<'_> {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
                 let mut entity = parent.spawn((self.slot(node, DiscardNode, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -395,6 +405,9 @@ impl Skin<'_> {
             _ => parent.spawn((node, view)),
         };
         origin::note(&mut entity, element);
+        if let Some(adapts) = Adapts::of(element) {
+            entity.insert(adapts);
+        }
         if let Some(frame) = frame {
             frame.paint(&mut entity);
         }
@@ -416,7 +429,7 @@ impl Skin<'_> {
                 let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let font = TextFont {
-                    font_size: FontSize::Px(size * self.scale),
+                    font_size: text_size(size * self.scale),
                     ..default()
                 };
                 let words = match text {
@@ -484,9 +497,7 @@ impl Skin<'_> {
                 if waits {
                     entity.insert(InteractionDisabled);
                 }
-                if asks(self.screen) {
-                    entity.insert(TabIndex(if waits { -1 } else { 0 }));
-                }
+                entity.insert(TabIndex(if waits { -1 } else { 0 }));
                 if let Some(list) = self.clears(element) {
                     search::clears(&mut entity, list, self.state.lists.typed(list));
                 }
@@ -868,13 +879,10 @@ fn search_inside(element: &Element) -> (f32, f32) {
     }
 }
 
-/// Whether `screen` asks something of the player, or lets them see a list as they like.
-fn asks(screen: &Screen) -> bool {
-    let definition = &screen.definition;
-    let mut lists = definition.lists.iter();
-    !definition.inputs.is_empty()
-        || !definition.confirms.is_empty()
-        || lists.any(|list| !list.search.is_empty() || !list.orders.is_empty())
+/// A slot that is in no rows is a stop of Tab by itself.
+fn own_stop(slot: &mut EntityCommands<'_>) {
+    let own = slot.id();
+    slot.insert(OneStop(own));
 }
 
 /// A node over the whole of its parent.
@@ -925,9 +933,10 @@ fn spawn_screen(
             warn!("screen {id}: {error}");
         }
     }
-    let scale = windows
+    let interface = interface.map_or(1.0, |scale| scale.0);
+    let (scale, room) = windows
         .single()
-        .map_or(1.0, |window| scale_now(window, interface));
+        .map_or((1.0, CANVAS), |window| room::now(window, interface));
     let root = commands
         .spawn((
             Node {
@@ -937,26 +946,28 @@ fn spawn_screen(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(colour(
-                screen
-                    .look
-                    .as_ref()
-                    .and_then(|look| look.backdrop.as_deref()),
-                theme.backdrop,
+            BackgroundColor(behind_words(
+                colour(
+                    screen
+                        .look
+                        .as_ref()
+                        .and_then(|look| look.backdrop.as_deref()),
+                    theme.backdrop,
+                ),
+                theme,
             )),
             EscapePresses::Screen,
+            TabGroup::default(),
             DespawnOnExit(ClientPhase::InGame),
             state.clone(),
         ))
         .id();
-    if asks(&screen) {
-        commands.entity(root).insert((ByKeys, TabGroup::default()));
-    }
     let source = source.map_or_else(String::new, |source| source.0.clone());
     let open = ScreenRoot {
         id,
         screen,
         scale,
+        room,
         source,
     };
     build(
@@ -1003,12 +1014,13 @@ pub(super) fn rescale(
     let Ok(window) = windows.single() else {
         return;
     };
-    let scale = scale_now(window, interface);
+    let (scale, room) = room::now(window, interface.map_or(1.0, |scale| scale.0));
     for (root, mut open, state) in &mut roots {
         if open.scale == scale && !texts.is_changed() {
             continue;
         }
         open.scale = scale;
+        open.room = room;
         commands.queue(move |world: &mut World| lists::leave(world, root));
         commands.entity(root).despawn_related::<Children>();
         build(
@@ -1053,7 +1065,8 @@ pub(super) fn sync(
         let Ok((_, state)) = screens.get(element.root) else {
             continue;
         };
-        if rests(element.row, &state, element.is_added()) {
+        // New, or in another room.
+        if rests(element.row, &state, element.is_changed()) {
             continue;
         }
         let shown = element.is_shown(&state);

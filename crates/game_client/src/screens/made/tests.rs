@@ -23,6 +23,7 @@ fn screen(id: &str) -> ScreenRoot {
             look: None,
         }),
         scale: 1.0,
+        room: crate::screens::room::CANVAS,
         source: String::new(),
     }
 }

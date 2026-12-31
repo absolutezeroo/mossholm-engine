@@ -290,6 +290,10 @@ pub struct ClientAction {
     /// choice to the player.
     #[serde(default)]
     pub keys: Vec<String>,
+    /// The default buttons of a controller, by their place: `PadNorth`, `PadLeftShoulder`, `PadUp`, `StickUp`... The player
+    /// has the last word, as for the keys.
+    #[serde(default)]
+    pub pads: Vec<String>,
 }
 
 impl ClientAction {
@@ -320,7 +324,11 @@ pub fn load_client_actions(file: &str, src: &str) -> Result<Vec<ClientAction>, L
         if action.keys.len() > MAX_ACTION_KEYS {
             check.error("keys", format!("at most {MAX_ACTION_KEYS} keys"));
         }
-        for key in action.keys.iter().take(MAX_ACTION_KEYS) {
+        if action.pads.len() > MAX_ACTION_KEYS {
+            check.error("pads", format!("at most {MAX_ACTION_KEYS} buttons"));
+        }
+        let pads = action.pads.iter().take(MAX_ACTION_KEYS);
+        for key in action.keys.iter().take(MAX_ACTION_KEYS).chain(pads) {
             check.key(key);
         }
     }

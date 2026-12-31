@@ -1,13 +1,16 @@
 //! Layouts that answer to the room they have: a list of rules on an element of a menu, each with the
 //! room it is for and what it changes.
 //!
-//! The room is what the element's parent leaves inside its padding, in the interface's own pixels. Every
-//! rule that holds applies, in the order of the file: where two say the same thing, the last one is kept.
+//! In a menu the room is what the element's parent leaves inside its padding, in the interface's own pixels.
+//! In a mod's screen, whose pixels are whole ones, it is the window's in those of the look: [`SCREEN_CANVAS`](super::SCREEN_CANVAS)
+//! at least, unless the window is smaller than that. Every rule that holds applies, in the order of the file: where two say the same thing, the last one is kept.
 //! So one room gives one layout, however it was come to.
 //!
 //! What is refused when the file is read ([`check`]): a rule measuring a parent whose size follows what
 //! it holds, which the rule would change in turn, for ever; and a rule that hides anything but a
 //! decoration.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -53,10 +56,12 @@ pub struct ResponsiveRule {
     /// It is not shown and takes no room. Only for a decoration: a panel, an image or a fixed text, with
     /// nothing else in it.
     pub hidden: Option<bool>,
+    /// It is not shown while the element of this name is: there is room for one of the two. In a mod's screen only.
+    pub gives_way_to: Option<String>,
 }
 
-/// Bounds of the room an element's parent leaves inside its padding, in the interface's pixels. All those
-/// written hold together; at least one is.
+/// Bounds of a room: in a menu, what an element's parent leaves inside its padding, in the interface's pixels; in a mod's
+/// screen, the window, in the look's. All those written hold together; at least one is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Room {
@@ -114,6 +119,14 @@ impl Layout {
         (layout, hidden)
     }
 
+    /// The name of the element that this one gives way to in a room of `width` by `height`.
+    #[must_use]
+    pub fn gives_way_to(&self, width: f32, height: f32) -> Option<&str> {
+        let held = self.responsive.iter().rev();
+        held.filter(|rule| rule.when.holds(width, height))
+            .find_map(|rule| rule.gives_way_to.as_deref())
+    }
+
     /// The rules that hold in a parent leaving `width` by `height`, counted from 1 in the order of the file.
     pub fn rules_in_room(&self, width: f32, height: f32) -> impl Iterator<Item = usize> {
         (self.responsive.iter().zip(1..))
@@ -146,8 +159,87 @@ pub(super) fn check_least(room: RoomSize, menu: bool, problem: &mut dyn FnMut(St
     }
 }
 
-/// Tells `problem` what is wrong with the rules of a look, and of which element: how many come before it,
-/// each before those inside it. `menu`: only a menu has any.
+/// Which elements of a look give way, by the names of both.
+type Ways<'a> = BTreeMap<&'a str, Vec<&'a str>>;
+
+/// Tells `problem` what is wrong with the rules of a mod's screen, and of which element, as [`check`]. The window is what
+/// they measure: no rule can change it.
+pub(super) fn check_screen(root: &Element, problem: &mut dyn FnMut(usize, String)) {
+    let (mut names, mut ways) = (BTreeSet::new(), Ways::new());
+    gather(root, &mut names, &mut ways);
+    in_window(root, (&names, &ways), &mut 0, problem);
+}
+
+fn given_way(element: &Element) -> impl Iterator<Item = &str> {
+    let rules = element.layout.responsive.iter();
+    rules.filter_map(|rule| rule.gives_way_to.as_deref())
+}
+
+fn gather<'a>(element: &'a Element, names: &mut BTreeSet<&'a str>, ways: &mut Ways<'a>) {
+    if let Some(name) = element.name.as_deref() {
+        names.insert(name);
+        ways.insert(name, given_way(element).collect());
+    }
+    for child in &element.children {
+        gather(child, names, ways);
+    }
+}
+
+/// Whether what gives way to `from` would in the end give way to `name`: with all of them shown, none would be.
+fn comes_back(from: &str, name: &str, ways: &Ways<'_>) -> bool {
+    let mut met = BTreeSet::new();
+    let mut left = vec![from];
+    while let Some(at) = left.pop() {
+        if at == name {
+            return true;
+        }
+        if met.insert(at) {
+            left.extend(ways.get(at).into_iter().flatten().copied());
+        }
+    }
+    false
+}
+
+fn holds_name(element: &Element, name: &str) -> bool {
+    let mut children = element.children.iter();
+    children.any(|child| child.name.as_deref() == Some(name) || holds_name(child, name))
+}
+
+fn in_window(
+    element: &Element,
+    (names, ways): (&BTreeSet<&str>, &Ways<'_>),
+    met: &mut usize,
+    problem: &mut dyn FnMut(usize, String),
+) {
+    let index = *met;
+    if !element.layout.responsive.is_empty() {
+        let window = Settled {
+            width: true,
+            height: true,
+        };
+        rules(element, window, &mut |message| problem(index, message));
+    }
+    for to in given_way(element) {
+        let own = element.name.as_deref();
+        if !names.contains(to) {
+            problem(index, format!("gives_way_to: unknown element `{to}`"));
+        } else if holds_name(element, to) || own.is_some_and(|own| comes_back(to, own, ways)) {
+            problem(
+                index,
+                format!(
+                    "gives_way_to: `{to}` is in it, or gives way to it: neither would be shown"
+                ),
+            );
+        }
+    }
+    for child in &element.children {
+        *met += 1;
+        in_window(child, (names, ways), met, problem);
+    }
+}
+
+/// Tells `problem` what is wrong with the rules of a menu's look, and of which element: how many come before it,
+/// each before those inside it. `menu`: a look over the game has none.
 pub(super) fn check(root: &Element, menu: bool, problem: &mut dyn FnMut(usize, String)) {
     if !root.layout.responsive.is_empty() {
         problem(
@@ -178,7 +270,16 @@ fn children(
             if menu {
                 rules(child, room, &mut |message| problem(index, message));
             } else {
-                problem(index, "only a menu has `responsive` rules".to_owned());
+                problem(
+                    index,
+                    "what is over the game has no `responsive` rules".to_owned(),
+                );
+            }
+            if given_way(child).next().is_some() {
+                problem(
+                    index,
+                    "only in a mod's screen an element `gives_way_to`".to_owned(),
+                );
             }
         }
         let own = settled(parent, room, &flows, child);

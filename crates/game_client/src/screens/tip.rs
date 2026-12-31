@@ -19,14 +19,16 @@ use self::facts::Known;
 use super::ScreenRoot;
 use super::book::{BookNames, RecipeNode, TabNode};
 use super::catalogue::{CatalogueNames, CatalogueTab, DiscardNode, ItemNode};
+use super::keys::KeyPointer;
 use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
 use super::slots::{ItemWords, inventory_slot, worn_in};
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
 use crate::texts::Texts;
-use crate::ui::look::colour;
+use crate::ui::look::{behind_words, colour};
 use crate::ui::rich;
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 /// The height of a name in look pixels, where the look says none (`SlotLook::tip_size`).
@@ -256,7 +258,7 @@ fn spawn(
     let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
     let size = f32::from(style.tip_size.unwrap_or(TIP_SIZE));
     let font = TextFont {
-        font_size: FontSize::Px(size * scale),
+        font_size: text_size(size * scale),
         ..default()
     };
     let text = |tip: &mut ChildSpawnerCommands<'_>, line: Vec<Span>, color: Color| {
@@ -277,12 +279,13 @@ fn spawn(
         row_gap: px(1),
         ..default()
     };
+    let background = colour(style.tip_background.as_deref(), theme.backdrop);
     let root = (
         Pickable::IGNORE,
         node,
         // Over every screen.
         GlobalZIndex(2),
-        BackgroundColor(colour(style.tip_background.as_deref(), theme.backdrop)),
+        BackgroundColor(behind_words(background, theme)),
         if was.is_some() {
             Visibility::Inherited
         } else {
@@ -334,6 +337,7 @@ pub(super) fn place_tip(
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     interface: Option<Res<'_, UiScale>>,
     slots: Query<'_, '_, (&ComputedNode, &UiGlobalTransform, &SlotStyle)>,
+    keys: KeyPointer<'_, '_>,
     mut tips: Query<'_, '_, (&SlotTip, &ComputedNode, &mut Node, &mut Visibility)>,
 ) {
     let Ok(screen) = screens.single() else {
@@ -355,12 +359,16 @@ pub(super) fn place_tip(
         let corner = (at.translation - slot.size() / 2.0) * slot.inverse_scale_factor();
         let offset =
             (style.0.tip_at).map(|at| Vec2::new(f32::from(at.x), f32::from(at.y)) * screen.scale);
-        let pointer = (window.filter(|_| style.0.tip_follows == Some(true)))
-            .and_then(Window::cursor_position);
+        let follows = style.0.tip_follows == Some(true);
+        let mouse = window.and_then(Window::cursor_position);
+        // The middle of the slot that has the keyboard, which is the pointer then.
+        let pointer = (keys.slot().map(|slot| slot.center()))
+            .or_else(|| mouse.map(|mouse| mouse / ui))
+            .filter(|_| follows);
         let wanted = match (pointer, offset) {
             (Some(pointer), offset) => {
                 let from = Vec2::splat(FROM_POINTER * screen.scale);
-                pointer / ui + offset.unwrap_or(from)
+                pointer + offset.unwrap_or(from)
             }
             (None, Some(offset)) => corner + offset,
             // Above the slot, under it where there is no room above.

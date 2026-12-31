@@ -6,15 +6,19 @@
 //! layout for one frame when it is built, and one more for each element with rules it is inside. It
 //! settles after that: what is measured never follows what the rules change (the look is refused
 //! otherwise).
+//!
+//! It is counted as if the words were of their usual size: with words half as large again, 900 pixels hold what 600 did.
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
 use bevy::sprite::BorderRect;
+use bevy::text::RemSize;
 use bevy::ui_widgets::ScrollIntoView;
 use game_content::screens::Layout;
 
 use super::look::{node, of_words};
+use super::scale;
 use super::scroll::ScrolledRows;
 
 /// An element with rules, and the room they were last read for.
@@ -77,6 +81,7 @@ pub(super) fn answer(
     mut elements: Query<'_, '_, (Entity, &mut Responsive, &ChildOf, Has<Text>)>,
     mut nodes: Query<'_, '_, &mut Node>,
     laid: Query<'_, '_, &ComputedNode>,
+    words: Option<Res<'_, RemSize>>,
     focus: Option<Res<'_, InputFocus>>,
     visible: Option<Res<'_, InputFocusVisible>>,
     rows: ScrolledRows<'_, '_>,
@@ -93,6 +98,7 @@ pub(super) fn answer(
     {
         commands.trigger(ScrollIntoView { entity });
     }
+    let larger = scale::of_words(words.as_deref());
     for (entity, mut responsive, parent, is_words) in &mut elements {
         let parent = parent.parent();
         let (Ok(around), Ok(laid)) = (nodes.get(parent), laid.get(parent)) else {
@@ -101,6 +107,8 @@ pub(super) fn answer(
         let Some(room) = room_in(around, laid) else {
             continue;
         };
+        // To the hundredth, as it is measured.
+        let room = (room / larger * 100.0).round() / 100.0;
         if responsive.room == Some(room) {
             continue;
         }

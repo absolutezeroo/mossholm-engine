@@ -14,8 +14,8 @@ use super::packs::{ModValues, read_mods};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, DisplaysLayer,
     FallLayer, FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer,
-    LyingLayer, MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, ParticlesLayer, RemoteLayer,
-    SkyLayer, SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
+    LyingLayer, MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, PadLayer, ParticlesLayer,
+    RemoteLayer, SkyLayer, SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use crate::character::AnimationSettings;
@@ -27,6 +27,7 @@ use crate::debug_options::remote_settings::RemoteSettings;
 use crate::fields::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use crate::fields::{FieldMeta, FieldValue, MODS, SettingKey};
 use crate::input::KeyBindings;
+use crate::input::pad::PadSettings;
 use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
@@ -221,6 +222,7 @@ sections! {
     appearance: AppearanceLayer => AppearanceSettings;
     interface: InterfaceLayer => InterfaceSettings;
     keys: KeysLayer => KeyBindings;
+    pad: PadLayer => PadSettings;
     video: VideoLayer => VideoSettings;
     window: WindowLayer => WindowSettings;
     fog: FogLayer => FogSettings;

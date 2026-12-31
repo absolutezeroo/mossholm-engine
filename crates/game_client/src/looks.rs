@@ -33,12 +33,12 @@ use crate::ui::button::{ButtonPictures, UiButton, passage};
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
 use crate::ui::long::{self, Filling, LongList, RowKey, WHOLE};
-use crate::ui::look::{colour, framed, image, node, of_words, picture};
+use crate::ui::look::{behind_words, colour, framed, image, node, of_words, picture};
 use crate::ui::origin;
 use crate::ui::places::{Form, OverGame};
 use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
-use crate::ui::scale::LeastRoom;
+use crate::ui::scale::{LeastRoom, text_size};
 use crate::ui::scroll::{RowOf, spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
@@ -570,6 +570,7 @@ pub(super) fn spawn(
     let shown = menu.clone();
     let layout = &menu.look.root.layout;
     let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
+    let backdrop = behind_words(backdrop, parts.theme);
     let mut builder = Builder {
         parts,
         facts,
@@ -1094,10 +1095,12 @@ impl Builder<'_> {
         if words.is_some() {
             of_words(&mut node);
         }
-        let frame = element
-            .frame
-            .as_ref()
-            .map(|frame| framed(frame, theme, &mut node, self.pixels.scale));
+        let frame = framed(
+            (element, self.over_game),
+            theme,
+            &mut node,
+            self.pixels.scale,
+        );
         let mut entity = parent.spawn(node.clone());
         origin::note(&mut entity, element);
         if let Some(frame) = frame {
@@ -1316,10 +1319,12 @@ impl Builder<'_> {
             node.padding = UiRect::all(px(theme.gap * 0.6));
         }
         node.border_radius = BorderRadius::all(px(theme.button_radius * 0.5));
-        let frame = element
-            .frame
-            .as_ref()
-            .map(|frame| framed(frame, theme, &mut node, self.pixels.scale));
+        let frame = framed(
+            (element, self.over_game),
+            theme,
+            &mut node,
+            self.pixels.scale,
+        );
         entity.insert((
             node,
             again::FieldOf(of.to_owned()),
@@ -1333,7 +1338,7 @@ impl Builder<'_> {
             },
             TextCursorStyle::default(),
             TextFont {
-                font_size: FontSize::Px(size.map_or(theme.button_font_size, f32::from)),
+                font_size: text_size(size.map_or(theme.button_font_size, f32::from)),
                 ..default()
             },
             TextColor(theme.text),
@@ -1372,7 +1377,7 @@ impl Builder<'_> {
             },
             Text::new(self.parts.texts.get(hint)),
             TextFont {
-                font_size: FontSize::Px(size.map_or(theme.button_font_size, f32::from)),
+                font_size: text_size(size.map_or(theme.button_font_size, f32::from)),
                 ..default()
             },
             TextColor(theme.faint_text),

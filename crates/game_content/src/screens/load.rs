@@ -650,9 +650,12 @@ impl<'a> LookCheck<'a> {
         if let Some(room) = look.least_room {
             responsive::check_least(room, takes_rules, &mut |message| check.error(message));
         }
-        responsive::check(&look.root, takes_rules, &mut |index, message| {
-            check.error(origins.tell(index, message));
-        });
+        let mut tell = |index, message| check.error(origins.tell(index, message));
+        if menu.is_none() {
+            responsive::check_screen(&look.root, &mut tell);
+        } else {
+            responsive::check(&look.root, takes_rules, &mut tell);
+        }
         if let Some(short) = &look.short {
             responsive::check(short, false, &mut |_, message| check.error(message));
         }

@@ -248,6 +248,13 @@ pub(crate) fn add_layout_of_menus(app: &mut App) {
     ));
 }
 
+/// The player asks for the largest words, or no longer does.
+pub(crate) fn with_largest_words(app: &mut App, largest: bool) {
+    app.world_mut()
+        .resource_mut::<crate::texts::InterfaceSettings>()
+        .text_scale = if largest { 1.5 } else { 1.0 };
+}
+
 /// Shows the app in a window of `size`, to a player who chose the interface `factor` as large, and
 /// lets the menu settle: as many frames as its rules are deep, and more.
 pub(crate) fn show_in(app: &mut App, size: UVec2, factor: f32) {

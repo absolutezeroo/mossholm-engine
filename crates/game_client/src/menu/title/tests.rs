@@ -153,6 +153,7 @@ fn the_notice_is_shown_and_the_screen_leaves_with_the_title() {
 fn every_button_of_the_shipped_title_can_be_used() {
     use crate::ui::test_support::{
         WINDOWS, add_layout, add_layout_of_menus, assert_reachable, show_in, wear_shipped,
+        with_largest_words,
     };
 
     let mut app = menu_app(true, None);
@@ -166,10 +167,13 @@ fn every_button_of_the_shipped_title_can_be_used() {
     press(&mut app, "back");
     app.update();
     assert_eq!(screen(&app), MenuScreen::Main);
-    for size in WINDOWS {
-        for factor in [0.5, 1.0, 1.5] {
-            show_in(&mut app, size, factor);
-            assert_reachable(&mut app, &format!("{size} at {factor}"));
+    for largest in [false, true] {
+        with_largest_words(&mut app, largest);
+        for size in WINDOWS {
+            for factor in [0.5, 1.0, 1.5] {
+                show_in(&mut app, size, factor);
+                assert_reachable(&mut app, &format!("{size} at {factor}, {largest}"));
+            }
         }
     }
 }

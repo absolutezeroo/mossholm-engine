@@ -22,6 +22,8 @@ pub(crate) enum EscapePresses {
     Screen,
     /// The search of its list, while something is typed there (`crate::ui::search`): emptied first.
     Search,
+    /// What is in hand goes back first.
+    Hand,
     /// The Cancel of what the screen asks.
     Question,
     /// The safe answer of a question asked over every screen.

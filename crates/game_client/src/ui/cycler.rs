@@ -11,6 +11,7 @@ use bevy::ui_widgets::{Activate, Button, ValueChange};
 
 use super::button::row_face;
 use super::choice::{self, UiChoice};
+use super::scale::text_size;
 use super::theme::UiTheme;
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -63,7 +64,7 @@ pub fn cycler(name: &str, choices: Vec<String>, selected: usize, theme: &UiTheme
             (
                 Text::new(shown),
                 TextFont {
-                    font_size: FontSize::Px(theme.row_font_size),
+                    font_size: text_size(theme.row_font_size),
                     ..default()
                 },
                 TextColor(theme.text),

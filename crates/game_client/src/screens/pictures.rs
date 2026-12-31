@@ -2,10 +2,12 @@
 //! ([`ItemPicture`]) shows its item once it is drawn, and until then, or without one, what names it.
 
 use bevy::prelude::*;
+use bevy::text::RemSize;
 use game_sim::Items;
 
 use super::slots::{ItemIcons, WantedIcons};
 use crate::ui::rich::ItemPicture;
+use crate::ui::scale;
 
 /// Gives each place its picture, and asks for those nobody holds.
 pub(super) fn draw(
@@ -13,11 +15,13 @@ pub(super) fn draw(
     mut spans: Query<'_, '_, &mut TextSpan>,
     items: Option<Res<'_, Items>>,
     icons: Res<'_, ItemIcons>,
+    size: Option<Res<'_, RemSize>>,
     mut wanted: ResMut<'_, WantedIcons>,
 ) {
     let Some(items) = items else {
         return;
     };
+    let larger = scale::of_words(size.as_deref());
     for (place, mut image) in &mut places {
         let Some(kind) = items.0.id_of(&place.item) else {
             continue;
@@ -27,7 +31,7 @@ pub(super) fn draw(
         }
         let icon = icons.0.get(&kind).and_then(Option::as_ref);
         let (picture, height) = match icon {
-            Some(icon) => (icon.clone(), place.height),
+            Some(icon) => (icon.clone(), place.height * larger),
             None => (InlineImage::default().image, 0.0),
         };
         if image.image == picture && image.height == Some(height) {

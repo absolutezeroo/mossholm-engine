@@ -12,6 +12,7 @@
 //! - `popup`: what opens over a menu beside a button: where it goes, and what closes it.
 //! - `look`: what a pack's look file says, as `bevy_ui` values.
 //! - `appear`: how a menu opens.
+//! - `fade`: what is over the game, as opaque as the player asks.
 //! - `fit`: a picture that covers a node of another shape without being stretched.
 //! - `responsive`: an element whose layout answers to the room its parent leaves it.
 //! - `rich`: texts with words in a role's colour and pictures of items.
@@ -32,6 +33,7 @@ pub mod button;
 pub(crate) mod choice;
 pub mod cycler;
 pub(crate) mod escape;
+pub(crate) mod fade;
 pub mod fit;
 pub mod focus;
 pub mod font;
@@ -78,6 +80,7 @@ pub fn plugin(app: &mut App) {
             fit::plugin,
             responsive::plugin,
             rich::plugin,
+            fade::plugin,
             places::plugin,
         ));
 }

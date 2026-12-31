@@ -237,6 +237,9 @@ fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Audio));
     press(&mut app, "tab:controls");
     assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Controls));
+    // The actions' buttons are under them.
+    press(&mut app, "tab:pad");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Pad));
 }
 
 #[test]
@@ -690,10 +693,13 @@ fn the_buttons_stay_on_screen_under_the_longest_page() {
     assert!(done.max.y <= 720.0, "{done:?}");
 }
 
-/// The shipped options in every window, on the pages with the widest rows and the most of them.
+/// The shipped options in every window, on the pages with the widest rows and the most of them, with the largest words
+/// too: it is there that they are given up.
 #[test]
 fn everything_of_the_shipped_options_can_be_used() {
-    use crate::ui::test_support::{WINDOWS, assert_reachable, show_in, wear_shipped};
+    use crate::ui::test_support::{
+        WINDOWS, assert_reachable, show_in, wear_shipped, with_largest_words,
+    };
 
     let (mut app, _) = app(Vec::new());
     wear_shipped(&mut app);
@@ -701,10 +707,12 @@ fn everything_of_the_shipped_options_can_be_used() {
     press(&mut app, "options");
     for page in ["tab:video", "tab:keys", "tab:advanced"] {
         press(&mut app, page);
-        for size in WINDOWS {
-            for factor in [0.5, 1.0, 1.5] {
+        for (factor, largest) in [(0.5, false), (1.0, false), (1.5, false), (1.0, true)] {
+            with_largest_words(&mut app, largest);
+            for size in WINDOWS {
                 show_in(&mut app, size, factor);
-                assert_reachable(&mut app, &format!("{page} in {size} at {factor}"));
+                let case = format!("{page} in {size} at {factor}, {largest}");
+                assert_reachable(&mut app, &case);
             }
         }
     }

@@ -48,8 +48,8 @@ narrow window, as none ever has less room.
   and flicker. The parent needs a size of its own on the side measured: pixels, a percentage of a parent
   that has one, or `grow` where it is alone to take what is left. What is measured then depends only on
   what is above it.
-- Rules on the root, on what is not a Panel, a List, an Image or a Text, in a mod's screen (its canvas has
-  a fixed size) or in a display of gauges; more than 16; bounds no room is within; a rule that changes
+- Rules on the root, on what is not a Panel, a List, an Image or a Text, or in a display of gauges (a mod's
+  screen has had rules since, on its window: `docs/specs/layout-primitives.md`); more than 16; bounds no room is within; a rule that changes
   nothing.
 
 **A limit.** The room is read from the last layout: a menu that opens shows its base layout for one

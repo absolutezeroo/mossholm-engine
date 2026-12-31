@@ -32,6 +32,7 @@ use crate::ui::places::own::{Arrangement, OwnPlace, SIZES};
 use crate::ui::places::snap::snapped;
 use crate::ui::places::{self, AlsoPlaced, CROWDED, Standing};
 use crate::ui::recall::Step;
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 const PLACES: SettingKey = SettingKey::new("displays", "places");
@@ -159,7 +160,7 @@ fn frame(
                             Pickable::IGNORE,
                             Text::new(label(id, &texts)),
                             TextFont {
-                                font_size: FontSize::Px(theme.small_font_size),
+                                font_size: text_size(theme.small_font_size),
                                 ..default()
                             },
                             TextColor(theme.text),

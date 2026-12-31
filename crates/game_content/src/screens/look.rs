@@ -739,8 +739,8 @@ pub struct Layout {
     pub end: bool,
     /// What does not fit in it is cut, and it gives back the room its parent has not.
     pub clip: bool,
-    /// What changes with the room its parent leaves inside its padding: every rule that holds applies, in
-    /// this order, the last one kept where two say the same. A menu's only.
+    /// What changes with the room its parent leaves inside its padding, or in a mod's screen with the window: every rule
+    /// that holds applies, in this order, the last one kept where two say the same. Not over the game.
     pub responsive: Vec<ResponsiveRule>,
 }
 

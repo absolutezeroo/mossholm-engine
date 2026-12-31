@@ -145,6 +145,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - A key read for the player is an action of `src/input/action.rs`, read through
   `input::Actions` by its name, never a `KeyCode` (ADR 0049); Escape, F4, the F3 chords and the
   menus' own keys stay keys. A plugin whose systems read `Actions` calls `input::ensure`.
+- Never read a controller for the interface: it presses the interface's keys (`player::pad`). In the game its buttons
+  are actions (`input::Device::Pad`).
 - Never read keys before the F3 chord system (`PreUpdate` after `InputSystems`). Bind by
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
@@ -154,6 +156,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it);
   only a decoration is, by a `responsive` rule.
+- The size of a text a player reads is a `ui::scale::text_size`, never a `FontSize::Px`; a background behind words goes through
+  `ui::look::behind_words` or `framed`.
 - What a player reads is a key of `content/mossholm/assets/lang/en.ron`, found through
   `texts::Texts` (or carried as a `Said`), never English in the code (ADR 0073); a new setting,
   choice, section or action has its entries there (`src/texts/tests.rs` names the missing ones).
@@ -222,6 +226,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | A choice in a list that opens or in radio buttons; what is open over a menu; what is said beside an element | `src/ui/choice.rs`, `src/ui/popup.rs`, `src/looks/choices.rs`, `src/looks/tips.rs` | Menus and console |
 | What may be done with an item, in a list that opens (`Actions`) | `src/looks/actions.rs` | Menus and console |
 | Gradients, shadows, tints; what breathes in a menu | `src/ui/look.rs`, `src/ui/breathing.rs` | Menus and console |
+| Larger words, contrast, the opacity of what is over the game | `src/ui/scale.rs`, `src/ui/theme.rs`, `src/ui/fade.rs` | Menus and console |
 | What an element of the interface is and where it comes from (F3+I) | `src/debug/interface.rs`, `src/ui/origin.rs`; noted by `game_content`'s `screens::provenance` | Debug |
 | The menus read again (F3+R): each look drawn again, the player where they were | `src/menu/again.rs`, `src/looks/again.rs` | Menus and console |
 | What just happened, told for a few seconds (`Tell`) | `src/messages.rs` | Menus and console |
@@ -236,6 +241,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | The words shown, the language | `src/texts.rs` | Texts |
 | Roles and pictures of items in a text | `src/ui/rich.rs`, `src/screens/pictures.rs` | Texts, "Roles and pictures" |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
+| The keyboard on the slots of a screen | `src/screens/keys.rs` | Mod screens, "The keyboard on the slots" |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | A session drawn from the server's files | `src/server_content.rs`; fetched by `src/net/server_files.rs` | Network, "A server's files" |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
@@ -247,6 +253,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Light thread, shading, fog; what they follow each frame | `src/terrain/light/`, `src/shading/`, `src/scene_light/` | Light and shading |
 | Looks and textures from packs | `src/content.rs`, `src/block_textures.rs`, `src/block_textures/` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |
+| A controller: the keys it presses in the interface, its look | `src/player/pad.rs`, `src/input/pad.rs` | Player: camera, aiming and edits, "A controller" |
 | Camera, crosshair, aim, fly; what marks the local player | `src/player/`, `src/local_player.rs` | Player: camera, aiming and edits |
 | Player model, skins, looks | `src/character/` | Characters |
 | The player's character in a screen (`Figure`) | `src/character/portrait.rs`, `src/character/raster.rs`, `src/screens/figure.rs` | Characters, "The character in a screen" |

@@ -132,6 +132,15 @@ impl Listing {
         self.stale = false;
     }
 
+    /// Shows the row of items, or of `tabs`, after those shown, or before: whether there is one.
+    pub(super) fn turn(&mut self, tabs: bool, down: bool) -> bool {
+        if tabs {
+            self.tab_rows.turn(down, self.tabs.len())
+        } else {
+            self.items.turn(down, self.listed.len())
+        }
+    }
+
     fn at(&self, node: &ItemNode) -> Option<ItemTypeId> {
         self.listed.get(self.items.place(node.0)?).copied()
     }
