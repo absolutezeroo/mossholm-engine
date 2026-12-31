@@ -1,7 +1,8 @@
 //! What goes into an item that holds stacks, and the screen that shows it: `holds`' `accepts`, `rejects`,
 //! `collects` and `screen`
 //! (`docs/specs/item-components.md`): read by the server alone, and neither hashed nor sent. Its items and
-//! tags are looked up once the packs' tags of items are read ([`load_holders`](crate::pack_rules::load_holders)).
+//! tags are looked up once the packs' tags of items are read
+//! ([`load_holders`](crate::pack_rules::load_holders)).
 //!
 //! It judges what goes in alone. What a type accepted before an update and no longer does stays inside, and
 //! may come out.

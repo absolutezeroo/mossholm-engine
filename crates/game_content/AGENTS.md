@@ -23,6 +23,10 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 - A public name is reached through its module (`game_content::blocks::...`), exported there by name. The root
   holds only what nearly every file uses: the errors, the content hash, the program's version. No `pub use module::*`: the
   compiler then names what nobody uses.
+- The top-level modules have an order, `crates/xtask/src/deps_check/domain_order.txt`: one uses only those
+  before it (`cargo xtask deps-check`), and none goes up. A new one gets its line there. `blocks`, which holds
+  `LoadedPacks`, is above what blocks name (`items`, `harms`, `statuses`, `structures`...): a reader of files that
+  takes `&LoadedPacks` goes in `src/pack_rules/`, never in those; or give it the parts it reads.
 
 ## Untrusted input, no I/O
 
@@ -136,7 +140,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
-| Tags of items (ADR 0092) | `src/items/tags.rs` | Items |
+| Tags of items (ADR 0092) | `src/items/tags.rs`, `src/pack_rules/item_tags.rs` | Items |
 | What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
 | Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Blocks that work alone, fuel, what slots take (ADR 0092) | `src/blocks/components/works.rs`, `src/items/fuel.rs`, `src/slot_rules.rs` | Recipes, "Blocks that work" |
@@ -154,10 +158,10 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Emotes' rules (ADR 0074) | `src/emotes.rs` | Animations |
 | Skies: the day's length, biomes, weathers (ADR 0080, 0081) | `src/skies.rs`, `src/skies/` | Skies |
 | Gauges: what is measured of a player, what a snapshot holds of them (ADR 0086) | `src/gauges.rs`, `src/gauges/` | Gauges |
-| Harms, what blocks do to bodies (ADR 0086) | `src/harms.rs`, `src/blocks/components/touch.rs` | Harms |
-| Structures players build around a core (ADR 0094) | `src/structures.rs`, `src/blocks/components/matches.rs` | Structures |
+| Harms, what blocks do to bodies (ADR 0086) | `src/harms.rs`, `src/pack_rules/harms.rs`, `src/blocks/components/touch.rs` | Harms |
+| Structures players build around a core (ADR 0094) | `src/structures.rs`, `src/pack_rules/structures.rs`, `src/blocks/components/matches.rs` | Structures |
 | Slots where things are worn, what a worn item says, what is seen of it (ADR 0100) | `src/worn.rs`, `src/items/worn.rs`, `src/skins/dressed.rs`, `src/worn_looks.rs` | What is worn |
-| Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/statuses/` | Statuses |
+| Statuses: what lasts on a body (ADR 0086) | `src/statuses.rs`, `src/pack_rules/statuses.rs` | Statuses |
 | How stacks lying in the world look and sound (ADR 0091) | `src/lying_looks.rs` | Items in the hand |
 | Creatures: their kinds and deeds, what they look like (ADR 0096, 0097) | `src/creatures.rs`, `src/creature_looks.rs` | Creatures |
 | Critters: small life that each client makes for itself (ADR 0103) | `src/critters.rs` | Creatures |

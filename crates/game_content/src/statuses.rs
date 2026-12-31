@@ -2,8 +2,8 @@
 //! the status `pack:name`. It moves gauges, changes how the body moves and what the hands do, keeps the
 //! body from doing some things and resists harms.
 //!
-//! Read by the server alone, once the harms are ([`crate::pack_rules::load_statuses`]), and neither hashed nor sent: what a
-//! client predicts of a status comes with the player that has it.
+//! Read by the server alone, once the harms are ([`load_statuses`](crate::pack_rules::load_statuses)), and
+//! neither hashed nor sent: what a client predicts of a status comes with the player that has it.
 
 use std::collections::BTreeMap;
 

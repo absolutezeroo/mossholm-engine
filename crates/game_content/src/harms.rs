@@ -2,9 +2,9 @@
 //! harm `pack:name`: the gauge it takes from, whether a fall does it, and the words of a death by it.
 //!
 //! The server's alone: neither in the content hash nor sent. Read after the packs are loaded, so that
-//! every name is checked in one place ([`crate::pack_rules::load_harms`]): the gauge a harm takes from, and the harm a
-//! gauge's change, a block's `hurts`, `destroys_items` or rule, a fluid's `contact` or an item's `lies`
-//! names.
+//! every name is checked in one place ([`load_harms`](crate::pack_rules::load_harms)): the gauge a harm
+//! takes from, and the harm a gauge's change, a block's `hurts`, `destroys_items` or rule, a fluid's
+//! `contact` or an item's `lies` names.
 
 use std::collections::BTreeMap;
 

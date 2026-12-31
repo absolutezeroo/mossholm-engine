@@ -43,7 +43,7 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 
 ### What packs say together
 
-`src/pack_rules.rs`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
+`src/pack_rules.rs`, `src/pack_rules/`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
 
 ### Shipped packs and test support
 
@@ -175,17 +175,17 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 **Consumed items** (`src/items/consumed.rs`, ADR 0086): the `consumed` section (`ConsumedRules`). Both sides know how long
 it takes and its `while_under` (`Consumed`, hashed and in the snapshot); what it does (`gauges`, `gives`, `ends`, `leaves`)
-is the server's alone. Its gauges, statuses and harms are checked once those are read (`statuses/load.rs`).
+is the server's alone. Its gauges, statuses and harms are checked once those are read (`pack_rules/statuses.rs`).
 
 **How an item strikes** (`src/items/strikes.rs`, ADR 0101): the `strikes` section (`StrikesRules`), a chain of 1 to 8 blows. Both sides
 know the reach, the arcs and the times (`Strikes`, hashed and in the snapshot); the harm, how much, how many and the push are the
-server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`harms.rs`). A game pack's `hand.ron`, written
+server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`pack_rules/harms.rs`). A game pack's `hand.ron`, written
 the same, is how a bare hand strikes (`ItemRegistry::hand`, after the items in the hash and the snapshot). `ItemRegistry::strikes` tells
 both sides which of the two holds: what does not strike by itself, is worn out, or wears and lies in a pile, strikes as a hand does.
 
 **What goes into a holder** (`src/items/holders.rs`): `accepts`, `rejects` and `collects` of `holds` are read with the
 items into `ServerRules::holders` (`HolderItems`, only the types that say one of them), and their names looked up by
-`load_holders` once the tags of items are read, as for the slots of containers (`tags::named`, shared). Before that such a
+`load_holders` (`src/pack_rules/holders.rs`) once the tags of items are read, as for the slots of containers (`tags::named`, shared). Before that such a
 type takes nothing in. The registry's `Holds` keeps the two numbers alone. `screen` names the
 screen its use opens, whose groups `from: Held` (`SlotHolder::Held`) show no more slots than it has: checked by
 `load_packs`, once the screens are read (`blocks/packs/shown.rs`, as the screens that blocks name). Tests: `items/tests/holders.rs`,
@@ -194,7 +194,7 @@ screen its use opens, whose groups `from: Held` (`SlotHolder::Held`) show no mor
 **Item tags** (`src/items/tags.rs`, ADR 0092): `tags/items/<stem>.ron` declares `pack:stem`, an item joins with
 `tags: [...]` in its file (its own pack's or a dependency's). A block tag is an item tag too, holding the items
 that place its blocks; an item may join it as well. `load_packs` keeps what the files join
-(`LoadedPacks::item_joins`), `load_item_tags` resolves it once the server has read the folder. Neither
+(`LoadedPacks::item_joins`), `load_item_tags` (`src/pack_rules/item_tags.rs`) resolves it once the server has read the folder. Neither
 hashed nor sent.
 
 ## Loot
@@ -464,7 +464,7 @@ first.
 **`secret_draw`** (`draw.rs`): the keyed hash the server draws its weather with, which tells nothing of the
 secret it is given, unlike the mixing used for the land.
 
-**Biomes** are checked where the land is known (`unknown_biomes`: the server's start and the content
+**Biomes** are checked where the land is known (`unknown_sky_biomes`: the server's start and the content
 report): a name of neither the game's own land nor the packs' merged one is an error. At most 255: their
 places travel as one byte, 0 being a biome no sky lists.
 
@@ -481,11 +481,11 @@ Tests: `src/skies/tests.rs`, `src/skies/looks/tests.rs`, `src/snapshot/tests.rs`
 
 ## Particles
 
-ADR 0083. `load_particles` reads every pack's `assets/particles/` and the `particles` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `particles.rs` what they are once checked, `blocks.rs` what a block gives. `resolve.rs` turns names into effects once every pack is read: `replaces`, the engine pack's effect of the event's name for a block that says nothing, and a refusal of effects that start each other in a circle. What a rule or a command starts (`particles` of `responds`) is only a name to the server: whether a pack has it is the client's to know.
+ADR 0083. `load_particles` reads every pack's `assets/particles/` and the `particles` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `particles.rs` what they are once checked, `appearance/particles.rs` what a block gives. `resolve.rs` turns names into effects once every pack is read: `replaces`, the engine pack's effect of the event's name for a block that says nothing, and a refusal of effects that start each other in a circle. What a rule or a command starts (`particles` of `responds`) is only a name to the server: whether a pack has it is the client's to know.
 
 ## Sounds
 
-ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/`, `assets/ambiences/` and the `sounds` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `blocks.rs` what a block says of its own, `bodies.rs` what clips and worn parts say, `places.rs` when an ambience is there. An event is looked for in the block, then its set, then the engine pack's `usual`, each time also under the event it is like (`SoundEvent::like`): a mod's block is never mute. `resolve.rs` finds them for the states of a registry. The checks and the way `replaces` works are shared with the particles (`src/checks.rs`). That a recording is there is for its reader to see: this crate reads no file.
+ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/`, `assets/ambiences/` and the `sounds` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `appearance/sounds.rs` what a block says of its own, `bodies.rs` what clips and worn parts say, `places.rs` when an ambience is there. An event is looked for in the block, then its set, then the engine pack's `usual`, each time also under the event it is like (`SoundEvent::like`): a mod's block is never mute. `resolve.rs` finds them for the states of a registry. The checks and the way `replaces` works are shared with the particles (`src/checks.rs`). That a recording is there is for its reader to see: this crate reads no file.
 
 ## Gauges
 
@@ -498,7 +498,7 @@ what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snap
 
 ## Harms
 
-ADR 0086. `load_harms` (`src/harms.rs`) reads every pack's `rules/harms/` after the packs are loaded, and
+ADR 0086. `load_harms` (`src/pack_rules/harms.rs`) reads every pack's `rules/harms/` after the packs are loaded, and
 checks there every name between them: the gauge a harm takes from, and the harm that a gauge's
 change, a block's `hurts` or a fluid's `contact` names. A caller puts the result in
 `ServerRules::harms`; nothing of it is hashed nor sent. A gauge that kills (`at_min: die`) must start
@@ -509,7 +509,7 @@ A harm may be a `kind_of` another (never of itself, by any way round) and give a
 What blocks do to bodies is `src/blocks/components/touch.rs`: `hurts` and `cushions`, per state (a
 permutation's replaces the root's), compiled into `ServerRules::touch`, the server's too. Neither
 goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Tests:
-`src/harms/tests.rs`, `components/tests/combinations.rs`.
+`src/pack_rules/harms/tests.rs`, `components/tests/combinations.rs`.
 
 `destroys_items` (ADR 0091), beside them, names the harm by which a block destroys the stacks that lie against it, a
 fluid included; an item's `lies` (`src/items/lying.rs`, `ServerRules::lying`) names those it survives, and how long it lies.
@@ -562,19 +562,19 @@ appears is `Appears`, checked by the reader of particles, but its blocks may be 
 
 ## Structures
 
-`src/structures.rs` (ADR 0094). `world/structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.
+`src/structures.rs` (ADR 0094). `world/structures/<name>.ron` (`StructureFile`) draws what players build around a core: `keys`, what each letter asks (`any`, `empty`, `block(of, when)`, `filled(by)`), and `layers`, the lowest first, rows north to south, letters west to east. The server's alone. `load_structures` (`src/pack_rules/structures.rs`) runs once the packs are loaded and collects every mistake, those of the blocks whose `matches` names no structure, or one whose core letter does not name them, included; `startup.rs` puts what it returns into `ServerRules::structures`.
 
 - **Forms**: `resolve` works out every way the drawing may stand, turned (`turns`) then the other way round (`mirrored`), each a list of cells from the core, the core first; one that comes out the same as another is left out. `turn_cell` and `turn_value` follow `CellTurn::about_y` (a quarter turn sends north to the west): the test `sides_turn_as_shapes_do` holds them to it. `turn_value` knows `facing`, `half_cell`, `axis` and `rotation`: a new trait property that names a side is added there.
 - **Bounds**: 16 cells a side, 64 letters, 64 names a letter, 64 KiB a file, 1,024 structures.
 
-Tests: `src/structures/tests.rs`.
+Tests: `src/pack_rules/structures/tests.rs`.
 
 ## Statuses
 
-ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `rules/statuses/` once the harms are,
+ADR 0086. `load_statuses` (`src/pack_rules/statuses.rs`) reads every pack's `rules/statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
 harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` or `worn.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`; one worn may move a `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
-`src/statuses/tests.rs`.
+`src/pack_rules/statuses/tests.rs`.
 
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and
 `assets/harms/`, all errors collected; the client alone calls it, nothing of it is hashed. The checks are

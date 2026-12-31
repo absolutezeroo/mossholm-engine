@@ -3,8 +3,8 @@
 //! whether it is there (ADR 0094).
 //!
 //! The server's alone: neither in the content hash nor sent. Read after the packs are loaded, so that every
-//! name is checked in one place ([`crate::pack_rules::load_structures`]): the blocks, tags and fluids a structure asks for, and
-//! the structure a block names. What comes out ([`Structure`]) is every way the drawing may stand, each a
+//! name is checked in one place ([`load_structures`](crate::pack_rules::load_structures)): the blocks, tags
+//! and fluids a structure asks for, and the structure a block names. What comes out ([`Structure`]) is every way the drawing may stand, each a
 //! list of cells from the core in the order they are looked at, so that whoever looks turns nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
