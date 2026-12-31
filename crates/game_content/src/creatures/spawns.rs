@@ -27,6 +27,13 @@ pub const SPAWN_NEAR_RANGE: RangeInclusive<f32> = 8.0..=128.0;
 pub const LEAVES_BEYOND_RANGE: RangeInclusive<f32> = 16.0..=512.0;
 pub const LEAVES_AFTER_S_RANGE: RangeInclusive<f32> = 0.0..=3600.0;
 
+/// How many of a file live in one region, and how long it takes them to come back, in seconds.
+pub const POPULATION_MOST_RANGE: RangeInclusive<u16> = 1..=1000;
+pub const POPULATION_S_RANGE: RangeInclusive<f32> = 1.0..=604_800.0;
+/// How wide a region is, in blocks, by [`REGION_STEP`].
+pub const REGION_RANGE: RangeInclusive<u16> = 64..=1024;
+pub const REGION_STEP: u16 = 64;
+
 /// Contents of a `world/spawns/<name>.ron` file: where a kind of creature comes from. A kind may have several files,
 /// one for each kind of place; one that has none comes only by a command.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
@@ -61,6 +68,35 @@ pub struct SpawnFile {
     /// world lasts.
     #[serde(default)]
     pub leaves: Option<SpawnLeaves>,
+    /// How many live in each region, and how those that died are made up for. Without it nobody counts: they come
+    /// `over_time` however many were killed.
+    #[serde(default)]
+    pub population: Option<SpawnPopulation>,
+}
+
+/// How many of a file, those that come `with` them included, live in one region of land, and how it recovers. Each that
+/// dies, whatever it dies of, leaves the region it dies in one fewer; one born of two that a player fed does not count. A region where none died has all of them.
+///
+/// Those that stay (without `leaves`) come `with_land`, then `over_time` only in the place of one that died, once time made
+/// up for it: one of its kind or of those `with` it, as often as the file has of each, but no young. Of those that leave, fewer come: in proportion to what is left.
+///
+/// ```ron
+/// population: (most: 8, back_s: 1800, from_beside_s: 7200)
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnPopulation {
+    /// How many live in a region that nobody hunts in, 1 to 1000. Once so many died there, none is left.
+    pub most: u16,
+    /// How long until there is one more, in seconds of the world's clock, while some are left: 1 to 604800.
+    pub back_s: f32,
+    /// How long until one comes over from a region beside, once none is left, if half of them live there: 1 to 604800
+    /// seconds. Without it, they are gone from that region for good.
+    #[serde(default)]
+    pub from_beside_s: Option<f32>,
+    /// How many blocks a side a region has, 64 to 1024, by 64. In a world that is played, another size forgets what died.
+    #[serde(default = "a_region")]
+    pub region: u16,
 }
 
 /// Others that come with a group.
@@ -139,6 +175,10 @@ pub struct SpawnLeaves {
     /// ...for so many seconds.
     #[serde(default)]
     pub after_s: f32,
+}
+
+const fn a_region() -> u16 {
+    256
 }
 
 const fn alone() -> (u8, u8) {

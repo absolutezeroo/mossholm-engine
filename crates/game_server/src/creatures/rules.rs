@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use game_content::creatures::{
     self as files, Between, Clings, Creature, CreatureSenses, CreatureStrike, CreatureTest,
-    CreatureWays, Feeling, Pace, TakesGauge,
+    Feeling, Pace, TakesGauge,
 };
 use game_content::gauges::GaugeBounds;
 use game_content::items::ItemRegistry;
@@ -440,6 +440,8 @@ pub(super) struct Rules {
     pub gives: Option<Box<str>>,
     /// How much of a push it does not feel, in percent.
     pub resists_push: u8,
+    /// The part of each harm it does not take, in hundredths, by the harm's name.
+    pub resists: Vec<(Box<str>, u8)>,
     pub strikes: Vec<Strike>,
     pub struck: WhenStruck,
     pub home: Option<Home>,
@@ -510,6 +512,23 @@ pub(super) struct Grows {
     pub after_s: (f32, f32),
 }
 
+/// How much of each harm `creature` does not take: one that is a kind of another, as much as of that one at least, as with
+/// what a status resists.
+fn resists(creature: &Creature, perils: &Perils) -> Vec<(Box<str>, u8)> {
+    let own = creature.resists.iter();
+    let mut all: BTreeMap<&str, u8> = own.map(|(harm, part)| (harm.as_str(), *part)).collect();
+    for (harm, of) in &perils.kinds_of {
+        let most = of.iter().filter_map(|of| creature.resists.get(of)).max();
+        if let Some(&most) = most {
+            let own = all.entry(harm).or_insert(most);
+            *own = most.max(*own);
+        }
+    }
+    all.into_iter()
+        .map(|(harm, part)| (harm.into(), part))
+        .collect()
+}
+
 impl Rules {
     /// Those of `creature`, among the `kinds` of the world, its `items` and its `blocks`, of which `perils` says those that
     /// are no place for it; `loudest`: how far the loudest noise there is heard ([`super::senses::HowLoud`]).
@@ -534,6 +553,7 @@ impl Rules {
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
         };
+        let resists = resists(creature, perils);
         let feels: Vec<Feels> = (creature.feels.iter())
             .filter_map(|feeling| maker.feels(feeling))
             .collect();
@@ -591,7 +611,7 @@ impl Rules {
             remembers: ticks(senses.remembers_s).max(1),
             blames: ticks(senses.blames_s).max(1),
             senses: creature.senses,
-            ground: Arc::new(maker.ground(&creature.ways, perils)),
+            ground: Arc::new(maker.ground(creature, perils, &resists)),
             group: creature.group.as_ref().map(|group| Group {
                 within: group.within,
                 most: group.most.max(2).into(),
@@ -608,6 +628,7 @@ impl Rules {
             asks,
             gives: creature.gives.as_deref().map(Into::into),
             resists_push: creature.resists_push,
+            resists,
             strikes,
             struck: struck.unwrap_or_default(),
             home,
@@ -626,6 +647,13 @@ impl Rules {
         rules.lit = lit;
         rules.matters = matters(&rules);
         rules
+    }
+
+    /// The part of the harm `harm` that it does not take, in hundredths.
+    pub fn resists(&self, harm: &str) -> u8 {
+        let mut all = self.resists.iter();
+        all.find(|(name, _)| **name == *harm)
+            .map_or(0, |(_, percent)| *percent)
     }
 
     /// Every test of its own, those inside others left there.
@@ -820,9 +848,19 @@ impl Maker<'_> {
         names.iter().filter_map(named).collect()
     }
 
-    fn ground(&self, ways: &CreatureWays, perils: &Perils) -> Ground {
+    fn ground(&self, creature: &Creature, perils: &Perils, resists: &[(Box<str>, u8)]) -> Ground {
+        let ways = &creature.ways;
+        // What all of it does nothing to is no peril.
+        let takes = |harm: &String| {
+            let mut all = resists.iter();
+            !all.any(|(name, part)| **name == **harm && *part == 100)
+        };
+        let hurts = perils.hurts.iter();
         Ground {
-            hurts: perils.hurts.clone(),
+            hurts: hurts
+                .filter(|(_, by)| by.is_empty() || by.iter().any(takes))
+                .map(|(id, _)| *id)
+                .collect(),
             airless: perils.airless.clone(),
             never: self.blocks(&ways.never),
             avoids: self.blocks(&ways.avoids),

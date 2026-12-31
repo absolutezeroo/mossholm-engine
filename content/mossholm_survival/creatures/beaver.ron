@@ -3,7 +3,7 @@
     body: "mossholm_survival:beaver",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         // Its breath: 91 seconds under water, and one or two at the surface to have it back.
         "breath": (max: 100, changes: [(each_s: -1.1, when: breathless), (each_s: 60, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
@@ -29,6 +29,8 @@
         (name: "bite_back", rank: 32, when: all([harmed_within(3), not(in_fluid), knows(who: striker, within: 2)]),
             do: attack(who: striker, by: "bite", s: 2, blows: 1), again_s: (5, 9)),
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 22)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         (name: "plunge", rank: 22, when: all([not(in_fluid), gauge(name: "fear", at_least: 40)]), do: go_to(blocks: ["water"], within: 24, pace: run), again_s: (4, 8)),
         // It tells the others, and is gone.
         (name: "slap", rank: 21, when: all([in_fluid, gauge(name: "fear", at_least: 40)]), do: call("slap"), then: [

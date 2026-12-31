@@ -6,13 +6,15 @@
     body: "mossholm_survival:goat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
         // Full again some eleven minutes after it was milked, as long as it eats.
         "milk": (max: 100, start: 100, changes: [(each_s: 0.15, when: gauge(name: "hunger", at_least: 10))]),
     },
     // It leaps down from ledge to ledge; a fence holds it all the same.
     ways: (never: ["#fences"], fluids: wades, drops: 6),
+    // Sure of foot.
+    resists: {"fall": 100},
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 80, at_once: 15),
         (of: stranger(20), gauge: "fear", within: 2, each_s: 20, at_once: 0),

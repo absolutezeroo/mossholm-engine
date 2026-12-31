@@ -6,7 +6,7 @@
     body: "mossholm_survival:polar_cub",
     grows: (into: "polar_bear", after_s: (1800, 2400)),
     gauges: {
-        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     does: [
         // To its mother before all but what it fears, and before it sleeps.

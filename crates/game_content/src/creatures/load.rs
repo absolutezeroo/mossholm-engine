@@ -15,12 +15,12 @@ use super::{
     DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE,
     GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
     MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
-    MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
-    MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
-    MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES, MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures,
-    REMEMBERS_S_RANGE, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step, TRAIT_RANGE,
-    Takes, TakesGauge, TraitMoves, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who,
-    Worth,
+    MAX_CREATURE_NAMES, MAX_CREATURE_RESISTS, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
+    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
+    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES, MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace,
+    PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step,
+    TRAIT_RANGE, Takes, TakesGauge, TraitMoves, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE,
+    WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -377,6 +377,7 @@ impl Checks<'_> {
                 "`resists_push`: {resists_push} is not from 0 to 100"
             ));
         }
+        let resists = self.resists(file.resists);
         self.count("strikes", file.strikes.len(), 0..=MAX_CREATURE_STRIKES);
         let mut strikes = file.strikes;
         for (name, strike) in &mut strikes {
@@ -457,7 +458,26 @@ impl Checks<'_> {
             traits,
             gives,
             resists_push,
+            resists,
         })
+    }
+
+    /// `written` by whole names. The harms are looked for once those of the packs are read ([`super::unknown_harms`]).
+    fn resists(&mut self, written: BTreeMap<String, u8>) -> BTreeMap<String, u8> {
+        self.count("resists", written.len(), 0..=MAX_CREATURE_RESISTS);
+        let mut resists = BTreeMap::new();
+        for (short, percent) in written {
+            if !(1..=100).contains(&percent) {
+                self.refuse(format!("`resists.{short}`: {percent} is not from 1 to 100"));
+            }
+            let Some(name) = self.name("resists", &short) else {
+                continue;
+            };
+            if resists.insert(name, percent).is_some() {
+                self.refuse(format!("`resists`: `{short}` is there twice"));
+            }
+        }
+        resists
     }
 
     /// The harm it names is looked for once those of the packs are read ([`super::unknown_harms`]).

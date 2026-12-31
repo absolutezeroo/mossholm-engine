@@ -45,7 +45,7 @@ fn what_cannot_be_eaten_is_refused() {
         ),
         (r#"items: ["comb"], within: 0.5"#, "`eats.do.within` is 0.5"),
         (r#"items: ["comb"], within: 33"#, "`eats.do.within` is 33"),
-        (r#"items: ["comb"], within: nan"#, "`eats.do.within`"),
+        (r#"items: ["comb"], within: NaN"#, "`eats.do.within`"),
     ] {
         let text = format!(r#"(body: "walker", does: [(name: "eats", do: eat_item({step}))])"#);
         let error = load(&[("a.ron", &text)]).unwrap_err();

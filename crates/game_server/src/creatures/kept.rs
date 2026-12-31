@@ -21,6 +21,7 @@ use game_sim::{
 use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 
 use super::statuses::Lasts;
+use super::stocks::Lacks;
 use super::{
     Came, Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, DEFAULT_CREATURES_MOST,
     Kind, Kinds, Land, floor_near, traits,
@@ -78,6 +79,8 @@ pub(super) struct Kept {
     gives: Vec<LandGiven>,
     /// The rows of those that are no more, not recorded yet.
     dropped: Vec<CreatureWrite>,
+    /// What is missing in the regions of land.
+    pub lacks: Lacks,
 }
 
 impl Default for Kept {
@@ -93,6 +96,7 @@ impl Default for Kept {
             given: BTreeSet::new(),
             gives: Vec::new(),
             dropped: Vec::new(),
+            lacks: Lacks::default(),
         }
     }
 }
@@ -116,6 +120,7 @@ impl Creatures {
             chunks,
             last,
             given,
+            lacks,
         } = index;
         Self {
             now: clock.ticks(),
@@ -124,6 +129,7 @@ impl Creatures {
                 stored: chunks.into_iter().map(ChunkKey::pos).collect(),
                 last,
                 given: given.into_iter().collect(),
+                lacks: Lacks::stored(lacks),
                 ..Kept::default()
             },
             ..Self::default()
@@ -302,6 +308,7 @@ impl Creatures {
             saves.record_creature(write, loaded);
         }
         saves.record_land_given(self.kept.gives.drain(..));
+        saves.record_land_lacks(self.kept.lacks.take_changed());
     }
 
     /// Whether the land `given` was given its creatures.

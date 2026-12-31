@@ -801,6 +801,11 @@ full. `Spawns::asked` is how many groups the files of each biome ask for in all:
 drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
+**How many live there** (`creatures/stocks.rs`, ADR 0105). `Kept::lacks` has, by file and region, what is missing in thousandths, how many of the dead nobody took the place
+of, and when it was so: nothing for a region where none died. `die` tells `is_missed` of each that was not born of two that were fed; `give_around` asks `may_come` once a place is
+found and room is left there, has `come_instead` draw of which kind each is, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once
+found whole), and goes with the tick's creatures (`record_land_lacks`). An empty region looks at the four beside, and theirs, three away at most (`FROM_FAR`). Tests: `stocks/tests.rs`.
+
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
 `TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
 player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
@@ -817,6 +822,10 @@ list waits, 1024 tables long at most, and no deed that gives begins (`Over::keep
 **How they have young** (`creatures/breeds.rs`, ADR 0102). `Creature::ready` is worked out after each thought, by the `when` of its `breeds`; `partner_of` finds the nearest that is ready too, as often as
 those of a group are looked for, and none where they are too many. The step `breed` only names it (`Thought::breeds`): `Creatures::births`, once all of the tick have thought, asks both again (`asked`), then
 makes the young where the mother stands (`make_as`), and only then has both pay. The first of two that ask finds the other ready, the second does not. One that only passes is never ready.
+
+**What the world does to them** (`creatures/suffers.rs`, ADR 0101). The rules are the players' (`gauges/harm.rs`: `harms_landing`, `harms_there`), the state of each is `Creature::suffers`: its fall, the kinds that wait, when it
+is looked at again (`Creatures::burns`). `Creatures::step` notes in `went` where each body was, or that it came to rest; `suffer`, after the blows of the tick, reads those alone. A body that walks on the ground
+reads nothing of the world for its fall. What gives a status (a harm or a fluid) is given at the start of the next tick (`harm_gives`). Tests: `suffers/tests.rs`.
 
 **What they eat of what lies** (`creatures/eats.rs`, ADR 0102). The deed's step `eat_item` is two of the mind's: `ToItem` goes to the nearest stack (`Over::lying`, lent to the ticks alone) and follows it if it is
 carried, `EatItem` asks for one (`Thought::eats`). `eat_lying`, in the frame, after what is used on creatures, has the item system take it (`ItemSystem::eat_lying`: an `ItemOp::Destroy`, and the clients see it go to the

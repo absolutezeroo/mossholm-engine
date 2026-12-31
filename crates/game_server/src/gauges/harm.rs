@@ -107,7 +107,7 @@ impl Hit {
 }
 
 /// Where a body is, and what it does.
-pub(super) struct Where<'a> {
+pub(crate) struct Where<'a> {
     pub world: &'a VoxelWorld,
     pub registry: &'a BlockRegistry,
     pub body: &'a BodyMotion,
@@ -325,52 +325,99 @@ impl Harmed {
 
     /// The harms of the fall that ends in this tick.
     fn fallen(&mut self, rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
-        let (before, feet) = at.places;
-        // Once it is held up, not as it opens: too low, that does not save it.
-        let glides = at.movement.gliding() && before.y.saturating_sub(feet.y) <= at.body.glide.fall;
-        let ends = at.movement.flying()
-            || at.movement.clinging()
-            || glides
-            || (at.fluid.and_then(|fluid| rules.flow.contact(fluid)))
-                .is_some_and(|contact| contact.resets_fall)
-            || climbs_at(at.world, at.registry, feet)
-                .flatten()
-                .is_some_and(|_| at.body.can.has(game_sim::Modes::CLIMB));
+        let ends = ends_fall(rules, at);
         let fell = self.fall.step(at.places, at.movement.on_ground, ends);
         // Until the ground, or what ends a fall as well.
         let spared = self.spared;
         self.spared &= !(ends || at.movement.on_ground);
-        let Some(fell) = fell.filter(|_| !spared) else {
-            return Vec::new();
-        };
-        let blocks = fell / SUB_BLOCK_UNITS;
-        let mut hits: Vec<Hit> = (0..)
-            .zip(rules.touch.kinds())
-            .filter_map(|(kind, harm)| {
-                let fall = harm.fall?;
-                let past = blocks.saturating_sub(i32::from(fall.free_blocks));
-                Some(Hit {
-                    kind,
-                    amount: past.max(0).saturating_mul(fall.each_block),
-                    every: 0,
-                    source: Source::Fall,
-                })
-            })
-            .filter(|hit| hit.amount > 0)
-            .collect();
-        if hits.is_empty() {
-            return hits;
-        }
-        let mut cushion = 0;
-        landed_on(at.world, at.registry, at.body.aabb(feet), |block| {
-            cushion = cushion.max(rules.touch.cushion(block));
-        });
-        for hit in &mut hits {
-            let felt = i64::from(hit.amount) * i64::from(100_u8.saturating_sub(cushion)) / 100;
-            hit.amount = i32::try_from(felt).unwrap_or(i32::MAX);
-        }
-        hits
+        fell.filter(|_| !spared)
+            .map_or_else(Vec::new, |fell| landed(rules, at, fell))
     }
+}
+
+/// One harm of the world to a body that is not a player's: its kind, how much it takes in thousandths, and the ticks before
+/// the same kind may harm it again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct WorldHarm {
+    pub kind: u16,
+    pub amount: i32,
+    pub every: u32,
+}
+
+impl From<Hit> for WorldHarm {
+    fn from(hit: Hit) -> Self {
+        Self {
+            kind: hit.kind,
+            amount: hit.amount,
+            every: hit.every,
+        }
+    }
+}
+
+/// What the fluid a body is in and the blocks it touches do to it, as to a player.
+pub(crate) fn harms_there(
+    rules: &BodyRules,
+    at: &Where<'_>,
+) -> impl Iterator<Item = WorldHarm> + use<> {
+    hits(rules, at).into_iter().map(Into::into)
+}
+
+/// What `fall` does to a body as it ends in this tick, if it does: as to a player.
+pub(crate) fn harms_landing(
+    rules: &BodyRules,
+    at: &Where<'_>,
+    fall: &mut Fall,
+) -> impl Iterator<Item = WorldHarm> + use<> {
+    let fell = fall.step(at.places, at.movement.on_ground, ends_fall(rules, at));
+    let hits = fell.map_or_else(Vec::new, |fell| landed(rules, at, fell));
+    hits.into_iter().map(Into::into)
+}
+
+/// Whether what a body is in, or how it goes, ends its fall without harm.
+fn ends_fall(rules: &BodyRules, at: &Where<'_>) -> bool {
+    let (before, feet) = at.places;
+    // Once it is held up, not as it opens: too low, that does not save it.
+    let glides = at.movement.gliding() && before.y.saturating_sub(feet.y) <= at.body.glide.fall;
+    at.movement.flying()
+        || at.movement.clinging()
+        || glides
+        || (at.fluid.and_then(|fluid| rules.flow.contact(fluid)))
+            .is_some_and(|contact| contact.resets_fall)
+        || climbs_at(at.world, at.registry, feet)
+            .flatten()
+            .is_some_and(|_| at.body.can.has(game_sim::Modes::CLIMB))
+}
+
+/// The harms of a fall of `fell` units onto what the body stands on.
+fn landed(rules: &BodyRules, at: &Where<'_>, fell: i32) -> Vec<Hit> {
+    let (_, feet) = at.places;
+    let blocks = fell / SUB_BLOCK_UNITS;
+    let mut hits: Vec<Hit> = (0..)
+        .zip(rules.touch.kinds())
+        .filter_map(|(kind, harm)| {
+            let fall = harm.fall?;
+            let past = blocks.saturating_sub(i32::from(fall.free_blocks));
+            Some(Hit {
+                kind,
+                amount: past.max(0).saturating_mul(fall.each_block),
+                every: 0,
+                source: Source::Fall,
+            })
+        })
+        .filter(|hit| hit.amount > 0)
+        .collect();
+    if hits.is_empty() {
+        return hits;
+    }
+    let mut cushion = 0;
+    landed_on(at.world, at.registry, at.body.aabb(feet), |block| {
+        cushion = cushion.max(rules.touch.cushion(block));
+    });
+    for hit in &mut hits {
+        let felt = i64::from(hit.amount) * i64::from(100_u8.saturating_sub(cushion)) / 100;
+        hit.amount = i32::try_from(felt).unwrap_or(i32::MAX);
+    }
+    hits
 }
 
 /// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most as time passes, so

@@ -5,7 +5,7 @@
     without: ["does.court", "gauges.egg", "does.lay"],
     body: "mossholm_survival:rooster",
     gauges: {
-        "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 5, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     calls: {
         "crow": (reaches: 48),

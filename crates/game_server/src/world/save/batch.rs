@@ -244,6 +244,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         // Read at start-up alone, never with a chunk.
         owed: _,
         land_given: _,
+        land_lacks: _,
         // Of players (`batch_players`) and of the world.
         new_players: _,
         joins: _,

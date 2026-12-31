@@ -105,6 +105,27 @@ fn one_struck_to_death_twice_in_a_tick_dies_once() {
     assert!(!creatures.harm(id, (&blow(), 1), by, &shipped.kinds));
 }
 
+/// Whatever one dies of, its region has one fewer, unless a player had it born.
+#[test]
+fn one_that_was_born_of_two_is_missed_by_no_region() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "dummy", 0, 0);
+    let bred = shipped.put(&mut creatures, &world, "dummy", 5, 0);
+    let row = creatures.all.get_mut(&bred).unwrap().row.as_mut();
+    row.unwrap().coat = Some(0);
+    let by = attacker(feet(0, 0, 2), None);
+    for id in [id, bred] {
+        assert!(creatures.harm(id, (&blow(), 10_000), by, &shipped.kinds));
+    }
+    let mut wild: Vec<_> = (creatures.bury(&shipped.kinds).into_iter())
+        .map(|buried| (buried.id, buried.wild))
+        .collect();
+    wild.sort();
+    let kind = shipped.kinds.named("dummy").unwrap();
+    assert_eq!(wild, [(id, Some((kind, true))), (bred, None)]);
+}
+
 #[test]
 fn one_whose_life_goes_by_itself_dies_of_it() {
     let (shipped, world) = (kinds(), field());

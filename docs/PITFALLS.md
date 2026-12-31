@@ -172,6 +172,11 @@ is fine". Former block names were checked pack by pack, so two packs claiming on
 the first took the other's blocks (audit A79); the height of the land was checked by the generator
 alone, so the content report passed a pack the server then refused (audit A76).
 
+A rule of the players that is extended to others goes through the same function, or lists what
+that one does. Fluids gave creatures their status as a command does, so that one that `extend`s
+grew without end where a player's is only renewed; and a harm that is a `kind_of` another was
+resisted by players alone.
+
 ## 5. Network code: bounds and logs at design time
 
 Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not only in review:

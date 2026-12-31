@@ -46,7 +46,7 @@ fn opened(rows: &[(CreatureKey, ChunkPos, CreatureRecord)], clock: u64) -> Creat
             .filter_map(|(_, chunk, _)| ChunkKey::of(*chunk))
             .collect(),
         last: rows.iter().map(|(key, ..)| key.get()).max().unwrap_or(0),
-        given: Vec::new(),
+        ..CreatureIndex::default()
     };
     Creatures::stored_as(index, WorldClock::at(clock))
 }

@@ -2,8 +2,11 @@
 //! the world, on the ground around the issuer or around a place. The kind is named by its full name, or by the
 //! part after the namespace when one kind alone has it. Many are spread: each has room of its own. They stay with
 //! the world as any other; `/creature_remove <within> [kind]` takes those around the issuer out of it for good.
+//! `/creature_region <kind> [missing]` says how many live in the region of the issuer (ADR 0105), or sets how many are
+//! missing there.
 
 use bevy::prelude::*;
+use game_content::creatures::POPULATION_MOST_RANGE;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, Bodies, SimPos, VoxelWorld};
 use game_voxel::BlockPos;
@@ -12,9 +15,10 @@ use lightyear::prelude::ControlledBy;
 use super::fluid::feet;
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, floor_near};
+use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, Spawns, floor_near};
 use crate::roles::CREATURE;
 use crate::session::{LinkIdentity, Sessions};
+use crate::world::ChunkGenerator;
 
 /// The most one command asks for.
 const MAX_MADE: i64 = 500;
@@ -62,6 +66,54 @@ pub(super) fn register(app: &mut App) {
         },
         creature_remove,
     );
+    let missing = ArgKind::Integer {
+        min: 0,
+        max: i64::from(*POPULATION_MOST_RANGE.end()),
+    };
+    app.add_command(
+        CommandSpec {
+            name: "creature_region".to_owned(),
+            description: "How many of a kind live in this region, or how many are missing"
+                .to_owned(),
+            capability: CREATURE.to_owned(),
+            args: vec![
+                ArgSpec::required("kind", ArgKind::Word),
+                ArgSpec::optional("missing", missing),
+            ],
+        },
+        creature_region,
+    );
+}
+
+fn creature_region(
+    In(call): In<CommandCall>,
+    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
+    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
+    generator: Option<Res<'_, ChunkGenerator>>,
+    mut creatures: ResMut<'_, Creatures>,
+) -> CommandResult {
+    let word = match call.args.first() {
+        Some(ArgValue::Word(word)) => word.as_str(),
+        _ => "",
+    };
+    let id =
+        (kinds.named(word)).ok_or_else(|| ReplyText::new("mossholm.creature.unknown", &[word]))?;
+    let missing = match call.args.get(1) {
+        Some(ArgValue::Integer(missing)) => u16::try_from(*missing).ok(),
+        _ => None,
+    };
+    let none = "mossholm.creature.no_player";
+    let at = feet(&call, &sessions, &links, &players, none)?;
+    let biomes = (generator.as_ref()).map_or_else(Default::default, |land| land.biomes_at(at));
+    let name = kinds.get(id).map_or(word, |kind| kind.name.as_str());
+    let stock = (spawns.as_ref())
+        .and_then(|spawns| creatures.region_stock((id, at), spawns, biomes, missing))
+        .ok_or_else(|| ReplyText::new("mossholm.creature.no_region", &[name]))?;
+    let live = format!("{:.1}", stock.live);
+    let (most, to_come) = (stock.most.to_string(), stock.to_come.to_string());
+    let said = [name, &live, &most, &to_come];
+    Ok(ReplyText::new("mossholm.creature.region", &said))
 }
 
 fn creature_remove(
@@ -224,6 +276,8 @@ mod tests {
             // Nor is anything around the console.
             ("creature_remove 9 nobody", "unknown", 12),
             ("creature_remove 9", "no_player", 12),
+            ("creature_region nobody", "unknown", 12),
+            ("creature_region cow 2", "no_player", 12),
         ] {
             let key = format!("mossholm.creature.{key}");
             assert_eq!(said(&mut app, owner, line), key, "{line}");

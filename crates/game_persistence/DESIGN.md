@@ -179,7 +179,8 @@ had left at the row's `saved` (`20261231120000_creature_statuses`). How much soo
 `sooner`; what one that was born has from its parents is in `coat`, and in `creature_trait`, 16 at most: rows that its first
 write makes and no other changes (`20261231180000_creature_traits`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
 this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
-file of `world/spawns/`, in the transaction of the creatures themselves. Tests: `writer/load/tests.rs`, and the kill test's workload,
+file of `world/spawns/`, in the transaction of the creatures themselves; `creature_lack` what is missing in the regions where some died (`20261231210000_creature_lack`, ADR 0105),
+by the same files, one row each until nothing is, all read at the start with the land (`creatures_blocking`). Tests: `writer/load/tests.rs`, and the kill test's workload,
 where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.
 
 ### Probe and backups

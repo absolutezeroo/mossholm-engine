@@ -9,7 +9,8 @@
 //! drawn, and none of the others makes room for them.
 //!
 //! **Over time**: every second, each player draws for each file whether some come, around them and out of the
-//! sight of all. The cost follows the players, never the world (INV-30).
+//! sight of all. The cost follows the players, never the world (INV-30). Of a file with a `population`, as many as the region
+//! has for them ([`super::stocks`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +29,7 @@ use super::light::{WorldDaylight, level, of_the_sky};
 use super::mind::{Draws, is_between};
 use super::rules::hours;
 use super::senses::{apart, sees_through, turned_from};
+use super::stocks::Population;
 use super::way::{Around, Wet, ahead};
 use super::{
     Came, Comes, CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, corners,
@@ -61,30 +63,31 @@ const SEEN_ASIDE: f32 = 75.0;
 /// What the `world/spawns/` files say, for the blocks and the land of the world.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Spawns {
-    rules: Vec<Spawn>,
+    pub(super) rules: Vec<Spawn>,
     /// How many groups the files that name each biome of the land ask for in all, for one piece.
     asked: BTreeMap<u8, f32>,
     seed: u64,
 }
 
 #[derive(Clone, PartialEq, Debug)]
-struct Spawn {
+pub(super) struct Spawn {
     /// `pack:name` of the file.
-    name: String,
-    kind: KindId,
+    pub name: String,
+    pub kind: KindId,
     with_land: Option<SpawnWithLand>,
     over_time: Option<SpawnOverTime>,
-    place: Place,
+    pub place: Place,
     hours: Option<(u32, u32)>,
     /// Who else comes with each group, and how many.
-    with: Vec<(KindId, (u8, u8))>,
+    pub with: Vec<(KindId, (u8, u8))>,
     passing: Option<Passing>,
+    pub population: Option<Population>,
 }
 
 /// Where: all that is there must hold.
 #[derive(Clone, PartialEq, Debug)]
-struct Place {
-    biomes: Option<Places>,
+pub(super) struct Place {
+    pub biomes: Option<Places>,
     on: Option<BTreeSet<BlockType>>,
     /// The fluids it is in, on no floor.
     fluids: Option<BTreeSet<BlockType>>,
@@ -129,6 +132,8 @@ impl Spawns {
                     let after = (leaves.after_s * TICK_HZ as f32).round() as u64;
                     Passing::new(leaves.beyond, after)
                 }),
+                population: (says.population)
+                    .map(|population| Population::new(population, says.leaves.is_none())),
             })
         };
         let rules: Vec<Spawn> = creatures.spawns().filter_map(ready).collect();
@@ -472,6 +477,43 @@ impl Creatures {
         }
     }
 
+    /// One comes to each of `group` in the place of one that died: of the kind of `rule` or of those `with` it, as often as its
+    /// file has of each with the land. No young: they come with the land, or are born.
+    fn come_instead(
+        &mut self,
+        (rule, kinds): (&Spawn, &Kinds),
+        group: Vec<SubBlockPos>,
+        land: Land<'_>,
+        most: usize,
+        draws: &mut Draws,
+    ) {
+        let often = |(least, most): (u8, u8)| f32::from(least) + f32::from(most);
+        let own = rule.with_land.map_or((1, 1), |says| says.group);
+        let grown = |id: KindId| kinds.get(id).filter(|kind| kind.rules.grows.is_none());
+        let mut who = vec![(rule.kind, often(own))];
+        who.extend(
+            (rule.with.iter())
+                .filter(|(id, _)| grown(*id).is_some())
+                .map(|&(id, count)| (id, often(count))),
+        );
+        let all: f32 = who.iter().map(|(_, often)| often).sum();
+        for feet in group {
+            let mut drawn = draws.share() * all;
+            let found = who.iter().find(|(_, often)| {
+                drawn -= often;
+                drawn < 0.0
+            });
+            let id = found.map_or(rule.kind, |(id, _)| *id);
+            let Some(kind) = kinds.get(id) else {
+                continue;
+            };
+            let made = self.comes_to(feet, (rule, id, kind), land, most, draws);
+            if made == Err(NotMade::TooMany) {
+                return;
+            }
+        }
+    }
+
     fn comes_to(
         &mut self,
         feet: SubBlockPos,
@@ -578,10 +620,22 @@ impl Creatures {
             if room == 0 {
                 return;
             }
+            let region = self.region_of(rule, first.block());
+            let may = region.map_or(usize::MAX, |region| self.may_come(rule, region, draws));
+            if may == 0 {
+                return;
+            }
             let count = draws.between(says.group);
             let mut group = site.group(kind, &rule.place, (first, count), draws);
             group.retain(|&feet| is_out_of_sight(feet));
-            group.truncate(room);
+            group.truncate(room.min(may));
+            if let Some(region) = region.filter(|_| rule.passing.is_none()) {
+                let before = self.all.len();
+                self.come_instead((rule, kinds), group, site.land, most, draws);
+                let came = self.all.len().saturating_sub(before);
+                self.took_places(rule, region, came);
+                return;
+            }
             self.come(
                 (rule, kind, kinds),
                 (group, &is_out_of_sight),
@@ -677,4 +731,4 @@ pub(super) fn make_spawns(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

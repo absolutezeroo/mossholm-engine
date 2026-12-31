@@ -6,7 +6,9 @@
         // Up as one comes near its young, or strikes it: it makes it strike.
         "anger": (max: 100, start: 0, changes: [(each_s: -5)]),
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 24, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 24, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -5)]),
         "hunger": (max: 100, start: 50, changes: [(each_s: -0.2)]),
     },
@@ -45,6 +47,8 @@
         (name: "go_back", weight: 2, when: not(home_within(60)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // It gives way, at a walk: nobody hurries it.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
             do: flee(from: cause("fear"), to: 22, pace: walk)),
@@ -77,7 +81,7 @@
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         // What lies on the ground that it would take from a hand: the nearest, one at a time.
-        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fruits", "#raw_meat", "#raw_fish"], within: 16), then: [
+        (name: "find_food", rank: 2, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fruits", "#raw_meat", "#raw_fish"], within: 16), then: [
             act(name: "graze", s: (1.5, 3)),
             adds(gauge: "hunger", amount: 20),
         ], again_s: (2, 6)),

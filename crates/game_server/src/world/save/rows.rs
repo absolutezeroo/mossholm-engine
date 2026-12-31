@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_persistence::{
     CellWrite, ChunkKey, ColumnKey, CreatureKey, CreatureWrite, FluidRecord, FluidWrite,
-    JournalEdit, LandGiven, LyingPlace, LyingWrite, MetaChange, ModSpace, ModWrite, OwedChunk,
-    OwedGive, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite, WorkRecord,
-    WorkWrite,
+    JournalEdit, LandGiven, LandLack, LyingPlace, LyingWrite, MetaChange, ModSpace, ModWrite,
+    OwedChunk, OwedGive, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
+    WorkRecord, WorkWrite,
 };
 use game_protocol::ItemId;
 use game_voxel::{ChunkPos, LocalPos};
@@ -44,6 +44,8 @@ pub(super) struct TickRows {
     pub(super) creatures: BTreeMap<CreatureKey, CreatureWrite>,
     /// The land that was given its creatures.
     pub(super) land_given: Vec<LandGiven>,
+    /// What is missing in the regions of land (ADR 0105), by the file that brings them: each one's latest.
+    pub(super) land_lacks: BTreeMap<(String, ColumnKey), LandLack>,
     /// What mods keep on blocks, set or gone: each cell's latest.
     pub(super) data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
     /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
@@ -68,6 +70,7 @@ impl TickRows {
             owed,
             creatures,
             land_given,
+            land_lacks,
             data,
             work,
             fluids,
@@ -83,6 +86,7 @@ impl TickRows {
             && owed.is_empty()
             && creatures.is_empty()
             && land_given.is_empty()
+            && land_lacks.is_empty()
             && data.is_empty()
             && work.is_empty()
             && fluids.is_empty()
@@ -106,6 +110,7 @@ impl TickRows {
             creatures,
             // Of no chunk.
             land_given: _,
+            land_lacks: _,
             data,
             work,
             fluids,
@@ -135,6 +140,7 @@ impl TickRows {
             owed,
             creatures,
             land_given,
+            land_lacks,
             data,
             work,
             fluids,
@@ -198,6 +204,7 @@ impl TickRows {
                 .collect(),
             creatures: creatures.into_values().collect(),
             land_given,
+            land_lacks: land_lacks.into_values().collect(),
             meta,
             mod_data: (mod_data.into_iter())
                 .map(|((pack, space, key), value)| ModWrite {

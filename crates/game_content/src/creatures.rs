@@ -33,8 +33,9 @@ pub use breeds::{
 pub use load::load_creatures;
 pub use spawns::{
     LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
-    MAX_SPAWNS, SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile,
-    SpawnLeaves, SpawnOverTime, SpawnPlace, SpawnWithLand, unknown_biomes,
+    MAX_SPAWNS, POPULATION_MOST_RANGE, POPULATION_S_RANGE, REGION_RANGE, REGION_STEP,
+    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile, SpawnLeaves,
+    SpawnOverTime, SpawnPlace, SpawnPopulation, SpawnWithLand, unknown_biomes,
 };
 
 /// The most creatures a set of packs may have.
@@ -50,6 +51,8 @@ pub const MAX_DEEDS: usize = 64;
 pub const MAX_STEPS: usize = 8;
 /// The most gauges of a creature.
 pub const MAX_CREATURE_GAUGES: usize = 16;
+/// The most kinds of harm a creature resists.
+pub const MAX_CREATURE_RESISTS: usize = 16;
 /// The most others a creature feels something for.
 pub const MAX_FEELINGS: usize = 16;
 /// The most worths that make the weight of a deed.
@@ -169,7 +172,7 @@ pub struct CreatureChangeFile {
     /// `"#pack:name"`: those of these packs that are in it by their own files. One of this pack says it in its own file.
     pub creatures: Vec<String>,
     /// What changes, in the words of a creature's own file; a name without its pack is of this pack, a gauge of
-    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `traits`, `does`, `takes` or `shows`
+    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `traits`, `resists`, `does`, `takes` or `shows`
     /// takes the place of the one of the same name, and a new one comes after those there, but in `takes` and `shows`, where it comes
     /// before them, since the first that fits is done, or shown; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
     /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
@@ -228,13 +231,13 @@ pub struct CreatureChangeFile {
 #[serde(deny_unknown_fields)]
 pub struct CreatureFile {
     /// Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise.
-    /// `gauges`, `calls`, `strikes`, `traits`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the
+    /// `gauges`, `calls`, `strikes`, `traits`, `resists`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the
     /// place of the other's, a new one comes after them. Any other field that is written here is the whole of it.
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
     /// What it does not take from the one it is based on: a field (`"group"`), or an entry of one
-    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"traits.timid"`, `"shows.bare"`).
+    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"traits.timid"`, `"shows.bare"`, `"resists.fall"`).
     #[serde(default)]
     pub without: Vec<String>,
     /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the
@@ -316,6 +319,11 @@ pub struct CreatureFile {
     /// says, 100 not at all.
     #[serde(default)]
     pub resists_push: Option<u8>,
+    /// How much of each kind of harm does nothing to it, in percent, 1 to 100, by the name of the harm, a file of
+    /// `rules/harms/`: `{"fall": 100}` for one that lands on its feet. A harm that is a `kind_of` it counts too. 16 at most. What hurts by harms that do nothing at all to
+    /// it, a fluid or a block, is a way like any other to it. A status it has adds its own to these.
+    #[serde(default)]
+    pub resists: BTreeMap<String, u8>,
 }
 
 /// A way a creature strikes others.
@@ -1199,6 +1207,8 @@ pub struct Creature {
     pub gives: Option<String>,
     /// In percent, 100 at most.
     pub resists_push: u8,
+    /// In percent, 100 at most, by the whole name of the harm ([`unknown_harms`]).
+    pub resists: BTreeMap<String, u8>,
 }
 
 impl Creature {
@@ -1236,19 +1246,19 @@ pub fn unknown_tables(creatures: &PackCreatures, loot: &PackLoot) -> Vec<Content
         .collect()
 }
 
-/// What `creatures` strike with that is no kind of harm of `harms`, which may be read after them.
+/// What `creatures` strike with, or resist, that is no kind of harm of `harms`, which may be read after them.
 #[must_use]
 pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<ContentError> {
     let mut unknown = Vec::new();
     for (name, creature) in creatures.iter() {
-        for (strike, says) in &creature.strikes {
-            if harms.get(&says.harm).is_none() {
-                let harm = &says.harm;
+        let strikes = (creature.strikes.iter())
+            .map(|(strike, says)| (format!("strikes.{strike}.harm"), &says.harm));
+        let resists = (creature.resists.keys()).map(|harm| ("resists".to_owned(), harm));
+        for (at, harm) in strikes.chain(resists) {
+            if harms.get(harm).is_none() {
                 unknown.push(ContentError::Creature {
                     at: format!("creature `{name}`"),
-                    message: format!(
-                        "`strikes.{strike}.harm`: no loaded pack has the harm `{harm}`"
-                    ),
+                    message: format!("`{at}`: no loaded pack has the harm `{harm}`"),
                 });
             }
         }

@@ -195,7 +195,7 @@ impl<'a> Changes<'a> {
             for part in &one.says.without {
                 if !found.contains(&(at, part.clone())) {
                     let message = format!(
-                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`, `shows.name`, `traits.name`)"
+                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`, `shows.name`, `traits.name`, `resists.pack:name`)"
                     );
                     errors.push(problem(&one.file, message));
                 }
@@ -279,6 +279,7 @@ fn parts(says: &CreatureFile) -> Parts {
         grows,
         breeds,
         traits,
+        resists,
     } = says;
     let mut parts: Parts = without.iter().map(|part| (part.clone(), None)).collect();
     let whole = [
@@ -303,6 +304,7 @@ fn parts(says: &CreatureFile) -> Parts {
     .chain(calls.iter().map(|(name, call)| ("calls", name, text(call))))
     .chain((strikes.iter()).map(|(name, strike)| ("strikes", name, text(strike))))
     .chain((traits.iter()).map(|(name, one)| ("traits", name, text(one))))
+    .chain((resists.iter()).map(|(name, percent)| ("resists", name, text(percent))))
     .chain(does.iter().map(|deed| ("does", &deed.name, text(deed))))
     .chain(takes.iter().map(|rule| ("takes", &rule.name, text(rule))))
     .chain(shows.iter().map(|one| ("shows", &one.name, text(one))));

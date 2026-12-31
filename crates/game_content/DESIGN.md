@@ -590,7 +590,7 @@ with the names its own pack and those that changed it may say (`Written::needs`)
 `src/creatures/tests/changes.rs`.
 
 `world/spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
-or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole, but for those that another pack `replaces`. Biomes are held against the land
+or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole, but for those that another pack `replaces`. `population` (ADR 0105) goes with `over_time` alone. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.
 
 `load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that

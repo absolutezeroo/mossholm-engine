@@ -142,7 +142,7 @@ impl Checks<'_> {
                 // What another file leaves out is told with that file, and that it is based on none is told already.
                 if !there && at == 0 && one.says.based_on.is_some() {
                     self.refuse(format!(
-                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`, `traits.name`, `shows.name`)"
+                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`, `traits.name`, `shows.name`, `resists.name`)"
                     ));
                 }
             }
@@ -172,11 +172,16 @@ pub(super) fn said_twice(checks: &mut Checks<'_>, one: &Written<'_>) {
         whole(&mut name, one.pack);
         ("gauges", name)
     });
+    let resists = (says.resists.keys()).map(|name| {
+        let mut name = name.clone();
+        whole(&mut name, one.pack);
+        ("resists", name)
+    });
     let deeds = says.does.iter().map(|deed| ("does", deed.name.clone()));
     let rules = says.takes.iter().map(|rule| ("takes", rule.name.clone()));
     let shows = says.shows.iter().map(|one| ("shows", one.name.clone()));
     let mut seen = BTreeSet::new();
-    for (field, name) in gauges.chain(deeds).chain(rules).chain(shows) {
+    for (field, name) in gauges.chain(resists).chain(deeds).chain(rules).chain(shows) {
         if !seen.insert((field, name.clone())) {
             checks.refuse(format!("`{field}`: two are named `{name}`"));
         }
@@ -220,6 +225,7 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
         grows,
         breeds,
         traits,
+        resists,
     } = over;
     fn one<T>(all: &mut Option<T>, over: Option<T>) {
         if over.is_some() {
@@ -273,15 +279,16 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
     one(&mut all.grows, grows);
     one(&mut all.breeds, breeds);
     all.traits.extend(traits);
+    all.resists.extend(resists);
 }
 
-/// What a `without` of the pack `pack` names, a gauge by its whole name.
+/// What a `without` of the pack `pack` names, a gauge or a harm by its whole name.
 pub(super) fn whole_part(part: &str, pack: &str) -> String {
     match part.split_once('.') {
-        Some(("gauges", name)) => {
+        Some((field @ ("gauges" | "resists"), name)) => {
             let mut name = name.to_owned();
             whole(&mut name, pack);
-            format!("gauges.{name}")
+            format!("{field}.{name}")
         }
         _ => part.to_owned(),
     }
@@ -305,6 +312,7 @@ fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
         Some(("strikes", name)) => all.strikes.remove(name).is_some(),
         Some(("traits", name)) => all.traits.remove(name).is_some(),
         Some(("gauges", name)) => all.gauges.remove(name).is_some(),
+        Some(("resists", name)) => all.resists.remove(name).is_some(),
         Some(_) => false,
         None => match part {
             "tags" => list(&mut all.tags),
@@ -327,6 +335,7 @@ fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
             "grows" => all.grows.take().is_some(),
             "breeds" => all.breeds.take().is_some(),
             "traits" => !std::mem::take(&mut all.traits).is_empty(),
+            "resists" => !std::mem::take(&mut all.resists).is_empty(),
             _ => false,
         },
     }
@@ -381,11 +390,19 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
         grows,
         breeds,
         traits,
+        resists,
     } = file;
     for name in body.iter_mut().chain(gives) {
         each(name);
     }
     all_of(tags, each);
+    *resists = std::mem::take(resists)
+        .into_iter()
+        .map(|(mut name, percent)| {
+            each(&mut name);
+            (name, percent)
+        })
+        .collect();
     *gauges = std::mem::take(gauges)
         .into_iter()
         .map(|(mut name, mut rules)| {

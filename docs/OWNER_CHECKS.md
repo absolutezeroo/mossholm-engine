@@ -475,6 +475,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzw. **Animals that eat what lies** (`docs/specs/creatures.md`, V7d), neither built nor tested yet: throw a stack of hay before three sheep. Do they come, stop before it rather than on it, lower their heads,
     and does the stack go down by one each time, until they have enough? Again with a fence between one stack and them, and another in the open. Seeds before hens, by a dropper or on a belt. Two ewes and a ram fed so
     alone: do lambs come? Leave raw beef near a wolf or a bear, and stay far: does it come? Is it a nuisance that a fox eats the meat of a hen you killed, before you pick it up?
+11zzx. **What the world does to animals** (`docs/specs/creatures.md`, "What the world does to one"), neither built nor tested yet: strike a cow off a cliff of ten blocks: is it hurt as it lands, and is that seen and heard? A hen or
+    a goat from the same place: nothing. Pour lava beside a sheep that rests: does it burn, run, and die? A pig on `magma_block`: does it walk off it? A cow in a deep lake swims up and out; shut in under water, it
+    drowns after fifteen seconds or so. Watch a herd near a cliff and a lake for some minutes: does any hurt itself by itself?
+11zzy. **Hunted out, and back** (`docs/specs/creatures.md`, V10, ADR 0105), neither built nor tested yet: among sheep, `/creature_region sheep`: how many live there? Kill two and ask again. `/creature_region sheep 8` empties the
+    region: walk about for some minutes, does none come? `/creature_region sheep 0`, with two dead before it: nothing more is to come. Kill three, leave for the time one takes (half an hour a sheep, ten minutes a rabbit): do they
+    come back, out of your sight, and no more than died? In a world played before, do wolves you killed come back now? Fish one place out: is it empty for a while? Are these times too long or too short?
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?

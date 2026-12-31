@@ -719,6 +719,12 @@ impl Mind {
     /// What the statuses of its body change of its gauges, beside its traits, from the tick `now` on.
     pub fn sway(&mut self, rules: &Rules, mut sway: Sway, now: u64) {
         sway.paces = paces(rules, &self.inner.traits);
+        for (harm, own) in &rules.resists {
+            match sway.resists.iter_mut().find(|(name, _)| name == harm) {
+                Some((_, percent)) => *percent = percent.saturating_add(*own).min(100),
+                None => sway.resists.push((harm.clone(), *own)),
+            }
+        }
         rules.gauges.set_sway(&mut self.inner.needs, sway, now);
         let doing = self.inner.needs.doing();
         rules.gauges.step(&mut self.inner.needs, doing, now);

@@ -5,7 +5,7 @@
     body: "mossholm_survival:polar_bear",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 28, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 28, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     senses: (sees: (range: 24, angle: 240, dark: 1), hears: 1.2, smells: 48),
     feels: [
@@ -32,7 +32,7 @@
         ], again_s: (180, 400)),
         (name: "roam", weight: 4, do: wander(within: 32), again_s: (2, 8)),
         // Meat and fish that lie, which it smells from afar.
-        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat", "#raw_fish"], within: 16), then: [
+        (name: "find_food", rank: 2, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat", "#raw_fish"], within: 16), then: [
             act(name: "graze", s: (4, 8)),
             adds(gauge: "hunger", amount: 25),
         ], again_s: (2, 6)),

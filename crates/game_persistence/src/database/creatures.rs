@@ -4,7 +4,7 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::chunk::time_to_db;
 use crate::creature::{
-    CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, StoredTrait, StoredTrust,
+    CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, LandLack, StoredTrait, StoredTrust,
 };
 use crate::{ChunkKey, DbError, StoredGauge, StoredStatus, TickBatch};
 
@@ -16,6 +16,9 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     }
     if batch.land_given.iter().any(|given| !given.is_valid()) {
         return refused("land given by a file that has no name");
+    }
+    if batch.land_lacks.iter().any(|lack| !lack.is_valid()) {
+        return refused("a region that lacks what none may");
     }
     Ok(())
 }
@@ -46,6 +49,42 @@ pub(super) async fn write(
         .execute(&mut **tx)
         .await?;
     }
+    for lack in &batch.land_lacks {
+        put_lack(tx, lack).await?;
+    }
+    Ok(())
+}
+
+async fn put_lack(
+    tx: &mut Transaction<'static, Sqlite>,
+    LandLack {
+        spawn,
+        region,
+        lack,
+        gone,
+        since,
+    }: &LandLack,
+) -> Result<(), DbError> {
+    if (*lack, *gone) == (0, 0) {
+        sqlx::query("DELETE FROM creature_lack WHERE spawn = ?1 AND region = ?2")
+            .bind(spawn)
+            .bind(region.get())
+            .execute(&mut **tx)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO creature_lack (spawn, region, lack, gone, since) VALUES (?1, ?2, ?3, ?4, ?5) \
+         ON CONFLICT (spawn, region) DO UPDATE SET lack = excluded.lack, gone = excluded.gone, \
+         since = excluded.since",
+    )
+    .bind(spawn)
+    .bind(region.get())
+    .bind(lack)
+    .bind(gone)
+    .bind(time_to_db(*since))
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -171,7 +210,7 @@ async fn put(
     Ok(())
 }
 
-/// Where creatures are, the highest number ever given and the land that was given its own. A key that is no
+/// Where creatures are, the highest number ever given, the land that was given its own and the regions that lack some. A key that is no
 /// chunk of the world is left out: nobody ever goes there.
 pub(super) async fn index(writer: &SqlitePool) -> Result<CreatureIndex, DbError> {
     let chunks: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT chunk FROM creature")
@@ -190,11 +229,20 @@ pub(super) async fn index(writer: &SqlitePool) -> Result<CreatureIndex, DbError>
     )
     .fetch_all(writer)
     .await?;
+    let lacks: Vec<(Option<String>, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT CASE WHEN length(CAST(spawn AS BLOB)) <= 64 THEN spawn END, region, lack, gone, since \
+         FROM creature_lack ORDER BY spawn, region",
+    )
+    .fetch_all(writer)
+    .await?;
     Ok(CreatureIndex {
         chunks: chunks.into_iter().filter_map(ChunkKey::from_raw).collect(),
         last: last.max(0),
         given: (given.into_iter())
             .map(|(spawn, piece)| LandGiven::from_db(spawn, piece))
+            .collect::<Result<_, _>>()?,
+        lacks: (lacks.into_iter())
+            .map(LandLack::from_db)
             .collect::<Result<_, _>>()?,
     })
 }

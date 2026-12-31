@@ -2,6 +2,9 @@
 (
     creature: "frog",
     with_land: (one_in: 3, group: (2, 5)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 18),
+    population: (most: 18, back_s: 600, from_beside_s: 2400),
     where: (
         in: ["water"],
         biomes: [

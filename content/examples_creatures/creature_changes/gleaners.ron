@@ -1,0 +1,14 @@
+// The game's donkeys eat grain that lies too, beside the hay and the fruits of their own file: throw some, or let a machine do
+// it. A deed of its own beside theirs, so that both hold. What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:donkey"],
+    changes: (
+        does: [
+            (name: "glean", rank: 3, by: [low("mossholm_survival:hunger")], when: gauge(name: "mossholm_survival:hunger", under: 85),
+                do: eat_item(items: ["#mossholm_survival:grains"], within: 6), then: [
+                    act(name: "graze", s: (1, 2)),
+                    adds(gauge: "mossholm_survival:hunger", amount: 10),
+                ], again_s: (2, 6)),
+        ],
+    ),
+)

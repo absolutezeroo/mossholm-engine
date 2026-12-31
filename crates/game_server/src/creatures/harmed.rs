@@ -1,4 +1,4 @@
-//! Creatures harmed (ADR 0101), by a player or by another creature: the bodies a blow may meet, put back to where its attacker saw them; what a
+//! Creatures harmed (ADR 0101), by a player, by another creature or by the world ([`super::suffers`]): the bodies a blow may meet, put back to where its attacker saw them; what a
 //! harm takes from one, by the gauge of its own that the kind of harm names; and its death.
 //!
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
@@ -13,12 +13,15 @@ use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
 use super::yields::Tables;
-use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
+use super::{
+    CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK, Spawns,
+    corners,
+};
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
-use crate::world::ChunkSaves;
+use crate::world::{ChunkGenerator, ChunkSaves};
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -148,8 +151,9 @@ impl Creatures {
         let Some(kind) = kinds.get(creature.kind) else {
             return false;
         };
-        let amount = creature.lasts.resisted(&harm.name, amount);
         let rules = &kind.rules;
+        let own = rules.resists(&harm.name);
+        let amount = creature.lasts.resisted(&harm.name, own, amount);
         let named = |(name, _): &(Box<str>, _)| **name == *harm.takes_from;
         let Some(gauge) = rules.measures.iter().position(named) else {
             return false;
@@ -172,6 +176,9 @@ impl Creatures {
                 by: by.and_then(|met| met.who.player()),
                 by_creature: by.and_then(|met| met.who.creature()),
             }));
+            if let Some(status) = &harm.gives {
+                self.harm_gives.push((id, status.as_str().into()));
+            }
             self.thinks_soon(id);
             self.write_by(id, now);
         }
@@ -227,8 +234,12 @@ impl Creatures {
                 continue;
             };
             let kind = kinds.get(creature.kind);
+            // One born of two that a player fed has its coat of one of them: it is nobody's loss.
+            let is_wild = creature.row.is_none_or(|row| row.coat.is_none());
+            let stays = creature.row.is_some();
             buried.push(Buried {
                 id,
+                wild: is_wild.then_some((creature.kind, stays)),
                 kind: kind.map_or_else(String::new, |kind| kind.name.as_str().to_owned()),
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
@@ -263,6 +274,8 @@ pub(super) enum DiesOf {
 /// One that died.
 pub(super) struct Buried {
     id: CreatureId,
+    /// Its kind, if the region it lived in has one fewer without it, and whether it was saved with the world.
+    wild: Option<(KindId, bool)>,
     kind: String,
     feet: SubBlockPos,
     /// A table of the packs' loot.
@@ -283,6 +296,7 @@ pub(super) fn die(
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,
+    (spawns, generator): (Option<Res<'_, Spawns>>, Option<Res<'_, ChunkGenerator>>),
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
     mut commands: Commands<'_, '_>,
@@ -295,6 +309,7 @@ pub(super) fn die(
     for buried in creatures.bury(&kinds) {
         let Buried {
             id,
+            wild,
             kind,
             feet,
             gives,
@@ -310,6 +325,11 @@ pub(super) fn die(
             DiesOf::Itself | DiesOf::Blow(..) => None,
         };
         let cell = feet.block();
+        if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
+            let biomes = generator.as_deref();
+            let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
+            creatures.is_missed((kind, cell), spawns, biomes);
+        }
         let how = match of {
             DiesOf::Blow(with, _) => (Way::Broken, with),
             DiesOf::Itself => (Way::Changed, None),

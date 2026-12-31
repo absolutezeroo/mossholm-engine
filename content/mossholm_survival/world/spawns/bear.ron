@@ -2,6 +2,9 @@
 (
     creature: "bear",
     with_land: (one_in: 70, group: (1, 1)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 2),
+    population: (most: 2, back_s: 7200, from_beside_s: 21600),
     with: [
         (creature: "bear_cub", count: (0, 2)),
     ],

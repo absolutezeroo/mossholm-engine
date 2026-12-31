@@ -4,10 +4,12 @@
     body: "mossholm_survival:ibex",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     // It goes down what others go round.
     ways: (fluids: wades, drops: 9, likes: ["#rock"]),
+    // Sure of foot.
+    resists: {"fall": 100},
     senses: (sees: (range: 34, angle: 320), hears: 1.8, smells: 12),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 24, each_s: 120, at_once: 30),
