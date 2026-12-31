@@ -1,5 +1,6 @@
 -- A first task: hold ten coins at once, then make anything twice. What a player holds is asked, never added up from
--- what it picks up: a coin thrown, or left by a chest that breaks, may be picked up again and again.
+-- what it picks up: a coin thrown, or left by a chest that breaks, may be picked up again and again. To count what is
+-- gathered instead, see harvest.luau.
 local COIN = "examples:coin"
 local COINS, MADE = 10, 2
 

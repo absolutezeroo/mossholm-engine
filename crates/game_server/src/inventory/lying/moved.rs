@@ -161,8 +161,10 @@ impl ItemSystem<'_, '_> {
         };
         apply_across(&mut sides, &op);
         inventory.revision = inventory.revision.wrapping_add(1);
-        let thrown = (body, lifetime, None);
-        floor.comes((chunk, to.slot), thrown, items, &mut self.saves);
+        // Neither gathered nor thrown by a player: nothing says how it came in the block.
+        let of_nobody = (None, None);
+        let at = (chunk, to.slot);
+        floor.comes(at, (body, lifetime), of_nobody, items, &mut self.saves);
         Ok(())
     }
 }

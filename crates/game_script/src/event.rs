@@ -8,12 +8,13 @@ use crate::bindings::{
     ContainersTakingEvent, CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent,
     CreaturesHarmedEvent, CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent,
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
-    GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
-    ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
-    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent,
-    StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    GroundPickingUpEvent, GroundThrowingEvent, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
     TransactionsEndedEvent, WeatherChangedEvent,
 };
 
@@ -41,14 +42,19 @@ pub enum Event {
     BlocksItemRested(BlocksItemRestedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsCrafted(ItemsCraftedEvent),
-    /// Asked before it is made, by [`ScriptHost::give`](crate::ScriptHost::give): never to be queued.
+    /// Asked before it is made, by [`ScriptHost::change_gives`](crate::ScriptHost::change_gives): never to be queued.
     ItemsBlockGives(ItemsBlockGivesEvent),
+    ItemsCreatureGives(ItemsCreatureGivesEvent),
     ItemsUsed(ItemsUsedEvent),
     /// Asked before the action, as [`Self::BlocksBreaking`].
+    ItemsCrafting(ItemsCraftingEvent),
     ItemsWearing(ItemsWearingEvent),
     ItemsTakingOff(ItemsTakingOffEvent),
     ItemsWorn(ItemsWornEvent),
     ItemsTakenOff(ItemsTakenOffEvent),
+    /// Asked before, as [`Self::BlocksBreaking`].
+    GroundPickingUp(GroundPickingUpEvent),
+    GroundThrowing(GroundThrowingEvent),
     GroundPickedUp(GroundPickedUpEvent),
     GroundThrown(GroundThrownEvent),
     PlayersJoined(PlayersJoinedEvent),
@@ -102,7 +108,21 @@ pub enum Event {
     CreaturesDeed(CreaturesDeedEvent),
 }
 
+/// Whether a script that hears `hook` is asked to change what something gives.
+pub(crate) fn changes_gives(hook: Hook) -> bool {
+    matches!(hook, Hook::ItemsBlockGives | Hook::ItemsCreatureGives)
+}
+
 impl Event {
+    /// What it gives, for the scripts to change; `None` for an event that gives nothing.
+    pub(crate) fn gives(&mut self) -> Option<&mut Vec<Stack>> {
+        match self {
+            Self::ItemsBlockGives(giving) => Some(&mut giving.gives),
+            Self::ItemsCreatureGives(giving) => Some(&mut giving.gives),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn hook(&self) -> Hook {
         match self {
@@ -120,11 +140,15 @@ impl Event {
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsCrafted(_) => Hook::ItemsCrafted,
             Self::ItemsBlockGives(_) => Hook::ItemsBlockGives,
+            Self::ItemsCreatureGives(_) => Hook::ItemsCreatureGives,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
+            Self::ItemsCrafting(_) => Hook::ItemsCrafting,
             Self::ItemsWearing(_) => Hook::ItemsWearing,
             Self::ItemsTakingOff(_) => Hook::ItemsTakingOff,
             Self::ItemsWorn(_) => Hook::ItemsWorn,
             Self::ItemsTakenOff(_) => Hook::ItemsTakenOff,
+            Self::GroundPickingUp(_) => Hook::GroundPickingUp,
+            Self::GroundThrowing(_) => Hook::GroundThrowing,
             Self::GroundPickedUp(_) => Hook::GroundPickedUp,
             Self::GroundThrown(_) => Hook::GroundThrown,
             Self::PlayersJoined(_) => Hook::PlayersJoined,

@@ -1,4 +1,5 @@
-//! What scripts make of what a block gives: each in its turn, and never less than the packs say because one fails.
+//! What scripts make of what a block or a creature gives: each in its turn, and never less than the packs say because one
+//! fails.
 
 use super::*;
 use crate::limits::MOST_STACKS;
@@ -246,4 +247,137 @@ fn every_script_answers_for_a_block_or_none() {
     assert_eq!(run(&mut host).not_asked, 1);
     let counted = host.take_stats(None).into_iter().map(|of| of.events);
     assert_eq!(counted.collect::<Vec<_>>(), [1, 1]);
+}
+
+/// What was given to be made with data or a tooltip: the pack, the item, how many and in how many stacks.
+type Carried = Vec<(String, String, u32, u32)>;
+
+/// What the scripts of `host` make of `gives`, and what they add that carries something, `takes` of them at most.
+fn carried(
+    host: &mut ScriptHost<Flat>,
+    gives: &[(&str, u32)],
+    takes: usize,
+) -> (Vec<(String, u32)>, Carried) {
+    let mut all = Carried::new();
+    let giving = Event::ItemsBlockGives(giving(gives));
+    let (_, given) = host.change_gives(Flat, giving, size, |pack, more, stacks| {
+        let takes = all.len() < takes;
+        if takes {
+            all.push((pack.to_owned(), more.item.clone(), more.count, stacks));
+        }
+        takes
+    });
+    let given = given.into_iter().map(|of| (of.item, of.count)).collect();
+    (given, all)
+}
+
+/// Beside the rest: the next script neither reads it nor takes it away, and it counts in the bound.
+#[test]
+fn what_a_script_adds_with_data_is_kept_apart() {
+    let mut host = with(&[
+        r#"items.give_more("ns:a", 65, { by = "one" })
+        items.give_more("ns:b", 1, nil, { "a line" })
+        items.give_more("ns:b", 1, nil, nil, 0.5)
+        items.give_more("ns:b", 2)"#,
+        r#"assert(#event.gives == 1 and event.gives[1].item == "ns:b" and event.gives[1].count == 2)
+        items.give_less("ns:a", 65)
+        items.give_more("ns:tool", 65535)"#,
+    ]);
+    let of = |item: &str, count, stacks| ("ns".to_owned(), item.to_owned(), count, stacks);
+    let (given, kept) = carried(&mut host, &[], usize::MAX);
+    assert_eq!(
+        kept,
+        [of("ns:a", 65, 2), of("ns:b", 1, 1), of("ns:b", 1, 1)]
+    );
+    // Four stacks carry something, one is of the packs' kind.
+    assert_eq!(given, are(&[("ns:b", 2), ("ns:tool", MOST_STACKS - 5)]));
+    assert_eq!(run(&mut host).failures, []);
+
+    let mut host = with(&[
+        r#"for _ = 1, 60 do items.give_more("ns:tool", 9, 1) end items.give_more("ns:a", 1)"#,
+    ]);
+    let (given, kept) = carried(&mut host, &[("ns:b", 1)], usize::MAX);
+    assert_eq!(kept, [of("ns:tool", 9, 9), of("ns:tool", 6, 6)]);
+    assert_eq!(given, are(&[("ns:b", 1)]));
+}
+
+/// What the server does not take is refused as any command, and the rest is made.
+#[test]
+fn what_cannot_carry_that_much_is_left_to_the_server() {
+    let mut host = with(&[r#"
+        items.give_more("ns:a", 1, { n = 1 })
+        items.give_more("ns:a", 1, { n = 2 })
+        items.give_more("ns:b", 1)
+    "#]);
+    let (given, kept) = carried(&mut host, &[], 1);
+    assert_eq!((given, kept.len()), (are(&[("ns:b", 1)]), 1));
+    let asked = run(&mut host).commands;
+    assert!(
+        matches!(
+            asked[..],
+            [Asked {
+                command: Command::ItemsGiveMore(_),
+                ..
+            }]
+        ),
+        "{asked:?}"
+    );
+}
+
+/// A bad tooltip or a value that cannot be kept is a fault: that script changes nothing.
+#[test]
+fn a_bad_tooltip_or_value_changes_nothing() {
+    for more in [
+        r#"items.give_more("ns:a", 1, nil, "a line")"#,
+        r#"items.give_more("ns:a", 1, nil, { "1", "2", "3", "4", "5" })"#,
+        r#"items.give_more("ns:a", 1, nil, nil, "full")"#,
+        r#"items.give_more("ns:a", 1, function() end)"#,
+    ] {
+        let mut host = with(&[&format!(r#"items.give_less("ns:a", 1) {more}"#)]);
+        let (given, kept) = carried(&mut host, &[("ns:a", 2)], usize::MAX);
+        assert_eq!(given, are(&[("ns:a", 2)]), "{more}");
+        assert_eq!((kept, run(&mut host).failures.len()), (vec![], 1), "{more}");
+    }
+}
+
+/// A creature that dies, of a blow or not, is asked about as a block is, from the same steps.
+#[test]
+fn a_script_changes_what_a_creature_leaves() {
+    let mut host = host(Limits {
+        tick_steps: 1,
+        ..Limits::default()
+    });
+    let source = r#"items.on_creature_gives(function(event)
+        assert(event.id == 9 and event.kind == "ns:beast" and event.at.y == 2)
+        assert(event.by == 7 and event.item == "ns:tool" and event.by_creature == nil)
+        assert(#event.gives == 1 and event.gives[1].count == 2)
+        items.give_less("ns:a", 1)
+        items.give_more("ns:b", 1, { of = event.id }, { "a line" })
+    end)
+    items.on_block_gives(function() items.give_more("ns:a", 1) end)"#;
+    host.load("ns:test", source).expect("loads");
+    let dies = || {
+        Event::ItemsCreatureGives(ItemsCreatureGivesEvent {
+            id: 9,
+            kind: "ns:beast".to_owned(),
+            at: Pos { x: 1, y: 2, z: 3 },
+            by: Some(7),
+            item: Some("ns:tool".to_owned()),
+            by_creature: None,
+            gives: giving(&[("ns:a", 2)]).gives,
+        })
+    };
+    assert!(host.hears(Hook::ItemsCreatureGives));
+    let mut kept = 0;
+    let (_, left) = host.change_gives(Flat, dies(), size, |_, more, _| {
+        kept += more.count;
+        true
+    });
+    assert_eq!((left.len(), left[0].count, kept), (1, 1, 1));
+    // The steps of the tick are spent: neither is asked.
+    let (_, untouched) = host.change_gives(Flat, dies(), size, |_, _, _| true);
+    assert_eq!(untouched[0].count, 2);
+    assert_eq!(given(&mut host, &[("ns:a", 2)]), are(&[("ns:a", 2)]));
+    let tick = run(&mut host);
+    assert_eq!((tick.failures, tick.not_asked), (vec![], 2));
 }

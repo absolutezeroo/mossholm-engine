@@ -101,6 +101,34 @@ pub(crate) type LyingSlot = (ChunkPos, u16);
 /// From when anybody may pick a stack up, and who threw it with when they may: what a [`Lies`] says of it.
 pub(crate) type Waits = (u64, Option<(PlayerId, u64)>);
 
+/// What a stack that lies came from. Kept in memory alone, and only while it is sure: scripts count on it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum LyingSource {
+    /// A block that went gave it.
+    Block,
+    /// A creature that died left it.
+    Creature,
+    /// A player threw it.
+    Player,
+    /// It was in a container that went.
+    Container,
+    /// A script made it, or took it out of an inventory.
+    Script,
+}
+
+impl LyingSource {
+    /// As scripts read it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Creature => "creature",
+            Self::Player => "player",
+            Self::Container => "container",
+            Self::Script => "script",
+        }
+    }
+}
+
 /// One stack that lies somewhere. Times are of the `WorldClock`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Lies {
@@ -116,6 +144,8 @@ pub(crate) struct Lies {
     pub taken_from: u64,
     /// Who threw it, and from when they may pick it up again.
     pub thrower: Option<(PlayerId, u64)>,
+    /// `None`: nothing sure is known of it.
+    pub source: Option<LyingSource>,
     /// How far around the box of a player they pick it up, in units; half as much above and below.
     pub within: i32,
 }
@@ -380,17 +410,25 @@ impl Lying {
         }
     }
 
-    /// Another joined it: it is `count` items, goes no sooner than `until`, and is picked up as `waits` says
-    /// ([`Lies::waits_with`]).
+    /// Nothing sure is known any more of where it came from.
+    pub(crate) fn forget_source(&mut self, id: LyingId) {
+        if let Some(lies) = self.stacks.get_mut(&id) {
+            lies.source = None;
+        }
+    }
+
+    /// Another, which came from `source`, joined it: it is `count` items, goes no sooner than `until`, and is
+    /// picked up as `waits` says ([`Lies::waits_with`]). It has a source still only when both had the same.
     pub(crate) fn join(
         &mut self,
         id: LyingId,
         count: NonZeroU16,
-        (until, waits): (Option<u64>, Waits),
+        (until, waits, source): (Option<u64>, Waits, Option<LyingSource>),
     ) {
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
         };
+        lies.source = lies.source.filter(|_| lies.source == source);
         if let Some(end) = lies.until {
             self.ends.remove(&(end, id));
         }

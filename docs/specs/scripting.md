@@ -326,9 +326,9 @@ Commands, each judged alone (one refused is logged, the others run):
 - No command is refused for how many there are in a tick. An event starts only while its pack asked for less than
   `script_pack_commands_per_tick`, and all of them for less than `script_commands_per_tick`; it is then made whole, and
   what is past them is paid by the next ticks first (ADR 0104). A pack that had no turn in a tick has the first of the
-  next. Asked as an action is decided, they are counted apart, those about creatures too, with the same two bounds, past
-  which the action is refused; asked from `items.on_block_gives`, apart again, past which the script is not asked and the
-  block gives what the others say. There, a pack under an equal share is never closed by what the others asked.
+  next. Asked as an action is decided, they are counted apart, those about creatures and those about stacks picked up each
+  apart again, with the same two bounds, past which the action is refused; asked from `items.on_block_gives` or `items.on_creature_gives`, apart
+  again, past which the script is not asked and the block or the creature gives what the others say. There, a pack under an equal share is never closed by what the others asked.
 - A timer whose handler fails is heard again after a second, then after twice as long each time, a minute at most.
 
 Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
@@ -746,13 +746,71 @@ Written 2026-12-30, its tests passed on 2026-12-31; API 0.25.0 (hole MS-02 of `d
 - **A block that works by itself** made it for nobody: `containers.on_taken` says who takes it.
 - **A stack that fits in part**: as many as were taken, told once; the rest is not told again while it waits for room.
 - **Picked up again and again**: a stack that was thrown, that a broken container, a closed grid, a death or a block left,
-  is told each time it is picked up, and nothing says where it came from (hole MS-12). A script that adds up what is
-  picked up can be played: it asks `items.count` instead (`content/examples/scripts/gatherer.luau`).
+  is told each time it is picked up. A script that adds up all that is picked up can be played: it asks `items.count`
+  instead (`content/examples/scripts/gatherer.luau`), or counts what `source` says is new ("Where a stack came from"
+  below).
 - **Not told**: what a script gives, makes or moves, what a death leaves, what falls out of a grid that closes, what a
   block throws or gathers.
-- **Nobody is asked before**, for now (hole MS-13): a mode says who throws and picks up, and nothing says who may make what.
+- **Asked before** with `items.on_crafting`, `ground.on_throwing` and `ground.on_picking_up`: "Refusing what a player makes,
+  throws and picks up" below.
 - **A script that throws back what is picked up** (`ground.eject_player` in `on_picked_up`) hears it again half a second
   later while the player stands there: slow, and within its budget as anything else.
+
+### Where a stack came from
+
+Written 2026-12-31, neither compiled nor tested; API 0.30.0 (hole MS-12 of `docs/MODDING_SURFACE.md`). The `source` of
+`ground.on_picked_up`, so that a script counts what is gathered and not what is picked up again
+(`content/examples/scripts/harvest.luau`). It is one of `block`, `creature`, `player`, `container` and `script`, and
+nothing whenever that is not sure: a script never counts what it is not sure of. Cases, each settled:
+
+- **A block that went**, broken or not, and what scripts add to what it gives: `block`. A block that a player had placed
+  is one too: a script that counts an item that is a block can be played by placing it and breaking it again, and looks
+  at who placed it (`blocks.on_placed`) or counts another item.
+- **A block that stays** and gave something as a tool worked it or a rule turned it into another: `block` too, each time
+  it gives.
+- **A creature that died**, and what scripts add to what it leaves: `creature`. What it leaves is owed apart from what a
+  block gives in the same place.
+- **Thrown by a player**, out of what it carries or of a container it has open: `player`.
+- **In a container that went**: `container`, however it had come in it. The container's own item is given by the block.
+- **Made or taken out of an inventory by a script** (`ground.drop`, `ground.eject_player`, `ground.eject_container`):
+  `script`.
+- **Nothing**: what a dead player leaves and what falls out of a grid that closes (they had it from anywhere, and threw
+  nothing); what a block throws; the item a player had no room for when a block turned (an item emptied or filled).
+- **Two stacks that become one**: the source they share, or nothing.
+- **After a restart, or once its chunk was unloaded**: nothing, since it is not saved. It is the same of what blocks
+  and creatures gave and that no stack was made of yet when the server stopped.
+- **Moved** by a fluid or into another chunk, and picked up in several times: the same source.
+
+### Refusing what a player makes, throws and picks up
+
+Written 2026-12-31, neither compiled nor tested; API 0.28.0 (hole MS-13 of `docs/MODDING_SURFACE.md`). `items.on_crafting`
+with `items.refuse(why)`, `ground.on_throwing` and `ground.on_picking_up` with `ground.refuse(why)`
+(`content/examples/scripts/keeper.luau`). The rules of "Refusing an action" hold here too: a script that fails refuses.
+Cases, each settled:
+
+- **Many made at once** (Shift): asked once, with how many times it would be made. One refusal keeps them all: what the
+  recipe takes stays in the grid. Laying it there is not asked, for it makes nothing.
+- **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves.
+- **A block that gathers** takes a stack that was refused to every player (hole MS-19). From its container anybody takes
+  it out: `containers.on_taking` says the item and the slot, but `containers` answers nothing while an edit is decided, so
+  that a script cannot read whose the stack is there. So **a refusal keeps no stack for its owner**: a script that must do
+  so makes it useless to the others, as one that refuses to have it worn (`content/examples/scripts/bound.luau`), or
+  refuses every taking of that item from a container.
+- **A grid that closes** on an inventory with no room throws what is left in it: asked as any throw, its `from_slot` being
+  the slot of the grid. Refused, the stack stays there as where nothing may lie: it is the player's still, saved with the
+  rest, comes back as soon as a slot is free, and a grid opened meanwhile gives back what is laid in it. It is asked about
+  again every 2 seconds. Nobody is asked about the dead, whose things are left anyway, nor as a player changes of mode:
+  while scripts run, nothing is thrown then, and what has no room is set aside with the stacks of the mode it was in.
+- **Where nothing would be thrown** (a mode without `throws`, a chunk that is not loaded) nobody is asked.
+- **What is picked up** is asked about with as many as have room, and not at all when none has. Refused, the stack lies
+  there still, for the next player who stands on it, in the same tick. It is asked about again 2 seconds later for as long
+  as the player stays; `why` is said the first time alone. What was kept on it is read with `ground.data(event.id)`.
+- **What is read then**: of the players, the one it is about, as they are now. `ground` answers in `on_picking_up` alone.
+- **Cost**: nothing is asked nor worked out while no script listens. 64 questions about stacks a tick at most, with steps
+  and commands of their own (`script_tick_steps`, `script_pack_commands_per_tick`), so that a heap to walk over leaves
+  neither the players' edits nor the blows on creatures without a judge. A question for which nothing is left is no
+  refusal: it is asked at the next tick.
+- **Two scripts that disagree**: the refusal wins, whichever is loaded first.
 
 ### What a block gives
 
@@ -772,19 +830,38 @@ count)` and `items.give_less(item, count)` change it (`content/examples/scripts/
   scripts are not asked of the next blocks, and the others are; `give_more` and `give_less` count for nothing.
 - **What is asked**: every way a block goes that gives, one that gives nothing by its list too. Not a block broken with
   the wrong tool or in a mode without `drops`, not one turned into another that does not say it gives, not what a player
-  had no room for, a container's stacks nor what a creature leaves (hole MS-14).
+  had no room for nor a container's stacks. What a creature leaves has an event of its own, below.
 - **What is read then**: the world, where the block is gone already, but `blocks.data(event.at)` reads what the mod kept
   on it; and of the players the one who broke it alone, with what they hold: `items.data(event.player, players.slot(event.player))` is what a mod kept on the tool.
 - **Bounded**: scripts bring what one block gives to 16 stacks at most, as `ground.drop`. What the packs give past that
   stays.
 - **An item of no pack**: refused as any command (`server.on_refused`); what else was asked is made. So is either of the
   two commands asked from another handler.
-- **Data**: what is added is new and carries none (hole MS-14). A handler that writes data or opens a transaction there
+- **Data**: what is added is new, and may carry some (below). A handler that writes data or opens a transaction there
   has nothing of what it asked made, the changes included: what was to go with the write would go without it.
 - **What a mod kept on the block** goes with an item of the block itself, if the scripts leave one.
 - **Free items**: a script that adds the block's own item makes as many as one likes, by placing it again. The example
   leaves it out.
 - `cargo xtask loot` says what the packs give, without the scripts; `cargo xtask mod-test` plays them (`Gives`).
+
+### What a creature leaves, and data on what is given
+
+Written 2026-12-31, neither compiled nor tested; API 0.29.0 (hole MS-14 of `docs/MODDING_SURFACE.md`).
+`items.on_creature_gives`, asked as a creature that died is about to leave what was drawn of its kind's table, and
+`items.give_more(item, count, data?, lines?, bar?)` there and in `items.on_block_gives`
+(`content/examples/scripts/trophy.luau`). All of "What a block gives" holds for it, the steps and the commands included,
+which both share. Cases, each settled:
+
+- **What is asked**: every death, of a blow, of another creature or of its own gauges, and of a kind that leaves nothing
+  too. Not one that a script or a command removed: it did not die.
+- **When**: at the end of the tick it died in, before `creatures.on_died` is heard. It is gone already: `creatures.get`
+  gives nothing, `creatures.data(event.id)` what this mod kept on it, and the other creatures are there to be read.
+- **Who killed it** is the one player read, as they are then; `by` is nothing once they left, where `creatures.on_died`
+  still names them.
+- **What carries data or a tooltip** is made beside the rest: no script reads it in `event.gives` nor takes it away with
+  `give_less`, but it counts in the 16 stacks. Refused, alone, when a stack would carry more than `stack_data_bytes`, or the
+  pack writes more there than `script_storage_tick_kib` in a tick, each stack counted.
+- **It waits as the rest** when its chunk has no room yet, and is saved with its data: a restart gives it once.
 
 ### What a player wears
 
@@ -817,7 +894,7 @@ there refuses it. Areas stay the way to protect places: they cost no script and 
 more. Cases, each settled:
 
 - **A script that fails**: refuses that action. One that ran too long or out of memory, or that goes on failing on what it
-  hears afterwards or on what blocks give, is stopped and refuses all it is asked about until `/scripts reload`:
+  hears afterwards or on what blocks and creatures give, is stopped and refuses all it is asked about until `/scripts reload`:
   nothing is opened by failing (ADR 0104).
 - **One that does not load**: decides nothing; the log says so.
 - **Cost**: only for an edit the server's checks and cooldown would take, at most

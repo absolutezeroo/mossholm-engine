@@ -18,7 +18,7 @@ use game_voxel::BlockRegistry;
 use proptest::prelude::*;
 
 use super::super::actions::{OpenScreen, Rejected};
-use super::super::system::Acted;
+use super::super::system::{Acted, Changes};
 use super::super::{Holders, InventoryLimits, ItemIds};
 use super::*;
 use crate::mechanisms::TouchRules;
@@ -28,8 +28,8 @@ pub(super) const OTHER: &str = "mossholm_survival:amber_lamp";
 pub(super) const U: i32 = SUB_BLOCK_UNITS;
 const SLOTS: u16 = 3;
 /// The ticks before anybody picks up a stack of an item that says nothing, and before who threw it does.
-const TAKEN_AFTER: u64 = 15;
-const TAKEN_BACK_AFTER: u64 = 60;
+pub(super) const TAKEN_AFTER: u64 = 15;
+pub(super) const TAKEN_BACK_AFTER: u64 = 60;
 pub(super) const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
 
 pub(super) static ITEMS: LazyLock<ItemRegistry> =
@@ -97,7 +97,12 @@ pub(super) fn join(app: &mut App, number: u32, x: i32, stacks: &[(u16, &str, u16
 }
 
 /// What a client that is up to date asks to throw `count` of its slot `slot`, where `body` is.
-fn throw(app: &mut App, player: Entity, what: (u16, u16), body: LyingBody) -> Result<(), Rejected> {
+pub(super) fn throw(
+    app: &mut App,
+    player: Entity,
+    what: (u16, u16),
+    body: LyingBody,
+) -> Result<(), Rejected> {
     act_throw(app, player, what, body).map(|_| ())
 }
 
@@ -136,12 +141,12 @@ pub(super) fn ticks(app: &mut App, count: u64) {
     }
 }
 
-fn still(x: i32) -> LyingBody {
+pub(super) fn still(x: i32) -> LyingBody {
     LyingBody::still(SubBlockPos::new(x, 0, 16 * U))
 }
 
 /// `(slot, type, quantity)` in slot order.
-fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
+pub(super) fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
     let inventory = app.world().get::<Inventory>(player).unwrap();
     let stacks = inventory.iter();
     stacks
@@ -162,6 +167,13 @@ pub(super) fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
         }
     }
     all
+}
+
+/// What each stack that lies in the chunk of the tests came from, in the order of their slots.
+pub(super) fn sources(app: &App) -> Vec<Option<LyingSource>> {
+    let lying = app.world().resource::<Lying>();
+    let there = lying.in_chunk(HERE);
+    there.map(|(_, id)| lying.get(id).unwrap().source).collect()
 }
 
 pub(super) fn recorded(app: &App) -> Vec<ItemOp> {
@@ -207,6 +219,7 @@ fn what_a_player_picks_up_is_told_with_how_many() {
         |used: On<'_, '_, GroundUsed>, mut told: ResMut<'_, Told>| {
             let what = &used.what;
             assert_eq!(what.cell, BlockPos::new(5, 0, 16));
+            assert_eq!(what.source, Some(LyingSource::Player));
             told.0
                 .push((used.player, what.item.clone(), what.count, used.thrown));
         },
@@ -341,6 +354,78 @@ fn two_alike_side_by_side_become_one() {
     let mut expected = [(HERE, BLOCK.to_owned(), 9), (HERE, OTHER.to_owned(), 2)];
     expected.sort();
     assert_eq!(all, expected);
+    assert_eq!(sources(&app), [Some(LyingSource::Player); 2]);
+}
+
+/// One thrown beside one that something else left: nothing says any more where the items of the two came from.
+#[test]
+fn two_of_different_sources_that_become_one_have_none() {
+    let mut app = game();
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
+    throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
+    ticks(&mut app, 40);
+    let mut lying_there = app.world_mut().resource_mut::<Lying>();
+    let (_, first) = lying_there.in_chunk(HERE).next().unwrap();
+    lying_there.forget_source(first);
+    throw(&mut app, thrower, (0, 5), still(5 * U + U / 4)).unwrap();
+    ticks(&mut app, 40);
+    assert_eq!(lying(&app), [(HERE, BLOCK.to_owned(), 9)]);
+    assert_eq!(sources(&app), [None]);
+}
+
+/// Where one came from is not saved: read again, after a restart or once its chunk is back, nothing says it.
+#[test]
+fn one_read_again_has_no_source() {
+    let mut app = game();
+    let stack = StoredStack {
+        item: ItemId::new(7).unwrap(),
+        name: BLOCK.to_owned(),
+        quantity: NonZeroU16::new(5).unwrap(),
+        slot: 0,
+        wear: 0,
+        data: None,
+        inside: Vec::new(),
+    };
+    let stored = StoredLying { stack, place: None };
+    let reads = move |mut ground: Ground<'_>| {
+        let mut floor = ground.open().unwrap();
+        floor.found(HERE, vec![stored.clone()], &ITEMS);
+    };
+    app.world_mut().run_system_once(reads).unwrap();
+    assert_eq!(lying(&app), [(HERE, BLOCK.to_owned(), 5)]);
+    assert_eq!(sources(&app), [None]);
+}
+
+/// What a script makes lie, and what it takes out of an inventory: no player threw it.
+#[test]
+fn what_a_script_puts_there_comes_from_it() {
+    let mut app = game();
+    let player = join(&mut app, 1, 25 * U, &[(0, BLOCK, 5)]);
+    let kind = ITEMS.id_of(OTHER).unwrap();
+    let cell = BlockPos::new(5, 0, 5);
+    let puts = move |mut system: ItemSystem<'_, '_>| {
+        let mut changes = Changes::default();
+        let system = &mut system;
+        (system.drop_down(&mut changes, cell, (kind, 2), None)).unwrap();
+        (system.eject_player(&mut changes, player, (0, 5), cell)).unwrap();
+        system.commit(&mut changes).unwrap();
+    };
+    app.world_mut().run_system_once(puts).unwrap();
+    assert_eq!(held(&app, player), []);
+    assert_eq!(sources(&app), [Some(LyingSource::Script); 2]);
+}
+
+/// The dead had their things from anywhere: a script must not count them as gathered, nor as thrown.
+#[test]
+fn what_the_dead_leave_has_no_source() {
+    let mut app = game();
+    app.init_resource::<LyingRules>();
+    let player = join(&mut app, 1, 5 * U, &[(0, BLOCK, 5)]);
+    let fell = (Dead::default(), Footing::default());
+    app.world_mut().entity_mut(player).insert(fell);
+    app.world_mut().run_system_once(leave_stacks).unwrap();
+    assert_eq!(lying(&app), [(HERE, BLOCK.to_owned(), 5)]);
+    assert_eq!(sources(&app), [None]);
 }
 
 /// The stack changes hands with its chunk, in one operation, and is where the other chunk says.
@@ -355,6 +440,10 @@ fn one_that_goes_over_the_edge_is_the_other_chunks() {
     ticks(&mut app, 60);
     let beside = ChunkPos::new(1, 0, 0);
     assert_eq!(lying(&app), [(beside, BLOCK.to_owned(), 9)]);
+    let places = app.world().resource::<Lying>();
+    let (_, id) = places.in_chunk(beside).next().unwrap();
+    let source = places.get(id).unwrap().source;
+    assert_eq!(source, Some(LyingSource::Player), "it is the same one");
     let ops = recorded(&app);
     assert!(
         matches!(
@@ -572,7 +661,7 @@ fn what_is_picked_up_goes_into_what_collects_it_and_the_rest_in_the_inventory() 
 }
 
 /// What the shipped packs say of what destroys stacks, and of `item`, which is `lies`.
-fn packs_say(app: &mut App, lies: &str) {
+pub(super) fn packs_say(app: &mut App, lies: &str) {
     let loaded = game_content::test_support::shipped();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let source = HarmSource {
@@ -813,7 +902,7 @@ fn an_item_says_how_long_it_lies() {
 }
 
 /// [`game`], where who dies leaves what they held.
-fn deadly() -> App {
+pub(super) fn deadly() -> App {
     let mut app = game();
     lava(&mut app);
     packs_say(&mut app, "()");

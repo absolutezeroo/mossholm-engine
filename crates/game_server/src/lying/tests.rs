@@ -38,6 +38,7 @@ pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
         until: Some(900),
         taken_from: 0,
         thrower: None,
+        source: None,
         within: SUB_BLOCK_UNITS,
     }
 }
@@ -235,11 +236,15 @@ fn it_ends_in_time_and_a_longer_time_wins() {
     assert_eq!(lying.ended(9, 10), []);
     assert_eq!(lying.ended(20, 10), [one, two]);
     assert_eq!(lying.ended(20, 1), [one]);
-    lying.join(one, NonZeroU16::new(6).unwrap(), (Some(30), (0, None)));
+    lying.join(
+        one,
+        NonZeroU16::new(6).unwrap(),
+        (Some(30), (0, None), None),
+    );
     lying.remove(three, LyingEnd::Joined);
     agrees(&lying);
     assert_eq!(lying.ended(29, 10), [two]);
-    lying.join(one, NonZeroU16::new(7).unwrap(), (None, (0, None)));
+    lying.join(one, NonZeroU16::new(7).unwrap(), (None, (0, None), None));
     assert_eq!(lying.ended(u64::MAX, 10), [two]);
     // A slot is of one, and is free again once it went.
     assert_eq!(lying.put(lies(4, 0, 0), false), None);
@@ -260,6 +265,28 @@ fn who_threw_it_waits_longer() {
     let may = |player, now| thrown.may_be_taken_by(player, now);
     assert!(!may(PlayerId::new(2).unwrap(), 14) && may(PlayerId::new(2).unwrap(), 15));
     assert!(!may(thrower, 59) && may(thrower, 60));
+}
+
+/// One made of two has a source only when both had the same: never a wrong one.
+#[test]
+fn two_that_join_keep_the_source_they_share() {
+    use LyingSource::{Block, Creature, Player};
+    let joined = |one, other| {
+        let mut lying = Lying::default();
+        lying.read(ChunkPos::new(0, 0, 0));
+        let lies = Lies {
+            source: one,
+            ..lies(4, 0, 0)
+        };
+        let id = lying.put(lies, false).unwrap();
+        lying.join(id, NonZeroU16::new(6).unwrap(), (None, (0, None), other));
+        lying.get(id).unwrap().source
+    };
+    assert_eq!(joined(Some(Block), Some(Block)), Some(Block));
+    assert_eq!(joined(Some(Block), Some(Creature)), None);
+    assert_eq!(joined(Some(Player), None), None);
+    assert_eq!(joined(None, Some(Player)), None);
+    assert_eq!(joined(None, None), None);
 }
 
 /// The later of each, and only one thrower is remembered: two that both still wait are kept apart.

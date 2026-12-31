@@ -377,9 +377,9 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 ### Deciding an edit
 
-`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses that action; one that is stopped refuses everything until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
+`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses that action; one that is stopped refuses everything until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. What is asked about creatures, about stacks to pick up and about what blocks and creatures give is counted apart, each in its own account (`game_script::account::Asking`). Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
 
-`items.on_block_gives` is asked by the same judge later in the frame, for each block that gives (`ChangesGives`). It refuses nothing, so all is the other way round: a script that fails, is stopped or has no steps left changes nothing. Its steps are counted apart (`ScriptHost::deciding_gives`), or a collapse would leave the players' edits without a judge. `judge::look` runs each frame for it, but copies the players only in one where a player asks for something; so only the player who broke the block, copied before that very edit, is lent, with its inventory as it is now.
+`items.on_block_gives` is asked by the same judge later in the frame, for each block that gives (`ChangesGives`). It refuses nothing, so all is the other way round: a script that fails, is stopped or has no steps left changes nothing. Its steps are counted apart (`ScriptHost::deciding_gives`), or a collapse would leave the players' edits without a judge. `judge::look` runs each frame for it, but copies the players only in one where a player asks for something; so only the player who broke the block, copied before that very edit, is lent, with its inventory as it is now. What a creature leaves is asked the same way by `creatures::harmed::die` (`LeftJudge`, `ChangesLeft`), after `GaugeStep::Told`, so that who killed it is read as the tick left them (`PlayerNow`); the creature is buried by then, and `Looked::remains` answers for its data. What scripts add with data (`Carrying`) comes back beside what was drawn, and is owed apart (`OwedGives::leaves`): the runtime counts its stacks, the judge its bytes (`View::written`).
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
@@ -872,6 +872,13 @@ looked at again a third of a second later (`Hidden`), so that a pile behind a wa
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.
 
+**Where one came from** (`LyingSource`, read by scripts as the `source` of `ground.on_picked_up`) is in memory alone, and
+none as soon as it is not sure: `Lying::join` keeps it only when both had the same, `Floor::found` (a chunk read) gives
+none. It is said by whoever has it lie: `Floor::thrown`, `Floor::take_all` (a container, or the dead with none),
+`Floor::apply_changes` (scripts), and the piles of `OwedGives`, whose key has it so that a block and a creature share
+none. A closing grid throws as a player does, then takes the source back (`Floor::not_thrown`). A new way to have a
+stack lie passes `None` unless its source is one of the five.
+
 **Picked up into a holder** (`inside::gather`): `pick_up` first fills the holders that `collects` and accept it, carried
 or worn, those with some of it before the others, within `inner_stacks`; the rest goes to the inventory. Such an operation
 names the ground and the holder, not the player: `ChunkSaves::record_inside` keeps the player unconfirmed until the
@@ -920,6 +927,16 @@ often, and an inventory that does not change is not looked at (`WornToShow`). A 
 
 ### What is made in a grid
 
+**The scripts are asked before** a player makes, throws or picks up, through `StackJudge`, the trait `LetsHandle` of this
+domain (`inventory/asked.rs`). `SlotActions::is_refused` asks of a recipe, once with how often it would be made, and of a
+throw, where one may lie: `would_move` says both, on copies. `lying::lie` asks of what is walked over
+(`inventory/lying/asked.rs`): `would_pick_up` says how many would be taken without giving an id; the world and all that
+lies are lent, with the player as it is now (`PlayerNow`: no request had it copied). A refusal is remembered 2 s for that
+player and that stack (`Refusals`), 64 are asked about in a tick at most, and nothing of it runs while no script decides
+it. A question may be left unasked (`Answer::NotAsked`: no turn, no step or no command left in the tick): that is noted
+nowhere, and it is asked at the next. A death throws without asking. Tests: `inventory/lying/asked/tests.rs`,
+`inventory/requests/slot/tests.rs`, `tests/connection/asked.rs`, `tests/connection/craft.rs`.
+
 What a player made is told to whoever listens (`ItemsCrafted`), as what it threw or picked up is (`GroundUsed`, by the
 slot action that throws and by `lying::lie`): the scripts hear both. What a script asks goes by other ways, and is told
 to nobody.
@@ -941,6 +958,9 @@ all of it holds:
 `requests::give_grids_back` (stage `Commands`, after all that may close a screen or move a player) gives back what lies
 in a grid that is not the open one: closed, replaced, walked away from, or found after a stop. What has no room is
 thrown; where nothing may lie it stays, the others after it too, and is tried again. The dead leave it with the rest.
+The scripts are asked of what it would throw, and what they refuse stays likewise; it is asked about again 2 s later
+(`KeptIn`), and given back meanwhile once there is room. As a player changes of mode (`GridsBack`), whoever does it may hold
+the runtime already: with scripts, nothing is thrown there, and what has no room goes aside with the rest.
 
 A block with `opens(screen: ..)` holds nothing: `serve_containers` opens its screen in the frame of its use
 (`ScreenSession::open_at`) and closes it out of reach or when the block is another.
@@ -1017,9 +1037,9 @@ server's come from a secret, so it says nothing of a game. A table that other pa
    did the work: `Purse::has_tool` heard its claim only if the player had one, so that what times the break, what
    wears and what the block gives are one tool. A block that goes at once has the one in the hand. The wrong tool gives nothing (`harvest`).
    The mods' scripts are asked then (`GivesJudge`, `src/inventory/lying/gives/asked.rs`, answered by `scripts/judge.rs`
-   with `ScriptHost::give`), before the block's data goes to one of its items: the inventory names no script.
-3. What is given is added up by item and by cube of 4 cells, then made into stacks, 256 a tick at most. What is left
-   (the chunk's stacks being read, no id) is owed (`OwedGives`, `src/inventory/lying/owed.rs`), 4,096 piles at most in
+   with `ScriptHost::change_gives`), before the block's data goes to one of its items: the inventory names no script.
+3. What is given is added up by item, by cube of 4 cells and by what gave it (a block or a creature), then made into
+   stacks, 256 a tick at most. What is left (the chunk's stacks being read, no id) is owed (`OwedGives`, `src/inventory/lying/owed.rs`), 4,096 piles at most in
    the chunks in memory and 1,024 in one of them, for as long as it takes. In a full chunk it
    takes the place of the stack that would go first, never of one past the settings' limit (what a container or a
    dead player left); said once in the log.

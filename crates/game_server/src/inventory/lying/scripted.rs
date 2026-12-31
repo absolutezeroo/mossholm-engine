@@ -18,7 +18,7 @@ use crate::inventory::movers::parted;
 use crate::inventory::moves::{Receiver, pour};
 use crate::inventory::system::{Changes, ContainerSlots, ItemSystem, Room, fill};
 use crate::inventory::{HeldStack, Inventory, StackData};
-use crate::lying::{Lies, Lying};
+use crate::lying::{Lies, Lying, LyingSource};
 
 /// The stacks one command makes lie at most.
 const MOST_DROPPED: u32 = 16;
@@ -488,7 +488,8 @@ impl Floor<'_> {
         for change in std::mem::take(&mut changes.lying) {
             match change {
                 LyingChange::Came { at, body, lifetime } => {
-                    self.comes(at, (body, lifetime, None), items, saves);
+                    let source = Some(LyingSource::Script);
+                    self.comes(at, (body, lifetime), (source, None), items, saves);
                 }
                 LyingChange::Left {
                     id,

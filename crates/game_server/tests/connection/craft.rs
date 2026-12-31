@@ -262,6 +262,55 @@ fn a_script_hears_how_often_a_recipe_was_made() {
     check(&mut case, "once closed", &expected);
 }
 
+/// A script is asked once for all that would be made at once: refused, everything stays in the grid; allowed, it is
+/// made as without it.
+#[test]
+fn a_script_refuses_a_recipe_before_anything_is_taken() {
+    let mut case = Case::new(
+        "craft::a_script_refuses_a_recipe_before_anything_is_taken",
+        "CRAFT-01",
+        "recipe.refused",
+        json!({ "asked": 8, "room": 3 }),
+    );
+    let recipe = number(&packs::shipped_recipes(), PLANKS);
+    let expected = in_all([(LOG, 64 - 3), (PLANKS, item(PLANKS).0), (FILLER, SLOTS - 2)]);
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: format!(
+            r#"local asked = 0
+            items.on_crafting(function(event)
+                assert(event.recipe == "{PLANKS}" and event.times == 3)
+                asked += 1
+                if asked == 1 then items.refuse("not yet") end
+            end)"#
+        ),
+        data_version: 0,
+    };
+
+    let mut pair = Pair::open(&mut case, None, |net| {
+        insert_scripts(&mut net.server, &[script], &[]);
+        Vec::new()
+    });
+    nearly_full(&mut pair, recipe);
+    pair.case.stage(Stage::Play);
+    pair.send(Who::Host, craft(recipe, 8));
+    pair.until("the host is told that nothing was made", |pair| {
+        made(pair, Who::Host).len() == 1
+    });
+    expect_made(&mut pair, PLANKS, (0, Some(RecipeStop::Refused)));
+    assert_eq!(in_the_grid(&mut pair), 8, "nothing is taken");
+    pair.send(Who::Host, craft(recipe, 8));
+    pair.until("the host is told what was made", |pair| {
+        made(pair, Who::Host).len() == 2
+    });
+    expect_made(&mut pair, PLANKS, (3, Some(RecipeStop::NoRoom)));
+    close_inventory(&mut pair);
+    pair.until("the grid is given back", |pair| in_the_grid(pair) == 0);
+    settle(&mut pair);
+    close(pair);
+    check(&mut case, "once closed", &expected);
+}
+
 /// A chest over a hopper over a chest, from the lowest.
 fn column(net: &mut Net) -> [BlockPos; 3] {
     let floor = floor(net, 3);

@@ -516,8 +516,17 @@ pub(super) fn run_scripts(
                 Command::BlocksRefuse(_)
                 | Command::ContainersRefuse(_)
                 | Command::ItemsRefuse(_)
+                | Command::GroundRefuse(_)
                 | Command::CreaturesRefuse(_) => Some("only while an action is decided".to_owned()),
-                Command::ItemsGiveMore(more) => Some(not_given(items.as_deref(), &more.item)),
+                Command::ItemsGiveMore(more) => {
+                    let carries =
+                        more.data.is_some() || !more.lines.is_empty() || more.bar.is_some();
+                    let mut why = not_given(items.as_deref(), &more.item);
+                    if carries {
+                        why.push_str(NOT_CARRIED);
+                    }
+                    Some(why)
+                }
                 Command::ItemsGiveLess(less) => Some(not_given(items.as_deref(), &less.item)),
                 // Taken apart above: never among the rest.
                 Command::BlocksSetData(_) | Command::BlocksSetLabel(_) => None,
@@ -952,13 +961,18 @@ fn refuse(asked: &Asked, why: String, told: &mut Vec<(String, Event)>, trouble: 
     }
 }
 
-/// Why a change of what a block gives comes here instead of being made there: it names no item, or no block gives.
+/// Why a change of what something gives comes here instead of being made there: it names no item, or nothing gives.
 fn not_given(items: Option<&Items>, item: &str) -> String {
     if items.is_some_and(|items| items.id_of(item).is_none()) {
         return format!("no item {item:?}");
     }
-    "only while a block gives: from `items.on_block_gives`".to_owned()
+    "only while a block or a creature gives: from `items.on_block_gives` or `on_creature_gives`"
+        .to_owned()
 }
+
+/// What else may be why, when it was to carry something.
+const NOT_CARRIED: &str =
+    "; and no more data than a stack carries, nor than a pack writes in a tick";
 
 /// Puts what the tick's scripts said in the server's log, `lines` of them at most, and says which are stopped.
 fn report(ran: Tick, lines: usize, trouble: &mut Trouble, told: &mut Lines) {
@@ -984,8 +998,8 @@ fn warn_of(missed: &Missed) {
     }
     if missed.not_asked > 0 {
         warn!(
-            blocks = missed.not_asked,
-            "too many blocks went at once: they gave what the packs say, no script was asked"
+            gave = missed.not_asked,
+            "too many blocks went or creatures died at once: they gave what the packs say, no script was asked"
         );
     }
     if (missed.refused, missed.dropped, missed.lines) == (0, 0, 0) {

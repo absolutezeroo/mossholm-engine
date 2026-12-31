@@ -10,9 +10,10 @@ use game_protocol::ItemId;
 use game_voxel::{BlockId, Cell, ChunkStorage};
 
 use super::super::tests::{
-    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, ticks,
+    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, sources, ticks,
 };
 use super::*;
+use crate::inventory::StackData;
 use crate::inventory::lying::{LyingStacks, lie};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
@@ -245,6 +246,8 @@ fn a_container_that_goes_leaves_its_stacks_there() {
         lying(&app),
         [here(BLOCK, 7), here(OTHER, 2), here(CHEST, 1)]
     );
+    let [container, block] = [LyingSource::Container, LyingSource::Block].map(Some);
+    assert_eq!(sources(&app), [container, container, block]);
     let moved: Vec<u64> = (recorded(&app).iter())
         .filter_map(|op| match op {
             ItemOp::Move { from, .. } => {
@@ -354,10 +357,10 @@ fn one_chunk_does_not_take_all_that_may_wait() {
     for kind in [STONE, COBBLE, PICK] {
         for cube in 0..512 {
             let [x, y, z] = [cube % 8, cube / 8 % 8, cube / 64].map(|at| at * 4);
-            owed.add(BlockPos::new(x, y, z), (id(kind), None), 1);
+            owed.add(BlockPos::new(x, y, z), None, (id(kind), None), 1);
         }
     }
-    owed.add(BlockPos::new(3 * 32, 0, 0), (id(STONE), None), 1);
+    owed.add(BlockPos::new(3 * 32, 0, 0), None, (id(STONE), None), 1);
     let piles = |chunk| owed.chunks[&chunk].piles.len();
     assert_eq!((piles(ChunkPos::new(0, 0, 0)), piles(far)), (1024, 1));
 }
@@ -414,6 +417,30 @@ fn one_item_lies_where_its_player_had_no_room_for_it() {
     (app.world_mut().resource_mut::<FrameEdits>()).turned(AT, id(STONE), Gives::One(left));
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    assert_eq!(sources(&app), [None], "the block did not give it");
+}
+
+/// The same item where a block went and a creature died: two stacks, each saying which, and a pile read back
+/// from the world says nothing.
+#[test]
+fn a_block_and_a_creature_share_no_pile() {
+    let mut app = giving();
+    opened_with(&mut app, vec![gives(AT, OTHER, 3)]);
+    let other = ITEMS.id_of(OTHER).unwrap();
+    let mut owed = app.world_mut().resource_mut::<OwedGives>();
+    for source in [LyingSource::Creature, LyingSource::Block] {
+        owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
+        owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
+    }
+    let [block, creature] = [LyingSource::Block, LyingSource::Creature].map(Some);
+    assert_eq!(owed.sources_in(HERE), [None, block, creature]);
+    assert_eq!(owed.piles_in(HERE), [2, 2, 3]);
+    ticks(&mut app, 1);
+    assert_eq!(
+        lying(&app),
+        [here(OTHER, 3), here(OTHER, 2), here(OTHER, 2)]
+    );
+    assert_eq!(sources(&app), [None, block, creature]);
 }
 
 /// Nothing is written for what is made in its own tick.
@@ -697,11 +724,17 @@ type Question = (
     Option<Vec<u8>>,
 );
 
-/// Takes away the cobblestone, gives three of [`OTHER`], and notes what it was asked.
+/// Takes away the cobblestone, gives three of [`OTHER`] and, of a broken block, 100 of [`BLOCK`] that carry a byte, and
+/// notes what it was asked.
 struct Changes(Arc<Mutex<Vec<Question>>>);
 
 impl ChangesGives for Changes {
-    fn change_gives(&mut self, _: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn) {
+    fn change_gives(
+        &mut self,
+        _: &mut VoxelWorld,
+        giving: &Giving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying> {
         let breaker = giving.breaker;
         let breaker = breaker.map(|(player, holds)| (player.get(), holds.iter().count()));
         let data = giving.data.map(|data| data.to_vec());
@@ -709,6 +742,13 @@ impl ChangesGives for Changes {
         self.0.lock().unwrap().push(question);
         drawn.remove(&ITEMS.id_of(COBBLE).unwrap());
         drawn.insert(ITEMS.id_of(OTHER).unwrap(), 3);
+        let more = Carrying {
+            item: ITEMS.id_of(BLOCK).unwrap(),
+            count: 100,
+            data: Arc::from([9]),
+        };
+        let adds = giving.way == Way::Broken;
+        adds.then_some(more).into_iter().collect()
     }
 }
 
@@ -722,7 +762,7 @@ fn changing() -> (App, Arc<Mutex<Vec<Question>>>) {
 }
 
 /// What mods make of what a block gives is what lies there, whoever took it away, and what was kept on it goes with
-/// its own item: not at all without one.
+/// its own item: not at all without one. What they add with data is made with it, in as many stacks as it takes.
 #[test]
 fn what_a_block_gives_may_be_changed_before_it_is_made() {
     let (mut app, asked) = changing();
@@ -738,17 +778,23 @@ fn what_a_block_gives_may_be_changed_before_it_is_made() {
     let mut frame = app.world_mut().resource_mut::<FrameEdits>();
     frame.lose_data(AT, kind, &[7]);
     ticks(&mut app, 1);
-    assert_eq!(lying(&app), [here(OTHER, 3)]);
+    let mut all = lying(&app);
+    all.sort();
+    let mut expected = [here(OTHER, 3), here(BLOCK, 99), here(BLOCK, 1)];
+    expected.sort();
+    assert_eq!(all, expected);
     let held = app.world().resource::<LyingStacks>().0.values();
-    assert!(
-        held.flat_map(Inventory::iter)
-            .all(|(_, held)| held.data.is_none())
-    );
+    for (_, held) in held.flat_map(Inventory::iter) {
+        let data = held.data.as_ref().map(StackData::bytes);
+        let carries = (held.name == BLOCK).then_some(&[9][..]);
+        assert_eq!(data, carries, "{}", held.name);
+    }
 
     let far = BlockPos::new(20, 0, 5);
     goes(&mut app, far, STONE, Way::Unsupported, None);
     ticks(&mut app, 1);
-    assert_eq!(lying(&app), [here(OTHER, 3), here(OTHER, 3)]);
+    let others = lying(&app).into_iter().filter(|(_, item, _)| item == OTHER);
+    assert_eq!(others.count(), 2);
     let expected = [
         (id(COBBLE), Way::Broken, Some((1, 1)), pick, Some(vec![7])),
         (id(STONE), Way::Unsupported, None, None, None),

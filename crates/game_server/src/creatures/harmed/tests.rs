@@ -1,11 +1,18 @@
 //! Creatures harmed: what takes from them, that they die once and give what their file says, and what they do of
 //! who struck them.
 
+use std::sync::{Arc, Mutex};
+
+use game_persistence::PlayerSession;
+use game_sim::SimPos;
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS};
 
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped_and, went};
 use super::*;
+use crate::creatures::judged::ChangesLeft;
+use crate::inventory::Carrying;
 use crate::loot::tests::rules_with_table;
+use crate::session::SessionPlayer;
 
 const LIFE: &str = "mossholm_survival:life";
 const STICK: &str = "mossholm_survival:stick";
@@ -304,4 +311,121 @@ fn nobody_dies_while_nothing_is_saved() {
         .add_systems(Update, die);
     app.update();
     assert!(app.world().resource::<Creatures>().get(id).is_some());
+}
+
+/// What one was asked: the kind, who struck it and what they hold, with what, who else killed it, what it kept, and
+/// what it gives.
+type Question = (
+    String,
+    Option<(u32, usize)>,
+    Option<ItemTypeId>,
+    Option<CreatureId>,
+    Option<Vec<u8>>,
+    Drawn,
+);
+
+/// Takes away all that is drawn, and leaves two of an item, and one that carries a byte.
+struct Changes(ItemTypeId, Arc<Mutex<Vec<Question>>>);
+
+impl ChangesLeft for Changes {
+    fn change_left(
+        &mut self,
+        world: &mut VoxelWorld,
+        creatures: &mut Creatures,
+        leaving: &Leaving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying> {
+        // It is gone already, and the world is there to be read.
+        assert!(creatures.get(leaving.id).is_none());
+        assert!(world.cell(leaving.cell).is_some());
+        let by = leaving.by.map(|by| {
+            let holds = by.inventory.iter().count();
+            (by.player.get(), holds)
+        });
+        self.1.lock().unwrap().push((
+            leaving.kind.to_owned(),
+            by,
+            leaving.with,
+            leaving.by_creature,
+            leaving.data.map(|data| data.bytes().to_vec()),
+            std::mem::replace(drawn, Drawn::from([(self.0, 2)])),
+        ));
+        vec![Carrying {
+            item: self.0,
+            count: 1,
+            data: Arc::from([9]),
+        }]
+    }
+}
+
+/// Whoever killed it, and whether its kind leaves something: what it leaves is what the mods say, where it died.
+#[test]
+fn what_one_leaves_may_be_changed_before_it_is_made() {
+    let items = game_content::test_support::shipped().items;
+    let (sword, stick) = (items.id_of(SWORD).unwrap(), items.id_of(STICK).unwrap());
+    let shipped = shipped_and(&[
+        (
+            "dummy.ron",
+            r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)}, gives: "carcass")"#,
+        ),
+        (
+            "bare.ron",
+            r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)})"#,
+        ),
+    ]);
+    let world = field();
+    let mut creatures = Creatures::default();
+    let struck = shipped.put(&mut creatures, &world, "dummy", 0, 0);
+    let bare = shipped.put(&mut creatures, &world, "bare", 9, 0);
+    let by = attacker(feet(0, 0, 2), Some(sword));
+    assert!(creatures.harm(struck, (&blow(), 10_000), by, &shipped.kinds));
+    // Struck by one who left since.
+    let gone = Attacker {
+        player: PlayerId::new(2).unwrap(),
+        with: None,
+        ..by
+    };
+    assert!(creatures.harm(bare, (&blow(), 10_000), gone, &shipped.kinds));
+    creatures.all.get_mut(&struck).unwrap().data = Some(StackData::new([7]));
+
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let judge = Changes(stick, Arc::clone(&asked));
+    let mut app = App::new();
+    app.insert_resource(Tick(1))
+        .insert_resource(shipped.kinds)
+        .insert_resource(Blocks(shipped.blocks))
+        .insert_resource(rules_with_table("mossholm_survival:carcass", STICK, SWORD))
+        .insert_resource(LeftJudge(Some(Box::new(judge))))
+        .insert_resource(creatures)
+        .insert_resource(world)
+        .init_resource::<ChunkSaves>()
+        .init_resource::<OwedGives>()
+        .add_systems(Update, die);
+    let session = SessionPlayer {
+        player: by.player,
+        session: PlayerSession::FIRST,
+    };
+    let at = SimPos(feet(0, 0, 2));
+    (app.world_mut()).spawn((session, at, Inventory::default()));
+    app.update();
+    app.update();
+    let kind = |name: &str| format!("mossholm_survival:{name}");
+    let drawn = Drawn::from([(stick, 1)]);
+    let expected = [
+        (
+            kind("dummy"),
+            Some((1, 0)),
+            Some(sword),
+            None,
+            Some(vec![7]),
+            drawn,
+        ),
+        (kind("bare"), None, None, None, None, Drawn::new()),
+    ];
+    assert_eq!(*asked.lock().unwrap(), expected, "each once");
+    // Two plain ones and one that carries something, twice: not one pile.
+    let owed = app.world().resource::<OwedGives>();
+    assert_eq!(owed.piles_in(ChunkPos::new(0, 0, 0)), [1, 1, 2, 2]);
+    let sources = owed.sources_in(ChunkPos::new(0, 0, 0));
+    assert_eq!(sources, [Some(LyingSource::Creature); 4]);
 }

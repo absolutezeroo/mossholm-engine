@@ -11,6 +11,7 @@ use game_sim::{Bodies, PlayModes, VoxelWorld};
 use game_voxel::BlockPos;
 
 use super::super::actions::{Made, OpenScreen, Rejected};
+use super::super::asked::{Answer, Crafting, StackJudge, Throwing};
 use super::super::containers::Containers;
 use super::super::lying::GroundUsed;
 use super::super::moves;
@@ -31,6 +32,8 @@ pub(in crate::inventory) struct SlotActions<'w, 's> {
     edits: Option<ResMut<'w, EditJudge>>,
     /// ...and before something is worn or taken off.
     wears: Option<ResMut<'w, WornJudge>>,
+    /// ...and before a recipe is made or something thrown.
+    stacks: Option<ResMut<'w, StackJudge>>,
     /// Which they read.
     world: Option<ResMut<'w, VoxelWorld>>,
     works: Option<Res<'w, BlockWorks>>,
@@ -67,8 +70,11 @@ impl SlotActions<'_, '_> {
             let slots = shown?.slots_of(SlotHolder::Held);
             Some((number, self.items.opened(player, (slot, item), slots)?))
         });
+        let thrown = (self.bodies.as_ref().zip(self.world.as_ref()))
+            .and_then(|(bodies, world)| thrown(bodies, world, modes, stands));
         // Asked of the mods before anything changes: one refusal keeps it all.
-        let refused = self.is_refused((player, action, &screen), open, holder.as_ref());
+        let doing = (player, action, thrown.is_some());
+        let refused = self.is_refused(doing, &screen, open, holder.as_ref());
         let before = open
             .and_then(|((_, cell), slots)| Some(moves::totals(self.containers.get(cell)?, slots)));
         let container = match open {
@@ -87,8 +93,6 @@ impl SlotActions<'_, '_> {
         let done = if refused {
             Err(Rejected::Refused)
         } else {
-            let thrown = (self.bodies.as_ref().zip(self.world.as_ref()))
-                .and_then(|(bodies, world)| thrown(bodies, world, modes, stands));
             self.items.act(player, action, &screen, container, thrown)
         };
         if let Some(((_, cell), slots)) = open
@@ -131,16 +135,19 @@ impl SlotActions<'_, '_> {
         done
     }
 
-    /// Whether a judge refuses `action`, one that would change the container open or what `player` wears.
+    /// Whether a judge refuses `action`, one that would change the container open or what `player` wears, make a
+    /// recipe, or throw something where it `may_throw`.
     fn is_refused(
         &mut self,
-        (player, action, screen): (Entity, &SlotAction, &OpenScreen),
+        (player, action, may_throw): (Entity, &SlotAction, bool),
+        screen: &OpenScreen,
         open: Option<OpenBlock>,
         holder: Option<&(u16, OpenedHolder)>,
     ) -> bool {
         let edits = self.edits.as_mut().and_then(|judge| judge.0.as_mut());
         let wears = self.wears.as_mut().and_then(|judge| judge.0.as_mut());
-        let unasked = edits.is_none() && wears.is_none();
+        let stacks = self.stacks.as_mut().and_then(|judge| judge.0.as_mut());
+        let unasked = edits.is_none() && wears.is_none() && stacks.is_none();
         if unasked || matches!(action, SlotAction::SelectHotbar { .. }) {
             return false;
         }
@@ -179,11 +186,46 @@ impl SlotActions<'_, '_> {
                 }
             }
         }
-        wears.is_some_and(|judge| {
+        let keeps_worn = wears.is_some_and(|judge| {
             !items.lets_wear(player, &would.worn, |wearing| {
                 judge.lets_wear(world, wearing)
             })
-        })
+        });
+        if keeps_worn {
+            return true;
+        }
+        let (Some(judge), Ok((_, inventory))) = (stacks, items.players.get(player)) else {
+            return false;
+        };
+        if let SlotAction::Craft { recipe, .. } = action
+            && would.times > 0
+        {
+            let recipes = items.recipes.as_deref();
+            let Some(recipe) = recipes.and_then(|recipes| recipes.0.get(*recipe)) else {
+                return false;
+            };
+            let crafting = Crafting {
+                player: would.player,
+                recipe: &recipe.name,
+                times: would.times,
+                inventory,
+            };
+            return !judge.lets_craft(world, &crafting);
+        }
+        // Where nothing can lie, nothing is thrown: there is nothing to refuse.
+        let Some((from, item, count)) = would.thrown.filter(|_| may_throw) else {
+            return false;
+        };
+        let throwing = Throwing {
+            player: would.player,
+            from,
+            item: &item,
+            count,
+            inventory,
+            who: None,
+            again: false,
+        };
+        judge.lets_throw(world, &throwing) != Answer::Lets
     }
 }
 
@@ -203,3 +245,6 @@ fn told_of_recipe(action: &SlotAction, done: &Result<Acted, Rejected>) -> Option
     };
     Some((*recipe, made))
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,6 +6,7 @@
 //! whose time is over, then gives each player what they walk over. What rests, far from everybody, costs it
 //! nothing (INV-30).
 
+mod asked;
 mod death;
 mod gives;
 mod moved;
@@ -32,18 +33,22 @@ use game_voxel::{
 };
 
 use super::actions::{Sides, apply, apply_across};
+use super::asked::{Answer, PlayerParts, StackJudge};
 use super::inside::{apply_gathered, gather};
 use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, LyingRules, Taking, step};
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, LyingSource, Taking, step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
+use asked::{Asking, Refusals};
 pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
-pub(crate) use gives::{ChangesGives, GivesJudge, Giving, give_blocks, stop_if_cut_short};
+pub(crate) use gives::{
+    Carrying, ChangesGives, GivesJudge, Giving, give_blocks, stop_if_cut_short,
+};
 pub(super) use moved::{Lifted, casting};
 pub use owed::OwedGives;
 pub(super) use scripted::LyingChange;
@@ -63,6 +68,13 @@ const WAY: i32 = 16 * SUB_BLOCK_UNITS;
 /// What the stacks of [`Lying`] are, by chunk and slot: only the item system changes it.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct LyingStacks(BTreeMap<ChunkPos, Inventory>);
+
+#[cfg(test)]
+impl LyingStacks {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.values().all(|there| there.all().next().is_none())
+    }
+}
 
 /// The stacks that came to rest and that no script was told of yet.
 #[derive(Resource, Default, Debug)]
@@ -179,12 +191,13 @@ impl Floor<'_> {
     }
 
     /// The stacks of `inventory`, which is `owner`'s, lie in `chunk` from now on, each moving and staying as
-    /// `lies` says of it. What finds no place stays where it was: past the settings' limit, so that only the
-    /// engine's own makes a chunk full, or one whose stacks inside the chunk cannot take.
+    /// `lies` says of it, and come from `source`. What finds no place stays where it was: past the settings'
+    /// limit, so that only the engine's own makes a chunk full, or one whose stacks inside the chunk cannot
+    /// take.
     fn take_all(
         &mut self,
         (owner, inventory): (ItemOwner, &mut Inventory),
-        chunk: ChunkPos,
+        (chunk, source): (ChunkPos, Option<LyingSource>),
         with: Changing<'_>,
         lies: impl Fn(&Self, &HeldStack) -> (LyingBody, Option<u64>),
     ) {
@@ -221,7 +234,8 @@ impl Floor<'_> {
             apply_across(&mut sides, &op);
             left = true;
             let (body, lifetime) = lies(self, &held);
-            self.comes((chunk, to.slot), (body, lifetime, None), items, saves);
+            let at = (chunk, to.slot);
+            self.comes(at, (body, lifetime), (source, None), items, saves);
         }
         if left {
             inventory.revision = inventory.revision.wrapping_add(1);
@@ -252,22 +266,31 @@ impl Floor<'_> {
         let held = self.stacks.get(&chunk)?.get(slot)?;
         let (item, count) = (held.name.clone(), held.quantity.get().into());
         let lifetime = self.lifetime(&item, self.limits.lifetime);
-        let id = self.comes((chunk, slot), (body, lifetime, Some(thrower)), items, saves)?;
+        let source = Some(LyingSource::Player);
+        let from = (source, Some(thrower));
+        let id = self.comes((chunk, slot), (body, lifetime), from, items, saves)?;
         let cell = body.cell();
         Some(Handled {
             id,
             cell,
             item,
             count,
+            source,
         })
     }
 
+    /// The stack `id`, just thrown, was no player's doing.
+    pub(super) fn not_thrown(&mut self, id: LyingId) {
+        self.lying.forget_source(id);
+    }
+
     /// The stack an operation has just put in `at` moves as `body` says and goes after `lifetime` ticks, if it
-    /// goes; `thrower` waits longer than others to have it back. Its number.
+    /// goes; it comes from `source`, and `thrower` waits longer than others to have it back. Its number.
     fn comes(
         &mut self,
         (chunk, slot): (ChunkPos, u16),
-        (body, lifetime, thrower): (LyingBody, Option<u64>, Option<PlayerId>),
+        (body, lifetime): (LyingBody, Option<u64>),
+        (source, thrower): (Option<LyingSource>, Option<PlayerId>),
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
     ) -> Option<LyingId> {
@@ -286,6 +309,7 @@ impl Floor<'_> {
             taken_from: now.saturating_add(taking.after),
             thrower: thrower.map(|thrower| (thrower, now.saturating_add(taking.thrower_after))),
             within: taking.within,
+            source,
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -369,7 +393,7 @@ impl Floor<'_> {
         let Some(waits) = gone.waits_with(stays, self.now) else {
             return false;
         };
-        let (chunk, until) = (gone.at.0, gone.until);
+        let (chunk, until, source) = (gone.at.0, gone.until, gone.source);
         let op = ItemOp::Merge {
             from: saved(gone, one),
             into: saved(stays, other),
@@ -380,7 +404,7 @@ impl Floor<'_> {
         }
         apply(self.inventory(chunk), &op);
         self.lying.remove(from, LyingEnd::Joined);
-        self.lying.join(into, sum, (until, waits));
+        self.lying.join(into, sum, (until, waits, source));
         if let Some(lies) = self.lying.get(into) {
             record_place(saves, lies, self.now);
         }
@@ -546,6 +570,8 @@ impl Floor<'_> {
                 taken_from: 0,
                 thrower: None,
                 within: self.taking(&stack.name).within,
+                // Not written with it.
+                source: None,
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {
@@ -690,7 +716,7 @@ impl ItemSystem<'_, '_> {
         }
         let chunk = lies.at.0;
         let there = held.quantity.get();
-        let (cell, item) = (lies.body.cell(), held.name.clone());
+        let (cell, item, source) = (lies.body.cell(), held.name.clone(), lies.source);
         let gathered = match (&self.holders, &mut self.ids) {
             (Some(holders), Some(ids)) => gather(
                 items,
@@ -743,6 +769,7 @@ impl ItemSystem<'_, '_> {
             cell,
             item,
             count: there.saturating_sub(left).into(),
+            source,
         })
     }
 
@@ -813,6 +840,8 @@ pub(crate) struct Handled {
     /// The item's name.
     pub(crate) item: String,
     pub(crate) count: u32,
+    /// Where it came from, when that is sure.
+    pub(crate) source: Option<LyingSource>,
 }
 
 /// The player `player` threw a stack or picked one up by itself, for whoever listens. Nothing of what a script, a
@@ -863,20 +892,24 @@ pub(crate) type Hidden = BTreeMap<(Entity, LyingId), u64>;
 /// over: not tried again until one of the two changes.
 pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
 
-/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse.
+/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse. The world is
+/// taken to be written because whoever is asked of what is picked up is lent it, and gives it back as it was.
 pub(crate) fn lie(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (world, blocks): (Option<ResMut<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
+    (judge, asked_about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
     mut reads: Local<'_, Reads>,
-    (mut not_taken, mut hidden): (Local<'_, NotTaken>, Local<'_, Hidden>),
+    (mut not_taken, mut refusals): (Local<'_, NotTaken>, Local<'_, Refusals>),
+    mut hidden: Local<'_, Hidden>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+    let (Some(mut world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
         return;
     };
+    let world = world.bypass_change_detection();
     let now = {
         let system = &mut system;
         let (Some(items), Some(mut floor)) = (&system.items, system.ground.open()) else {
@@ -889,22 +922,26 @@ pub(crate) fn lie(
         }
         let held = |chunk| (holders.as_ref()).is_some_and(|holders| holders.is_held(chunk));
         let most = floor.limits.moved_per_tick;
-        let stepped = step(floor.lying, (&world, &blocks), held, most);
+        let land = &*world;
+        let stepped = step(floor.lying, (land, &blocks), held, most);
         floor.cross(
             stepped.crossings,
-            &world,
+            land,
             Changing {
                 items,
                 saves: &mut *saves,
             },
         );
-        floor.burn(&stepped.stepped, (&world, &blocks), saves);
+        floor.burn(&stepped.stepped, (land, &blocks), saves);
         floor.settle(&stepped.rested, items, saves);
         floor.end(saves);
         floor.now
     };
     let reached = reached(&mut system, (&bodies, &modes), &players);
     let before = std::mem::take(&mut *not_taken);
+    let mut judge = judge.filter(|_| !reached.is_empty());
+    let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
+    let mut asking = Asking::of(judge, &mut refusals, now);
     let looked = std::mem::take(&mut *hidden);
     for (Reached { id, .. }, picks) in reached {
         let player = picks.player;
@@ -913,16 +950,25 @@ pub(crate) fn lie(
         };
         let known = (before.get(&player))
             .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
+        // Refused lately, it lies there for whoever else walks over it.
+        if !known && asking.is_refused(player, id) {
+            continue;
+        }
         if !known && let Some(stack) = picks.far {
             let waits = looked.get(&(player, id)).filter(|again| now < **again);
             let again = waits.copied().or_else(|| {
-                let open = is_way_open((&world, &blocks), picks.middle, stack);
+                let open = is_way_open((world, &blocks), picks.middle, stack);
                 (!open).then(|| now.saturating_add(LOOKED_AGAIN))
             });
             if let Some(again) = again {
                 hidden.insert((player, id), again);
                 continue;
             }
+        }
+        // Once nothing else is in the way.
+        let asked = (player, id, picks.selected);
+        if !known && asking.lets(&mut system, world, &asked_about, asked) != Answer::Lets {
+            continue;
         }
         let picked = if known {
             None

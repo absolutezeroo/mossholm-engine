@@ -27,10 +27,24 @@ pub(crate) struct Giving<'a> {
     pub data: Option<&'a Arc<[u8]>>,
 }
 
+/// New items that a mod adds to what something gives, with what it keeps on them or shows.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Carrying {
+    pub item: ItemTypeId,
+    pub count: u32,
+    /// As a stack carries it.
+    pub data: Arc<[u8]>,
+}
+
 pub(crate) trait ChangesGives: Send + Sync {
-    /// Changes `drawn`, all that the block of `giving` gives. `world` is as it stands, to be read: it is given back
-    /// as it was.
-    fn change_gives(&mut self, world: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn);
+    /// Changes `drawn`, all that the block of `giving` gives, and says what it gives beside, with data. `world` is as
+    /// it stands, to be read: it is given back as it was.
+    fn change_gives(
+        &mut self,
+        world: &mut VoxelWorld,
+        giving: &Giving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying>;
 }
 
 /// The one asked, if there is one.

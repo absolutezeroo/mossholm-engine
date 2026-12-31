@@ -181,6 +181,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
         until: None,
         taken_from: 0,
         thrower: None,
+        source: None,
         within: SUB_BLOCK_UNITS,
     };
     game.lying.put(lies, true).unwrap()
@@ -442,7 +443,7 @@ fn stacks_and_the_items_they_hold_are_counted() {
     // Joined, then taken in part: as many stacks, other items.
     let waits = (0, None);
     game.lying
-        .join(ore, NonZeroU16::new(60).unwrap(), (None, waits));
+        .join(ore, NonZeroU16::new(60).unwrap(), (None, waits, None));
     rest(&mut game);
     assert_eq!(shown(&game), [2, 15, 1], "61 items: the last step");
     let to = SubBlockPos::from_block(START);

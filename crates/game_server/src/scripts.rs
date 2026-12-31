@@ -51,15 +51,15 @@ use game_script::{
 use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
 
 use crate::consuming::ItemConsumed;
-use crate::creatures::{CreatureJudge, Kinds};
+use crate::creatures::{CreatureJudge, Kinds, LeftJudge};
 use crate::edit::{
     Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
 };
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News, Source};
 use crate::inventory::{
-    ContainerUsed, GivesJudge, GroundUsed, ItemsCrafted, RestedStacks, WornChanged, WornHeard,
-    WornJudge,
+    ContainerUsed, GivesJudge, GroundUsed, ItemsCrafted, RestedStacks, StackJudge, WornChanged,
+    WornHeard, WornJudge,
 };
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
@@ -257,7 +257,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     app.insert_resource(EditJudge(Some(Box::new(judge.clone()))))
         .insert_resource(WornJudge(Some(Box::new(judge.clone()))))
         .insert_resource(GivesJudge(Some(Box::new(judge.clone()))))
-        .insert_resource(CreatureJudge(Some(Box::new(judge))))
+        .insert_resource(StackJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(CreatureJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(LeftJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(
             Update,
@@ -599,6 +601,7 @@ fn used_ground(
             at,
             item,
             count,
+            source: what.source.map(|source| source.name().to_owned()),
         })
     };
     if let Some(mut frame) = frame {

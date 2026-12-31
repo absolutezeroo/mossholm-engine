@@ -14,18 +14,19 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.27.0";
+pub const VERSION: &str = "0.30.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
     "Scripts run on the server only: a player's computer never receives them.",
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
-     `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_wearing` and \
-     `on_taking_off`, `creatures.on_using` and `on_harming`: they are asked before, \
+     `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, \
+     `on_wearing` and `on_taking_off`, `ground.on_picking_up` and `on_throwing`, \
+     `creatures.on_using` and `on_harming`: they are asked before, \
      and the module's `refuse` there refuses. A script that fails as it decides refuses that one; \
      one that is stopped refuses everything it would be asked about, until a reload. \
-     `items.on_block_gives` is asked before too, to change what is given: a script that fails \
-     there changes nothing.",
+     `items.on_block_gives` and `on_creature_gives` are asked before too, to change what is \
+     given: a script that fails there changes nothing.",
     "A command is asked, not done: the server makes the commands once the tick's handlers have \
      run, in the order asked, so a handler's own reads do not see them. It judges each; one it \
      refuses is logged, the others run.",
@@ -44,7 +45,8 @@ pub const RULES: [&str; 10] = [
      One that ran too long or out of memory is loaded again, its local variables lost: what matters \
      is kept in `storage`. If it decides, it is stopped at once instead, as what it protects may \
      rest on them. One that goes on failing is stopped until the next reload, but its own errors as \
-     it decides do not count: each refuses that action alone. Those in `items.on_block_gives` do.",
+     it decides do not count: each refuses that action alone. Those in `items.on_block_gives` and \
+     `on_creature_gives` do.",
     "`print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.",
 ];
 

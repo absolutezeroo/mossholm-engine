@@ -84,15 +84,20 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
   and from how far it is picked up. In the code: how near two alike join, and how many go or are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
-- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, heard after with
-  `ground.on_thrown` and `ground.on_picked_up`; `blocks.on_item_rested` for a block of their own. A mode says who may throw
-  and pick up.
+- **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
+  `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
+  `ground.on_thrown` and `ground.on_picked_up`, whose `source` says where the stack came from when that is sure;
+  `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
+  refused is asked about again (2 s), and how many are in a tick (64). A refusal is no lock: a block that gathers stacks takes
+  them past `ground.on_picking_up`, and `containers.on_taking` cannot read what is kept on the stack it is about. Nor is
+  anybody asked of what a death leaves.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
-- **Kept**: stacks belong to the cell or the chunk, not to the pack.
+- **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
 - **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+  `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/harvest.luau`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-12`, `MS-13`
+- **Holes**: `MS-08`, `MS-19`
 
 ### Drops and recipes
 
@@ -104,15 +109,18 @@ What is written here was read in the two references and in the code on 2026-12-3
   otherwise, or both add a `last`, are refused, unless one depends on the other. An entry without a `name`, and one
   choice of a `one_of`, are only changed with all that is around them. The `drops` of a block are its own file's: no other pack
   changes them (`MS-07`), but for the table they may name, or by a script.
-- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`, heard with `items.on_crafted` when a player made it.
-  What a block gives is changed with `items.on_block_gives`, `items.give_more` and `items.give_less`. No script reads a table, nor
+- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`; asked before a player makes one with `items.on_crafting`,
+  where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
+  What a block gives is changed with `items.on_block_gives`, what a creature leaves with `items.on_creature_gives`, both by
+  `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script reads a table, nor
   draws from one.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
-  `content/examples/tests/plenty.ron`
-- **Holes**: `MS-13`, `MS-14`, `MS-16`
+  `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
+  `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
+- **Holes**: `MS-16`
 
 ### The player's body and character
 
@@ -169,12 +177,12 @@ What is written here was read in the two references and in the code on 2026-12-3
   a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
   creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
 - **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
-  `creatures.set_data`.
+  `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
-- **Example**: `content/examples_creatures`
-- **Holes**: `MS-10`, `MS-14`, `MS-17`
+- **Example**: `content/examples_creatures`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
+- **Holes**: `MS-10`, `MS-17`
 
 ### Small life
 

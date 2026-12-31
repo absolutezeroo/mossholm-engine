@@ -541,6 +541,27 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "crafting",
+                doc: "A player is about to make a recipe, at a grid or by its name: asked before, so that \
+                      `items.refuse` keeps it from being made, once however many times it would be made \
+                      at once. Nothing is taken when it is refused. Not asked for what a script makes, \
+                      `items.craft` and `containers.craft`, nor a block that works by itself; nor as \
+                      what a recipe takes is laid in a grid, which makes nothing yet.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "recipe",
+                        Kind::Text,
+                        "The recipe, `pack:name`, as `recipes.get` takes it.",
+                    ),
+                    field(
+                        "times",
+                        Kind::Count,
+                        "How many times it would be made: no more than there is what it takes and room for.",
+                    ),
+                ],
+            },
+            Event {
                 name: "block_gives",
                 doc: "What a block that went gives is drawn and about to be made: asked before, \
                       so that `items.give_more` and `items.give_less` change it. The scripts are \
@@ -548,8 +569,8 @@ pub const API: &[Module] = &[
                       left. A script that fails changes nothing, nor does any once a tick has \
                       spent the steps it has for this: the block gives what its pack says. Not \
                       asked for a block whose breaking gives nothing at all (the wrong tool, a \
-                      mode without `drops`), nor for what a container held or a creature leaves. \
-                      The block is gone already, but `blocks.data` still reads what this mod kept \
+                      mode without `drops`), nor for what a container held; a creature has \
+                      `on_creature_gives`. The block is gone already, but `blocks.data` still reads what this mod kept \
                       on it. Of the players only the one who broke it is read.",
                 fields: &[
                     Field {
@@ -582,7 +603,44 @@ pub const API: &[Module] = &[
                     Field {
                         name: "gives",
                         of: Type::List(Kind::Stack),
-                        doc: "What it gives so far, each item once, none when it gives nothing.",
+                        doc: "What it gives so far, each item once, none when it gives nothing. Not \
+                              what a script added with data or a tooltip.",
+                    },
+                ],
+            },
+            Event {
+                name: "creature_gives",
+                doc: "What a creature that died leaves is drawn and about to be made: asked before, \
+                      as `on_block_gives`, so that `items.give_more` and `items.give_less` change \
+                      it, whether its kind leaves something or not. A script that fails changes \
+                      nothing, nor does any once a tick has spent the steps it has for this. The \
+                      creature is gone already, but `creatures.data` still reads what this mod kept \
+                      on it. Of the players only the one whose blow killed it is read. Heard before \
+                      `creatures.on_died`; not for one a script or a command removed.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose blow killed it, nothing when none did or they left \
+                              since.",
+                    },
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What that player struck with, nothing for an empty hand.",
+                    },
+                    Field {
+                        name: "by_creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The creature whose blow killed it, when one did.",
+                    },
+                    Field {
+                        name: "gives",
+                        of: Type::List(Kind::Stack),
+                        doc: "What it leaves so far, as `on_block_gives` says it.",
                     },
                 ],
             },
@@ -753,8 +811,8 @@ pub const API: &[Module] = &[
             },
             Command {
                 name: "refuse",
-                doc: "Refuses what a player is about to do, the whole of its action: from `on_wearing` or \
-                      `on_taking_off` alone. The other scripts are not asked.",
+                doc: "Refuses what a player is about to do, the whole of its action: from `on_crafting`, \
+                      `on_wearing` or `on_taking_off` alone. The other scripts are not asked.",
                 takes: &[field(
                     "why",
                     Kind::Text,
@@ -763,17 +821,23 @@ pub const API: &[Module] = &[
             },
             Command {
                 name: "give_more",
-                doc: "Has the block give so many more of an item, new and without data: from \
-                      `on_block_gives` alone. Scripts bring what a block gives to 16 stacks at most.",
+                doc: "Has the block or the creature give so many more of an item, new: from \
+                      `on_block_gives` or `on_creature_gives` alone. Scripts bring what one gives to \
+                      16 stacks at most, those with data or a tooltip included: these are in no \
+                      `event.gives`, and `give_less` leaves them. Refused when a stack would carry \
+                      more data than it may, or the pack writes more of it than a tick lets it.",
                 takes: &[
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many, 1 or more."),
+                    DATA_GIVEN,
+                    LINES,
+                    BAR,
                 ],
             },
             Command {
                 name: "give_less",
-                doc: "Has the block give so many fewer of an item, none when it gives no more \
-                      than that: from `on_block_gives` alone.",
+                doc: "Has the block or the creature give so many fewer of an item, none when it \
+                      gives no more than that: from `on_block_gives` or `on_creature_gives` alone.",
                 takes: &[
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many, 1 or more."),
@@ -1055,8 +1119,7 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "recipes",
-        doc: "What is made of what, as the packs say (`crafting/recipes/<name>.ron`). Nothing answers \
-              while an action is decided.",
+        doc: "What is made of what, as the packs say (`crafting/recipes/<name>.ron`).",
         experimental: false,
         events: &[],
         reads: &[
@@ -1094,14 +1157,51 @@ pub const API: &[Module] = &[
         name: "ground",
         doc: "The stacks that lie in the world. Each has an `id`, good while it lies there and \
               never to be kept: once the server restarts it may name another. Nothing answers \
-              while an edit is decided.",
+              while an action is decided, but for `on_picking_up`.",
         experimental: false,
         events: &[
             Event {
+                name: "picking_up",
+                doc: "A player walks over a stack and is about to pick up what of it has room: asked \
+                      before, so that `ground.refuse` leaves it there, for others too. Of the players \
+                      only that one is read; `ground.stack` and `ground.data` read the stack. One \
+                      refused is asked about again 2 seconds later while the player stays on it, and \
+                      the reason is said the first time alone. Past 64 of these questions in a tick, \
+                      the others wait for the next one. Not asked for what a script gives, nor of a \
+                      block that gathers stacks: it takes one that was refused to everybody.",
+                fields: &[
+                    PLAYER,
+                    field("id", Kind::Count, "The stack, as `ground.data` takes it."),
+                    field("at", Kind::Pos, "The cell it lies in."),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many would be picked up."),
+                ],
+            },
+            Event {
+                name: "throwing",
+                doc: "A player is about to throw items, out of what it carries or of a container: \
+                      asked before, so that `ground.refuse` leaves them where they are. Asked too of \
+                      what a grid that closes has no room to give back: refused, it stays in the grid, \
+                      comes back once there is room, and is asked about again every 2 seconds, the \
+                      reason said the first time alone. Of the players only that one is read then. Not \
+                      asked for what a death leaves.",
+                fields: &[
+                    PLAYER,
+                    Field {
+                        name: "from_slot",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The slot of the player's inventory they come from, as `items.data` \
+                              takes it; nothing when they come from a container.",
+                    },
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many would be thrown."),
+                ],
+            },
+            Event {
                 name: "picked_up",
                 doc: "A player picked up a stack that lay in the world, or a part of it when all of it had no room. \
-                      It does not say where the stack came from: to know what a player has, \
-                      ask `items.count` and add nothing up.",
+                      The same items may be thrown and picked up again and again: to know what a player \
+                      has, ask `items.count`; to count what they gather, look at `source`.",
                 fields: &[
                     PLAYER,
                     field(
@@ -1112,6 +1212,16 @@ pub const API: &[Module] = &[
                     field("at", Kind::Pos, "The cell it lay in."),
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many were picked up."),
+                    Field {
+                        name: "source",
+                        of: Type::Optional(Kind::Text),
+                        doc: "Where the stack came from: `block` (given by one that went, one a player had \
+                              placed too, or by one that was worked or changed and stays), `creature` (left by one that died), `player` (thrown), `container` \
+                              (it was in one that went) or `script`. Nothing when that is not sure: two \
+                              stacks of different sources that joined, one that lay there before the server \
+                              started or its chunk was loaded, what a dead player or a closing grid leaves, \
+                              what a block throws.",
+                    },
                 ],
             },
             Event {
@@ -1162,6 +1272,16 @@ pub const API: &[Module] = &[
             },
         ],
         commands: &[
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do: from `on_picking_up` or `on_throwing` \
+                      alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
+            },
             Command {
                 name: "drop",
                 doc: "Makes items that lie in a cell: all of the count, or none.",

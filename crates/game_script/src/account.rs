@@ -2,6 +2,7 @@
 //! the quota: what is past it is owed, and the next ticks pay it before anything else is asked.
 
 use crate::bindings::Hook;
+use crate::event::changes_gives;
 
 /// Commands counted, each for what it costs.
 #[derive(Clone, Copy, Debug, Default)]
@@ -36,18 +37,21 @@ pub(crate) enum Asking {
     Players,
     /// What they do to creatures: one blow asks about several, and must not leave the rest without a judge.
     Creatures,
-    /// What blocks give: a thousand that fall at once take nothing from what players do.
+    /// The stacks they walk over: a heap underfoot asks about many at each tick.
+    Stacks,
+    /// What blocks and creatures give: a thousand that fall at once take nothing from what players do.
     Gives,
 }
 
 impl Asking {
-    pub(crate) const ALL: [Self; 3] = [Self::Players, Self::Creatures, Self::Gives];
+    pub(crate) const ALL: [Self; 4] = [Self::Players, Self::Creatures, Self::Stacks, Self::Gives];
 
     /// The kind of `hook`, which must be a question.
     pub(crate) fn of(hook: Hook) -> Self {
         match hook {
             Hook::CreaturesUsing | Hook::CreaturesHarming => Self::Creatures,
-            Hook::ItemsBlockGives => Self::Gives,
+            Hook::GroundPickingUp => Self::Stacks,
+            hook if changes_gives(hook) => Self::Gives,
             _ => Self::Players,
         }
     }
@@ -59,6 +63,7 @@ pub(crate) struct Accounts {
     pub events: Account,
     players: Account,
     creatures: Account,
+    stacks: Account,
     gives: Account,
 }
 
@@ -68,6 +73,7 @@ impl Accounts {
         match asking {
             Asking::Players => self.players,
             Asking::Creatures => self.creatures,
+            Asking::Stacks => self.stacks,
             Asking::Gives => self.gives,
         }
     }
@@ -76,6 +82,7 @@ impl Accounts {
         match asking {
             Asking::Players => &mut self.players,
             Asking::Creatures => &mut self.creatures,
+            Asking::Stacks => &mut self.stacks,
             Asking::Gives => &mut self.gives,
         }
     }
@@ -95,7 +102,7 @@ impl Accounts {
 
     /// Whether a tick has something left to pay.
     pub(crate) fn owes(self) -> bool {
-        let accounts = [self.events, self.players, self.creatures, self.gives];
-        accounts.iter().any(|account| account.spent > 0)
+        let asked = |asking| self.beside(asking).spent > 0;
+        self.events.spent > 0 || Asking::ALL.into_iter().any(asked)
     }
 }

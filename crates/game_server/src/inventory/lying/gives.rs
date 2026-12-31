@@ -35,9 +35,10 @@ use super::owed::{NEVER, OwedGives, Pile};
 use super::{Changing, Floor, ItemSlot, tossing};
 use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
+use crate::lying::LyingSource;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves, DataGone};
 
-pub(crate) use asked::{ChangesGives, GivesJudge, Giving};
+pub(crate) use asked::{Carrying, ChangesGives, GivesJudge, Giving};
 
 /// The most stacks made in a tick: the others wait for the next ones.
 const MADE_PER_TICK: usize = 256;
@@ -106,8 +107,9 @@ pub(crate) fn give_blocks(
             Gives::Nothing => continue,
             Gives::Own => None,
             Gives::Table(table) => Some(&**table),
+            // What a player had no room for: the block did not give it.
             Gives::One(item) => {
-                owed.add(went.pos, (*item, None), 1);
+                owed.add(went.pos, None, (*item, None), 1);
                 continue;
             }
         };
@@ -150,6 +152,7 @@ pub(crate) fn give_blocks(
         rules.draw(&asked, table, &mut draw, &mut drawn);
         let kind = blocks.block_type(went.block);
         let is_its = |kept: &DataGone| kept.pos == went.pos && Some(kept.kind) == kind;
+        let mut carrying = Vec::new();
         if let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) {
             let breaker = went.by.and_then(|by| system.players.get(by.player).ok());
             let giving = Giving {
@@ -160,7 +163,7 @@ pub(crate) fn give_blocks(
                 tool,
                 data: kept.iter().find(|kept| is_its(kept)).map(|kept| &kept.data),
             };
-            judge.change_gives(&mut world, &giving, &mut drawn);
+            carrying = judge.change_gives(&mut world, &giving, &mut drawn);
         }
         // Taken only by an item of the block itself: a rule that turns a block and then has it
         // give says two goings, the first of which gives nothing.
@@ -170,11 +173,10 @@ pub(crate) fn give_blocks(
             && let Some(index) = kept.iter().position(is_its)
         {
             *count -= 1;
-            owed.add(went.pos, (own, Some(kept.remove(index).data)), 1);
+            let data = Some(kept.remove(index).data);
+            owed.add(went.pos, Some(LyingSource::Block), (own, data), 1);
         }
-        for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
-            owed.add(went.pos, (item, None), count);
-        }
+        owed.leaves((went.pos, LyingSource::Block), drawn, carrying);
     }
 
     owed.look(&world, now);
@@ -212,7 +214,8 @@ pub(crate) fn give_blocks(
         for (key, mut pile) in std::mem::take(&mut of.piles) {
             let before = pile.count;
             let what = (key.1, key.2.as_deref());
-            let made = system.make(what, &mut pile, &mut room, &mut told.full, &mut draw);
+            let of_pile = (&mut pile, key.3);
+            let made = system.make(what, of_pile, &mut room, &mut told.full, &mut draw);
             let stays = match made {
                 Made::All => false,
                 Made::Waits => true,
@@ -280,7 +283,7 @@ impl ItemSystem<'_, '_> {
         let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),
-            cell.chunk(),
+            (cell.chunk(), Some(LyingSource::Container)),
             with,
             |floor, held| {
                 let body = LyingBody::tossed(cell, tossing(held.item));
@@ -290,11 +293,12 @@ impl ItemSystem<'_, '_> {
         inventory.iter().next().is_none()
     }
 
-    /// Makes the stacks of `pile`, which is of `item`, as many as there is `room` for in the tick.
+    /// Makes the stacks of `pile`, which is of `item` and which `source` gave, as many as there is `room` for in
+    /// the tick.
     fn make(
         &mut self,
         (item, data): (ItemTypeId, Option<&[u8]>),
-        pile: &mut Pile,
+        (pile, source): (&mut Pile, Option<LyingSource>),
         room: &mut usize,
         told_full: &mut bool,
         draw: &mut impl FnMut(u32) -> u32,
@@ -362,7 +366,8 @@ impl ItemSystem<'_, '_> {
                 }
             }
             let body = LyingBody::tossed(pile.cell, draw(u32::MAX));
-            floor.comes((chunk, at.slot), (body, lifetime, None), items, saves);
+            let place = (chunk, at.slot);
+            floor.comes(place, (body, lifetime), (source, None), items, saves);
             pile.count -= count;
             *room -= 1;
         }

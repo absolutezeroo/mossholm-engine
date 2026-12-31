@@ -111,7 +111,8 @@ impl ItemSystem<'_, '_> {
         let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),
-            at.block().chunk(),
+            // Its own things, which it had from anywhere: no source is right for them.
+            (at.block().chunk(), None),
             with,
             |floor, held| {
                 let mut body = LyingBody::still(at);
