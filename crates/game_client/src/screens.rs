@@ -184,6 +184,7 @@ pub fn plugin(app: &mut App) {
             // In the texts written this frame, before they are measured.
             pictures::draw
                 .after(crate::ui::rich::Wording)
+                .before(crate::ui::fade::Fading)
                 .before(UiSystems::Content),
         )
         .add_systems(

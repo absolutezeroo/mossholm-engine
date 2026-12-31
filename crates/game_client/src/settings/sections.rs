@@ -381,6 +381,28 @@ section! {
             on_release: true,
             percent: true,
         },
+        /// How much larger the words are than the rest, in the menus, the screens and over the game.
+        /// What does not fit any more wraps, or is scrolled.
+        text_scale: f32 = 1.0..=1.5 => {
+            step: 0.05,
+            page: Page::Video,
+            level: Level::Player,
+            on_release: true,
+            percent: true,
+        },
+        /// Nothing is seen through what is behind words, borders are brighter, and what the
+        /// keyboard is on is marked wider.
+        contrast: bool = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// How opaque what is shown over the game is. The notices and the messages always are.
+        hud_opacity: f32 = 0.3..=1.0 => {
+            step: 0.05,
+            page: Page::Video,
+            level: Level::Player,
+            percent: true,
+        },
         /// The menus open and their buttons light up at once, without fading nor moving.
         less_motion: bool = Any => {
             page: Page::Video,

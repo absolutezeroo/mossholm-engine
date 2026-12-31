@@ -9,6 +9,7 @@ use game_content::screens::{ElementKind, SCREEN_TEXT_SIZE};
 use super::{Builder, HudText, HudWords, MenuValue, NotBuilt, Within, version};
 use crate::ui::look::{text_colour, word_shadow};
 use crate::ui::rich::{self, Worded};
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 /// What an element of words puts on its node.
@@ -163,7 +164,7 @@ impl Words<'_> {
         theme: &UiTheme,
     ) {
         let font = TextFont {
-            font_size: FontSize::Px(self.size * scale),
+            font_size: text_size(self.size * scale),
             ..default()
         };
         rich::write(entity, self.said, (&font, self.color), theme);

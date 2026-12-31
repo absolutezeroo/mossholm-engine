@@ -54,6 +54,34 @@ fn a_file_that_does_not_hold_changes_nothing() {
     assert_eq!(world.resource::<Heard>().0, told);
 }
 
+/// The setting is followed at once, and by the files read again; it can be taken back.
+#[test]
+fn the_theme_is_the_one_of_a_player_who_asks_for_contrast() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .init_resource::<UiTheme>()
+        .init_resource::<Menus>()
+        .init_resource::<InterfaceSettings>();
+    plugin(&mut app);
+    app.update();
+    assert!(!app.world().resource::<UiTheme>().has_contrast());
+    let ask = |app: &mut App, contrast| {
+        app.world_mut().resource_mut::<InterfaceSettings>().contrast = contrast;
+        app.update();
+    };
+    ask(&mut app, true);
+    assert!(app.world().resource::<UiTheme>().has_contrast());
+    let read = shipped();
+    let expected = read.theme.clone();
+    keep(app.world_mut(), read);
+    assert_eq!(
+        *app.world().resource::<UiTheme>(),
+        expected.for_player(true)
+    );
+    ask(&mut app, false);
+    assert_eq!(*app.world().resource::<UiTheme>(), expected);
+}
+
 /// F3+R reads on a task, once however often it is pressed in a frame.
 #[test]
 fn the_key_reads_the_files_of_the_content_folder() {

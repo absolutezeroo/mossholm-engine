@@ -56,15 +56,15 @@ The menus are used whole from the keyboard. A mod's screen was not: only one tha
 
 | Setting | Does |
 |---|---|
-| `interface.text_scale`, 1 to 1.5 | Larger texts, apart from the interface's size: menus, screens, displays, tooltips. A look that would not hold them scrolls or wraps as in a small window |
-| `interface.contrast` | Backgrounds opaque behind words, borders and the focus wider and brighter |
+| `interface.text_scale`, 1 to 1.5 | Larger texts, apart from the interface's size: menus, screens, displays, tooltips. A menu asks for as much more room, and its rules (`responsive`) count the room as if the words were of their usual size: what stands in a window stands in it with larger words |
+| `interface.contrast` | Backgrounds opaque behind words, borders and the focus wider and brighter. A light tint that words would be lost on stays one, and what covers the game or says nothing over it stays as it is |
 | `interface.hud_opacity`, 0.3 to 1 | What is over the game, but for notices and messages |
 
 The interface's size, less motion and the arrangement of the displays were there.
 
 ## 4. What packs may do
 
-Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the colours it takes when the player asks for contrast. A pack's action names its buttons of a controller, `pads`, beside its `keys`.
+Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the colours and widths it takes when the player asks for contrast, over those the game makes of it. A pack's action names its buttons of a controller, `pads`, beside its `keys`.
 
 ## 5. Left out
 
@@ -88,7 +88,7 @@ Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the c
 |---|---|---|
 | 1 | The keyboard on the slots, every screen | written 2026-12-31 |
 | 2 | The controller | written 2026-12-31 |
-| 3 | Larger texts, contrast, opacity | |
+| 3 | Larger texts, contrast, opacity | written 2026-12-31 |
 
 ## Decisions
 
@@ -96,3 +96,4 @@ Nothing to write: a look has all of it. A theme may give `contrast: (..)`, the c
 2. **The nearest thing that way, by where it is drawn** (chosen), or neighbours written in the looks. No look has them, and a second pack that restyles a screen would have to write them again.
 3. **A controller presses keys in the interface** (chosen), or is a second input that every widget reads. The first leaves one behaviour to try.
 4. **Fixed keys in the interface** (chosen for now), or in the player's list. They are those of every system, but for `R`; the actions of the game stay the player's.
+5. **A theme made from the pack's** for contrast (chosen), or one the engine ships. The second would be over the colours of a pack that never heard of it, dark words on dark included.

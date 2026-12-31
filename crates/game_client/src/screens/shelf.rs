@@ -12,6 +12,7 @@ use game_voxel::ItemTypeId;
 use super::slots::{ItemIcons, Shown, draw_stack};
 use super::view::covering;
 use crate::ui::look::colour;
+use crate::ui::scale::text_size;
 use crate::ui::text_field::show_text;
 use crate::ui::theme::UiTheme;
 
@@ -175,7 +176,7 @@ pub(super) fn search_field<W: Component>(
     let pixel = look.pixel;
     let (beside, over) = look.inside;
     let font = TextFont {
-        font_size: FontSize::Px(look.size),
+        font_size: text_size(look.size),
         ..default()
     };
     let field = parent.spawn((

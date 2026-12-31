@@ -36,11 +36,12 @@ use crate::ui::cycler::cycler;
 use crate::ui::escape::EscapePresses;
 use crate::ui::fit::Covering;
 use crate::ui::look::{
-    colour, framed, image, length, node, of_words, opened, picture, revealed, text_colour,
-    word_shadow,
+    behind_words, colour, framed, image, length, node, of_words, opened, picture, revealed,
+    text_colour, word_shadow,
 };
 use crate::ui::origin;
 use crate::ui::rich::{self, Worded};
+use crate::ui::scale::text_size;
 use crate::ui::scroll;
 use crate::ui::search;
 use crate::ui::text_field::FieldHint;
@@ -346,10 +347,7 @@ impl Skin<'_> {
             let style = self.slot_look(slot.as_ref());
             slot_grid(&mut node, columns, element.layout.gap, self.scale, &style);
         }
-        let frame = element
-            .frame
-            .as_ref()
-            .map(|frame| framed(frame, self.theme, &mut node, self.scale));
+        let frame = framed((element, false), self.theme, &mut node, self.scale);
         let view = ViewElement {
             root: self.root,
             row: self.row,
@@ -425,7 +423,7 @@ impl Skin<'_> {
                 let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let font = TextFont {
-                    font_size: FontSize::Px(size * self.scale),
+                    font_size: text_size(size * self.scale),
                     ..default()
                 };
                 let words = match text {
@@ -941,12 +939,15 @@ fn spawn_screen(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(colour(
-                screen
-                    .look
-                    .as_ref()
-                    .and_then(|look| look.backdrop.as_deref()),
-                theme.backdrop,
+            BackgroundColor(behind_words(
+                colour(
+                    screen
+                        .look
+                        .as_ref()
+                        .and_then(|look| look.backdrop.as_deref()),
+                    theme.backdrop,
+                ),
+                theme,
             )),
             EscapePresses::Screen,
             TabGroup::default(),

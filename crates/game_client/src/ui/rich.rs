@@ -8,6 +8,8 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use game_content::lang::Span;
 
+use super::fade::Faded;
+use super::scale;
 use super::theme::UiTheme;
 use crate::texts::Texts;
 
@@ -22,7 +24,8 @@ pub(crate) struct Worded {
 #[derive(Component, Debug)]
 struct Part;
 
-/// On the place of an item's picture in a text, as high as the words once there is one.
+/// On the place of an item's picture in a text, as high as the words once there is one: `height` for a player who chose no
+/// larger text.
 #[derive(Component, Debug)]
 pub(crate) struct ItemPicture {
     pub item: String,
@@ -50,7 +53,7 @@ pub(crate) fn write(
     }
     let height = match font.font_size {
         FontSize::Px(size) => size,
-        _ => theme.row_font_size,
+        size => scale::pixels(size).unwrap_or(theme.row_font_size),
     };
     text.with_children(|parts| {
         let say = |parts: &mut ChildSpawnerCommands<'_>, words: String, color: Color| {
@@ -92,6 +95,7 @@ fn word(
             Ref<'_, Worded>,
             &TextFont,
             &TextColor,
+            Option<&Faded>,
             Option<&Children>,
         ),
     >,
@@ -100,7 +104,7 @@ fn word(
     mut commands: Commands<'_, '_>,
 ) {
     let all = texts.is_changed() || theme.is_changed();
-    for (entity, said, font, color, children) in &said {
+    for (entity, said, font, color, faded, children) in &said {
         if !(all || said.is_changed()) {
             continue;
         }
@@ -110,7 +114,9 @@ fn word(
             }
         }
         let spans = texts.rich(&said.key, &said.args);
-        write(&mut commands.entity(entity), spans, (font, color.0), &theme);
+        // The new parts are whole, as what is written in a display is.
+        let color = faded.map_or(color.0, |faded| faded.whole_words(color.0));
+        write(&mut commands.entity(entity), spans, (font, color), &theme);
     }
 }
 

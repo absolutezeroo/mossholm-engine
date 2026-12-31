@@ -654,6 +654,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the tooltip and the colour follow. Enter takes a stack, Space puts one, Escape puts it back then closes, Delete throws one. Tab goes from one part to the next.
 15h. **A controller.** Plugged in at the title: make a world, enter it, walk, look, break and place, open the inventory (Y), move a stack, close (B), pause (Start), without touching
     anything else. The button that closes a screen does not make the character jump. Options, Controller: another button for the jump.
+15i. **Easier to read.** Options, Video: "Size of the words" at 150 %, then the title, Solo, the inventory and a tooltip, in the window then in a small one: every word whole,
+    every button in sight. "More contrast": nothing is seen through the panels, the borders and the outline of the focus stand out, the game is still seen in play.
+    "Opacity over the game" at 30 %: the bar, the gauges and the displays, not the messages; back at 100 % they are as before.
 
 ## Stopping (5 minutes)
 

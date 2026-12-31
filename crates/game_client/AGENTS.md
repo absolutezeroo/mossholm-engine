@@ -156,6 +156,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it);
   only a decoration is, by a `responsive` rule.
+- The size of a text a player reads is a `ui::scale::text_size`, never a `FontSize::Px`; a background behind words goes through
+  `ui::look::behind_words` or `framed`.
 - What a player reads is a key of `content/mossholm/assets/lang/en.ron`, found through
   `texts::Texts` (or carried as a `Said`), never English in the code (ADR 0073); a new setting,
   choice, section or action has its entries there (`src/texts/tests.rs` names the missing ones).
@@ -224,6 +226,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | A choice in a list that opens or in radio buttons; what is open over a menu; what is said beside an element | `src/ui/choice.rs`, `src/ui/popup.rs`, `src/looks/choices.rs`, `src/looks/tips.rs` | Menus and console |
 | What may be done with an item, in a list that opens (`Actions`) | `src/looks/actions.rs` | Menus and console |
 | Gradients, shadows, tints; what breathes in a menu | `src/ui/look.rs`, `src/ui/breathing.rs` | Menus and console |
+| Larger words, contrast, the opacity of what is over the game | `src/ui/scale.rs`, `src/ui/theme.rs`, `src/ui/fade.rs` | Menus and console |
 | What an element of the interface is and where it comes from (F3+I) | `src/debug/interface.rs`, `src/ui/origin.rs`; noted by `game_content`'s `screens::provenance` | Debug |
 | The menus read again (F3+R): each look drawn again, the player where they were | `src/menu/again.rs`, `src/looks/again.rs` | Menus and console |
 | What just happened, told for a few seconds (`Tell`) | `src/messages.rs` | Menus and console |

@@ -1,6 +1,10 @@
 //! [`UiTheme`]: the sizes and colours of the menus, in one place. A pack sets any of them in
 //! `assets/ui/theme.ron` ([`ThemeFile`]), the engine pack's first then the others' over it; what
 //! no file says keeps the value below.
+//!
+//! For a player who asks for contrast (`interface.contrast`) the theme is another one, made from it
+//! ([`UiTheme::for_player`]): opaque behind words, brighter and wider at the edges, then what the packs say of it
+//! ([`ContrastFile`]).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,6 +14,7 @@ use game_content::lang::{MAX_ROLE_BYTES, is_role};
 use serde::Deserialize;
 
 use crate::content;
+use crate::texts::InterfaceSettings;
 
 /// Sizes in logical pixels, colours in sRGB.
 #[derive(Resource, Clone, PartialEq, Debug)]
@@ -88,6 +93,66 @@ pub struct UiTheme {
     /// The colours of the words that a text of the language files says are a `warning`, a `bonus`... (`ui::rich`).
     pub roles: BTreeMap<String, Color>,
     pub sounds: UiSounds,
+    /// What the packs say of it for a player who asks for contrast, the last over the others.
+    contrast: Vec<ContrastFile>,
+    /// While it is that player's: the theme it was made from.
+    plain: Option<Box<UiTheme>>,
+}
+
+/// The contrast with the words from which a background lets them be read, and with what is behind from which an edge is
+/// seen: WCAG 2.1's.
+pub(crate) const READ: f32 = 4.5;
+pub(crate) const SEEN: f32 = 3.0;
+
+/// How wide a border and the outline of the focus are at least for a player who asks for contrast, where no pack says.
+pub(crate) const LEAST_BORDER: f32 = 2.0;
+const LEAST_FOCUS: f32 = 5.0;
+
+/// WCAG 2.1's contrast between two opaque colours, 1 to 21.
+pub(crate) fn contrast(a: Color, b: Color) -> f32 {
+    let (a, b) = (
+        a.to_linear().luminance() + 0.05,
+        b.to_linear().luminance() + 0.05,
+    );
+    a.max(b) / a.min(b)
+}
+
+impl UiTheme {
+    /// Whether it is that of a player who asks for contrast.
+    pub(crate) fn has_contrast(&self) -> bool {
+        self.plain.is_some()
+    }
+
+    /// The theme for a player who asks for `contrast` or not, whichever this one is of.
+    #[must_use]
+    pub(crate) fn for_player(&self, contrast: bool) -> Self {
+        let plain = self.plain.as_deref().unwrap_or(self);
+        if contrast {
+            plain.contrasted()
+        } else {
+            plain.clone()
+        }
+    }
+
+    fn contrasted(&self) -> Self {
+        let mut theme = Self {
+            backdrop: self.backdrop.with_alpha(1.0),
+            console_background: self.console_background.with_alpha(1.0),
+            field: self.field.with_alpha(1.0),
+            faint_text: self.text,
+            // Seen on whatever the words are read on.
+            button_border_color: self.text,
+            button_border: self.button_border.max(LEAST_BORDER),
+            focus_width: self.focus_width.max(LEAST_FOCUS),
+            plain: Some(Box::new(self.clone())),
+            ..self.clone()
+        };
+        for said in &self.contrast {
+            // What does not hold was told as the file was read.
+            said.apply(&mut theme, &mut Vec::new());
+        }
+        theme
+    }
 }
 
 /// The most roles of a theme, all packs' together.
@@ -187,6 +252,8 @@ impl Default for UiTheme {
             .map(|(role, color)| (role.to_owned(), color))
             .into(),
             sounds: UiSounds::default(),
+            contrast: Vec::new(),
+            plain: None,
         }
     }
 }
@@ -252,6 +319,31 @@ pub struct ThemeFile {
     /// in a language file is of the role `warning`.
     pub roles: Option<BTreeMap<String, String>>,
     pub sounds: Option<SoundsFile>,
+    /// What changes for a player who asks for contrast in their options. Without it the theme is made opaque behind words,
+    /// with borders of the colour of the words and a wider outline of the focus.
+    pub contrast: Option<ContrastFile>,
+}
+
+/// The theme of a player who asks for contrast, where it is not what the engine makes of the usual one: the fields of the
+/// same names of `theme.ron`.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ContrastFile {
+    pub backdrop: Option<String>,
+    pub text: Option<String>,
+    pub notice_text: Option<String>,
+    pub faint_text: Option<String>,
+    pub button: Option<String>,
+    pub button_hovered: Option<String>,
+    pub button_pressed: Option<String>,
+    pub button_disabled: Option<String>,
+    pub button_border_color: Option<String>,
+    pub field: Option<String>,
+    pub focus: Option<String>,
+    pub button_border: Option<f32>,
+    pub focus_width: Option<f32>,
+    /// Those that change, by name.
+    pub roles: Option<BTreeMap<String, String>>,
 }
 
 /// The sounds of the menus and the screens: each is `pack:name`, a sound of a pack's `assets/sounds/`, or
@@ -295,6 +387,79 @@ impl SoundsFile {
     }
 }
 
+/// Writes the colours a file says over those of a theme; one that does not hold is left out and told, `at` before its name.
+macro_rules! colours {
+    ($file:expr, $theme:expr, $errors:expr, $at:literal: $($name:ident),+ $(,)?) => {$(
+        if let Some(hex) = &$file.$name {
+            match Srgba::hex(hex) {
+                Ok(colour) if matches!(hex.len(), 6 | 8) => $theme.$name = colour.into(),
+                _ => $errors.push(format!(
+                    "{} `{hex}`: expected `RRGGBB` or `RRGGBBAA`",
+                    concat!($at, stringify!($name))
+                )),
+            }
+        }
+    )+};
+}
+
+/// The same of its sizes.
+macro_rules! sizes {
+    ($file:expr, $theme:expr, $errors:expr, $at:literal: $($name:ident),+ $(,)?) => {$(
+        if let Some(size) = $file.$name {
+            if (0.0..=MAX_THEME_SIZE).contains(&size) {
+                $theme.$name = size;
+            } else {
+                $errors.push(format!(
+                    "{} {size}: expected 0 to {MAX_THEME_SIZE}",
+                    concat!($at, stringify!($name))
+                ));
+            }
+        }
+    )+};
+}
+
+/// The same of the colours of its roles.
+fn apply_roles(
+    said: Option<&BTreeMap<String, String>>,
+    roles: &mut BTreeMap<String, Color>,
+    errors: &mut Vec<String>,
+    at: &str,
+) {
+    for (role, hex) in said.into_iter().flatten() {
+        let colour = Srgba::hex(hex).ok().filter(|_| matches!(hex.len(), 6 | 8));
+        let there = roles.contains_key(role) || roles.len() < MAX_ROLES;
+        match colour {
+            Some(colour) if is_role(role) && there => {
+                roles.insert(role.clone(), colour.into());
+            }
+            _ => errors.push(format!(
+                "{at}roles.{role} `{hex}`: expected `[a-z0-9_]`, {MAX_ROLE_BYTES} bytes at most, with `RRGGBB` or \
+                 `RRGGBBAA`, {MAX_ROLES} roles in all"
+            )),
+        }
+    }
+}
+
+impl ContrastFile {
+    fn apply(&self, theme: &mut UiTheme, errors: &mut Vec<String>) {
+        colours!(self, theme, errors, "contrast.":
+            backdrop,
+            text,
+            notice_text,
+            faint_text,
+            button,
+            button_hovered,
+            button_pressed,
+            button_disabled,
+            button_border_color,
+            field,
+            focus,
+        );
+        sizes!(self, theme, errors, "contrast.": button_border, focus_width);
+        apply_roles(self.roles.as_ref(), &mut theme.roles, errors, "contrast.");
+    }
+}
+
 impl ThemeFile {
     /// Reads a theme file's text.
     pub fn parse(src: &str) -> Result<Self, ron::error::SpannedError> {
@@ -306,34 +471,7 @@ impl ThemeFile {
     /// Writes what the file says over `theme`; a value that does not hold is left out and told.
     pub fn apply(&self, theme: &mut UiTheme) -> Vec<String> {
         let mut errors = Vec::new();
-        macro_rules! colours {
-            ($($name:ident),+) => {$(
-                if let Some(hex) = &self.$name {
-                    match Srgba::hex(hex) {
-                        Ok(colour) if matches!(hex.len(), 6 | 8) => theme.$name = colour.into(),
-                        _ => errors.push(format!(
-                            "{} `{hex}`: expected `RRGGBB` or `RRGGBBAA`",
-                            stringify!($name)
-                        )),
-                    }
-                }
-            )+};
-        }
-        macro_rules! sizes {
-            ($($name:ident),+) => {$(
-                if let Some(size) = self.$name {
-                    if (0.0..=MAX_THEME_SIZE).contains(&size) {
-                        theme.$name = size;
-                    } else {
-                        errors.push(format!(
-                            "{} {size}: expected 0 to {MAX_THEME_SIZE}",
-                            stringify!($name)
-                        ));
-                    }
-                }
-            )+};
-        }
-        colours!(
+        colours!(self, theme, errors, "":
             backdrop,
             loading_backdrop,
             text,
@@ -351,7 +489,7 @@ impl ThemeFile {
             console_mark,
             console_background
         );
-        sizes!(
+        sizes!(self, theme, errors, "":
             title_font_size,
             notice_font_size,
             button_font_size,
@@ -385,18 +523,11 @@ impl ThemeFile {
             field_padding_y,
             field_radius
         );
-        for (role, hex) in self.roles.iter().flatten() {
-            let colour = Srgba::hex(hex).ok().filter(|_| matches!(hex.len(), 6 | 8));
-            let there = theme.roles.contains_key(role) || theme.roles.len() < MAX_ROLES;
-            match colour {
-                Some(colour) if is_role(role) && there => {
-                    theme.roles.insert(role.clone(), colour.into());
-                }
-                _ => errors.push(format!(
-                    "roles.{role} `{hex}`: expected `[a-z0-9_]`, {MAX_ROLE_BYTES} bytes at most, with `RRGGBB` or \
-                     `RRGGBBAA`, {MAX_ROLES} roles in all"
-                )),
-            }
+        apply_roles(self.roles.as_ref(), &mut theme.roles, &mut errors, "");
+        if let Some(contrast) = &self.contrast {
+            // Tried on a theme nobody keeps: what does not hold is told now, and it is applied over what the others say.
+            contrast.apply(&mut theme.clone(), &mut errors);
+            theme.contrast.push(contrast.clone());
         }
         if let Some(sounds) = &self.sounds {
             sounds.apply(&mut theme.sounds, &mut errors);
@@ -441,7 +572,9 @@ pub(crate) fn install(app: &mut App, content: &Path) {
     for error in &errors {
         warn!("a theme value is left out: {error}");
     }
-    app.insert_resource(theme);
+    let settings = app.world().get_resource::<InterfaceSettings>();
+    let contrast = settings.is_some_and(|settings| settings.contrast);
+    app.insert_resource(theme.for_player(contrast));
 }
 
 pub fn plugin(app: &mut App) {
@@ -451,12 +584,6 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// WCAG 2.1's contrast between two opaque colours, 1 to 21.
-    fn contrast(a: LinearRgba, b: LinearRgba) -> f32 {
-        let (a, b) = (a.luminance() + 0.05, b.luminance() + 0.05);
-        a.max(b) / a.min(b)
-    }
 
     /// Every text of the menus is readable over the title's sky: 4.5 to 1, WCAG 2.1's least for
     /// small text. Failed before: notices, errors among them, were at 2.3 and explanations at 2.2.
@@ -479,19 +606,20 @@ mod tests {
             ("explanation", theme.faint_text),
         ];
         for (name, colour) in texts.into_iter().chain(roles) {
-            let found = contrast(colour.to_linear(), behind);
+            let found = contrast(colour, behind.into());
             assert!(found >= 4.5, "{name}: {found:.2} to 1");
         }
     }
 
     /// The engine pack's file names every field, each at the code's value: a mod author reads
-    /// there what can be set.
+    /// there what can be set. But what contrast is: said there, it would be over what is made of the theme of a pack.
     #[test]
     fn the_shipped_theme_says_every_value_and_changes_none() {
         let path = crate::content::default_content_dir().join("mossholm/assets/ui/theme.ron");
         let file = ThemeFile::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
         let said = format!("{file:?}");
-        assert!(!said.contains("None"), "a field is left out: {said}");
+        let left_out = said.replace("contrast: None", "");
+        assert!(!left_out.contains("None"), "a field is left out: {said}");
         let mut theme = UiTheme::default();
         assert_eq!(file.apply(&mut theme), Vec::<String>::new());
         let own = UiTheme::default();
@@ -525,6 +653,65 @@ mod tests {
                 + (found.blue - expected.blue).abs();
             assert!(far < 0.01, "{role}: {found:?} {expected:?}");
         }
+    }
+
+    /// Whatever the theme of the packs is: the words are read on what is behind them, and the edges are seen.
+    #[test]
+    fn a_player_who_asks_for_contrast_has_it() {
+        let shipped = load(&crate::content::default_content_dir());
+        assert_eq!(shipped.1, Vec::<String>::new());
+        for theme in [UiTheme::default(), shipped.0] {
+            let shown = theme.for_player(true);
+            assert!(shown.has_contrast() && !theme.has_contrast());
+            for behind in [shown.backdrop, shown.field, shown.console_background] {
+                assert_eq!(behind.alpha(), 1.0);
+                for (words, least) in [
+                    (shown.text, 7.0),
+                    (shown.faint_text, 7.0),
+                    (shown.notice_text, READ),
+                    (shown.button_border_color, SEEN),
+                    (shown.focus, SEEN),
+                ] {
+                    let found = contrast(words, behind);
+                    assert!(found >= least, "{words:?} on {behind:?}: {found:.2} to 1");
+                }
+            }
+            assert!(shown.focus_width > theme.focus_width);
+            // Asked twice, and given up.
+            assert_eq!(shown.for_player(true), shown);
+            assert_eq!(shown.for_player(false), theme);
+        }
+    }
+
+    /// What a pack says of contrast is over what is made of the theme, a later pack's over it, and changes nothing for
+    /// the others.
+    #[test]
+    fn a_theme_says_what_contrast_is() {
+        let mut theme = UiTheme::default();
+        let first =
+            r#"(contrast: (focus: "ffff00", focus_width: 8, roles: {"warning": "ff0000"}))"#;
+        let second =
+            r#"(text: "eeeeee", contrast: (focus: "00ffff", button: "red", button_border: -1))"#;
+        let mut errors = Vec::new();
+        for text in [first, second] {
+            errors.extend(ThemeFile::parse(text).unwrap().apply(&mut theme));
+        }
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.starts_with("contrast.button"))
+        );
+        let own = UiTheme::default();
+        assert_eq!((theme.focus, &theme.roles), (own.focus, &own.roles));
+        let shown = theme.for_player(true);
+        assert_eq!(shown.focus, Srgba::hex("00ffff").unwrap().into());
+        assert_eq!(shown.focus_width, 8.0);
+        assert_eq!(shown.roles["warning"], Srgba::hex("ff0000").unwrap().into());
+        assert_eq!(shown.faint_text, Srgba::hex("eeeeee").unwrap().into());
+        assert_eq!(shown.button, own.button);
+        let nested = ThemeFile::parse("(contrast: (contrast: ()))");
+        assert!(nested.is_err(), "no contrast of a contrast");
     }
 
     /// A pack changes a role and adds its own; the others stay.

@@ -26,8 +26,9 @@ use super::slots::{ItemWords, inventory_slot, worn_in};
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
 use crate::texts::Texts;
-use crate::ui::look::colour;
+use crate::ui::look::{behind_words, colour};
 use crate::ui::rich;
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 /// The height of a name in look pixels, where the look says none (`SlotLook::tip_size`).
@@ -257,7 +258,7 @@ fn spawn(
     let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
     let size = f32::from(style.tip_size.unwrap_or(TIP_SIZE));
     let font = TextFont {
-        font_size: FontSize::Px(size * scale),
+        font_size: text_size(size * scale),
         ..default()
     };
     let text = |tip: &mut ChildSpawnerCommands<'_>, line: Vec<Span>, color: Color| {
@@ -278,12 +279,13 @@ fn spawn(
         row_gap: px(1),
         ..default()
     };
+    let background = colour(style.tip_background.as_deref(), theme.backdrop);
     let root = (
         Pickable::IGNORE,
         node,
         // Over every screen.
         GlobalZIndex(2),
-        BackgroundColor(colour(style.tip_background.as_deref(), theme.backdrop)),
+        BackgroundColor(behind_words(background, theme)),
         if was.is_some() {
             Visibility::Inherited
         } else {

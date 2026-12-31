@@ -212,6 +212,12 @@ pub struct InterfaceSettings {
     /// How large the menus, the texts and what is over the game are, 1 as they were made
     /// (`ui::scale`).
     pub scale: f32,
+    /// How much larger the words are than the rest, 1 as they were made (`ui::scale`).
+    pub text_scale: f32,
+    /// Opaque behind words, brighter and wider at the edges (`ui::theme`).
+    pub contrast: bool,
+    /// How much of what is over the game is left, 1 all of it (`ui::fade`).
+    pub hud_opacity: f32,
     /// Nothing moves nor fades in the menus: everything is at once as it ends (`ui::appear`, `ui::button`).
     pub less_motion: bool,
     /// Chosen in the world list itself.
@@ -224,6 +230,9 @@ impl Default for InterfaceSettings {
         Self {
             language: LanguageCode::default(),
             scale: 1.0,
+            text_scale: 1.0,
+            contrast: false,
+            hud_opacity: 1.0,
             less_motion: false,
             world_order: WorldOrder::default(),
             world_order_reversed: false,

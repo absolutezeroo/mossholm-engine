@@ -252,7 +252,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Files**: `screens`, `screen-looks`, `styles`, `ui-components`, `displays`
 - **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion. A screen of values alone may be shown over
   the game, by a display that `shows` it; the picture of an item there is a text value put in `<item:{0}>`, not a value `Item`, which
-  no look draws yet, but in the rows of a list. A sentence takes several values, `with`.
+  no look draws yet, but in the rows of a list. A sentence takes several values, `with`. A look has larger words, contrast and the opacity
+  of the displays from the player's options with nothing to write; `contrast` of `theme.ron` says what the game would not make of a theme by itself.
 - **Other packs**: replace a menu, a style, a colour and a component by its whole name. Displays of several packs share the
   room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word. A display takes the place
   of another pack's with `replaces`.

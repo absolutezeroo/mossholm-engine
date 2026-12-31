@@ -293,6 +293,16 @@
         // large interface is brought back to what fits.
         // Range: 0.5 to 3.
         // scale: 1.0,
+        // How much larger the words are than the rest, in the menus, the screens and over the game.
+        // What does not fit any more wraps, or is scrolled.
+        // Range: 1 to 1.5.
+        // text_scale: 1.0,
+        // Nothing is seen through what is behind words, borders are brighter, and what the
+        // keyboard is on is marked wider.
+        // contrast: false,
+        // How opaque what is shown over the game is. The notices and the messages always are.
+        // Range: 0.3 to 1.
+        // hud_opacity: 1.0,
         // The menus open and their buttons light up at once, without fading nor moving.
         // less_motion: false,
         // What the world list is ordered by: "played" (last played), "name" or "trouble" (those that
