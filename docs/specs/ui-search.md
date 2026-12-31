@@ -12,7 +12,7 @@ What the owner asked for beyond the proposal, and what was settled while it was 
 - A button empties the search (`clear-search`), disabled while there is nothing to empty; **Ctrl+F** goes to the field.
 - Escape: the question first, then the search, then the menu.
 - The parts are not of the world list: the comparison is `game_client::search`, the field and its keys
-  `menu::search`, the place kept in a list `ui::scroll::Anchor`.
+  `ui::search`, the place kept in a list `ui::scroll::Anchor`.
 - The measure is a test run by hand over 100, 1,000 and 10,000 worlds
   (`measure_the_search_over_many_worlds`), layout included, not `menu-check`. Its first numbers are in "Cost": the list that
   builds only what is in sight is decided from it.

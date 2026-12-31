@@ -140,6 +140,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 - Every system reading the keys, mouse or cursor for the player runs under
   `run_if(player::input_gate::player_controls_active)`; a new wheel user also checks
   `control::wheel_sets_fly_speed`.
+- What is drawn over the game and takes its keys carries `input_gate::KeysTaken` on its root (`#[require]`
+  on the root's component), or `MouseTaken` when the player walks on: the gate names no screen.
 - A key read for the player is an action of `src/input/action.rs`, read through
   `input::Actions` by its name, never a `KeyCode` (ADR 0049); Escape, F4, the F3 chords and the
   menus' own keys stay keys. A plugin whose systems read `Actions` calls `input::ensure`.
@@ -182,7 +184,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   (dev-dependency allowed). No secret in the binary.
 - The top-level modules have an order, `crates/xtask/src/deps_check/domain_order.txt`: one uses only those
   before it (`cargo xtask deps-check`). A new one gets its line there. Before listing a link that goes up,
-  pass the value as an argument, or move what is needed to the lower one.
+  pass the value as an argument, or move what is needed to the lower one. No link goes up today. What
+  runs before or after a system of a higher module names a step (`SystemSet`) the lower one declares.
 - `net` and the other modules are private: a new item a binary needs gets a targeted `pub use`
   at the root; `pub(super)` only for a parent and its tests.
 - Grid and fixed-point conversions live in `src/coords.rs` and `src/units.rs`: never inline.
@@ -210,11 +213,11 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | App, run, stop, units | `src/lib.rs`, `src/main.rs`, `src/stop.rs`, `src/coords.rs`, `src/units.rs` | Structure and running |
-| `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
+| `client.ron`, sections, environment; what a setting is; the picture's settings and what applies them | `src/settings/`, `src/fields.rs`, `src/video_options.rs`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
 | Pictures of what a menu lists: asked for, held, shown | `src/previews.rs` | Menus and console |
-| Searching a list, its field and its keys; the worlds found and their order | `src/search.rs`, `src/menu/search.rs`, `src/menu/solo/view.rs` | Menus and console |
+| Searching a list, its field and its keys; the worlds found and their order | `src/search.rs`, `src/ui/search.rs`, `src/menu/solo/view.rs` | Menus and console |
 | A long list: which rows are built, their heights, its keys, `reach` | `src/ui/long.rs`, `src/ui/window.rs` | Menus and console |
 | A choice in a list that opens or in radio buttons; what is open over a menu; what is said beside an element | `src/ui/choice.rs`, `src/ui/popup.rs`, `src/looks/choices.rs`, `src/looks/tips.rs` | Menus and console |
 | What may be done with an item, in a list that opens (`Actions`) | `src/looks/actions.rs` | Menus and console |
@@ -232,16 +235,17 @@ cargo nextest run -p game_client --features debug_remote --locked
 | The words shown, the language | `src/texts.rs` | Texts |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
+| A session drawn from the server's files | `src/server_content.rs`; fetched by `src/net/server_files.rs` | Network, "A server's files" |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
 | The hour here, what the sky looks like | `src/skies.rs`, `src/skies/` | Light and shading, "The hour" |
-| Particles (ADR 0083) | `src/particles.rs`, `src/particles/`, `src/shading/particles.rs`, `src/character/particles.rs` | Particles |
+| Particles (ADR 0083) | `src/particle_options.rs`, `src/particles.rs`, `src/particles/`, `src/shading/particles.rs`, `src/character/particles.rs` | Particles |
 | What happens to blocks, what players do: seen and heard | `src/happened.rs`, `src/happened/`, `src/cells.rs` | What happens in the world |
 | Sounds (ADR 0084) | `src/sounds.rs`, `src/sounds/`, `src/character/sounds.rs` | Sounds |
-| Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
-| Looks and textures from packs | `src/content.rs` | Content |
+| Light thread, shading, fog; what they follow each frame | `src/terrain/light/`, `src/shading/`, `src/scene_light/` | Light and shading |
+| Looks and textures from packs | `src/content.rs`, `src/block_textures.rs`, `src/block_textures/` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |
-| Camera, crosshair, aim, fly | `src/player/` | Player: camera, aiming and edits |
+| Camera, crosshair, aim, fly; what marks the local player | `src/player/`, `src/local_player.rs` | Player: camera, aiming and edits |
 | Player model, skins, looks | `src/character/` | Characters |
 | The player's character in a screen (`Figure`) | `src/character/portrait.rs`, `src/character/raster.rs`, `src/screens/figure.rs` | Characters, "The character in a screen" |
 | F3, F4, metrics, inspector | `src/debug/` | Debug tools |
