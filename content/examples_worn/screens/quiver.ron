@@ -1,0 +1,9 @@
+// What is inside the quiver in hand (`from: Held`), then the player's slots. Its look is
+// `assets/screens/quiver.ron`.
+(
+    slots: [
+        (name: "quiver", count: 3, from: Held),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+)

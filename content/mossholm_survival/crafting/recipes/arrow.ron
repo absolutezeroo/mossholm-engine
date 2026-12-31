@@ -1,0 +1,16 @@
+// The recipe `mossholm_survival:arrow` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "R",
+        "S",
+        "F",
+    ],
+    keys: {
+        "R": (item: "mossholm_survival:cobblestone"),
+        "S": (item: "mossholm_survival:stick"),
+        "F": (item: "mossholm_survival:feather"),
+    },
+    gives: [(item: "mossholm_survival:arrow", count: 4)],
+    group: "tools",
+)

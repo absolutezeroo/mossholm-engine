@@ -100,7 +100,8 @@ pub struct UseCosts {
     pub work: u16,
     /// A blow of what `strikes` struck someone, however many at once: 1 without this.
     pub strike: u16,
-    /// It threw something, itself or what it `takes`: 1 without this. Thrown itself, it is worn before it leaves.
+    /// It threw something, itself or what it `takes`, or was `drawn` and let go: 1 without this. Thrown itself, it is
+    /// worn before it leaves.
     pub throw: u16,
     /// A harm took something from its player while it was `drawn`: 0 without this. What resists all of a harm so wears
     /// by none.

@@ -2,6 +2,7 @@
 (
     texts: {
         "examples_worn.item.gloves": "Work gloves",
+        "examples_worn.item.quiver": "Quiver",
         "examples_worn.item.satchel": "Satchel",
         "examples_worn.item.sky_feather": "Sky feather",
         "examples_worn.item.straw_hat": "Straw hat",

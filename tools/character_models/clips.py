@@ -196,7 +196,6 @@ DRINK_SEEN = taken_seen((76, 22, 12), (-1, -1, -4.5), 40, (8, 0, -6))
 DRINK_FP = keyed([(0.0, DRINK_SEEN), (0.4, taken_seen((84, 17, 22), (-1, -0.5, -4), 37, (18, 0, -5))), (0.8, DRINK_SEEN)])
 
 
-# ---- Emotes (ADR 0074): over whatever the body does, on the bones they key alone.
 def rots(root=None, **bones):
     frame = {bone: {"rotation": turn} for bone, turn in bones.items()}
     if root:
@@ -204,6 +203,37 @@ def rots(root=None, **bones):
     return frame
 
 
+# ---- What is held is drawn before it is let go (ADR 0105): from the start of the clip to its end as it gathers its
+# power, which it then keeps. A bow is held out by the right hand while the left one pulls to the cheek; anything
+# else goes back over the shoulder, to be thrown.
+def drawn(head, chest, arm, forearm, **others):
+    return rots(head=head, chest=chest, arm_r=arm, forearm_r=(forearm, 0, 0), **others)
+
+
+PULL_BOW = keyed([
+    (0.0, drawn((0, -6, 0), (0, 6, 0), (70, 8, 0), 12, arm_l=(62, -34, 0), forearm_l=(26, 0, 0))),
+    (0.25, drawn((0, -16, 0), (0, 16, 0), (82, -12, 0), 4, arm_l=(76, -30, -8), forearm_l=(46, 0, 0))),
+    (1.0, drawn((2, -30, 0), (0, 30, 0), (87, -28, 0), 0, arm_l=(74, 34, -34), forearm_l=(118, 0, 0))),
+])
+PULL_BOW_FP = keyed([
+    (0.0, seen((66, 2, 0), (0, -1.5, -5), (30, 0, 0))),
+    (0.25, seen((76, 6, 2), (-1.4, -1, -6), (16, 0, 0))),
+    (1.0, seen((79, 8, 3), (-2.2, -0.8, -5.4), (13, 0, 0))),
+])
+AIM = keyed([
+    (0.0, drawn((0, 4, 0), (0, -4, 0), (60, 0, 8), 40)),
+    (0.3, drawn((0, 20, 0), (4, -20, 0), (128, 0, 20), 62, arm_l=(38, 14, -6), forearm_l=(20, 0, 0))),
+    (1.0, drawn((-2, 28, 0), (8, -28, 0), (140, 0, 26), 74, arm_l=(52, 18, -6), forearm_l=(14, 0, 0))),
+])
+AIM_FP = keyed([
+    (0.0, seen((66, -4, -2), (1, -1.5, -5), (40, 0, 0))),
+    (0.3, seen((88, -6, -8), (2.4, -0.4, -4.2), (58, 0, 0))),
+    (1.0, seen((93, -7, -10), (2.8, -0.2, -3.4), (64, 0, 0))),
+])
+
+
+# ---- Emotes (ADR 0074): over whatever the body does, on the bones they key alone.
+#
 # The arm goes up beside the head (raised sideways: a head is wide), the forearm waves from the elbow,
 # the head leans away: the legs may walk.
 WAVE_UP = dict(arm_r=(0, 0, 118), head=(2, -6, 5))
@@ -275,6 +305,7 @@ def wounded(p):
 
 
 SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer", "eat", "drink", "eat_fp", "drink_fp",
+                "pull_bow", "pull_bow_fp", "aim", "aim_fp",
                 *(clip + seen for clip in ("cut", "cut_back", "sweep") for seen in ("", "_fp"))}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
@@ -300,6 +331,8 @@ ANIMS += [
          ("cut_fp", 0.46, "loop", CUT_FP), ("cut_back_fp", 0.46, "loop", CUT_BACK_FP), ("sweep_fp", 0.8, "loop", SWEEP_FP),
          ("eat", 0.4, "loop", EAT), ("drink", 0.8, "loop", DRINK),
          ("eat_fp", 0.4, "loop", EAT_FP), ("drink_fp", 0.8, "loop", DRINK_FP),
+         ("pull_bow", 1.0, "once", PULL_BOW), ("aim", 1.0, "once", AIM),
+         ("pull_bow_fp", 1.0, "once", PULL_BOW_FP), ("aim_fp", 1.0, "once", AIM_FP),
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
          ("sit", 3.0, "loop", sampled(3.0, sit, 0.1)),
          ("winded", 0.9, "loop", sampled(0.9, winded)), ("wounded", 2.2, "loop", sampled(2.2, wounded, 0.1))]
@@ -332,9 +365,13 @@ SIPPED = ('clip: "drink", first_person: "drink_fp", fade_ms: 200, '
           'sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)]')
 CONSUMED = [(None, EATEN), *((name, SIPPED) for name in DRUNK)]
 CONSUME_CLIPS = {"eat", "drink"}
+# What is drawn, likewise.
+DRAWN = [(None, 'clip: "aim", first_person: "aim_fp", fade_ms: 120'),
+         ("bow", 'clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120')]
+DRAW_CLIPS = {"pull_bow", "aim"}
 BLOW_CLIPS = {clip for clip, _ in BLOWS.values()}
-FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp", *(f"{clip}_fp" for clip in BLOW_CLIPS)}
-MASKED_CLIPS = {"break", "place", "hold", *BLOW_CLIPS, *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
+FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp", *(f"{clip}_fp" for clip in BLOW_CLIPS | DRAW_CLIPS)}
+MASKED_CLIPS = {"break", "place", "hold", *BLOW_CLIPS, *CONSUME_CLIPS, *DRAW_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
 
 
 def complete(anims, bones):

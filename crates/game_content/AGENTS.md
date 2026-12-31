@@ -141,6 +141,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Block tags | `src/blocks/tags.rs` | Block tags |
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
 | Tags of items (ADR 0092) | `src/items/tags.rs`, `src/pack_rules/item_tags.rs` | Items |
+| What items throw, projectiles (ADR 0105) | `src/items/throws.rs`, `src/projectiles.rs`, `src/pack_rules/thrown.rs`, `src/block_names.rs` | Items |
 | What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
 | Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Blocks that work alone, fuel, what slots take (ADR 0092) | `src/blocks/components/works.rs`, `src/items/fuel.rs`, `src/slot_rules.rs` | Recipes, "Blocks that work" |

@@ -36,7 +36,7 @@ Chosen: **1**.
 1. **The way** is `game_sim::step_flight`, in integers: the speed of the tick after weight, drag or the fluid's, then the whole segment of the tick
    against the shapes of the blocks, grown by the size of the projectile. Bodies are looked for by the server alone on the same segment, so nothing is
    jumped over. No body is put back in time (ADR 0101 does it for blows): one aims ahead of who runs, as the way takes time anyhow.
-2. **Told**: `WorldToClient::Flights`, on the `World` channel: `Left` or `Here` (kind, item, place, speed, thrower) to each client that holds the chunk it is in,
+2. **Told**: `WorldToClient::Flights`, on the `World` channel: `Left` or `Here` (kind, item, place, speed; not who threw it, whom no message names) to each client that holds the chunk it is in,
    when it leaves or as it comes into one; `Ended` (place, why) to each that was told of it. The end told wins over the one computed.
 3. **The hand**: a use is held with `ClientIntent::Consume`, as what is consumed; the new `ClientIntent::LetGo { tick }` ends it to some effect, where
    `Consume { item: None }` ends it for none (another slot, a screen). The server times it, takes its own state of the player as it lets go, and gives the

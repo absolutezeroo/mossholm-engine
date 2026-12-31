@@ -1,0 +1,14 @@
+// Worn on the back, what a bow throws is taken from it once its player carries none by hand (`supplies`). Used in hand,
+// it opens on what is inside: `screens/quiver.ron`.
+(
+    stack: (max: 1),
+    worn: (slot: "examples_worn:back"),
+    holds: (
+        slots: 3,
+        per_slot: 64,
+        accepts: ["#mossholm_survival:arrows"],
+        collects: true,
+        supplies: true,
+        screen: "examples_worn:quiver",
+    ),
+)

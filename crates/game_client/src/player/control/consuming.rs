@@ -72,6 +72,14 @@ pub struct Consuming {
 }
 
 impl Consuming {
+    /// One that `item` has been drawn in since `since`.
+    #[cfg(test)]
+    pub(crate) fn drawing(item: ItemTypeId, since: Tick) -> Self {
+        let mut consuming = Self::default();
+        consuming.start(Held { slot: 0, item }, 1, since, Shown::Drawn);
+        consuming
+    }
+
     /// The use button goes down, and nothing else answers it.
     pub(super) fn press(&mut self) {
         self.pressed = true;
@@ -247,7 +255,9 @@ pub(super) fn consume_in_hand(
                 cooldowns.sent(cooldown, now);
             }
             // The arm goes at once: what comes of it is the server's word.
-            if let Some(hand) = &mut hand {
+            if let Some(hand) = &mut hand
+                && kind.throws.is_some()
+            {
                 hand.used = hand.used.wrapping_add(1);
             }
         }

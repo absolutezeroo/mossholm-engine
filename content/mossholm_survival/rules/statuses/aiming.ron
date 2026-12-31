@@ -1,0 +1,5 @@
+// While a bow is drawn (`items/bow.ron`): slower on foot, and no sprint.
+(
+    body: (walk: -50),
+    cannot: [sprint],
+)

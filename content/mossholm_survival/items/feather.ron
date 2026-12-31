@@ -1,4 +1,4 @@
-// The item `mossholm_survival:feather`: left by a hen or a small bird (`crafting/loot/`). Nothing is made of it yet.
+// The item `mossholm_survival:feather`: left by a hen or a small bird (`crafting/loot/`). Arrows fly straight with it.
 (
     stack: (max: 64),
     // It drifts to the ground, and lies on the water.

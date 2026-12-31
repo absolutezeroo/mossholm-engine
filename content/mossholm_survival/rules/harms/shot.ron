@@ -1,0 +1,5 @@
+// What an arrow does to who it strikes (ADR 0105).
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.shot",
+)

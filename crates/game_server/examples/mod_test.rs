@@ -902,12 +902,13 @@ impl ScriptWorld for Played {
         None
     }
 
-    fn yaw(&self, _: u32) -> Option<f64> {
-        None
+    /// Every player looks straight at -Z.
+    fn yaw(&self, player: u32) -> Option<f64> {
+        self.players.contains(&player).then_some(0.0)
     }
 
-    fn pitch(&self, _: u32) -> Option<f64> {
-        None
+    fn pitch(&self, player: u32) -> Option<f64> {
+        self.players.contains(&player).then_some(0.0)
     }
 
     fn slot(&self, player: u32) -> Option<u32> {

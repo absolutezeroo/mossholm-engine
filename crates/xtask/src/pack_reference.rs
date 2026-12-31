@@ -72,6 +72,12 @@ const KINDS: [Kind; 55] = [
     ),
     kind("items", "items/<name>.ron", "ItemFile", "An item."),
     kind(
+        "projectiles",
+        "projectiles/<name>.ron",
+        "ProjectileRules",
+        "What an item, or what a script launches, is while it flies: its way, what it does and where it ends.",
+    ),
+    kind(
         "worn-slots",
         "player/worn_slots/<name>.ron",
         "WornSlotFile",

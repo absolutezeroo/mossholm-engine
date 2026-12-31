@@ -478,6 +478,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     in water: they float half out; thrown apart by a block, two piles become one once at rest. `/give mossholm_survival:feather 5`, thrown from a height: does
     it drift down well, and is it good on the water?
 
+11zzu. **Bows, spears, shields** (ADR 0105), neither built nor tested yet: a world with the packs `examples_hands` and `examples_worn` and cheats, in
+    survival. `/give mossholm_survival:bow`, `/give mossholm_survival:arrow 20`, `/creature cow 3`. Hold use: the bow is pulled in three pictures, the arms
+    follow (first person, from behind, on a second client). Is it in the right place in the hand, both ways (`hand`, `first_person` in
+    `assets/items/bow.ron`)? Let go early, then late: nearer, farther. The arrow has its head ahead, stays in the ground, a wall, a trunk; break that block:
+    it falls; walk over it: it is yours again. At a cow: hurt, pushed, the arrow lost. Is 6 of life, a second, 50 blocks a second right?
+    Without arrows: the bow comes up a moment, then down. With arrows only in a worn `examples_worn:quiver`: it shoots.
+    `/give examples_hands:javelin`: thrown over the shoulder, the same one is picked up, worn by one use. `/give examples_hands:bouncer 5`: four bounces,
+    turning over. `/give examples_hands:buckler`: up, a blow takes a fifth (`/harm`, a wolf), and it is worn; is it well before you, or too much in the way?
+    `/give examples_hands:snare_wand`: a web grows where it goes. The recipes: a bow of three sticks and three pieces of leather, four arrows of a cobblestone, a stick and a feather.
+    The pictures are drawn by us: do they please beside Faithful's?
+
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.
     Its motions (ADR 0043): stand, walk, run, jump, land, swim, tread water, mine, dance.

@@ -1,0 +1,17 @@
+// `cargo xtask mod-test examples_hands`: a drawn wand sends a snare, and a web grows in front of what that meets.
+[
+    Joined(1),
+    Released(player: 1, item: "mossholm_survival:bow", power: 100),
+    Asks([]),
+    Released(player: 1, item: "examples_hands:snare_wand", power: 50),
+    Asks(["projectiles.launch"]),
+    // A cell the test knows to be empty.
+    Placed(player: 1, at: (0, 0, -6), block: "mossholm_survival:dirt"),
+    Broken(player: 1, at: (0, 0, -6), block: "mossholm_survival:dirt"),
+    Met(projectile: "examples_hands:snare", by: 1, at: (0, 0, -6), block: (0, 0, -7)),
+    Asks(["blocks.set"]),
+    // Where something is already, and at the end of its time in the air, nothing.
+    Met(projectile: "examples_hands:snare", by: 1, at: (0, 0, -6), block: (0, 0, -7)),
+    Met(projectile: "examples_hands:snare", by: 1, at: (0, 5, -9)),
+    Asks([]),
+]

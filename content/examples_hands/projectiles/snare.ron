@@ -1,0 +1,8 @@
+// What the wand sends, straight ahead: no item, drawn as a web.
+(
+    gravity: 0,
+    drag: 0,
+    size: 0.4,
+    lasts_s: 3,
+    shows: "mossholm_survival:cobweb",
+)

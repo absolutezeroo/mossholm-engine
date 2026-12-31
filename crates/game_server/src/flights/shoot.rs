@@ -125,6 +125,10 @@ pub(super) fn shoot(
             }
             // The others see the hand go (ADR 0074).
             action.used = action.used.wrapping_add(1);
+        } else if !from.free {
+            // What comes of it is a script's, and costs as much.
+            let costs = (item.durability.as_ref()).map_or(0, |wears| wears.costs.throw);
+            items.take_uses(one.player, one.stack, costs);
         }
         if let Some(cooldown) = item.cooldown.as_ref().filter(|_| !from.free) {
             cooldowns.start_after(one.kind, cooldown, now, one.early);

@@ -1,0 +1,3 @@
+// What `examples_hands:bouncer` looks like in the hand. Its picture is ours (tools/item_pictures/hands.py).
+// In the air it turns over about its middle.
+(picture: "assets/textures/items/bouncer.png", hand: (size: 0.6), ground: (flies: (back: 0, turn_s: 0.6)))

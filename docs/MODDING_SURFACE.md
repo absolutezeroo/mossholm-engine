@@ -57,17 +57,35 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `items`, `item-tags`, `item-looks`, `every-item`
 - **Data**: stack, wear, tools of one class or several, what it asks to place its block (how many, how far, on what), what consuming
-  does, cooldown, what it does held, fuel, blows. In the code: the arm plays the clip of the first class that has one; how fast a
+  does, cooldown, what it does held, fuel, blows, how it is drawn and what it throws. In the code: the arm plays the clip of the first class that has one; how fast a
   stack sinks (1.9 blocks a second), a look alone. An item that asks something to place its block is placed from the hand as it is when
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
-- **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
+- **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed`, `items.on_released` (with its power) and `items.on_crafted`, data with `items.set_data`.
   None reads what an item's file says, its tools and its `places` (`MS-20`).
-- **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
+- **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
 - **Holes**: `MS-07`, `MS-10`, `MS-20`
+
+### What flies
+
+- **Files**: `projectiles`
+- **Data**: the weight, drag and size, how long it flies, which blocks let it through, what it takes and gives where it ends and around, whether
+  it is gone, falls, stays or is thrown back; of the item, how fast it leaves, how far astray, how long it is drawn. In the code: the first 200 ms, in
+  which a player is not struck by their own; what is told of each, its two ends.
+- **Other packs**: bring an item with a tag that others take (`#mossholm_survival:arrows`), which flies as its own file says; nothing
+  changes a projectile of another pack.
+- **Scripts**: `projectiles`: what a flight met, heard after (`projectiles.on_met`), and one launched (`projectiles.launch`), somebody's blow or nobody's,
+  from eyes or from a cell. None steers one, nor reads which are in the air: its way is known at the start, and both sides compute it.
+  None is asked before one is thrown or strikes (`MS-21`).
+- **Shown**: the item, its head ahead or turning over, how large, what is heard as it leaves (`flies` of `lying.ron` and of `ground` in an item's look); particles and a
+  sound where it ends; the clip of who draws (`draw` in `assets/animations/`).
+- **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once the world is opened again.
+- **Server**: `projectiles_per_player`, `projectiles_moved_per_tick`; areas and places where nothing harms spare who is in them.
+- **Example**: `content/examples_hands` (`javelin`, `bouncer`, `buckler`, `scripts/snare.luau`, `tests/snare.ron`), `content/examples_worn/items/quiver.ron`
+- **Holes**: `MS-07`, `MS-21`
 
 ### What is worn
 
@@ -85,7 +103,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Containers, and stacks lying in the world
 
 - **Files**: `lying`
-- **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
+- **Data**: the `container` component, `holds` and `lies` of an item: whether a worn one supplies what is thrown (`supplies`), how long it stays, what it survives, how long after a throw
   and from how far it is picked up, how it falls, floats, bounces and slides, and how near two alike join. In the code: how many go or
   are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.

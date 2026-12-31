@@ -90,7 +90,7 @@ pub(crate) use scripted::{
 pub(crate) use senses::HowLoud;
 use senses::{Met, Other, apart, keep_nearest};
 pub(crate) use spawns::Spawns;
-pub(crate) use tell::KnownCreatures;
+pub(crate) use tell::{KnownCreatures, tell_creatures};
 pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
 
@@ -1210,7 +1210,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         // Before the chunks, one after the other with the senders that write the link's stream.
-        tell::tell_creatures
+        tell_creatures
             .in_set(ServerSet::Send)
             .after(crate::lying::tell_lying)
             .before(Step::SendChunks)

@@ -1,0 +1,6 @@
+// An arrow in the air (ADR 0105): it stays in the block it meets, to be picked up again, and is lost in a body.
+(
+    strikes: (harm: "mossholm_survival:shot", amount: 6, push: 4),
+    on_block: stays,
+    at_block: (sound: "mossholm_survival:wood_hit"),
+)

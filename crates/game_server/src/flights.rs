@@ -244,6 +244,7 @@ pub(crate) fn plugin(app: &mut App) {
             tell::tell_flights
                 .in_set(ServerSet::Send)
                 .after(crate::lying::tell_lying)
+                .after(crate::creatures::tell_creatures)
                 .before(Step::SendChunks)
                 .run_if(crate::schedule::running),
         );

@@ -229,6 +229,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | Which place each has over the game, and the screen where the player arranges them | `src/ui/places.rs`, `src/ui/places/`, `src/looks/sizes.rs`, `src/menu/displays.rs` | Menus and console, "Who has which place over the game" |
 | Stacks lying in the world: followed, drawn, heard (ADR 0091) | `src/lying.rs`, `src/character/held/lying.rs` | Characters, "Stacks lying in the world" |
+| What flies near the player, what is drawn (ADR 0105) | `src/flying.rs`, `src/player/control/consuming.rs`, `src/character/held/lying.rs` | Characters, "What is drawn and what flies" |
 | Creatures near the player: followed, drawn (ADR 0096) | `src/creatures.rs`, `src/creatures/`, `src/character/creatures.rs`, `src/character/animation/creature.rs` | Characters, "Creatures" |
 | Critters, the small life each client has for itself (ADR 0103) | `src/critters.rs`, `src/critters/`, `src/character/creatures/critters.rs` | Characters, "Creatures" |
 | How statuses and harms are seen: list, colours, lean (ADR 0086) | `src/statuses.rs`, `src/statuses/`, `src/character/statuses.rs`, `src/shading/tints.rs` | Characters, "Statuses and harms" |

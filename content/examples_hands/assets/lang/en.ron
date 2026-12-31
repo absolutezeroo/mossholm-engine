@@ -2,6 +2,10 @@
 (
     texts: {
         "examples_hands.item.auger": "Auger",
+        "examples_hands.item.bouncer": "Bouncer",
+        "examples_hands.item.buckler": "Buckler",
+        "examples_hands.item.javelin": "Javelin",
+        "examples_hands.item.snare_wand": "Snare wand",
         "examples_hands.item.stake": "Stake",
     },
 )

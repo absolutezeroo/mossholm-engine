@@ -725,6 +725,16 @@ the others it is `OtherPlayer::consuming`, at the moment drawn. `animation/overl
 clip of the item in hand over the body, in first person its own; `character/particles.rs` and `sounds.rs`
 read the same moment (`Consumption`), and what comes at the end when the count of those consumed goes up.
 
+### What is drawn and what flies
+
+ADR 0105. `consuming.rs` holds the button on an item that is `drawn` too: `Consume` as it begins, `LetGo` with the button, `Consume` without an
+item for any other end. The server says that it is drawn (`Act::Drawing`); one it never says so of within a second was refused, and is lowered. What only `throws` is sent
+once a press. The clip is `draw`'s, fitted to the time it takes to have all its power; `character/held.rs` puts the picture of that power in the hand (`Stage`).
+
+`src/flying.rs` holds what flies (`net::FlightsTold`), moved by `game_sim::step_flight` on the clock of `turns.rs`. Stopped by a block here, it waits for the server's word; told of its end, it
+goes there in one tick and is gone, so that one that left and ended in one message is seen too. `character/held/lying.rs` draws it as a stack that lies, its
+head ahead (`FliesLook`), and a stack stuck in a block the same way (`LyingStack::points`). What it does where it ends, seen and heard, comes from the server as any effect.
+
 ### What is written of an item
 
 `src/screens/tip.rs`, ADR 0023. The box of the item under the pointer has, in this order: its name, in the colour its

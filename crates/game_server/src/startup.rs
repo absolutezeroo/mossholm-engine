@@ -1011,6 +1011,34 @@ mod tests {
         let on = |block: &str| stake.placing.on.iter().any(|on| on == block);
         assert!(on("mossholm_survival:dirt") && !on("mossholm_survival:stone"));
         assert_eq!(stake.lies.floats, Some(50));
+
+        let flights = items.flights();
+        let flies = |name: &str| flights.get(get(name).projectile.unwrap()).unwrap();
+        let javelin = get("examples_hands:javelin");
+        assert!(javelin.drawn.is_some() && javelin.throws.as_ref().unwrap().itself());
+        assert_eq!(flies("examples_hands:javelin").0, "examples_hands:javelin");
+        let (_, bouncer) = flies("examples_hands:bouncer");
+        assert!(bouncer.bounces.is_some() && get("examples_hands:bouncer").drawn.is_none());
+        for released in ["examples_hands:buckler", "examples_hands:snare_wand"] {
+            let item = get(released);
+            assert!(item.drawn.is_some() && item.throws.is_none(), "{released}");
+        }
+        assert!(flights.number("examples_hands:snare").is_some());
+    }
+
+    /// What the game's bow throws is what is tagged, and the example quiver supplies it.
+    #[test]
+    fn the_bow_takes_arrows_and_the_example_quiver_supplies_them() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, worldgen) = load_content(content, &choice(GAME, &["examples_worn"])).unwrap();
+        let items = &worldgen.content.items;
+        let id = |name: &str| items.id_of(name).unwrap();
+        let bow = items.get(id("mossholm_survival:bow")).unwrap();
+        let throws = bow.throws.as_ref().unwrap();
+        assert!(throws.takes(id("mossholm_survival:arrow")));
+        assert!(!throws.takes(id("mossholm_survival:stick")));
+        assert!(worldgen.rules.holders.supplies("examples_worn:quiver"));
+        assert!(!worldgen.rules.holders.supplies("examples_worn:satchel"));
     }
 
     /// The pack of creatures changes how the game's donkeys move, and those whose body is based on it; the player and every other

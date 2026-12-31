@@ -1,0 +1,3 @@
+// What `examples_hands:buckler` looks like in the hand. Its picture is ours (tools/item_pictures/hands.py).
+// Held by its middle, its face ahead.
+(picture: "assets/textures/items/buckler.png", hand: (turn: (-90, 0, 90), offset: (0, -0.1, 0.38)))

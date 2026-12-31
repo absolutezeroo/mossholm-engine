@@ -1,0 +1,6 @@
+// The item `mossholm_survival:arrow`: what a bow throws. How it flies is `projectiles/arrow.ron`.
+(
+    stack: (max: 64),
+    projectile: "mossholm_survival:arrow",
+    tags: ["mossholm_survival:arrows"],
+)
