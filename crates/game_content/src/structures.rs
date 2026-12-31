@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::blocks::{Condition, LoadedPacks};
+use crate::blocks::LoadedPacks;
+use crate::condition::Condition;
 use crate::gauges::may_name;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 

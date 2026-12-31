@@ -49,6 +49,7 @@ pub mod bodies;
 pub mod catalogue;
 mod checks;
 pub mod client_options;
+mod condition;
 pub mod config;
 mod content_hash;
 pub mod creature_looks;
