@@ -13,6 +13,7 @@ use super::super::tests::{
     BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, ticks,
 };
 use super::*;
+use crate::inventory::StackData;
 use crate::inventory::lying::{LyingStacks, lie};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
@@ -697,11 +698,17 @@ type Question = (
     Option<Vec<u8>>,
 );
 
-/// Takes away the cobblestone, gives three of [`OTHER`], and notes what it was asked.
+/// Takes away the cobblestone, gives three of [`OTHER`] and, of a broken block, 100 of [`BLOCK`] that carry a byte, and
+/// notes what it was asked.
 struct Changes(Arc<Mutex<Vec<Question>>>);
 
 impl ChangesGives for Changes {
-    fn change_gives(&mut self, _: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn) {
+    fn change_gives(
+        &mut self,
+        _: &mut VoxelWorld,
+        giving: &Giving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying> {
         let breaker = giving.breaker;
         let breaker = breaker.map(|(player, holds)| (player.get(), holds.iter().count()));
         let data = giving.data.map(|data| data.to_vec());
@@ -709,6 +716,13 @@ impl ChangesGives for Changes {
         self.0.lock().unwrap().push(question);
         drawn.remove(&ITEMS.id_of(COBBLE).unwrap());
         drawn.insert(ITEMS.id_of(OTHER).unwrap(), 3);
+        let more = Carrying {
+            item: ITEMS.id_of(BLOCK).unwrap(),
+            count: 100,
+            data: Arc::from([9]),
+        };
+        let adds = giving.way == Way::Broken;
+        adds.then_some(more).into_iter().collect()
     }
 }
 
@@ -722,7 +736,7 @@ fn changing() -> (App, Arc<Mutex<Vec<Question>>>) {
 }
 
 /// What mods make of what a block gives is what lies there, whoever took it away, and what was kept on it goes with
-/// its own item: not at all without one.
+/// its own item: not at all without one. What they add with data is made with it, in as many stacks as it takes.
 #[test]
 fn what_a_block_gives_may_be_changed_before_it_is_made() {
     let (mut app, asked) = changing();
@@ -738,17 +752,23 @@ fn what_a_block_gives_may_be_changed_before_it_is_made() {
     let mut frame = app.world_mut().resource_mut::<FrameEdits>();
     frame.lose_data(AT, kind, &[7]);
     ticks(&mut app, 1);
-    assert_eq!(lying(&app), [here(OTHER, 3)]);
+    let mut all = lying(&app);
+    all.sort();
+    let mut expected = [here(OTHER, 3), here(BLOCK, 99), here(BLOCK, 1)];
+    expected.sort();
+    assert_eq!(all, expected);
     let held = app.world().resource::<LyingStacks>().0.values();
-    assert!(
-        held.flat_map(Inventory::iter)
-            .all(|(_, held)| held.data.is_none())
-    );
+    for (_, held) in held.flat_map(Inventory::iter) {
+        let data = held.data.as_ref().map(StackData::bytes);
+        let carries = (held.name == BLOCK).then_some(&[9][..]);
+        assert_eq!(data, carries, "{}", held.name);
+    }
 
     let far = BlockPos::new(20, 0, 5);
     goes(&mut app, far, STONE, Way::Unsupported, None);
     ticks(&mut app, 1);
-    assert_eq!(lying(&app), [here(OTHER, 3), here(OTHER, 3)]);
+    let others = lying(&app).into_iter().filter(|(_, item, _)| item == OTHER);
+    assert_eq!(others.count(), 2);
     let expected = [
         (id(COBBLE), Way::Broken, Some((1, 1)), pick, Some(vec![7])),
         (id(STONE), Way::Unsupported, None, None, None),

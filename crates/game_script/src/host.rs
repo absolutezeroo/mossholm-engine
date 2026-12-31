@@ -12,10 +12,10 @@ use wasmtime::{Collector, Config, Engine};
 
 use crate::account::Accounts;
 use crate::bindings::{
-    Command, Hook, ItemsBlockGivesEvent, ModPre, ModsMessageEvent, ServerRefusedEvent, Stack,
+    Command, Hook, ItemsGiveMoreCommand, ModPre, ModsMessageEvent, ServerRefusedEvent, Stack,
     StorageUpgradeEvent, TimersFiredEvent,
 };
-use crate::event::Event;
+use crate::event::{Event, changes_gives};
 use crate::faults::{Faults, LoadAgain, LoadedAgain, decides};
 use crate::limits::{CLOCK_MS, Limits, MOST_STACKS};
 use crate::mods::{Others, pack_of};
@@ -102,7 +102,7 @@ fn answers(hook: Hook, command: &Command) -> bool {
             | Command::CreaturesRefuse(_)
             | Command::GroundRefuse(_)
     );
-    if hook == Hook::ItemsBlockGives {
+    if changes_gives(hook) {
         changes
     } else {
         refuses
@@ -121,14 +121,24 @@ fn refusal(command: Command) -> Option<String> {
     }
 }
 
-/// Adds `count` of `item` to `gives`, as far as all of it makes [`MOST_STACKS`] at most, `size` being how many of an item
-/// one holds: what a pack gives past that stays.
-fn give_more(gives: &mut Vec<Stack>, item: String, count: u32, size: impl Fn(&str) -> Option<u32>) {
+/// How many of `item` scripts may bring `gives` to beside its other items and `carrying`, the stacks that carry something,
+/// for all of it to make [`MOST_STACKS`] at most, `size` being how many of an item one holds. `new`: beside those of the
+/// item itself too.
+fn room_for(
+    gives: &[Stack],
+    (item, new): (&str, bool),
+    carrying: u32,
+    size: impl Fn(&str) -> Option<u32>,
+) -> u32 {
     let size = |item: &str| size(item).unwrap_or(1).max(1);
-    let others = gives.iter().filter(|given| given.item != item);
+    let others = gives.iter().filter(|given| new || given.item != item);
     let others = others.map(|given| given.count.div_ceil(size(&given.item)));
-    let room = MOST_STACKS.saturating_sub(others.fold(0, u32::saturating_add));
-    let most = room.saturating_mul(size(&item));
+    let taken = others.fold(carrying, u32::saturating_add);
+    (MOST_STACKS.saturating_sub(taken)).saturating_mul(size(item))
+}
+
+/// Adds `count` of `item` to `gives`, `most` at most: what a pack gives past that stays.
+fn give_more(gives: &mut Vec<Stack>, item: String, count: u32, most: u32) {
     if let Some(given) = gives.iter_mut().find(|given| given.item == item) {
         let most = most.max(given.count);
         given.count = given.count.saturating_add(count).min(most);
@@ -235,7 +245,7 @@ pub struct Tick {
     pub dropped: u64,
     /// Steps spent.
     pub steps: u64,
-    /// Blocks that gave what their packs say without a script being asked, the steps for it being spent.
+    /// Blocks and creatures that gave what their packs say without a script being asked, the steps for it being spent.
     pub not_asked: u64,
 }
 
@@ -359,7 +369,7 @@ pub struct ScriptHost<W: 'static> {
     /// The same for those about creatures and about stacks to pick up, counted apart: one blow asks about several,
     /// and a heap to walk over about each, which must not leave the players' edits without a judge.
     deciding_creatures: u64,
-    /// The same for what blocks give: a thousand that fall at once spend no step of a player's own actions.
+    /// The same for what blocks and creatures give: a thousand that fall at once spend no step of a player's own actions.
     deciding_gives: u64,
     /// The script being loaded again, if one is, and how many were: one at a time.
     loading: Option<u64>,
@@ -967,47 +977,73 @@ impl<W: ScriptWorld> ScriptHost<W> {
         (world, None)
     }
 
-    /// Asks every script that hears `items.on_block_gives` what `giving` becomes, now and in load order: each is given
-    /// what those before it left. One that fails or is stopped changes nothing, nor does one whose pack has asked for
-    /// all the commands it may there. Once the steps or the commands that such questions have in a tick are spent, none
-    /// is asked of the next block, which gives what its pack says. `size` says how many of an item a stack holds; a change
-    /// that names one it does not know is left to the server to refuse. `None` for the world as [`Self::decide`].
-    pub fn give(
+    /// Asks every script that hears `giving`, what a block or a creature gives, what that becomes, now and in load order:
+    /// each is given what those before it left. One that fails or is stopped changes nothing, nor does one whose pack has
+    /// asked for all the commands it may there. Once the steps or the commands that such questions have in a tick are
+    /// spent, none is asked of the next, which gives what its pack says. `size` says how many of an item a stack holds; a
+    /// change that names one it does not know is left to the server to refuse. `carry` is given what a script adds with
+    /// data or a tooltip, with the pack it is of and how many stacks it makes: it keeps it, to be made beside the rest, or
+    /// says no, and that is refused in the same way. `None` for the world as [`Self::decide`].
+    pub fn change_gives(
         &mut self,
         world: W,
-        mut giving: ItemsBlockGivesEvent,
+        mut giving: Event,
         size: impl Fn(&str) -> Option<u32>,
+        mut carry: impl FnMut(&str, &ItemsGiveMoreCommand, u32) -> bool,
     ) -> (Option<W>, Vec<Stack>) {
-        if self.is_spent_on(Hook::ItemsBlockGives) {
+        let hook = giving.hook();
+        debug_assert!(changes_gives(hook), "{hook:?} is not known to give");
+        let mut gives = giving.gives().cloned().unwrap_or_default();
+        if self.is_spent_on(hook) {
             self.said.not_asked = self.said.not_asked.saturating_add(1);
-            return (Some(world), giving.gives);
+            return (Some(world), gives);
         }
         let mut world = Some(world);
+        // The stacks that carry something: no script is told of them, but they count.
+        let mut carrying = 0_u32;
         for index in 0..self.scripts.len() {
-            let Some(script) = self.hearer(index, Hook::ItemsBlockGives) else {
+            let Some(script) = self.hearer(index, hook) else {
                 continue;
             };
-            let event = Event::ItemsBlockGives(giving.clone());
+            if let Some(told) = giving.gives() {
+                told.clone_from(&gives);
+            }
             // What goes with a write that is not made is not made either.
-            let Some(answer) = (self.ask(index, &mut world, &event)).filter(|asked| !asked.writes)
+            let Some(answer) = (self.ask(index, &mut world, &giving)).filter(|asked| !asked.writes)
             else {
                 continue;
             };
             let mut unknown = Vec::new();
             for command in answer.said {
                 match command {
-                    Command::ItemsGiveMore(more) if size(&more.item).is_some() => {
-                        give_more(&mut giving.gives, more.item, more.count, &size);
+                    Command::ItemsGiveMore(mut more) if size(&more.item).is_some() => {
+                        let carries =
+                            more.data.is_some() || !more.lines.is_empty() || more.bar.is_some();
+                        let most = room_for(&gives, (&more.item, carries), carrying, &size);
+                        if !carries {
+                            give_more(&mut gives, more.item, more.count, most);
+                            continue;
+                        }
+                        more.count = more.count.min(most);
+                        let stacks = (more.count).div_ceil(size(&more.item).unwrap_or(1).max(1));
+                        if stacks == 0 {
+                            continue;
+                        }
+                        if carry(pack_of(&script), &more, stacks) {
+                            carrying = carrying.saturating_add(stacks);
+                        } else {
+                            unknown.push(Command::ItemsGiveMore(more));
+                        }
                     }
                     Command::ItemsGiveLess(less) if size(&less.item).is_some() => {
-                        give_less(&mut giving.gives, &less.item, less.count);
+                        give_less(&mut gives, &less.item, less.count);
                     }
                     command => unknown.push(command),
                 }
             }
-            self.leave(&script, Hook::ItemsBlockGives, unknown);
+            self.leave(&script, hook, unknown);
         }
-        (world, giving.gives)
+        (world, gives)
     }
 
     /// The name of the script at `index`, if it hears `hook`.
@@ -1023,7 +1059,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             Hook::CreaturesUsing | Hook::CreaturesHarming | Hook::GroundPickingUp => {
                 &mut self.deciding_creatures
             }
-            Hook::ItemsBlockGives => &mut self.deciding_gives,
+            hook if changes_gives(hook) => &mut self.deciding_gives,
             _ => &mut self.deciding,
         }
     }

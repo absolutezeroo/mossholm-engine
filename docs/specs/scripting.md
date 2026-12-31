@@ -793,19 +793,38 @@ count)` and `items.give_less(item, count)` change it (`content/examples/scripts/
   scripts are not asked of the next blocks, and the others are; `give_more` and `give_less` count for nothing.
 - **What is asked**: every way a block goes that gives, one that gives nothing by its list too. Not a block broken with
   the wrong tool or in a mode without `drops`, not one turned into another that does not say it gives, not what a player
-  had no room for, a container's stacks nor what a creature leaves (hole MS-14).
+  had no room for nor a container's stacks. What a creature leaves has an event of its own, below.
 - **What is read then**: the world, where the block is gone already, but `blocks.data(event.at)` reads what the mod kept
   on it; and of the players the one who broke it alone, with what they hold: `items.data(event.player, players.slot(event.player))` is what a mod kept on the tool.
 - **Bounded**: scripts bring what one block gives to 16 stacks at most, as `ground.drop`. What the packs give past that
   stays.
 - **An item of no pack**: refused as any command (`server.on_refused`); what else was asked is made. So is either of the
   two commands asked from another handler.
-- **Data**: what is added is new and carries none (hole MS-14). A handler that writes data or opens a transaction there
+- **Data**: what is added is new, and may carry some (below). A handler that writes data or opens a transaction there
   has nothing of what it asked made, the changes included: what was to go with the write would go without it.
 - **What a mod kept on the block** goes with an item of the block itself, if the scripts leave one.
 - **Free items**: a script that adds the block's own item makes as many as one likes, by placing it again. The example
   leaves it out.
 - `cargo xtask loot` says what the packs give, without the scripts; `cargo xtask mod-test` plays them (`Gives`).
+
+### What a creature leaves, and data on what is given
+
+Written 2026-12-31, neither compiled nor tested; API 0.29.0 (hole MS-14 of `docs/MODDING_SURFACE.md`).
+`items.on_creature_gives`, asked as a creature that died is about to leave what was drawn of its kind's table, and
+`items.give_more(item, count, data?, lines?, bar?)` there and in `items.on_block_gives`
+(`content/examples/scripts/trophy.luau`). All of "What a block gives" holds for it, the steps and the commands included,
+which both share. Cases, each settled:
+
+- **What is asked**: every death, of a blow, of another creature or of its own gauges, and of a kind that leaves nothing
+  too. Not one that a script or a command removed: it did not die.
+- **When**: at the end of the tick it died in, before `creatures.on_died` is heard. It is gone already: `creatures.get`
+  gives nothing, `creatures.data(event.id)` what this mod kept on it, and the other creatures are there to be read.
+- **Who killed it** is the one player read, as they are then; `by` is nothing once they left, where `creatures.on_died`
+  still names them.
+- **What carries data or a tooltip** is made beside the rest: no script reads it in `event.gives` nor takes it away with
+  `give_less`, but it counts in the 16 stacks. Refused, alone, when a stack would carry more than `stack_data_bytes`, or the
+  pack writes more there than `script_storage_tick_kib` in a tick, each stack counted.
+- **It waits as the rest** when its chunk has no room yet, and is saved with its data: a restart gives it once.
 
 ### What a player wears
 

@@ -37,7 +37,7 @@ use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves, DataGone};
 
-pub(crate) use asked::{ChangesGives, GivesJudge, Giving};
+pub(crate) use asked::{Carrying, ChangesGives, GivesJudge, Giving};
 
 /// The most stacks made in a tick: the others wait for the next ones.
 const MADE_PER_TICK: usize = 256;
@@ -150,6 +150,7 @@ pub(crate) fn give_blocks(
         rules.draw(&asked, table, &mut draw, &mut drawn);
         let kind = blocks.block_type(went.block);
         let is_its = |kept: &DataGone| kept.pos == went.pos && Some(kept.kind) == kind;
+        let mut carrying = Vec::new();
         if let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) {
             let breaker = went.by.and_then(|by| system.players.get(by.player).ok());
             let giving = Giving {
@@ -160,7 +161,7 @@ pub(crate) fn give_blocks(
                 tool,
                 data: kept.iter().find(|kept| is_its(kept)).map(|kept| &kept.data),
             };
-            judge.change_gives(&mut world, &giving, &mut drawn);
+            carrying = judge.change_gives(&mut world, &giving, &mut drawn);
         }
         // Taken only by an item of the block itself: a rule that turns a block and then has it
         // give says two goings, the first of which gives nothing.
@@ -172,9 +173,7 @@ pub(crate) fn give_blocks(
             *count -= 1;
             owed.add(went.pos, (own, Some(kept.remove(index).data)), 1);
         }
-        for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
-            owed.add(went.pos, (item, None), count);
-        }
+        owed.leaves(went.pos, drawn, carrying);
     }
 
     owed.look(&world, now);

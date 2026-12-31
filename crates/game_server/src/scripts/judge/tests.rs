@@ -239,3 +239,86 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
         assert!(world.cell(at).is_some(), "given back");
     }
 }
+
+/// Who killed a creature is read as they are now, with what the mod kept on the one that is gone; what is added carries
+/// data, as much as a stack and a tick take.
+#[test]
+fn a_script_changes_what_a_creature_leaves_and_adds_what_carries_data() {
+    let there = shipped();
+    let items = game_content::test_support::shipped().items;
+    let item = |name: &str| items.id_of(name).expect("an item");
+    let lost = "mossholm_survival:cobblestone";
+    let found = "mossholm_survival:amber_lamp";
+    let mut world = field();
+    let mut creatures = Creatures::default();
+    let other = there.put(&mut creatures, &world, "sheep", 0, 0);
+    let limits = ScriptSettings::default().limits;
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host = ScriptHost::new(&guest, limits, &[]).expect("a runtime");
+    let source = format!(
+        r#"items.on_creature_gives(function(event)
+            assert(event.kind == "ns:beast" and event.at.y == 3 and event.by_creature == nil)
+            assert(creatures.get(event.id) == nil and creatures.data(event.id) == 7)
+            assert(creatures.get({other}) and blocks.get({{ x = 1, y = 0, z = 1 }}))
+            assert(#players.all() == 1 and items.count(event.by, "{lost}") == 5)
+            assert(#event.gives == 1 and event.gives[1].count == 2 and event.item == "{lost}")
+            items.give_less("{lost}", 1)
+            items.give_more("{found}", 65, {{ of = event.id }}, {{ "a line" }})
+            items.give_more("{found}", 1, string.rep("x", 200))
+        end)"#,
+        other = other.0
+    );
+    host.load("ns:test", &source).expect("it loads");
+    let view = Judged::default();
+    let who = game_protocol::PlayerId::FIRST;
+    {
+        let mut view = view.0.lock().expect("not poisoned");
+        view.blocks = Some(Arc::new(there.blocks.clone()));
+        view.creature_kinds = Arc::new(there.kinds.clone());
+        view.items = Arc::new(Items(items.clone()));
+        view.data_bytes = (100, 1000);
+        view.players.insert(who.get(), seen(holding(lost, 1)));
+    }
+    let mut judge = ScriptJudge {
+        host: Arc::new(Mutex::new(host)),
+        view,
+    };
+    let kept = game_script::stored_value(&game_content::blocks::ScriptParam::Int(7));
+    let kept = StackData::with(None, "ns", Some(&kept)).expect("data");
+    let now = holding(lost, 5);
+    let leaving = Leaving {
+        id: CreatureId(99),
+        kind: "ns:beast",
+        cell: BlockPos::new(0, 3, 0),
+        by: Some(PlayerNow {
+            entity: Entity::PLACEHOLDER,
+            player: who,
+            at: SimPos::default(),
+            slot: Some(0),
+            input: None,
+            gauges: None,
+            statuses: None,
+            mode: None,
+            inventory: &now,
+        }),
+        with: Some(item(lost)),
+        by_creature: None,
+        data: Some(&kept),
+    };
+    let mut drawn = Drawn::from([(item(lost), 2)]);
+    let carrying = judge.change_left(&mut world, &mut creatures, &leaving, &mut drawn);
+    assert_eq!(drawn, Drawn::from([(item(lost), 1)]));
+    // The second would carry more than a stack does.
+    let [more] = &carrying[..] else {
+        panic!("{carrying:?}");
+    };
+    assert_eq!((more.item, more.count), (item(found), 65));
+    let data = StackData::new(Arc::clone(&more.data));
+    assert!(data.compartment("ns").is_some() && data.label().is_some());
+    assert!(creatures.seen(other, &there.kinds).is_some(), "given back");
+    // A pack writes so much in a tick: past it, what carries nothing is given all the same.
+    judge.view.0.lock().expect("not poisoned").data_bytes.1 = 0;
+    let mut drawn = Drawn::from([(item(lost), 2)]);
+    let carrying = judge.change_left(&mut world, &mut creatures, &leaving, &mut drawn);
+    assert_eq!((drawn.get(&item(lost)), carrying.len()), (Some(&1), 0));
+}

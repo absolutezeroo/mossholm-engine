@@ -40,8 +40,32 @@ impl StackData {
         }
     }
 
+    /// What new items carry of the value `value` of the pack `pack`, with what it shows, `label`: within the `most`
+    /// bytes that a stack carries.
+    pub(crate) fn of_new(
+        pack: &str,
+        value: Option<&[u8]>,
+        label: Option<&[u8]>,
+        most: usize,
+    ) -> Result<Option<Self>, &'static str> {
+        let data = value.and_then(|value| Self::with(None, pack, Some(value)));
+        let data = match label {
+            Some(label) => Self::with(data.as_ref(), &label_name(pack), Some(label)),
+            None => data,
+        };
+        if data.as_ref().is_some_and(|data| data.bytes().len() > most) {
+            return Err("more data than a stack carries");
+        }
+        Ok(data)
+    }
+
     pub(crate) fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// The same, to be kept: shared, not copied.
+    pub(crate) fn into_bytes(self) -> Arc<[u8]> {
+        self.bytes
     }
 
     /// The number a client tells stacks with different data apart by; never 0, which is none.

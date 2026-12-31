@@ -217,3 +217,50 @@ fn what_a_broken_block_gives_is_picked_up_and_kept() {
         net.step_until(|net| server_block(net, broken.unwrap()) == Some(BlockId::AIR));
     });
 }
+
+/// What a script adds with data to what a block gives is a stack like any other: picked up, it says what it carries, and
+/// it is there with it after a restart.
+#[test]
+fn what_a_script_adds_to_a_block_carries_its_data() {
+    const FOUND: &str = "mossholm_survival:amber_lamp";
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: format!(
+            r#"items.on_block_gives(function(event)
+                items.give_less("{PLANKS}", 1)
+                items.give_more("{FOUND}", 2, {{ of = event.player }}, {{ "a line" }})
+            end)
+            local function read(player)
+                local kept = items.data(player, 1)
+                if kept then players.tell(player, "it says " .. kept.of) end
+            end
+            ground.on_picked_up(function(event) read(event.player) end)
+            blocks.on_broken(function(event) read(event.player) end)"#
+        ),
+        data_version: 0,
+    };
+    let said = |net: &Net| {
+        let received = &net.client.world().resource::<Received>().messages;
+        received.iter().any(|message| {
+            matches!(message, WorldToClient::Notice { text, .. } if text.as_str().starts_with("it says "))
+        })
+    };
+    let temp = TempDir::new("block-gives-data");
+    let path = temp.path().join("world.sqlite");
+    run(&path, &mut |net| {
+        insert_scripts(&mut net.server, std::slice::from_ref(&script), &[]);
+        let beside = with_planks(net);
+        break_and_save(net, 1, beside);
+        walk_to(net, 2);
+        net.step_until(|net| said(net));
+        assert_eq!(told(net), held_by_server(net));
+    });
+    run(&path, &mut |net| {
+        insert_scripts(&mut net.server, std::slice::from_ref(&script), &[]);
+        net.step_until(|net| counts(net) == [(0, 2)]);
+        // Another block, for the script to read what is held.
+        let beside = with_planks(net);
+        break_and_save(net, 1, beside);
+        net.step_until(|net| said(net));
+    });
+}

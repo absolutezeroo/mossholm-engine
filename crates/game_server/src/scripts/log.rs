@@ -25,7 +25,7 @@ pub(super) struct Missed {
     pub dropped: u64,
     /// Lines of theirs past a tick's share.
     pub lines: u64,
-    /// Blocks that gave without a script being asked, the tick's steps being spent.
+    /// Blocks and creatures that gave without a script being asked, the tick's steps being spent.
     pub not_asked: u64,
     /// Each script that lost events by failing on them and goes on: how many, and why the last one was.
     pub failed: BTreeMap<String, (u64, String)>,

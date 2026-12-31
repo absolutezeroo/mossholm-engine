@@ -10,11 +10,12 @@ use crate::bindings::{
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
     GroundPickingUpEvent, GroundThrowingEvent, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
     HarmsRespawnedEvent, Hook, ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent,
-    ItemsCraftingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent,
-    ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, StorageUpgradeEvent, TimePartEvent, TimersFiredEvent,
+    TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -41,8 +42,9 @@ pub enum Event {
     BlocksItemRested(BlocksItemRestedEvent),
     ItemsConsumed(ItemsConsumedEvent),
     ItemsCrafted(ItemsCraftedEvent),
-    /// Asked before it is made, by [`ScriptHost::give`](crate::ScriptHost::give): never to be queued.
+    /// Asked before it is made, by [`ScriptHost::change_gives`](crate::ScriptHost::change_gives): never to be queued.
     ItemsBlockGives(ItemsBlockGivesEvent),
+    ItemsCreatureGives(ItemsCreatureGivesEvent),
     ItemsUsed(ItemsUsedEvent),
     /// Asked before the action, as [`Self::BlocksBreaking`].
     ItemsCrafting(ItemsCraftingEvent),
@@ -106,7 +108,21 @@ pub enum Event {
     CreaturesDeed(CreaturesDeedEvent),
 }
 
+/// Whether a script that hears `hook` is asked to change what something gives.
+pub(crate) fn changes_gives(hook: Hook) -> bool {
+    matches!(hook, Hook::ItemsBlockGives | Hook::ItemsCreatureGives)
+}
+
 impl Event {
+    /// What it gives, for the scripts to change; `None` for an event that gives nothing.
+    pub(crate) fn gives(&mut self) -> Option<&mut Vec<Stack>> {
+        match self {
+            Self::ItemsBlockGives(giving) => Some(&mut giving.gives),
+            Self::ItemsCreatureGives(giving) => Some(&mut giving.gives),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn hook(&self) -> Hook {
         match self {
@@ -124,6 +140,7 @@ impl Event {
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsCrafted(_) => Hook::ItemsCrafted,
             Self::ItemsBlockGives(_) => Hook::ItemsBlockGives,
+            Self::ItemsCreatureGives(_) => Hook::ItemsCreatureGives,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::ItemsCrafting(_) => Hook::ItemsCrafting,
             Self::ItemsWearing(_) => Hook::ItemsWearing,

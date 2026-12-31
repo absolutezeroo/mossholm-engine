@@ -72,7 +72,7 @@ use crate::world::WorldClock;
 use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
-pub(crate) use judged::{CreatureJudge, LetsTouch, Touching};
+pub(crate) use judged::{ChangesLeft, CreatureJudge, Leaving, LeftJudge, LetsTouch, Touching};
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, Perils, what_hurts};
 use mind::DeedNews;
@@ -1194,9 +1194,11 @@ pub(crate) fn plugin(app: &mut App) {
     );
     app.add_systems(
         FixedPostUpdate,
-        // Once all that strikes them did: each says so of itself.
+        // Once all that strikes them did: each says so of itself. Who struck is read as it is once the tick was told
+        // to the players.
         harmed::die
             .in_set(harmed::Dies)
+            .after(crate::gauges::GaugeStep::Told)
             .before(crate::lying::LyingTurn)
             .run_if(crate::schedule::running),
     );

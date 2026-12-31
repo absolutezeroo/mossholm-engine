@@ -43,7 +43,9 @@ use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenSession};
 
 pub(crate) use aside::{AsideSets, NotExchanged};
-pub(crate) use asked::{Crafting, LetsHandle, PickingUp, PlayerNow, StackJudge, Throwing};
+pub(crate) use asked::{
+    Crafting, LetsHandle, PickingUp, PlayerNow, PlayerParts, StackJudge, Throwing,
+};
 pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};
@@ -53,8 +55,8 @@ pub use ids::ItemIds;
 pub(crate) use inside::Holders;
 pub use lying::OwedGives;
 pub(crate) use lying::{
-    ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed, GroundView, Handled, Lain,
-    RestedStacks,
+    Carrying, ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed, GroundView, Handled,
+    Lain, RestedStacks,
 };
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};

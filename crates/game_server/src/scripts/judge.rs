@@ -1,8 +1,9 @@
 //! The scripts as judges of what players do (ADR 0050): their edits (`blocks.on_breaking`, `on_placing`,
 //! `on_using`), what they move, wear, make, throw and pick up, and what they do to creatures (`creatures.on_using`,
-//! `on_harming`); and as those who change what blocks give (`items.on_block_gives`). Asked before it is made. What a
-//! script reads of the players then is what [`look`] copied before the frame's requests were applied; of one that
-//! walks over a stack, which no request has looked at, what it is as it does.
+//! `on_harming`); and as those who change what blocks and creatures give (`items.on_block_gives`, `on_creature_gives`).
+//! Asked before it is made. What a script reads of the players then is what [`look`] copied before the frame's requests
+//! were applied; of one that walks over a stack or killed a creature, which no request has looked at, what it is as it
+//! does.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,30 +12,35 @@ use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
 use game_content::modes::ModeTable;
+use game_protocol::CreatureId;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
     ContainersPuttingEvent, ContainersTakingEvent, CreaturesHarmingEvent, CreaturesUsingEvent,
     Event, GroundPickingUpEvent, GroundThrowingEvent, Hook, ItemsBlockGivesEvent,
-    ItemsCraftingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand, Pos,
-    ScriptHost, Stack,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsGiveMoreCommand, ItemsTakingOffEvent,
+    ItemsWearingEvent, PlayersTellCommand, Pos, ScriptHost, Stack,
 };
 use game_sim::{
     Blocks, GaugeNames, Gauges, Items, PlayModes, PlayerInput, PlayerMode, Recipes, SimPos, Skies,
     Statuses, Tick, VoxelWorld,
 };
-use game_voxel::BlockRegistry;
+use game_voxel::{BlockPos, BlockRegistry, ItemTypeId};
 
-use super::Scripts;
+use super::items::{Written, label_bytes};
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
 use super::world::{Lent, Looked, RecipeIndex, Seen, Vitals};
-use crate::creatures::{Creatures, Kinds, LetsTouch, TouchesCreature, Touching};
+use super::{ScriptSettings, Scripts};
+use crate::creatures::{
+    ChangesLeft, Creatures, Kinds, Leaving, LetsTouch, TouchesCreature, Touching,
+};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{
-    ChangesGives, Crafting, Giving, GroundView, Inventory, LetsHandle, LetsWear, PickingUp,
-    PlayerNow, SelectedSlot, Throwing, UiRequests, Wearing, WornItems,
+    Carrying, ChangesGives, Crafting, Giving, GroundView, Inventory, InventoryLimits, LetsHandle,
+    LetsWear, PickingUp, PlayerNow, SelectedSlot, StackData, Throwing, UiRequests, Wearing,
+    WornItems,
 };
 use crate::item_use::UsingItem;
 use crate::loot::Drawn;
@@ -82,6 +88,10 @@ pub(super) struct View {
     now: u64,
     /// The next tick, the first in which anything moves.
     next: Tick,
+    /// The bytes of data that one stack carries at most, and that a pack may write on what is given in a tick.
+    data_bytes: (usize, usize),
+    /// What each pack wrote there in the tick of `now`.
+    written: Written,
     sky: SkyView,
     /// The runtime kept the world it was lent: a fault of the engine.
     pub(super) lost: bool,
@@ -399,30 +409,22 @@ impl View {
 }
 
 impl ChangesGives for ScriptJudge {
-    fn change_gives(&mut self, world: &mut VoxelWorld, giving: &Giving<'_>, drawn: &mut Drawn) {
+    fn change_gives(
+        &mut self,
+        world: &mut VoxelWorld,
+        giving: &Giving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying> {
         let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
         if !host.hears(Hook::ItemsBlockGives) {
-            return;
+            return Vec::new();
         }
         let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
         let view = &mut *view;
         let block = (view.blocks.as_ref()).and_then(|blocks| blocks.name(giving.block));
         let Some(block) = block.map(str::to_owned) else {
-            return;
+            return Vec::new();
         };
-        let items = Arc::clone(&view.items);
-        let name = |item| items.get(item).map(|kind| kind.name.clone());
-        let gives = (drawn.iter())
-            .filter(|&(_, &count)| count > 0)
-            .filter_map(|(&item, &count)| {
-                let item = name(item)?;
-                Some(Stack {
-                    item,
-                    count,
-                    wear: 0,
-                })
-            })
-            .collect();
         let event = ItemsBlockGivesEvent {
             player: giving.breaker.map(|(player, _)| player.get()),
             at: Pos {
@@ -432,8 +434,8 @@ impl ChangesGives for ScriptJudge {
             },
             block,
             way: giving.way.name().to_owned(),
-            tool: giving.tool.and_then(name),
-            gives,
+            tool: giving.tool.and_then(|tool| view.item_name(tool)),
+            gives: view.stacks(drawn),
         };
         // Who broke it was looked at in this frame, before its edit; the others may be as they were long ago.
         let mut others = std::mem::take(&mut view.players);
@@ -443,19 +445,125 @@ impl ChangesGives for ScriptJudge {
             seen.inventory = Some(inventory.clone());
             view.players.insert(player.get(), seen);
         }
-        let mut beside = Beside::of(world);
-        if let Some(mut looked) = lend(view, &mut beside) {
-            looked.gone = Some((giving.at, giving.data.cloned()));
-            let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
-            let (back, given) = host.give(looked, event, size);
-            take_back(back, view, beside);
-            *drawn = (given.into_iter())
-                .filter_map(|given| Some((items.id_of(&given.item)?, given.count)))
-                .collect();
-        }
+        let gone = Gone::Block(giving.at, giving.data.cloned());
+        let event = Event::ItemsBlockGives(event);
+        let carrying = ask_gives(&mut host, view, Beside::of(world), (event, gone), drawn);
         others.append(&mut view.players);
         view.players = others;
+        carrying
     }
+}
+
+impl ChangesLeft for ScriptJudge {
+    fn change_left(
+        &mut self,
+        world: &mut VoxelWorld,
+        creatures: &mut Creatures,
+        leaving: &Leaving<'_>,
+        drawn: &mut Drawn,
+    ) -> Vec<Carrying> {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.hears(Hook::ItemsCreatureGives) {
+            return Vec::new();
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let view = &mut *view;
+        let event = Event::ItemsCreatureGives(ItemsCreatureGivesEvent {
+            id: leaving.id.0,
+            kind: leaving.kind.to_owned(),
+            at: script_pos(leaving.cell),
+            by: leaving.by.map(|by| by.player.get()),
+            item: leaving.with.and_then(|with| view.item_name(with)),
+            by_creature: leaving.by_creature.map(|by| by.0),
+            gives: view.stacks(drawn),
+        });
+        // The others may be as they were long ago.
+        let striker = leaving.by.map(|by| (by.player.get(), view.seen_now(&by)));
+        let others = std::mem::replace(&mut view.players, striker.into_iter().collect());
+        let beside = Beside {
+            creatures: Some(creatures),
+            ..Beside::of(world)
+        };
+        let gone = Gone::Creature(leaving.id, leaving.data.cloned());
+        let carrying = ask_gives(&mut host, view, beside, (event, gone), drawn);
+        view.players = others;
+        carrying
+    }
+}
+
+impl View {
+    fn item_name(&self, item: ItemTypeId) -> Option<String> {
+        self.items.get(item).map(|kind| kind.name.clone())
+    }
+
+    /// `drawn` as scripts read it.
+    fn stacks(&self, drawn: &Drawn) -> Vec<Stack> {
+        let some = drawn.iter().filter(|&(_, &count)| count > 0);
+        some.filter_map(|(&item, &count)| {
+            Some(Stack {
+                item: self.item_name(item)?,
+                count,
+                wear: 0,
+            })
+        })
+        .collect()
+    }
+}
+
+/// What gives and is there no more, with what mods kept on it: the scripts still read that.
+enum Gone {
+    Block(BlockPos, Option<Arc<[u8]>>),
+    Creature(CreatureId, Option<StackData>),
+}
+
+/// What the scripts that hear `event` make of `drawn`, what `gone` gives, and what they add to it with data: within what
+/// a stack carries, and what a pack writes in a tick.
+fn ask_gives(
+    host: &mut ScriptHost<Looked>,
+    view: &mut View,
+    mut beside: Beside<'_>,
+    (event, gone): (Event, Gone),
+    drawn: &mut Drawn,
+) -> Vec<Carrying> {
+    let mut carrying = Vec::new();
+    let Some(mut looked) = lend(view, &mut beside) else {
+        return carrying;
+    };
+    match gone {
+        Gone::Block(at, data) => looked.gone = Some((at, data)),
+        Gone::Creature(id, data) => looked.remains.extend(data.map(|data| (id, data))),
+    }
+    let items = Arc::clone(&view.items);
+    let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
+    let (stack_bytes, tick_bytes) = view.data_bytes;
+    let written = &mut view.written;
+    let carry = |pack: &str, more: &ItemsGiveMoreCommand, stacks: u32| {
+        let Ok(label) = label_bytes(&more.lines, more.bar) else {
+            return false;
+        };
+        let data = StackData::of_new(pack, more.data.as_deref(), label.as_deref(), stack_bytes);
+        let (Some(item), Ok(Some(data))) = (items.id_of(&more.item), data) else {
+            return false;
+        };
+        // On each of the stacks it makes.
+        let bytes =
+            (data.bytes().len()).saturating_mul(usize::try_from(stacks).unwrap_or(usize::MAX));
+        let fits = written.add(pack, bytes, tick_bytes).is_ok();
+        if fits {
+            carrying.push(Carrying {
+                item,
+                count: more.count,
+                data: data.into_bytes(),
+            });
+        }
+        fits
+    };
+    let (back, given) = host.change_gives(looked, event, size, carry);
+    take_back(back, view, beside);
+    *drawn = (given.into_iter())
+        .filter_map(|given| Some((items.id_of(&given.item)?, given.count)))
+        .collect();
+    carrying
 }
 
 /// What is lent to the scripts that are asked something, as it stands: the world, and what it is about. What is not
@@ -573,8 +681,8 @@ fn ask_scripts(
 }
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
-/// decide and a script that decides. What blocks give is asked later in the frame, of blocks that no player touched
-/// too, and what is picked up as the stacks move: what is read beside the players is there for them each frame.
+/// decide and a script that decides. What blocks and creatures give is asked later in the frame, of blocks that no player
+/// touched too, and what is picked up as the stacks move: what is read beside the players is there for them each frame.
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
@@ -602,6 +710,7 @@ pub(super) fn look(
         ),
     >,
     (screens, lists): (Res<'_, PackScreens>, Res<'_, Lists>),
+    (settings, limits): (Res<'_, ScriptSettings>, Res<'_, InventoryLimits>),
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     (blocks, items, worn): (
         Res<'_, Blocks>,
@@ -636,6 +745,7 @@ pub(super) fn look(
     let host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
     let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
     let gives = host.hears(Hook::ItemsBlockGives);
+    let left = host.hears(Hook::ItemsCreatureGives);
     let picks = host.decides(Hook::GroundPickingUp);
     let asked = edits && (gives || decided(&EDITS))
         || moves && decided(&MOVES)
@@ -643,7 +753,7 @@ pub(super) fn look(
         || moves && decided(&HANDLES)
         || touched && decided(&[Hook::CreaturesUsing])
         || struck && decided(&[Hook::CreaturesHarming]);
-    if !(asked || gives || picks) {
+    if !(asked || gives || left || picks) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -668,6 +778,10 @@ pub(super) fn look(
             Arc::new(RecipeIndex::of(&recipes.0))
         });
     }
+    if view.now != clock.ticks() {
+        view.written = Written::default();
+    }
+    view.data_bytes = (limits.data_bytes, settings.limits.storage_tick_bytes);
     view.now = clock.ticks();
     view.next = next;
     view.sky = SkyView::at(&day, &weather, skies.as_deref(), view.now);

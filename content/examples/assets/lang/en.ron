@@ -60,5 +60,6 @@
         "examples.screen.stall.wait": "One moment...",
         "examples.screen.strongbox.title": "Strongbox",
         "examples.screen.strongbox.yours": "Your things",
+        "examples.ticket.won": "Won from {0}",
     },
 )

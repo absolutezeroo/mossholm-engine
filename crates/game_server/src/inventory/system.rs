@@ -24,7 +24,7 @@ use super::opened;
 use super::worn::{WornChange, worn_changes};
 use super::{
     HeldStack, Holders, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes,
-    WornItems, label_name,
+    WornItems,
 };
 use crate::edit::{
     BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
@@ -696,16 +696,7 @@ impl ItemSystem<'_, '_> {
         value: Option<&[u8]>,
         label: Option<&[u8]>,
     ) -> Result<Option<StackData>, &'static str> {
-        let data = value.and_then(|value| StackData::with(None, pack, Some(value)));
-        let data = match label {
-            Some(label) => StackData::with(data.as_ref(), &label_name(pack), Some(label)),
-            None => data,
-        };
-        let most = self.limits.data_bytes;
-        if data.as_ref().is_some_and(|data| data.bytes().len() > most) {
-            return Err("more data than a stack carries");
-        }
-        Ok(data)
+        StackData::of_new(pack, value, label, self.limits.data_bytes)
     }
 
     /// The recipe `recipe` made `times` times of what `player` holds, all or nothing: asked by a

@@ -360,6 +360,19 @@ fn host(limits: Limits) -> ScriptHost<Flat> {
     ScriptHost::new(&GUEST, limits, &["emotes"]).expect("the guest loads")
 }
 
+impl ScriptHost<Flat> {
+    /// What the scripts make of what a block gives, where nothing with data can be made.
+    fn give(
+        &mut self,
+        world: Flat,
+        giving: ItemsBlockGivesEvent,
+        size: impl Fn(&str) -> Option<u32>,
+    ) -> (Option<Flat>, Vec<Stack>) {
+        let giving = Event::ItemsBlockGives(giving);
+        self.change_gives(world, giving, size, |_, _, _| false)
+    }
+}
+
 fn loaded(source: &str) -> ScriptHost<Flat> {
     let mut host = host(Limits::default());
     host.load("ns:test", source).expect("the script loads");

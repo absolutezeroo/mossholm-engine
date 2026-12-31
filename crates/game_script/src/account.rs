@@ -2,6 +2,7 @@
 //! the quota: what is past it is owed, and the next ticks pay it before anything else is asked.
 
 use crate::bindings::Hook;
+use crate::event::changes_gives;
 
 /// Commands counted, each for what it costs.
 #[derive(Clone, Copy, Debug, Default)]
@@ -28,8 +29,8 @@ impl Account {
 }
 
 /// The accounts of a pack, or of all of them together. What scripts ask as an action is decided is counted apart: the
-/// events of a noisy script never close what it protects. So is what they ask as blocks give: a thousand that fall at
-/// once take nothing from what players do.
+/// events of a noisy script never close what it protects. So is what they ask as blocks and creatures give: a thousand
+/// that fall at once take nothing from what players do.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Accounts {
     pub events: Account,
@@ -40,7 +41,7 @@ pub(crate) struct Accounts {
 impl Accounts {
     /// Where a script asked about `hook` before it is done counts what it asks beside its answer.
     pub(crate) fn asked_before(&mut self, hook: Hook) -> &mut Account {
-        if hook == Hook::ItemsBlockGives {
+        if changes_gives(hook) {
             &mut self.gives
         } else {
             &mut self.decisions

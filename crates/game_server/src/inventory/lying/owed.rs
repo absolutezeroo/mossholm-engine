@@ -20,6 +20,7 @@ use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
+use super::gives::Carrying;
 use crate::loot::Drawn;
 use crate::world::ChunkSaves;
 
@@ -146,10 +147,13 @@ impl OwedGives {
         of.changed = true;
     }
 
-    /// What was drawn for one that died in `cell` is to lie there.
-    pub(crate) fn leaves(&mut self, cell: BlockPos, drawn: Drawn) {
+    /// What was drawn for a block or a creature that was in `cell`, and what mods add to it with data, are to lie there.
+    pub(crate) fn leaves(&mut self, cell: BlockPos, drawn: Drawn, carrying: Vec<Carrying>) {
         for (item, count) in drawn.into_iter().filter(|&(_, count)| count > 0) {
             self.add(cell, (item, None), count);
+        }
+        for Carrying { item, count, data } in carrying.into_iter().filter(|more| more.count > 0) {
+            self.add(cell, (item, Some(data)), count);
         }
     }
 
@@ -160,6 +164,15 @@ impl OwedGives {
         piles
             .map(|((_, item, _), pile)| (*item, pile.count))
             .collect()
+    }
+
+    /// How many items each pile owed to the chunk `chunk` has, the fewest first.
+    #[cfg(test)]
+    pub(crate) fn piles_in(&self, chunk: ChunkPos) -> Vec<u32> {
+        let piles = self.chunks.get(&chunk).into_iter().flat_map(|of| &of.piles);
+        let mut counts: Vec<u32> = piles.map(|(_, pile)| pile.count).collect();
+        counts.sort_unstable();
+        counts
     }
 
     /// The stacks of the container that was in `cell` are to come out.

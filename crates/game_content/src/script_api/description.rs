@@ -569,8 +569,8 @@ pub const API: &[Module] = &[
                       left. A script that fails changes nothing, nor does any once a tick has \
                       spent the steps it has for this: the block gives what its pack says. Not \
                       asked for a block whose breaking gives nothing at all (the wrong tool, a \
-                      mode without `drops`), nor for what a container held or a creature leaves. \
-                      The block is gone already, but `blocks.data` still reads what this mod kept \
+                      mode without `drops`), nor for what a container held; a creature has \
+                      `on_creature_gives`. The block is gone already, but `blocks.data` still reads what this mod kept \
                       on it. Of the players only the one who broke it is read.",
                 fields: &[
                     Field {
@@ -603,7 +603,44 @@ pub const API: &[Module] = &[
                     Field {
                         name: "gives",
                         of: Type::List(Kind::Stack),
-                        doc: "What it gives so far, each item once, none when it gives nothing.",
+                        doc: "What it gives so far, each item once, none when it gives nothing. Not \
+                              what a script added with data or a tooltip.",
+                    },
+                ],
+            },
+            Event {
+                name: "creature_gives",
+                doc: "What a creature that died leaves is drawn and about to be made: asked before, \
+                      as `on_block_gives`, so that `items.give_more` and `items.give_less` change \
+                      it, whether its kind leaves something or not. A script that fails changes \
+                      nothing, nor does any once a tick has spent the steps it has for this. The \
+                      creature is gone already, but `creatures.data` still reads what this mod kept \
+                      on it. Of the players only the one whose blow killed it is read. Heard before \
+                      `creatures.on_died`; not for one a script or a command removed.",
+                fields: &[
+                    CREATURE,
+                    CREATURE_KIND,
+                    CREATURE_AT,
+                    Field {
+                        name: "by",
+                        of: Type::Optional(Kind::Player),
+                        doc: "The player whose blow killed it, nothing when none did or they left \
+                              since.",
+                    },
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What that player struck with, nothing for an empty hand.",
+                    },
+                    Field {
+                        name: "by_creature",
+                        of: Type::Optional(Kind::Count),
+                        doc: "The creature whose blow killed it, when one did.",
+                    },
+                    Field {
+                        name: "gives",
+                        of: Type::List(Kind::Stack),
+                        doc: "What it leaves so far, as `on_block_gives` says it.",
                     },
                 ],
             },
@@ -784,17 +821,23 @@ pub const API: &[Module] = &[
             },
             Command {
                 name: "give_more",
-                doc: "Has the block give so many more of an item, new and without data: from \
-                      `on_block_gives` alone. Scripts bring what a block gives to 16 stacks at most.",
+                doc: "Has the block or the creature give so many more of an item, new: from \
+                      `on_block_gives` or `on_creature_gives` alone. Scripts bring what one gives to \
+                      16 stacks at most, those with data or a tooltip included: these are in no \
+                      `event.gives`, and `give_less` leaves them. Refused when a stack would carry \
+                      more data than it may, or the pack writes more of it than a tick lets it.",
                 takes: &[
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many, 1 or more."),
+                    DATA_GIVEN,
+                    LINES,
+                    BAR,
                 ],
             },
             Command {
                 name: "give_less",
-                doc: "Has the block give so many fewer of an item, none when it gives no more \
-                      than that: from `on_block_gives` alone.",
+                doc: "Has the block or the creature give so many fewer of an item, none when it \
+                      gives no more than that: from `on_block_gives` or `on_creature_gives` alone.",
                 takes: &[
                     field("item", Kind::Item, "The item."),
                     field("count", Kind::Count, "How many, 1 or more."),

@@ -10,13 +10,13 @@ use std::hash::{BuildHasher as _, RandomState};
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
-use game_sim::{Blocks, Bodies, MoveState, Tick, push_away};
+use game_sim::{Blocks, Bodies, MoveState, Tick, VoxelWorld, push_away};
 use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
 use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
-use crate::inventory::OwedGives;
-use crate::inventory::StackData;
+use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::mechanisms::HarmKind;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
@@ -272,11 +272,16 @@ pub(super) struct Buried {
     data: Option<StackData>,
 }
 
-/// Those that die in the tick leave, and what they give is owed where they were (`inventory::OwedGives`): the frame's batch
-/// has both.
+/// Those that die in the tick leave, and what they give, once the mods changed it ([`LeftJudge`]), is owed where they
+/// were (`inventory::OwedGives`): the frame's batch has both.
 pub(super) fn die(
     (tick, kinds, blocks): (Res<'_, Tick>, Res<'_, Kinds>, Option<Res<'_, Blocks>>),
     (rules, generator): (Option<Res<'_, LootRules>>, Option<Res<'_, ChunkGenerator>>),
+    (mut judge, mut world, players): (
+        Option<ResMut<'_, LeftJudge>>,
+        Option<ResMut<'_, VoxelWorld>>,
+        Query<'_, '_, (PlayerParts, &Inventory)>,
+    ),
     saves: Option<Res<'_, ChunkSaves>>,
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
@@ -294,6 +299,7 @@ pub(super) fn die(
         let drawn = chances.hash_one((tick.0, calls)) % u64::from(under.max(1));
         u32::try_from(drawn).unwrap_or(0)
     };
+    let mut judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
     for buried in creatures.bury(&kinds) {
         let Buried {
             id,
@@ -311,42 +317,58 @@ pub(super) fn die(
             DiesOf::Hunted(by) => Some(by),
             DiesOf::Itself | DiesOf::Blow(..) => None,
         };
+        let cell = feet.block();
+        let mut drawn = Drawn::new();
+        if let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) {
+            let place = OnceCell::new();
+            let biomes = || {
+                *place.get_or_init(|| match &generator {
+                    Some(generator) => generator.biomes_at(cell),
+                    None => BlockBiomes::default(),
+                })
+            };
+            let (way, tool) = match of {
+                DiesOf::Blow(with, _) => (Way::Broken, with),
+                DiesOf::Itself => (Way::Changed, None),
+                DiesOf::Hunted(_) => (Way::Hunted, None),
+            };
+            let asked = Asked {
+                registry: blocks,
+                // No block goes: what asks for one gives nothing.
+                block: BlockId::AIR,
+                way,
+                tool,
+                biomes: &biomes,
+            };
+            rules.draw(&asked, Some(&table), &mut draw, &mut drawn);
+        }
+        let mut carrying = Vec::new();
+        if let (Some(judge), Some(world)) = (judge.as_mut(), world.as_mut()) {
+            // One blow at most killed it: the players are looked at once, and only where somebody is asked.
+            let striker = by
+                .and_then(|by| (players.iter()).find(|((_, session, ..), _)| session.player == by));
+            let leaving = Leaving {
+                id,
+                kind: &kind,
+                cell,
+                by: striker.map(|(parts, inventory)| PlayerNow::of(parts, inventory)),
+                with,
+                by_creature,
+                data: data.as_ref(),
+            };
+            let world = world.bypass_change_detection();
+            carrying = judge.change_left(world, &mut creatures, &leaving, &mut drawn);
+        }
+        owed.leaves(cell, drawn, carrying);
         commands.trigger(CreatureDied {
             id,
             kind,
-            cell: feet.block(),
+            cell,
             by,
             with,
             by_creature,
             data,
         });
-        let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) else {
-            continue;
-        };
-        let cell = feet.block();
-        let place = OnceCell::new();
-        let biomes = || {
-            *place.get_or_init(|| match &generator {
-                Some(generator) => generator.biomes_at(cell),
-                None => BlockBiomes::default(),
-            })
-        };
-        let (way, tool) = match of {
-            DiesOf::Blow(with, _) => (Way::Broken, with),
-            DiesOf::Itself => (Way::Changed, None),
-            DiesOf::Hunted(_) => (Way::Hunted, None),
-        };
-        let asked = Asked {
-            registry: blocks,
-            // No block goes: what asks for one gives nothing.
-            block: BlockId::AIR,
-            way,
-            tool,
-            biomes: &biomes,
-        };
-        let mut drawn = Drawn::new();
-        rules.draw(&asked, Some(&table), &mut draw, &mut drawn);
-        owed.leaves(cell, drawn);
     }
 }
 
