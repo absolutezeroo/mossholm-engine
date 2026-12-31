@@ -14,9 +14,10 @@ use game_protocol::{InputAnswer, InputValue, ScreenValue as WireValue};
 
 use super::made;
 use super::preview::{Preview, answer, made_up};
+use super::room::scale_for;
 use super::server;
 use super::state::{OpError, ScreenOp, ScreenState, ScreenValue};
-use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, scale_for, sync};
+use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, sync};
 use super::{ScreenAction, ScreenRoot};
 use crate::content::ContentDir;
 use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};

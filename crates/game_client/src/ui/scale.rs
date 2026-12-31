@@ -5,7 +5,7 @@
 //! enough: the player can always reach the option again. How little is each menu's own to say
 //! ([`LeastRoom`]): one made before menus could say it keeps the room it was made for.
 //! The screens of the packs count in whole window pixels, so they choose theirs from it
-//! (`screens::view::scale_for`).
+//! (`screens::room`).
 //!
 //! The words may be larger than the rest (`interface.text_scale`): the size of every text the player reads is a
 //! [`text_size`], which follows Bevy's [`RemSize`]. Nothing is built again when it changes. The F3 tools' are not.

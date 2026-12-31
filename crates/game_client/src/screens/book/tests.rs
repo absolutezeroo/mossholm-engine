@@ -34,6 +34,7 @@ fn screen() -> ScreenRoot {
         id: "ns:hand".to_owned(),
         screen: Arc::<Screen>::new(screens.remove("ns:hand").unwrap()),
         scale: 1.0,
+        room: crate::screens::room::CANVAS,
         source: String::new(),
     }
 }

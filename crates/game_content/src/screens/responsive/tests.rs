@@ -247,7 +247,7 @@ fn only_a_decoration_is_hidden() {
 }
 
 #[test]
-fn the_root_a_button_and_a_mods_screen_have_no_rules() {
+fn the_root_a_button_and_a_look_over_the_game_have_no_rules() {
     let rule = "layout: (responsive: [(when: (max_width: 9), gap: 2)])";
     assert_eq!(problems(&format!("(kind: Panel, {rule})")).len(), 1);
     let button = format!("(kind: Button(on_click: []), {rule})");
@@ -255,7 +255,90 @@ fn the_root_a_button_and_a_mods_screen_have_no_rules() {
     let screen = element(&format!("(kind: Panel, children: [(kind: Panel, {rule})])"));
     let mut found = Vec::new();
     check(&screen, false, &mut |_, message| found.push(message));
-    assert_eq!(found, ["only a menu has `responsive` rules"]);
+    assert_eq!(found, ["what is over the game has no `responsive` rules"]);
+}
+
+/// What is wrong with a mod's screen of this source: of which element, and what.
+fn problems_of_a_screen(src: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    check_screen(&element(src), &mut |index, message| {
+        found.push((index, message));
+    });
+    found
+}
+
+/// It measures the window: a rule goes on the root, and in a parent as large as what it holds.
+#[test]
+fn a_mods_screen_has_rules_on_the_window() {
+    let rule = "responsive: [(when: (max_width: 400), gap: 2)]";
+    let screen = format!(
+        "(kind: Panel, layout: ({rule}), children: [(kind: Panel, layout: ({rule})), (kind: Panel)])"
+    );
+    assert!(problems_of_a_screen(&screen).is_empty());
+    let button = format!("(kind: Button(on_click: []), layout: ({rule}))");
+    let button = format!("(kind: Panel, children: [(kind: Panel), {button}])");
+    let found = problems_of_a_screen(&button);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, 2);
+}
+
+#[test]
+fn an_element_gives_way_to_another_of_its_screen() {
+    let gives = |to: &str| {
+        format!("layout: (responsive: [(when: (max_width: 400), gives_way_to: \"{to}\")])")
+    };
+    let screen = |a: &str, b: &str, inside: &str| {
+        problems_of_a_screen(&format!(
+            r#"(kind: Panel, children: [
+                (name: "a", kind: Panel, {a}),
+                (name: "b", kind: Panel, {b}, children: [(name: "c", kind: Panel, {inside})]),
+            ])"#
+        ))
+    };
+    let nothing = "visible: true";
+    assert!(screen(&gives("b"), nothing, nothing).is_empty());
+    // One after the other: the last is shown.
+    assert!(screen(&gives("b"), nothing, &gives("a")).is_empty());
+    for (a, b, inside, wrong) in [
+        (gives("gone"), nothing.to_owned(), nothing.to_owned(), 1),
+        (gives("a"), nothing.to_owned(), nothing.to_owned(), 1),
+        (nothing.to_owned(), gives("c"), nothing.to_owned(), 1),
+        (gives("b"), gives("a"), nothing.to_owned(), 2),
+        (gives("b"), gives("c"), gives("a"), 3),
+    ] {
+        let found = screen(&a, &b, &inside);
+        assert_eq!(found.len(), wrong, "{found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|(_, error)| error.starts_with("gives_way_to: "))
+        );
+    }
+    // A menu's conditions say it.
+    let menu = nested(
+        "layout: (width: Px(9))",
+        &format!("(kind: Panel, {})", gives("b")),
+    );
+    assert_eq!(menu, ["only in a mod's screen an element `gives_way_to`"]);
+}
+
+#[test]
+fn the_last_rule_that_holds_says_what_an_element_gives_way_to() {
+    let layout = layout(
+        r#"(responsive: [
+            (when: (max_width: 400), gives_way_to: "a"),
+            (when: (max_width: 300), gives_way_to: "b"),
+            (when: (max_width: 200), gap: 1),
+        ])"#,
+    );
+    for (width, expected) in [
+        (400.0, None),
+        (399.0, Some("a")),
+        (299.0, Some("b")),
+        (100.0, Some("b")),
+    ] {
+        assert_eq!(layout.gives_way_to(width, 240.0), expected, "{width}");
+    }
 }
 
 /// The engine puts a template's rows in the scrolled column it is in; elsewhere nobody knows where.

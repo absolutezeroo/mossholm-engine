@@ -9,6 +9,7 @@
 //! - `rows`: what the server told of the lists it fills row by row, and how the player sees them.
 //! - `lists`: those lists on the screen, of which only the rows near what is in sight are built.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
+//! - `room`: the scale of a screen and what the room its window leaves makes of its elements.
 //! - `slots`: the player's stacks written into the slots.
 //! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
 //! - `made`: what the screen's grid makes of what lies in it.
@@ -38,6 +39,7 @@ mod made;
 pub(crate) mod pick;
 mod pictures;
 mod preview;
+mod room;
 mod rows;
 mod server;
 mod shelf;
@@ -80,6 +82,8 @@ pub struct ScreenRoot {
     screen: Arc<Screen>,
     /// Logical pixels per look pixel, as its nodes were built.
     scale: f32,
+    /// The window in look pixels: what the rules of its look measure.
+    room: Vec2,
     /// Where its pictures are read from ([`PictureSource`]), as they were when it opened.
     source: String,
 }
@@ -192,7 +196,7 @@ pub fn plugin(app: &mut App) {
             (
                 // Before a screen built again takes its rows; once what is typed is known.
                 lists::arrange.after(crate::ui::search::tell),
-                view::rescale,
+                (view::rescale, room::follow).chain(),
                 lists::follow.before(LongLists::Plan),
                 lists::build.in_set(LongLists::Build),
                 // What is built in this frame says what it has to in it.

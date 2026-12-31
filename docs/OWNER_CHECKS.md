@@ -664,6 +664,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 15i. **Easier to read.** Options, Video: "Size of the words" at 150 %, then the title, Solo, the inventory and a tooltip, in the window then in a small one: every word whole,
     every button in sight. "More contrast": nothing is seen through the panels, the borders and the outline of the focus stand out, the game is still seen in play.
     "Opacity over the game" at 30 %: the bar, the gauges and the displays, not the messages; back at 100 % they are as before.
+15j. **The recipes beside the character.** The inventory, "Recipes": they open beside the character. Make the window narrower with a stack in hand: they take its place, the stack
+    stays in hand, and the character is back as the window grows or the recipes close.
 
 ## Stopping (5 minutes)
 

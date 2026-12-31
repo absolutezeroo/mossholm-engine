@@ -64,6 +64,7 @@ impl Bench {
                 look: None,
             }),
             scale: 1.0,
+            room: crate::screens::room::CANVAS,
             source: String::new(),
         });
         app.world_mut().spawn((
