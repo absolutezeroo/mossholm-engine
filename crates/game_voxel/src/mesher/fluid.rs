@@ -28,8 +28,8 @@ use super::mesh::quad_indices;
 use super::{
     ChunkMesh, FACES, FaceAxes, PaddedChunk, add, corner_shading, hidden_faces, scale, vertex_light,
 };
+use crate::BlockId;
 use crate::appearance::{BlockAppearances, FaceTexture};
-use crate::chunk::storage::BlockId;
 use crate::light::Light;
 use crate::registry::{BlockRegistry, BlockType};
 use crate::shape::GRID;

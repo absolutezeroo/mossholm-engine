@@ -41,13 +41,13 @@ pub use moving::MovingCell;
 
 use std::sync::Arc;
 
-use crate::Cell;
 use crate::appearance::BlockAppearances;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::light::{ChunkCells, Light, LightHood, MAX_LIGHT_LEVEL};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
+use crate::{BlockId, Cell};
 
 pub(super) use boxes::push_boxes;
 pub(super) use joins::hidden_by_a_join;

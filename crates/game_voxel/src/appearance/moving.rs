@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::FaceTexture;
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::shape::CellTurn;
 
 /// Most moving parts of one block.

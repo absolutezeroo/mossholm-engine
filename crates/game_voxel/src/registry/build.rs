@@ -11,7 +11,7 @@ use super::{
     BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, RegistryError, SignalTable,
     is_air_name, is_valid_name,
 };
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::fluid::FluidState;
 use crate::shape::{CONNECTION_VARIANTS, StateShapes};
 use crate::spatial::raycast::Face;

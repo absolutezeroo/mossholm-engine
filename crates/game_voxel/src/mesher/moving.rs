@@ -3,8 +3,8 @@
 //! chunk stays as it is while they move.
 
 use super::{ChunkMesh, PaddedChunk, add, hidden_faces, vertex_light};
+use crate::BlockId;
 use crate::appearance::{BlockAppearances, moving_phase};
-use crate::chunk::storage::BlockId;
 use crate::light::Light;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::LocalPos;

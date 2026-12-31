@@ -3,10 +3,9 @@
 //! joined to what it does not reach.
 
 use super::{BlockFlags, BlockRegistry, BlockType};
-use crate::Cell;
-use crate::chunk::storage::BlockId;
 use crate::shape::{ALL_FACES, CONNECTION_FACES, FaceSupport};
 use crate::spatial::raycast::Face;
+use crate::{BlockId, Cell};
 
 /// What a block type with a part in signals shows of it: how strong a signal is, and what comes of it,
 /// is the server's alone.

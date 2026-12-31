@@ -22,8 +22,8 @@ use std::collections::BTreeMap;
 
 use super::mesh::quad_indices;
 use super::{ChunkMesh, FACES, FaceAxes};
+use crate::BlockId;
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
-use crate::chunk::storage::BlockId;
 use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
 use crate::fluid::FluidState;
 use crate::light::MAX_LIGHT_LEVEL;

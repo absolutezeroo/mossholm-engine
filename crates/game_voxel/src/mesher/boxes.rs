@@ -4,8 +4,8 @@
 use super::joins::{covered_by_a_join, face_texture, joined_texture};
 use super::mesh::{ChunkMesh, quad_indices};
 use super::{FACES, PaddedChunk, add, hidden_faces, vertex_light};
+use crate::BlockId;
 use crate::appearance::{BlockAppearances, Moved};
-use crate::chunk::storage::BlockId;
 use crate::registry::BlockRegistry;
 use crate::shape::ShapeVariant;
 use crate::spatial::raycast::Face;

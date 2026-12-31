@@ -17,7 +17,8 @@
 //! [`ChunkStorage::decode`] validates everything and never panics: the bytes may come
 //! from a client or a corrupted file.
 
-use crate::chunk::storage::{BlockId, ChunkStorage, MAX_PALETTE, Paletted, bits_for};
+use crate::BlockId;
+use crate::chunk::storage::{ChunkStorage, MAX_PALETTE, Paletted, bits_for};
 use crate::spatial::coords::CHUNK_VOLUME;
 
 /// Version of the chunk byte format, independent of `PROTOCOL_VERSION`.

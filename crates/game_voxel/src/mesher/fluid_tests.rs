@@ -10,8 +10,9 @@ use super::unit_faces::unit_faces;
 use super::{
     ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive,
 };
+use crate::BlockId;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook};
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::fluid::test_registry::{CAPPED, CUBE, GLOWING, HALF, PASSABLE, registry};
 use crate::light::ChunkCells;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};

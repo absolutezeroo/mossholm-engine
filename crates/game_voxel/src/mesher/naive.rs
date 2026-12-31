@@ -8,8 +8,8 @@ use super::{
     FACES, FaceAxes, PaddedChunk, add, corner_shading, culled_by_its_kind, drawn_as_boxes, fluid,
     hidden_faces, models, moving, tex_coord,
 };
+use crate::BlockId;
 use crate::appearance::BlockAppearances;
-use crate::chunk::storage::BlockId;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::LocalPos;
 

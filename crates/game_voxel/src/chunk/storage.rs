@@ -6,17 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::BlockId;
 use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};
-
-/// Block type in the global registry. `0` is air.
-#[derive(
-    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
-)]
-pub struct BlockId(pub u16);
-
-impl BlockId {
-    pub const AIR: Self = Self(0);
-}
 
 /// Version of a chunk's content, incremented on every block change (ADR 0005). The server
 /// caches encoded bytes per `(ChunkPos, ChunkRevision)`; the client checks that the revisions

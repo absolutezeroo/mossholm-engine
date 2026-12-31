@@ -4,12 +4,12 @@
 //! transparent block). A chunk's open mask is the columns with no blocker in any chunk above
 //! it.
 
-use crate::Cell;
 use crate::chunk::columns::ColumnMask;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{CHUNK_SIZE, LocalPos};
 use crate::spatial::raycast::Face;
+use crate::{BlockId, Cell};
 
 /// The faces a blocker hides at least one of.
 const FALL: u8 = (1 << Face::PosY as u8) | (1 << Face::NegY as u8);

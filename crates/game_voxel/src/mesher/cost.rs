@@ -5,7 +5,7 @@
 
 use super::boxes::inside_the_branch;
 use super::drawn_as_boxes;
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::registry::BlockRegistry;
 use crate::shape::{CONNECTION_VARIANTS, Corner, GRID, ShapeVariant, branch_arm_face, face_axis};
 use crate::spatial::raycast::Face;

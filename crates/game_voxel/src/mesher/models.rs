@@ -6,8 +6,8 @@ use std::convert::Infallible;
 
 use super::moving::cell_light;
 use super::{ChunkMesh, PaddedChunk, add, hidden_faces, vertex_light};
+use crate::BlockId;
 use crate::appearance::{BlockAppearances, MAX_CHUNK_MODEL_QUADS, Moved};
-use crate::chunk::storage::BlockId;
 use crate::registry::{BlockRegistry, Links};
 use crate::shape::ALL_FACES;
 use crate::spatial::coords::LocalPos;

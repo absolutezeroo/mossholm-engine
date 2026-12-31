@@ -6,7 +6,7 @@ use super::super::{
     RegistryError, RowState, TypeError,
 };
 use super::*;
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::shape::{ALL_FACES, Box16, FaceSupport, Footprint};
 use crate::spatial::raycast::Face;
 

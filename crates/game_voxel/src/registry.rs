@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::fluid::FluidState;
 use crate::spatial::raycast::Face;
 

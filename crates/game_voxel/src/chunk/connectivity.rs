@@ -5,8 +5,9 @@
 //! one region of see-through cells touches both. Fifteen bits a chunk, one per pair of faces:
 //! the client walks them from the camera's chunk and skips the chunks no sight line reaches.
 
+use crate::BlockId;
 use crate::cell::Cell;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::shape::ALL_FACES;
 use crate::spatial::coords::{CHUNK_SIZE, CHUNK_VOLUME, LocalPos};

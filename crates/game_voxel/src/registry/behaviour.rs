@@ -3,8 +3,6 @@
 
 use super::state::{BlockType, Branching, Loss, PropertyId, Remains};
 use super::{BlockFlags, BlockRegistry};
-use crate::Cell;
-use crate::chunk::storage::BlockId;
 use crate::fluid::{FluidMotion, FluidState};
 use crate::interact::Interact;
 use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
@@ -12,6 +10,7 @@ use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::spatial::raycast::Face;
 use crate::surface::{Climb, Surface};
+use crate::{BlockId, Cell};
 
 impl BlockRegistry {
     /// The most sky light entering a cell of `id` (ADR 0042 amendment of 2026-12-20: light

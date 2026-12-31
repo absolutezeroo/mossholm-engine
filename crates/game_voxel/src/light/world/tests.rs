@@ -6,11 +6,10 @@ use std::collections::BTreeMap;
 use proptest::prelude::*;
 
 use super::*;
-use crate::Cell;
 use crate::chunk::columns::ColumnMask;
-use crate::chunk::storage::BlockId;
 use crate::light::{Dampening, Emission, LightRegion, flood_light};
 use crate::shape::ALL_FACES;
+use crate::{BlockId, Cell};
 
 /// Chunks of cells, the blocks a client holds; a chunk not in the map is not loaded.
 #[derive(Clone, Default)]

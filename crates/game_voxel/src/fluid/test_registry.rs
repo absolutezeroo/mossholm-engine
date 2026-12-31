@@ -2,7 +2,7 @@
 //! full solid block that both declare `holds_fluid`, a capped fluid, a glowing one and an opaque
 //! bottom half that declares `holds_fluid`.
 
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion};
 use crate::light::Emission;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, PropertyDef};

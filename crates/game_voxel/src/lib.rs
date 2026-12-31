@@ -5,6 +5,7 @@
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
 pub mod appearance;
+mod block_id;
 mod cell;
 pub mod chunk;
 pub mod far;
@@ -21,8 +22,9 @@ pub mod spatial;
 pub mod surface;
 pub mod tiles;
 
+pub use block_id::BlockId;
 pub use cell::Cell;
-pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage};
+pub use chunk::storage::{ChunkRevision, ChunkStorage};
 // At the root for `tests/far_golden.rs`, pinned to its text: they go when its format changes.
 pub use far::{SurfaceTile, TILE_SAMPLES, Top};
 pub use item::ItemTypeId;

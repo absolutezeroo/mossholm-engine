@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::BlockId;
+use crate::chunk::storage::ChunkStorage;
 use crate::light::MAX_LIGHT_LEVEL;
 use crate::mesher::texture_axes;
 use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};

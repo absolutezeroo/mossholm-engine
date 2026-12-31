@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use super::{Columns, FaceKey, SIZE, Slices, cell_of, merge_slice, mesh_greedy};
+use crate::BlockId;
 use crate::appearance::BlockAppearances;
-use crate::chunk::storage::BlockId;
 use crate::mesher::{FACES, PaddedChunk};
 use crate::registry::BlockRegistry;
 

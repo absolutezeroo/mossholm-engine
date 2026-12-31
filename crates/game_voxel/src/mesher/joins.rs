@@ -2,8 +2,8 @@
 //! and the faces two of them hide between each other.
 
 use super::{FaceAxes, PaddedChunk, add, direction_face, hidden_faces, scale};
+use crate::BlockId;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, Moved};
-use crate::chunk::storage::BlockId;
 use crate::registry::BlockRegistry;
 use crate::spatial::raycast::Face;
 use crate::tiles::{JoinedSides, Joins, SIDE_STEPS, Tiled};

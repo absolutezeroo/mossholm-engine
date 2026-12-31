@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::PaddedChunk;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::BlockId;
+use crate::chunk::storage::ChunkStorage;
 use crate::light::ChunkCells;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry};
 use crate::spatial::coords::ChunkPos;

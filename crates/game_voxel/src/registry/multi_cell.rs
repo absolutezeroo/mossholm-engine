@@ -4,8 +4,8 @@
 //! exactly that part ([`BlockRegistry::held_by`]), as a block needs its support, so whatever takes
 //! one takes them all.
 
+use crate::BlockId;
 use crate::cell::Cell;
-use crate::chunk::storage::BlockId;
 use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 

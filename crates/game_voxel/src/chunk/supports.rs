@@ -9,8 +9,9 @@
 //! block may not `requires_support` nor have several cells, and a mixed cell holds halves only);
 //! a supporter is read whole (`held_by`, both parts).
 
+use crate::BlockId;
 use crate::cell::Cell;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{FaceTexture, Moved};
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::registry::{LinkSet, Links};
 use crate::spatial::raycast::Face;
 

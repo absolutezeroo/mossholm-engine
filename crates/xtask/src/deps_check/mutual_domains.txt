@@ -12,9 +12,7 @@ game_content blocks structures # likewise, for the cores that name one
 game_persistence error player
 game_persistence error request
 game_voxel appearance mesher
-game_voxel cell chunk
 game_voxel cell registry
-game_voxel chunk registry
 game_voxel fluid registry
 game_voxel light registry
 game_voxel mining registry
