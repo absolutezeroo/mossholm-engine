@@ -589,7 +589,7 @@ harm `Harmed::take` let through since the last tick, or, each second, the one th
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
-world's ids. In a tick, of each kind the strongest harms, and that kind waits its time (the `every_ms` of the
+world's ids. In a tick, of each kind what takes the most as time passes harms (`Hit::outdoes`), and that kind waits its time (the `every_ms` of the
 block or of the fluid, which takes at once what that time is worth of its `damage` a second) before it may
 again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
 what the block under it `cushions`. A glide ends a fall in the ticks it comes down no faster than its body glides, not
@@ -863,7 +863,11 @@ is that chunk's. One that a full chunk above or below refuses rests at the edge,
 then what each player walks over, the nearest first and then the lowest `PlayerId`. What did not fit is not tried again
 until the inventory changes. How long after it came and from how far is its item's to say (`lies`): `lying/rules.rs` works
 it out into ticks and units as the world opens, a stack takes them with it as it comes (`Lies::taken_from`, `thrower`,
-`within`), and `reached` looks as far as the furthest of all the items, then judges each by its own.
+`within`), and `reached` looks as far as the furthest of all the items, then judges each by its own. One read again from
+the save waits for nobody. Two that join keep the later waits (`Lies::waits_with`), and do not when two players still wait
+for what they threw. Past the engine's own reach (`TAKEN_WITHIN`), one about to be taken is only once nothing solid is on
+the way from the middle of the player (`is_way_open`, by `game_sim::struck`, as a creature's blow); a way that was closed is
+looked at again a third of a second later (`Hidden`), so that a pile behind a wall costs little.
 `SlotAction::Drop` is planned with the others (`actions::plan`), its target being a slot
 of the chunk its thrower's body is in; alike stacks of a full chunk are made one first, and with no room left the stack
 stays in hand. Nothing of this happens while the saves refuse.

@@ -703,7 +703,7 @@ impl Mind {
         }
     }
 
-    /// Whether it sees nothing and hears half as well, hidden or not.
+    /// Whether it sees nothing and hears as one asleep does, hidden or not.
     pub fn is_asleep(&self, rules: &Rules) -> bool {
         self.rests(rules) != Rests::Awake
     }

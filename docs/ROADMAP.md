@@ -529,12 +529,13 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-07 | A pack cannot change a block, an item, a gauge, a harm, a status or a mode of another. To decide first: which of them should be, since two packs that change one thing must be refused or put in order | Open, a decision first |
 | MS-10 | Only a block has `aliases`: an item, a creature, a gauge, a status or a mode that is renamed is another one for the worlds there are | Open |
 | MS-09 | A key or a setting that a pack adds to the options reaches no script (step O-14 of `docs/specs/options-menu.md`) | Open |
-| MS-11 | No example pack has a gauge, a harm, a mode, a critter, a sky, a sound, a key or a piece of land of its own: nothing proves that a second pack can | Open |
+| MS-11 | No example pack has a gauge, a harm, a mode, a critter, a sky, a sound, a key or a piece of land of its own: nothing proves that a second pack can. Nor does any say the `noise` of a body or the `every_ms` of a fluid | Open |
 | MS-12 | `ground.on_picked_up` does not say where the stack came from (a block, a throw, a container, a death, a script): a script cannot tell what is gathered from what is picked up again. `Lies` knows only who threw it, and forgets it at a restart. The owner's design (2026-12-30): a `source` that may be nothing, one of `block` (mined or gone), `creature`, `player` (thrown), `container` (broken) and `script`. To settle with it: what a death, a grid that closes and a block that throws leave; two stacks of different sources that join, and one read again after a restart, have none, so that a script never counts what it is not sure of; blocks and creatures share the piles they owe (`OwedGives`), whose key must then tell them apart | Open, for later |
 | MS-13 | No script is asked before a player makes a recipe, picks a stack up or throws one: no recipe behind a quest, no stack kept for its owner. `SlotActions::is_refused` is where the first and the last would go | Open |
 | MS-14 | A script changes what a block gives, not what a creature leaves as it dies (`creatures/harmed.rs`), and what it adds carries no data nor tooltip | Open |
 | MS-15 | A pack changes a creature of another, not its look an entry at a time: `replaces` in `assets/creatures/` takes the whole look, for one pack alone, and `based_on` there reaches only a look of the same pack. So the clip of a new act or the sound of a new call asks for a copy of all of it | Open |
 | MS-16 | Loot tables have no groups: a pack that adds one thing to many tables of another names them one by one, and misses those that come later. And no script reads a table nor draws from one, for a chest that is found or a reward | Open |
+| MS-18 | No status and no script makes a player quieter or louder to creatures (muffled boots, a potion): `noise` is of the body alone, where speed, reach and blows have a field in the `body` of a status | Open |
 
 ## Later (measured need first)
 

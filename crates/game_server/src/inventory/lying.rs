@@ -13,21 +13,23 @@ mod owed;
 mod scripted;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::ItemRegistry;
+use game_content::items::{ItemRegistry, TAKEN_WITHIN};
 use game_persistence::{
     ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_INNER_STACKS, MAX_LYING_STACKS,
     PendingLyingLoad, Stack as SavedStack, StoredLying,
 };
 use game_protocol::{FIRST_GRID_SLOT, ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, PlayModes, PlayerMode, SimPos,
-    TICK_HZ, VoxelWorld,
+    Blocks, Blow, Bodies, BodyMotion, BodyState, LyingBody, MoveState, PlayModes, PlayerMode,
+    SimPos, TICK_HZ, VoxelWorld, struck,
 };
-use game_voxel::{Aabb, BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{
+    Aabb, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use super::actions::{Sides, apply, apply_across};
 use super::inside::{apply_gathered, gather};
@@ -53,6 +55,10 @@ const JOINED_AROUND: i32 = SUB_BLOCK_UNITS / 2;
 const ENDED_PER_TICK: usize = 64;
 /// The ticks before a read that failed is asked again.
 const READ_AGAIN: u64 = TICK_HZ as u64;
+/// The ticks before the way to a stack that something hid from a player is looked at again.
+const LOOKED_AGAIN: u64 = TICK_HZ as u64 / 3;
+/// How far that way is looked at, in units: past any body and what any item says.
+const WAY: i32 = 16 * SUB_BLOCK_UNITS;
 
 /// What the stacks of [`Lying`] are, by chunk and slot: only the item system changes it.
 #[derive(Resource, Default, Debug)]
@@ -341,7 +347,8 @@ impl Floor<'_> {
         }
     }
 
-    /// `from` goes into `into`, both of one chunk, if they are alike and all of it fits.
+    /// `from` goes into `into`, both of one chunk, if they are alike, all of it fits, and no two players still wait for
+    /// what they threw.
     fn join(
         &mut self,
         from: LyingId,
@@ -359,6 +366,9 @@ impl Floor<'_> {
         if from == into || gone.at.0 != stays.at.0 || !one.stacks_with(other) {
             return false;
         }
+        let Some(waits) = gone.waits_with(stays, self.now) else {
+            return false;
+        };
         let (chunk, until) = (gone.at.0, gone.until);
         let op = ItemOp::Merge {
             from: saved(gone, one),
@@ -370,7 +380,7 @@ impl Floor<'_> {
         }
         apply(self.inventory(chunk), &op);
         self.lying.remove(from, LyingEnd::Joined);
-        self.lying.join(into, sum, until);
+        self.lying.join(into, sum, (until, waits));
         if let Some(lies) = self.lying.get(into) {
             record_place(saves, lies, self.now);
         }
@@ -834,6 +844,21 @@ struct Reached {
     player: PlayerId,
 }
 
+/// Who would pick it up.
+#[derive(Clone, Copy, Debug)]
+struct Picks {
+    player: Entity,
+    /// The slot in their hand.
+    selected: u16,
+    middle: SubBlockPos,
+    /// The box of the stack when it is past what is picked up by walking over it: nothing solid may be on the way to it.
+    far: Option<Aabb>,
+}
+
+/// The stacks that something hid from a player who would pick them up, each with when the way is looked at again. Only
+/// those they are still near.
+pub(crate) type Hidden = BTreeMap<(Entity, LyingId), u64>;
+
 /// What did not fit in the inventory of each player, as it was at that revision, and what they still walk
 /// over: not tried again until one of the two changes.
 pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
@@ -846,13 +871,13 @@ pub(crate) fn lie(
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
     mut reads: Local<'_, Reads>,
-    mut not_taken: Local<'_, NotTaken>,
+    (mut not_taken, mut hidden): (Local<'_, NotTaken>, Local<'_, Hidden>),
     mut commands: Commands<'_, '_>,
 ) {
     let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
         return;
     };
-    {
+    let now = {
         let system = &mut system;
         let (Some(items), Some(mut floor)) = (&system.items, system.ground.open()) else {
             return;
@@ -876,19 +901,33 @@ pub(crate) fn lie(
         floor.burn(&stepped.stepped, (&world, &blocks), saves);
         floor.settle(&stepped.rested, items, saves);
         floor.end(saves);
-    }
+        floor.now
+    };
     let reached = reached(&mut system, (&bodies, &modes), &players);
     let before = std::mem::take(&mut *not_taken);
-    for (Reached { id, .. }, (player, selected, to)) in reached {
+    let looked = std::mem::take(&mut *hidden);
+    for (Reached { id, .. }, picks) in reached {
+        let player = picks.player;
         let Some(revision) = system.revision(player) else {
             continue;
         };
         let known = (before.get(&player))
             .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
+        if !known && let Some(stack) = picks.far {
+            let waits = looked.get(&(player, id)).filter(|again| now < **again);
+            let again = waits.copied().or_else(|| {
+                let open = is_way_open((&world, &blocks), picks.middle, stack);
+                (!open).then(|| now.saturating_add(LOOKED_AGAIN))
+            });
+            if let Some(again) = again {
+                hidden.insert((player, id), again);
+                continue;
+            }
+        }
         let picked = if known {
             None
         } else {
-            system.pick_up(player, id, (selected, to))
+            system.pick_up(player, id, (picks.selected, picks.middle))
         };
         if let Some(what) = picked {
             // Nothing is, once the saves refuse.
@@ -910,13 +949,30 @@ pub(crate) fn lie(
     }
 }
 
-/// The stacks each player walks over, by stack and then in the order they are served; with each, the player,
-/// the slot they hold and their middle.
+/// Whether nothing solid, and no chunk that is not loaded, is between `from` and the box `stack`: the way of a blow
+/// that turns all around.
+fn is_way_open(
+    (world, blocks): (&VoxelWorld, &BlockRegistry),
+    from: SubBlockPos,
+    stack: Aabb,
+) -> bool {
+    let blow = Blow {
+        eyes: from,
+        yaw: 0,
+        pitch: 0,
+        reach: WAY,
+        arc: 360,
+    };
+    !struck(world, blocks, &blow, [((), stack)], NonZeroU8::MIN).is_empty()
+}
+
+/// The stacks each player walks over, by stack and then in the order they are served; with each, who would pick it
+/// up.
 fn reached(
     system: &mut ItemSystem<'_, '_>,
     (bodies, modes): (&Bodies, &PlayModes<'_>),
     players: &Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
-) -> Vec<(Reached, (Entity, u16, SubBlockPos))> {
+) -> Vec<(Reached, Picks)> {
     let mut found = Vec::new();
     let Some(floor) = system.ground.open() else {
         return found;
@@ -942,8 +998,15 @@ fn reached(
                     distance: distance(at.0, lies.body.at),
                     player: session.player,
                 };
-                let slot = selected.map_or(0, |selected| selected.0);
-                found.push((reached, (entity, slot, middle)));
+                let stack = lies.body.aabb();
+                let picks = Picks {
+                    player: entity,
+                    selected: selected.map_or(0, |selected| selected.0),
+                    middle,
+                    far: (lies.within > TAKEN_WITHIN && !stack.overlaps(near(TAKEN_WITHIN)))
+                        .then_some(stack),
+                };
+                found.push((reached, picks));
             }
         }
     }

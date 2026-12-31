@@ -269,9 +269,9 @@ The `worn` section of an item file.
 |---|---|---|---|
 | `lasts` | [LiesFor](#liesfor) | allowed | How long a stack lies there before it goes: `S(600)`, 1 to 86400 seconds, or `Forever`; what the server's settings say (`lying_lifetime_s`) without. |
 | `survives` | list of text | allowed | The harms, `pack:name`, by which no block destroys it, nor by one that is a kind of these. |
-| `taken_after_s` | number of seconds | allowed | How long a stack that was thrown or given lies there before anybody, a block that gathers included, picks it up, in seconds, 0 to 60; 0.5 without. |
-| `thrower_waits_s` | number of seconds | allowed | How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without. |
-| `taken_within` | number of blocks | allowed | How far around its body a player picks it up, in blocks, 0 to 4; 1 without. Half as far above and below. |
+| `taken_after_s` | number of seconds | allowed | How long a stack that was thrown or given lies there before anybody, a block that gathers included, picks it up, in seconds, 0 to 60; 0.5 without. One read again from the save, as the world opens or its chunk comes back, has no wait left. |
+| `thrower_waits_s` | number of seconds | allowed | How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without. Nothing of it is saved either: once read again, the stack is anybody's. |
+| `taken_within` | number of blocks | allowed | How far around its body a player picks it up, in blocks, 0 to 4; 1 without. Half as far above and below. Past the 1 block (half of one above and below), only when nothing solid is on the way to it from the middle of that body. |
 
 ## LiesFor
 

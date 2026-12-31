@@ -82,7 +82,7 @@ Each names a number of this run, never the `ItemId`.
 | Two players in the same tick | the nearest; at equal distance the lowest `PlayerId`. One `Move`, so one winner |
 | Dead, spectator, noclip | picks up nothing |
 | A player leaving in that tick | leaves first or takes first, in the order of the tick; the stack follows (INV-27's planned scenario becomes its test) |
-| Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept |
+| Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept, and the later wait before it is picked up. Not while two players both wait for what they threw |
 | It falls in water | floats, carried by the current |
 | Lava, fire | a block says `destroys_items(harm: "ns:harm")`; an item says `lies: (survives: ["ns:harm"])`. Gone, with its sound |
 | A full holder in lava | its stacks go with it, each noted in the ledger |

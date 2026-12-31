@@ -100,7 +100,9 @@ impl LyingRules {
         (self.items.get(item)).map_or_else(Taking::default, |rules| rules.taking)
     }
 
-    /// How far around a player any stack may be picked up, in units: where to look for them.
+    /// How far around a player any stack may be picked up, in units: where to look for them. Every player looks that far
+    /// at every tick, so one item picked up from far away makes the look dearer for all: up to ten cells a side rather than
+    /// four at the most a pack may say, and only near chunks where something lies.
     pub fn furthest(&self) -> i32 {
         self.furthest.max(TAKEN_WITHIN)
     }

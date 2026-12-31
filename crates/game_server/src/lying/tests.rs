@@ -235,11 +235,11 @@ fn it_ends_in_time_and_a_longer_time_wins() {
     assert_eq!(lying.ended(9, 10), []);
     assert_eq!(lying.ended(20, 10), [one, two]);
     assert_eq!(lying.ended(20, 1), [one]);
-    lying.join(one, NonZeroU16::new(6).unwrap(), Some(30));
+    lying.join(one, NonZeroU16::new(6).unwrap(), (Some(30), (0, None)));
     lying.remove(three, LyingEnd::Joined);
     agrees(&lying);
     assert_eq!(lying.ended(29, 10), [two]);
-    lying.join(one, NonZeroU16::new(7).unwrap(), None);
+    lying.join(one, NonZeroU16::new(7).unwrap(), (None, (0, None)));
     assert_eq!(lying.ended(u64::MAX, 10), [two]);
     // A slot is of one, and is free again once it went.
     assert_eq!(lying.put(lies(4, 0, 0), false), None);
@@ -260,6 +260,27 @@ fn who_threw_it_waits_longer() {
     let may = |player, now| thrown.may_be_taken_by(player, now);
     assert!(!may(PlayerId::new(2).unwrap(), 14) && may(PlayerId::new(2).unwrap(), 15));
     assert!(!may(thrower, 59) && may(thrower, 60));
+}
+
+/// The later of each, and only one thrower is remembered: two that both still wait are kept apart.
+#[test]
+fn two_that_become_one_keep_the_later_waits() {
+    let [one, two] = [1, 2].map(|number| PlayerId::new(number).unwrap());
+    let thrown = |taken_from, thrower| Lies {
+        taken_from,
+        thrower,
+        ..lies(4, 0, 0)
+    };
+    let (first, more) = (thrown(15, Some((one, 60))), thrown(45, Some((one, 90))));
+    let others = thrown(20, Some((two, 65)));
+    assert_eq!(first.waits_with(&more, 50), Some((45, Some((one, 90)))));
+    assert_eq!(more.waits_with(&first, 50), Some((45, Some((one, 90)))));
+    assert_eq!(first.waits_with(&others, 59), None);
+    // The first has waited: only the other is remembered.
+    assert_eq!(first.waits_with(&others, 60), Some((20, Some((two, 65)))));
+    assert_eq!(others.waits_with(&first, 65), Some((20, None)));
+    let given = thrown(30, None);
+    assert_eq!(given.waits_with(&first, 0), Some((30, Some((one, 60)))));
 }
 
 /// Many changes at once wake whole chunks, and few only what is beside them.

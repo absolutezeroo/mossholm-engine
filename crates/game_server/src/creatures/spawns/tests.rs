@@ -220,6 +220,7 @@ fn a_group_comes_with_its_young() {
         spawns: spawns(&shipped, 7),
         world: field(),
         sky: ServerSky::default(),
+        daylight: Daylight::DEFAULT,
         shipped,
     };
     game.look_up();

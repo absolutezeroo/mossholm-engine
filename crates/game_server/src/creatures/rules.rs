@@ -291,7 +291,7 @@ pub(super) enum Step {
 pub(super) enum Rests {
     #[default]
     Awake,
-    /// It sees nothing, and hears half as well.
+    /// It sees nothing, and hears as `asleep` of its `senses` says.
     Asleep,
     /// The same, and nobody finds it.
     Hidden,

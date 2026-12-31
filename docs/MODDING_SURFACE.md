@@ -142,7 +142,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`
-- **Holes**: `MS-07`, `MS-10`, `MS-11`
+- **Holes**: `MS-07`, `MS-10`, `MS-11`, `MS-18`
 
 ### Modes
 

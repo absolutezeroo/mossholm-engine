@@ -97,6 +97,15 @@ pub(super) struct Hit {
     pub source: Source,
 }
 
+impl Hit {
+    /// Whether it takes more than `other` as time passes; of two that take as much, whether it takes more at once.
+    fn outdoes(&self, other: &Self) -> bool {
+        // So much each so many ticks, the two brought to the same number of ticks.
+        let over = |hit: &Self, ticks: u32| i64::from(hit.amount) * i64::from(ticks.max(1));
+        (over(self, other.every), self.amount) > (over(other, self.every), other.amount)
+    }
+}
+
 /// Where a body is, and what it does.
 pub(super) struct Where<'a> {
     pub world: &'a VoxelWorld,
@@ -364,7 +373,8 @@ impl Harmed {
     }
 }
 
-/// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most.
+/// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most as time passes, so
+/// that a block that seldom harms shields nobody from a fluid that does it often.
 fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     // Through blocks, it touches nothing.
@@ -372,7 +382,7 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
         return hits;
     }
     let mut add = |hit: Hit| match hits.iter_mut().find(|other| other.kind == hit.kind) {
-        Some(other) if other.amount < hit.amount => *other = hit,
+        Some(other) if hit.outdoes(other) => *other = hit,
         Some(_) => {}
         None => hits.push(hit),
     };
@@ -380,12 +390,14 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
         && contact.damage > 0
         && let Some(kind) = (contact.harm.as_deref()).and_then(|harm| rules.touch.kind(harm))
     {
+        let every = ticks_of_ms(contact.every_ms);
+        // What the ticks waited are worth, in thousandths, so that no pace takes less in a second than another: they are
+        // whole, and may last longer than the file says.
+        let amount = i64::from(contact.damage) * 1000 * i64::from(every) / i64::from(TICK_HZ);
         add(Hit {
             kind,
-            // What that time takes, in thousandths: so much a second is as many thousandths a millisecond.
-            amount: i32::try_from(u32::from(contact.damage).saturating_mul(contact.every_ms))
-                .unwrap_or(i32::MAX),
-            every: ticks_of_ms(contact.every_ms),
+            amount: i32::try_from(amount).unwrap_or(i32::MAX),
+            every,
             source: Source::Fluid,
         });
     }

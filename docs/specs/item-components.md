@@ -310,7 +310,7 @@ Whole numbers in percent, as the `body` of a status: `game_sim` holds no fractio
 | `slides` | how much it keeps sliding, 0 to 400 of what the floor gives | 100 |
 | `taken_after_s` | before it can be picked up, 0 to 60 | 0.5 |
 | `thrower_waits_s` | how much longer who threw it waits, 0 to 60 | 1.5 |
-| `taken_within` | how far around a player it is picked up, 0 to 4 blocks; half as far above and below | 1 |
+| `taken_within` | how far around a player it is picked up, 0 to 4 blocks; half as far above and below; past the default, with nothing solid on the way | 1 |
 | `joins_within` | how near one alike is, both at rest, to become one with it, 0 (never) to 2 blocks | 0.5 |
 
 - **The motion is told to the clients**, with the item's type: they draw the way with the server's function. `lasts`,

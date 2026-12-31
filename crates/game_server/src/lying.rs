@@ -98,6 +98,9 @@ impl LyingLimits {
 /// A place among the stacks of a chunk: what `ItemOwner::Lying` and its slot name.
 pub(crate) type LyingSlot = (ChunkPos, u16);
 
+/// From when anybody may pick a stack up, and who threw it with when they may: what a [`Lies`] says of it.
+pub(crate) type Waits = (u64, Option<(PlayerId, u64)>);
+
 /// One stack that lies somewhere. Times are of the `WorldClock`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Lies {
@@ -129,6 +132,18 @@ impl Lies {
             .thrower
             .is_none_or(|(thrower, from)| thrower != player || from <= now);
         self.taken_from <= now && own
+    }
+
+    /// The waits of the two once they are one, at `now`: the later of each, so that nobody has back sooner what they
+    /// throw onto another. `None` when two players still wait for what they threw: one stack remembers one of them.
+    pub fn waits_with(&self, other: &Self, now: u64) -> Option<Waits> {
+        let waiting = |lies: &Self| lies.thrower.filter(|&(_, from)| from > now);
+        let thrower = match (waiting(self), waiting(other)) {
+            (Some((one, _)), Some((other, _))) if one != other => return None,
+            (Some((one, from)), Some((_, until))) => Some((one, from.max(until))),
+            (one, other) => one.or(other),
+        };
+        Some((self.taken_from.max(other.taken_from), thrower))
     }
 }
 
@@ -365,8 +380,14 @@ impl Lying {
         }
     }
 
-    /// Another joined it: it is `count` items, and goes no sooner than `until`.
-    pub(crate) fn join(&mut self, id: LyingId, count: NonZeroU16, until: Option<u64>) {
+    /// Another joined it: it is `count` items, goes no sooner than `until`, and is picked up as `waits` says
+    /// ([`Lies::waits_with`]).
+    pub(crate) fn join(
+        &mut self,
+        id: LyingId,
+        count: NonZeroU16,
+        (until, waits): (Option<u64>, Waits),
+    ) {
         let Some(lies) = self.stacks.get_mut(&id) else {
             return;
         };
@@ -380,6 +401,7 @@ impl Lying {
         };
         self.ends.extend(lies.until.map(|until| (until, id)));
         lies.count = count;
+        (lies.taken_from, lies.thrower) = waits;
         let lies = *lies;
         self.stir(lies.body.cell());
         self.happens(&lies, LyingEvent::Count { id, count });

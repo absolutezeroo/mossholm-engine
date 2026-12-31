@@ -42,14 +42,17 @@ pub struct LyingRules {
     #[serde(default)]
     pub survives: BTreeSet<String>,
     /// How long a stack that was thrown or given lies there before anybody, a block that gathers included,
-    /// picks it up, in seconds, 0 to 60; 0.5 without.
+    /// picks it up, in seconds, 0 to 60; 0.5 without. One read again from the save, as the world opens or its chunk
+    /// comes back, has no wait left.
     #[serde(default, deserialize_with = "crate::seconds::wait_or_none")]
     pub taken_after_s: Option<u32>,
-    /// How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without.
+    /// How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without. Nothing of it
+    /// is saved either: once read again, the stack is anybody's.
     #[serde(default, deserialize_with = "crate::seconds::wait_or_none")]
     pub thrower_waits_s: Option<u32>,
     /// How far around its body a player picks it up, in blocks, 0 to 4; 1 without. Half as far above and
-    /// below.
+    /// below. Past the 1 block (half of one above and below), only when nothing solid is on the way to it from the middle
+    /// of that body.
     #[serde(default, deserialize_with = "blocks")]
     pub taken_within: Option<i32>,
 }
