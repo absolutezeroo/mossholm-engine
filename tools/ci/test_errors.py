@@ -1,7 +1,9 @@
 """python -m unittest discover tools/ci"""
 
 import unittest
+from unittest import mock
 
+import errors
 from errors import errors_in
 
 STAMP = "2026-12-30T12:17:50.1077521Z "
@@ -9,6 +11,18 @@ STAMP = "2026-12-30T12:17:50.1077521Z "
 
 def log(*lines):
     return "\n".join(STAMP + line for line in lines)
+
+
+class Waiting(unittest.TestCase):
+    def test_all_waits_for_the_jobs_not_listed_yet(self):
+        build = {"name": "windows-build", "status": "completed"}
+        tests = {"name": "windows-test (1)", "status": "completed"}
+        answers = [
+            {"status": "in_progress"}, {"jobs": [build]},
+            {"status": "completed"}, {"jobs": [build, tests]},
+        ]
+        with mock.patch.object(errors, "asked", side_effect=answers), mock.patch.object(errors.time, "sleep"):
+            self.assertEqual(errors.wait_for({"id": 1, "status": "queued"}, "all"), [build, tests])
 
 
 class Errors(unittest.TestCase):
