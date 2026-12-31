@@ -32,6 +32,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

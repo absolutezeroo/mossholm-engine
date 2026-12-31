@@ -505,6 +505,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            body_change_files: &[],
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],

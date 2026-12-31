@@ -188,6 +188,7 @@ impl Game {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            body_change_files: &[],
             screen_files: &[("box.ron", BOX)],
             sky_files: &[],
             gauge_files: &[],

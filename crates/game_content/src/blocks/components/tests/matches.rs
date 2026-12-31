@@ -19,6 +19,7 @@ fn a_core_names_its_structure_and_its_property() {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

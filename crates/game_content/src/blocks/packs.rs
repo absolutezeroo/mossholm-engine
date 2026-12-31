@@ -25,7 +25,7 @@ use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
-use crate::bodies::{BodySource, PackBodies, load_bodies};
+use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{
     ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
@@ -41,7 +41,7 @@ use crate::{
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
-/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055),
+/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` and `body_changes/` files (ADR 0055),
 /// its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its `rules/gauges/` files
 /// (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +52,7 @@ pub struct PackSource<'a, S> {
     pub tag_files: &'a [(S, S)],
     pub item_files: &'a [(S, S)],
     pub body_files: &'a [(S, S)],
+    pub body_change_files: &'a [(S, S)],
     pub screen_files: &'a [(S, S)],
     pub sky_files: &'a [(S, S)],
     pub gauge_files: &'a [(S, S)],
@@ -72,6 +73,7 @@ pub struct PackTexts {
     pub block_tags: Vec<(String, String)>,
     pub items: Vec<(String, String)>,
     pub bodies: Vec<(String, String)>,
+    pub body_changes: Vec<(String, String)>,
     pub screens: Vec<(String, String)>,
     pub skies: Vec<(String, String)>,
     pub gauges: Vec<(String, String)>,
@@ -97,6 +99,7 @@ impl PackTexts {
             block_tags: folder("tags/blocks")?,
             items: folder("items")?,
             bodies: folder("bodies")?,
+            body_changes: folder("body_changes")?,
             screens: folder("screens")?,
             skies: folder("world/skies")?,
             gauges: folder("rules/gauges")?,
@@ -116,6 +119,7 @@ impl PackTexts {
             tag_files: &self.block_tags,
             item_files: &self.items,
             body_files: &self.bodies,
+            body_change_files: &self.body_changes,
             screen_files: &self.screens,
             sky_files: &self.skies,
             gauge_files: &self.gauges,
@@ -133,8 +137,11 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     /// Every item type: the block items and those of the `items/` files (ADR 0023).
     pub items: ItemRegistry,
-    /// Every body, and which one players have (ADR 0055).
+    /// Every body as the packs have changed it, and which one players have (ADR 0055).
     pub bodies: PackBodies,
+    /// The files of `body_changes/` that each changed body is made with, by its name: for whoever says what is wrong
+    /// of a body. Neither in the content hash nor sent.
+    pub body_changes: BTreeMap<String, Vec<String>>,
     /// Every screen's definition (ADR 0071).
     pub screens: ScreenDefs,
     /// Every sky's rules, and which one worlds have (ADR 0080).
@@ -273,7 +280,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
     let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
-    let mut body_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut body_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut mode_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
@@ -292,7 +299,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         declared.push(tags);
         dirs.push(pack.dir);
         item_files.push(pack.item_files);
-        body_files.push(pack.body_files);
+        body_files.push([pack.body_files, pack.body_change_files]);
         sky_files.push(pack.sky_files);
         gauge_files.push(pack.gauge_files);
         mode_files.push(pack.mode_files);
@@ -427,13 +434,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .iter()
         .zip(&dirs)
         .zip(&body_files)
-        .map(|(((manifest, _), dir), files)| BodySource {
+        .map(|(((manifest, _), dir), [files, changes])| BodySource {
             dir,
             manifest,
             files,
+            changes,
         })
         .collect();
-    let bodies = or_told(load_bodies(&body_packs), &mut errors)?;
+    let LoadedBodies { bodies, changed_by } = or_told(load_bodies(&body_packs), &mut errors)?;
     let sky_packs: Vec<SkyPack<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -495,6 +503,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         registry,
         items,
         bodies,
+        body_changes: changed_by,
         screens: ScreenDefs::new(screens),
         skies,
         gauges,

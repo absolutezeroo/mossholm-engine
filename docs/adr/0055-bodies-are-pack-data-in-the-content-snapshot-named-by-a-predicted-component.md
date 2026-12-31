@@ -74,6 +74,16 @@ Refused at load: values out of bounds, a speed so small that `damp` holds the bo
 
 A body has one part more, `cling` (`speed`, `sprint`), and one switch more, `can.cling`, the only one that is off when it is left out: a file that says nothing stays as it was, and so does the player (ADR 0097 has the rest).
 
+### Note of 2026-12-31, on the owner's word
+
+`body_changes/<name>.ron` is written, the add-on packs being there (ADR 0072). A file names the bodies it changes, of packs that its own depends on (through others too), and what changes, in the words of a body's own file; so the players' own body, which is a file of the game pack, can be changed by an add-on.
+
+- What is `based_on` a changed body has the change, unless its own file says otherwise.
+- The rule above holds field by field, inside `walk` or a posture too: two files that say one field otherwise are refused, both named, unless the pack of one depends on the other's, which then has the last word. Two that say it alike are no clash. The order in which packs load never decides.
+- A change is made before the bodies are checked and numbered: both sides get the bodies as they come out, in a snapshot whose layout, hash version and protocol do not move. A set of packs that changes nothing gives the same bytes as before.
+- What a changed body comes to is held to the same rules as any other (a value in its range as its file is read, the rest by `game_sim` at the server's start), and what is wrong of it names its own file and those that changed it.
+- Left out: nothing takes a field back to the engine's own exact value, and a pack that is no game names no body for players.
+
 ## Pros and cons of the options
 
 ### 1. Beside the registry, named by a component (chosen)
