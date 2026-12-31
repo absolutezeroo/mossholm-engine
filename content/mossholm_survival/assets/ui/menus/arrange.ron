@@ -1,0 +1,82 @@
+// Mossholm | Clairière • arrange
+(
+    least_room: (width: 800, height: 450),
+    root: (
+        kind: Panel,
+        layout: (direction: Column),
+        children: [
+            (
+                kind: Panel,
+                layout: (direction: Column, gap: 8, center: true, padding: 14),
+                image: "mh_shell",
+                slice: 12,
+                children: [
+                    (kind: Text(text: "mossholm.arrange.title", size: 20)),
+                    (kind: Text(text: "mossholm.arrange.how", size: 14, color: "faint_text"), layout: (max_width: Px(490))),
+                    (
+                        kind: Panel,
+                        layout: (gap: 10, center: true),
+                        children: [
+                            (kind: Text(value: "name", size: 17, color: "focus")),
+                            (kind: Text(value: "size", size: 15, color: "faint_text")),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (gap: 8, center: true),
+                        children: [
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-smaller")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.smaller", size: 17))],
+                            ),
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-larger")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.larger", size: 17))],
+                            ),
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-hide")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.hide", size: 17))],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (gap: 8, center: true),
+                        children: [
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-undo")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.undo", size: 17))],
+                            ),
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-reset")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.reset", size: 17))],
+                            ),
+                            (
+                                style: "soft",
+                                kind: Button(on_click: [Do("arrange-reset-all")]),
+                                layout: (width: Px(150), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.arrange.reset_all", size: 17))],
+                            ),
+                        ],
+                    ),
+                    (
+                        style: "action",
+                        kind: Button(on_click: [Do("arrange-done")]),
+                        layout: (width: Px(316), height: Px(42)),
+                        children: [(kind: Text(text: "mossholm.arrange.done", size: 17))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

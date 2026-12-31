@@ -28,7 +28,11 @@ pub(crate) struct HolderRules {
 impl HolderRules {
     /// Whether it says more than how much it holds.
     pub(super) fn says_something(&self) -> bool {
-        self.collects || self.supplies || self.screen.is_some() || self.accepts.is_some() || !self.rejects.is_empty()
+        self.collects
+            || self.supplies
+            || self.screen.is_some()
+            || self.accepts.is_some()
+            || !self.rejects.is_empty()
     }
 
     /// What its lists say that cannot be, their names aside.

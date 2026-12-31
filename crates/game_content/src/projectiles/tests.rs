@@ -39,6 +39,7 @@ fn load(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, crate::
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };
@@ -68,7 +69,9 @@ fn settled(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, Stri
             "tags/items" => &[("darts.ron", "()")],
             _ => &[],
         };
-        let owned = files.iter().map(|&(name, text)| (name.to_owned(), text.to_owned()));
+        let owned = files
+            .iter()
+            .map(|&(name, text)| (name.to_owned(), text.to_owned()));
         Ok::<_, ()>(owned.collect())
     });
     settle(&mut loaded, &[rules.unwrap()]).map_err(|error| error.error.to_string())?;
@@ -140,7 +143,12 @@ fn what_bounces_and_what_is_gone_everywhere() {
     let one = |text: &str| {
         let loaded = load(&[("ball.ron", text)], &[]).unwrap();
         let bounces = loaded.items.flights().get(0).unwrap().1.bounces;
-        let leaves = loaded.rules.projectiles.get("mymod:ball").unwrap().leaves_it();
+        let leaves = loaded
+            .rules
+            .projectiles
+            .get("mymod:ball")
+            .unwrap()
+            .leaves_it();
         (bounces, leaves)
     };
     let thrice = Bounces {
@@ -270,7 +278,11 @@ fn what_is_taken_flies_and_what_is_named_is_there() {
         &[("dart.ron", DART)],
         &[("sling.ron", SLING), ("dart.ron", still)],
     );
-    assert!(still.unwrap_err().contains("`mymod:dart` has no `projectile`"));
+    assert!(
+        still
+            .unwrap_err()
+            .contains("`mymod:dart` has no `projectile`")
+    );
     let named = [
         (
             r#"(strikes: (harm: "mymod:cut", amount: 1))"#,

@@ -14,8 +14,7 @@ use super::{
     FuelItems, FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
     LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, Placing,
     PouringItems, PoursRules, StrikesRules, StrikingItems, ThrownItems, ThrowsRules, UseCosts,
-    WornRules,
-    check, holders::HolderRules, places::PlacesSection,
+    WornRules, check, holders::HolderRules, places::PlacesSection,
 };
 use crate::block_names::TaggedBlocks;
 use crate::gauges::may_name;
@@ -372,19 +371,28 @@ pub(crate) fn load_items<S: AsRef<str>>(
             ];
             let mut wrong = thrown_problems(&name, &read, pack.manifest);
             if read.drawn.is_some() || read.throws.is_some() {
-                let section = if read.drawn.is_some() { "drawn" } else { "throws" };
-                wrong.extend((used.iter().filter(|(does, _)| *does)).map(|(_, what)| {
-                    (section, format!("it {what}: one use for one item"))
-                }));
+                let section = if read.drawn.is_some() {
+                    "drawn"
+                } else {
+                    "throws"
+                };
+                wrong.extend(
+                    (used.iter().filter(|(does, _)| *does))
+                        .map(|(_, what)| (section, format!("it {what}: one use for one item"))),
+                );
             }
-            errors.extend(wrong.into_iter().map(|(section, problem)| ContentError::Item {
-                at: file.clone(),
-                error: ItemError::BadThrown {
-                    name: name.clone(),
-                    section,
-                    problem,
-                },
-            }));
+            errors.extend(
+                wrong
+                    .into_iter()
+                    .map(|(section, problem)| ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadThrown {
+                            name: name.clone(),
+                            section,
+                            problem,
+                        },
+                    }),
+            );
             if let Some(rules) = &read.drawn {
                 held.drawn.insert(name.clone(), rules.clone());
             }

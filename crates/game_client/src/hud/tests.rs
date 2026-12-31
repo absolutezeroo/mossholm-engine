@@ -1,16 +1,21 @@
 //! The displays of gauges: built from what the world has, filled as time passes, hidden while their
 //! condition does not hold; the shipped ones read the shipped gauges.
 
-use std::sync::Arc;
-
 use game_content::gauges::GaugeTable;
 use game_content::pack::parse_manifest;
 use game_content::screens::{HudCondition, check_hud};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow};
 
+use bevy::ecs::system::RunSystemOnce;
+
 use super::*;
 use crate::app_state::AppState;
-use crate::looks::MenuLook;
+use crate::looks::Item;
+use crate::ui::places::own::{Anchor, Arrangement, OwnPlace};
+use crate::ui::places::{Form, OverGame};
+use crate::ui::test_support::{
+    WINDOWS, add_layout, add_layout_of_menus, bounds, show_in, wear_shipped,
+};
 
 const DISPLAY: &str = r#"(root: (kind: Panel, children: [
     (kind: Text(value: "life")),
@@ -23,10 +28,7 @@ const DISPLAY: &str = r#"(root: (kind: Panel, children: [
 fn hud(src: &str) -> MenuLook {
     let manifest = parse_manifest(r#"(id: "a", version: "0.1.0", api_version: 1)"#).unwrap();
     let hud = check_hud("a/assets/ui/hud/x.ron", src, &manifest, &Default::default()).unwrap();
-    MenuLook {
-        pack: "a".to_owned(),
-        look: Arc::new(hud.look),
-    }
+    MenuLook::new("a:x".to_owned(), "a".to_owned(), hud.look)
 }
 
 /// In game, in a world whose gauges are `a:breath` (0 to 15) and `a:life` (0 to 20).
@@ -239,4 +241,193 @@ fn the_shipped_displays_show_the_shipped_gauges() {
         let condition = hud.look.root.visible_if.as_deref();
         assert!(condition.is_none_or(|text| HudShown::of(&table, &hud.pack, text).is_some()));
     }
+}
+
+/// Every display of the shipped packs, and all that the engine says over the game, at once, with more to say than a game
+/// ever has.
+fn everything() -> App {
+    let content = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let (_, huds, _) = looks::load(content);
+    let shipped = game_content::test_support::shipped();
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        crate::app_state::plugin,
+        crate::ui::theme::plugin,
+        crate::ui::places::plugin,
+    ))
+    .init_resource::<Menus>()
+    .init_resource::<Texts>()
+    .init_resource::<Tick>()
+    .insert_resource(GaugeNames(shipped.gauges.table()))
+    .insert_resource(huds);
+    add_layout_of_menus(&mut app);
+    wear_shipped(&mut app);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    let world = app.world_mut();
+    world.run_system_once(spawn).unwrap();
+    for name in ["block_bar", "notices", "messages", "statuses", "subtitles"] {
+        world
+            .run_system_once(
+                move |mut commands: Commands<'_, '_>,
+                      menus: Res<'_, Menus>,
+                      theme: Res<'_, UiTheme>,
+                      texts: Res<'_, Texts>| {
+                    let parts = Parts {
+                        menus: &menus,
+                        theme: &theme,
+                        texts: &texts,
+                        server: None,
+                    };
+                    let facts = Facts {
+                        items: &said,
+                        ..Facts::quiet(Color::NONE)
+                    };
+                    looks::spawn_over_game(&mut commands, name, (), parts, facts).unwrap();
+                },
+            )
+            .unwrap();
+    }
+    // Without `follow`, whatever their conditions say.
+    app
+}
+
+/// What the list `name` of one of the engine's looks says.
+fn said(name: &str) -> Vec<Item> {
+    let long = "The server can no longer save this world: blocks cannot be changed, and what you do from now on will be lost.";
+    let item = |number: usize| Item {
+        id: number.to_string(),
+        values: vec![
+            ("notice", long.to_owned()),
+            ("message", long.to_owned()),
+            ("name", "Poisoned by a mushroom".to_owned()),
+            ("time", "12:30".to_owned()),
+            ("words", "Something breaks behind the wall".to_owned()),
+            ("way", ">".to_owned()),
+        ],
+        holds: vec!["error"],
+        ..Item::default()
+    };
+    let count = match name {
+        "notices" | "messages" => 1,
+        "helpful" | "harmful" => 3,
+        _ => 5,
+    };
+    (0..count).map(item).collect()
+}
+
+/// The displays that are seen, by name, where the layout has them.
+fn seen(app: &mut App) -> Vec<(String, Rect)> {
+    let world = app.world_mut();
+    let shown: Vec<(Entity, Entity)> = world
+        .query_filtered::<(Entity, &ChildOf, &Visibility), With<Form>>()
+        .iter(world)
+        .filter(|(.., visibility)| **visibility != Visibility::Hidden)
+        .map(|(form, root, _)| (form, root.parent()))
+        .collect();
+    (shown.into_iter())
+        .map(|(form, root)| {
+            let id = app.world().get::<OverGame>(root).unwrap().id.clone();
+            (id, bounds(app, form))
+        })
+        .collect()
+}
+
+/// In every window, whatever size the player chose: nothing covers anything, nor where they aim, and the bar and the
+/// notices are whole.
+#[test]
+fn the_shipped_displays_never_cover_one_another() {
+    let mut app = everything();
+    for size in WINDOWS {
+        for factor in [0.5, 1.0, 1.5] {
+            show_in(&mut app, size, factor);
+            let case = format!("{size} at {factor}");
+            let shown = seen(&mut app);
+            for name in ["block_bar", "notices", "messages"] {
+                assert!(
+                    shown.iter().any(|(id, _)| id == name),
+                    "{case}: no {name} among {shown:?}"
+                );
+            }
+            let window = Rect::from_corners(Vec2::ZERO, size.as_vec2()).inflate(1.0);
+            let middle = Rect::from_center_size(size.as_vec2() / 2.0, Vec2::splat(20.0));
+            for (index, (id, place)) in shown.iter().enumerate() {
+                assert!(
+                    window.contains(place.min) && window.contains(place.max),
+                    "{case}: {id} {place:?} is out of the window"
+                );
+                assert!(
+                    place.intersect(middle).is_empty(),
+                    "{case}: {id} {place:?} is where the player aims"
+                );
+                for (other, at) in &shown[index + 1..] {
+                    let shared = place.intersect(*at);
+                    assert!(
+                        shared.width() <= 1.0 || shared.height() <= 1.0,
+                        "{case}: {id} {place:?} covers {other} {at:?}"
+                    );
+                }
+            }
+        }
+    }
+    // The usual window has room for all of it, whole.
+    show_in(&mut app, UVec2::new(1920, 1080), 1.0);
+    assert_eq!(seen(&mut app).len(), 8);
+    assert_eq!(*app.world().resource::<LeftOut>(), LeftOut(0));
+}
+
+/// Life and hunger are over the bar, side by side, as wide as it.
+#[test]
+fn the_shipped_gauges_stand_over_the_bar() {
+    let mut app = everything();
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    let shown = seen(&mut app);
+    let at = |name: &str| {
+        let found = shown.iter().find(|(id, _)| id == name);
+        found.unwrap_or_else(|| panic!("no {name}")).1
+    };
+    let bar = at("block_bar");
+    let (life, hunger) = (at("mossholm_survival:life"), at("mossholm_survival:hunger"));
+    let breath = at("mossholm_survival:breath");
+    assert!((life.min.y - hunger.min.y).abs() <= 1.0);
+    assert!(life.max.x <= hunger.min.x && life.max.y <= bar.min.y);
+    assert!((life.min.x - bar.min.x).abs() <= 2.0, "{life:?} {bar:?}");
+    assert!(
+        (hunger.max.x - bar.max.x).abs() <= 2.0,
+        "{hunger:?} {bar:?}"
+    );
+    assert!(breath.max.y <= life.min.y);
+}
+
+/// What the player hides goes, but for what has to be read; what they place is there, at the size they gave it.
+#[test]
+fn the_players_choices_come_first() {
+    let mut app = everything();
+    let mut arrangement = app.world_mut().resource_mut::<Arrangement>();
+    let hidden = OwnPlace {
+        hidden: true,
+        ..OwnPlace::default()
+    };
+    arrangement.places = [("notices", hidden), ("subtitles", hidden)]
+        .map(|(id, own)| (id.to_owned(), own))
+        .into();
+    arrangement.places.insert(
+        "mossholm_survival:life".to_owned(),
+        OwnPlace {
+            from: Anchor::TopLeft,
+            x: 30,
+            y: 200,
+            ..OwnPlace::default()
+        },
+    );
+    show_in(&mut app, UVec2::new(1280, 720), 1.0);
+    let shown = seen(&mut app);
+    let at = |name: &str| (shown.iter().find(|(id, _)| id == name)).map(|(_, place)| *place);
+    assert!(at("notices").is_some(), "a warning has to be read");
+    assert_eq!(at("subtitles"), None);
+    let life = at("mossholm_survival:life").unwrap();
+    assert!(
+        (life.min - Vec2::new(30.0, 200.0)).length() <= 1.0,
+        "{life:?}"
+    );
 }

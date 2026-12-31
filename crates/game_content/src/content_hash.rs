@@ -34,7 +34,9 @@
 //! version 38 (ADR 0101) how a bare hand strikes, after the items, and whether the players of each mode strike; version 39
 //! (ADR 0071) the lists of each screen, last of it, and the inputs that are a row of one; version 40
 //! what of each list is searched and what orders it, last of the list; version 41 (ADR 0097) whether a body holds
-//! on to solid blocks, last of what it can, and how, last of the body; version 43 (ADR 0105) what is drawn, thrown and flies. Aliases are never hashed nor sent (a registry and its
+//! on to solid blocks, last of what it can, and how, last of the body; version 42 (ADR 0023 and 0091) what
+//! each item asks to place its block, all the tools it is, and how its stacks move; version 43 (ADR 0105) what is
+//! drawn, thrown and flies. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it

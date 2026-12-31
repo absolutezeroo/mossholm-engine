@@ -21,6 +21,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };

@@ -415,7 +415,13 @@ impl Floor<'_> {
     }
 
     /// Those that came to rest: where each lies is written, and one like another beside it becomes one with it.
-    fn settle(&mut self, rested: &[LyingId], items: &ItemRegistry, saves: &mut ChunkSaves) {
+    fn settle(
+        &mut self,
+        rested: &[LyingId],
+        land: (&VoxelWorld, &BlockRegistry),
+        with: Changing<'_>,
+    ) {
+        let Changing { items, saves } = with;
         for &id in rested {
             let Some(&lies) = self.lying.get(id) else {
                 continue;
@@ -430,8 +436,12 @@ impl Floor<'_> {
             // The one it is from now on: itself, or the one it joined.
             let mut stays = id;
             for other in others.into_iter().flatten() {
-                let beside =
-                    (self.lying.get(other)).is_some_and(|other| other.body.aabb().overlaps(around));
+                let beside = (self.lying.get(other)).is_some_and(|other| {
+                    let there = other.body.aabb();
+                    // Further than a stack is wide, something may be between them.
+                    let far = within.is_some_and(|within| within > JOINS_WITHIN);
+                    there.overlaps(around) && (!far || is_way_open(land, lies.body.middle(), there))
+                });
                 if beside && self.lying.is_still(other) && self.join(id, other, items, saves) {
                     stays = other;
                     break;
@@ -941,7 +951,14 @@ pub(crate) fn lie(
             },
         );
         floor.burn(&stepped.stepped, (land, &blocks), saves);
-        floor.settle(&stepped.rested, items, saves);
+        floor.settle(
+            &stepped.rested,
+            (land, &blocks),
+            Changing {
+                items,
+                saves: &mut *saves,
+            },
+        );
         floor.end(saves);
         floor.now
     };

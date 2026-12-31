@@ -67,6 +67,7 @@ fn the_template_reads_back_to_the_defaults() {
         "lying",
         "creatures",
         "statuses",
+        "displays",
         "sounds",
         "subtitles",
         "far_view",

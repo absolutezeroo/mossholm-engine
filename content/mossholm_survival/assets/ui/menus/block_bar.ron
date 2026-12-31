@@ -16,22 +16,12 @@
         cooldown_color: "86e3f380",
         image: "gr_basic",
     ),
+    place: (at: Bottom, line: 0, priority: Essential),
     root: (
         kind: Panel,
-        children: [
-            (
-                kind: Panel,
-                layout: (at: (x: 0, y: 7), from: BottomLeft, width: Percent(100), center: true),
-                children: [
-                    (
-                        kind: Panel,
-                        image: "gr_dock",
-                        slice: 5,
-                        layout: (padding: 5),
-                        children: [(kind: SlotGrid(group: "bar", columns: 9), layout: (gap: 4))],
-                    ),
-                ],
-            ),
-        ],
+        image: "gr_dock",
+        slice: 5,
+        layout: (padding: 5),
+        children: [(kind: SlotGrid(group: "bar", columns: 9), layout: (gap: 4))],
     ),
 )

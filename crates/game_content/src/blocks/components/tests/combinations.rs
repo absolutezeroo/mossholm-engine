@@ -192,6 +192,7 @@ fn a_block_opens_one_screen_when_used() {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     }]);

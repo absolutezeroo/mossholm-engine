@@ -76,6 +76,7 @@ fn load_mods(mods: &[Mod<'_>]) -> Result<PackCreatures, String> {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };

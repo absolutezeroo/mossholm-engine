@@ -79,8 +79,7 @@ pub static GAME_CRITTER_FILES: Files = LazyLock::new(|| read("mossholm_survival/
 pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/world/spawns"));
 
 /// `content/mossholm_survival/projectiles/` (ADR 0105).
-pub static GAME_PROJECTILE_FILES: Files =
-    LazyLock::new(|| read("mossholm_survival/projectiles"));
+pub static GAME_PROJECTILE_FILES: Files = LazyLock::new(|| read("mossholm_survival/projectiles"));
 
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
@@ -200,6 +199,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            gauge_change_files: &[],
             mode_files: &[],
             hand_files: &[],
         },
@@ -215,6 +215,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             screen_files: &GAME_SCREEN_FILES,
             sky_files: &GAME_SKY_FILES,
             gauge_files: &GAME_GAUGE_FILES,
+            gauge_change_files: &[],
             mode_files: &GAME_MODE_FILES,
             hand_files: &GAME_HAND_FILES,
         },
@@ -335,6 +336,7 @@ pub fn shipped_with<S: AsRef<str>>(
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            gauge_change_files: &[],
             mode_files: &[],
             hand_files: &[],
         },
@@ -350,6 +352,7 @@ pub fn shipped_with<S: AsRef<str>>(
             screen_files: &GAME_SCREEN_FILES,
             sky_files: &GAME_SKY_FILES,
             gauge_files: &GAME_GAUGE_FILES,
+            gauge_change_files: &[],
             mode_files: &GAME_MODE_FILES,
             hand_files: &GAME_HAND_FILES,
         },

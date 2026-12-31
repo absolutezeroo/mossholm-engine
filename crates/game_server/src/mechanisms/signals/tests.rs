@@ -1110,6 +1110,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     }])

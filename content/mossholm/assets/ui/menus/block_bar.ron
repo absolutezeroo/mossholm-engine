@@ -4,6 +4,9 @@
 // The engine's slots: the group "bar", its 9 places, all of them shown (in one row or several,
 // by a SlotGrid or by Slot elements one by one). The place picked takes the `picked` border.
 // Lengths are logical pixels.
+//
+// `place` is where it would like to be: the game keeps it clear of the other displays, and the player may move it
+// (`docs/specs/displays.md`). A look without one is over the whole window and says itself where its elements are.
 (
     slot: (
         side: 48,
@@ -21,14 +24,9 @@
         wear_color: "f7f5eb",
         cooldown_color: "ffffff70",
     ),
+    place: (at: Bottom, line: 0, priority: Essential),
     root: (
         kind: Panel,
-        children: [
-            (
-                kind: Panel,
-                layout: (at: (x: 0, y: 12), from: BottomLeft, width: Percent(100), center: true),
-                children: [(kind: SlotGrid(group: "bar", columns: 9), layout: (gap: 4))],
-            ),
-        ],
+        children: [(kind: SlotGrid(group: "bar", columns: 9), layout: (gap: 4))],
     ),
 )

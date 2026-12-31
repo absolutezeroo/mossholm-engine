@@ -590,6 +590,7 @@ fn with_pouch(app: &mut App) {
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
+        gauge_change_files: &[],
         mode_files: &[],
         hand_files: &[],
     };
@@ -1026,4 +1027,30 @@ proptest! {
             prop_assert_eq!(ids.len(), all);
         }
     }
+}
+
+/// Two alike two blocks apart become one where nothing is between them, and stay two on each side of a wall.
+#[test]
+fn one_that_joins_from_afar_goes_through_no_wall() {
+    let lie_apart = |wall: bool| {
+        let mut app = game();
+        packs_say(&mut app, "(joins_within: Some(2))");
+        if wall {
+            let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
+            let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+            for y in 0..3 {
+                for z in 0..32 {
+                    world.set_block(BlockPos::new(11, y, z), stone);
+                }
+            }
+        }
+        let player = join(&mut app, 1, 25 * U, &[(0, BLOCK, 9)]);
+        for x in [10, 12] {
+            throw(&mut app, player, (0, 1), still(x * U + U / 2)).unwrap();
+        }
+        ticks(&mut app, 10);
+        lying(&app).len()
+    };
+    assert_eq!(lie_apart(false), 1);
+    assert_eq!(lie_apart(true), 2);
 }

@@ -1,0 +1,10 @@
+// Mossholm | Clairière • crowded
+(
+    place: (at: TopRight),
+    root: (
+        kind: Panel,
+        layout: (padding: 6),
+        frame: (background: "0b1c22ed", border: "536b65", border_width: 1, radius: 0),
+        children: [(kind: Text(value: "words", size: 13, color: "cdd9c7"))],
+    ),
+)

@@ -124,7 +124,7 @@ pub fn load_statuses<S: AsRef<str>>(
             } else {
                 continue;
             };
-            errors.push(problem(&format!("gauge `{gauge}`"), message));
+            errors.push(problem(&loaded.gauge_at(gauge), message));
         }
     }
     let of_rules = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
@@ -189,7 +189,7 @@ fn given_by_items(
     }
     let gauges = loaded.gauges.iter().flat_map(|(gauge, rules)| {
         let given = rules.gives.iter().map(|given| &*given.status);
-        given.map(move |status| (format!("gauge `{gauge}`"), status))
+        given.map(move |status| (loaded.gauge_at(gauge), status))
     });
     let of_harms = harms.iter().filter_map(|(harm, rules)| {
         let status = rules.gives.as_deref()?;

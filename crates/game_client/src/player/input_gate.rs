@@ -41,6 +41,8 @@ pub enum Pause {
     Paused,
     /// The options, opened from the pause menu (`menu::options`): still paused.
     Options,
+    /// What is over the game being arranged, from the pause menu (`menu::displays`): still paused.
+    Arranging,
 }
 
 /// Whether the console is open: a sub-state of [`ClientPhase::InGame`], so it exists only in

@@ -2,6 +2,9 @@
 // its code (`fr.ron`), with the same keys; a text it leaves out is shown in English.
 (
     texts: {
+        "mossholm_survival.hud.life": "Life",
+        "mossholm_survival.hud.hunger": "Hunger",
+        "mossholm_survival.hud.breath": "Breath",
         "mossholm_survival.death.burn": "You burned to death.",
         "mossholm_survival.catalogue.building": "Building",
         "mossholm_survival.catalogue.food": "Food and potions",

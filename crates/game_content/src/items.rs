@@ -315,8 +315,8 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
     }
     let drawn = item.drawn.and_then(Drawn::problem);
     let throws = item.throws.as_ref().and_then(Throws::problem);
-    if let Some((section, problem)) = (drawn.map(|problem| ("drawn", problem)))
-        .or_else(|| Some(("throws", throws?)))
+    if let Some((section, problem)) =
+        (drawn.map(|problem| ("drawn", problem))).or_else(|| Some(("throws", throws?)))
     {
         return Err(ItemError::BadThrown {
             name: name(),
@@ -386,8 +386,14 @@ impl ItemRegistry {
             if item.projectile.is_some() && flies(item).is_none() {
                 return Err(bad("projectile", "it is no projectile there is"));
             }
-            let taken = item.throws.as_ref().map_or(&[][..], |throws| throws.takes.as_slice());
-            if !taken.iter().all(|&id| self.get(id).and_then(flies).is_some()) {
+            let taken = item
+                .throws
+                .as_ref()
+                .map_or(&[][..], |throws| throws.takes.as_slice());
+            if !taken
+                .iter()
+                .all(|&id| self.get(id).and_then(flies).is_some())
+            {
                 return Err(bad("throws", "it takes an item that has no `projectile`"));
             }
         }

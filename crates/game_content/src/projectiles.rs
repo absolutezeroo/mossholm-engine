@@ -123,9 +123,7 @@ impl Flight {
         }
         let name = (registry.block_type(id)).and_then(|block| registry.type_name(block));
         name.is_some_and(|name| {
-            let found = self
-                .through
-                .binary_search_by(|one| one.as_str().cmp(name));
+            let found = self.through.binary_search_by(|one| one.as_str().cmp(name));
             found.is_ok()
         })
     }
@@ -409,9 +407,8 @@ impl ProjectileRules {
                 found.extend(name.and_then(Result::err));
             }
             let around = impact.around.as_ref();
-            let far = |around: &AroundRules| {
-                !(1..=MAX_AROUND).contains(&around.within.unwrap_or(0))
-            };
+            let far =
+                |around: &AroundRules| !(1..=MAX_AROUND).contains(&around.within.unwrap_or(0));
             if around.is_some_and(far) {
                 found.push(format!("`{field}`: `within` is above 0, up to 8"));
             }

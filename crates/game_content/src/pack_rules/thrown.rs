@@ -46,7 +46,12 @@ fn unknown_names(loaded: &LoadedPacks) -> Vec<ContentError> {
     let shown = loaded.items.flights().iter().filter_map(|(name, flight)| {
         let item = flight.shows.as_ref()?;
         let known = loaded.items.id_of(item).is_some();
-        (!known).then(|| (name.to_owned(), format!("no loaded pack has the item `{item}`")))
+        (!known).then(|| {
+            (
+                name.to_owned(),
+                format!("no loaded pack has the item `{item}`"),
+            )
+        })
     });
     (found.into_iter().chain(shown))
         .map(|(name, message)| ContentError::Projectile {

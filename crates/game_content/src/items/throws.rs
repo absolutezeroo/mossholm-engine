@@ -187,7 +187,9 @@ pub struct ThrownItems {
 impl ThrownItems {
     /// The items that throw, by name.
     pub fn throws(&self) -> impl Iterator<Item = (&str, &ThrowsRules)> {
-        self.throws.iter().map(|(name, rules)| (name.as_str(), rules))
+        self.throws
+            .iter()
+            .map(|(name, rules)| (name.as_str(), rules))
     }
 
     /// The projectile that the item `name` flies as.
@@ -201,4 +203,3 @@ impl ThrownItems {
         (self.projectile.iter()).map(|(item, name)| (item.as_str(), name.as_str()))
     }
 }
-

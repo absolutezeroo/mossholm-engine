@@ -65,8 +65,8 @@ pub struct LyingRules {
     /// of that body.
     #[serde(default, deserialize_with = "blocks")]
     pub taken_within: Option<i32>,
-    /// How near one like it is, both at rest, for the two to become one, in blocks, 0 (never) to 2; 0.5 without. Looked
-    /// at once, as a stack comes to rest. Where a part of the world holds too many stacks, those alike join from
+    /// How near one like it is, both at rest, for the two to become one, in blocks, 0 (never) to 2; 0.5 without. Past
+    /// that, only with nothing solid between the two. Looked at once, as a stack comes to rest. Where a part of the world holds too many stacks, those alike join from
     /// anywhere in it.
     #[serde(default, deserialize_with = "blocks")]
     pub joins_within: Option<i32>,

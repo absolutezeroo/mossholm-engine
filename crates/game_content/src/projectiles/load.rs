@@ -72,7 +72,9 @@ pub(crate) fn load_projectiles<S: AsRef<str>>(
         errors.push(wrong("projectiles", message));
         return LoadedProjectiles::default();
     }
-    let told = read.iter().map(|(name, (_, flight))| (name.clone(), flight.clone()));
+    let told = read
+        .iter()
+        .map(|(name, (_, flight))| (name.clone(), flight.clone()));
     let flights = FlightTable::new(told.collect()).unwrap_or_else(|message| {
         errors.push(wrong("projectiles", message));
         FlightTable::default()

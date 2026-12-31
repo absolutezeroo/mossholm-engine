@@ -147,6 +147,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
             screen_files: &[],
             sky_files: &[],
             gauge_files: &[],
+            gauge_change_files: &[],
             mode_files: &[],
             hand_files: &[],
         };

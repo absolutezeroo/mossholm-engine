@@ -212,7 +212,8 @@ fn decode_flights(reader: &mut Reader<'_>) -> Result<FlightTable, SnapshotError>
         };
         flights.push((name, flight));
     }
-    FlightTable::new(flights).map_err(|problem| SnapshotError::InvalidItems(ItemError::BadFlights(problem)))
+    FlightTable::new(flights)
+        .map_err(|problem| SnapshotError::InvalidItems(ItemError::BadFlights(problem)))
 }
 
 /// What an item asks to place its block, the names it goes on counted before they are read.

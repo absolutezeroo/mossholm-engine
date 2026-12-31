@@ -1,0 +1,14 @@
+// How many displays there is no room for over the game, in a small window with many packs. A pack after this
+// one replaces it with its own `assets/ui/menus/crowded.ron`. Lengths are logical pixels.
+//
+// Its values: "words", the whole sentence, and "count", the number alone. It is shown where what else is there leaves room for it, or not
+// at all: an empty Panel never shows it.
+(
+    place: (at: TopRight),
+    root: (
+        kind: Panel,
+        layout: (padding: 6),
+        frame: (background: "backdrop", radius: 4),
+        children: [(kind: Text(value: "words", size: 13, color: "faint_text"))],
+    ),
+)

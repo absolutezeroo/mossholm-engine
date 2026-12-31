@@ -14,6 +14,7 @@
 //! - `appear`: how a menu opens.
 //! - `fit`: a picture that covers a node of another shape without being stretched.
 //! - `responsive`: an element whose layout answers to the room its parent leaves it.
+//! - `places`: where what is drawn over the game stands, each clear of the others.
 //! - `tabs`: a strip of tabs; the screen spawns the panel of the chosen one, and only it (Tab
 //!   stops on the widgets of a panel hidden with `Display::None`, Bevy 0.20.1).
 //! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus; as a list, no
@@ -36,6 +37,7 @@ pub mod font;
 pub(crate) mod long;
 pub mod look;
 pub(crate) mod origin;
+pub(crate) mod places;
 pub(crate) mod popup;
 pub(crate) mod recall;
 pub mod responsive;
@@ -73,6 +75,7 @@ pub fn plugin(app: &mut App) {
             scale::plugin,
             fit::plugin,
             responsive::plugin,
+            places::plugin,
         ));
 }
 

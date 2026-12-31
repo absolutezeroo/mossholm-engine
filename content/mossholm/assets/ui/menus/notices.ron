@@ -3,18 +3,22 @@
 // its own `assets/ui/menus/notices.ron`. Lengths are logical pixels.
 //
 // The list "notices" (required): one item each, its value "notice". Nothing of it is picked.
+//
+// `place` is where it would like to be: the game keeps it clear of the other displays, and the player may move it
+// (`docs/specs/displays.md`). A look without one is over the whole window and says itself where its elements are.
 (
+    place: (at: Top, line: 0, priority: Essential),
     root: (
         kind: Panel,
-        layout: (direction: Column),
+        layout: (direction: Column, max_width: Percent(80)),
         children: [
             (
                 kind: List(of: "notices"),
-                layout: (direction: Column, gap: 14, center: true, width: Percent(100), margin: (top: 14)),
+                layout: (direction: Column, gap: 14, center: true),
                 children: [
                     (
                         kind: Panel,
-                        layout: (padding: 14, max_width: Percent(80)),
+                        layout: (direction: Column, padding: 14),
                         frame: (background: "backdrop", radius: 0),
                         children: [(kind: Text(value: "notice", size: 20, color: "notice_text"))],
                     ),

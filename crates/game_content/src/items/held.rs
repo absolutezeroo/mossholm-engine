@@ -73,7 +73,9 @@ impl HeldItems {
 
     /// Those drawn, each with the name of its item, sorted by it.
     pub fn drawn(&self) -> impl ExactSizeIterator<Item = (&str, &DrawnRules)> {
-        self.drawn.iter().map(|(name, rules)| (name.as_str(), rules))
+        self.drawn
+            .iter()
+            .map(|(name, rules)| (name.as_str(), rules))
     }
 
     /// The numbers of the slots the item `name` is worn in.
