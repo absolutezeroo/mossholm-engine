@@ -35,7 +35,7 @@ pub use cooldown::{COOLDOWN_MS, Cooldown, CooldownRules};
 pub use fuel::{FuelItems, FuelRules};
 pub use held::{HeldItems, HeldRules, MAX_GIVEN};
 pub use holders::{HolderItems, MAX_HOLDER_NAMES, load_holders};
-pub(crate) use load::{ItemPack, ItemRules, LoadedItems, load_hand, load_items};
+pub(crate) use load::{ItemBlock, ItemPack, ItemRules, LoadedItems, load_hand, load_items};
 pub use lying::{LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{

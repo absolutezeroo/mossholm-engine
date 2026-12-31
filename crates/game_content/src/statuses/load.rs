@@ -135,7 +135,7 @@ pub fn load_statuses<S: AsRef<str>>(
     }
     errors.extend(given_by_items(&written, &broken, loaded, harms));
     let consumed = &loaded.rules.consumed;
-    for (item, message) in consumed.unknown_names(loaded, harms, known) {
+    for (item, message) in consumed.unknown_names(&loaded.gauges, harms, known) {
         errors.push(problem(&format!("item `{item}`"), message));
     }
     if errors.is_empty() {
