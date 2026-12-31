@@ -11,7 +11,7 @@
 // the fragment 14, what is one for a whole face packed in a few words (`Look`), and the fragment
 // finds the rest again:
 // - `uv`: tiling coordinates in blocks, wrapped by the `Repeat` sampler, never rotated by the
-//   mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
+//   mesher (image right x image down, `FACES` in `game_voxel/src/appearance/axes.rs`);
 // - `place`: the position in the world, and the ambient occlusion level, 0 (fully occluded) to
 //   1 (open), turned into light by `shade_lit`'s AO curve (`ShadingSettings::ao_min`,
 //   `ao_exponent`);

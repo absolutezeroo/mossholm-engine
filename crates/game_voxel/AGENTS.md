@@ -30,6 +30,9 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 - A public name is reached through its module (`game_voxel::chunk::...`), exported there by name. The root
   holds only what nearly every file uses: ids, coordinates, `Cell`, `BlockRegistry`, `ChunkStorage`. No `pub use module::*`: the
   compiler then names what nobody uses.
+- The top-level modules have an order, `crates/xtask/src/deps_check/domain_order.txt`: one uses only those
+  before it (`cargo xtask deps-check`), and none goes up. A new one gets its line there. What a block's
+  definition holds (`emission`, `fluid`, `mining`...) sits below `registry`; what reads whole chunks above it.
 
 ## Coordinates
 
@@ -106,9 +109,9 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
-| Coordinates, sub-block positions, raycast | `src/spatial/` | Coordinates and geometry |
+| Coordinates, faces, sub-block positions, raycast | `src/spatial/`, `src/raycast.rs` | Coordinates and geometry |
 | Paletted storage, codec, compression, changed columns | `src/chunk/storage.rs`, `codec.rs`, `compression.rs`, `columns.rs` | Chunk storage and encoding |
-| Mixed cells, content removal, support scans, face connectivity | `src/cell.rs`, `src/chunk/removal.rs`, `supports.rs`, `connectivity.rs` | Cells of two parts and chunk scans |
+| Mixed cells, content removal, support scans, face connectivity | `src/cell.rs`, `src/registry/cells.rs`, `src/chunk/removal.rs`, `supports.rs`, `connectivity.rs` | Cells of two parts and chunk scans |
 | Flags, shapes, corners, connected and branching blocks | `src/registry.rs`, `src/registry/`, `src/shape.rs` | Block registry and shapes |
 | Appearances, connected textures, naive and greedy meshers, unit faces | `src/appearance.rs`, `src/tiles.rs`, `src/mesher.rs`, `src/mesher/` | Appearance and meshing |
 | Fluids, surfaces and motion of a body, mining and tools (their `//!`) | `src/fluid.rs`, `src/surface.rs`, `src/motion.rs`, `src/mining.rs` | - |

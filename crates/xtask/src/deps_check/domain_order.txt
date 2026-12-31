@@ -112,3 +112,26 @@ domain settings
 domain video
 domain menu
 domain debug
+
+crate game_voxel
+
+domain block_id
+domain item
+domain names
+domain spatial
+domain emission
+domain fluid
+domain interact
+domain surface
+domain mining
+domain motion
+domain cell
+domain tiles
+domain shape
+domain raycast
+domain registry
+domain chunk
+domain far
+domain light
+domain appearance
+domain mesher
