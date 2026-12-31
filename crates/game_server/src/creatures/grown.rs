@@ -29,7 +29,8 @@ impl Creatures {
         };
         // Each at an age of its own, the same after a restart.
         let mut draws = Draws::new(row.key.get().cast_unsigned());
-        let became = row.became.saturating_add(draws.ticks(grows.after_s));
+        let after = draws.ticks(grows.after_s).saturating_sub(row.sooner);
+        let became = row.became.saturating_add(after);
         let is_ripe = self.clock >= became && !self.dying.contains_key(&id);
         if is_ripe && self.has_room_as(id, grows.into, kinds, land) {
             self.turns(id, (grows.into, became), kinds, (land, over));
@@ -83,6 +84,7 @@ impl Creatures {
         let home = creature.mind.home();
         let data = creature.data.clone();
         let lasts = creature.lasts.clone();
+        let born = creature.born.clone();
         let (chunk, kind) = (creature.chunk, creature.kind);
         let cell = feet.block();
         let left = (creature.mind.cut_short(&from.rules))
@@ -96,7 +98,6 @@ impl Creatures {
             creature.mind.remembers(trusts, home);
             creature.data = data;
         }
-        self.takes_up(grown, lasts);
         if had_row {
             self.hand_row(id, grown, became);
         } else {
@@ -106,6 +107,10 @@ impl Creatures {
             }
             self.write_by(grown, now);
         }
+        if let Some(creature) = self.all.get_mut(&grown) {
+            creature.born_with(into, born, (grown, now));
+        }
+        self.takes_up(grown, lasts);
         self.marks(grown, kinds, (land, over));
         self.lives(grown);
         self.sleeps(id);

@@ -20,8 +20,9 @@ use crate::test_support::{
 use crate::{
     ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
     DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LoadAnswer, LyingPlace,
-    LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_STATUS_LEFT, NewPlayer, Outcome, PlayerSnapshot,
-    Request, Stack, StoredChunk, StoredGauge, StoredStatus, StoredTrust, TickBatch, WorldDb,
+    LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRAITS, MAX_STATUS_LEFT, NewPlayer,
+    Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge, StoredStatus, StoredTrait,
+    StoredTrust, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -633,6 +634,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
         saved,
         mother: CreatureKey::new(x.into()),
         became: saved / 2,
+        sooner: saved / 3,
         home: (x > 1).then(|| SubBlockPos::new(-x, 5, 6)),
         gauges: (gauges.iter())
             .map(|&(gauge, value)| StoredGauge {
@@ -642,6 +644,8 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
             .collect(),
         trusts: Vec::new(),
         statuses: Vec::new(),
+        coat: (x > 1).then_some(9),
+        traits: Vec::new(),
         data: (x > 1).then(|| vec![0, 7, 255]),
     };
     let puts = |at, chunk, record| CreatureWrite {
@@ -732,10 +736,13 @@ fn whom_a_creature_trusts_is_read_with_it() {
                 saved: 8,
                 mother: None,
                 became: 1,
+                sooner: 0,
                 home: None,
                 gauges: Vec::new(),
                 trusts,
                 statuses: Vec::new(),
+                coat: None,
+                traits: Vec::new(),
                 data: None,
             },
         )),
@@ -949,10 +956,13 @@ fn what_lasts_on_a_creature_is_read_with_it() {
                 saved: 8,
                 mother: None,
                 became: 1,
+                sooner: 0,
                 home: None,
                 gauges: Vec::new(),
                 trusts: Vec::new(),
                 statuses,
+                coat: None,
+                traits: Vec::new(),
                 data: None,
             },
         )),
@@ -999,6 +1009,89 @@ fn what_lasts_on_a_creature_is_read_with_it() {
         vec![status("ns:slow", 1, Some(0))],
         vec![status("ns:slow", 1, Some(MAX_STATUS_LEFT + 1))],
         vec![status("No Name", 1, None)],
+    ] {
+        let done = client.call_blocking(Request::CommitTick(TickBatch {
+            creatures: vec![puts(refused)],
+            ..Default::default()
+        }));
+        assert!(matches!(done, Err(DbError::InvalidBatch(_))), "{done:?}");
+    }
+    drop(client);
+    writer.shutdown().unwrap();
+}
+
+/// What one has from its parents is written once: no later row changes it, and it goes with its creature.
+#[test]
+fn the_traits_of_a_creature_are_those_of_its_birth() {
+    let temp = TempDir::new("creature_traits");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let read = |name: &str, value| StoredTrait {
+        name: name.to_owned(),
+        value,
+    };
+    let puts = |traits: Vec<StoredTrait>| CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: Vec::new(),
+        now: Some((
+            here,
+            CreatureRecord {
+                kind: "ns:walker".to_owned(),
+                at: SubBlockPos::new(1, 2, 3),
+                yaw: 0,
+                born: 1,
+                saved: 8,
+                mother: None,
+                became: 1,
+                sooner: 0,
+                home: None,
+                gauges: Vec::new(),
+                trusts: Vec::new(),
+                statuses: Vec::new(),
+                coat: Some(255),
+                traits,
+                data: None,
+            },
+        )),
+    };
+    let mut commit_then_read = |write| {
+        let done = client.call_blocking(Request::CommitTick(TickBatch {
+            creatures: vec![write],
+            ..Default::default()
+        }));
+        assert!(matches!(done, Ok(Outcome::TickCommitted(_))), "{done:?}");
+        let mut pending = loads.try_load_creatures(here).expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer.expect("read").creatures,
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let both = vec![read("calm", 850), read("woolly", 1300)];
+    let born = commit_then_read(puts(both.clone()));
+    assert_eq!((born[0].1.coat, &born[0].1.traits), (Some(255), &both));
+    let later = commit_then_read(puts(vec![read("calm", 2000)]));
+    assert_eq!(later[0].1.traits, both);
+    let gone = CreatureWrite {
+        key: CreatureKey::new(1).unwrap(),
+        from: Vec::new(),
+        now: None,
+    };
+    assert_eq!(commit_then_read(gone), []);
+    assert_eq!(commit_then_read(puts(Vec::new()))[0].1.traits, []);
+    for refused in [
+        vec![read("calm", 1000); MAX_CREATURE_TRAITS + 1],
+        vec![read("No Name", 1000)],
+        vec![read("calm", 0)],
     ] {
         let done = client.call_blocking(Request::CommitTick(TickBatch {
             creatures: vec![puts(refused)],

@@ -20,15 +20,16 @@ mod touched;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use game_protocol::{ActName, MoveInput};
+use game_protocol::{ActName, CreatureId, MoveInput};
 use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::{BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
 
 use super::herd::{GATHERS_EVERY, Herd};
 use super::over::Over;
-use super::rules::{Deed, Rests, Rules, Step, Test, Worth};
+use super::rules::{Deed, Moves, Rests, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
+use super::traits::{by_traits, paces};
 use super::way::{Around, Wet};
 pub(super) use attack::{Quarry, between};
 use flight::is_aloft;
@@ -218,6 +219,8 @@ pub(super) struct Mind {
     news: Vec<DeedNews>,
     /// The tables it gave from since then.
     gives: Vec<Box<str>>,
+    /// The one it is to have young with, once all have thought.
+    breeds: Option<CreatureId>,
 }
 
 /// Who is near a creature, gathered as it is to look about it.
@@ -256,6 +259,8 @@ pub(super) struct Thought {
     pub told: Vec<DeedNews>,
     /// The tables it gives from now.
     pub gives: Vec<Box<str>>,
+    /// The one it has young with now, if they still may.
+    pub breeds: Option<CreatureId>,
 }
 
 /// What a mind is asked with: its rules, its body and the world around it at one tick.
@@ -373,6 +378,7 @@ impl Mind {
             place: None,
             news: Vec::new(),
             gives: Vec::new(),
+            breeds: None,
         }
     }
 
@@ -395,6 +401,7 @@ impl Mind {
             mate: band.mate.as_ref().map(|known| known.met),
             parent: band.parent.as_ref().map(|known| known.met),
             young: band.young.as_ref().map(|known| known.met),
+            partner: band.partner.as_ref().map(|known| known.met),
             count: band.count,
             is_new: false,
         }
@@ -504,6 +511,7 @@ impl Mind {
             next: next.max(now + 1),
             told: std::mem::take(&mut self.news),
             gives: std::mem::take(&mut self.gives),
+            breeds: self.breeds.take(),
         }
     }
 
@@ -656,8 +664,38 @@ impl Mind {
         rules.gauges.add(&mut self.inner.needs, number, by, now);
     }
 
-    /// What the statuses of its body change of its gauges, from the tick `now` on.
-    pub fn sway(&mut self, rules: &Rules, sway: Sway, now: u64) {
+    /// What each trait of its kind is for it from now on, in thousandths: how fast its gauges go with them is for
+    /// [`Self::sway`] to say.
+    pub fn takes_traits(&mut self, traits: Vec<i32>) {
+        self.inner.traits = traits;
+    }
+
+    /// What each trait of its kind is for it.
+    pub fn traits(&self) -> &[i32] {
+        &self.inner.traits
+    }
+
+    /// What its traits leave, in thousandths, of what one of its kind gives.
+    pub fn gives_so_much(&self, rules: &Rules) -> i32 {
+        by_traits(rules, &self.inner.traits, Moves::Gives, 1000)
+    }
+
+    /// Whether it is ready to have young, by its file.
+    pub fn is_ready(&self, ask: &Ask<'_>) -> bool {
+        let breeds = ask.rules.breeds.as_ref();
+        breeds.is_some_and(|breeds| {
+            (breeds.when.as_ref()).is_none_or(|when| ask.holds(when, &self.inner))
+        })
+    }
+
+    /// It knows of nobody to have young with, until it looks again.
+    pub fn parts(&mut self) {
+        self.inner.band.partner = None;
+    }
+
+    /// What the statuses of its body change of its gauges, beside its traits, from the tick `now` on.
+    pub fn sway(&mut self, rules: &Rules, mut sway: Sway, now: u64) {
+        sway.paces = paces(rules, &self.inner.traits);
         rules.gauges.set_sway(&mut self.inner.needs, sway, now);
         let doing = self.inner.needs.doing();
         rules.gauges.step(&mut self.inner.needs, doing, now);
@@ -911,6 +949,31 @@ impl Mind {
             lines.push(format!("leads a group of {}", band.count));
         } else if rules.group.is_some() {
             lines.push("alone of its group".to_owned());
+        }
+        if rules.breeds.is_some() {
+            let mate = band.partner.as_ref();
+            lines.push(match mate.filter(|_| self.is_ready(ask)) {
+                Some(mate) => format!(
+                    "may have young with {} at {:.0} blocks",
+                    name(mate.met.who),
+                    far(&mate.met)
+                ),
+                None if !self.is_ready(ask) => "has no young: its `when` does not hold".to_owned(),
+                None if rules.matters.mate => {
+                    "is ready to have young: none beside it is, or they are too many".to_owned()
+                }
+                None => "is ready to have young: the other comes".to_owned(),
+            });
+        }
+        for (one, times) in rules.traits.iter().zip(&self.inner.traits) {
+            let (times, from, to) = (*times as f32, one.from as f32, one.to as f32);
+            lines.push(format!(
+                "{} {:.2}, of {:.2} to {:.2}",
+                one.name,
+                times / 1000.0,
+                from / 1000.0,
+                to / 1000.0
+            ));
         }
         if let Some(home) = self.inner.home {
             let far = apart(home, ask.state.pos);

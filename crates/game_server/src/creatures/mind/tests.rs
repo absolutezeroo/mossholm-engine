@@ -1130,6 +1130,7 @@ fn it_follows_from_neither_too_near_nor_too_far() {
         mate: None,
         parent: None,
         young: None,
+        partner: None,
         count: 2,
         is_new: true,
     };

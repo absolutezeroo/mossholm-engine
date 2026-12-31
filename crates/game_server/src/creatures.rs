@@ -14,6 +14,7 @@
 //! them, act on them and hear of them ([`scripted`]). One that something stops asks for a way round it, which is looked for on
 //! other threads ([`ways`]).
 //!
+//! Two that are ready have young ([`breeds`]), which have of their parents what differs from one to another ([`traits`]).
 //! One that is young becomes another kind as its time comes ([`grown`]). What they give, dead or alive, is drawn from the
 //! packs' tables ([`yields`]).
 //!
@@ -24,6 +25,7 @@
 //! place, the packs say ([`spawns`]).
 
 mod blows;
+mod breeds;
 mod calls;
 mod grown;
 pub(crate) mod harmed;
@@ -43,6 +45,7 @@ mod spawns;
 mod statuses;
 mod tell;
 mod touched;
+mod traits;
 mod way;
 mod ways;
 mod yields;
@@ -51,12 +54,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_persistence::CreatureWrite;
+use game_persistence::{CreatureWrite, StoredTrait};
 use game_protocol::{ActName, ContentName, CreatureId, MoveInput, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities,
-    MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, TICK_HZ, VoxelWorld,
-    overlaps_solid, step_player,
+    MoveState, PlayModes, PlayerMode, PlayerState, SimPos, SimSet, SimVel, Sway, TICK_HZ,
+    VoxelWorld, overlaps_solid, step_player,
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -248,6 +251,11 @@ pub(crate) struct Creature {
     data: Option<StackData>,
     /// The statuses it has: saved with its row.
     lasts: statuses::Lasts,
+    /// The traits it was born with, by their names: none for one that came otherwise, whose traits its number draws. Of
+    /// those its kind has no more, what it grows into may.
+    born: Vec<StoredTrait>,
+    /// Whether it may have young, as it last thought.
+    ready: bool,
 }
 
 /// Which of what its kind may show is seen of a creature, by its number there.
@@ -307,6 +315,8 @@ struct Made {
     call: Option<(usize, Option<Met>)>,
     /// Among the strikes of its kind, and whom it is for.
     blow: Option<(usize, Other)>,
+    /// The one it is to have young with.
+    breeds: Option<CreatureId>,
 }
 
 /// Every creature of the world.
@@ -430,6 +440,9 @@ impl Creatures {
             }
             self.write_by(number, self.now);
         }
+        if let Some(creature) = self.all.get_mut(&number) {
+            creature.born_with(kind, Vec::new(), (number, self.now));
+        }
         Ok(number)
     }
 
@@ -465,6 +478,8 @@ impl Creatures {
             row: None,
             data: None,
             lasts: statuses::Lasts::default(),
+            born: Vec::new(),
+            ready: false,
         };
         self.all.insert(number, creature);
         self.put_in(chunk, kind, number);
@@ -813,8 +828,13 @@ impl Creatures {
         let herd = group.map(|group| self.herd_of((id, creature), group, (kinds, bodies)));
         let mut herd = herd.unwrap_or_default();
         herd.parent = self.parent_of(creature, (kinds, bodies));
-        if rules.young {
+        if rules.matters.young {
             herd.young = self.young_of(creature, (kinds, bodies));
+        }
+        if rules.matters.mate {
+            herd.partner = self.partner_of((id, creature), kind, (kinds, bodies));
+        }
+        if rules.matters.young || rules.matters.mate {
             // One that keeps to nobody looks for them as often as another does for its group.
             herd.is_new |= group.is_none() && creature.mind.gathers(self.now);
         }
@@ -955,16 +975,18 @@ impl Creatures {
             .take(most)
             .copied()
             .collect();
-        let mut calls = Vec::new();
+        let (mut calls, mut births) = (Vec::new(), Vec::new());
         for &(at, id) in &due {
             self.thinks.remove(&(at, id));
-            let Some(Made { call, blow }) = self.think(id, kinds, land, over) else {
+            let Some(Made { call, blow, breeds }) = self.think(id, kinds, land, over) else {
                 continue;
             };
             calls.extend(call.map(|(call, about)| Calls { id, call, about }));
             (self.blows).extend(blow.map(|(by, who)| Lands { id, by, who }));
+            births.extend(breeds.map(|with| (id, with)));
         }
         self.make_calls(calls, kinds);
+        self.births(births, kinds, (land, over));
         for (_, id) in due {
             self.grows(id, kinds, (land, over));
         }
@@ -1032,12 +1054,14 @@ impl Creatures {
             next,
             told,
             gives,
+            breeds,
         } = creature.mind.think(&ask, creature.input, moves, about);
         let mark = Mark::Is(creature.mind.mark(&ask));
         if mark != creature.mark {
             creature.mark = mark;
             self.marked.insert(id);
         }
+        creature.ready = creature.is_ready(&ask);
         for news in told {
             let cell = creature.state.pos.block();
             let deed = CreatureDeed::of(news, (id, cell), kind);
@@ -1067,20 +1091,23 @@ impl Creatures {
         }
         if !gives.is_empty() {
             let cell = creature.state.pos.block();
+            let times = creature.mind.gives_so_much(&kind.rules);
             for table in gives {
-                self.leaves_there(cell, Yields::Table(table, None));
+                self.leaves_there(cell, Yields::Table(table, None, times));
             }
             // With the gauges it was paid with.
             self.write_by(id, now);
         }
-        Some(Made { call, blow })
+        Some(Made { call, blow, breeds })
     }
 
-    /// Works out what is seen of `id`, without waiting for its next thought.
+    /// Works out what is seen of `id`, and whether it may have young, without waiting for its next thought.
     fn marks(&mut self, id: CreatureId, kinds: &Kinds, by: (Land<'_>, Over<'_>)) {
-        let mark = self.asked(id, kinds, by, |creature, ask| creature.mind.mark(ask));
-        if let Some((mark, creature)) = mark.zip(self.all.get_mut(&id)) {
-            creature.mark = Mark::Is(mark);
+        let mark = self.asked(id, kinds, by, |creature, ask| {
+            (creature.mind.mark(ask), creature.is_ready(ask))
+        });
+        if let Some(((mark, ready), creature)) = mark.zip(self.all.get_mut(&id)) {
+            (creature.mark, creature.ready) = (Mark::Is(mark), ready);
         }
     }
 
@@ -1134,6 +1161,26 @@ impl Creatures {
 }
 
 impl Creature {
+    /// What all that is its own is drawn from, `id` being the one it has: the same whenever it comes back.
+    fn seed(&self, id: CreatureId) -> u64 {
+        (self.row).map_or(u64::from(id.0), |row| row.key.get().unsigned_abs())
+    }
+
+    /// It is one of `kind` that was `born` with these traits, `id` being its own, from the tick `now` on.
+    fn born_with(&mut self, kind: &Kind, born: Vec<StoredTrait>, (id, now): (CreatureId, u64)) {
+        let traits = traits::worked(&kind.rules, &born, self.seed(id));
+        self.born = born;
+        self.mind.takes_traits(traits);
+        if !traits::paces(&kind.rules, self.mind.traits()).is_empty() {
+            self.mind.sway(&kind.rules, Sway::default(), now);
+        }
+    }
+
+    /// Whether it may have young now: one that only passes has none.
+    fn is_ready(&self, ask: &Ask<'_>) -> bool {
+        self.row.is_some() && self.mind.is_ready(ask)
+    }
+
     /// As the others may sense it at the tick `now`, `id` being its own.
     fn met(&self, (id, now): (CreatureId, u64), kind: &Kind, bodies: &Bodies) -> Met {
         let state = &self.state;

@@ -31,8 +31,8 @@ pub(super) struct Yield {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Yields {
-    /// From this table, with this in the hand of who used it.
-    Table(Box<str>, Option<ItemTypeId>),
+    /// From this table, with this in the hand of who used it, and so many times as much as it says, in thousandths.
+    Table(Box<str>, Option<ItemTypeId>, i32),
     One(ItemTypeId),
 }
 
@@ -94,6 +94,20 @@ impl Tables<'_, '_> {
         rules.draw(&asked, Some(table), &mut draw, &mut drawn);
         drawn
     }
+
+    /// `times` thousandths of what was `drawn`, what is left over a whole one being drawn: one of each at least.
+    fn so_much(&mut self, mut drawn: Drawn, times: i32) -> Drawn {
+        if times != 1000 {
+            for count in drawn.values_mut().filter(|count| **count > 0) {
+                let all = u64::from(*count) * u64::from(times.unsigned_abs());
+                *self.calls = self.calls.wrapping_add(1);
+                let more = self.chances.hash_one(*self.calls) % 1000 < all % 1000;
+                let all = all / 1000 + u64::from(more);
+                *count = u32::try_from(all).unwrap_or(u32::MAX).max(1);
+            }
+        }
+        drawn
+    }
 }
 
 /// What creatures left since the last frame is owed where they stood (`inventory::OwedGives`).
@@ -112,7 +126,10 @@ pub(crate) fn leave_yields(
     }
     for Yield { cell, what } in std::mem::take(&mut creatures.yields) {
         let drawn = match what {
-            Yields::Table(table, tool) => tables.draw(&table, cell, (Way::Changed, tool)),
+            Yields::Table(table, tool, times) => {
+                let drawn = tables.draw(&table, cell, (Way::Changed, tool));
+                tables.so_much(drawn, times)
+            }
             Yields::One(item) => Drawn::from([(item, 1)]),
         };
         owed.leaves((cell, LyingSource::Creature), drawn, Vec::new());

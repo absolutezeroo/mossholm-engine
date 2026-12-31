@@ -2,7 +2,7 @@
 (
     based_on: "horse",
     // Nothing to have of one so small.
-    without: ["gives", "resists_push", "does.gallop", "strikes", "does.defend", "does.warn"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "resists_push", "does.gallop", "strikes", "does.defend", "does.warn"],
     body: "mossholm_survival:foal",
     grows: (into: "horse", after_s: (1600, 2100)),
     gauges: {

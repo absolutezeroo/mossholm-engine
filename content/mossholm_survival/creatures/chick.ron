@@ -3,7 +3,7 @@
     based_on: "hen",
     body: "mossholm_survival:chick",
     // Nothing to have of one so small.
-    without: ["gives", "gauges.egg", "does.lay"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "gauges.egg", "does.lay"],
     grows: (into: "hen", after_s: (900, 1200)),
     gauges: {
         "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
@@ -20,4 +20,8 @@
         // It runs for nothing.
         (name: "dash", weight: 1.2, do: wander(within: 3, pace: run), again_s: (6, 25)),
     ],
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "laying": (from: 0.7, to: 1.5, moves: nothing),
+    },
 )

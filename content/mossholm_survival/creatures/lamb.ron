@@ -4,7 +4,7 @@
     body: "mossholm_survival:lamb",
     // Nothing to have of one so small.
     // Nor has it a fleece to cut yet.
-    without: ["gives", "gauges.wool", "takes.shorn", "shows"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "gauges.wool", "takes.shorn", "shows"],
     grows: (into: "sheep", after_s: (1200, 1500)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),

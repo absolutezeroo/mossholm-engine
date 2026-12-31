@@ -355,6 +355,9 @@ pub struct Sway {
     pub raises: Vec<(usize, i32)>,
     /// The part of each harm that is not taken, in hundredths, by the harm's name.
     pub resists: Vec<(Box<str>, u8)>,
+    /// What the changes of a gauge's own rules that are no harm are multiplied by, in thousandths, by the gauge's
+    /// number. One that is not there goes as its rules say.
+    pub paces: Vec<(usize, i32)>,
 }
 
 impl Sway {
@@ -366,6 +369,15 @@ impl Sway {
             .map_or(0, |(_, percent)| (*percent).min(100));
         let left = i64::from(each_s) * i64::from(100 - resisted) / 100;
         i32::try_from(left).unwrap_or(each_s)
+    }
+
+    /// `each_s` thousandths a second of the own rules of the gauge `number`, at its pace.
+    fn paced(&self, number: usize, each_s: i32) -> i32 {
+        let pace = self.paces.iter().find(|(gauge, _)| *gauge == number);
+        pace.map_or(each_s, |(_, pace)| {
+            let paced = i64::from(each_s) * i64::from(*pace) / 1000;
+            i32::try_from(paced).unwrap_or(each_s)
+        })
     }
 }
 
@@ -821,7 +833,12 @@ impl Gauge {
         let own = (0..).zip(&self.changes).map(move |(at, change)| {
             let holds = change.holds(doing, values);
             let by = PulledBy::Change(at);
-            (by, change.each_s, change.harm.as_deref(), holds)
+            let harm = change.harm.as_deref();
+            let each_s = match harm {
+                None => sway.paced(number, change.each_s),
+                Some(_) => change.each_s,
+            };
+            (by, each_s, harm, holds)
         });
         let moves = (0..).zip(&sway.moves);
         let moves = (moves.filter(move |(_, moved)| moved.gauge == number)).map(|(at, moved)| {

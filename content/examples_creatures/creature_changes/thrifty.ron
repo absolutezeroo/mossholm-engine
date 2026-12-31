@@ -1,0 +1,10 @@
+// Some of the game's donkeys live on less than others, and their foals take after them: a trait more, which `/why` tells. What
+// each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:donkey"],
+    changes: (
+        traits: {
+            "thrifty": (from: 0.6, to: 1.2, moves: needs("mossholm_survival:hunger")),
+        },
+    ),
+)

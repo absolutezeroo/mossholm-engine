@@ -271,7 +271,8 @@ fn one_that_is_fed_grows_sooner() {
     game.press(game.item(STICK), lamb);
     assert_eq!(game.refused(), 0);
     let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
-    assert_eq!(creatures.all[&lamb].row.unwrap().became, 1000 - 120);
+    let row = creatures.all[&lamb].row.unwrap();
+    assert_eq!((row.became, row.sooner), (1000, 120));
     let (shipped, world) = (&game.shipped, field());
     let land = shipped.land(&world);
     creatures.clock = 1000 + 179;
@@ -280,6 +281,26 @@ fn one_that_is_fed_grows_sooner() {
     creatures.clock = 1000 + 180;
     creatures.grows(lamb, &kinds, (land, MORNING));
     assert!(creatures.get(lamb).is_none());
+}
+
+/// In a world younger than what it is fed for, it is so much older all the same; and what it becomes starts anew.
+#[test]
+fn one_that_is_fed_in_a_new_world_grows_sooner_too() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::stored_as(CreatureIndex::default(), WorldClock::at(0));
+    let lamb = shipped.put(&mut creatures, &world, "lamb", 0, 0);
+    let player = game_protocol::PlayerId::new(1).unwrap();
+    let there = (shipped.land(&world), MORNING);
+    creatures.touched((lamb, 0), (player, None), &shipped.kinds, there);
+    creatures.clock = 179;
+    creatures.grows(lamb, &shipped.kinds, there);
+    assert!(creatures.get(lamb).is_some());
+    creatures.clock = 180;
+    creatures.grows(lamb, &shipped.kinds, there);
+    let grown = creatures.all.values().next().unwrap();
+    assert_eq!(shipped.kinds.named("ewe"), Some(grown.kind));
+    let row = grown.row.unwrap();
+    assert_eq!((row.became, row.sooner), (180, 0));
 }
 
 fn lay(creatures: &mut Creatures, kinds: &Kinds, there: (&Shipped, &VoxelWorld), ticks: u32) {
@@ -299,7 +320,7 @@ fn a_deed_leaves_what_a_table_gives() {
     lay(&mut creatures, &shipped.kinds, (&shipped, &world), 300);
     let given = Yield {
         cell: BlockPos::new(2, 0, 2),
-        what: Yields::Table(TABLE.into(), None),
+        what: Yields::Table(TABLE.into(), None, 1000),
     };
     assert_eq!(creatures.yields, [given]);
     let egg = "mossholm_survival:egg";
@@ -354,7 +375,7 @@ fn what_waits_is_bounded() {
     let mut creatures = Creatures::default();
     let cell = BlockPos::new(0, 0, 0);
     for _ in 0..2 * MOST_WAITING {
-        creatures.leaves_there(cell, Yields::Table(TABLE.into(), None));
+        creatures.leaves_there(cell, Yields::Table(TABLE.into(), None, 1000));
     }
     assert_eq!(creatures.yields.len(), MOST_WAITING);
     creatures.leaves_there(cell, Yields::One(ItemTypeId(1)));

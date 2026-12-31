@@ -18,6 +18,7 @@ use crate::harms::PackHarms;
 use crate::loot::PackLoot;
 use crate::pack::PackManifest;
 
+mod breeds;
 mod load;
 mod spawns;
 
@@ -25,6 +26,10 @@ mod spawns;
 mod tests;
 
 pub use crate::between::Between;
+pub use breeds::{
+    BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, Breeds, CreatureTrait,
+    MAX_TRAIT_NAME_BYTES, MAX_TRAITS, TRAIT_RANGE, TraitMoves,
+};
 pub use load::load_creatures;
 pub use spawns::{
     LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
@@ -164,7 +169,7 @@ pub struct CreatureChangeFile {
     /// `"#pack:name"`: those of these packs that are in it by their own files. One of this pack says it in its own file.
     pub creatures: Vec<String>,
     /// What changes, in the words of a creature's own file; a name without its pack is of this pack, a gauge of
-    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `does`, `takes` or `shows`
+    /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `traits`, `does`, `takes` or `shows`
     /// takes the place of the one of the same name, and a new one comes after those there, but in `takes` and `shows`, where it comes
     /// before them, since the first that fits is done, or shown; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
     /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
@@ -223,13 +228,13 @@ pub struct CreatureChangeFile {
 #[serde(deny_unknown_fields)]
 pub struct CreatureFile {
     /// Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise.
-    /// `gauges`, `calls`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the
+    /// `gauges`, `calls`, `strikes`, `traits`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the
     /// place of the other's, a new one comes after them. Any other field that is written here is the whole of it.
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
     /// What it does not take from the one it is based on: a field (`"group"`), or an entry of one
-    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"shows.bare"`).
+    /// (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"traits.timid"`, `"shows.bare"`).
     #[serde(default)]
     pub without: Vec<String>,
     /// The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the
@@ -295,6 +300,13 @@ pub struct CreatureFile {
     /// passes does not grow.
     #[serde(default)]
     pub grows: Option<Grows>,
+    /// With whom it has young, and what it takes; it has none without it. The step `breed` of a deed is what brings one.
+    #[serde(default)]
+    pub breeds: Option<Breeds>,
+    /// What differs from one of its kind to another, 8 at most, each by a name of its own, `[a-z0-9_]+`. The young have
+    /// theirs of their parents, by the same names.
+    #[serde(default)]
+    pub traits: BTreeMap<String, CreatureTrait>,
     /// What it leaves where it dies: a table, `pack:name`, a file of `crafting/loot/`. Nothing without it. In that table,
     /// `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another
     /// creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing.
@@ -703,6 +715,9 @@ pub enum Who {
     Parent,
     /// The nearest of those that came with it, or were born of it, within 24 blocks.
     Young,
+    /// The nearest it may have young with now (`breeds`), within 24 blocks: both are ready, and there is room for one more
+    /// among them.
+    Mate,
 }
 
 /// What those it senses do to one of its gauges, for as long as it senses them.
@@ -1024,6 +1039,10 @@ pub enum Step {
     /// `tool` is in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing. A gauge says
     /// how often it may (`adds`, in the same deed): both are kept, or neither.
     Gives(String),
+    /// Has young with its `mate`, at once, as its `breeds` says: it is to be beside it (`approach(who: mate, stops: 1)`
+    /// before). It cannot when it has none within 3 blocks. Nothing is born, nor spent, without room for one, where they are
+    /// too many, or once the world has as many creatures as it may.
+    Breed,
 }
 
 /// Where a creature holds on to a block.
@@ -1099,6 +1118,7 @@ impl Step {
             | Self::Call(_)
             | Self::Hide { .. }
             | Self::Gives(_)
+            | Self::Breed
             | Self::Adds { .. } => None,
         }
     }
@@ -1159,6 +1179,9 @@ pub struct Creature {
     pub home: Option<CreatureHome>,
     /// `into` is another creature, by its whole name.
     pub grows: Option<Grows>,
+    /// `with` holds a kind at least and `young` is one, by their whole names.
+    pub breeds: Option<Breeds>,
+    pub traits: BTreeMap<String, CreatureTrait>,
     /// The table it gives from as it dies, `pack:name` ([`unknown_tables`]).
     pub gives: Option<String>,
     /// In percent, 100 at most.

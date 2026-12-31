@@ -806,7 +806,15 @@ Tests: `touched/tests.rs`, `mind/tests.rs`.
 
 **What they give** (`creatures/yields.rs`, ADR 0102). What a rule or a deed of a living one gives is noted (`Creatures::yields`) and drawn once in the frame by `leave_yields`, right after
 `answer_touches`, into `OwedGives`: the batch that has the stacks has the gauges they were paid with. `Tables` draws for the dead too (`harmed::die`). While the saves take nothing the
-list waits, 1024 long at most. Tests: `yields/tests.rs`.
+list waits, 1024 tables long at most, and no deed that gives begins (`Over::keeps`): its gauge would be saved without what it gave. Tests: `yields/tests.rs`.
+
+**How they have young** (`creatures/breeds.rs`, ADR 0102). `Creature::ready` is worked out after each thought, by the `when` of its `breeds`; `partner_of` finds the nearest that is ready too, as often as
+those of a group are looked for, and none where they are too many. The step `breed` only names it (`Thought::breeds`): `Creatures::births`, once all of the tick have thought, asks both again (`asked`), then
+makes the young where the mother stands (`make_as`), and only then has both pay. The first of two that ask finds the other ready, the second does not. One that only passes is never ready.
+
+**What differs from one to another** (`creatures/traits.rs`). `Inner::traits` holds what each of its kind's traits is for it, in thousandths: from `Creature::born`, what its parents gave it, saved with its row
+(`creature_trait`), else drawn from its number (`Creature::seed`). `by_traits` multiplies what it feels and heeds, and what it gives; `paces` goes in the `Sway` of its gauges, beside what its statuses
+say (`Mind::sway`). One that comes back has them before its gauges are moved on by the time it was away. Its coat, one of its parents', is `Row::coat`. Tests: `breeds/tests.rs`, `traits/tests.rs`, `kept/tests.rs`.
 
 **What is seen of one** (`Mark`, `Mind::mark`). The first of its kind's `shows` whose test holds, worked out after each thought, and at once for one that becomes another. `tell.rs` does not
 tell of one before it is known, when its kind shows anything, then sends `Shows` with it and at each change.

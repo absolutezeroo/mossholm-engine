@@ -7,6 +7,8 @@
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -12)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.6)]),
+        // Up each time it is fed: at ease, and fed, it looks for another that is too.
+        "ease": (max: 100, start: 0, changes: [(each_s: -0.15)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
         // An egg some fourteen minutes after the last, as long as it eats.
@@ -70,6 +72,8 @@
             do: follow(who: holding(["#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // To the one it may have young with; they stay face to face for a while.
+        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.2), then: [look_at(who: mate, s: (2, 4)), breed], again_s: (5, 15)),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
@@ -79,7 +83,7 @@
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25), (gauge: "ease", by: 45)],
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#grains"], does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
@@ -89,4 +93,12 @@
     gives: "mossholm_survival:hen",
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (with: ["rooster"], when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "chick", count: (1, 2)),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "timid": (from: 0.75, to: 1.35, moves: feels("fear")),
+        "laying": (from: 0.7, to: 1.5, moves: needs("egg")),
+    },
 )

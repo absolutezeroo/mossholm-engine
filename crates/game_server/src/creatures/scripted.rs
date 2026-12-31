@@ -96,6 +96,8 @@ pub(crate) enum Came {
     Back,
     /// It took the place of the one of this id, which grew.
     Grown(CreatureId),
+    /// It was born of two that are there.
+    Born,
 }
 
 /// One appeared.

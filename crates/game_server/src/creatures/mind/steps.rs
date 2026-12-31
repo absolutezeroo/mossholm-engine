@@ -14,8 +14,9 @@ use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
 use super::strokes::has_swum;
 use super::{Ask, DeedNews, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind, Phase};
+use crate::creatures::breeds::BREEDS_WITHIN;
 use crate::creatures::paths::{Goal, aside};
-use crate::creatures::rules::{Deed, Step};
+use crate::creatures::rules::{Deed, Step, Whom};
 use crate::creatures::senses::{Other, apart};
 use crate::creatures::way::{Around, Way, Wet, ahead, under, yaw_to};
 
@@ -753,6 +754,17 @@ impl Mind {
             Step::Gives(table) => {
                 self.gives.push(table.clone());
                 Begun::Done
+            }
+            Step::Breed => {
+                let mate = self.inner.find(&Whom::Mate, ask).map(|known| known.met);
+                let beside = mate.filter(|met| apart(met.feet, at) <= BREEDS_WITHIN);
+                match beside.and_then(|met| met.who.creature()) {
+                    Some(mate) => {
+                        self.breeds = Some(mate);
+                        Begun::Done
+                    }
+                    None => Begun::Failed,
+                }
             }
         }
     }

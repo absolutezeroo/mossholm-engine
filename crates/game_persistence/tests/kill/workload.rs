@@ -321,6 +321,7 @@ impl Workload {
             saved: self.clock,
             mother: None,
             became: born,
+            sooner: 0,
             home: Some(at),
             gauges: ["ns:fear", "ns:hunger"]
                 .map(|gauge| StoredGauge {
@@ -339,6 +340,8 @@ impl Workload {
                     left: (self.creatures_rng.below(2) == 0).then_some(90),
                 })
                 .collect(),
+            coat: None,
+            traits: Vec::new(),
             data: (self.creatures_rng.below(2) == 0)
                 .then(|| vec![7; self.creatures_rng.below(64) as usize]),
         }

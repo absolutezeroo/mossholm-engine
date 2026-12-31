@@ -1,7 +1,7 @@
 // Herds of the open land: they graze, doze on their feet, and now and then all gallop for nothing. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "cow",
-    without: ["does.lie", "strikes.ram", "gauges.milk", "takes.milked", "takes.not_milked"],
+    without: ["traits.milky", "does.lie", "strikes.ram", "gauges.milk", "takes.milked", "takes.not_milked"],
     body: "mossholm_survival:horse",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
@@ -56,7 +56,7 @@
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30), (gauge: "ease", by: 45)],
             trust: 4, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits"], does: "turn_away"),
     ],
@@ -66,4 +66,7 @@
     strikes: {
         "stomp": (harm: "charge", amount: 4, reach: 0.9, push: 8, lands_s: 0.5, every_s: 1.4),
     },
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "foal"),
 )

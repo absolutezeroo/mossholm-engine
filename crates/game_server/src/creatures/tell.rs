@@ -183,10 +183,10 @@ impl KnownCreatures {
 
 /// What says of `creature` how it is unlike the others of its kind: the same as long as it lives, whenever it
 /// comes back.
-fn own(id: CreatureId, creature: &Creature) -> u8 {
-    let seed = (creature.row).map_or(u64::from(id.0), |row| row.key.get().unsigned_abs());
-    let [own, ..] = splitmix64(seed).to_be_bytes();
-    own
+pub(super) fn own(id: CreatureId, creature: &Creature) -> u8 {
+    let [own, ..] = splitmix64(creature.seed(id)).to_be_bytes();
+    // One that was born is as one of its parents.
+    creature.row.and_then(|row| row.coat).unwrap_or(own)
 }
 
 /// What is seen of `creature` besides what it does.

@@ -12,6 +12,7 @@ use crate::test_support::{
 };
 use crate::worldgen::load_worldgen;
 
+mod born;
 mod changes;
 mod raised;
 

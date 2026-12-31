@@ -570,6 +570,9 @@ A creature's gauges have whole names, so a harm's `takes_from` finds its own: th
 (`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when. `strikes` names kinds of harm, read after the creatures: held against them by `unknown_harms`, at the start and in the
 content report. `cause(gauge)` needs something that makes the gauge go up by somebody: a feeling, a heeded call or a blow (`struck`).
 
+`breeds` and `traits` (`src/creatures/breeds.rs`): with whom one has young and what it takes, and what multiplies what in it. `who: mate` and the step `breed` need the first. That one of `with` names it back
+is looked at once all are read, for those whose own file, not the one it is based on, says it (`breeds_alone`): a pack that makes its own of a creature that breeds is no mistake. Tests: `src/creatures/tests/born.rs`.
+
 A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
 pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.
 
