@@ -30,7 +30,7 @@ use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
-use crate::creatures::{Kinds, Perils, Spawns, what_hurts};
+use crate::creatures::{HowLoud, Kinds, Perils, Spawns, WorldDaylight, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::far::TileGenerator;
 use crate::joining::WorldMode;
@@ -727,7 +727,7 @@ pub fn insert_world(
 
 /// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after
 /// [`insert_world_registry`](crate::insert_world_registry), whose bodies they move with, and after
-/// [`insert_content_rules`]: they go round the blocks that harm.
+/// [`insert_content_rules`]: they go round the blocks that harm, and hear bodies as far as the packs say.
 pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     let bodies = app.world().get_resource::<game_sim::Bodies>();
     let blocks = app.world().get_resource::<game_sim::Blocks>();
@@ -737,7 +737,9 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     });
     let items = app.world().get_resource::<game_sim::Items>();
     let types = (blocks.map(|blocks| &blocks.0), items.map(|items| &items.0));
-    let kinds = Kinds::new(creatures, bodies, types, &perils);
+    let nothing_said = HowLoud::default();
+    let loud = (app.world().get_resource::<HowLoud>()).unwrap_or(&nothing_said);
+    let kinds = Kinds::new(creatures, (bodies, loud), types, &perils);
     app.insert_resource(kinds);
 }
 
@@ -803,6 +805,11 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(bodies);
     world.insert_resource(crate::inventory::WornItems(Arc::clone(&rules.held)));
     world.insert_resource(crate::inventory::Holders(Arc::clone(&rules.holders)));
+    let loud = (world.get_resource::<game_sim::Bodies>()).map_or_else(HowLoud::default, |bodies| {
+        HowLoud::new(&rules.noises, bodies)
+    });
+    world.insert_resource(loud);
+    world.insert_resource(WorldDaylight(rules.daylight));
     let lying = crate::lying::LyingRules::new(Arc::clone(&rules.touch), &rules.lying);
     world.insert_resource(lying);
     let weapons = crate::striking::Weapons::new(&rules.striking, &rules.touch);
@@ -956,6 +963,11 @@ mod tests {
         assert!(!does(&plain, donkey));
         assert!(does(&changed, donkey));
         assert!(!does(&changed, "examples_creatures:pack_donkey"));
+        // What its own says of its senses, and what it leaves out of them.
+        let own = changed.get("examples_creatures:pack_donkey").unwrap();
+        let senses = own.senses.unwrap();
+        assert_eq!((senses.remembers_s, senses.blames_s), (4.0, 30.0));
+        assert_eq!(senses.sees.unwrap().sneaking, 1.0);
         let comes = |creatures: &PackCreatures, name: &str| {
             let mut spawns = creatures.spawns();
             spawns.any(|(spawn, _)| spawn == name)

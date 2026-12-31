@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use game_content::skies::Daylight;
 use game_protocol::{CreatureId, MoveInput, PlayerId};
 use game_sim::{Bodies, BodyMotion, DayAnchor, TICK_DURATION, TICK_HZ, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, SubBlockPos};
@@ -18,7 +19,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, SubBlockPos};
 use super::{CreatureLabError, asked_for, everyone, field, read};
 use crate::creatures::mind::Asked;
 use crate::creatures::paths::{Found, Goal, region, search};
-use crate::creatures::senses::{Met, Other, RUN_HEARD};
+use crate::creatures::senses::{Loudness, Met, Other};
 use crate::creatures::way::Around;
 use crate::creatures::ways::{TICKS_AT_ONCE, snapshot};
 use crate::creatures::{
@@ -121,14 +122,15 @@ pub fn run_creature_load(
     load: &CreatureLoad,
 ) -> Result<CreatureLoadReport, CreatureLabError> {
     let (kinds, bodies, day, _) = read(blocks, content)?;
-    measure(&kinds, (blocks, &bodies), day.anchor(), load)
+    let days = (day.anchor(), content.rules.daylight);
+    measure(&kinds, (blocks, &bodies), days, load)
 }
 
 /// [`run_creature_load`] with what is read of the content.
 fn measure(
     kinds: &Kinds,
     (blocks, bodies): (&BlockRegistry, &Bodies),
-    day: &DayAnchor,
+    days: (&DayAnchor, Daylight),
     load: &CreatureLoad,
 ) -> Result<CreatureLoadReport, CreatureLabError> {
     if !(load.seconds > 0.0 && load.seconds <= MOST_SECONDS) {
@@ -154,7 +156,7 @@ fn measure(
     for _ in 0..RUNS {
         let run = match load.scene {
             Scene::Maze => all_seek(&these, land)?,
-            _ => all_live(&these, (kinds, land), day, load)?,
+            _ => all_live(&these, (kinds, land), days, load)?,
         };
         for (at, (what, value)) in run.into_iter().enumerate() {
             match lines.get_mut(at) {
@@ -443,7 +445,7 @@ impl Fright {
 fn all_live(
     these: &[(KindId, &Kind)],
     (kinds, land): (&Kinds, Land<'_>),
-    day: &DayAnchor,
+    (day, daylight): (&DayAnchor, Daylight),
     load: &CreatureLoad,
 ) -> Result<Run, CreatureLabError> {
     let limits = CreatureLimits::default();
@@ -465,13 +467,14 @@ fn all_live(
         eyes: land.bodies.of(None).eyes,
         half: land.bodies.of(None).half_width,
         loud: 0.0,
+        works: 0.0,
         sneaks: false,
         is_nothing: true,
         lit: None,
         holds: None,
     };
     let runs_in = Met {
-        loud: RUN_HEARD,
+        loud: Loudness::DEFAULT.run,
         is_nothing: false,
         ..watches
     };
@@ -502,7 +505,7 @@ fn all_live(
             creatures.look_who_lives(&[ChunkPos::new(0, 0, 0)], i32::from(i16::MAX));
         }
         creatures.meet(vec![player], kinds);
-        let over = Over::at(day.hour(tick));
+        let over = Over::under(daylight, day.hour(tick));
         creatures.tick(kinds, land, over, limits.moved_per_tick);
         let mut took = begun.elapsed();
 

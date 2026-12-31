@@ -25,14 +25,14 @@ use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
-use crate::bodies::{BodySource, PackBodies, load_bodies};
+use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{
     ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{ScreenDefs, load_definitions};
-use crate::skies::{PackSkies, SkyPack, load_skies};
+use crate::skies::{LoadedSkies, PackSkies, SkyPack, load_skies};
 use crate::{
     ContentError, LoadError,
     pack::{ENGINE_PACK_ID, PackManifest},
@@ -433,7 +433,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let bodies = or_told(load_bodies(&body_packs), &mut errors)?;
+    let LoadedBodies { bodies, noises } = or_told(load_bodies(&body_packs), &mut errors)?;
     let sky_packs: Vec<SkyPack<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -444,7 +444,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             files,
         })
         .collect();
-    let skies = or_told(load_skies(&sky_packs), &mut errors)?;
+    let LoadedSkies { skies, daylight } = or_told(load_skies(&sky_packs), &mut errors)?;
     let gauge_packs: Vec<GaugeSource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -484,6 +484,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         (&registry, &tags, &covers),
         (&screens, shown, accepts),
         item_rules,
+        (noises, daylight),
     );
     let drops = (blocks.iter())
         .filter_map(|block| Some((block.name.clone(), block.drops.clone()?)))

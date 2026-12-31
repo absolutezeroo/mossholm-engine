@@ -111,7 +111,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### The player's body and character
 
 - **Files**: `bodies`, `characters`, `wardrobes`, `animations`, `emotes`, `hand`
-- **Data**: size, every movement, reach, postures, a bare hand's blow, clips, parts, layers, emotes.
+- **Data**: size, every movement, reach, postures, how far creatures hear it, a bare hand's blow, clips, parts, layers, emotes.
 - **Other packs**: a body `based_on` another, clips and wardrobes for a character they depend on; no body of another pack is changed.
 - **Scripts**: `players`, `emotes`. Movement is predicted, so a script changes it by a status, never by a value.
 - **Shown**: all of it is packs' models, skins and clips.
@@ -150,8 +150,10 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `spawns`
-- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from. In the code: how far steps and work are
-  heard, how long it remembers, what sneaking, sleep, a wall and the dark take from its senses, the light of the night.
+- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from; what it senses, how long it remembers,
+  and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
+  a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
+  bounds of the server's cost (eight known, no noise past 72 blocks).
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
   where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, replace a whole look (a new act or call of a changed creature has no clip nor sound otherwise). Two that say one thing of
   a creature otherwise are refused, unless one depends on the other.
@@ -161,7 +163,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`
-- **Holes**: `MS-03`, `MS-10`, `MS-14`, `MS-15`
+- **Holes**: `MS-10`, `MS-14`, `MS-15`
 
 ### Small life
 
@@ -179,7 +181,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Sky, hours and weather
 
 - **Files**: `skies`, `sky-looks`
-- **Data**: the length and the parts of the day, the weathers, colours and light by hour, biome and weather.
+- **Data**: the length and the parts of the day, the weathers, colours and light by hour, biome and weather; the light that
+  creatures go by, hour by hour (`daylight`), which is not what is drawn.
 - **Other packs**: add to a sky, or write over its entries, with `extends`.
 - **Scripts**: `time`, `weather`
 - **Shown**: sun, moon, stars, clouds and fog, by packs.

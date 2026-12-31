@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use super::{
     Body, BodyAir, BodyCan, BodyClimb, BodyCling, BodyFall, BodyFeels, BodyFly, BodyGlide,
-    BodyJump, BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
+    BodyJump, BodyNoise, BodyNoises, BodyPosture, BodyPostures, BodySwim, BodyWalk, blocks,
+    half_blocks,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -98,6 +99,14 @@ impl PackBodies {
     }
 }
 
+/// What `load_bodies` reads.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct LoadedBodies {
+    pub bodies: PackBodies,
+    /// For the server alone.
+    pub noises: BodyNoises,
+}
+
 /// `bodies/<name>.ron`. Every field may be left out: it is then what `based_on` says, or the
 /// engine's own.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -126,6 +135,8 @@ struct BodyFile {
     feels: BodyFeels,
     can: BodyCan,
     cling: BodyCling,
+    /// How far the creatures hear what it does.
+    noise: BodyNoise,
 }
 
 /// `$over` where it says something, else `$under`: every field named, so a new one is not
@@ -284,11 +295,19 @@ impl Body {
     }
 }
 
+impl BodyNoise {
+    /// This one, with what it leaves out as `under` says it.
+    fn over(self, under: Self) -> Self {
+        over!(BodyNoise { step, run, work }, self, under)
+    }
+}
+
 /// A body as its own file says it.
 struct Written {
     file: String,
     based_on: Option<String>,
     body: Body,
+    noise: BodyNoise,
 }
 
 fn problem(at: &str, message: String) -> ContentError {
@@ -300,7 +319,7 @@ fn problem(at: &str, message: String) -> ContentError {
 
 /// Every body of `packs`, each with what it is based on, and the one the game pack gives players
 /// (`player_body`).
-pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBodies, LoadError> {
+pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<LoadedBodies, LoadError> {
     let mut errors = Vec::new();
     let mut written: BTreeMap<String, Written> = BTreeMap::new();
     // Bodies whose file is there but is not read: what names them is not at fault.
@@ -344,9 +363,15 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBod
         }
     }
     let mut bodies = Vec::with_capacity(written.len());
+    let mut noises = BodyNoises::new();
     for name in written.keys() {
         match resolved(&written, name) {
-            Ok(body) => bodies.push((name.clone(), body)),
+            Ok((body, noise)) => {
+                bodies.push((name.clone(), body));
+                if noise != BodyNoise::default() {
+                    noises.insert(name.clone(), noise);
+                }
+            }
             Err(error) => errors.push(error),
         }
     }
@@ -371,8 +396,9 @@ pub fn load_bodies<S: AsRef<str>>(packs: &[BodySource<'_, S>]) -> Result<PackBod
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    PackBodies::new(bodies, players)
-        .map_err(|error| LoadError::Invalid(vec![problem("bodies", error.to_string())]))
+    let bodies = PackBodies::new(bodies, players)
+        .map_err(|error| LoadError::Invalid(vec![problem("bodies", error.to_string())]))?;
+    Ok(LoadedBodies { bodies, noises })
 }
 
 /// The body `text` writes, and each of its values out of range.
@@ -410,6 +436,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         feels,
         can,
         cling,
+        noise,
     } = parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
@@ -435,12 +462,14 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
     let ranges = body
         .out_of_range()
         .into_iter()
+        .chain(noise.out_of_range())
         .map(|error| problem(file, error.to_string()))
         .collect();
     let written = Written {
         file: file.to_owned(),
         based_on,
         body,
+        noise,
     };
     Ok((written, ranges))
 }
@@ -466,10 +495,13 @@ fn reachable(pack: &PackManifest, parent: &str) -> Result<(), String> {
     }
 }
 
-/// The body `name` with all it is based on, nearest first. One based on itself is told once, at the
+/// The body `name` and its noise, with all it is based on, nearest first. One based on itself is told once, at the
 /// first by name of those that go round; one that is not there was told where it is named.
-fn resolved(written: &BTreeMap<String, Written>, name: &str) -> Result<Body, ContentError> {
-    let mut body = Body::default();
+fn resolved(
+    written: &BTreeMap<String, Written>,
+    name: &str,
+) -> Result<(Body, BodyNoise), ContentError> {
+    let (mut body, mut noise) = (Body::default(), BodyNoise::default());
     let mut chain: Vec<&str> = Vec::new();
     let mut next = Some(name);
     while let Some(one) = next {
@@ -486,9 +518,10 @@ fn resolved(written: &BTreeMap<String, Written>, name: &str) -> Result<Body, Con
         }
         chain.push(one);
         body = body.over(from.body);
+        noise = noise.over(from.noise);
         next = from.based_on.as_deref();
     }
-    Ok(body)
+    Ok((body, noise))
 }
 
 #[cfg(test)]

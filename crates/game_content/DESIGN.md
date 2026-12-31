@@ -260,6 +260,10 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 
 `PackBodies::new` asks the same of any list (order, names, ranges, `MAX_BODIES`), so the snapshot, which ends with the bodies (`CONTENT_HASH_VERSION` 18), brings nothing a pack could not say. What the ranges do not tell (eyes over the head, a speed that never builds up, a box reading too many cells) is `game_sim`'s: `Bodies::of_packs` refuses it: the server's `load_content` tells every such body at its file, before a world is made of the content, `insert_world_registry` asks again, and a client that installs a snapshot disconnects, nothing installed. `cargo xtask content-report` cannot tell it (this crate knows no simulation), and says so. The report writes each body with what it says, in its author's units (`Body::said`, digits enough to read back the same integer), and compares two reports value by value.
 
+**The noise of a body** (`BodyNoise`, the section `noise` of the same file): how far creatures hear its steps, its runs and its work. The server's
+alone, so it is no field of `Body`, which is hashed and sent: `load_bodies` gives it beside the bodies (`LoadedBodies`), through the same `based_on`, and
+it goes in `ServerRules::noises`.
+
 ## Modes and catalogue
 
 **Modes** (`src/modes.rs`, ADR 0099): each `rules/modes/<name>.ron` is a `ModeRules`, an empty file being survival.
@@ -461,6 +465,10 @@ weather that no other says it comes `after` gives way to the first weather (`Sky
 an add-on adds a weather without a word in the game's file. Every weather must be reached from the
 first.
 
+**The light by the hour** (`Daylight`, the entry `daylight` of the same file, a slot of its own) is for the server's creatures alone. So it is no
+field of `SkyRules`, which is hashed and sent: `load_skies` gives that of the worlds' sky beside the skies, and it goes in
+`ServerRules::daylight`. What is drawn is the look's.
+
 **`secret_draw`** (`draw.rs`): the keyed hash the server draws its weather with, which tells nothing of the
 secret it is given, unlike the mixing used for the land.
 
@@ -519,7 +527,7 @@ The server's alone too. Tests: `src/items/tests/lying.rs`.
 
 `load_creatures` (`src/creatures.rs` the types, `src/creatures/load.rs` the checks, ADR 0096 and 0097) reads each pack's
 `creatures/<name>.ron`: the body, one of `bodies/`; gauges of its own, checked by the rules of `rules/gauges/` (`Creature::gauges` is
-a `PackGauges`); senses; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
+a `PackGauges`); senses, with what a wall, sleep, sneaking and the dark leave of them and how long it remembers; what others do to its gauges; what it makes of the ground on its way (`ways`: blocks it never goes
 over, avoids or likes, fluids, how deep it drops, whether it only goes straight); and the deeds, each with a rank, a weight, tests, a rest and steps.
 `tags/creatures/<name>.ron` are groups a creature joins from its own file or by a change; a `Who` or a list of blocks comes out of the load
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step

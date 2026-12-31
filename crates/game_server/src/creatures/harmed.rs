@@ -46,6 +46,7 @@ impl Attacker {
             eyes: self.eyes,
             half: PLAYER_HALF,
             loud: 0.0,
+            works: 0.0,
             sneaks: false,
             is_nothing: !self.sensed,
             lit: None,

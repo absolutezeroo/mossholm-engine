@@ -10,7 +10,7 @@ use game_sim::TICK_HZ;
 use game_voxel::SubBlockPos;
 
 use super::mind::Heard;
-use super::senses::{ASLEEP_HEARS, Met, Other, WORK_HEARD, apart};
+use super::senses::{MOST_HEARD, Met, Other, apart};
 use super::{Creatures, KindId, Kinds, MOST_HEARS, corners};
 
 /// How long a block broken or placed is heard, in ticks: one that just looked about it hears it at its next
@@ -50,9 +50,9 @@ impl Noise {
         now < self.last + WORK_LASTS
     }
 
-    /// How far it is heard, in blocks, by one that hears at 1.
-    fn loud(&self) -> f32 {
-        WORK_HEARD * USED_TO.powi(self.times.into()).max(NEVER_USED_TO)
+    /// How far it is heard, in blocks, by one that hears at 1, `at_first` being what it was the first time.
+    fn loud(&self, at_first: f32) -> f32 {
+        at_first * USED_TO.powi(self.times.into()).max(NEVER_USED_TO)
     }
 
     /// It comes from `feet` now.
@@ -123,13 +123,13 @@ impl Creatures {
             if !noise.is_heard(now) {
                 continue;
             }
-            let loud = noise.loud();
+            let loud = noise.loud(met.works);
             met.loud = met.loud.max(loud);
             if !is_new {
                 continue;
             }
             // As far as the one that hears best.
-            let blocks = (loud * MOST_HEARS).ceil() as i32;
+            let blocks = (loud * MOST_HEARS).min(MOST_HEARD).ceil() as i32;
             for (_, there) in self.chunks_from(corners(met.feet.block(), blocks)) {
                 for (&kind, ids) in there {
                     let hears = (kinds.get(kind))
@@ -212,14 +212,14 @@ impl Creatures {
                 let rules = &kinds.get(*kind)?.rules;
                 let heeds =
                     |heeds: &super::rules::Heeds| heeds.call == *name && heeds.of.contains(&of);
-                let hears = rules.senses.as_ref()?.hears;
-                (rules.heeds.iter().any(heeds)).then_some((rules, hears, ids))
+                let senses = rules.senses.as_ref()?;
+                (rules.heeds.iter().any(heeds)).then_some((rules, senses, ids))
             })
-            .flat_map(|(rules, hears, ids)| ids.iter().map(move |id| (rules, hears, *id)))
-            .filter_map(|(rules, hears, id)| {
+            .flat_map(|(rules, senses, ids)| ids.iter().map(move |id| (rules, senses, *id)))
+            .filter_map(|(rules, senses, id)| {
                 let creature = self.all.get(&id).filter(|_| id != caller)?;
                 let asleep = creature.mind.is_asleep(rules);
-                let hears = hears * if asleep { ASLEEP_HEARS } else { 1.0 };
+                let hears = senses.hears * if asleep { senses.asleep } else { 1.0 };
                 let far = apart(creature.state.pos, from);
                 let does = creature.thinks.is_some() && far <= (reaches * hears).min(MOST_REACHED);
                 // Of two lengths, the longer has the greater bits.

@@ -416,6 +416,35 @@ fn those_it_keeps_to_and_what_they_say_come_out_whole() {
     assert_eq!((&stalker.heeds[0].of, stalker.heeds[0].adds), (&own, -1000));
 }
 
+/// What a file leaves out of the senses is what each creature had before it could be said.
+#[test]
+fn how_well_it_senses_is_read_and_has_its_defaults() {
+    let creatures = load(&[
+        ("plain.ron", &with("senses: (sees: (range: 20))")),
+        ("nothing.ron", &with("senses: ()")),
+        (
+            "wary.ron",
+            &with(
+                "senses: (sees: (range: 20, dark: 1, sneaking: 0.9, lit: (2, 5)), hears: 2, through_walls: 0,
+                    asleep: 1, remembers_s: 60, blames_s: 0.5)",
+            ),
+        ),
+    ])
+    .unwrap();
+    let senses = |name: &str| creatures.get(name).unwrap().senses.unwrap();
+    assert_eq!(senses("mymod:nothing"), CreatureSenses::default());
+    let plain = senses("mymod:plain");
+    assert_eq!((plain.through_walls, plain.asleep), (0.5, 0.5));
+    assert_eq!((plain.remembers_s, plain.blames_s), (10.0, 30.0));
+    let sight = plain.sees.unwrap();
+    assert_eq!((sight.sneaking, sight.lit), (0.5, (4, 9)));
+    let wary = senses("mymod:wary");
+    assert_eq!((wary.through_walls, wary.asleep), (0.0, 1.0));
+    assert_eq!((wary.remembers_s, wary.blames_s), (60.0, 0.5));
+    let sight = wary.sees.unwrap();
+    assert_eq!((sight.sneaking, sight.lit), (0.9, (2, 5)));
+}
+
 /// The file with `fields` beside its body.
 fn with(fields: &str) -> String {
     format!(r#"(body: "walker", {fields})"#)
@@ -655,6 +684,37 @@ fn each_rule_of_a_file_is_told() {
             "a.ron",
             with("senses: (sees: (range: 6, dark: 2))"),
             "`senses.sees.dark` is 2",
+        ),
+        (
+            "a.ron",
+            with("senses: (sees: (range: 6, sneaking: 1.5))"),
+            "`senses.sees.sneaking` is 1.5",
+        ),
+        (
+            "a.ron",
+            with("senses: (sees: (range: 6, lit: (9, 9)))"),
+            "`senses.sees.lit` is (9, 9)",
+        ),
+        (
+            "a.ron",
+            with("senses: (sees: (range: 6, lit: (4, 16)))"),
+            "`senses.sees.lit` is (4, 16)",
+        ),
+        (
+            "a.ron",
+            with("senses: (through_walls: -0.5)"),
+            "`senses.through_walls` is -0.5",
+        ),
+        ("a.ron", with("senses: (asleep: 2)"), "`senses.asleep` is 2"),
+        (
+            "a.ron",
+            with("senses: (remembers_s: 0)"),
+            "`senses.remembers_s` is 0",
+        ),
+        (
+            "a.ron",
+            with("senses: (blames_s: 601)"),
+            "`senses.blames_s` is 601",
         ),
         ("a.ron", with("group: ()"), "`group`: it knows nobody"),
         ("a.ron", whole("group: (within: 2)"), "`group.within` is 2"),

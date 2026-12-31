@@ -9,11 +9,14 @@
 mod load;
 pub(crate) mod units;
 
+use std::collections::BTreeMap;
+
 use game_voxel::SUB_BLOCK_UNITS;
 use serde::{Deserialize, Serialize};
 
 pub use load::{
-    BodySource, MAX_BODIES, MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError, load_bodies,
+    BodySource, LoadedBodies, MAX_BODIES, MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError,
+    load_bodies,
 };
 use units::{blocks, half_blocks, thousandths};
 
@@ -306,6 +309,52 @@ pub struct BodyCling {
     /// The share of `speed` its sprint reaches.
     #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+}
+
+/// How far what a body does is heard, in blocks, by a creature that hears at 1 (`senses`, in its file): 0 to 48, 0 being
+/// never. The body of a creature says it as that of a player. It is as loud on any ground, and makes no noise
+/// while it sneaks, stands or is off the ground.
+///
+/// Read by the server alone, whose creatures hear: neither in the content hash nor sent, and so no field of [`Body`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BodyNoise {
+    /// Its steps; 8 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub step: Option<i32>,
+    /// Its steps while it sprints; 16 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub run: Option<i32>,
+    /// A block that a player of this body breaks or places; 24 when left out.
+    #[serde(deserialize_with = "blocks")]
+    pub work: Option<i32>,
+}
+
+/// What the bodies of a set of packs say of their noise, by name (`pack:name`): only those that say something.
+pub type BodyNoises = BTreeMap<String, BodyNoise>;
+
+impl BodyNoise {
+    /// Every value outside 0 to 48 blocks: as far as anything is sensed.
+    fn out_of_range(self) -> impl Iterator<Item = BodyRangeError> {
+        let Self { step, run, work } = self;
+        let range = 0..=i64::from(48 * SUB_BLOCK_UNITS);
+        [
+            ("noise.step", step),
+            ("noise.run", run),
+            ("noise.work", work),
+        ]
+        .into_iter()
+        .filter_map(move |(field, value)| {
+            let value = i64::from(value?);
+            (!range.contains(&value)).then_some(BodyRangeError {
+                field,
+                value,
+                min: *range.start(),
+                max: *range.end(),
+                units: SUB_BLOCK_UNITS,
+            })
+        })
+    }
 }
 
 /// A value of a body outside what the engine takes, in the units of [`Body`]; shown in those of its

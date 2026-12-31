@@ -719,14 +719,19 @@ holds one way until it ends, looking ahead as far as it goes between two looks. 
 comes down first. No way is searched for. In a fluid it lets go and swims. A push makes it let go (`push_from`). Its row does not say that it held on: `holds_again` (`kept.rs`) finds it again from what is before it or over it. `gauges/harm.rs`: one that holds on ends its fall. The lab ignores `clings`: its field is flat. Tests: `mind/tests/clings.rs`.
 
 **Senses** (`creatures/senses.rs`). One that has some looks about it every 8, 15 or 30 ticks, by how near a player is, and no more often than its file's `every_s`.
-`Creatures::near` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
+`Creatures::about` gathers the players and, in the chunks around, only the kinds that matter to it (`chunks` is kept by
 kind): a herd costs nothing to its own. The nearest 16 are looked at (a ray for sight alone, how loud each is for
-hearing), eight are remembered for ten seconds, and `feels` moves its gauges by the time since the last look. A block
+hearing), eight are remembered for as long as its file says (`Rules::remembers`), and `feels` moves its gauges by the time since the last look. A block
 broken or placed (`FrameEdits::at_work`) wakes at once those that hear it, and is heard for a
 second by those that just looked. A player who builds without paying is known and moves no gauge; the dead are not there.
 
 How far one is seen goes by the light at its place, for those whose file says `dark` (`creatures/over.rs`: the hour, the weather and the
-sky of this tick, and `Lights`, which keeps each cell's light a while); through a wall, what is heard is halved.
+sky of this tick, and `Lights`, which keeps each cell's light a while). What falls from the open sky by the hour is the `daylight` of the
+file of the sky (`WorldDaylight`); what a wall, sleep, sneaking and the dark leave of each sense, that of the creature.
+
+How loud one is, is said by the file of its body (`noise`): `HowLoud` has it by `BodyId`, for creatures and players alike, beside
+`Bodies`, which clients have too and which knows nothing of it. `Rules::reach`, how far a kind looks, is worked out once from the loudest body of all, and stops at
+`MOST_HEARD`, whatever the files say: a look costs the chunks it goes through.
 
 **Groups** (`creatures/herd.rs`). Every 45 ticks, and when one of them is gone, a creature with a `group` sorts those of its
 kinds around by age (the number they are saved under) and takes its place: every one of them finds the same leader, with
@@ -754,7 +759,7 @@ new speed: the clients step it from there.
 and thinks again at the tick it lands, where the thought `deals` it. `Creatures::tick` gathers them; `land_blows`, once all have thought and moved, judges each by where both are: the reach and half a block, and
 nothing solid between (`game_sim::struck`). So the order of thoughts changes nothing. Between two looks an attacker keeps its eyes on that one (`Creatures::quarry`), but for one that hides. One
 killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `gauges::StruckPlayers`, and `gauges/by_creatures.rs` deals it
-in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for 30 seconds (`Inner::blames`), so that `cause` finds one this kind feels nothing for by itself.
+in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for a while (`Inner::blames`, as long as `blames_s` of the file says), so that `cause` finds one this kind feels nothing for by itself.
 
 **Homes and hiding.** `Mind::settles` takes the first place it stands on for its home, on what its file says; a `go_home` that finds no way gives it up. One at the step `hide` is
 `Rests::Hidden`: `about`, `boxes_back`, `found_at` and `touched` pass it over. `Herd::young_of` looks for its young, by the row of their mother, only for a kind whose file speaks of them.

@@ -75,6 +75,7 @@ use harmed::DiesOf;
 pub(crate) use judged::{CreatureJudge, LetsTouch, Touching};
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, Perils, what_hurts};
+pub(crate) use light::WorldDaylight;
 use mind::DeedNews;
 pub(crate) use mind::Phase;
 use mind::{About, Ask, Asked, Mind, Shown, Thought};
@@ -86,7 +87,8 @@ pub(crate) use scripted::{
     Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, DeedAbout,
     Remains, SeenCreature,
 };
-use senses::{Met, Other, apart, keep_nearest, loudness, reach};
+pub(crate) use senses::HowLoud;
+use senses::{Met, Other, apart, keep_nearest};
 pub(crate) use spawns::Spawns;
 pub(crate) use tell::KnownCreatures;
 pub(crate) use touched::{TouchesCreature, answer_touches};
@@ -740,7 +742,7 @@ impl Creatures {
     ) -> About {
         let feet = creature.state.pos;
         let rules = &kind.rules;
-        let far = rules.senses.as_ref().map_or(0.0, reach);
+        let far = rules.reach;
         let mut near = Vec::new();
         let mut nearest = f32::INFINITY;
         for met in &self.players {
@@ -773,7 +775,7 @@ impl Creatures {
             }));
         }
         // Whoever struck it or its young matters, whatever its file says of that one's kind.
-        for blamed in creature.mind.blamed(self.now) {
+        for blamed in creature.mind.blamed(rules.blames, self.now) {
             if let Other::Creature(other) = blamed
                 && let Some(there) = self.all.get(&other)
                 && let Some(kind) = kinds.get(there.kind)
@@ -1096,7 +1098,8 @@ impl Creature {
             feet: state.pos,
             eyes: body.eyes,
             half: body.half_width,
-            loud: loudness(SimVel(state.vel), &state.movement).max(self.called.loud(now)),
+            loud: (kind.loud.moved(SimVel(state.vel), &state.movement)).max(self.called.loud(now)),
+            works: 0.0,
             sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
             is_nothing: false,
             lit: None,
@@ -1171,6 +1174,8 @@ const FLOOR_WITHIN: i32 = 12;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CreatureLimits>()
         .init_resource::<Kinds>()
+        .init_resource::<HowLoud>()
+        .init_resource::<WorldDaylight>()
         .init_resource::<ways::Ways>()
         .init_resource::<Spawns>()
         .init_resource::<BodyRules>()
@@ -1239,7 +1244,7 @@ type Sensed = (
 
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
-    (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
+    (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
     clock: Option<Res<'_, WorldClock>>,
     mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
@@ -1272,17 +1277,21 @@ fn step_creatures(
         items.as_ref()?.id_of(&held.name)
     };
     let met = met.map(
-        |(at, vel, movement, state, session, mode, (inventory, slot), _)| Met {
-            who: Other::Player(session.player),
-            kind: None,
-            feet: at.0,
-            eyes: bodies.of(state).eyes,
-            half: bodies.of(state).half_width,
-            loud: loudness(*vel, movement),
-            sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
-            is_nothing: !modes.rules(mode).sensed,
-            lit: None,
-            holds: in_hand(inventory, slot),
+        |(at, vel, movement, state, session, mode, (inventory, slot), _)| {
+            let (body, loud) = (bodies.of(state), loud.of_player(state, &bodies));
+            Met {
+                who: Other::Player(session.player),
+                kind: None,
+                feet: at.0,
+                eyes: body.eyes,
+                half: body.half_width,
+                loud: loud.moved(*vel, movement),
+                works: loud.work,
+                sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
+                is_nothing: !modes.rules(mode).sensed,
+                lit: None,
+                holds: in_hand(inventory, slot),
+            }
         },
     );
     creatures.meet(met.collect(), &kinds);

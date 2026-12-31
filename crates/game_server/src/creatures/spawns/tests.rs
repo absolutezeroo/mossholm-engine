@@ -19,6 +19,7 @@ struct Game {
     shipped: Shipped,
     world: VoxelWorld,
     sky: ServerSky,
+    daylight: Daylight,
     spawns: Spawns,
 }
 
@@ -31,6 +32,7 @@ impl Game {
             shipped,
             world: field(),
             sky: ServerSky::default(),
+            daylight: Daylight::DEFAULT,
             spawns,
         };
         game.look_up();
@@ -59,6 +61,7 @@ impl Game {
             sky: &self.sky,
             generator: None,
             hour,
+            daylight: self.daylight,
         }
     }
 
@@ -341,6 +344,21 @@ fn they_come_at_their_hours_and_where_it_is_dark_enough() {
     assert_eq!((count(hours, 12), count(hours, 23)), (0, 5));
     let dark = "where: (lit: (0, 7))";
     assert_eq!((count(dark, 12), count(dark, 23)), (0, 5));
+}
+
+/// The dark is what the file of the sky says it is.
+#[test]
+fn under_a_bright_night_nothing_of_the_dark_comes() {
+    let count = |night: u8| {
+        let mut game = Game::new(
+            "over_time: (every_s: 1, most_near: 5, near: 128, away: (16, 40)), where: (lit: (0, 7))",
+        );
+        game.daylight.night = night;
+        let mut creatures = Creatures::default();
+        game.time(&mut creatures, (0, 23 * HOUR), 60);
+        creatures.counts().0
+    };
+    assert_eq!((count(7), count(8)), (5, 0));
 }
 
 /// Under something alone: on a field, nowhere; in a hall under it, there.

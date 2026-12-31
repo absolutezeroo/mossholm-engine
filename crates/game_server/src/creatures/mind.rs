@@ -56,8 +56,6 @@ const NO_WAY_REST: u64 = 10 * TICK_HZ as u64;
 const GIVES_HOME_UP: u8 = 3;
 /// How many deeds are tried at one thought, when the first cannot be begun.
 const TRIED: usize = 3;
-/// How long one is on its guard against who struck it: it is told where that one is, in ticks.
-const FEARS_STRIKER: u64 = 30 * TICK_HZ as u64;
 /// A deed worth less than this is not begun.
 const LEAST_WORTH: f32 = 0.1;
 
@@ -736,12 +734,12 @@ impl Mind {
     }
 
     /// Who struck it last, and those a call or a blow made it feel something for, as long as they matter to it at the tick
-    /// `now`: each once.
-    pub fn blamed(&self, now: u64) -> BTreeSet<Other> {
+    /// `now`, `ticks` after they did it at the latest: each once. It is told where they are.
+    pub fn blamed(&self, ticks: u64, now: u64) -> BTreeSet<Other> {
         let harmed = self.inner.harmed;
-        let harmed = harmed.filter(|harmed| harmed.at + FEARS_STRIKER >= now);
+        let harmed = harmed.filter(|harmed| harmed.at + ticks >= now);
         (harmed.and_then(|harmed| harmed.by).into_iter())
-            .chain(self.inner.blamed(now))
+            .chain(self.inner.blamed(ticks, now))
             .collect()
     }
 

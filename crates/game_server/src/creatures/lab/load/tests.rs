@@ -20,7 +20,8 @@ fn played(content: &Shipped, kind: &str, count: u32, scene: Scene) -> CreatureLo
 fn of(content: &Shipped, load: &CreatureLoad) -> Result<CreatureLoadReport, CreatureLabError> {
     let day = first_day();
     let land = (&content.blocks, &content.bodies);
-    measure(&content.kinds, land, day.anchor(), load)
+    let days = (day.anchor(), Daylight::DEFAULT);
+    measure(&content.kinds, land, days, load)
 }
 
 fn line(report: &CreatureLoadReport, what: &str) -> f32 {

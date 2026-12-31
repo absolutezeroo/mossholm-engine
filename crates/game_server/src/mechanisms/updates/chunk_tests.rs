@@ -121,6 +121,8 @@ fn every_rule_goes_where_it_is_read() {
         holders: _,
         striking: _,
         lying: _,
+        noises: _,
+        daylight: _,
     } = &**rules;
     let empty = [
         collapse.is_empty(),

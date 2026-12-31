@@ -4,10 +4,12 @@
 //! It looks about every few ticks, the less often the farther the nearest player is, and at the few nearest
 //! only: a crowd costs no more than a handful.
 
+use bevy::prelude::Resource;
+use game_content::bodies::{BodyNoise, BodyNoises};
 use game_content::creatures::{CreatureSenses, Sight};
 use game_persistence::{MAX_CREATURE_TRUSTS, MAX_TRUST, StoredTrust};
 use game_protocol::{CreatureId, MoveInput, PlayerId};
-use game_sim::{GaugesHeld, MoveState, SimVel, TICK_HZ, VoxelWorld};
+use game_sim::{Bodies, BodyId, BodyState, GaugesHeld, MoveState, SimVel, TICK_HZ, VoxelWorld};
 use game_voxel::raycast::raycast_cells;
 use game_voxel::{
     BlockFlags, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos, raycast::RayCell,
@@ -23,25 +25,94 @@ use super::way::yaw_to;
 pub(super) const MOST_KNOWN: usize = 8;
 /// How many of those that are near it looks at, the nearest first.
 const MOST_LOOKED_AT: usize = 16;
-/// How long it remembers one it senses no more, in ticks.
-const REMEMBERS: u64 = 10 * TICK_HZ as u64;
 /// The most time one look counts for, in ticks: it did not look before that.
 const LOOK_COUNTS: u64 = TICK_HZ as u64;
-/// How long who made a gauge go up by a call or a blow counts as its cause, in ticks.
-const BLAMED: u64 = 30 * TICK_HZ as u64;
-/// How far a step, a run and a block broken or placed are heard, in blocks, by one that hears at 1.
-const STEP_HEARD: f32 = 8.0;
-pub(super) const RUN_HEARD: f32 = 16.0;
-pub(super) const WORK_HEARD: f32 = 24.0;
-/// What a wall leaves of how far one is heard.
-const THROUGH_A_WALL: f32 = 0.5;
-/// The light under which one is seen the least far, and from which it is seen as far as may be.
-const DARK: u8 = 4;
-const LIT: u8 = 9;
-/// What sneaking leaves of how far one is seen.
-const SNEAKING_SEEN: f32 = 0.5;
-/// What sleep leaves of how well it hears.
-pub(super) const ASLEEP_HEARS: f32 = 0.5;
+/// No noise is heard farther, in blocks, however loud it is and however well one hears: a look costs the chunks as
+/// far as anything may be sensed.
+pub(super) const MOST_HEARD: f32 = 72.0;
+
+/// How far what a body does is heard, in blocks, by one that hears at 1.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Loudness {
+    pub step: f32,
+    pub run: f32,
+    /// A block it breaks or places.
+    pub work: f32,
+}
+
+impl Loudness {
+    /// That of a body whose file says nothing of it, and of the engine's own.
+    pub const DEFAULT: Self = Self {
+        step: 8.0,
+        run: 16.0,
+        work: 24.0,
+    };
+
+    fn of(noise: BodyNoise) -> Self {
+        let blocks = |units: Option<i32>, otherwise: f32| {
+            units.map_or(otherwise, |units| units as f32 / SUB_BLOCK_UNITS as f32)
+        };
+        Self {
+            step: blocks(noise.step, Self::DEFAULT.step),
+            run: blocks(noise.run, Self::DEFAULT.run),
+            work: blocks(noise.work, Self::DEFAULT.work),
+        }
+    }
+
+    /// How far a body that moved so is heard.
+    pub(super) fn moved(self, vel: SimVel, movement: &MoveState) -> f32 {
+        let still = vel.0.x == 0 && vel.0.z == 0;
+        let held = |button: u8| movement.prev_buttons & button != 0;
+        if still || !movement.on_ground || movement.flying() || held(MoveInput::SNEAK) {
+            0.0
+        } else if held(MoveInput::SPRINT) {
+            self.run
+        } else {
+            self.step
+        }
+    }
+}
+
+/// How loud each body is, by its number ([`BodyId`]): those past the end are [`Loudness::DEFAULT`].
+#[derive(Resource, Clone, PartialEq, Debug, Default)]
+pub(crate) struct HowLoud(Vec<Loudness>);
+
+impl HowLoud {
+    /// Those of `noises`, among `bodies`.
+    pub(crate) fn new(noises: &BodyNoises, bodies: &Bodies) -> Self {
+        let mut all = Vec::new();
+        for (name, noise) in noises {
+            let Some(BodyId(id)) = bodies.named(name) else {
+                continue;
+            };
+            let place = usize::from(id);
+            if all.len() <= place {
+                all.resize(place + 1, Loudness::DEFAULT);
+            }
+            if let Some(loud) = all.get_mut(place) {
+                *loud = Loudness::of(*noise);
+            }
+        }
+        Self(all)
+    }
+
+    pub(super) fn of(&self, BodyId(id): BodyId) -> Loudness {
+        let own = self.0.get(usize::from(id)).copied();
+        own.unwrap_or(Loudness::DEFAULT)
+    }
+
+    /// That of a player whose body is held as `state` says: without it, the one players get among `bodies`.
+    pub(super) fn of_player(&self, state: Option<&BodyState>, bodies: &Bodies) -> Loudness {
+        self.of(state.map_or_else(|| bodies.players().body, |state| state.body))
+    }
+
+    /// How far the loudest thing that any body does is heard: no less than without a word of the packs.
+    pub(super) fn loudest(&self) -> f32 {
+        (self.0.iter())
+            .flat_map(|loud| [loud.step, loud.run, loud.work])
+            .fold(Loudness::DEFAULT.work, f32::max)
+    }
+}
 
 /// One that a creature may know of.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -79,6 +150,8 @@ pub(crate) struct Met {
     pub half: i32,
     /// How far it is heard, in blocks, by one that hears at 1.
     pub loud: f32,
+    /// The same of a block it breaks or places, for a player.
+    pub works: f32,
     pub sneaks: bool,
     /// A player whose mode is not `sensed`: watched, and nothing else.
     pub is_nothing: bool,
@@ -86,19 +159,6 @@ pub(crate) struct Met {
     pub lit: Option<u8>,
     /// What a player has in hand.
     pub holds: Option<ItemTypeId>,
-}
-
-/// How far the body that moved so is heard.
-pub(super) fn loudness(vel: SimVel, movement: &MoveState) -> f32 {
-    let still = vel.0.x == 0 && vel.0.z == 0;
-    let held = |button: u8| movement.prev_buttons & button != 0;
-    if still || !movement.on_ground || movement.flying() || held(MoveInput::SNEAK) {
-        0.0
-    } else if held(MoveInput::SPRINT) {
-        RUN_HEARD
-    } else {
-        STEP_HEARD
-    }
 }
 
 /// One it knows of.
@@ -148,10 +208,12 @@ pub(super) fn apart(one: SubBlockPos, other: SubBlockPos) -> f32 {
     (x * x + y * y + z * z).sqrt()
 }
 
-/// How far a creature with `senses` may sense anything, in blocks: beyond, nobody is looked at.
-pub(super) fn reach(senses: &CreatureSenses) -> f32 {
+/// How far a creature with `senses` may sense anything, in blocks, where the loudest noise is heard at `loudest`:
+/// beyond, nobody is looked at.
+pub(super) fn reach(senses: &CreatureSenses, loudest: f32) -> f32 {
     let sees = senses.sees.map_or(0.0, |sight| sight.range);
-    sees.max(senses.smells).max(senses.hears * WORK_HEARD)
+    let hears = (senses.hears * loudest).min(MOST_HEARD);
+    sees.max(senses.smells).max(hears)
 }
 
 /// How much one that has `trusts` trusts `player`, in thousandths.
@@ -222,16 +284,16 @@ pub(super) struct Sensing<'a> {
 impl Sensing<'_> {
     /// Whether `met` is sensed, at `far` blocks.
     fn senses(&self, by: &CreatureSenses, met: &Met, far: f32) -> bool {
-        let hears = met.loud * by.hears * if self.asleep { ASLEEP_HEARS } else { 1.0 };
+        let hears = met.loud * by.hears * if self.asleep { by.asleep } else { 1.0 };
         far <= by.smells
-            || far <= hears * THROUGH_A_WALL
+            || far <= hears * by.through_walls
             || (far <= hears && self.nothing_hides(met))
             || (!self.asleep && by.sees.is_some_and(|sight| self.sees(sight, met, far)))
     }
 
     fn sees(&self, sight: Sight, met: &Met, far: f32) -> bool {
-        let sneaks = if met.sneaks { SNEAKING_SEEN } else { 1.0 };
-        let range = sight.range * sneaks * shown(sight.dark, met.lit);
+        let sneaks = if met.sneaks { sight.sneaking } else { 1.0 };
+        let range = sight.range * sneaks * shown(sight, met.lit);
         far <= range
             && turned_from((self.feet, self.yaw), met.feet) <= sight.angle / 2.0
             && self.nothing_hides(met)
@@ -246,11 +308,13 @@ impl Sensing<'_> {
     }
 }
 
-/// What is left of how far one is seen, `lit` being the light where it is, for one of whose sight the dark leaves
-/// `dark`.
-fn shown(dark: f32, lit: Option<u8>) -> f32 {
+/// What the light where one is leaves of how far `sight` sees it.
+fn shown(sight: Sight, lit: Option<u8>) -> f32 {
+    let (Sight { dark, .. }, (dim, whole)) = (sight, sight.lit);
     lit.map_or(1.0, |lit| {
-        let share = f32::from(lit.saturating_sub(DARK)) / f32::from(LIT - DARK);
+        // The file was checked: the first is under the second.
+        let share =
+            f32::from(lit.saturating_sub(dim)) / f32::from(whole.saturating_sub(dim).max(1));
         dark + (1.0 - dark) * share.min(1.0)
     })
 }
@@ -337,7 +401,8 @@ impl Inner {
                 self.knows.push(Known::new(met, now));
             }
         }
-        self.knows.retain(|known| known.at + REMEMBERS > now);
+        self.knows
+            .retain(|known| known.at + ask.rules.remembers > now);
         // The last sensed, then the nearest.
         self.knows.sort_by(|one, other| {
             let far = |known: &Known| apart(known.met.feet, from.feet);
@@ -414,11 +479,11 @@ impl Inner {
         }
     }
 
-    /// Those that are the cause of one of its gauges at the tick `now` for what they did.
-    pub fn blamed(&self, now: u64) -> impl Iterator<Item = Other> + '_ {
+    /// Those that are the cause of one of its gauges at the tick `now` for what they did in the last `ticks`.
+    pub fn blamed(&self, ticks: u64, now: u64) -> impl Iterator<Item = Other> + '_ {
         let blames = self.blames.iter();
         blames
-            .filter(move |blame| blame.at + BLAMED > now)
+            .filter(move |blame| blame.at + ticks > now)
             .map(|blame| blame.who)
     }
 
@@ -557,7 +622,7 @@ impl Inner {
                     let blamed = self.blames.iter().filter(|blame| {
                         blame.gauge == *gauge
                             && blame.who == known.met.who
-                            && blame.at + BLAMED > ask.now
+                            && blame.at + ask.rules.blames > ask.now
                     });
                     felt.chain(blamed.map(|blame| blame.by as f32))
                         .reduce(|one, other| one + other)

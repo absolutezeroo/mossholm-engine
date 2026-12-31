@@ -31,6 +31,13 @@ type Files<'a> = &'a [(&'a str, &'a str)];
 
 /// The skies of `(pack, what it needs, its `world_sky`, its files)`.
 fn load(packs: &[(&str, &[&str], Option<&str>, Files<'_>)]) -> Result<PackSkies, Vec<String>> {
+    load_all(packs).map(|loaded| loaded.skies)
+}
+
+/// The same, with the light of the worlds' sky.
+fn load_all(
+    packs: &[(&str, &[&str], Option<&str>, Files<'_>)],
+) -> Result<LoadedSkies, Vec<String>> {
     let manifests: Vec<PackManifest> = packs
         .iter()
         .map(|(id, needs, sky, _)| manifest(id, needs, *sky))
@@ -115,6 +122,39 @@ fn an_empty_sky_is_noon_for_ever() {
     let none = load(&[("a", &[], None, &[])]).unwrap();
     assert_eq!(none, PackSkies::default());
     assert_eq!(none.world(), None);
+}
+
+/// The light of the worlds' sky, beside its rules: another pack may say it whole, and no client is told.
+#[test]
+fn the_light_that_falls_is_read_for_the_server() {
+    let light = |file: &str, more: &str| {
+        let (game, add_on): (Files<'_>, Files<'_>) = (
+            &[("day.ron", file), ("other.ron", "(daylight: (night: 1))")],
+            &[("more.ron", more)],
+        );
+        let loaded = load_all(&[("a", &[], Some("day"), game), ("c", &["a"], None, add_on)]);
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.skies.world().unwrap().1, &SkyRules::default());
+        loaded.daylight
+    };
+    let nothing = r#"(extends: "a:day")"#;
+    assert_eq!(light("()", nothing), Daylight::DEFAULT);
+    assert_eq!(light("(daylight: ())", nothing), Daylight::DEFAULT);
+    let bright = Daylight {
+        night: 8,
+        dawn: (3_500, 5_000),
+        ..Daylight::DEFAULT
+    };
+    let says = "(daylight: (night: 8, dawn: (3.5, 5)))";
+    assert_eq!(light(says, nothing), bright);
+    // Replaced whole.
+    let again = r#"(extends: "a:day", daylight: (night: 0))"#;
+    let dark = Daylight {
+        night: 0,
+        ..Daylight::DEFAULT
+    };
+    assert_eq!(light(says, again), dark);
+    assert_eq!(load_all(&[]).unwrap().daylight, Daylight::DEFAULT);
 }
 
 /// A sky that no pack gives worlds is loaded all the same, so that what is wrong with it is said.
@@ -244,6 +284,23 @@ fn every_rule_refuses_what_breaks_it() {
             "`a:x` never comes",
         ),
         ("(night: 3)".to_owned(), "night"),
+        ("(daylight: (night: 16))".to_owned(), "a `night` past 15"),
+        (
+            "(daylight: (dawn: (5, 5)))".to_owned(),
+            "each after the one before it",
+        ),
+        (
+            "(daylight: (dawn: (5, 18)))".to_owned(),
+            "each after the one before it",
+        ),
+        (
+            "(daylight: (dusk: (17, 24.001)))".to_owned(),
+            "each after the one before it",
+        ),
+        (
+            "(daylight: (dusk: (NaN, 20)))".to_owned(),
+            "each after the one before it",
+        ),
         (" ".repeat(MAX_SKY_FILE_BYTES + 1), "bytes, at most"),
     ];
     for (file, expected) in cases {

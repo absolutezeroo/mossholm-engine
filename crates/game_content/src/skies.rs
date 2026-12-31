@@ -6,6 +6,9 @@
 //! from them. `assets/skies/<name>.ron` holds its **looks**, which only a client reads
 //! ([`looks`]).
 //!
+//! One entry of the rules' file is neither: how much light falls by the hour ([`Daylight`]), by which the
+//! server alone goes.
+//!
 //! A file of either kind that says what it `extends` is no sky of its own: it adds to a sky of its
 //! pack, or of one it depends on. What a file writes fills *slots* (`slots`): a biome, a weather, the
 //! day. Two packs that fill the same one are refused, unless one depends on the other: then it
@@ -21,7 +24,7 @@ mod slots;
 mod tests;
 
 pub use draw::secret_draw;
-pub use load::load_skies;
+pub use load::{Daylight, LoadedSkies, load_skies};
 pub use rules::{
     BiomeSky, NamedPart, PackSkies, PackSkiesError, Precipitation, SkyRules, WeatherRules,
 };

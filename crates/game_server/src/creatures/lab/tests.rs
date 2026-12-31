@@ -17,7 +17,7 @@ fn lived(content: &Shipped, kinds: &[(&str, u32)], days: f32) -> CreatureLabRepo
 fn of(content: &Shipped, lab: &CreatureLab) -> Result<CreatureLabReport, CreatureLabError> {
     let day = first_day();
     let land = (&content.blocks, &content.bodies, &content.harms);
-    live(&content.kinds, land, day.anchor(), lab)
+    live(&content.kinds, land, (day.anchor(), Daylight::DEFAULT), lab)
 }
 
 /// The game's day, from the first tick of a world on.
