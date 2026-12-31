@@ -48,12 +48,13 @@ use std::fmt;
 
 use game_voxel::{
     BlockRegistry,
+    motion::LyingMotion,
     registry::{BlockType, ShapeTables},
 };
 
 use crate::bodies::PackBodies;
 use crate::gauges::GaugeTable;
-use crate::items::{ItemRegistry, Strikes};
+use crate::items::{ItemRegistry, Placing, Strikes};
 use crate::modes::ModeTable;
 use crate::recipes::RecipeTable;
 use crate::screens::ScreenDefs;
@@ -61,7 +62,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 41;
+pub const CONTENT_HASH_VERSION: u8 = 42;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -240,9 +241,10 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 }
 
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
-/// of the uses it takes, one of the name of the block it places, one of its tool, one of how it is
-/// consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
-/// spares blocks (version 31) and an option of how it strikes (ADR 0101, version 37). After them all, an
+/// of the uses it takes, one of the name of the block it places, what it asks for that (version 42), its tools, one for each class (a list since
+/// version 42), an option of how it is consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
+/// spares blocks (version 31), an option of how it strikes (ADR 0101, version 37) and how its stacks move (ADR 0091,
+/// version 42). After them all, an
 /// option of how a bare hand strikes (version 38).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
@@ -263,14 +265,12 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
                 string(block, out);
             }
         }
-        match &item.tool {
-            None => out.push(0),
-            Some(tool) => {
-                out.push(1);
-                string(&tool.class, out);
-                out.push(tool.tier);
-                varint(usize::from(tool.speed), out);
-            }
+        encode_placing(&item.placing, out);
+        varint(item.tools.len(), out);
+        for tool in &item.tools {
+            string(&tool.class, out);
+            out.push(tool.tier);
+            varint(usize::from(tool.speed), out);
         }
         match &item.consumed {
             None => out.push(0),
@@ -291,8 +291,27 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
         }
         out.push(u8::from(item.spares_blocks));
         encode_strikes(item.strikes.as_ref(), out);
+        encode_motion(&item.lies, out);
     }
     encode_strikes(items.hand(), out);
+}
+
+/// What an item asks to place its block: how many go, an option of how far, the blocks it goes on.
+fn encode_placing(placing: &Placing, out: &mut Vec<u8>) {
+    // A number, an option of one and names: nothing postcard may refuse.
+    let told = (placing.consumes, placing.range, &placing.on);
+    out.extend(postcard::to_stdvec(&told).unwrap_or_default());
+}
+
+/// How a stack of an item moves: its weight, an option of what is out of a fluid, its bounce, its slides.
+fn encode_motion(motion: &LyingMotion, out: &mut Vec<u8>) {
+    varint(usize::from(motion.gravity), out);
+    match motion.floats {
+        None => out.push(0),
+        Some(share) => out.extend([1, share]),
+    }
+    out.push(motion.bounce);
+    varint(usize::from(motion.slides), out);
 }
 
 fn encode_strikes(strikes: Option<&Strikes>, out: &mut Vec<u8>) {
@@ -785,12 +804,19 @@ mod tests {
     type ToolTuple = (String, u8, u16);
     type ConsumedTuple = (u32, Vec<(String, i32)>);
     type ItemTuple = (
-        (String, u16, Option<u16>, Option<String>),
-        Option<ToolTuple>,
+        (
+            String,
+            u16,
+            Option<u16>,
+            Option<String>,
+            (u16, Option<i32>, Vec<String>),
+        ),
+        Vec<ToolTuple>,
         Option<ConsumedTuple>,
         Option<(u32, String)>,
         bool,
         Option<crate::items::Strikes>,
+        (u16, Option<u8>, u8, u16),
     );
 
     #[test]
@@ -833,25 +859,37 @@ mod tests {
                         max_stack,
                         durability,
                         places,
-                        tool,
+                        placing,
+                        tools,
                         consumed,
                         cooldown,
                         holds: _,
                         spares_blocks,
                         strikes,
+                        lies,
                     },
                 )| {
-                    let tool = tool
-                        .as_ref()
-                        .map(|tool| (tool.class.clone(), tool.tier, tool.speed));
+                    let tools: Vec<_> = (tools.iter())
+                        .map(|tool| (tool.class.clone(), tool.tier, tool.speed))
+                        .collect();
                     let consumed = (consumed.as_ref())
                         .map(|consumed| (consumed.takes_ms, consumed.while_under.clone()));
                     let uses = durability.as_ref().map(|durability| durability.max);
-                    let first = (name.clone(), *max_stack, uses, places.clone());
+                    let placing = (placing.consumes, placing.range, placing.on.clone());
+                    let first = (name.clone(), *max_stack, uses, places.clone(), placing);
                     let cooldown = (cooldown.as_ref())
                         .map(|cooldown| (cooldown.lasts_ms, cooldown.group.clone()));
                     let strikes = strikes.clone();
-                    (first, tool, consumed, cooldown, *spares_blocks, strikes)
+                    let lies = (lies.gravity, lies.floats, lies.bounce, lies.slides);
+                    (
+                        first,
+                        tools,
+                        consumed,
+                        cooldown,
+                        *spares_blocks,
+                        strikes,
+                        lies,
+                    )
                 },
             )
             .collect();

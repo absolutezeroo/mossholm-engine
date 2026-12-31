@@ -98,7 +98,7 @@ fn a_hand_holds_what_it_says_and_nothing_else() {
     let (mut app, bone) = world();
     app.update();
     assert_eq!(in_hand(&app, bone), None);
-    let tool = item(&app, |item| item.tool.is_some());
+    let tool = item(&app, |item| !item.tools.is_empty());
     let block = item(&app, |item| item.places.is_some());
     hold(&mut app, Some(tool));
     let first = in_hand(&app, bone).unwrap();
@@ -122,7 +122,7 @@ fn an_item_is_built_once_for_every_hand() {
         .spawn((Character, LocalPlayer, GlobalTransform::default()))
         .id();
     let other = player(&mut app, other);
-    let tool = item(&app, |item| item.tool.is_some());
+    let tool = item(&app, |item| !item.tools.is_empty());
     hold(&mut app, Some(tool));
     assert_eq!(in_hand(&app, bone), in_hand(&app, other));
     assert_eq!(app.world().resource::<Assets<CharacterMaterial>>().len(), 1);
@@ -133,7 +133,7 @@ fn an_item_is_built_once_for_every_hand() {
 #[test]
 fn looks_read_again_are_drawn_and_the_old_ones_let_go() {
     let (mut app, bone) = world();
-    let tool = item(&app, |item| item.tool.is_some());
+    let tool = item(&app, |item| !item.tools.is_empty());
     hold(&mut app, Some(tool));
     let first = in_hand(&app, bone).unwrap();
     app.world_mut().resource_mut::<ItemLooks>().set_changed();
@@ -251,7 +251,7 @@ fn an_item_is_held_another_way_in_first_person() {
         assert_eq!(in_hand(&app, bone), mesh);
     }
     // Another item, taken while in first person.
-    let tool = item(&app, |item| item.tool.is_some());
+    let tool = item(&app, |item| !item.tools.is_empty());
     hold(&mut app, Some(tool));
     assert_eq!(held(&app), Places::new(None, UPRIGHT).first_person);
 }

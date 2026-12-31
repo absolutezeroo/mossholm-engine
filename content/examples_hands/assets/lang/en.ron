@@ -1,0 +1,7 @@
+// The words of this pack in English (ADR 0073).
+(
+    texts: {
+        "examples_hands.item.auger": "Auger",
+        "examples_hands.item.stake": "Stake",
+    },
+)

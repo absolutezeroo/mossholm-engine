@@ -8,6 +8,7 @@ use game_voxel::{BlockId, BlockPos, Cell};
 use super::check::{check, worked};
 use super::decisions::{EditDecision, ObservedEdit};
 use super::judge::{Ask, Doing, Judge};
+use super::means::Unmet;
 use super::{EditContext, EditRejection, FrameEdits, Requester, check::broken};
 use crate::mechanisms::EditRecord;
 use crate::world::ChunkMessages;
@@ -30,7 +31,7 @@ impl FrameEdits {
             host,
             editor,
             asked_at,
-            stocked,
+            unmet,
             areas,
             judge,
             holds,
@@ -64,10 +65,12 @@ impl FrameEdits {
                     Err(EditRejection::NotSaving)
                 } else if kept_out {
                     Err(EditRejection::Forbidden)
-                } else if !stocked && matches!(edit, Edit::Place { .. }) {
-                    Err(EditRejection::NotHeld(cell))
-                } else if !stocked && matches!(edit, Edit::Scoop { .. } | Edit::Pour { .. }) {
-                    Err(EditRejection::NoRoom(cell))
+                } else if let Some(unmet) = unmet {
+                    Err(match unmet {
+                        Unmet::NotHeld => EditRejection::NotHeld(cell),
+                        Unmet::NoRoom => EditRejection::NoRoom(cell),
+                        Unmet::WrongGround => EditRejection::WrongGround(cell),
+                    })
                 } else if let Some(chunk) = uncached {
                     // Checked before anything is applied: an edit is accepted only when its
                     // change can be broadcast. Never expected (world and cache

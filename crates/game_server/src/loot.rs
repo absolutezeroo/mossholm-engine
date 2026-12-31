@@ -492,10 +492,7 @@ impl Names<'_> {
                 .filter_map(|item| self.items.id_of(item))
                 .collect(),
             LootTool::Class(wanted) => (self.items.iter())
-                .filter(|(_, item)| {
-                    (item.tool.as_ref())
-                        .is_some_and(|tool| tool.class == wanted.class && tool.tier >= wanted.tier)
-                })
+                .filter(|(_, item)| item.is_tool(&wanted.class, wanted.tier))
                 .map(|(id, _)| id)
                 .collect(),
         }

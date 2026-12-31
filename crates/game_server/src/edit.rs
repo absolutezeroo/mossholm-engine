@@ -77,8 +77,8 @@ mod stock;
 mod systems;
 pub use stock::AsksNoInventory;
 pub(crate) use stock::{
-    BlockStock, Carried, HandStock, InUse, OwedUses, RoomStock, ToolStock, UseStock, WorkCost,
-    Worked,
+    AskingHand, AskingStack, BlockStock, Carried, HandStock, InUse, OwedUses, RoomStock, ToolStock,
+    UseStock, WorkCost, Worked,
 };
 pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits, wake_creatures};
 
@@ -88,6 +88,7 @@ pub(crate) use gone::{Breaker, Gives, Gone};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
 pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
+pub(crate) use means::Unmet;
 
 use crate::mechanisms::EditRecord;
 use crate::world::{BlockData, BlockFluids, BlockWork, ChunkSaves, DataGone};
@@ -148,8 +149,8 @@ pub(crate) struct Requester<'a> {
     pub editor: Option<Editor>,
     /// The tick its client says it made the edit at ([`EditLimiter::made_at`]).
     pub asked_at: Tick,
-    /// Whether its player may pay for what a placement puts down ([`stock`]).
-    pub stocked: bool,
+    /// What its player, or what is in hand, keeps it from ([`means`]).
+    pub unmet: Option<Unmet>,
     /// The areas mods protect, when a server has any.
     pub areas: Option<&'a Areas>,
     /// Who may refuse an edit the rules would take, when a server has one.

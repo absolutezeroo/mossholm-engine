@@ -446,16 +446,12 @@ impl CharacterAnimations {
     /// What goes with consuming `item`: the entry for it, else for its class, else for anything.
     #[must_use]
     pub fn consumes(&self, item: &ItemType) -> Option<&ConsumeClip> {
-        let class = (item.tool.as_ref()).map(|tool| InHand::Class(tool.class.clone()));
-        [
-            Some(InHand::Item(item.name.clone())),
-            class,
-            Some(InHand::Anything),
-        ]
-        .iter()
-        .flatten()
-        .find_map(|with| self.consume.get(with))
-        .map(|filled| &filled.clip)
+        let classes = (item.tools.iter()).map(|tool| InHand::Class(tool.class.clone()));
+        std::iter::once(InHand::Item(item.name.clone()))
+            .chain(classes)
+            .chain([InHand::Anything])
+            .find_map(|with| self.consume.get(&with))
+            .map(|filled| &filled.clip)
     }
 
     /// The models that only give clips, from the content folder, each with a file that names it.
@@ -520,9 +516,7 @@ impl CharacterAnimations {
     pub fn about_nothing(&self, items: &ItemRegistry) -> Vec<String> {
         let known = |with: &InHand| match with {
             InHand::Anything => true,
-            InHand::Class(class) => items
-                .iter()
-                .any(|(_, item)| item.tool.as_ref().is_some_and(|tool| tool.class == *class)),
+            InHand::Class(class) => items.iter().any(|(_, item)| item.is_tool(class, 0)),
             InHand::Item(name) => items.id_of(name).is_some(),
         };
         self.of_the_hand()

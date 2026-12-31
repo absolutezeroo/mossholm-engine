@@ -365,10 +365,8 @@ fn held(names: &Names<'_>, pack: &PackManifest, by: &LootTool) -> Result<Vec<Ite
         LootTool::Class(of) => of,
     };
     crate::gauges::may_name(pack, "class of tools", &of.class)?;
-    let tools = names.loaded.items.iter().filter(|(_, item)| {
-        let tool = item.tool.as_ref();
-        tool.is_some_and(|tool| tool.class == of.class && tool.tier >= of.tier)
-    });
+    let items = names.loaded.items.iter();
+    let tools = items.filter(|(_, item)| item.is_tool(&of.class, of.tier));
     let tools: BTreeSet<ItemTypeId> = tools.map(|(id, _)| id).collect();
     if tools.is_empty() {
         let (class, tier) = (&of.class, of.tier);

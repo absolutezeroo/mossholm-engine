@@ -40,6 +40,9 @@ pub enum EditRejection {
     /// A placement by a player who holds none of it.
     #[error("the block placed at {0:?} is not in the inventory")]
     NotHeld(BlockPos),
+    /// A placement by an item that goes on other blocks (`places`, `on`).
+    #[error("the item in hand is not placed on what {0:?} stands against")]
+    WrongGround(BlockPos),
     /// One of several items would become another, by a fluid taken or poured, which no slot has room for.
     #[error("no room for what the item in hand becomes at {0:?}")]
     NoRoom(BlockPos),

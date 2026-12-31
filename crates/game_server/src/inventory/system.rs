@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::{ItemType, mended};
+use game_content::items::{ItemType, Placing, mended};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
@@ -27,8 +27,8 @@ use super::{
     WornItems,
 };
 use crate::edit::{
-    BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses, RoomStock, ToolStock,
-    UseStock, WorkCost, Worked,
+    AskingHand, AskingStack, BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses,
+    RoomStock, ToolStock, UseStock, WorkCost, Worked,
 };
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
@@ -608,11 +608,12 @@ impl ItemSystem<'_, '_> {
         };
         // A stack with stacks inside is never spent, one with data only as the one in the hand.
         let places = |held: &HeldStack| placed_by(items, blocks, &held.name) == Some(block);
-        let plain = |held: &HeldStack| held.is_plain() && places(held);
+        let asks = |held: &HeldStack| placing(items, &held.name);
+        let plain = |held: &HeldStack| held.is_plain() && places(held) && asks(held).is_plain();
         let in_hand = inventory.get(selected);
         let found = if held_data {
             in_hand
-                .filter(|held| held.data.is_some() && !held.holds_stacks() && places(held))
+                .filter(|held| !held.holds_stacks() && places(held))
                 .map(|held| (selected, held))
         } else {
             in_hand
@@ -621,6 +622,9 @@ impl ItemSystem<'_, '_> {
                 .or_else(|| inventory.iter().find(|(_, held)| plain(held)))
         };
         let Some((slot, held)) = found else {
+            return;
+        };
+        let Some(count) = NonZeroU16::new(asks(held).consumes.min(held.quantity.get())) else {
             return;
         };
         let op = ItemOp::Destroy {
@@ -632,7 +636,7 @@ impl ItemSystem<'_, '_> {
                 },
                 quantity: held.quantity,
             },
-            count: NonZeroU16::MIN,
+            count,
         };
         if self.saves.record_item_op(op.clone()) {
             actions::apply(&mut inventory, &op);
@@ -1563,12 +1567,19 @@ fn placed_by(items: &Items, blocks: &BlockRegistry, name: &str) -> Option<BlockI
     blocks.default_state(blocks.type_of(item.places.as_deref()?)?)
 }
 
+/// What the item `name` asks to place its block.
+fn placing<'a>(items: &'a Items, name: &str) -> &'a Placing {
+    let item = items.id_of(name).and_then(|item| items.get(item));
+    item.map_or(&Placing::PLAIN, |item| &item.placing)
+}
+
 /// What [`count_stocks`] writes of one player.
 type Counted = (
     &'static Inventory,
     &'static SelectedSlot,
     &'static mut BlockStock,
     &'static mut HandStock,
+    &'static mut AskingHand,
     &'static mut ToolStock,
     &'static mut UseStock,
     &'static mut RoomStock,
@@ -1588,8 +1599,9 @@ pub(crate) fn count_stocks(
     };
     let pours = recipes.as_deref().map(|recipes| recipes.0.worked().pours());
     let slots = limits.map_or(0, |limits| limits.slots);
-    for (inventory, selected, mut stock, mut hand, mut tools, mut in_use, mut room) in &mut players
-    {
+    for (inventory, selected, stock, hand, asking, tools, in_use, room) in &mut players {
+        let (mut stock, mut hand, mut asking) = (stock, hand, asking);
+        let (mut tools, mut in_use, mut room) = (tools, in_use, room);
         in_use.0 = inventory.get(selected.0).and_then(|held| {
             let id = items.id_of(&held.name)?;
             let kind = items.get(id).filter(|kind| !kind.is_worn_out(held.wear))?;
@@ -1626,7 +1638,7 @@ pub(crate) fn count_stocks(
                 let kind = items.get(id)?;
                 let left = (kind.durability.as_ref())
                     .map_or(u32::MAX, |wears| wears.max.saturating_sub(held.wear).into());
-                (kind.tool.is_some() && left > 0).then_some((id, left))
+                (!kind.tools.is_empty() && left > 0).then_some((id, left))
             })
             .fold(BTreeMap::new(), |mut tools, (id, left)| {
                 let all: &mut u32 = tools.entry(id).or_default();
@@ -1635,24 +1647,45 @@ pub(crate) fn count_stocks(
             });
         stock.0.clear();
         for (_, held) in inventory.iter().filter(|(_, held)| held.is_plain()) {
-            if let Some(block) = placed_by(&items, &blocks, &held.name) {
+            if placing(&items, &held.name).is_plain()
+                && let Some(block) = placed_by(&items, &blocks, &held.name)
+            {
                 let left = stock.0.entry(block).or_default();
                 *left = left.saturating_add(u32::from(held.quantity.get()));
             }
         }
-        // The stack in the hand, when it has data and places a block that keeps some.
-        hand.0 = inventory
-            .get(selected.0)
-            .filter(|held| !held.holds_stacks())
-            .and_then(|held| {
-                let block = placed_by(&items, &blocks, &held.name)?;
-                keeping.as_ref()?.kind_of(&blocks, block).ok()?;
-                Some(Carried {
-                    block,
-                    left: held.quantity.get().into(),
-                    data: held.data.as_ref()?.bytes().into(),
-                })
-            });
+        let in_hand = (inventory.get(selected.0)).filter(|held| !held.holds_stacks());
+        let keeps = |block| {
+            let keeping = keeping.as_ref()?;
+            keeping.kind_of(&blocks, block).ok()
+        };
+        // The stack in the hand, when its item asks something to place its block, one that keeps the data there is.
+        asking.0 = in_hand.and_then(|held| {
+            let kind = items.id_of(&held.name)?;
+            let each = Some(placing(&items, &held.name)).filter(|asks| !asks.is_plain())?;
+            let block = placed_by(&items, &blocks, &held.name)?;
+            let data = held.data.as_ref().map(|data| data.bytes().into());
+            if data.is_some() {
+                keeps(block)?;
+            }
+            Some(AskingStack {
+                block,
+                kind,
+                left: held.quantity.get().into(),
+                each: each.consumes,
+                data,
+            })
+        });
+        // Else, when it has data and places a block that keeps some.
+        hand.0 = in_hand.filter(|_| asking.0.is_none()).and_then(|held| {
+            let block = placed_by(&items, &blocks, &held.name)?;
+            keeps(block)?;
+            Some(Carried {
+                block,
+                left: held.quantity.get().into(),
+                data: held.data.as_ref()?.bytes().into(),
+            })
+        });
     }
 }
 

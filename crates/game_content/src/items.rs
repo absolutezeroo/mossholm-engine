@@ -13,6 +13,7 @@ mod held;
 mod holders;
 mod load;
 mod lying;
+mod places;
 mod pours;
 mod strikes;
 mod tags;
@@ -23,7 +24,8 @@ mod worn;
 
 use game_voxel::{
     AIR_NAME, BlockRegistry, ItemTypeId,
-    mining::Tool,
+    mining::{MAX_TOOL_CLASSES, Tool},
+    motion::LyingMotion,
     registry::{MAX_BLOCK_NAME_LEN, is_valid_name},
 };
 
@@ -38,9 +40,11 @@ pub(crate) use holders::Taken;
 pub use holders::{HolderItems, MAX_HOLDER_NAMES};
 pub(crate) use load::{ItemBlock, ItemPack, ItemRules, LoadedItems, load_hand, load_items};
 pub use lying::{
-    LIES_S, LiesFor, LyingItems, LyingRules, MAX_SURVIVED, MAX_TAKEN_WITHIN, TAKEN_AFTER_MS,
-    TAKEN_WITHIN, THROWER_WAITS_MS,
+    JOINS_WITHIN, LIES_S, LiesFor, LyingItems, LyingRules, MAX_JOINS_WITHIN, MAX_SURVIVED,
+    MAX_TAKEN_WITHIN, MotionRules, TAKEN_AFTER_MS, TAKEN_WITHIN, THROWER_WAITS_MS,
 };
+pub(crate) use places::TaggedBlocks;
+pub use places::{MAX_PLACED_ON, PLACES_WITHIN, PlacesRules, Placing};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{
     BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_PUSH, MAX_STRUCK, STRIKE_REACH,
@@ -72,8 +76,11 @@ pub struct ItemType {
     pub durability: Option<Durability>,
     /// The block it places, by name: placing picks the state (ADR 0035).
     pub places: Option<String>,
-    /// What it gives to mining (ADR 0023); `None`: it mines as a hand does.
-    pub tool: Option<Tool>,
+    /// What it asks for that, plain for an item that places nothing.
+    pub placing: Placing,
+    /// What it gives to mining (ADR 0023), each of its own class, the one the hand shows first; none: it mines as a
+    /// hand does.
+    pub tools: Vec<Tool>,
     /// How it is consumed; `None` for an item that is not (ADR 0086).
     pub consumed: Option<Consumed>,
     /// What its player waits for after a use; `None` for an item used again at once.
@@ -85,9 +92,36 @@ pub struct ItemType {
     pub holds: Option<Holds>,
     /// Whether blocks that would go at once are left alone by whoever holds it (`ModeRules::breaks_at_once`).
     pub spares_blocks: bool,
+    /// How a stack of it moves while it lies in the world (ADR 0091).
+    pub lies: LyingMotion,
 }
 
 impl ItemType {
+    /// The item `name` that does nothing, in stacks of [`DEFAULT_STACK`].
+    #[must_use]
+    pub fn plain(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            max_stack: DEFAULT_STACK,
+            durability: None,
+            places: None,
+            placing: Placing::PLAIN,
+            tools: Vec::new(),
+            consumed: None,
+            cooldown: None,
+            strikes: None,
+            holds: None,
+            spares_blocks: false,
+            lies: LyingMotion::DEFAULT,
+        }
+    }
+
+    /// Whether it is a tool of `class`, of `tier` at least.
+    #[must_use]
+    pub fn is_tool(&self, class: &str, tier: u8) -> bool {
+        Tool::of_class(&self.tools, class).is_some_and(|tool| tool.tier >= tier)
+    }
+
     /// How many uses it takes; `None` for an item that does not wear.
     pub fn uses(&self) -> Option<u16> {
         self.durability.as_ref().map(|durability| durability.max)
@@ -167,9 +201,11 @@ pub enum ItemError {
     NotABlock { name: String, block: String },
     #[error(
         "item `{0}`: a `tool` takes a `class` named `namespace:name` and a `speed` of 100 to \
-         10000 percent"
+         10000 percent, and is of 1 to {MAX_TOOL_CLASSES} classes, each once"
     )]
     BadTool(String),
+    #[error("item `{name}`: `places`: {problem}")]
+    BadPlaces { name: String, problem: String },
     #[error("item `{name}`: `consumed`: {problem}")]
     BadConsumed { name: String, problem: String },
     #[error("item `{name}`: `held`: {problem}")]
@@ -221,7 +257,17 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
             return Err(ItemError::HoldsAndStacks(name()));
         }
     }
-    if item.tool.as_ref().is_some_and(|tool| !tool.is_valid()) {
+    let placing = item.placing.problem().or_else(|| {
+        let idle = item.places.is_none() && !item.placing.is_plain();
+        idle.then(|| "it places nothing".to_owned())
+    });
+    if let Some(problem) = placing {
+        return Err(ItemError::BadPlaces {
+            name: name(),
+            problem,
+        });
+    }
+    if !Tool::are_valid(&item.tools) {
         return Err(ItemError::BadTool(name()));
     }
     if let Some(problem) = item.consumed.as_ref().and_then(Consumed::problem) {
@@ -240,6 +286,12 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
         return Err(ItemError::BadStrikes {
             name: name(),
             problem,
+        });
+    }
+    if !item.lies.is_valid() {
+        return Err(ItemError::BadLies {
+            name: name(),
+            problem: "a `motion` out of its bounds".to_owned(),
         });
     }
     match &item.places {

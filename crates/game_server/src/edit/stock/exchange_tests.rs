@@ -12,16 +12,8 @@ const CELL: (BlockPos, BlockId) = (BlockPos::new(1, 2, 3), BlockId(4));
 /// Two items: the first in stacks of 16, the second in stacks of `most`.
 fn items(most: u16) -> ItemRegistry {
     let item = |name: &str, max_stack| ItemType {
-        name: name.to_owned(),
         max_stack,
-        durability: None,
-        places: None,
-        tool: None,
-        consumed: None,
-        cooldown: None,
-        holds: None,
-        spares_blocks: false,
-        strikes: None,
+        ..ItemType::plain(name)
     };
     let registry = game_content::test_support::shipped_registry();
     ItemRegistry::new(vec![item("a:empty", 16), item("a:full", most)], &registry).unwrap()

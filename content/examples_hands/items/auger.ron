@@ -1,0 +1,9 @@
+// A tool of two classes: it digs rock as a pickaxe does and ground as a shovel does, each at its own speed. The arm
+// plays the clip of the first one.
+(
+    durability: (max: 400),
+    tool: [
+        (class: "mossholm_survival:pickaxe", tier: 2, speed: 500),
+        (class: "mossholm_survival:shovel", tier: 2, speed: 300),
+    ],
+)

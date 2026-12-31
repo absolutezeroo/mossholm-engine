@@ -56,13 +56,14 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Items
 
 - **Files**: `items`, `item-tags`, `item-looks`, `every-item`
-- **Data**: stack, wear, tools, what consuming does, cooldown, what it does held, fuel, blows.
+- **Data**: stack, wear, tools of one class or several, what it asks to place its block (how many, how far, on what), what consuming
+  does, cooldown, what it does held, fuel, blows. In the code: the arm plays the clip of the first class that has one.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
 - **Shown**: models, tooltips and sounds of packs; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
-- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`
+- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
 - **Holes**: `MS-07`, `MS-10`
 
 ### What is worn
@@ -82,7 +83,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 - **Files**: `lying`
 - **Data**: the `container` component, `holds` and `lies` of an item: how long it stays, what it survives, how long after a throw
-  and from how far it is picked up. In the code: how near two alike join, and how many go or are read again in a tick.
+  and from how far it is picked up, how it falls, floats, bounces and slides, and how near two alike join. In the code: how many go or
+  are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
@@ -94,7 +96,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples_hands/items/stake.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/harvest.luau`,
   `content/examples_creatures/scripts/porter.luau`
 - **Holes**: `MS-08`, `MS-19`

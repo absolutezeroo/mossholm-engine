@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use game_voxel::motion::{MAX_LYING_OUT, MAX_LYING_SHARE};
 use game_voxel::{BlockId, ChunkPos, ChunkStorage, Face};
 use proptest::prelude::*;
 
@@ -40,9 +41,14 @@ fn floor(block: &str) -> VoxelWorld {
 }
 
 /// `body` until it rests, and after how many ticks.
-fn settle(world: &VoxelWorld, mut body: LyingBody) -> (LyingBody, usize) {
+fn settle(world: &VoxelWorld, body: LyingBody) -> (LyingBody, usize) {
+    settle_as(world, body, &LyingMotion::DEFAULT)
+}
+
+/// The same for one that moves as `motion` says.
+fn settle_as(world: &VoxelWorld, mut body: LyingBody, motion: &LyingMotion) -> (LyingBody, usize) {
     for ticks in 0..3_000 {
-        let next = step_lying(world, &REGISTRY, &body).expect("a loaded world");
+        let next = step_lying(world, &REGISTRY, &body, motion).expect("a loaded world");
         if next == body {
             return (body, ticks);
         }
@@ -100,7 +106,7 @@ fn a_belt_carries_it_until_something_stops_it() {
     let start = SubBlockPos::new(U / 2, U / 8, U / 2);
     let mut body = LyingBody::still(start);
     for _ in 0..30 {
-        body = step_lying(&world, &REGISTRY, &body).expect("a loaded world");
+        body = step_lying(&world, &REGISTRY, &body, &LyingMotion::DEFAULT).expect("a loaded world");
     }
     let gone = (body.at.z - start.z).abs() + (body.at.x - start.x).abs();
     assert!(gone > 2 * U, "carried {gone}");
@@ -117,20 +123,116 @@ fn a_belt_carries_it_until_something_stops_it() {
 
 #[test]
 fn it_floats_at_the_surface() {
-    let mut world = floor("stone");
-    for y in 0..4 {
-        for z in -4..4 {
-            for x in -4..4 {
-                world.set_fluid(BlockPos::new(x, y, z), id("water"));
-            }
-        }
-    }
+    let world = pond();
     let (sunk, _) = settle(&world, LyingBody::still(middle(0, 0, 0)));
     let (dropped, _) = settle(&world, LyingBody::still(middle(0, 7, 0)));
     for body in [sunk, dropped] {
         assert!(!body.grounded);
         assert!((3 * U..4 * U).contains(&body.at.y), "{:?}", body.at);
     }
+}
+
+/// Water over a floor, four blocks deep, with a rim of stone around it.
+fn pond() -> VoxelWorld {
+    let mut world = floor("stone");
+    for y in 0..4 {
+        for z in -5..5 {
+            for x in -5..5 {
+                let pos = BlockPos::new(x, y, z);
+                if [-5, 4].contains(&x) || [-5, 4].contains(&z) {
+                    world.set_block(pos, id("stone"));
+                } else {
+                    world.set_fluid(pos, id("water"));
+                }
+            }
+        }
+    }
+    world
+}
+
+#[test]
+fn an_item_says_how_much_of_it_is_out_of_the_water_or_that_it_sinks() {
+    let world = pond();
+    let rests = |floats| {
+        let motion = LyingMotion {
+            floats,
+            ..LyingMotion::DEFAULT
+        };
+        settle_as(&world, LyingBody::still(middle(0, 6, 0)), &motion).0
+    };
+    let (low, high) = (rests(Some(0)), rests(Some(80)));
+    assert!(high.at.y > low.at.y + HEIGHT / 2, "{high:?} and {low:?}");
+    let sunk = rests(None);
+    assert_eq!(sunk.at.y, 0);
+    assert!(sunk.grounded);
+}
+
+#[test]
+fn a_light_one_takes_its_time_and_one_that_weighs_nothing_stays_in_the_air() {
+    let world = floor("stone");
+    let falls = |gravity| {
+        let motion = LyingMotion {
+            gravity,
+            ..LyingMotion::DEFAULT
+        };
+        settle_as(&world, LyingBody::still(middle(0, 12, 0)), &motion)
+    };
+    let (_, ordinary) = falls(100);
+    let (light, ticks) = falls(10);
+    assert_eq!(light.at, middle(0, 0, 0));
+    assert!(ticks > 2 * ordinary, "{ticks} against {ordinary}");
+    let (_, heavy) = falls(400);
+    assert!(heavy < ordinary);
+    assert_eq!(falls(0).0.at, middle(0, 12, 0));
+}
+
+#[test]
+fn a_bouncy_one_comes_back_from_the_floor_and_from_a_wall() {
+    let mut world = floor("stone");
+    let motion = LyingMotion {
+        bounce: 60,
+        ..LyingMotion::DEFAULT
+    };
+    let mut body = LyingBody::still(middle(0, 4, 0));
+    let mut most = 0;
+    let mut landed = false;
+    for _ in 0..200 {
+        body = step_lying(&world, &REGISTRY, &body, &motion).expect("a loaded world");
+        landed |= body.vel.y > 0;
+        if landed {
+            most = most.max(body.at.y);
+        }
+    }
+    // 60 percent of the speed is a third of the height.
+    assert!((U..2 * U).contains(&most), "{most}");
+    for y in 0..4 {
+        for x in -4..4 {
+            world.set_block(BlockPos::new(x, y, -2), id("stone"));
+        }
+    }
+    let thrown = LyingBody::thrown(SubBlockPos::new(U / 2, 2 * U, U / 2), 0, 0);
+    let (back, _) = settle_as(&world, thrown, &motion);
+    let (stops, _) = settle(&world, thrown);
+    assert!(back.at.z > stops.at.z, "{back:?} and {stops:?}");
+}
+
+#[test]
+fn how_long_it_slides_is_the_items_too() {
+    let slid = |slides| {
+        let motion = LyingMotion {
+            slides,
+            ..LyingMotion::DEFAULT
+        };
+        let start = LyingBody {
+            at: middle(0, 0, 10),
+            vel: SubBlockPos::new(0, 0, -U / 4),
+            grounded: true,
+        };
+        start.at.z - settle_as(&floor("stone"), start, &motion).0.at.z
+    };
+    assert_eq!(slides(43_780, &LyingMotion::DEFAULT), 43_780);
+    assert!(slid(0) < slid(100));
+    assert!(slid(400) > 2 * slid(100));
 }
 
 #[test]
@@ -168,13 +270,19 @@ fn an_unloaded_chunk_holds_it() {
     let mut world = floor("stone");
     world.remove_chunk(ChunkPos::new(0, -1, 0));
     let resting = LyingBody::still(middle(1, 0, 1));
-    assert_eq!(step_lying(&world, &REGISTRY, &resting), None);
+    assert_eq!(
+        step_lying(&world, &REGISTRY, &resting, &LyingMotion::DEFAULT),
+        None
+    );
     let leaving = LyingBody {
         at: middle(0, 0, 31),
         vel: SubBlockPos::new(0, 0, U),
         grounded: false,
     };
-    assert_eq!(step_lying(&floor("stone"), &REGISTRY, &leaving), None);
+    assert_eq!(
+        step_lying(&floor("stone"), &REGISTRY, &leaving, &LyingMotion::DEFAULT),
+        None
+    );
 }
 
 #[test]
@@ -217,15 +325,24 @@ proptest! {
         yaw in any::<u16>(),
         pitch in any::<i8>(),
         x in 0..U, z in 0..U,
+        ordinary in any::<bool>(),
+        (gravity, bounce, slides) in (0..=MAX_LYING_SHARE, 0..=MAX_LYING_BOUNCE, 0..=MAX_LYING_SHARE),
+        floats in proptest::option::of(0..=MAX_LYING_OUT),
+        flooded in any::<bool>(),
     ) {
         let kinds = ["stone", "ice", "oak_planks", "slime_block"].map(id);
-        let mut world = floor("stone");
+        let mut world = if flooded { pond() } else { floor("stone") };
+        let motion = if ordinary {
+            LyingMotion::DEFAULT
+        } else {
+            LyingMotion { gravity, floats, bounce, slides }
+        };
         for (bx, by, bz, kind) in blocks {
             world.set_block(BlockPos::new(bx, by, bz), kinds[kind]);
         }
         let start = LyingBody::thrown(SubBlockPos::new(x, 5 * U, z), yaw, pitch);
-        let (body, _) = settle(&world, start);
+        let (body, _) = settle_as(&world, start, &motion);
         prop_assert!(!overlaps_solid(&world, &REGISTRY, body.aabb()));
-        prop_assert_eq!(body, settle(&world, start).0);
+        prop_assert_eq!(body, settle_as(&world, start, &motion).0);
     }
 }

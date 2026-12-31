@@ -18,7 +18,7 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::{ItemRegistry, TAKEN_WITHIN};
+use game_content::items::{ItemRegistry, JOINS_WITHIN, TAKEN_WITHIN};
 use game_persistence::{
     ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_INNER_STACKS, MAX_LYING_STACKS,
     PendingLyingLoad, Stack as SavedStack, StoredLying,
@@ -54,8 +54,6 @@ pub use owed::OwedGives;
 pub(super) use scripted::LyingChange;
 pub(crate) use scripted::{GroundView, Lain};
 
-/// How far around one that comes to rest another like it is joined.
-const JOINED_AROUND: i32 = SUB_BLOCK_UNITS / 2;
 /// How many whose time is over go in one tick.
 const ENDED_PER_TICK: usize = 64;
 /// The ticks before a read that failed is asked again.
@@ -336,6 +334,11 @@ impl Floor<'_> {
         (self.rules).map_or_else(Taking::default, |rules| rules.taking(item))
     }
 
+    /// How far around a stack of `item` that comes to rest another like it is joined, if one is.
+    fn joins_within(&self, item: &str) -> Option<i32> {
+        (self.rules).map_or(Some(JOINS_WITHIN), |rules| rules.joins_within(item))
+    }
+
     fn held(&self, id: LyingId) -> Option<(&Lies, &HeldStack)> {
         let lies = self.lying.get(id)?;
         let (chunk, slot) = lies.at;
@@ -418,10 +421,15 @@ impl Floor<'_> {
                 continue;
             };
             record_place(saves, &lies, self.now);
-            let around = grown(lies.body.aabb(), JOINED_AROUND, 0);
+            let within = (self.held(id)).and_then(|(_, held)| self.joins_within(&held.name));
+            let around = grown(lies.body.aabb(), within.unwrap_or(0), 0);
+            let others = within.map(|_| {
+                let (low, high) = (around.min.block(), around.max.block());
+                self.lying.within(low, high)
+            });
             // The one it is from now on: itself, or the one it joined.
             let mut stays = id;
-            for other in (self.lying).within(around.min.block(), around.max.block()) {
+            for other in others.into_iter().flatten() {
                 let beside =
                     (self.lying.get(other)).is_some_and(|other| other.body.aabb().overlaps(around));
                 if beside && self.lying.is_still(other) && self.join(id, other, items, saves) {
@@ -923,7 +931,7 @@ pub(crate) fn lie(
         let held = |chunk| (holders.as_ref()).is_some_and(|holders| holders.is_held(chunk));
         let most = floor.limits.moved_per_tick;
         let land = &*world;
-        let stepped = step(floor.lying, (land, &blocks), held, most);
+        let stepped = step(floor.lying, (land, &blocks, items), held, most);
         floor.cross(
             stepped.crossings,
             land,

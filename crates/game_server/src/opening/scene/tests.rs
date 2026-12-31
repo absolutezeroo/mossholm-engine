@@ -2,6 +2,7 @@
 
 use game_sim::{LyingBody, step_lying};
 use game_voxel::fluid::FluidState;
+use game_voxel::motion::LyingMotion;
 
 use super::*;
 use crate::edit::test_game::Game;
@@ -215,7 +216,9 @@ fn the_items_go_round_for_ever() {
     let stacks = scene
         .stacks_of(&pack.content.items, ChunkPos::new(0, 0, 0))
         .unwrap();
-    let step = |body: &LyingBody| step_lying(&game.world, &game.registry, body).unwrap();
+    let step = |body: &LyingBody| {
+        step_lying(&game.world, &game.registry, body, &LyingMotion::DEFAULT).unwrap()
+    };
     let (mut round, mut resting) = (0, 0);
     for (chunk, (start, _)) in stacks
         .iter()

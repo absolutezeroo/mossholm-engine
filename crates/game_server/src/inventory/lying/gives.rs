@@ -129,8 +129,9 @@ pub(crate) fn give_blocks(
         // The wrong tool gives nothing: asked of who breaks a block, never of one that falls.
         if went.by.is_some() {
             let items = system.items.as_deref();
-            let kind = tool.and_then(|tool| items?.get(tool)?.tool.as_ref());
-            if !mining_outcome(blocks.mining(went.block), kind).harvest {
+            let kind = tool.and_then(|tool| items?.get(tool));
+            let tools = kind.map_or(&[][..], |kind| kind.tools.as_slice());
+            if !mining_outcome(blocks.mining(went.block), tools).harvest {
                 continue;
             }
         }
@@ -266,8 +267,7 @@ impl ItemSystem<'_, '_> {
         let item = items
             .get(kind)
             .filter(|item| !item.is_worn_out(held.wear))?;
-        let tool = item.tool.as_ref();
-        (by.at_once || mining_outcome(mining, tool).ticks == 0).then_some(kind)
+        (by.at_once || mining_outcome(mining, &item.tools).ticks == 0).then_some(kind)
     }
 
     /// The stacks of `inventory`, the container that was in `cell`, lie there from now on; whether all do.

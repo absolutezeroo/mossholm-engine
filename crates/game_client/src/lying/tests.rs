@@ -3,6 +3,7 @@
 
 use std::num::NonZeroU16;
 
+use game_voxel::motion::LyingMotion;
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage};
 
 use super::*;
@@ -46,7 +47,7 @@ fn one_that_comes_falls_by_itself_and_is_heard_once_on_the_ground() {
     assert_eq!(lying.happened[0].did, LyingDid::Comes);
     lying.happened.clear();
     for _ in 0..400 {
-        lying.advance(1.0 / 60.0, &world, &blocks);
+        lying.advance(1.0 / 60.0, (&world, &blocks, None));
     }
     let (_, lies, at) = lying.drawn().next().unwrap();
     assert!(!lies.moves);
@@ -69,7 +70,7 @@ fn a_correction_fades_and_a_far_one_jumps() {
     let drawn = |lying: &Lying| lying.drawn().next().unwrap().2;
     assert_eq!(drawn(&lying), Vec3::new(16.0, 0.0, 16.0));
     for _ in 0..120 {
-        lying.advance(1.0 / 60.0, &world, &blocks);
+        lying.advance(1.0 / 60.0, (&world, &blocks, None));
     }
     assert!((drawn(&lying) - Vec3::new(17.0, 0.0, 16.0)).length() < 0.01);
     let far = SubBlockPos::new(25 * U, 0, 16 * U);
@@ -121,7 +122,7 @@ fn a_server_may_say_anything() {
         }),
     ] {
         lying.told(event);
-        lying.advance(10.0, &world, &blocks);
+        lying.advance(10.0, (&world, &blocks, None));
         assert_eq!(lying.drawn().count(), 0, "{event:?}");
     }
     // Taken by someone nowhere: gone, and flying to nobody.
@@ -151,7 +152,7 @@ fn many_are_stepped_in_turn_and_all_as_far() {
     let mut before: Vec<LyingBody> = bodies(&lying);
     // Eight frames a tick, for ten ticks.
     for frame in 0..80 {
-        lying.advance(1.0 / 240.0, &world, &blocks);
+        lying.advance(1.0 / 240.0, (&world, &blocks, None));
         let now: Vec<LyingBody> = bodies(&lying);
         let stepped = before.iter().zip(&now).filter(|(a, b)| a != b).count();
         assert!((450..=550).contains(&stepped), "{stepped} in frame {frame}");
@@ -159,7 +160,7 @@ fn many_are_stepped_in_turn_and_all_as_far() {
     }
     let mut way = LyingBody::still(start);
     for _ in 0..10 {
-        way = step_lying(&world, &blocks, &way).unwrap();
+        way = step_lying(&world, &blocks, &way, &LyingMotion::DEFAULT).unwrap();
     }
     assert!(before.iter().all(|body| *body == way));
 }

@@ -13,6 +13,7 @@ use game_content::{
     animations::{BodySlot, CharacterAnimations, InHand, Poise},
     items::ItemType,
 };
+use game_voxel::mining::MAX_TOOL_CLASSES;
 
 use super::clips::{Clip, Skeleton};
 use super::stance::Turns;
@@ -233,15 +234,16 @@ impl Does {
 }
 
 /// How precisely an entry is about `item` (`None`: the empty hand), more being better; `None` when it
-/// is not about it.
-fn precision(with: &InHand, item: Option<&ItemType>) -> Option<u8> {
+/// is not about it. Of the classes of one tool, the first has it: what is mined is not looked at, since
+/// nobody is told what another player mines.
+fn precision(with: &InHand, item: Option<&ItemType>) -> Option<usize> {
     match with {
         InHand::Anything => Some(0),
         InHand::Class(class) => {
-            let tool = item?.tool.as_ref()?;
-            (tool.class == *class).then_some(1)
+            let place = item?.tools.iter().position(|tool| tool.class == *class)?;
+            Some(MAX_TOOL_CLASSES.saturating_sub(place))
         }
-        InHand::Item(name) => (item?.name == *name).then_some(2),
+        InHand::Item(name) => (item?.name == *name).then_some(MAX_TOOL_CLASSES + 1),
     }
 }
 

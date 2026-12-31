@@ -15,7 +15,7 @@ use game_content::blocks::Way;
 use game_content::items::ItemRegistry;
 use game_content::recipes::Work;
 use game_protocol::{Edit, SoundName};
-use game_sim::{Applied, Tick, exchanged};
+use game_sim::{Applied, Tick, exchanged, goes_on};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
 use super::check::{broken, worked};
@@ -34,8 +34,19 @@ pub(super) struct Means<'a> {
     places: Option<BlockId>,
     /// What the item in hand becomes by the fluid it takes or pours, and what is heard then.
     exchange: Option<(ItemTypeId, Option<&'a str>)>,
-    /// Whether its player holds what it places, and has room for what its item becomes.
-    stocked: bool,
+    /// What keeps its player from making it, whatever the blocks say.
+    unmet: Option<Unmet>,
+}
+
+/// What an edit asks of its player, and of what is in hand, that is not so.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Unmet {
+    /// They hold no such block, or not as many as it takes.
+    NotHeld,
+    /// They have no room for what the item in hand becomes.
+    NoRoom,
+    /// The item in hand goes on other blocks.
+    WrongGround,
 }
 
 /// What an edit is paid from, and what keeps that.
@@ -49,13 +60,14 @@ pub(super) struct Paying<'a, 'w, 's> {
 
 impl<'a> Means<'a> {
     /// What `edit` would be made with by `player`, its `editor` holding what it has in hand. `room`: the data
-    /// that blocks keep, and how much they may; without it, no block is placed with some.
+    /// that blocks keep, and how much they may; without it, no block is placed with some. Where a placement would stand is
+    /// looked at here, and told only once its reach is checked.
     pub(super) fn read(
         ctx: &EditContext<'a>,
         edit: Edit,
         (player, editor): (Option<Entity>, Option<Editor>),
         limiter: &EditLimiter,
-        purse: &Purse<'_, '_>,
+        (purse, items): (&Purse<'_, '_>, Option<&ItemRegistry>),
         room: Option<(&BlockData, &BlockDataLimits)>,
     ) -> Self {
         let at_work = broken(ctx, edit).and_then(|(cell, block)| {
@@ -75,20 +87,30 @@ impl<'a> Means<'a> {
                 && (purse.carried_len(player, block))
                     .is_none_or(|bytes| room.is_some_and(|room| data_fits(room, edit, bytes)))
         });
-        let stocked = holds && exchange.is_none_or(|(becomes, _)| purse.has_room(player, becomes));
+        let on = places
+            .and_then(|block| purse.asking(player, block))
+            .and_then(|asks| Some(items?.get(asks.kind)?.placing.on.as_slice()));
+        let fits = on.is_none_or(|on| goes_on(ctx.world, ctx.registry, edit, ctx.players, on));
+        let unmet = if !holds {
+            Some(Unmet::NotHeld)
+        } else if !exchange.is_none_or(|(becomes, _)| purse.has_room(player, becomes)) {
+            Some(Unmet::NoRoom)
+        } else {
+            (!fits).then_some(Unmet::WrongGround)
+        };
         Self {
             edit,
             at_work,
             work,
             places,
             exchange,
-            stocked,
+            unmet,
         }
     }
 
-    /// Whether its player may pay for it, which [`FrameEdits::request`] refuses it for.
-    pub(super) fn stocked(&self) -> bool {
-        self.stocked
+    /// What [`FrameEdits::request`] refuses it for, once the world has nothing against it.
+    pub(super) fn unmet(&self) -> Option<Unmet> {
+        self.unmet
     }
 
     /// Whether it is a press that works its block.
@@ -211,6 +233,7 @@ impl<'a> Means<'a> {
         match with.purse.spend(player, block) {
             Spent::Free => {}
             Spent::Plain => frame.placed_block(player, block, false),
+            Spent::Hand => frame.placed_block(player, block, true),
             Spent::Held(data) => {
                 frame.placed_block(player, block, true);
                 if let Some(table) = with.block_data.as_deref_mut()

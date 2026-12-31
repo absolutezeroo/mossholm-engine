@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::{LoadedPacks, Way};
+use game_content::items::{ItemRegistry, Placing};
 use game_content::modes::ModeRules;
 use game_content::test_support::{shipped, shipped_recipes};
 use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredGrants};
@@ -18,8 +19,8 @@ use lightyear::prelude::Lifetime;
 
 use super::*;
 use crate::edit::{
-    BlockStock, Breaker, Carried, Did, EditLimits, Gives, Gone, HandStock, InUse, OwedUses,
-    RoomStock, ToolStock, UseStock, WorkCost, Worked,
+    AskingHand, AskingStack, BlockStock, Breaker, Carried, Did, EditLimits, Gives, Gone, HandStock,
+    InUse, OwedUses, RoomStock, ToolStock, UseStock, WorkCost, Worked,
 };
 use crate::session::Cooldowns;
 use crate::test_support::live_by;
@@ -255,7 +256,11 @@ fn join(app: &mut App, raw: u32, z: i32) -> (Entity, Entity) {
                 lifetime: Lifetime::SessionBased,
             },
             PlayerAction::default(),
-            (BlockStock::default(), HandStock::default()),
+            (
+                BlockStock::default(),
+                HandStock::default(),
+                AskingHand::default(),
+            ),
             (ToolStock::default(), OwedUses::default()),
             (UseStock::default(), RoomStock::default()),
             Cooldowns::default(),
@@ -398,6 +403,64 @@ fn a_mode_may_have_tools_not_wear_or_blocks_go_at_once() {
     assert_accepted(&frame);
     assert_eq!(frame.gone[0].by, bench.breaker(None, true));
     assert!(frame.tools_used.is_empty());
+}
+
+/// An item that says so takes several for one block, reaches no further than it says, and goes on the blocks it names;
+/// a refusal costs none of it.
+#[test]
+fn an_item_that_asks_something_to_place_its_block_is_held_to_it() {
+    let mut bench = Bench::new();
+    let block = bench.block("mossholm_survival:dirt");
+    let kind = bench.item("mossholm_survival:dirt");
+    let asks = |bench: &mut Bench, range, on: &str| {
+        let types = (bench.packs.items.iter()).map(|(id, item)| {
+            let mut item = item.clone();
+            if id == kind {
+                item.placing = Placing {
+                    consumes: 3,
+                    range,
+                    on: vec![format!("mossholm_survival:{on}")],
+                };
+            }
+            item
+        });
+        let items = ItemRegistry::new(types.collect(), &bench.packs.registry).unwrap();
+        bench.app.insert_resource(Items(items));
+    };
+    let hand = |left| {
+        AskingHand(Some(AskingStack {
+            block,
+            kind,
+            left,
+            each: 3,
+            data: None,
+        }))
+    };
+    // Others of the same block, which pay for nothing: the hand does.
+    bench.give(0, BlockStock(BTreeMap::from([(block, 9)])));
+    let refused = |bench: &mut Bench, left| {
+        bench.give(0, hand(left));
+        bench.edit(0, place_on(FLOOR, block));
+        assert_refused(&bench.run());
+        assert_eq!(*bench.of::<AskingHand>(0), hand(left));
+        assert_eq!(bench.at(ABOVE), BlockId::AIR);
+    };
+    asks(&mut bench, None, "stone");
+    refused(&mut bench, 2);
+    asks(&mut bench, None, "sand");
+    refused(&mut bench, 4);
+    // More than two blocks from the eyes, past one block and the one left for the delay.
+    asks(&mut bench, Some(game_voxel::SUB_BLOCK_UNITS), "stone");
+    refused(&mut bench, 4);
+
+    asks(&mut bench, None, "stone");
+    bench.give(0, hand(4));
+    bench.edit(0, place_on(FLOOR, block));
+    let frame = bench.run();
+    assert_accepted(&frame);
+    assert_eq!(frame.placed, [(bench.players[0], block, true)]);
+    assert_eq!(*bench.of::<AskingHand>(0), hand(1));
+    assert_eq!(bench.of::<BlockStock>(0).0[&block], 9);
 }
 
 #[test]

@@ -472,6 +472,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 ## The player (10 minutes)
 
+11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
+    `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
+    `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some
+    in water: they float half out; thrown apart by a block, two piles become one once at rest. `/give mossholm_survival:feather 5`, thrown from a height: does
+    it drift down well, and is it good on the water?
+
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.
     Its motions (ADR 0043): stand, walk, run, jump, land, swim, tread water, mine, dance.

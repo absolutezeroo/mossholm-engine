@@ -40,7 +40,7 @@ fn pickaxe() -> Tool {
 impl Fixture {
     fn start(&self, limiter: &mut EditLimiter, x: i32, tool: Option<Tool>) {
         let block = BlockPos::new(x, 0, 0);
-        let held = tool.map(|tool| (ItemTypeId(0), tool));
+        let held = tool.map(|tool| (ItemTypeId(0), vec![tool]));
         limiter.start_mining(&self.world, editor(self.feet), block, (held, true), NOW);
     }
 
@@ -328,7 +328,7 @@ fn mined(tool: Option<Tool>, in_hand: &[bool], then: &[(i16, u32)]) -> bool {
         .iter()
         .flat_map(|&(mine, ticks)| std::iter::repeat_n(hands(mine), ticks as usize));
     by.hands = hands(then[0].0);
-    let held = tool.map(|tool| (ItemTypeId(0), tool));
+    let held = tool.map(|tool| (ItemTypeId(0), vec![tool]));
     limiter.start_mining(&f.world, Some(by), block, (held, in_hand[0]), NOW);
     let mut now = NOW;
     let mut last = by.hands;
@@ -412,7 +412,7 @@ fn a_tool_that_is_not_in_hand_mines_nothing_for_long() {
     let mut limiter = limiter();
     let mut by = editor(long.feet).unwrap();
     by.hands = hands(400);
-    let held = Some((ItemTypeId(0), slow_tool));
+    let held = Some((ItemTypeId(0), vec![slow_tool]));
     limiter.start_mining(&long.world, Some(by), block, (held, false), NOW);
     let now = Tick(NOW.0 + TICKS * 4);
     limiter.go_on_mining(by.hands, false, now);

@@ -1,0 +1,10 @@
+// What a hand does with an item, each thing shown by one that a second pack brings: a tool of two classes, and an item
+// that says how it places its block. An add-on, loaded beside the game only when `packs` of server.ron, or of a world,
+// names it.
+(
+    id: "examples_hands",
+    version: "0.1.0",
+    api_version: 1,
+    // The game too: its classes of tools and its blocks are those worked on.
+    depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
+)

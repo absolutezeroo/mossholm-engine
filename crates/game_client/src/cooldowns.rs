@@ -117,16 +117,9 @@ mod tests {
 
     fn items() -> Items {
         let horn = ItemType {
-            name: "a:horn".to_owned(),
             max_stack: 1,
-            durability: None,
-            places: None,
-            tool: None,
-            consumed: None,
             cooldown: Some(cooldown()),
-            holds: None,
-            spares_blocks: false,
-            strikes: None,
+            ..ItemType::plain("a:horn")
         };
         Items(ItemRegistry::new(vec![horn], &shipped().registry).unwrap())
     }
