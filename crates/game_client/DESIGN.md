@@ -604,7 +604,7 @@ the server last told, once; `ScreenState::flag` answers the states a look may na
 
 **Its widgets** (`src/screens/inputs.rs`) are the menus' choices: `screens` puts a `ScreenChoice` on the node, and `looks::choices` draws it, so that
 `screens` never names `looks`. What the look draws itself is in the screen's pixels and textures (`looks::Pixels`); what it leaves out is as
-`menus/choices.ron` says, in the interface's. The buttons of such a screen are Tab stops while they are in sight.
+`menus/choices.ron` says, in the interface's. The buttons of every screen are Tab stops while they are in sight.
 
 **Lists of a screen** (`docs/specs/screen-lists.md`): `src/screens/rows.rs` is the copy of the rows the server told, in the order of their
 numbers; it goes with the screen, and `ScreenOp` alone changes it. `src/screens/lists.rs` draws them: a `List` of the look is a `LongList`
@@ -636,6 +636,15 @@ moved. What was asked to leave (`Asked`) stays where it was let go until the ser
 back in its slot in between: the answer is a new revision, or all the stacks again at the same one
 (`InventoryMirror::times_whole`) for a refusal. Some refusals come without a word: after `slot_answer_timeout_ms` the
 stack is back in its slot. No result is guessed. Tests `src/screens/pick/hand/tests.rs`.
+
+**The keyboard on the slots** (`src/screens/keys.rs`, `docs/specs/keys-and-pads.md`): the keys move a pointer. While they have it
+(`Keys::pointing`), the slot that has the focus is put in Bevy's `HoverMap` between what finds what is under the mouse and what
+writes `Hovered` (`lend`), then taken out before the pointer's own events are told (`give_back`): every reader of `Hovered` in a
+screen follows the keys without knowing. A key on a slot is a `PointerClick` on it (`press`). An arrow goes to the nearest slot or
+button drawn that way (`roam`, `toward`), past the last row shown of the recipes and of the catalogue to the next. Rows of slots
+are one stop of Tab (`OneStop`). The mouse has the pointer again as it moves. `KeyPointer` says where the slot is, to the tooltip
+and to the stack in hand, which carries `EscapePresses::Hand` meanwhile. A new kind of slot has nothing to add if it is made by
+`Skin::slot`. Tests `src/screens/keys/tests.rs`.
 
 **What a grid makes** (`src/screens/made.rs`, ADR 0092): `follow` finds, when the stacks or the screen change, what the
 open screen's grid makes of the player's slots past `FIRST_GRID_SLOT` (`RecipeTable::made_in`, the server's recipes),

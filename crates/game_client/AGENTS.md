@@ -236,6 +236,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | The words shown, the language | `src/texts.rs` | Texts |
 | Roles and pictures of items in a text | `src/ui/rich.rs`, `src/screens/pictures.rs` | Texts, "Roles and pictures" |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
+| The keyboard on the slots of a screen | `src/screens/keys.rs` | Mod screens, "The keyboard on the slots" |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | A session drawn from the server's files | `src/server_content.rs`; fetched by `src/net/server_files.rs` | Network, "A server's files" |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |

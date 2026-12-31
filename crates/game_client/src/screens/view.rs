@@ -22,6 +22,7 @@ use super::catalogue::{
 };
 use super::figure::Figure;
 use super::inputs::{Gives, ScreenChoice, ScreenInput, choice_of};
+use super::keys::OneStop;
 use super::lists::{self, RowIcon};
 use super::made::MadeNode;
 use super::rows::{InRow, RowAt};
@@ -78,10 +79,6 @@ impl ViewElement {
             && (self.clears).is_none_or(|list| !state.lists.typed(list).is_empty())
     }
 }
-
-/// On the root of a screen that asks something: the keyboard goes through its buttons.
-#[derive(Component, Debug)]
-pub(super) struct ByKeys;
 
 /// A text that follows a value.
 #[derive(Component, Debug)]
@@ -262,6 +259,7 @@ impl Skin<'_> {
             is,
             SlotStyle(style),
             Hovered::default(),
+            TabIndex(0),
             background,
             border,
         )
@@ -276,10 +274,18 @@ impl Skin<'_> {
         is: impl Fn(u16) -> B,
     ) {
         let style = self.slot_look(own);
+        let first = places.start;
         for place in places {
             let mut entity = parent.spawn(self.slot(Node::default(), is(place), style.clone()));
             if let Some(texture) = &style.image {
                 entity.insert(self.picture(texture, None));
+            }
+            if place == first {
+                let slot = entity.id();
+                let rows = parent.target_entity();
+                parent.commands_mut().entity(rows).insert(OneStop(slot));
+            } else {
+                entity.insert(TabIndex(-1));
             }
         }
     }
@@ -369,6 +375,7 @@ impl Skin<'_> {
                     index: *index,
                 };
                 let mut entity = parent.spawn((self.slot(node, is, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -378,6 +385,7 @@ impl Skin<'_> {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
                 let mut entity = parent.spawn((self.slot(node, MadeNode, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -387,6 +395,7 @@ impl Skin<'_> {
                 let style = self.slot_look(slot.as_ref());
                 let picture = style.image.clone();
                 let mut entity = parent.spawn((self.slot(node, DiscardNode, style), view));
+                own_stop(&mut entity);
                 if let Some(texture) = picture {
                     entity.insert(self.picture(&texture, None));
                 }
@@ -484,9 +493,7 @@ impl Skin<'_> {
                 if waits {
                     entity.insert(InteractionDisabled);
                 }
-                if asks(self.screen) {
-                    entity.insert(TabIndex(if waits { -1 } else { 0 }));
-                }
+                entity.insert(TabIndex(if waits { -1 } else { 0 }));
                 if let Some(list) = self.clears(element) {
                     search::clears(&mut entity, list, self.state.lists.typed(list));
                 }
@@ -868,13 +875,10 @@ fn search_inside(element: &Element) -> (f32, f32) {
     }
 }
 
-/// Whether `screen` asks something of the player, or lets them see a list as they like.
-fn asks(screen: &Screen) -> bool {
-    let definition = &screen.definition;
-    let mut lists = definition.lists.iter();
-    !definition.inputs.is_empty()
-        || !definition.confirms.is_empty()
-        || lists.any(|list| !list.search.is_empty() || !list.orders.is_empty())
+/// A slot that is in no rows is a stop of Tab by itself.
+fn own_stop(slot: &mut EntityCommands<'_>) {
+    let own = slot.id();
+    slot.insert(OneStop(own));
 }
 
 /// A node over the whole of its parent.
@@ -945,13 +949,11 @@ fn spawn_screen(
                 theme.backdrop,
             )),
             EscapePresses::Screen,
+            TabGroup::default(),
             DespawnOnExit(ClientPhase::InGame),
             state.clone(),
         ))
         .id();
-    if asks(&screen) {
-        commands.entity(root).insert((ByKeys, TabGroup::default()));
-    }
     let source = source.map_or_else(String::new, |source| source.0.clone());
     let open = ScreenRoot {
         id,

@@ -650,6 +650,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and come back in between: it is there again. It can be arranged as the others ("The errand").
 15f. **Colours and pictures in the texts.** The same world, the inventory open: a ring worn once says "Bound" in gold, then the rest of the line; a tool worn out says
     so in orange. The picture of a post in the errand is as high as the words, on their line. A long line of a tooltip goes on under itself, never out of the window.
+15g. **The inventory without the mouse.** Open it, leave the mouse alone: the arrows go through every slot, the grid, the recipes (past the last row shown too), the tabs;
+    the tooltip and the colour follow. Enter takes a stack, Space puts one, Escape puts it back then closes, Delete throws one. Tab goes from one part to the next.
 
 ## Stopping (5 minutes)
 

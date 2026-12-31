@@ -17,14 +17,14 @@
 //! - `shelf`: what the two share: the rows shown, the search, the tabs.
 //! - `figure`: where the player's character is drawn, and the drag that turns it.
 //! - `hover`: the colour over the slot under the pointer.
+//! - `keys`: the keyboard on the slots, which moves that pointer.
 //! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
 //!   and shows them with made-up values.
 //!
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
-//! applied at once. The buttons of a screen that asks something are Tab stops while they are in sight; those of the
-//! others are none.
+//! applied at once. The buttons of a screen are Tab stops while they are in sight.
 
 mod asked;
 mod book;
@@ -32,6 +32,7 @@ pub(crate) mod catalogue;
 mod figure;
 mod hover;
 mod inputs;
+mod keys;
 mod lists;
 mod made;
 pub(crate) mod pick;
@@ -56,6 +57,11 @@ pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
 use std::sync::Arc;
 
+use bevy::input::InputSystems;
+use bevy::input_focus::InputFocusSystems;
+use bevy::picking::PickingSystems;
+use bevy::picking::events::pointer_events;
+use bevy::picking::hover::{update_interactions, update_is_directly_hovered, update_is_hovered};
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use game_content::screens::Screen;
@@ -114,6 +120,7 @@ pub fn plugin(app: &mut App) {
         .add_message::<crate::skies::looks::ReadAgain>()
         .init_resource::<pick::Picked>()
         .init_resource::<pick::Dragged>()
+        .init_resource::<keys::Keys>()
         .init_resource::<made::MadeNow>()
         .init_resource::<made::Answer>()
         .init_resource::<made::Taken>()
@@ -135,6 +142,10 @@ pub fn plugin(app: &mut App) {
         .add_observer(inputs::choose)
         .add_observer(inputs::look_for)
         .add_observer(pick::click_slot)
+        .add_observer(pick::hand::put_back)
+        .add_observer(keys::roam)
+        .add_observer(keys::press)
+        .add_observer(keys::stop_here)
         .add_observer(made::click)
         .add_observer(figure::drag)
         .add_observer(hover::highlight)
@@ -145,6 +156,23 @@ pub fn plugin(app: &mut App) {
             (catalogue::files::ask_again, catalogue::files::take_again)
                 .chain()
                 .in_set(ClientSet::Controls),
+        )
+        .add_systems(
+            PreUpdate,
+            (
+                keys::lend
+                    .after(InputSystems)
+                    .after(InputFocusSystems::Dispatch)
+                    .after(update_interactions)
+                    .before(update_is_hovered)
+                    .before(update_is_directly_hovered),
+                keys::give_back
+                    .after(update_is_hovered)
+                    .after(update_is_directly_hovered)
+                    .before(pointer_events),
+            )
+                .chain()
+                .in_set(PickingSystems::Hover),
         )
         .add_systems(
             PostUpdate,
@@ -172,6 +200,7 @@ pub fn plugin(app: &mut App) {
                     lists::draw_icons,
                     inputs::draw,
                     inputs::reach,
+                    keys::keep_stops,
                 )
                     .chain()
                     .in_set(ScreenView),

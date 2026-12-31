@@ -2,12 +2,14 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::time::{Real, TimeUpdateStrategy};
 use bevy::window::WindowResolution;
 use game_content::screens::Screen;
 use game_content::test_support::shipped;
 use game_protocol::{BoundedList, Container, ItemId, SlotAction, SlotChange, UiToClient};
 
+use super::super::super::keys::Keys;
 use super::super::super::slots::{EmptySlots, SlotContent, fill_slots};
 use super::super::{Dragged, click_slot, keep};
 use super::*;
@@ -178,6 +180,34 @@ fn a_picked_stack_leaves_its_slot_and_follows_the_pointer() {
     assert_eq!(bench.corner(), (Val::Px(290.0), Val::Px(190.0)));
     // Put back.
     bench.click(0, false);
+    assert_eq!(bench.shown(), [Some(9), None, None]);
+}
+
+/// Escape does so by the keys, only while they have the pointer.
+#[test]
+fn escape_puts_back_what_the_keyboard_took() {
+    let mut bench = Bench::new();
+    bench.app.add_observer(put_back);
+    bench.point(100.0, 100.0);
+    bench.click(0, false);
+    let hand = |bench: &mut Bench| {
+        let world = bench.app.world_mut();
+        let mut hands = world.query_filtered::<(Entity, Option<&EscapePresses>), With<InHand>>();
+        let (hand, presses) = hands.single(world).expect("a stack in hand");
+        (hand, presses.copied())
+    };
+    assert_eq!(hand(&mut bench).1, None);
+
+    let slot = bench.slots[0];
+    let mut focus = InputFocus::default();
+    focus.set(slot, FocusCause::Navigated);
+    bench.app.insert_resource(focus);
+    bench.app.insert_resource(Keys::pointing());
+    bench.app.update();
+    let (entity, presses) = hand(&mut bench);
+    assert_eq!(presses, Some(EscapePresses::Hand));
+    bench.app.world_mut().trigger(Activate { entity });
+    bench.app.update();
     assert_eq!(bench.shown(), [Some(9), None, None]);
 }
 

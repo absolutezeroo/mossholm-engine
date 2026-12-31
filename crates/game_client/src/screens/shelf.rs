@@ -66,6 +66,18 @@ impl Shelf {
         }
     }
 
+    /// Goes one row `down` through `count` things, or up: whether there was one more.
+    pub(super) fn turn(&mut self, down: bool, count: usize) -> bool {
+        let (before, (_, last)) = (self.first, self.rows(count));
+        self.first = if down {
+            before.saturating_add(1).min(last)
+        } else {
+            before.saturating_sub(1)
+        };
+        self.turned = 0.0;
+        self.first != before
+    }
+
     /// Which of the things is in the place `node`, counted from the first shown.
     pub(super) fn place(&self, node: u16) -> Option<usize> {
         (self.first * self.shown.0).checked_add(usize::from(node))
@@ -262,6 +274,8 @@ mod tests {
         assert_eq!(shelf.first, 1);
         shelf.scroll(-16.0, 10);
         assert_eq!(shelf.first, 0);
+        assert!(shelf.turn(true, 10) && shelf.turn(true, 10) && !shelf.turn(true, 10));
+        assert!(shelf.turn(false, 10) && shelf.turn(false, 10) && !shelf.turn(false, 10));
         // Fewer than show: nothing to go through.
         shelf.scroll(5.0, 6);
         assert_eq!(shelf.first, 0);

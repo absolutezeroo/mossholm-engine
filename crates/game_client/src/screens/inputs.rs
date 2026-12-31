@@ -165,10 +165,10 @@ pub(super) fn draw(
 /// What Tab stops on in a screen, but for the search of the recipes and of the catalogue.
 type Stops = Or<(With<UiButton>, With<ScreenInput>)>;
 
-/// Tab stops on the buttons and the fields in sight of a screen that asks something, once on radio buttons. The keyboard
+/// Tab stops on the buttons and the fields in sight of a screen, once on radio buttons. The keyboard
 /// on a button of a row that another takes the place of, as the row is chosen, goes to that one.
 pub(super) fn reach(
-    screens: Query<'_, '_, (), (With<ScreenRoot>, With<super::view::ByKeys>)>,
+    screens: Query<'_, '_, (), With<ScreenRoot>>,
     mut buttons: Query<
         '_,
         '_,

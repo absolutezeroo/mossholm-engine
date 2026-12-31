@@ -330,6 +330,11 @@ impl Book {
     }
 
     /// What is shown in the place `node`.
+    /// Shows the row of recipes after those shown, or before: whether there is one.
+    pub(super) fn turn(&mut self, down: bool) -> bool {
+        self.shelf.turn(down, self.listed.len())
+    }
+
     fn at(&self, node: &RecipeNode) -> Option<&Entry> {
         self.entries
             .get(*self.listed.get(self.shelf.place(node.0)?)?)
