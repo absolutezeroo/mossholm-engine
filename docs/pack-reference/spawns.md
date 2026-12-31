@@ -11,7 +11,8 @@ one for each kind of place; one that has none comes only by a command.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `creature` | text | refused | The creature that comes: `name` of this pack, or `pack:name`. |
+| `creature` | text | allowed | The creature that comes: `name` of this pack, or `pack:name`. A file that only `replaces` others has none. |
+| `replaces` | list of text | allowed | Files of `world/spawns/` of the packs that this one depends on, `pack:name`, whose place this one takes: what they bring comes no more. A file that says nothing else takes them away. Two may not take the place of the same one. In a world that is played already, what they brought stays, and this one comes with the land that was seen before too. |
 | `with_land` | [SpawnWithLand](#spawnwithland) | allowed | Some come with the land: once and for all, when a piece of it first comes into the view of a player, in worlds made before the pack too. |
 | `over_time` | [SpawnOverTime](#spawnovertime) | allowed | Some come over time, out of sight of the players. |
 | `with` | list of [SpawnBeside](#spawnbeside) | allowed | Who else comes with each group, beside it, 8 kinds at most: the other sex, the young. |

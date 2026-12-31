@@ -693,7 +693,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`
 - **`checks`** `crates/game_content/src/checks.rs`: What the readers of a pack's looks share: one entry checked field by field (`Checks`), and what takes the place of something of another pack (`replaced`).
   - uses: `game_voxel::registry`, `(crate root)`, `between`, `pack`
-  - used by: `catalogue::load`, `creature_looks`, `creatures::load`, `creatures::load::based`, `creatures::load::spawns`, `critters`, `particles::blocks`, `particles::load`, `sounds::blocks`, `sounds::load`, `status_looks::load`
+  - used by: `catalogue::load`, `creature_looks`, `creatures::load`, `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `critters`, `particles::blocks`, `particles::load`, `sounds::blocks`, `sounds::load`, `status_looks::load`
 - **`client_options`** `crates/game_content/src/client_options.rs`: What a pack adds to the player's options (options menu stage O-13): `client_settings.ron`, its settings, and `client_actions.ron`, its actions and their default keys.
   - uses: `(crate root)`, `pack`
   - used by: `game_client::fields::read`, `game_client::menu::options`, `game_client::menu::options::rows`, `game_client::menu::solo`, `game_client::settings::edit`, `game_client::settings::layer`, `game_client::settings::packs`, `game_client::settings::sections`, `game_client::settings::store`, `game_client::settings::top_level`, `game_client::texts`, `game_client::video::placement` and 1 more
@@ -724,14 +724,17 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`creatures`** `crates/game_content/src/creatures.rs`: The creatures of a set of packs: `creatures/<name>.ron` (`CreatureFile`) is the creature `pack:name`, the body it moves with, what it needs, what it senses and what it does by itself (ADR 0096, ADR 0097).
   - uses: `game_voxel::light`, `(crate root)`, `gauges`, `harms`, `loot`, `pack`
   - used by: `creature_looks`, `creatures::load`, `creatures::load::based`, `creatures::spawns`, `pack_rules`, `test_support`, `game_client::net::creatures`, `game_server::creatures::kinds`, `game_server::creatures::lab`, `game_server::creatures::mind::attack`, `game_server::creatures::mind::clings`, `game_server::creatures::mind::flight` and 9 more
-- **`creatures::load`** `crates/game_content/src/creatures/load.rs`: Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`tags/creatures/<name>.ron`) and where they come from (`world/spawns/<name>.ron`, ADR 0096), every error collected.
-  - uses: `game_voxel::light`, `(crate root)`, `between`, `blocks::packs`, `checks`, `creatures`, `creatures::load::based`, `creatures::spawns`, `gauges`, `gauges::load`, `items::strikes`, `items::tags`, `pack`
-  - used by: `creatures::load::based`, `creatures::load::spawns`, `pack_rules`, `test_support`
-- **`creatures::load::based`** `crates/game_content/src/creatures/load/based.rs`: A creature's file that says only what differs from another's (`based_on`, ADR 0102): the two put together, before anything of them is checked.
-  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `gauges`
-  - used by: `creatures::load`
-- **`creatures::load::spawns`** `crates/game_content/src/creatures/load/spawns.rs`: What a `world/spawns/` file says, checked: the names it has come out whole.
-  - uses: `checks`, `creatures::load`, `creatures::spawns`
+- **`creatures::load`** `crates/game_content/src/creatures/load.rs`: Reads the creatures of a set of packs (`creatures/<name>.ron`), their groups (`tags/creatures/<name>.ron`) and where they come from (`world/spawns/<name>.ron`, ADR 0096), with what packs change of those of others (`creature_changes/<name>.ron`), every error collected.
+  - uses: `game_voxel::light`, `(crate root)`, `between`, `blocks::packs`, `checks`, `creatures`, `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `gauges`, `gauges::load`, `items::strikes`, `items::tags`, `pack`
+  - used by: `creatures::load::based`, `creatures::load::changes`, `creatures::load::spawns`, `pack_rules`, `test_support`
+- **`creatures::load::based`** `crates/game_content/src/creatures/load/based.rs`: A creature's file that says only what differs from another's (`based_on`, ADR 0102), and what other packs change of it (`super::changes`): all of them put together, before anything is checked.
+  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `creatures::load::changes`, `gauges`
+  - used by: `creatures::load`, `creatures::load::changes`
+- **`creatures::load::changes`** `crates/game_content/src/creatures/load/changes.rs`: What packs change of the creatures of others (`creature_changes/<name>.ron`): whom each file changes, and which two may not both.
+  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `creatures::load::based`
+  - used by: `creatures::load`, `creatures::load::based`
+- **`creatures::load::spawns`** `crates/game_content/src/creatures/load/spawns.rs`: What the `world/spawns/` files say, checked: the names they have come out whole, and one that another pack takes away, or the place of, is not there.
+  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `creatures::spawns`
 - **`creatures::spawns`** `crates/game_content/src/creatures/spawns.rs`: Where the creatures of a pack come from (`world/spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
   - uses: `(crate root)`, `between`, `creatures`, `worldgen`
   - used by: `creatures::load`, `creatures::load::spawns`, `pack_rules`, `game_server::creatures::spawns`

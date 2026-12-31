@@ -21,7 +21,8 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`player/wardrobes/<name>.ron`](wardrobes.md) | Skin layers, categories, colours, parts and body shapes a pack adds to the character of another. |
 | [`player/emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |
 | [`creatures/<name>.ron`](creatures.md) | A creature: the body it moves with, what it needs, what it senses and what it does by itself. |
-| [`tags/creatures/<name>.ron`](creature-tags.md) | A group of creatures, which each joins from its own file. |
+| [`creature_changes/<name>.ron`](creature-changes.md) | What a pack changes of the creatures of others. |
+| [`tags/creatures/<name>.ron`](creature-tags.md) | A group of creatures, which each joins from its own file, or by a change. |
 | [`world/spawns/<name>.ron`](spawns.md) | Where a kind of creature comes from: with the land, or over time, and in which places. |
 | [`screens/<name>.ron`](screens.md) | A screen, on the server's side: what it binds. |
 | [`world/skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |

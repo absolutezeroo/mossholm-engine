@@ -521,7 +521,7 @@ any other step; once it is done it says so here, and leaves that page.
 |---|---|---|
 | MS-01 | `items.on_block_gives`: a script changes what a block gives before it is made. Promised by ADR 0092 and L2 of `docs/specs/items-in-the-world.md`, never written until then | Done, its tests passed on 2026-12-31: `items.on_block_gives`, `items.give_more`, `items.give_less` (script API 0.26.0) |
 | MS-02 | No script hears that a player made something at a recipe's place, nor that they picked up or threw a stack: no quest nor progress can count either | Done, its tests passed on 2026-12-31: `items.on_crafted`, `ground.on_picked_up`, `ground.on_thrown` (script API 0.25.0) |
-| MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Open |
+| MS-04 | A pack cannot change a creature of another (a deed added, replaced or taken away: point 5 of ADR 0097), nor its spawns | Written 2026-12-31, neither compiled nor tested: `creature_changes/<name>.ron`, and `replaces` in `world/spawns/` |
 | MS-06 | A pack cannot add an entry to a loot table of another, nor replace it, as it does with recipes | Open |
 | MS-03 | Fixed in the code: how far steps, runs and work are heard, how long a creature remembers, what sneaking, sleep, a wall and the dark take from its senses (`creatures/senses.rs`), and the light of the night for creatures (`creatures/light.rs`), whatever the sky's file says | Open |
 | MS-08 | Fixed in the code: how far and how long after a throw a stack is picked up (`inventory/lying.rs`), and the half second between two harms of a fluid (`gauges/harm.rs`) | Open |
@@ -533,6 +533,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-12 | `ground.on_picked_up` does not say where the stack came from (a block, a throw, a container, a death, a script): a script cannot tell what is gathered from what is picked up again. `Lies` knows only who threw it, and forgets it at a restart. The owner's design (2026-12-30): a `source` that may be nothing, one of `block` (mined or gone), `creature`, `player` (thrown), `container` (broken) and `script`. To settle with it: what a death, a grid that closes and a block that throws leave; two stacks of different sources that join, and one read again after a restart, have none, so that a script never counts what it is not sure of; blocks and creatures share the piles they owe (`OwedGives`), whose key must then tell them apart | Open, for later |
 | MS-13 | No script is asked before a player makes a recipe, picks a stack up or throws one: no recipe behind a quest, no stack kept for its owner. `SlotActions::is_refused` is where the first and the last would go | Open |
 | MS-14 | A script changes what a block gives, not what a creature leaves as it dies (`creatures/harmed.rs`), and what it adds carries no data nor tooltip | Open |
+| MS-15 | A pack changes a creature of another, not its look an entry at a time: `replaces` in `assets/creatures/` takes the whole look, for one pack alone, and `based_on` there reaches only a look of the same pack. So the clip of a new act or the sound of a new call asks for a copy of all of it | Open |
 
 ## Later (measured need first)
 

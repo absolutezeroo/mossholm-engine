@@ -1,0 +1,14 @@
+// Twice as many donkeys as the game has, so that there is one to saddle: this file takes the place of the game's. What each
+// field is: `docs/pack-reference/spawns.md`.
+(
+    replaces: ["mossholm_survival:donkey"],
+    creature: "mossholm_survival:donkey",
+    with_land: (one_in: 35, group: (1, 3)),
+    with: [
+        (creature: "mossholm_survival:donkey_foal", count: (0, 1)),
+    ],
+    where: (
+        biomes: ["core:plains", "core:savanna"],
+        on: ["#mossholm_survival:pasture"],
+    ),
+)

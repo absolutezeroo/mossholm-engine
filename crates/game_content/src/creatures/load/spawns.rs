@@ -1,11 +1,95 @@
-//! What a `world/spawns/` file says, checked: the names it has come out whole.
+//! What the `world/spawns/` files say, checked: the names they have come out whole, and one that another pack takes
+//! away, or the place of, is not there.
 
-use super::Known;
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{Known, named_files, parsed, problem};
+use crate::ContentError;
 use crate::checks::Checks;
 use crate::creatures::{
-    LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
-    SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile,
+    CreatureSource, LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_CREATURE_NAME_BYTES,
+    MAX_CREATURE_NAMES, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH, MAX_SPAWNS, SPAWN_AWAY_RANGE,
+    SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile,
 };
+
+/// Every file of `packs` that says where a creature comes from, but for those that others replace.
+pub(super) fn all_spawns<S: AsRef<str>>(
+    packs: &[CreatureSource<'_, S>],
+    known: &Known<'_>,
+    needs: &BTreeMap<&str, BTreeSet<String>>,
+    errors: &mut Vec<ContentError>,
+) -> BTreeMap<String, SpawnFile> {
+    let none = BTreeSet::new();
+    // Every one with a file, one that is not read too: what names it is not at fault.
+    let mut names = BTreeSet::new();
+    let mut read = Vec::new();
+    for source in packs {
+        let pack = source.manifest.id.as_str();
+        let folder = format!("{}/world/spawns", source.dir);
+        for (stem, file, text) in named_files(&folder, source.spawns, errors) {
+            let name = format!("{pack}:{stem}");
+            names.insert(name.clone());
+            match parsed::<SpawnFile>(&file, text) {
+                Ok(says) => read.push((name, pack, file, says)),
+                Err(error) => errors.push(error),
+            }
+        }
+    }
+    let mut spawns = BTreeMap::new();
+    // Each one replaced, and the file that puts another in its place: none when it is only taken away.
+    let mut replaced: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for (name, pack, file, mut says) in read {
+        let mut checks = Checks {
+            at: file.clone(),
+            pack,
+            needs: needs.get(pack).unwrap_or(&none),
+            errors: &mut *errors,
+            problem,
+        };
+        if name.len() > MAX_CREATURE_NAME_BYTES {
+            checks.refuse(format!(
+                "the name `{name}` is {} bytes, at most {MAX_CREATURE_NAME_BYTES}",
+                name.len()
+            ));
+        }
+        let replaces = std::mem::take(&mut says.replaces);
+        checks.count("replaces", replaces.len(), 0..=MAX_CREATURE_NAMES);
+        let only_replaces = !replaces.is_empty() && says == SpawnFile::default();
+        let others: BTreeSet<String> = (replaces.iter())
+            .filter_map(|other| checks.replaces(other))
+            .collect();
+        for other in others {
+            if !names.contains(&other) {
+                checks.refuse(format!(
+                    "`replaces`: no pack has `{other}` (a `world/spawns/` file)"
+                ));
+                continue;
+            }
+            let by = replaced.entry(other.clone()).or_default();
+            if only_replaces {
+                continue;
+            }
+            if let Some(by) = by {
+                checks.refuse(format!(
+                    "`replaces`: {by} takes the place of `{other}` too: only one may"
+                ));
+            } else {
+                *by = Some(file.clone());
+            }
+        }
+        // Read for what it takes away alone.
+        if !only_replaces {
+            spawns.extend(checks.spawn(says, known).map(|spawn| (name, spawn)));
+        }
+    }
+    // One that replaces, and is replaced in turn, still takes the place of what it named.
+    spawns.retain(|name, _| !replaced.contains_key(name));
+    if spawns.len() > MAX_SPAWNS {
+        let message = format!("{} files, at most {MAX_SPAWNS}", spawns.len());
+        errors.push(problem("spawns", message));
+    }
+    spawns
+}
 
 impl Checks<'_> {
     /// `None` when its creature is none; what else is wrong is among the errors.
@@ -101,6 +185,10 @@ impl Checks<'_> {
                 self.refuse(format!("`with`: no pack has the creature `{creature}`"));
             }
             beside.creature = creature;
+        }
+        if spawn.creature.is_empty() {
+            self.refuse("`creature`: it says none that comes".to_owned());
+            return None;
         }
         let creature = self.name("creature", &spawn.creature)?;
         if !known.kinds.contains(&creature) {

@@ -43,6 +43,7 @@ pub(super) fn shipped_with<S: AsRef<str>>(files: &[(S, S)], spawns: &[(&str, &st
         dir: GAME_DIR,
         manifest: loaded.manifest(GAME_PACK_ID).unwrap(),
         files: &files,
+        changes: &[],
         tags: &GAME_CREATURE_TAG_FILES[..],
         spawns,
     };

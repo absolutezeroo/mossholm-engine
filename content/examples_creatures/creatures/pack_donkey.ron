@@ -2,8 +2,9 @@
 // field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "mossholm_survival:donkey",
-    // It stays where it was left, and not with the others.
-    without: ["does.rejoin"],
+    // It stays where it was left, and not with the others; nor does it go and see its like, as `creature_changes/curious.ron`
+    // has the game's donkeys do, and what is based on them.
+    without: ["does.rejoin", "does.see_the_load"],
     group: (within: 24, most: 6, of: ["pack_donkey", "mossholm_survival:donkey", "mossholm_survival:donkey_foal"]),
     does: [
         // Asked for by `scripts/porter.luau` alone, each at a chest; it hears when they are over. What it fears comes before.

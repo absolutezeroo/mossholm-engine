@@ -751,18 +751,21 @@ fn optional_files(
 /// look, whose model is there.
 fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let files = optional_files(packs, "creatures")?;
+    let changes = optional_files(packs, "creature_changes")?;
     let tags = optional_files(packs, "tags/creatures")?;
     let spawns = optional_files(packs, "world/spawns")?;
     let looks = optional_files(packs, "assets/creatures")?;
     let of = |pack: &PackFolder| {
         (loaded.manifest(&pack.id)).ok_or_else(|| format!("pack `{}` is not loaded", pack.id))
     };
-    let sources = (packs.iter().zip(files.iter().zip(&tags)).zip(&spawns))
-        .map(|((pack, (files, tags)), spawns)| {
+    let sources = (packs.iter().zip(files.iter().zip(&changes)))
+        .zip(tags.iter().zip(&spawns))
+        .map(|((pack, (files, changes)), (tags, spawns))| {
             Ok(CreatureSource {
                 dir: &pack.texts.dir,
                 manifest: of(pack)?,
                 files,
+                changes,
                 tags,
                 spawns,
             })
