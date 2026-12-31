@@ -979,6 +979,15 @@ mod tests {
             [saddled("mossholm_survival:donkey_foal"), saddled(porter)],
             [None, None]
         );
+        // One that lives on less than others is so whatever it is based on the donkey for: a foal hands it on.
+        let thrifty = |creatures: &PackCreatures, name: &str| {
+            let traits = &creatures.get(name).unwrap().traits;
+            traits.contains_key("thrifty")
+        };
+        assert!(!thrifty(&plain, donkey));
+        for name in [donkey, "mossholm_survival:donkey_foal", porter] {
+            assert!(thrifty(&changed, name), "{name}");
+        }
         // What its own says of its senses, and what it leaves out of them.
         let own = changed.get("examples_creatures:pack_donkey").unwrap();
         let senses = own.senses.unwrap();

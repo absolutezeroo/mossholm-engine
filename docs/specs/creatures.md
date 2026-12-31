@@ -480,6 +480,40 @@ What a creature gives while it lives, what it turns into, and what is seen of it
   lay. A young one that is fed from the hand grows two minutes sooner. The mod of the pack donkey saddles it by a rule instead of thirty lines of script.
 - Left: a script is not asked about what a living creature gives, nor hears of it (`MS-21`); grey wool for a grey sheep, since a table does not know the coat (`MS-22`).
 
+### What V7c is (written 2026-12-31, neither compiled nor tested)
+
+Two that were fed have young, which take after both. No message changes. Where it differs from the plan below, this is what is there:
+
+- `breeds: (with, when, gauges, young, count, most, within)`: `gauges` is a list as in a rule of `takes`, and each parent pays what its own file says. `with` is its own kind without a word, and one
+  of those it names must name it back. The young is for the file of the one that does the step `breed` to say, and that one is its mother.
+- `mate` is the nearest that is ready too, within 24 blocks: none where `most` of them and of their young are together within `within`, so that nobody courts for nothing. The step `breed` asks for
+  the birth, which is judged once all have thought: both alive, ready by their files as they are then, within 4 blocks, not too many, fewer than `creatures_most` in the world, and room for
+  the young where its mother stands (never beside her, or it would go through a fence). Two that ask for the same one have one. With none born, nothing is paid.
+- `traits` are drawn from the number of a creature that was not born of two, the same for ever, so that nothing is saved of it; one that was born has the middle of the two, give or take a tenth of
+  the range (`strays` says another part), saved (`creature_trait`, with `coat` of one of the two). What a young one has no use for it keeps and hands on: `moves: nothing` for the bull, whose calves are as milky as he and she say.
+- `feels(gauge)` multiplies what it feels and heeds, not blows; `needs(gauge)` the gauge's own `changes` that are no harm (`game_sim::Sway::paces`); `gives` how many of each thing its rules and
+  deeds give, one at least.
+- How much sooner a fed one grows is a column of its own (`sooner`): taken from when it was born, it was lost in a world younger than that.
+- The game's: sheep and ram, cow and bull, hen and rooster; goats, horses, donkeys, pigs and rabbits among themselves. **Fed twice within some three minutes**, both of them; then a birth costs the
+  ease and some of what it ate. One a time, up to two chicks, three piglets or kits. What differs: `timid`, `woolly`, `milky`, `laying`.
+- Left: scripts hear of a birth (`creatures.on_came`, `how` is `"born"`), and neither of whom, nor read or set a trait, nor have two breed (`MS-23`). The wild ones have none by themselves: that is
+  for the populations (V10).
+
+### What V7d is (written 2026-12-31, neither compiled nor tested)
+
+What lies on the ground is eaten. No message changes, nothing more is saved.
+
+- The step `eat_item(items, within, pace)`: to the nearest stack of these (`"#tag"` or names) within `within` blocks (3 up and down), then one of it. It is made of two steps (`Step::ToItem`,
+  `Step::EatItem`): one that was carried on by a belt is followed, one that is gone makes the deed fail. What it does to its gauges is for the steps after it, `adds`.
+- One is taken by the item system, in the batch of the frame, journaled as destroyed: of two that ask for the last one, one has it, and the deed of the other fails before its `adds`. Nothing is
+  eaten once the saves are halted.
+- One it could not reach, or did not have, is tried last the next time: a stack behind a fence does not keep a flock from the other.
+- No trust: nobody gave it. So a farm fed by belts and droppers has milk, wool, eggs and young, and the player who comes there is a stranger.
+- The game's: all that eat from a hand eat the same of the ground (`find_food`), and those of a farm are as much at ease with it, so that they breed; wolves, lynxes, bears, foxes, raccoons and crows
+  eat meat that lies (the new tag `raw_meat`), which draws them to a kill. Under 85 of `hunger` alone: a heap of hay lasts.
+- `cargo xtask creature-lab cow=1000 --scene farm`: a crowd with what it eats at its feet, and how much was eaten.
+- Left: no script is asked before (`MS-24`). Food for the players only that a mod wants kept has its own cell, or lies out of reach.
+
 ### What the player lives
 
 1. **Wild.** A sheep runs from who comes too near. One who holds what it eats and walks slowly is let nearer.
@@ -543,7 +577,7 @@ What a creature gives while it lives, what it turns into, and what is seen of it
 | `grows` | into which kind, and after how long |
 | `based_on`, `without` | another creature's file with what changes: an entry of a list of the same `name` replaces it, a new one is added |
 | `shows` | names that hold while a test does, 8 at most: its look says what they change (`shown: {"bare": (skin: ...)}`, or `hides` a part of the model) |
-| Steps `breed`, `lay(item)`, `eat_item(items, within)` | |
+| Steps `breed`, `gives(table)`, `eat_item(items, within)` | |
 
 A cow has no sexes; a doe and a stag are two kinds, and `with` says so. A tame wolf is `becomes: "tame_wolf"`: nothing more in the engine.
 
@@ -612,7 +646,7 @@ before V7c is written.**
 | No room for the young | Beside the mother, within two blocks; else none is born |
 | Parent and child, brother and sister | They may: herds are small. Traits stay within the file's bounds |
 | Born of two kinds | The young named by the one that `breeds`; the traits both have are shared, the others are its own |
-| Traits of a young one | Between its parents', a tenth of the range more or less; always within the bounds |
+| Traits of a young one | Between its parents', `strays` of the range more or less (a tenth); always within the bounds |
 | It grows and has no room | It waits, and tries each time it thinks: never in a wall |
 | It grows while nobody is there, or for a year | Grown as it comes back; through several ages if there are |
 | Its mother dies or is far | It follows the group; it grows all the same |

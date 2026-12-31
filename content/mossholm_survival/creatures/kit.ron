@@ -3,11 +3,16 @@
     based_on: "rabbit",
     body: "mossholm_survival:kit",
     // Nothing to have of one so small.
-    without: ["gives"],
+    without: ["breeds", "does.court", "gauges.ease", "gives"],
     grows: (into: "rabbit", after_s: (700, 1000)),
     gauges: {
         "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
     },
+    // What it eats from the hand has it grow sooner.
+    takes: [
+        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 4, does: "eat_from_hand", ages_s: 120),
+    ],
     does: [
         // To its mother before all but what it fears, and before it sleeps.
         (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 4))]),
@@ -19,5 +24,10 @@
         ], again_s: (20, 60)),
         // It runs for nothing.
         (name: "dash", weight: 0.6, do: wander(within: 5, pace: run), again_s: (15, 50)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+        ], again_s: (2, 6)),
     ],
 )

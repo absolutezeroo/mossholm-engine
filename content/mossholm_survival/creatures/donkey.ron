@@ -45,4 +45,7 @@
     ],
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40, gauges: [(gauge: "anger", by: 70)]),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "donkey_foal"),
 )

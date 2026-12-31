@@ -463,11 +463,18 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzr. **A mod's own creature** (`docs/specs/fauna.md`, F8), neither built nor tested yet: a world with the pack `examples_creatures`, `/creature donkey`, `/give examples_creatures:pack_saddle` and
     `/give examples_creatures:porter_bell`. Use the saddle on the donkey; ring the bell (use) at it, then at two chests of different places, the first with things in it. Does it go to the one, look back at
     its baskets, go to the other, and are the things there? Take the chest away while it walks, wall it in, fill the second chest, kill it half way: nothing is lost. An empty hand on it says what it is at.
-11zzt. **Milk, wool and eggs** (`docs/specs/creatures.md`, V7b), neither built nor tested yet; the picture of the shorn sheep and ram is `target/creature_models/shorn.png`. `/give shears`,
+11zzu. **Milk, wool and eggs** (`docs/specs/creatures.md`, V7b), neither built nor tested yet; the picture of the shorn sheep and ram is `target/creature_models/shorn.png`. `/give shears`,
     `/creature sheep 4` and `/creature ram`: use the shears on one. Does the wool lie at its feet, is it bare at once, in its own colour, without a flash or a box? Again: nothing, it turns away or
     lets you be. Leave and come back: still bare. `/creature cow`, a bucket: a stranger's is refused by a look away; feed it hay once, then the bucket is full, and the next one waits some eleven minutes. Drink
     it: the bucket comes back. A goat too. Leave a hen eight minutes (`/creature hen 3`): it settles, then an egg lies there. Feed a lamb by hand: it is grown sooner. Are the amounts and the times right?
     With `examples_creatures`: a saddle used on a donkey still makes a porter of it, under a low roof it does not and the saddle stays.
+11zzv. **Breeding** (`docs/specs/creatures.md`, V7c), neither built nor tested yet: in a pen, `/creature sheep 2`, `/creature ram`, a stack of hay. Feed a ewe and the ram, twice each within three minutes:
+    does she go to him, do they stand face to face a moment, and is a lamb there, between them, in the colours of one of the two? Does it follow her? Nothing more until both are fed again. `/why` on
+    each: is it ready, and its traits (`timid`, `woolly`, `milky`)? Two goats, two pigs (up to three piglets), a hen and a rooster. Is twice right, is a day of the game right for a lamb to grow? Does the wool
+    of a `woolly 1.70` differ enough from that of a `woolly 0.80`? A dozen in the pen: no more come. Leave the world and come back: the lamb is the same.
+11zzw. **Animals that eat what lies** (`docs/specs/creatures.md`, V7d), neither built nor tested yet: throw a stack of hay before three sheep. Do they come, stop before it rather than on it, lower their heads,
+    and does the stack go down by one each time, until they have enough? Again with a fence between one stack and them, and another in the open. Seeds before hens, by a dropper or on a belt. Two ewes and a ram fed so
+    alone: do lambs come? Leave raw beef near a wolf or a bear, and stay far: does it come? Is it a nuisance that a fox eats the meat of a hen you killed, before you pick it up?
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?

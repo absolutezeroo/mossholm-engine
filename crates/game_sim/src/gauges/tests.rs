@@ -353,6 +353,37 @@ fn a_harm_takes_from_a_gauge_and_spares_whom_its_mode_does() {
 
 /// What a status moves adds to a gauge's own changes, from the tick it is there to the one it goes, and
 /// says what killed.
+/// A pace is of what a gauge does by itself: neither of a harm among its rules nor of what a status does to it.
+#[test]
+fn a_gauge_has_a_pace_of_its_own() {
+    let rules = r#"(max: 100, start: 50, changes: [(each_s: -2), (each_s: -1, harm: "m:thirst")])"#;
+    let gauges = gauges(&[("life.ron", rules)]);
+    let after = |paces: Vec<(usize, i32)>, moves: Vec<Move>| {
+        let mut held = gauges.held(0, |_| None);
+        let sway = Sway {
+            paces,
+            moves,
+            ..Sway::default()
+        };
+        gauges.set_sway(&mut held, sway, 0);
+        gauges.step(&mut held, Doing::default(), 0);
+        gauges.value(&held, 0, seconds(10))
+    };
+    let rain = Move {
+        gauge: 0,
+        each_s: 1000,
+        harm: None,
+    };
+    assert_eq!(after(vec![], vec![]), Some(20_000));
+    assert_eq!(after(vec![(0, 1500)], vec![]), Some(10_000));
+    assert_eq!(after(vec![(0, 500)], vec![rain]), Some(40_000));
+    assert_eq!(
+        after(vec![(1, 0)], vec![]),
+        Some(20_000),
+        "of another gauge"
+    );
+}
+
 #[test]
 fn a_status_moves_a_gauge_until_it_is_taken_away() {
     let life = "(max: 10, at_min: die, changes: [(each_s: 1)])";

@@ -1,6 +1,8 @@
 // He faces what the ewes run from, a little longer than they do. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "sheep",
+    // The ewe goes to him.
+    without: ["does.court"],
     body: "mossholm_survival:ram",
     gauges: {
         "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
@@ -9,6 +11,8 @@
         // Struck, it strikes back, unless it has too little left; then it runs.
         (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 3)]),
             while: gauge(name: "life", at_least: 3), do: attack(who: striker, by: "ram", s: (4, 8), blows: 2), again_s: (3, 7)),
+        // He waits for the one that comes to him.
+        (name: "wait_for_her", rank: 4, when: knows(who: mate, within: 8), do: look_at(who: mate, s: (3, 6)), again_s: (0, 2)),
         // He stands where the ewes already run.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 65), while: gauge(name: "fear", at_least: 20),
             do: flee(from: cause("fear"), to: 20)),
@@ -19,4 +23,7 @@
     },
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (with: ["sheep"], when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -20)], young: "lamb"),
 )

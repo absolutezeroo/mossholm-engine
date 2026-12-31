@@ -7,6 +7,8 @@
         "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.4)]),
+        // Up each time it is fed: at ease, and fed, it looks for another that is too.
+        "ease": (max: 100, start: 0, changes: [(each_s: -0.15)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
     },
@@ -64,16 +66,24 @@
             do: follow(who: holding(["#fodder", "#fruits"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // To the one it may have young with; they stay face to face for a while.
+        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.2), then: [look_at(who: mate, s: (2, 4)), breed], again_s: (5, 15)),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
         // To who fed it often, now and then.
         (name: "greet", weight: 2, when: knows(who: trusted(60), within: 14), do: approach(who: trusted(60), stops: 2),
             then: [look_at(who: trusted(60), s: (2, 5))], again_s: (40, 120)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+            adds(gauge: "ease", amount: 45),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+        (name: "fed", of: ["#fodder", "#fruits"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25), (gauge: "ease", by: 45)],
             trust: 4, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits"], does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
@@ -85,4 +95,11 @@
     struck: (trust: -40),
     // Where it comes back to: the first place it stood, kept with it.
     home: (on: ["#pasture", "#soil"]),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "kit", count: (1, 3)),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "timid": (from: 0.75, to: 1.35, moves: feels("fear")),
+    },
 )

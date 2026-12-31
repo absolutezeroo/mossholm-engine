@@ -99,7 +99,7 @@ impl Creatures {
     }
 
     /// `player`, `item` in hand, did to `id` what the rule `rule` of its kind says.
-    fn touched(
+    pub(super) fn touched(
         &mut self,
         (id, rule): (CreatureId, usize),
         (player, item): (PlayerId, Option<ItemTypeId>),
@@ -123,11 +123,12 @@ impl Creatures {
         };
         (creature.mind).touched(&kind.rules, rule, (player, met), (now, clock));
         if let Some(row) = &mut creature.row {
-            row.became = row.became.saturating_sub(rule.ages);
+            row.sooner = row.sooner.saturating_add(rule.ages);
         }
         let cell = creature.state.pos.block();
         if let Some(table) = &rule.gives {
-            self.leaves_there(cell, Yields::Table(table.clone(), item));
+            let times = creature.mind.gives_so_much(&kind.rules);
+            self.leaves_there(cell, Yields::Table(table.clone(), item, times));
         }
         self.thinks_soon(id);
         // With what it cost, in this frame.

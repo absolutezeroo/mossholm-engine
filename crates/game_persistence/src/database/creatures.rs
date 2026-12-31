@@ -3,7 +3,9 @@
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::chunk::time_to_db;
-use crate::creature::{CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, StoredTrust};
+use crate::creature::{
+    CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, StoredTrait, StoredTrust,
+};
 use crate::{ChunkKey, DbError, StoredGauge, StoredStatus, TickBatch};
 
 /// Checked before anything is written, as the rest of the batch.
@@ -27,7 +29,7 @@ pub(super) async fn write(
         match &write.now {
             Some((chunk, record)) => put(tx, write.key.get(), *chunk, record).await?,
             None => {
-                // Its gauges, its trusts and its statuses go with it.
+                // Its gauges, its trusts, its statuses and its traits go with it.
                 sqlx::query("DELETE FROM creature WHERE creature_id = ?1")
                     .bind(write.key.get())
                     .execute(&mut **tx)
@@ -61,21 +63,25 @@ async fn put(
         saved,
         mother,
         became,
+        sooner,
         home,
         gauges,
         trusts,
         statuses,
+        coat,
+        traits,
         data,
     } = record;
     sqlx::query(
         "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved, mother, became, \
-         home_x, home_y, home_z, data) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+         home_x, home_y, home_z, data, coat, sooner) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
          ON CONFLICT (creature_id) DO UPDATE SET chunk = excluded.chunk, kind = excluded.kind, \
          x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, \
          born = excluded.born, saved = excluded.saved, mother = excluded.mother, \
          became = excluded.became, home_x = excluded.home_x, home_y = excluded.home_y, \
-         home_z = excluded.home_z, data = excluded.data",
+         home_z = excluded.home_z, data = excluded.data, coat = excluded.coat, \
+         sooner = excluded.sooner",
     )
     .bind(key)
     .bind(chunk.get())
@@ -92,6 +98,8 @@ async fn put(
     .bind(home.map(|home| i64::from(home.y)))
     .bind(home.map(|home| i64::from(home.z)))
     .bind(data.as_deref())
+    .bind(coat.map(i64::from))
+    .bind(time_to_db(*sooner))
     .execute(&mut **tx)
     .await?;
     for StoredGauge { gauge, value } in gauges {
@@ -145,6 +153,18 @@ async fn put(
         .bind(status)
         .bind(i64::from(*times))
         .bind(left.map(i64::from))
+        .execute(&mut **tx)
+        .await?;
+    }
+    for StoredTrait { name, value } in traits {
+        // As it was born with: the rows of its first write are those of its life.
+        sqlx::query(
+            "INSERT INTO creature_trait (creature, trait, value) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (creature, trait) DO NOTHING",
+        )
+        .bind(key)
+        .bind(name)
+        .bind(i64::from(*value))
         .execute(&mut **tx)
         .await?;
     }

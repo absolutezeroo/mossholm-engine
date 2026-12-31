@@ -8,17 +8,19 @@ use game_voxel::light::MAX_LIGHT_LEVEL;
 use serde::de::DeserializeOwned;
 
 use super::{
-    CIRCLE_HIGH_RANGE, CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE,
-    CREATURE_REACH_RANGE, Clings, Creature, CreatureCall, CreatureFile, CreatureGroup,
-    CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest,
-    CreatureWays, DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling,
-    GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds,
-    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES,
-    MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
-    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
-    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, REMEMBERS_S_RANGE,
-    SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step, Takes, TakesGauge,
-    VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
+    BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, Breeds, CIRCLE_HIGH_RANGE,
+    CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
+    Clings, Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureHome, CreatureSenses,
+    CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest, CreatureTrait, CreatureWays,
+    DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE,
+    GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
+    MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
+    MAX_CREATURE_NAMES, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS,
+    MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES,
+    MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES, MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures,
+    REMEMBERS_S_RANGE, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step, TRAIT_RANGE,
+    Takes, TakesGauge, TraitMoves, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who,
+    Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -128,6 +130,11 @@ pub fn load_creatures<S: AsRef<str>>(
         let message = format!("{} creatures, at most {MAX_CREATURES}", known.kinds.len());
         errors.push(problem("creatures", message));
     }
+    // Those that say it themselves: one that has it of another, whose mate knows nothing of it, only has no young.
+    let breeds: BTreeSet<String> = (written.iter())
+        .filter(|(_, one)| one.says.breeds.is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
     let changes = changes::all_changes(packs, &written, &known, &needs, &mut errors);
     let plain = (&written, &known.kinds);
     let written = based::all_whole(plain, &needs, &changes, &mut errors);
@@ -184,6 +191,10 @@ pub fn load_creatures<S: AsRef<str>>(
         let message = "`grows`: it comes round to itself, so none is ever grown".to_owned();
         errors.push(problem(&format!("creature `{name}`"), message));
     }
+    for name in breeds_alone(&creatures, &breeds) {
+        let message = "`breeds.with`: none of those has a `breeds` that names it back".to_owned();
+        errors.push(problem(&format!("creature `{name}`"), message));
+    }
     let spawns = spawns::all_spawns(packs, &known, &needs, &mut errors);
     if errors.is_empty() {
         Ok(PackCreatures {
@@ -210,6 +221,25 @@ fn grown_round(creatures: &BTreeMap<String, Creature>) -> Vec<&str> {
     };
     let names = creatures.keys().map(String::as_str);
     names.filter(comes_round).collect()
+}
+
+/// Those of `named` that breed with none that breeds with them.
+fn breeds_alone<'a>(
+    creatures: &'a BTreeMap<String, Creature>,
+    named: &BTreeSet<String>,
+) -> Vec<&'a str> {
+    let mates = |name: &str| Some(&creatures.get(name)?.breeds.as_ref()?.with);
+    let named_back = |name: &String, with: &[String]| {
+        // One whose file is not read may: it is told already.
+        (with.iter()).any(|other| {
+            !creatures.contains_key(other) || mates(other).is_some_and(|with| with.contains(name))
+        })
+    };
+    (creatures.keys())
+        .filter(|name| named.contains(*name))
+        .filter(|name| mates(name).is_some_and(|with| !named_back(name, with)))
+        .map(String::as_str)
+        .collect()
 }
 
 fn problem(at: &str, message: String) -> ContentError {
@@ -246,6 +276,7 @@ struct Own {
     strikes: BTreeSet<String>,
     home: bool,
     grows: bool,
+    breeds: bool,
     /// The tests it holds, those inside another counted.
     tests: usize,
 }
@@ -273,6 +304,7 @@ impl Checks<'_> {
             strikes: file.strikes.keys().cloned().collect(),
             home: file.home.is_some(),
             grows: file.grows.is_some(),
+            breeds: file.breeds.is_some(),
             tests: 0,
         };
         if let Some(senses) = &file.senses {
@@ -318,6 +350,12 @@ impl Checks<'_> {
         self.all_takes(&mut takes, (&does, name), known, &mut own);
         let mut shows = file.shows;
         self.shows(&mut shows, known, &mut own);
+        let mut breeds = file.breeds;
+        if let Some(breeds) = &mut breeds {
+            self.breeds(breeds, name, known, &mut own);
+        }
+        let mut traits = file.traits;
+        self.traits(&mut traits, &gauges);
         if own.tests > MAX_CREATURE_TESTS {
             self.refuse(format!(
                 "{} tests in all, at most {MAX_CREATURE_TESTS}",
@@ -415,6 +453,8 @@ impl Checks<'_> {
             struck,
             home,
             grows,
+            breeds,
+            traits,
             gives,
             resists_push,
         })
@@ -490,6 +530,108 @@ impl Checks<'_> {
             self.refuse("`grows.into`: it is that one already".to_owned());
         }
         *into = whole;
+    }
+
+    /// How the creature `name` has young. That one of those it breeds with names it back is looked at once all are read
+    /// ([`breeds_alone`]).
+    fn breeds(&mut self, breeds: &mut Breeds, name: &str, known: &Known<'_>, own: &mut Own) {
+        let Breeds {
+            with,
+            when,
+            gauges,
+            young,
+            count: (least, greatest),
+            most,
+            within,
+        } = breeds;
+        if !own.senses {
+            self.refuse("`breeds`: it knows nobody without `senses`".to_owned());
+        }
+        if with.is_empty() {
+            with.push(name.to_owned());
+        } else {
+            self.kinds_of("breeds.with", with, known);
+        }
+        if let Some(when) = when {
+            self.creature_test("breeds.when", when, 1, known, own);
+        }
+        self.count("breeds.gauges", gauges.len(), 1..=MAX_TAKES_GAUGES);
+        self.gauges_moved("breeds", gauges, own);
+        let young = young.get_or_insert_with(|| name.to_owned());
+        if self.whole("breeds.young", young) && !known.kinds.contains(&*young) {
+            self.refuse(format!(
+                "`breeds.young`: no pack has the creature `{young}`"
+            ));
+        }
+        if least > greatest || !BORN_RANGE.contains(least) || !BORN_RANGE.contains(greatest) {
+            let (first, last) = BORN_RANGE.into_inner();
+            self.refuse(format!(
+                "`breeds.count` is ({least}, {greatest}), expected {first} to {last}, the least first"
+            ));
+        }
+        if !BREEDS_MOST_RANGE.contains(most) {
+            let (first, last) = BREEDS_MOST_RANGE.into_inner();
+            self.refuse(format!(
+                "`breeds.most` is {most}, expected {first} to {last}"
+            ));
+        }
+        self.within("breeds.within", *within, BREEDS_WITHIN_RANGE);
+    }
+
+    /// What differs between those of a kind that has `gauges`.
+    fn traits(
+        &mut self,
+        traits: &mut BTreeMap<String, CreatureTrait>,
+        gauges: &BTreeMap<String, GaugeRules>,
+    ) {
+        self.count("traits", traits.len(), 0..=MAX_TRAITS);
+        for (name, one) in traits {
+            let CreatureTrait {
+                from,
+                to,
+                strays,
+                moves,
+            } = one;
+            if !is_valid_pack_id(name) || name.len() > MAX_TRAIT_NAME_BYTES {
+                self.refuse(format!(
+                    "`traits`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_TRAIT_NAME_BYTES} bytes"
+                ));
+            }
+            if from >= to || !TRAIT_RANGE.contains(from) || !TRAIT_RANGE.contains(to) {
+                let of = |thousandths: i32| f64::from(thousandths) / 1000.0;
+                let (least, most) = TRAIT_RANGE.into_inner();
+                self.refuse(format!(
+                    "`traits.{name}`: from {} to {}, expected {} to {}, the least first",
+                    of(*from),
+                    of(*to),
+                    of(least),
+                    of(most)
+                ));
+            }
+            if !(0..=1000).contains(strays) {
+                let strays = f64::from(*strays) / 1000.0;
+                self.refuse(format!(
+                    "`traits.{name}.strays` is {strays}, expected 0 to 1"
+                ));
+            }
+            let at = format!("traits.{name}.moves");
+            let names = || -> BTreeSet<String> { gauges.keys().cloned().collect() };
+            match moves {
+                TraitMoves::Feels(gauge) => self.own_gauge(&at, gauge, &names()),
+                TraitMoves::Needs(gauge) => {
+                    self.own_gauge(&at, gauge, &names());
+                    if gauges
+                        .get(&*gauge)
+                        .is_some_and(|rules| rules.changes.is_empty())
+                    {
+                        self.refuse(format!(
+                            "`{at}`: `{gauge}` has no `changes`: it goes nowhere by itself"
+                        ));
+                    }
+                }
+                TraitMoves::Gives | TraitMoves::Nothing => {}
+            }
+        }
     }
 
     /// Those that the creature `name` keeps to: its own kind when it says none.
@@ -569,7 +711,8 @@ impl Checks<'_> {
             | Who::Holding(_)
             | Who::Striker
             | Who::Parent
-            | Who::Young => {
+            | Who::Young
+            | Who::Mate => {
                 self.refuse(format!("`{at}.of`: say `one_of` or `group`"));
             }
         }
@@ -771,9 +914,10 @@ impl Checks<'_> {
             Who::Cause(_) => self.refuse(format!(
                 "`{at}.of`: `cause` is found from what it feels: say `player` or `one_of`"
             )),
-            Who::Leader | Who::Group | Who::Striker | Who::Parent | Who::Young => self.refuse(
-                format!("`{at}.of`: it feels for a kind: say `player` or `one_of`"),
-            ),
+            Who::Leader | Who::Group | Who::Striker | Who::Parent | Who::Young | Who::Mate => self
+                .refuse(format!(
+                    "`{at}.of`: it feels for a kind: say `player` or `one_of`"
+                )),
         }
         self.own_gauge(&format!("{at}.gauge"), gauge, &own.gauges);
         self.within(&format!("{at}.within"), *within, 1.0..=*SENSES_RANGE.end());
@@ -794,6 +938,7 @@ impl Checks<'_> {
         }
         match who {
             Who::Player | Who::Striker | Who::Parent | Who::Young => {}
+            Who::Mate => self.has_mates(at, own),
             Who::OneOf(names) => self.kinds_of(at, names, known),
             Who::Holding(names) => self.items_of(at, names, known),
             Who::Trusted(trust) | Who::Stranger(trust) => {
@@ -1214,6 +1359,12 @@ impl Checks<'_> {
         }
     }
 
+    fn has_mates(&mut self, at: &str, own: &Own) {
+        if !own.breeds {
+            self.refuse(format!("`{at}`: it has no `breeds`"));
+        }
+    }
+
     fn worth(&mut self, at: &str, worth: &mut Worth, known: &Known<'_>, own: &Own) {
         match worth {
             Worth::Low(gauge) | Worth::High(gauge) => self.own_gauge(at, gauge, &own.gauges),
@@ -1361,6 +1512,15 @@ impl Checks<'_> {
             }
             Step::Gives(table) => {
                 self.whole(at, table);
+            }
+            Step::Breed => self.has_mates(at, own),
+            Step::EatItem {
+                items,
+                within,
+                pace: _,
+            } => {
+                self.items_of(&format!("{at}.items"), items, known);
+                self.within(&format!("{at}.within"), *within, SEEKS_RANGE);
             }
         }
     }

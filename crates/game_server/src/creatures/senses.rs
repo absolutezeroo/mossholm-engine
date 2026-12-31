@@ -18,7 +18,8 @@ use game_voxel::{
 use super::KindId;
 use super::herd::Herd;
 use super::mind::Ask;
-use super::rules::Whom;
+use super::rules::{Moves, Whom};
+use super::traits::by_traits;
 use super::way::yaw_to;
 
 /// How many others one knows of.
@@ -193,6 +194,8 @@ pub(super) struct Band {
     pub parent: Option<Known>,
     /// The nearest that came with it or was born of it.
     pub young: Option<Known>,
+    /// The nearest it may have young with.
+    pub partner: Option<Known>,
     /// Itself counted; 0 before it looked.
     pub count: usize,
 }
@@ -243,6 +246,8 @@ pub(super) struct Inner {
     pub band: Band,
     /// The players it trusts, each once; the others are strangers.
     pub trusts: Vec<StoredTrust>,
+    /// What each trait of its kind is for it, in thousandths, in their order.
+    pub traits: Vec<i32>,
     /// Where its home is, once it has one.
     pub home: Option<SubBlockPos>,
     pub harmed: Option<LastHarm>,
@@ -370,6 +375,7 @@ impl Inner {
             knows: Vec::new(),
             band: Band::default(),
             trusts: Vec::new(),
+            traits: Vec::new(),
             home: None,
             harmed: None,
             blames: Vec::new(),
@@ -520,6 +526,7 @@ impl Inner {
             mate: known(herd.mate),
             parent: known(herd.parent),
             young: known(herd.young),
+            partner: known(herd.partner),
             count: herd.count,
         };
     }
@@ -552,7 +559,12 @@ impl Inner {
                 }
             }
             // `as` saturates.
-            let amount = amount.round() as i32;
+            let amount = by_traits(
+                rules,
+                &self.traits,
+                Moves::Feels(feels.gauge),
+                amount.round() as i32,
+            );
             if amount != 0 {
                 rules
                     .gauges
@@ -566,7 +578,8 @@ impl Inner {
         let group = (band.leader.iter())
             .chain(&band.mate)
             .chain(&band.parent)
-            .chain(&band.young);
+            .chain(&band.young)
+            .chain(&band.partner);
         (self.knows.iter().chain(group)).find(|known| known.met.who == who)
     }
 
@@ -605,6 +618,7 @@ impl Inner {
             Whom::Group => self.band.mate.as_ref(),
             Whom::Parent => self.band.parent.as_ref(),
             Whom::Young => self.band.young.as_ref(),
+            Whom::Mate => self.band.partner.as_ref(),
             // Whatever its mode: one does not strike unseen.
             Whom::Striker => self.knows((self.harmed?).by?),
             Whom::Cause(gauge) => {
@@ -657,7 +671,8 @@ impl Whom {
             | Self::Group
             | Self::Striker
             | Self::Parent
-            | Self::Young => false,
+            | Self::Young
+            | Self::Mate => false,
         }
     }
 }

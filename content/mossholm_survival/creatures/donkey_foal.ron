@@ -2,7 +2,7 @@
 (
     based_on: "donkey",
     // Nothing to have of one so small.
-    without: ["gives", "resists_push", "strikes", "does.defend", "does.warn", "does.fight_back"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "resists_push", "strikes", "does.defend", "does.warn", "does.fight_back"],
     body: "mossholm_survival:donkey_foal",
     grows: (into: "donkey", after_s: (1500, 2000)),
     gauges: {
@@ -27,6 +27,11 @@
             do: flee(from: cause("fear"), to: 20)),
         // It runs for nothing.
         (name: "frolic", weight: 0.8, do: wander(within: 7, pace: run), again_s: (15, 60)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     voice: [
         // Its mother comes.

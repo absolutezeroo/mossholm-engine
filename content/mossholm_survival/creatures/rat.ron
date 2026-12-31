@@ -31,6 +31,11 @@
         // After who holds its food, while it is hungry enough to want it.
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#grains", "#fruits", "bread"]), within: 9), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#grains", "#fruits", "bread"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#grains", "#fruits", "bread"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [

@@ -9,8 +9,8 @@ use crate::ContentError;
 use crate::changes::holds;
 use crate::checks::{Checks, whole_name};
 use crate::creatures::{
-    CreatureFile, CreatureHome, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON, Shows,
-    Step, Takes, TakesGauge, Voice, WhenStruck, Who, Worth,
+    Breeds, CreatureFile, CreatureHome, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON,
+    Shows, Step, Takes, TakesGauge, TraitMoves, Voice, WhenStruck, Who, Worth,
 };
 use crate::gauges::GaugeTest;
 
@@ -142,7 +142,7 @@ impl Checks<'_> {
                 // What another file leaves out is told with that file, and that it is based on none is told already.
                 if !there && at == 0 && one.says.based_on.is_some() {
                     self.refuse(format!(
-                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`, `shows.name`)"
+                        "`without`: what it is based on has no `{part}` (a field, or `does.name`, `takes.name`, `gauges.name`, `calls.name`, `strikes.name`, `traits.name`, `shows.name`)"
                     ));
                 }
             }
@@ -218,6 +218,8 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
         struck,
         home,
         grows,
+        breeds,
+        traits,
     } = over;
     fn one<T>(all: &mut Option<T>, over: Option<T>) {
         if over.is_some() {
@@ -269,6 +271,8 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
     one(&mut all.struck, struck);
     one(&mut all.home, home);
     one(&mut all.grows, grows);
+    one(&mut all.breeds, breeds);
+    all.traits.extend(traits);
 }
 
 /// What a `without` of the pack `pack` names, a gauge by its whole name.
@@ -299,6 +303,7 @@ fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
         Some(("shows", name)) => named(&mut all.shows, |one| one.name == name),
         Some(("calls", name)) => all.calls.remove(name).is_some(),
         Some(("strikes", name)) => all.strikes.remove(name).is_some(),
+        Some(("traits", name)) => all.traits.remove(name).is_some(),
         Some(("gauges", name)) => all.gauges.remove(name).is_some(),
         Some(_) => false,
         None => match part {
@@ -320,6 +325,8 @@ fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
             "struck" => all.struck.take().is_some(),
             "home" => all.home.take().is_some(),
             "grows" => all.grows.take().is_some(),
+            "breeds" => all.breeds.take().is_some(),
+            "traits" => !std::mem::take(&mut all.traits).is_empty(),
             _ => false,
         },
     }
@@ -372,6 +379,8 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
         struck,
         home,
         grows,
+        breeds,
+        traits,
     } = file;
     for name in body.iter_mut().chain(gives) {
         each(name);
@@ -456,6 +465,29 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
     if let Some(Grows { into, .. }) = grows {
         each(into);
     }
+    if let Some(Breeds {
+        with,
+        when,
+        gauges,
+        young,
+        ..
+    }) = breeds
+    {
+        all_of(with, each);
+        maybe(when, each);
+        for TakesGauge { gauge, .. } in gauges {
+            each(gauge);
+        }
+        if let Some(young) = young {
+            each(young);
+        }
+    }
+    for one in traits.values_mut() {
+        match &mut one.moves {
+            TraitMoves::Feels(gauge) | TraitMoves::Needs(gauge) => each(gauge),
+            TraitMoves::Gives | TraitMoves::Nothing => {}
+        }
+    }
 }
 
 fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
@@ -477,6 +509,7 @@ fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
             | Step::Attack { who: one, .. }
             | Step::Flee { from: one, .. } => who(one, each),
             Step::GoTo { blocks, .. } => all_of(blocks, each),
+            Step::EatItem { items, .. } => all_of(items, each),
             Step::Adds { gauge, .. } => each(gauge),
             Step::Gives(table) => each(table),
             Step::Wander { .. }
@@ -489,6 +522,7 @@ fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
             | Step::Circle { .. }
             | Step::GoHome { .. }
             | Step::GoToPlace { .. }
+            | Step::Breed
             | Step::Call(_) => {}
         }
     }
@@ -505,7 +539,8 @@ fn who(who: &mut Who, each: &mut dyn FnMut(&mut String)) {
         | Who::Stranger(_)
         | Who::Striker
         | Who::Parent
-        | Who::Young => {}
+        | Who::Young
+        | Who::Mate => {}
     }
 }
 

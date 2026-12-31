@@ -32,6 +32,8 @@ pub(super) struct Herd {
     pub parent: Option<Met>,
     /// The nearest that came with it or was born of it, within [`YOUNG_WITHIN`].
     pub young: Option<Met>,
+    /// The nearest it may have young with now ([`super::breeds`]).
+    pub partner: Option<Met>,
     /// Itself counted.
     pub count: usize,
     /// Whether they were looked for again, or only followed.
@@ -108,6 +110,7 @@ impl Creatures {
                     mate: mate.flatten(),
                     parent: None,
                     young: None,
+                    partner: None,
                     count: before.count,
                     is_new: false,
                 };
@@ -152,6 +155,7 @@ impl Creatures {
             mate: nearest.and_then(|((.., id), _)| met(*id)),
             parent: None,
             young: None,
+            partner: None,
             count: these.count(),
             is_new: true,
         }

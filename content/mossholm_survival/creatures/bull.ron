@@ -2,7 +2,7 @@
 (
     based_on: "cow",
     // No milk of his.
-    without: ["gauges.milk", "takes.milked", "takes.not_milked"],
+    without: ["does.court", "gauges.milk", "takes.milked", "takes.not_milked"],
     body: "mossholm_survival:bull",
     gauges: {
         "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
@@ -11,6 +11,8 @@
         // Struck, it strikes back, unless it has too little left; then it runs.
         (name: "fight_back", rank: 32, when: all([harmed_within(10), gauge(name: "life", at_least: 4)]),
             while: gauge(name: "life", at_least: 4), do: attack(who: striker, by: "ram", s: (4, 8), blows: 2), again_s: (3, 7)),
+        // He waits for the one that comes to him.
+        (name: "wait_for_her", rank: 4, when: knows(who: mate, within: 8), do: look_at(who: mate, s: (3, 6)), again_s: (0, 2)),
         // He stands where the cows already run.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 75), while: gauge(name: "fear", at_least: 25),
             do: flee(from: cause("fear"), to: 20)),
@@ -19,4 +21,11 @@
     resists_push: 50,
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40, gauges: [(gauge: "anger", by: 70)]),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (with: ["cow"], when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -20)], young: "calf"),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "milky": (from: 0.7, to: 1.5, moves: nothing),
+    },
 )

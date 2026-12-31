@@ -40,6 +40,8 @@ pub(super) enum Whom {
     Parent,
     /// The nearest that came with it or was born of it.
     Young,
+    /// The nearest it may have young with now.
+    Mate,
     /// The one that harmed it last.
     Striker,
     /// A player it trusts so much at least, in thousandths.
@@ -294,6 +296,17 @@ pub(super) enum Step {
     },
     /// From this table.
     Gives(Box<str>),
+    Breed,
+    /// To the nearest that lies of these, beside it: `eat_item` is this, then the next.
+    ToItem {
+        items: BTreeSet<ItemTypeId>,
+        within: f32,
+        pace: Pace,
+    },
+    /// One of these that lies beside it.
+    EatItem {
+        items: BTreeSet<ItemTypeId>,
+    },
 }
 
 /// How one is that stays where it is and plays something.
@@ -328,6 +341,8 @@ impl Step {
             Self::GoToPlace { .. } => "go_to_place",
             Self::Attack { .. } => "attack",
             Self::Gives(_) => "gives",
+            Self::Breed => "breed",
+            Self::ToItem { .. } | Self::EatItem { .. } => "eat_item",
         }
     }
 
@@ -343,6 +358,7 @@ impl Step {
             | Self::Circle { pace, .. }
             | Self::GoHome { pace }
             | Self::GoToPlace { pace }
+            | Self::ToItem { pace, .. }
             | Self::Attack { pace, .. } => Some(*pace),
             Self::Stand { .. }
             | Self::LookAround { .. }
@@ -350,6 +366,8 @@ impl Step {
             | Self::LookAt { .. }
             | Self::Adds { .. }
             | Self::Gives(_)
+            | Self::Breed
+            | Self::EatItem { .. }
             | Self::Call(_) => None,
         }
     }
@@ -382,6 +400,10 @@ pub(super) struct Deed {
 pub(super) struct Matters {
     pub players: bool,
     pub kinds: BTreeSet<KindId>,
+    /// Those of its own that are looked for apart, once something it does asks where they are: its young, and the one it may
+    /// have some with.
+    pub young: bool,
+    pub mate: bool,
 }
 
 /// What a kind of creature decides by.
@@ -421,9 +443,56 @@ pub(super) struct Rules {
     pub strikes: Vec<Strike>,
     pub struck: WhenStruck,
     pub home: Option<Home>,
-    /// Whether anything it does asks where its young are: they are looked for.
-    pub young: bool,
     pub grows: Option<Grows>,
+    pub breeds: Option<Breeds>,
+    pub traits: Vec<Trait>,
+}
+
+/// How a kind has young.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Breeds {
+    pub with: BTreeSet<KindId>,
+    pub when: Option<Test>,
+    /// What a birth does to its gauges.
+    pub gauges: Vec<(usize, i32)>,
+    pub young: KindId,
+    pub count: (u8, u8),
+    /// None is born among so many...
+    pub most: usize,
+    /// ...within so many blocks.
+    pub within: f32,
+}
+
+/// What differs from one of a kind to another.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct Trait {
+    pub name: Box<str>,
+    /// What it multiplies by, in thousandths.
+    pub from: i32,
+    pub to: i32,
+    /// How far from the middle of its parents one that is born may be, on either side.
+    pub strays: i32,
+    pub moves: Moves,
+}
+
+impl Trait {
+    /// The one that `number` draws.
+    pub fn drawn(&self, number: u64) -> i32 {
+        let wide = u64::from(self.to.abs_diff(self.from)) + 1;
+        let over = u32::try_from(number % wide).unwrap_or(0);
+        self.from.saturating_add_unsigned(over)
+    }
+}
+
+/// What a trait multiplies.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Moves {
+    /// What others do to this gauge.
+    Feels(usize),
+    /// How fast this gauge goes by itself.
+    Needs(usize),
+    Gives,
+    Nothing,
 }
 
 /// Where a kind makes its home.
@@ -502,8 +571,13 @@ impl Rules {
         let heeds: Vec<Heeds> = (creature.heeds.iter())
             .filter_map(|heeds| maker.heeds(heeds))
             .collect();
+        let breeds = (creature.breeds.as_ref()).and_then(|breeds| maker.breeds(breeds));
+        let traits: Vec<Trait> = (creature.traits.iter())
+            .filter_map(|(name, one)| maker.one_trait(name, one))
+            .collect();
         let asks = !voice.is_empty()
             || !shows.is_empty()
+            || breeds.is_some()
             || does.iter().any(|deed| {
                 deed.when.is_some()
                     || deed.lasts.is_some()
@@ -543,12 +617,14 @@ impl Rules {
                     after_s: (grows.after_s.least, grows.after_s.most),
                 })
             }),
+            traits,
+            breeds,
             ..Self::default()
         };
         // Bound first: what goes through its tests borrows it to the end of the statement.
         let lit = rules.tests().any(Test::asks_light);
         rules.lit = lit;
-        (rules.matters, rules.young) = matters(&rules);
+        rules.matters = matters(&rules);
         rules
     }
 
@@ -560,6 +636,7 @@ impl Rules {
             .chain(self.heeds.iter().flat_map(|heeds| &heeds.when))
             .chain(self.takes.iter().flat_map(|takes| &takes.when))
             .chain(self.shows.iter().map(|(_, when)| when))
+            .chain(self.breeds.iter().flat_map(|breeds| &breeds.when))
             .chain(deeds)
     }
 }
@@ -616,6 +693,7 @@ impl Maker<'_> {
             files::Who::Group => Whom::Group,
             files::Who::Parent => Whom::Parent,
             files::Who::Young => Whom::Young,
+            files::Who::Mate => Whom::Mate,
             files::Who::Trusted(trust) => Whom::Trusted(*trust),
             files::Who::Stranger(trust) => Whom::Stranger(*trust),
             files::Who::Holding(names) => Whom::Holding(self.items(names)),
@@ -654,6 +732,35 @@ impl Maker<'_> {
                 Some(kind) => Some(*self.kinds.get(&**kind)?),
             },
             ages: ticks(rule.ages_s),
+        })
+    }
+
+    fn breeds(&self, breeds: &files::Breeds) -> Option<Breeds> {
+        Some(Breeds {
+            with: self.kinds(&breeds.with),
+            when: self.maybe(breeds.when.as_ref())?,
+            gauges: (breeds.gauges.iter())
+                .map(|moved| self.moved(moved))
+                .collect::<Option<_>>()?,
+            young: *self.kinds.get(breeds.young.as_deref()?)?,
+            count: breeds.count,
+            most: breeds.most.into(),
+            within: breeds.within,
+        })
+    }
+
+    fn one_trait(&self, name: &str, one: &files::CreatureTrait) -> Option<Trait> {
+        Some(Trait {
+            name: name.into(),
+            from: one.from,
+            to: one.to,
+            strays: one.may_stray(),
+            moves: match &one.moves {
+                files::TraitMoves::Feels(gauge) => Moves::Feels(self.gauge(gauge)?),
+                files::TraitMoves::Needs(gauge) => Moves::Needs(self.gauge(gauge)?),
+                files::TraitMoves::Gives => Moves::Gives,
+                files::TraitMoves::Nothing => Moves::Nothing,
+            },
         })
     }
 
@@ -817,10 +924,7 @@ impl Maker<'_> {
     fn deed(&self, deed: &files::Deed) -> Option<Deed> {
         Some(Deed {
             name: deed.name.as_str().into(),
-            steps: deed
-                .steps()
-                .map(|step| self.step(step))
-                .collect::<Option<_>>()?,
+            steps: self.steps(deed)?,
             rank: deed.rank,
             weight: deed.weight,
             by: (deed.by.iter())
@@ -832,6 +936,26 @@ impl Maker<'_> {
             asked: deed.asked,
             told: deed.told,
         })
+    }
+
+    fn steps(&self, deed: &files::Deed) -> Option<Vec<Step>> {
+        let mut steps = Vec::new();
+        for step in deed.steps() {
+            if let files::Step::EatItem {
+                items,
+                within,
+                pace,
+            } = step
+            {
+                steps.push(Step::ToItem {
+                    items: self.items(items),
+                    within: *within,
+                    pace: *pace,
+                });
+            }
+            steps.push(self.step(step)?);
+        }
+        Some(steps)
     }
 
     fn step(&self, step: &files::Step) -> Option<Step> {
@@ -934,6 +1058,10 @@ impl Maker<'_> {
             },
             files::Step::Call(call) => Step::Call(self.call_of(call)?),
             files::Step::Gives(table) => Step::Gives(table.as_str().into()),
+            files::Step::Breed => Step::Breed,
+            files::Step::EatItem { items, .. } => Step::EatItem {
+                items: self.items(items),
+            },
         })
     }
 }
@@ -944,10 +1072,9 @@ pub(super) fn hours(hour: f32) -> u32 {
     (hour * HOUR as f32).round() as u32
 }
 
-/// Whom `rules` speak of, and whether of its own young, which are looked for apart.
-fn matters(rules: &Rules) -> (Matters, bool) {
-    type Found = (Matters, bool);
-    fn test(matters: &mut Found, of: &Test) {
+/// Whom `rules` speak of.
+fn matters(rules: &Rules) -> Matters {
+    fn test(matters: &mut Matters, of: &Test) {
         match of {
             Test::Knows { who, .. } => whom(matters, who),
             Test::All(tests) | Test::Any(tests) => {
@@ -967,9 +1094,10 @@ fn matters(rules: &Rules) -> (Matters, bool) {
             | Test::Weather(_) => {}
         }
     }
-    fn whom((matters, young): &mut Found, who: &Whom) {
+    fn whom(matters: &mut Matters, who: &Whom) {
         match who {
-            Whom::Young => *young = true,
+            Whom::Young => matters.young = true,
+            Whom::Mate => matters.mate = true,
             Whom::Player | Whom::Trusted(_) | Whom::Stranger(_) | Whom::Holding(_) => {
                 matters.players = true;
             }
@@ -980,9 +1108,9 @@ fn matters(rules: &Rules) -> (Matters, bool) {
             Whom::Cause(_) | Whom::Leader | Whom::Group | Whom::Parent => {}
         }
     }
-    let mut matters = Found::default();
+    let mut matters = Matters::default();
     // Whoever a call is about, or strikes it, may be a player: it is to know where that one goes from then on.
-    matters.0.players = (rules.heeds.iter()).any(|heeds| heeds.adds > 0)
+    matters.players = (rules.heeds.iter()).any(|heeds| heeds.adds > 0)
         || (rules.struck.gauges.iter()).any(|(_, by)| *by > 0);
     rules.tests().for_each(|of| test(&mut matters, of));
     (rules.feels.iter()).for_each(|feels| whom(&mut matters, &feels.of));
@@ -1001,6 +1129,7 @@ fn matters(rules: &Rules) -> (Matters, bool) {
                 | Step::Attack { who, .. }
                 | Step::Follow { who, .. } => whom(&mut matters, who),
                 Step::Flee { from, .. } => whom(&mut matters, from),
+                Step::Breed => matters.mate = true,
                 Step::Wander { .. }
                 | Step::Stand { .. }
                 | Step::LookAround { .. }
@@ -1012,6 +1141,8 @@ fn matters(rules: &Rules) -> (Matters, bool) {
                 | Step::ToCover { .. }
                 | Step::GoHome { .. }
                 | Step::GoToPlace { .. }
+                | Step::ToItem { .. }
+                | Step::EatItem { .. }
                 | Step::Call(_) => {}
             }
         }

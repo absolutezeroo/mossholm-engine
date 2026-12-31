@@ -2,7 +2,7 @@
 (
     based_on: "sheep",
     // It has no fleece.
-    without: ["gauges.wool", "takes.shorn", "shows"],
+    without: ["traits.woolly", "gauges.wool", "takes.shorn", "shows"],
     body: "mossholm_survival:goat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
@@ -36,10 +36,16 @@
         // After who holds its food, while it is hungry enough to want it.
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#fodder", "#fruits", "#grains"]), within: 12), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#fodder", "#fruits", "#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits", "#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+            adds(gauge: "ease", amount: 45),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+        (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25), (gauge: "ease", by: 45)],
             trust: 6, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits", "#grains"], does: "turn_away"),
         // By one who fed it at least once.
@@ -53,4 +59,11 @@
     },
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -30),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "kid"),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "milky": (from: 0.7, to: 1.5, moves: needs("milk")),
+    },
 )

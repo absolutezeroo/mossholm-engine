@@ -11,7 +11,8 @@ use sqlx::sqlite::SqliteConnection;
 use super::{ChunkLoads, LoadRequest, TryLoadError};
 use crate::creature::{
     CreatureRow, MAX_CHUNK_CREATURES, MAX_CREATURE_SAVED_GAUGES, MAX_CREATURE_SAVED_STATUSES,
-    MAX_CREATURE_TRUSTS, StoredCreatures, StoredTrust, creature_from_db,
+    MAX_CREATURE_TRAITS, MAX_CREATURE_TRUSTS, StoredCreatures, StoredTrait, StoredTrust,
+    creature_from_db,
 };
 use crate::{ChunkKey, DbError, StoredGauge, StoredStatus};
 
@@ -53,7 +54,7 @@ impl ChunkLoads {
     }
 }
 
-/// The creatures of `chunk`, their gauges, whom they trust and what lasts on them, from one snapshot.
+/// The creatures of `chunk`, their gauges, whom they trust, what lasts on them and their traits, from one snapshot.
 pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> CreatureLoadAnswer {
     let bound = |most: usize| i64::try_from(most).unwrap_or(i64::MAX);
     let mut tx = connection.begin().await?;
@@ -63,7 +64,7 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
         .await?;
     let rows: Vec<CreatureRow> = sqlx::query_as(
         "SELECT creature_id, CASE WHEN length(CAST(kind AS BLOB)) <= 64 THEN kind END, \
-         x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z, data \
+         x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z, data, coat, sooner \
          FROM creature WHERE chunk = ?1 AND (data IS NULL OR length(data) <= 4096) \
          ORDER BY creature_id LIMIT ?2",
     )
@@ -104,6 +105,17 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
     .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_SAVED_STATUSES))
     .fetch_all(&mut *tx)
     .await?;
+    let traits: Vec<(i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT creature, CASE WHEN length(CAST(trait AS BLOB)) <= 32 THEN trait END, value \
+         FROM creature_trait WHERE creature IN \
+         (SELECT creature_id FROM creature WHERE chunk = ?1 ORDER BY creature_id LIMIT ?2) \
+         ORDER BY creature, trait LIMIT ?3",
+    )
+    .bind(chunk.get())
+    .bind(bound(MAX_CHUNK_CREATURES))
+    .bind(bound(MAX_CHUNK_CREATURES * MAX_CREATURE_TRAITS))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let mut trusted: BTreeMap<i64, Vec<StoredTrust>> = BTreeMap::new();
     for (creature, player, value, seen) in trusts {
@@ -132,12 +144,23 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
             }
         }
     }
+    let mut born_with: BTreeMap<i64, Vec<StoredTrait>> = BTreeMap::new();
+    for (creature, name, value) in traits {
+        // One that cannot be read is as its number says.
+        if let Some(read) = StoredTrait::from_db(name, value) {
+            let traits = born_with.entry(creature).or_default();
+            if traits.len() < MAX_CREATURE_TRAITS {
+                traits.push(read);
+            }
+        }
+    }
     let creatures: Vec<_> = (rows.into_iter())
         .filter_map(creature_from_db)
         .map(|(key, mut record)| {
             record.gauges = held.remove(&key.get()).unwrap_or_default();
             record.trusts = trusted.remove(&key.get()).unwrap_or_default();
             record.statuses = lasting.remove(&key.get()).unwrap_or_default();
+            record.traits = born_with.remove(&key.get()).unwrap_or_default();
             (key, record)
         })
         .collect();

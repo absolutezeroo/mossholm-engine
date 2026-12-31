@@ -1,0 +1,3 @@
+// Item tag `mossholm_survival:raw_meat` (ADR 0092): meat as it comes off an animal, for those that eat it where it lies. An item
+// of any pack joins it with `tags: [...]` in its own file.
+(description: "Meat, uncooked.")

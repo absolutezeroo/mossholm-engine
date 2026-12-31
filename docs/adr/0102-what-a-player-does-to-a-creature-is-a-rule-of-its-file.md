@@ -45,7 +45,9 @@ Chosen: **1**.
    `trusted(least)` and `stranger(under)`.
 5. **An age is a kind.** `grows: (into, after_s)` makes one another kind when its time has come, in the same row, with its number, trust and traits. `based_on` lets
    the young one's file say only what differs. For clients the grown one is another creature: no message says that a kind changed.
-6. **Traits** are numbers a file names, drawn as one comes, or from both parents as it is born. Each multiplies what moves one gauge, or what is given.
+6. **Traits** are numbers a file names, drawn from a creature's own number, or had from both parents when it was born, which is all that is saved of them. Each multiplies what
+   moves one gauge, or what is given.
+   **Two that are ready** by their own files (`breeds`) have young by a step of a deed. It asks; the birth is judged once all have thought, and paid by both only if one is born.
 7. **What may be seen** of one besides what it does (its wool is gone) is a list of names in its file (`shows`), each with a test: the first that holds is told to the
    clients that know it (`CreatureEvent::Shows`), and its look says by which other look it is drawn then (`shown`). It is no other kind: it lasts as long as a gauge says,
    and what the creature is does not change.
@@ -57,7 +59,7 @@ Chosen: **1**.
 - Positive: nothing new runs at each tick.
 - Negative: a kind that has young is two files, two looks and two bodies.
 - Negative: rests of deeds are not saved, so that what must last over a restart has to be a gauge. The pack reference says so.
-- What changes: a protocol version; a migration (two tables, three columns of `creature`); fields of `creatures/` and of `assets/creatures/`. Creatures are not in the content hash:
+- What changes: a protocol version; migrations (two tables, four columns of `creature`); fields of `creatures/` and of `assets/creatures/`. Creatures are not in the content hash:
   a client is told, for each kind it meets, which items that kind takes.
 
 ### Confirmation

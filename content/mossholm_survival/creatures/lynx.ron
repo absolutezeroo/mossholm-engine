@@ -58,6 +58,11 @@
         (name: "rest", weight: 2, do: act(name: "lie", s: (15, 60)), again_s: (30, 90)),
         (name: "listen", weight: 3, do: look_around(s: (3, 8))),
         (name: "prowl", weight: 3, do: wander(within: 22), again_s: (2, 8)),
+        // Meat that lies: its kill's, or one that was thrown to it.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat"], within: 12), then: [
+            act(name: "graze", s: (3, 6)),
+            adds(gauge: "hunger", amount: 40),
+        ], again_s: (2, 6)),
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:fur",

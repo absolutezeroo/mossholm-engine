@@ -175,7 +175,9 @@ such row stops a commit. Its parent, by number, and when it became what it is ar
 `20261228210000_creature_ages`); its home, three more, all there or none (`20261229120000_creature_home`); what mods keep on it, one blob
 of 4096 bytes at most that the server alone reads (`20261230120000_creature_data`). What lasts on it is in
 `creature_status`, 64 statuses at most, written whole with its row, by name, each with how often it counts and the ticks it
-had left at the row's `saved` (`20261231120000_creature_statuses`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
+had left at the row's `saved` (`20261231120000_creature_statuses`). How much sooner it grows for what was done to it is in
+`sooner`; what one that was born has from its parents is in `coat`, and in `creature_trait`, 16 at most: rows that its first
+write makes and no other changes (`20261231180000_creature_traits`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
 this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
 file of `world/spawns/`, in the transaction of the creatures themselves. Tests: `writer/load/tests.rs`, and the kill test's workload,
 where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.

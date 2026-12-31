@@ -2,7 +2,7 @@
 (
     based_on: "goat",
     // Nothing to have of one so small.
-    without: ["gives", "strikes", "does.fight_back", "gauges.milk", "takes.milked", "takes.not_milked"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "strikes", "does.fight_back", "gauges.milk", "takes.milked", "takes.not_milked"],
     body: "mossholm_survival:kid",
     grows: (into: "goat", after_s: (1200, 1500)),
     gauges: {
@@ -24,5 +24,14 @@
         ], again_s: (20, 60)),
         // It runs for nothing.
         (name: "caper", weight: 2, do: wander(within: 7, pace: run), again_s: (6, 30)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits", "#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+        ], again_s: (2, 6)),
     ],
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "milky": (from: 0.7, to: 1.5, moves: nothing),
+    },
 )

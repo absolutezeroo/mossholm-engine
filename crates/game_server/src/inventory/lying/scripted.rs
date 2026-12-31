@@ -240,6 +240,26 @@ impl ItemSystem<'_, '_> {
         id: u32,
         count: u32,
     ) -> Result<(), &'static str> {
+        let lies = self.destroyed(changes, id, count)?;
+        left(changes, id, &lies, lies.body.at, true);
+        Ok(())
+    }
+
+    /// One of the stack `id` is eaten by who is at `to`: gone, once it is journaled.
+    pub(crate) fn eat_lying(&mut self, id: LyingId, to: SubBlockPos) -> Result<(), &'static str> {
+        let mut changes = Changes::default();
+        let lies = self.destroyed(&mut changes, id.0, 1)?;
+        left(&mut changes, id.0, &lies, to, false);
+        self.commit(&mut changes)
+    }
+
+    /// `count` of the stack `id` are to be no more in `changes`: what lies there until then.
+    fn destroyed(
+        &mut self,
+        changes: &mut Changes,
+        id: u32,
+        count: u32,
+    ) -> Result<Lies, &'static str> {
         let floor = self.ground.open().ok_or(GONE)?;
         let (lies, held) = found(&floor, changes, id)?;
         if held.holds_stacks() {
@@ -255,8 +275,7 @@ impl ItemSystem<'_, '_> {
         };
         apply(here(&floor, &mut changes.ground, lies.at.0), &op);
         changes.ops.push(op);
-        left(changes, id, &lies, lies.body.at, true);
-        Ok(())
+        Ok(lies)
     }
 
     /// Puts `count` items of the stack `id` into the container `into`, all of them or none.

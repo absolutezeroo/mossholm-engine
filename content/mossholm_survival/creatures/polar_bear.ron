@@ -31,5 +31,10 @@
             adds(gauge: "hunger", amount: 75),
         ], again_s: (180, 400)),
         (name: "roam", weight: 4, do: wander(within: 32), again_s: (2, 8)),
+        // Meat and fish that lie, which it smells from afar.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat", "#raw_fish"], within: 16), then: [
+            act(name: "graze", s: (4, 8)),
+            adds(gauge: "hunger", amount: 25),
+        ], again_s: (2, 6)),
     ],
 )

@@ -6,8 +6,9 @@ use game_sim::TICK_HZ;
 
 use super::{Ask, Mind};
 use crate::creatures::KindId;
-use crate::creatures::rules::{Heeds, Test};
+use crate::creatures::rules::{Heeds, Moves, Test};
 use crate::creatures::senses::Met;
+use crate::creatures::traits::by_traits;
 
 /// How long after a call one says nothing more, in ticks.
 const BREATH: u64 = TICK_HZ as u64 / 2;
@@ -52,11 +53,13 @@ impl Mind {
                 if !(heeds.when.as_ref()).is_none_or(|when| ask.holds(when, &self.inner)) {
                     continue;
                 }
-                let gauges = &ask.rules.gauges;
-                gauges.add(&mut self.inner.needs, heeds.gauge, heeds.adds, ask.now);
+                let rules = ask.rules;
+                let by = Moves::Feels(heeds.gauge);
+                let adds = by_traits(rules, &self.inner.traits, by, heeds.adds);
+                (rules.gauges).add(&mut self.inner.needs, heeds.gauge, adds, ask.now);
                 if let Some(met) = heard.about {
                     self.inner.learn(met, ask.now);
-                    let moved = (heeds.gauge, heeds.adds);
+                    let moved = (heeds.gauge, adds);
                     self.inner.blames(met.who, moved, ask.now);
                 }
             }

@@ -650,6 +650,7 @@ impl Lasting<'_, '_> {
             moves,
             raises,
             resists: named.collect(),
+            paces: Vec::new(),
         };
         self.gauges.sway(self.rules, sway, self.at.clock);
         self.gauges.harmed.resists = resists;

@@ -76,6 +76,11 @@
         (name: "scent", weight: 2, do: look_around(s: (2, 6))),
         (name: "prowl", weight: 4, do: wander(within: 24), again_s: (1, 5)),
         (name: "lope", weight: 0.6, do: wander(within: 30, pace: run), again_s: (15, 45)),
+        // Meat that lies, which it smells from afar: its kill's, or one that was thrown to it.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat"], within: 16), then: [
+            act(name: "graze", s: (3, 6)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     // What it leaves where it dies.
     gives: "mossholm_survival:wolf",

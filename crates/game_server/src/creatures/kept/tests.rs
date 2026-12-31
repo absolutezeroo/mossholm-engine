@@ -1,8 +1,9 @@
 //! What is written of creatures and when, and how they come back.
 
+use game_persistence::StoredTrait;
 use game_protocol::PlayerId;
 
-use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
+use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped, shipped_and};
 use super::*;
 use crate::creatures::senses::Other;
 use crate::creatures::statuses::tests::{SECOND, there as with_statuses, ticks};
@@ -632,4 +633,40 @@ fn a_status_no_pack_has_stays_in_the_row_for_its_time() {
     assert_eq!(again_rows[0].2.statuses[0].status, "gone:away");
     ticks(&mut again, (&there, &bodies), 2 * SECOND);
     assert_eq!(again.status_of(back, "gone:away"), None);
+}
+
+/// One that was born comes back with the traits and the colours it was born with, and its gauges went at its own pace.
+#[test]
+fn what_one_was_born_with_comes_back() {
+    let file = r#"(body: "cow", gauges: {"coat": (max: 1000, start: 0, changes: [(each_s: 1)])},
+        traits: {"hardy": (from: 0.5, to: 2, moves: needs("coat"))})"#;
+    let (shipped, world) = (shipped_and(&[("ewe.ron", file)]), field());
+    let mut creatures = opened(&[], 100);
+    let id = shipped.put(&mut creatures, &world, "ewe", 3, 4);
+    let kind = shipped.kinds.get(shipped.kinds.named("ewe").unwrap());
+    let born = vec![StoredTrait {
+        name: "hardy".to_owned(),
+        value: 2000,
+    }];
+    let one = creatures.all.get_mut(&id).unwrap();
+    one.born_with(kind.unwrap(), born.clone(), (id, creatures.now));
+    let row = one.row.as_mut().unwrap();
+    (row.coat, row.sooner) = (Some(200), 7);
+    let rows = written(&mut creatures, &shipped);
+    let mut again = opened(&rows, 100 + 50 * u64::from(TICK_HZ));
+    again.come_back(
+        rows[0].1,
+        stored(&rows),
+        (&shipped.kinds, &StatusKinds::default()),
+        shipped.land(&world),
+    );
+    let (&back, one) = again.all.first_key_value().unwrap();
+    let row = one.row.unwrap();
+    assert_eq!((&one.born, row.coat, row.sooner), (&born, Some(200), 7));
+    let coat = gauge((&again, &shipped.kinds), back, "mossholm_survival:coat");
+    assert!((coat.unwrap() - 100_000).abs() < 50, "{coat:?}");
+    // It says the same of itself when it is written again.
+    let write = again.write(back, rows[0].1, &shipped.kinds).unwrap();
+    let (_, record) = write.now.unwrap();
+    assert_eq!((record.traits, record.coat), (born, Some(200)));
 }
