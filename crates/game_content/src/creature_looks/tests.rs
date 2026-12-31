@@ -226,7 +226,7 @@ fn a_look_names_the_one_it_has_while_something_is_seen() {
     ];
     let b = [(
         "ram.ron",
-        r#"(based_on: "a:ewe", shown: {"bare": "ram"}, without: ["shown.wet"])"#,
+        r#"(model: "m.glb", shown: {"bare": "ram", "wet": "a:ewe_bare"})"#,
     )];
     let looks = load(&a, &b).unwrap();
     let of = |name: &str| -> Vec<(&str, &str)> {
@@ -235,7 +235,7 @@ fn a_look_names_the_one_it_has_while_something_is_seen() {
     };
     assert_eq!(of("a:ewe"), [("bare", "a:ewe_bare"), ("wet", "a:ewe_bare")]);
     assert_eq!(of("a:lamb"), [("bare", "a:ewe_bare")]);
-    assert_eq!(of("b:ram"), [("bare", "b:ram")]);
+    assert_eq!(of("b:ram"), [("bare", "b:ram"), ("wet", "a:ewe_bare")]);
     for (text, said) in [
         (
             r#"(model: "m.glb", shown: {"bare": "ghost"})"#,

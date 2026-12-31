@@ -123,7 +123,7 @@ fn what_cannot_be_given_nor_shown_is_refused() {
         ),
         (
             r#"(body: "walker", does: [(name: "a", do: gives("A b"))])"#.to_owned(),
-            "`does.a",
+            "`a.do`",
         ),
     ] {
         let other = r#"(body: "walker")"#;

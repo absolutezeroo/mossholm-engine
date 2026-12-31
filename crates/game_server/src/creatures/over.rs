@@ -33,6 +33,8 @@ pub(crate) struct Over<'a> {
     pub weather: Option<&'a str>,
     /// `None`: open everywhere.
     pub sky: Option<&'a ServerSky>,
+    /// Whether what one leaves would be saved now: no deed that leaves something begins otherwise.
+    pub keeps: bool,
 }
 
 impl Over<'static> {
@@ -43,6 +45,7 @@ impl Over<'static> {
             daylight: Daylight::DEFAULT,
             weather: None,
             sky: None,
+            keeps: true,
         }
     }
 
@@ -141,6 +144,7 @@ impl Above<'_, '_> {
             daylight: self.daylight.as_deref().copied().unwrap_or_default().0,
             weather,
             sky: self.sky.as_deref(),
+            keeps: true,
         }
     }
 

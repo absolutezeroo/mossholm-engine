@@ -328,14 +328,37 @@ fn a_deed_leaves_what_a_table_gives() {
     assert_eq!(owed(&app), 1);
 }
 
-/// What waits for the saves is bounded.
+/// While the saves take nothing no deed that leaves something begins: its gauge would be saved, and not what it left.
+#[test]
+fn nothing_is_laid_while_the_saves_take_nothing() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "layer", 2, 2);
+    let mut over = MORNING;
+    over.keeps = false;
+    for _ in 0..300 {
+        creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
+    }
+    let egg = "mossholm_survival:egg";
+    assert_eq!(gauge((&creatures, &shipped.kinds), id, egg), Some(100_000));
+    assert!(creatures.yields.is_empty());
+    // It lays as soon as they do.
+    lay(&mut creatures, &shipped.kinds, (&shipped, &world), 300);
+    assert_eq!(gauge((&creatures, &shipped.kinds), id, egg), Some(0));
+    assert_eq!(creatures.yields.len(), 1);
+}
+
+/// What waits for the saves is bounded, but for what a player paid for.
 #[test]
 fn what_waits_is_bounded() {
     let mut creatures = Creatures::default();
+    let cell = BlockPos::new(0, 0, 0);
     for _ in 0..2 * MOST_WAITING {
-        creatures.leaves_there(BlockPos::new(0, 0, 0), Yields::One(ItemTypeId(1)));
+        creatures.leaves_there(cell, Yields::Table(TABLE.into(), None));
     }
     assert_eq!(creatures.yields.len(), MOST_WAITING);
+    creatures.leaves_there(cell, Yields::One(ItemTypeId(1)));
+    assert_eq!(creatures.yields.len(), MOST_WAITING + 1);
 }
 
 /// Its player far from it, nothing is done: as any use.

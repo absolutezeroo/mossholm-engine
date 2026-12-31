@@ -376,17 +376,17 @@ fn draw(
     for (_, id, creature, feet) in wanted {
         let heads = f32::from(creature.input.yaw) / 65_536.0 * TAU;
         let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
-        // How it is drawn, its body turned to `yaw`.
+        // Along a side, or upside down, its neck would turn the wrong way.
+        let looks_at = (creature.looks_at)
+            .filter(|_| !creature.state.movement.clinging())
+            .and_then(|looked| eyes_of(looked, &workshop.bodies))
+            .map(|at| at - (feet + Vec3::Y * eyes));
+        // How it is drawn, its body turned to `yaw`. It holds nothing of the workshop, which makes kits meanwhile.
         let moves = |yaw: f32| CreatureMoves {
             state: creature.state,
             body: creature.held(),
             act: creature.act.clone(),
-            // Along a side, or upside down, its neck would turn the wrong way.
-            faces: (creature
-                .looks_at
-                .filter(|_| !creature.state.movement.clinging()))
-            .and_then(|looked| eyes_of(looked, &workshop.bodies))
-            .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
+            faces: looks_at.and_then(|way| faces(way, yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
             // Drawn as it was while its other look is not read yet, or has no turn in this frame.

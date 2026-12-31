@@ -19,7 +19,7 @@ use crate::loot::{Asked, Drawn, LootRules};
 use crate::lying::LyingSource;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 
-/// How many wait at most for what is saved: one that gives past it gives nothing.
+/// How many tables wait at most for what is saved: one that gives past it gives nothing.
 const MOST_WAITING: usize = 1024;
 
 /// What one that lives leaves where it stands.
@@ -37,9 +37,10 @@ pub(super) enum Yields {
 }
 
 impl Creatures {
-    /// `what` is to lie in `cell`.
+    /// `what` is to lie in `cell`. An item is always, for a player paid for it: one a press at most, while the saves take
+    /// what is new.
     pub(super) fn leaves_there(&mut self, cell: BlockPos, what: Yields) {
-        if self.yields.len() < MOST_WAITING {
+        if self.yields.len() < MOST_WAITING || matches!(what, Yields::One(_)) {
             self.yields.push(Yield { cell, what });
         }
     }

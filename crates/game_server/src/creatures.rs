@@ -70,7 +70,7 @@ use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::trail::Trail;
-use crate::world::WorldClock;
+use crate::world::{ChunkSaves, WorldClock};
 use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
 use harmed::DiesOf;
@@ -1293,7 +1293,7 @@ type Sensed = (
 fn step_creatures(
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
-    clock: Option<Res<'_, WorldClock>>,
+    (clock, saves): (Option<Res<'_, WorldClock>>, Option<Res<'_, ChunkSaves>>),
     mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
@@ -1343,7 +1343,11 @@ fn step_creatures(
         },
     );
     creatures.meet(met.collect(), &kinds);
-    creatures.tick(&kinds, land, above.over(), limits.moved_per_tick);
+    let over = Over {
+        keeps: saves.is_none_or(|saves| saves.accepts_edits()),
+        ..above.over()
+    };
+    creatures.tick(&kinds, land, over, limits.moved_per_tick);
     let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && !limits.strike_players);
     let players = creatures.land_blows(&kinds, land, &rules.touch, spares);
     // Written only then: a write marks it changed.
