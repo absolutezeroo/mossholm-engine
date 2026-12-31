@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::PaddedChunk;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::BlockId;
+use crate::chunk::storage::ChunkStorage;
 use crate::light::ChunkCells;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry};
 use crate::spatial::coords::ChunkPos;
@@ -45,7 +46,7 @@ pub(super) fn shaped_registry_with_branches(
 ) -> BlockRegistry {
     use crate::registry::{BlockTypeDef, Branching, PropertyDef};
     use crate::shape::{Shape, StateShapes};
-    use crate::spatial::raycast::Face;
+    use crate::spatial::face::Face;
     let def = |name: &str, flags| BlockDef {
         name: name.to_owned(),
         flags,

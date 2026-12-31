@@ -1,7 +1,7 @@
 //! The store of creatures: who is stepped, who thinks, and that its lists agree.
 
 use game_content::creatures::{CreatureSource, FluidWays, PackCreatures, load_creatures};
-use game_content::harms::{HarmSource, load_harms};
+use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{
     GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES, GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID,
     GAME_SPAWN_FILES,

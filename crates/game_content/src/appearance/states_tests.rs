@@ -397,7 +397,7 @@ fn the_shipped_pistons_sides_follow_their_front() {
             "{name}"
         );
         for face in [Face::PosY, Face::NegY, Face::NegX, Face::PosX] {
-            let (right, down) = game_voxel::mesher::texture_axes(face);
+            let (right, down) = game_voxel::appearance::texture_axes(face);
             let turned = [
                 (down.opposite(), ""),
                 (down, "_down"),

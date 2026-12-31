@@ -8,7 +8,7 @@
 //! which no box can: the mesh keeps it straight and says how each quad is drawn ([`Away`]).
 
 use super::block_hash;
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::registry::BlockRegistry;
 use crate::shape::{Box16, CellTurn, GRID};
 use crate::spatial::coords::BlockPos;

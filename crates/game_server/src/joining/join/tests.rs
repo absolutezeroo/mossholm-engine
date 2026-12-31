@@ -734,9 +734,9 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
 /// whose status is gone does not.
 #[test]
 fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
-    use game_content::harms::{HarmSource, load_harms};
     use game_content::pack::parse_manifest;
-    use game_content::statuses::{StatusSource, load_statuses};
+    use game_content::pack_rules::{HarmSource, load_harms};
+    use game_content::pack_rules::{StatusSource, load_statuses};
     use game_content::test_support::{
         GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped,
     };

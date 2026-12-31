@@ -12,12 +12,12 @@ use super::{
     COLUMNS, ChunkMesh, Columns, FACES, INTERIOR, OTHER_AXES, PaddedChunk, SIDE, SIZE, axis_of,
     column, merge_slice,
 };
+use crate::BlockId;
 use crate::appearance::BlockAppearances;
-use crate::chunk::storage::BlockId;
 use crate::light::Light;
 use crate::mesher::fluid::{Body, FluidFace, fluid_face, fluid_type, push_fluid_quad};
 use crate::registry::{BlockRegistry, BlockType};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Appends the faces of `padded`'s fluids to `mesh`, merged. `columns` and `uniform` as the
 /// blocks' faces use them.

@@ -2,6 +2,7 @@
 
 use super::consumed::{problems, with_items};
 use super::*;
+use crate::pack_rules::{ItemTagSource, load_holders, load_item_tags};
 
 /// The holders of these items, the tag `mymod:round` being one, with what is wrong with their names.
 fn holders(items: &[(&str, &str)]) -> Result<HolderItems, String> {

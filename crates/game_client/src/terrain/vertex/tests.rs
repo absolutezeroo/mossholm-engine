@@ -1,7 +1,6 @@
 use game_voxel::{
     BlockId,
-    appearance::{BlockAppearance, FINE_TURN_COS_SIN},
-    mesher::texture_axes,
+    appearance::{BlockAppearance, FINE_TURN_COS_SIN, texture_axes},
 };
 
 use super::*;

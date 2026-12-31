@@ -144,7 +144,7 @@ fn packs() -> LoadedPacks {
     }])
     .unwrap();
     // As the server does once it has read the tags of items.
-    let tags = game_content::items::load_item_tags::<&str>(&[], &loaded).unwrap();
+    let tags = game_content::pack_rules::load_item_tags::<&str>(&[], &loaded).unwrap();
     loaded.rules.senses = game_content::blocks::load_sensed(&loaded, &tags).unwrap();
     loaded
 }

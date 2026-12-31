@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{FaceTexture, Moved};
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::registry::{LinkSet, Links};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Most different quad shapes of one registry's looks: a terrain vertex numbers their corners
 /// on 15 bits. The states past it have no model.

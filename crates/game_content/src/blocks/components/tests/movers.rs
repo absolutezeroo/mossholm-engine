@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::blocks::{LoadedPacks, MoveRule, PackSource, SideRule, load_moved, load_packs};
-use crate::items::{ItemTagSource, ItemTags, load_item_tags};
+use crate::items::ItemTags;
+use crate::pack_rules::{ItemTagSource, load_item_tags};
 
 const GEM: &str = r#"(tags: ["mossholm:gems"])"#;
 const SCREEN: &str = r#"(

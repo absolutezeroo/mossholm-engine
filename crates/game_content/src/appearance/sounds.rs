@@ -4,10 +4,14 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{MAX_OWN, MAX_STARTED};
+use super::particles::{Neighbour, need_problems};
 use crate::blocks::Condition;
 use crate::checks::Checks;
-use crate::particles::{Neighbour, need_problems};
+
+/// The most sounds one event starts.
+pub const MAX_STARTED: usize = 4;
+/// The most entries of `changed`, `given_off` and `goes_on` a block has, each.
+pub const MAX_OWN: usize = 16;
 
 /// What happens to a block that makes a sound.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -160,34 +164,35 @@ impl Eq for ChangedSound {}
 
 /// The lists of the events of a set or a block, by event: one macro, so that neither forgets one.
 macro_rules! events_of {
-    ($from:expr) => {
+    ($from:expr) => {{
+        use $crate::appearance::sounds::SoundEvent;
         [
-            ($crate::sounds::SoundEvent::Broken, $from.broken),
-            ($crate::sounds::SoundEvent::Placed, $from.placed),
-            ($crate::sounds::SoundEvent::Struck, $from.struck),
-            ($crate::sounds::SoundEvent::Stepped, $from.stepped),
-            ($crate::sounds::SoundEvent::Jumped, $from.jumped),
-            ($crate::sounds::SoundEvent::Landed, $from.landed),
-            ($crate::sounds::SoundEvent::Climbed, $from.climbed),
-            ($crate::sounds::SoundEvent::Entered, $from.entered),
-            ($crate::sounds::SoundEvent::Left, $from.left),
-            ($crate::sounds::SoundEvent::Swum, $from.swum),
-            ($crate::sounds::SoundEvent::Cracked, $from.cracked),
-            ($crate::sounds::SoundEvent::Crashed, $from.crashed),
-            ($crate::sounds::SoundEvent::Pushed, $from.pushed),
+            (SoundEvent::Broken, $from.broken),
+            (SoundEvent::Placed, $from.placed),
+            (SoundEvent::Struck, $from.struck),
+            (SoundEvent::Stepped, $from.stepped),
+            (SoundEvent::Jumped, $from.jumped),
+            (SoundEvent::Landed, $from.landed),
+            (SoundEvent::Climbed, $from.climbed),
+            (SoundEvent::Entered, $from.entered),
+            (SoundEvent::Left, $from.left),
+            (SoundEvent::Swum, $from.swum),
+            (SoundEvent::Cracked, $from.cracked),
+            (SoundEvent::Crashed, $from.crashed),
+            (SoundEvent::Pushed, $from.pushed),
         ]
-    };
+    }};
 }
-pub(super) use events_of;
+pub(crate) use events_of;
 
 /// The most a block takes of a sound.
-pub(super) const MOST_MUFFLES: f32 = 8.0;
+pub(crate) const MOST_MUFFLES: f32 = 8.0;
 
 /// [`SoundsOfBlock`], every name whole and checked.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct OwnSounds {
     pub set: Option<String>,
-    pub(super) events: BTreeMap<SoundEvent, Vec<String>>,
+    pub(crate) events: BTreeMap<SoundEvent, Vec<String>>,
     pub changed: Vec<ChangedSound>,
     pub given_off: Vec<GivenSound>,
     pub goes_on: Vec<GoesOn>,
@@ -196,7 +201,7 @@ pub struct OwnSounds {
 }
 
 /// The names of each event, whole and checked.
-pub(super) fn checked_events(
+pub(crate) fn checked_events(
     said: impl IntoIterator<Item = (SoundEvent, Option<Vec<String>>)>,
     checks: &mut Checks<'_>,
 ) -> BTreeMap<SoundEvent, Vec<String>> {
@@ -214,7 +219,7 @@ pub(super) fn checked_events(
 
 impl OwnSounds {
     /// Every sound it names, and where.
-    pub(super) fn named(&self) -> impl Iterator<Item = (String, &str)> {
+    pub(crate) fn named(&self) -> impl Iterator<Item = (String, &str)> {
         let changed = self.changed.iter().map(|one| &one.sound).enumerate();
         let given = self.given_off.iter().map(|one| &one.sound).enumerate();
         let goes_on = self.goes_on.iter().map(|one| &one.sound).enumerate();
@@ -226,7 +231,7 @@ impl OwnSounds {
 }
 
 /// Every sound `events` name, and at which.
-pub(super) fn named(
+pub(crate) fn named(
     events: &BTreeMap<SoundEvent, Vec<String>>,
 ) -> impl Iterator<Item = (String, &str)> {
     events.iter().flat_map(|(event, names)| {
@@ -237,7 +242,7 @@ pub(super) fn named(
 
 impl SoundsOfBlock {
     /// Checked, each problem at the field it is in.
-    pub(super) fn checked(mut self, checks: &mut Checks<'_>) -> OwnSounds {
+    pub(crate) fn checked(mut self, checks: &mut Checks<'_>) -> OwnSounds {
         for (field, count) in [
             ("changed", self.changed.len()),
             ("given_off", self.given_off.len()),

@@ -8,8 +8,9 @@ use std::ops::RangeInclusive;
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
-use crate::blocks::LoadedPacks;
-use crate::gauges::{MAX_GAUGE_NAME_BYTES, MAX_GAUGE_VALUE, thousandths, thousandths_or_none};
+use crate::gauges::{
+    MAX_GAUGE_NAME_BYTES, MAX_GAUGE_VALUE, PackGauges, thousandths, thousandths_or_none,
+};
 use crate::harms::PackHarms;
 use crate::pack::PackManifest;
 use crate::statuses::MAX_STATUS_MS;
@@ -242,12 +243,12 @@ impl ConsumedItems {
     /// are read. `known`: whether a status is one.
     pub(crate) fn unknown_names(
         &self,
-        loaded: &LoadedPacks,
+        gauges: &PackGauges,
         harms: &PackHarms,
         known: impl Fn(&str) -> bool,
     ) -> Vec<(String, String)> {
         let mut found = Vec::new();
-        let has_gauge = |name: &str| loaded.gauges.iter().any(|(gauge, _)| gauge == name);
+        let has_gauge = |name: &str| gauges.iter().any(|(gauge, _)| gauge == name);
         for (item, rules) in &self.0 {
             let mut add = |message: String| found.push((item.clone(), message));
             let under = rules.while_under.iter().map(|under| &under.gauge);

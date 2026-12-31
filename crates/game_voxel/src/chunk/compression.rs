@@ -70,7 +70,7 @@ impl ChunkStorage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chunk::storage::BlockId;
+    use crate::BlockId;
     use crate::spatial::coords::LocalPos;
 
     fn mixed() -> ChunkStorage {

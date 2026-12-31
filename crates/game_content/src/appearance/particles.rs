@@ -6,10 +6,14 @@ use game_voxel::Face;
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
-use super::MAX_STARTED;
 use crate::blocks::Condition;
 use crate::checks::whole_name;
 use crate::pack::ENGINE_PACK_ID;
+
+/// The most effects one event, contact or end starts.
+pub const MAX_STARTED: usize = 8;
+/// The most effects a block gives off by itself.
+pub const MAX_GIVEN_OFF: usize = 8;
 
 /// What happens to a block that starts particles.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -46,7 +50,7 @@ impl BlockEvent {
     }
 
     /// The effect of a block that says nothing of this event.
-    pub(super) fn usual(self) -> String {
+    pub(crate) fn usual(self) -> String {
         format!("{ENGINE_PACK_ID}:{}", self.name())
     }
 }
@@ -181,7 +185,7 @@ impl BlockParticles {
     }
 
     /// Every effect it names, and where.
-    pub(super) fn named(&self) -> impl Iterator<Item = (String, &str)> {
+    pub(crate) fn named(&self) -> impl Iterator<Item = (String, &str)> {
         let events = self.events.iter().flat_map(|(event, names)| {
             let field = event.name();
             names
@@ -195,7 +199,7 @@ impl BlockParticles {
 
 impl ParticlesOfBlock {
     /// Checked: what is wrong is pushed in `errors`, each with the field it is in.
-    pub(super) fn checked(
+    pub(crate) fn checked(
         self,
         pack: &str,
         needs: &BTreeSet<String>,
@@ -225,11 +229,11 @@ impl ParticlesOfBlock {
             }
             events.insert(event, whole);
         }
-        if self.given_off.len() > super::MAX_GIVEN_OFF {
+        if self.given_off.len() > MAX_GIVEN_OFF {
             let message = format!(
                 "{} entries, at most {}",
                 self.given_off.len(),
-                super::MAX_GIVEN_OFF
+                MAX_GIVEN_OFF
             );
             errors.push(("given_off".to_owned(), message));
         }

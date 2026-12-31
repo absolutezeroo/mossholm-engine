@@ -11,7 +11,8 @@
 //! fluid leaves no fluid. Neither removal breaks the pair rule: air holds any fluid, and a part
 //! left alone in its cell held the fluid already, as both parts of a mixed cell must.
 
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::BlockId;
+use crate::chunk::storage::ChunkStorage;
 use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};
 
 /// A chunk's two layers after a removal, both in their canonical form

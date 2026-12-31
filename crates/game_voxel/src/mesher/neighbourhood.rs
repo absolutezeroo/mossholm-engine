@@ -2,7 +2,8 @@
 
 use std::borrow::Borrow;
 
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::BlockId;
+use crate::chunk::storage::ChunkStorage;
 use crate::spatial::coords::{BlockPos, ChunkPos};
 
 /// A chunk and its 26 neighbours: what [`PaddedChunk::from_neighbourhood`](super::PaddedChunk::from_neighbourhood) reads. `C` is how

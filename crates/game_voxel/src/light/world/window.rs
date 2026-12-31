@@ -8,10 +8,10 @@
 use std::sync::Arc;
 
 use super::{Buckets, Channel, ChunkLightCells, LAST, LightWorld, SIDE};
-use crate::light::MAX_LIGHT_LEVEL;
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::light::region::{LightCell, SKY, emission_channel, sent};
 use crate::spatial::coords::{BlockPos, CHUNK_VOLUME, ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// The cells of a chunk a spread has read this many times are read all at once (a uniform
 /// chunk is one cell; a paletted one a table per palette entry): a spread reads few of most

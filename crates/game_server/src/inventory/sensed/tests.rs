@@ -3,7 +3,7 @@
 use std::num::NonZeroU16;
 
 use game_content::blocks::{LoadedPacks, PackSource, load_packs, load_sensed};
-use game_content::items::load_item_tags;
+use game_content::pack_rules::load_item_tags;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::ItemId;
 use game_sim::Blocks;

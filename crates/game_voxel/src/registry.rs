@@ -8,12 +8,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 use crate::fluid::FluidState;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 mod behaviour;
 mod build;
+mod cells;
 mod geometry;
 mod multi_cell;
 mod shapes;
@@ -21,6 +22,7 @@ mod signal;
 mod state;
 mod state_key;
 
+pub use crate::names::{is_valid_name, is_valid_name_part};
 pub use multi_cell::{MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART};
 pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
@@ -419,21 +421,6 @@ impl BlockRegistry {
     pub fn id_of(&self, name: &str) -> Option<BlockId> {
         self.index.get(name).copied()
     }
-}
-
-/// `namespace:path`, both parts valid for [`is_valid_name_part`].
-pub fn is_valid_name(name: &str) -> bool {
-    name.split_once(':')
-        .is_some_and(|(ns, path)| is_valid_name_part(ns) && is_valid_name_part(path))
-}
-
-/// One part of a block name (namespace or path): non-empty, only `[a-z0-9_]`. A pack id is a
-/// namespace, so it follows this rule too.
-pub fn is_valid_name_part(part: &str) -> bool {
-    !part.is_empty()
-        && part
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 #[cfg(test)]

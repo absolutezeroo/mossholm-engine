@@ -1,7 +1,7 @@
 use super::*;
 use crate::blocks::{PackSource, load_packs};
-use crate::items::{ItemTagSource, load_item_tags};
 use crate::pack::parse_manifest;
+use crate::pack_rules::{ItemTagSource, load_item_tags};
 use crate::recipes::{RecipeSource, load_recipes};
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 

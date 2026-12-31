@@ -17,8 +17,8 @@ mod ramp;
 
 pub use ramp::Ramp;
 
+use crate::spatial::face::Face;
 use crate::spatial::fixed::{Aabb, SubBlockPos};
-use crate::spatial::raycast::Face;
 use crate::{BlockPos, spatial::SUB_BLOCK_SHIFT};
 
 /// Sixteenths in a block: the grid of a box's corners.

@@ -1,6 +1,6 @@
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
-use game_content::items::{ItemTags, load_holders};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
+use game_content::{items::ItemTags, pack_rules::load_holders};
 use game_persistence::StoredStack;
 use game_protocol::ItemId;
 

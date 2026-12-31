@@ -1,7 +1,7 @@
 //! `hurts` and `cushions` (ADR 0086): what a block does to a body that touches it or falls on it; and
 //! `destroys_items` (ADR 0091): what it does to the stacks that lie against it.
 //! The server's alone; the kinds of harm they name are the packs' (`rules/harms/<name>.ron`), checked
-//! once these are read ([`crate::harms::load_harms`]).
+//! once these are read ([`crate::pack_rules::load_harms`]).
 
 use std::collections::BTreeMap;
 

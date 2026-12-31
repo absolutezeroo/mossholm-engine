@@ -34,8 +34,8 @@ use std::borrow::Cow;
 
 use game_voxel::{
     Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS,
+    raycast::RayCell,
     shape::{Ramp, Shape, face_axis},
-    spatial::RayCell,
 };
 
 use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};

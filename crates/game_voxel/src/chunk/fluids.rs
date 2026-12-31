@@ -5,10 +5,10 @@
 
 use std::iter;
 
-use crate::Cell;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::LocalPos;
+use crate::{BlockId, Cell};
 
 /// How a chunk's layers break the fluid rules (ADR 0047).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]

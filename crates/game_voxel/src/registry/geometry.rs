@@ -5,13 +5,12 @@ use super::BlockRegistry;
 use super::build::left_of;
 use super::shapes::{FULL_SHAPE, ShapeSet};
 use super::state::{BlockType, TypeEntry};
-use crate::Cell;
-use crate::chunk::storage::BlockId;
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
     ShapeVariant, StateShapes, face_axis,
 };
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
+use crate::{BlockId, Cell};
 
 impl BlockRegistry {
     /// What `id`'s state needs to stand (the `requires_support` component, a side

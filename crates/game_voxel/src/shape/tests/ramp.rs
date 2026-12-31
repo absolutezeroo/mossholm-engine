@@ -3,7 +3,7 @@
 use proptest::prelude::*;
 
 use crate::shape::*;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 fn any_ramp() -> impl Strategy<Value = Shape> {
     (0..4_usize, 0..16_u8, 1..=16_u8)

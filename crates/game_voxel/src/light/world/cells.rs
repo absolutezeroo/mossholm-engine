@@ -1,10 +1,10 @@
 //! What light needs of each cell of a chunk, read from the game's blocks or given one at a time.
 
-use crate::Cell;
-use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::chunk::storage::ChunkStorage;
 use crate::light::region::LightCell;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, CHUNK_VOLUME, ChunkPos, LocalPos};
+use crate::{BlockId, Cell};
 
 /// Where the engine reads cells, one at a time: what light needs of each, `None` for a cell of
 /// a chunk not loaded. Tests and benches give cells directly; the game gives its chunks

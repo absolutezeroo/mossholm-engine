@@ -26,13 +26,13 @@ mod cells;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::MAX_LIGHT_LEVEL;
 use super::region::{Light, LightCell, SKY, emission_channel, sent};
 use crate::chunk::columns::ColumnMask;
 use crate::chunk::storage::ChunkStorage;
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 use cells::Reader;
 pub use cells::{CellSource, ChunkCells, ChunkLightCells, ChunkSource, light_cell};

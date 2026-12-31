@@ -28,7 +28,7 @@ use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{
-    ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
+    ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, load_hand, load_items,
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::screens::{ScreenDefs, load_definitions};
@@ -157,7 +157,7 @@ pub struct LoadedPacks {
     /// once the server has read the tables (`crafting/loot/`).
     pub drops: BTreeMap<String, BlockDrops>,
     /// The tags the item files join, resolved once `tags/items/` is read
-    /// ([`crate::items::load_item_tags`]).
+    /// ([`crate::pack_rules::load_item_tags`]).
     pub item_joins: Vec<ItemJoins>,
 }
 
@@ -392,7 +392,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .map(|(((manifest, blocks), dir), item_files)| ItemPack {
             dir,
             manifest,
-            blocks,
+            blocks: (blocks.iter())
+                .map(|block| ItemBlock {
+                    name: &block.name,
+                    makes_item: block.makes_item(),
+                })
+                .collect(),
             item_files,
         })
         .collect();

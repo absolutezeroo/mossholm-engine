@@ -6,8 +6,8 @@ use bevy::math::Vec3A;
 use bevy::shape::{Aabb3d, BoundingVolume};
 use game_voxel::{
     Face,
-    appearance::{BlockAppearances, FaceFlags, MovingBox, MovingRender},
-    mesher::{MovingCell, texture_axes},
+    appearance::{BlockAppearances, FaceFlags, MovingBox, MovingRender, texture_axes},
+    mesher::MovingCell,
     shape::face_axis,
 };
 

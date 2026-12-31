@@ -223,12 +223,12 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
 )]
 pub fn shipped_item_tags(loaded: &crate::blocks::LoadedPacks) -> crate::items::ItemTags {
     let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
-    let tags = crate::items::ItemTagSource {
+    let tags = crate::pack_rules::ItemTagSource {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_ITEM_TAG_FILES,
     };
-    crate::items::load_item_tags(&[tags], loaded).expect("the shipped tags load")
+    crate::pack_rules::load_item_tags(&[tags], loaded).expect("the shipped tags load")
 }
 
 /// The recipes of the shipped packs, on the items of [`shipped`].

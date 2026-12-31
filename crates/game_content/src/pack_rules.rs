@@ -1,23 +1,33 @@
 //! What is read of a set of packs once their blocks, items and screens are loaded
 //! ([`load_packs`](crate::blocks::load_packs)): what harms, lasts, is worn, made, given, lives and runs. Each may
 //! name what any pack brings, so all of it is judged with the packs together, in one order ([`settle`]).
+//! The readers of what goes into the [`LoadedPacks`] itself are here, above the blocks that name it: `harms`,
+//! `statuses`, `structures` and `items` only say what one is.
 //!
 //! The server plays with the result; the content report asks the same of the same files, so that no pack
 //! passes the one to be refused by the other.
 
+mod harms;
+mod holders;
+mod item_tags;
+mod statuses;
+mod structures;
+
+pub use harms::{HarmSource, load_harms};
+pub use holders::load_holders;
+pub use item_tags::{ItemTagSource, load_item_tags};
+pub use statuses::{StatusSource, load_statuses};
+pub use structures::{StructureSource, load_structures};
+
 use crate::blocks::{LoadedPacks, load_moved, load_reservoirs, load_sensed};
 use crate::creatures::{self, CreatureSource, PackCreatures, load_creatures};
 use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
-use crate::harms::{HarmSource, load_harms};
-use crate::items::{ItemTagSource, load_holders, load_item_tags};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
 use crate::pack::PackManifest;
 use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
 use crate::scripts::{PackScript, ScriptSource, load_scripts};
-use crate::skies::{self, PackSkies};
+use crate::skies::PackSkies;
 use crate::slot_rules::load_slot_rules;
-use crate::statuses::{StatusSource, load_statuses};
-use crate::structures::{StructureSource, load_structures};
 use crate::worldgen::WorldgenSettings;
 use crate::worn::{self, WornSlotSource, load_worn_slots};
 use crate::{ContentError, LoadError};
@@ -252,11 +262,32 @@ impl Settled {
         skies: &PackSkies,
         lands: &[&WorldgenSettings],
     ) -> Result<(), LoadError> {
-        let mut errors = skies::unknown_biomes(skies, lands);
+        let mut errors = unknown_sky_biomes(skies, lands);
         errors.extend(loot::unknown_biomes(&self.loot, lands));
         errors.extend(creatures::unknown_biomes(&self.creatures, lands));
         none_of(errors)
     }
+}
+
+/// The biomes that `skies` name and that none of `lands` has: `lands` are the generation of the game
+/// and what the packs make of it, since a pack may take a biome out.
+pub fn unknown_sky_biomes(skies: &PackSkies, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
+    let known = |name: &str| {
+        let mut biomes = lands.iter().flat_map(|land| &land.biomes);
+        biomes.any(|biome| biome.name == name)
+    };
+    let named = (skies.iter())
+        .flat_map(|(sky, rules)| rules.biomes.iter().map(move |(biome, _)| (sky, biome)));
+    named
+        .filter(|(_, biome)| !known(biome))
+        .map(|(sky, biome)| {
+            let message = format!("biome `{biome}`: the land has none of this name");
+            ContentError::Sky {
+                at: format!("sky `{sky}`"),
+                message,
+            }
+        })
+        .collect()
 }
 
 fn none_of(errors: Vec<ContentError>) -> Result<(), LoadError> {

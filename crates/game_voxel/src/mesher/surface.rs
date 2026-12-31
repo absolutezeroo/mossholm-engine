@@ -20,15 +20,15 @@
 
 use std::collections::BTreeMap;
 
+use super::ChunkMesh;
 use super::mesh::quad_indices;
-use super::{ChunkMesh, FACES, FaceAxes};
-use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
+use crate::appearance::{BlockAppearances, FACES, FaceAxes, FaceFlags, FaceTexture};
+use crate::emission::MAX_LIGHT_LEVEL;
 use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
 use crate::fluid::FluidState;
-use crate::light::MAX_LIGHT_LEVEL;
 use crate::spatial::coords::CHUNK_SIZE;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// How far under its lowest sample a tile's border goes down at least, in blocks. The steepest
 /// ground of the shipped generator falls about 10 blocks under a neighbour tile's lowest sample

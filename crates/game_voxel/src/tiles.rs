@@ -6,7 +6,7 @@
 //! The tiles are numbered as resource packs of common voxel games order them, so an existing
 //! set of images is used as it is.
 
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
 
 /// The cells around a face that join it, in its image's axes, a bit each.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]

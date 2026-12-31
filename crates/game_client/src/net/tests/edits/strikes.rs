@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_content::harms::{HarmSource, load_harms};
+use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, shipped};
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, PlayerHurt, WriteMoveInput};
 use game_protocol::{ClientIntent, MoveInput};

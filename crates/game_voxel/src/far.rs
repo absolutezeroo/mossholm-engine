@@ -4,8 +4,8 @@
 //! two indices per sample, what lies between them) and compressed with zstd. Pure data: the server builds tiles (`game_worldgen`,
 //! `game_server`), the client meshes them (`mesher::surface`).
 
+use crate::BlockId;
 use crate::chunk::compression::CompressError;
-use crate::chunk::storage::BlockId;
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{WORLD_HALF_EXTENT, WORLD_MAX_Y, WORLD_MIN_Y};
 

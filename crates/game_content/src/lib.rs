@@ -9,8 +9,8 @@
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023) and lying in the world
 //! (`assets/ui/lying.ron`, [`lying_looks::load_lying_looks`], ADR 0091), the rules of its emotes
 //! (`player/emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its gauges (`rules/gauges/<name>.ron`,
-//! [`gauges::load_gauges`], ADR 0086), its modes (`rules/modes/<name>.ron`, [`modes::load_modes`], ADR 0099), its harms (`rules/harms/<name>.ron`, [`harms::load_harms`]), its statuses (`rules/statuses/<name>.ron`, [`statuses::load_statuses`]),
-//! the structures its players build (`world/structures/<name>.ron`, [`structures::load_structures`], ADR 0094), its skies (`world/skies/<name>.ron`,
+//! [`gauges::load_gauges`], ADR 0086), its modes (`rules/modes/<name>.ron`, [`modes::load_modes`], ADR 0099), its harms (`rules/harms/<name>.ron`, [`pack_rules::load_harms`]), its statuses (`rules/statuses/<name>.ron`, [`pack_rules::load_statuses`]),
+//! the structures its players build (`world/structures/<name>.ron`, [`pack_rules::load_structures`], ADR 0094), its skies (`world/skies/<name>.ron`,
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
@@ -49,6 +49,7 @@ pub mod bodies;
 pub mod catalogue;
 mod checks;
 pub mod client_options;
+mod condition;
 pub mod config;
 mod content_hash;
 pub mod creature_looks;

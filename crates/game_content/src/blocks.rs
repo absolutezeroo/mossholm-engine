@@ -153,6 +153,11 @@ pub struct BlockEntry {
 }
 
 impl BlockEntry {
+    /// Whether it makes an item of its own name, which places it (ADR 0023).
+    fn makes_item(&self) -> bool {
+        self.placeable && self.item == BlockItem::Made && self.name != AIR_NAME
+    }
+
     /// The block's type: its properties and default (every error found otherwise).
     fn block_type(&self) -> Result<BlockTypeDef, Vec<ContentError>> {
         properties::block_type(self)

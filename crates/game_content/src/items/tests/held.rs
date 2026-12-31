@@ -4,7 +4,7 @@
 use super::consumed::{problems, with_items};
 use super::*;
 use crate::harms::PackHarms;
-use crate::statuses::{StatusSource, load_statuses};
+use crate::pack_rules::{StatusSource, load_statuses};
 
 /// What is wrong with the statuses `files` beside these items.
 fn beside(items: &[(&str, &str)], files: &[(&str, &str)]) -> String {

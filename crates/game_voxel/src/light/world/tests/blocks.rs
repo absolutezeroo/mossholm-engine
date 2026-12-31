@@ -7,7 +7,8 @@ use super::*;
 /// of the same cells read one at a time.
 #[test]
 fn chunks_read_through_the_registry_light_as_their_cells() {
-    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::BlockId;
+    use crate::chunk::storage::ChunkStorage;
     use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
     let def = |name: &str, flags: BlockFlags| BlockDef {
         name: name.to_owned(),
@@ -135,7 +136,8 @@ fn a_cell_dampens_as_the_most_of_what_it_holds() {
 /// part's cap, whichever part is first.
 #[test]
 fn leaves_read_through_the_registry_cap_the_sky() {
-    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::BlockId;
+    use crate::chunk::storage::ChunkStorage;
     use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
     let def = |name: &str, flags: BlockFlags| BlockDef {
         name: name.to_owned(),
@@ -239,7 +241,8 @@ fn leaves_read_through_the_registry_cap_the_sky() {
 /// cells read one at a time.
 #[test]
 fn a_lamp_in_a_second_layer_or_a_direct_chunk_is_found() {
-    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::BlockId;
+    use crate::chunk::storage::ChunkStorage;
     use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
     let def = |name: &str| BlockDef {
         name: name.to_owned(),
@@ -344,7 +347,8 @@ fn a_lamp_in_a_second_layer_or_a_direct_chunk_is_found() {
 /// read one at a time.
 #[test]
 fn fluids_in_their_layer_light_and_cap_the_sky() {
-    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::BlockId;
+    use crate::chunk::storage::ChunkStorage;
     use crate::fluid::test_registry::{CAP, CAPPED, CUBE, GLOWING, PASSABLE, registry};
     let registry = registry();
     struct Chunks(BTreeMap<ChunkPos, (ChunkStorage, ChunkStorage)>);

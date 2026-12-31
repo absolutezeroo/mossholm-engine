@@ -6,8 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use super::{ChunkMesh, FACES, add, dot, scale};
-use crate::appearance::{Away, BlockAppearances};
+use super::{ChunkMesh, add, dot, scale};
+use crate::appearance::{Away, BlockAppearances, FACES};
 
 type Point = [i32; 3];
 

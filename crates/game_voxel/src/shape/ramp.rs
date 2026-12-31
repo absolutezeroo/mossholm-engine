@@ -4,7 +4,7 @@
 
 use super::{Box16, FaceSupport, Footprint, GRID, Shape, ShapeError, face_axis};
 use crate::SUB_BLOCK_UNITS;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// The sides a ramp may rise to, in the order of their numbers in [`Shape::ramp_code`].
 const SIDES: [Face; 4] = [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ];

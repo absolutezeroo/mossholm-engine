@@ -69,6 +69,7 @@ use serde::Deserialize;
 use super::BlockEntry;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 
+pub use crate::condition::Condition;
 pub(super) use becomes::{losses, name_problems as becomes_name_problems, type_remains};
 pub(super) use check::check;
 pub(super) use collapse::type_collapse;
@@ -107,7 +108,6 @@ pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub(super) use named::{Named, Turned};
 pub(super) use network::networks_of;
 pub use network::{NetworkOffer, Networks};
-pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of, start_of};
 pub use pushes::{
     EXTENDED, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, PushReaction, Pushed, PusherRule, PusherState,

@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use crate::shape::{FaceSupport, Footprint, Need, Shape, StateShapes};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Index of the empty shape in every registry.
 pub const EMPTY_SHAPE: u16 = 0;

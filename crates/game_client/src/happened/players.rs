@@ -6,7 +6,7 @@ use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, Modes, MoveState, Posture, SimPos, SimVel, Tick,
     VoxelWorld, climbs_at, fluid_contact,
 };
-use game_voxel::spatial::{RayHit, raycast_cells};
+use game_voxel::raycast::{RayHit, raycast_cells};
 use game_voxel::{BlockId, BlockRegistry};
 
 use super::Happened;

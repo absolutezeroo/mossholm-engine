@@ -82,12 +82,12 @@ fn a_player_dies_and_comes_back_when_it_asks() {
     let own = net.own_player();
     let shipped = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
-    let harms = game_content::harms::HarmSource {
+    let harms = game_content::pack_rules::HarmSource {
         dir: game_content::test_support::GAME_DIR,
         manifest: &manifest.unwrap(),
         files: &game_content::test_support::GAME_HARM_FILES,
     };
-    let harms = game_content::harms::load_harms(&[harms], &shipped).unwrap();
+    let harms = game_content::pack_rules::load_harms(&[harms], &shipped).unwrap();
     let touch = TouchRules::new(&shipped.rules.touch, &harms, &shipped.registry);
     game_server::insert_content_rules(
         &mut net.server,
@@ -148,7 +148,7 @@ fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
     let own = net.own_player();
     let shipped = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(MANIFEST).unwrap();
-    let statuses = game_content::statuses::StatusSource {
+    let statuses = game_content::pack_rules::StatusSource {
         dir: "content/m",
         manifest: &manifest,
         files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
@@ -160,7 +160,7 @@ fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
     loaded.rules.consumed = Default::default();
     loaded.rules.responds = Default::default();
     loaded.gauges = Default::default();
-    let statuses = game_content::statuses::load_statuses(&[statuses], &loaded, &harms).unwrap();
+    let statuses = game_content::pack_rules::load_statuses(&[statuses], &loaded, &harms).unwrap();
     game_server::insert_content_rules(
         &mut net.server,
         std::sync::Arc::new(ContentRules {

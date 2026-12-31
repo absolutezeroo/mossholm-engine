@@ -519,7 +519,7 @@ mod tests {
     use std::time::Duration;
 
     use game_sim::{MoveState, Tick};
-    use game_voxel::{BlockPos, Face, SubBlockPos, spatial::RayHit};
+    use game_voxel::{BlockPos, Face, SubBlockPos, raycast::RayHit};
     use serde_json::json;
 
     use super::*;

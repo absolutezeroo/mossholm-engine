@@ -8,9 +8,9 @@ use game_content::creatures::{CreatureSenses, Sight};
 use game_persistence::{MAX_CREATURE_TRUSTS, MAX_TRUST, StoredTrust};
 use game_protocol::{CreatureId, MoveInput, PlayerId};
 use game_sim::{GaugesHeld, MoveState, SimVel, TICK_HZ, VoxelWorld};
-use game_voxel::spatial::raycast_cells;
+use game_voxel::raycast::raycast_cells;
 use game_voxel::{
-    BlockFlags, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos, spatial::RayCell,
+    BlockFlags, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos, raycast::RayCell,
 };
 
 use super::KindId;

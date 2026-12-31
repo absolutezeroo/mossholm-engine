@@ -272,7 +272,7 @@ const CORNERS: [(bool, bool); 4] = [(false, true), (true, true), (true, false), 
 
 /// Where that corner of `face` is, of the box between the corners `[from, to]`.
 fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, bool)) -> [f64; 3] {
-    let (to_right, down) = game_voxel::mesher::texture_axes(face);
+    let (to_right, down) = game_voxel::appearance::texture_axes(face);
     let mut at = [0.0; 3];
     for (towards, is_there) in [(face, true), (to_right, right), (down, bottom)] {
         let (axis, positive) = game_voxel::shape::face_axis(towards);
@@ -300,7 +300,7 @@ fn links_of(linked: &[BTreeMap<FaceName, LinkedSide>], turn: CellTurn, surface: 
 
 /// The place of the image of `face` that is seen at `at`, the image filling the cell.
 fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
-    let (right, down) = game_voxel::mesher::texture_axes(face);
+    let (right, down) = game_voxel::appearance::texture_axes(face);
     [right, down].map(|towards| {
         let (axis, positive) = game_voxel::shape::face_axis(towards);
         if positive { at[axis] } else { 16.0 - at[axis] }

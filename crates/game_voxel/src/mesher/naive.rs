@@ -5,11 +5,11 @@ use super::buried::Buried;
 use super::joins::{face_texture, hidden_by_a_join, joined_texture};
 use super::mesh::{ChunkMesh, quad_indices};
 use super::{
-    FACES, FaceAxes, PaddedChunk, add, corner_shading, culled_by_its_kind, drawn_as_boxes, fluid,
-    hidden_faces, models, moving, tex_coord,
+    PaddedChunk, add, corner_shading, culled_by_its_kind, drawn_as_boxes, fluid, hidden_faces,
+    models, moving, tex_coord,
 };
-use crate::appearance::BlockAppearances;
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
+use crate::appearance::{BlockAppearances, FACES, FaceAxes};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::LocalPos;
 

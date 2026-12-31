@@ -46,23 +46,23 @@ pub struct ServerRules {
     /// tags of them ([`crate::blocks::load_sensed`]).
     pub senses: Senses,
     /// The cores of the structures players build, and the structures, once the server has read them
-    /// ([`crate::structures::load_structures`], ADR 0094).
+    /// ([`crate::pack_rules::load_structures`], ADR 0094).
     pub matches: Matches,
     pub structures: crate::structures::PackStructures,
     /// The kinds of network each type offers, and on which faces in each state.
     pub networks: Networks,
     /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
     pub touch: BTreeMap<String, Vec<StateTouch>>,
-    /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
+    /// The kinds of harm, once the server has read them ([`crate::pack_rules::load_harms`]).
     pub harms: crate::harms::PackHarms,
-    /// The statuses, once the server has read them ([`crate::statuses::load_statuses`]).
+    /// The statuses, once the server has read them ([`crate::pack_rules::load_statuses`]).
     pub statuses: crate::statuses::PackStatuses,
     /// What the items that are consumed do to who consumes them (ADR 0086).
     pub consumed: crate::items::ConsumedItems,
     /// What the items do for whoever has them in hand (ADR 0086).
     pub held: crate::items::HeldItems,
     /// What goes into the items that hold stacks, their items named once the server has read the packs' tags
-    /// of them ([`crate::items::load_holders`]).
+    /// of them ([`crate::pack_rules::load_holders`]).
     pub holders: crate::items::HolderItems,
     /// What the items do to who is struck with them (ADR 0101).
     pub striking: crate::items::StrikingItems,

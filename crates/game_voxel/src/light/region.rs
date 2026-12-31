@@ -17,9 +17,9 @@
 //! cell the caller does not know (an unloaded chunk, below the world) is
 //! [`LightCell::BLOCKING`]: nothing crosses it and it emits nothing, never air.
 
-use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
+use crate::emission::{Dampening, Emission, MAX_LIGHT_LEVEL};
 use crate::shape::ALL_FACES;
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// What light needs of a cell: the faces it occludes, the light it emits, the most sky light
 /// it lets in and what it takes from block light.

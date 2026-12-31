@@ -57,7 +57,7 @@ fn block_hash(block: vec3<i32>) -> u32 {
     return h;
 }
 
-// World direction of image right (`tex_u` of `FACES` in `game_voxel/src/mesher.rs`) on the
+// World direction of image right (`tex_u` of `FACES` in `game_voxel/src/appearance/axes.rs`) on the
 // face of outward normal `n`: -Z on +X, +Z on -X, +X on the top and bottom, +X on +Z, -X on -Z.
 // `select` rather than `if`: no branch, so no question of uniform control flow.
 fn texture_right(n: vec3<i32>) -> vec3<i32> {

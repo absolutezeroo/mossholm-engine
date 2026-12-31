@@ -2,12 +2,12 @@
 //! full solid block that both declare `holds_fluid`, a capped fluid, a glowing one and an opaque
 //! bottom half that declares `holds_fluid`.
 
-use crate::chunk::storage::BlockId;
+use crate::BlockId;
+use crate::emission::Emission;
 use crate::fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion};
-use crate::light::Emission;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, PropertyDef};
 use crate::shape::{Box16, Shape, StateShapes};
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// A full opaque cube.
 pub(crate) const CUBE: BlockId = BlockId(1);

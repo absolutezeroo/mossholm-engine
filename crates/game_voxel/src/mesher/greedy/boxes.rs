@@ -11,9 +11,8 @@
 //! A face drawn away from its place ([`ChunkMesh::moved`]) says so by its number, and stays alone.
 
 use super::axis_of;
-use crate::appearance::BlockAppearances;
+use crate::appearance::{BlockAppearances, FACES, FaceAxes};
 use crate::mesher::mesh::{ChunkMesh, quad_indices};
-use crate::mesher::{FACES, FaceAxes};
 use crate::registry::{BlockFlags, BlockRegistry};
 
 /// Sixteenths in a block: what the corners of boxes are on.

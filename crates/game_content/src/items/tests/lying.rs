@@ -2,7 +2,7 @@
 
 use super::consumed::{problems, with_items};
 use super::*;
-use crate::harms::{HarmSource, load_harms};
+use crate::pack_rules::{HarmSource, load_harms};
 
 #[test]
 fn an_item_says_how_long_it_lies_and_what_it_survives() {

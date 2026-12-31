@@ -14,12 +14,12 @@ use serde::Deserialize;
 use super::layers::Layers;
 use super::model::Model;
 use super::moving::MovingPart;
+use super::particles::ParticlesOfBlock;
 use super::playing::{BlockAnimation, BlockGlow};
+use super::sounds::SoundsOfBlock;
 use super::states::{Drawing, DrawnStates};
 use super::turned::file_name_of;
-use crate::{
-    blocks::BlockTag, parse_hex_color, particles::ParticlesOfBlock, sounds::SoundsOfBlock,
-};
+use crate::{blocks::BlockTag, parse_hex_color};
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///

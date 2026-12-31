@@ -5,7 +5,6 @@
 //! the client alone, checked by [`load_sounds`]: neither in the content hash nor read by a server, which
 //! only says the name of a sound it has players hear.
 
-mod blocks;
 mod bodies;
 mod file;
 mod load;
@@ -15,7 +14,9 @@ mod resolve;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-pub use blocks::{ChangedSound, GivenSound, GoesOn, OwnSounds, SoundEvent, SoundsOfBlock};
+pub use crate::appearance::sounds::{
+    ChangedSound, GivenSound, GoesOn, MAX_OWN, MAX_STARTED, OwnSounds, SoundEvent, SoundsOfBlock,
+};
 pub use bodies::{ClipSounds, PartSounds};
 pub(crate) use bodies::{clip_problems, part_problems};
 pub use file::{AmbienceFile, Category, SetFile, SoundFile};
@@ -40,10 +41,6 @@ pub const MAX_SETS: usize = 1024;
 pub const MAX_AMBIENCES: usize = 256;
 /// The most recordings of a sound.
 pub const MAX_RECORDINGS: usize = 32;
-/// The most sounds one event starts.
-pub const MAX_STARTED: usize = 4;
-/// The most entries of `changed`, `given_off` and `goes_on` a block has, each.
-pub const MAX_OWN: usize = 16;
 /// The most entries of an ambience's `near`.
 pub const MAX_NEAR: usize = 8;
 /// The most bytes one file may have, checked before it is parsed.

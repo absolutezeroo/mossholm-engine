@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::spatial::raycast::Face;
+use crate::spatial::face::Face;
 
 /// Edge length of a chunk, in blocks.
 pub const CHUNK_SIZE: i32 = 32;

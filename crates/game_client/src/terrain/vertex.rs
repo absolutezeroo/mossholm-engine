@@ -27,7 +27,7 @@
 //! too, with another mark along x: [`part`]. So is a corner of a free model (ADR 0076): [`model`].
 //!
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
-//! axes (`game_voxel::mesher::texture_axes`) plus a whole number constant over each quad, so the shader
+//! axes (`game_voxel::appearance::texture_axes`) plus a whole number constant over each quad, so the shader
 //! takes the position along those axes, which a `Repeat` sampler draws the same (same
 //! fractions, same derivatives, so the same mip). The tints come from one table (`BlockTints`,
 //! 4 bytes per different tint, written when the appearances change).

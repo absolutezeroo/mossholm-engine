@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{AIR_NAME, mining::Tool};
+use game_voxel::mining::Tool;
 use serde::Deserialize;
 
 use super::{
@@ -11,18 +11,24 @@ use super::{
     LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, PouringItems,
     PoursRules, StrikesRules, StrikingItems, UseCosts, WornRules, check, holders::HolderRules,
 };
-use crate::blocks::BlockItem;
 use crate::gauges::may_name;
-use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
+use crate::{ContentError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// One pack's items as the loader has them.
 pub(crate) struct ItemPack<'a, S> {
     /// Its folder as messages show it.
     pub dir: &'a str,
     pub manifest: &'a PackManifest,
-    pub blocks: &'a [BlockEntry],
+    pub blocks: Vec<ItemBlock<'a>>,
     /// `items/`: `(file name, contents)`.
     pub item_files: &'a [(S, S)],
+}
+
+/// What the items ask of a block of the pack.
+pub(crate) struct ItemBlock<'a> {
+    pub name: &'a str,
+    /// Whether it makes an item of its own name, which places it.
+    pub makes_item: bool,
 }
 
 /// `items/<name>.ron`: each section optional.
@@ -160,19 +166,19 @@ pub(crate) fn load_items<S: AsRef<str>>(
 ) -> LoadedItems {
     let blocks: BTreeSet<&str> = packs
         .iter()
-        .flat_map(|pack| pack.blocks)
-        .map(|block| block.name.as_str())
+        .flat_map(|pack| &pack.blocks)
+        .map(|block| block.name)
         .collect();
     let mut items: BTreeMap<String, ItemType> = packs
         .iter()
-        .flat_map(|pack| pack.blocks)
-        .filter(|block| block.placeable && block.item == BlockItem::Made && block.name != AIR_NAME)
+        .flat_map(|pack| &pack.blocks)
+        .filter(|block| block.makes_item)
         .map(|block| {
             let item = ItemType {
-                name: block.name.clone(),
+                name: block.name.to_owned(),
                 max_stack: DEFAULT_STACK,
                 durability: None,
-                places: Some(block.name.clone()),
+                places: Some(block.name.to_owned()),
                 tool: None,
                 consumed: None,
                 cooldown: None,
@@ -180,7 +186,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 spares_blocks: false,
                 strikes: None,
             };
-            (block.name.clone(), item)
+            (block.name.to_owned(), item)
         })
         .collect();
     let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();

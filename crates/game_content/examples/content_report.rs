@@ -525,14 +525,14 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, 
             let manifest = loaded
                 .manifest(&pack.id)
                 .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
-            Ok(game_content::harms::HarmSource {
+            Ok(game_content::pack_rules::HarmSource {
                 dir: &pack.texts.dir,
                 manifest,
                 files,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())
+    game_content::pack_rules::load_harms(&sources, loaded).map_err(|e| e.to_string())
 }
 
 /// The structures players build, as a server reads them (ADR 0094).
@@ -540,13 +540,13 @@ fn check_structures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String
     let files = read_folders(packs, "world/structures")?;
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
-        sources.push(game_content::structures::StructureSource {
+        sources.push(game_content::pack_rules::StructureSource {
             dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
         });
     }
-    let read = game_content::structures::load_structures(&sources, loaded);
+    let read = game_content::pack_rules::load_structures(&sources, loaded);
     read.map(|all| format!("ok, {} of them", all.iter().len()))
         .map_err(|e| e.to_string())
 }
@@ -575,20 +575,21 @@ fn read_item_tags(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<ItemTags
     let files = read_folders(packs, "tags/items")?;
     let mut sources = Vec::with_capacity(packs.len());
     for (pack, files) in packs.iter().zip(&files) {
-        sources.push(game_content::items::ItemTagSource {
+        sources.push(game_content::pack_rules::ItemTagSource {
             dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
         });
     }
-    game_content::items::load_item_tags(&sources, loaded).map_err(|e| e.to_string())
+    game_content::pack_rules::load_item_tags(&sources, loaded).map_err(|e| e.to_string())
 }
 
 /// What goes into the packs' items that hold stacks, as a server reads it.
 fn check_holders(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let tags = read_item_tags(packs, loaded)
         .map_err(|_| "not read: a tag of items is wrong".to_owned())?;
-    let holders = game_content::items::load_holders(loaded, &tags).map_err(|e| e.to_string())?;
+    let holders =
+        game_content::pack_rules::load_holders(loaded, &tags).map_err(|e| e.to_string())?;
     Ok(format!("ok, {} that say what goes in", holders.count()))
 }
 
@@ -691,13 +692,13 @@ fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, 
         let manifest = loaded
             .manifest(&pack.id)
             .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
-        sources.push(game_content::statuses::StatusSource {
+        sources.push(game_content::pack_rules::StatusSource {
             dir: &pack.texts.dir,
             manifest,
             files,
         });
     }
-    let statuses = game_content::statuses::load_statuses(&sources, loaded, &harms)
+    let statuses = game_content::pack_rules::load_statuses(&sources, loaded, &harms)
         .map_err(|e| e.to_string())?;
     Ok(format!("ok, {} of them", statuses.iter().len()))
 }
@@ -1172,7 +1173,7 @@ fn check_fragments(
     let lands = [&merged, base];
     let unknown = match settled {
         Some(settled) => settled.unknown_biomes(&loaded.skies, &lands),
-        None => match game_content::skies::unknown_biomes(&loaded.skies, &lands) {
+        None => match game_content::pack_rules::unknown_sky_biomes(&loaded.skies, &lands) {
             errors if errors.is_empty() => Ok(()),
             errors => Err(LoadError::Invalid(errors)),
         },

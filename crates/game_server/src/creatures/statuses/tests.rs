@@ -1,7 +1,6 @@
 //! What a status does to a creature, how long, and what follows it.
 
-use game_content::harms::{HarmSource, load_harms};
-use game_content::statuses::{StatusSource, load_statuses};
+use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, GAME_STATUS_FILES};
 use game_sim::GaugeNames;
 

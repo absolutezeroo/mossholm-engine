@@ -3,8 +3,8 @@
 
 use super::models::ChunkModels;
 use super::moving::MovingCell;
+use crate::BlockId;
 use crate::appearance::{Away, BlockAppearances, FaceTexture};
-use crate::chunk::storage::BlockId;
 use crate::registry::{BlockFlags, BlockRegistry};
 
 /// Vertex arrays of a chunk mesh, positions relative to the chunk origin.
