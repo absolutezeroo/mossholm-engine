@@ -206,6 +206,19 @@ error has its line. `crafting/loot/<stem>.ron` (`src/loot.rs`) is a table severa
 another table share, 4 deep at most and never in a circle. An entry's `one_of` holds choices, of which one is given; what
 an entry and a choice both say is checked in one place (`Gives`), and what a list gives at most counts the largest choice.
 
+**What packs change of the tables of others** (`src/loot/changes.rs`): a file of `crafting/loot/` that has `changes` or
+`replaces` (`LootFile`) is no table; a `LootTable` is what one comes to. The files are laid over the tables one pack after
+those it depends on, then by name, whatever the order they are loaded in. `without` takes entries away by their `name`, `instead`
+puts one in the place of another, and `entries` adds, before the table's own, that no `last` there hides them, and a file that
+adds a `last` after those that add none. A name that none of the tables has is refused in the first two, and one that a table
+has in the third, so that a misspelt name never doubles an item. Two files clash when both speak of an entry of one name, not
+alike, when one replaces a table that the other says something of, or when both add a `last` (`order_tells`): refused, both
+named, unless one's pack depends on the other's, which then comes first. The names of files that clash are not held against
+tables that are not what they would be (`Changes::unsure`). What an entry gives is held against what the pack of its file needs,
+before anything is laid over; depth, circles and the most items are judged of the tables once changed, blocks that give from
+them too, and the message names the files that changed them (`Names::changed_by`). `PackLoot::changed` keeps
+these files, for the report, `cargo xtask loot` and the biomes. A block's own `drops` are not changed so: its entries may not have a `name`. Tests: `src/loot/tests/changes.rs`.
+
 `load_packs` keeps the lists (`LoadedPacks::drops`); `load_loot`, called by the server once the item tags are
 resolved, checks every name in one place (items, tables, tags, classes of tools, states) and that nothing gives
 more than 1,024 items at once. `unknown_biomes` asks for the biomes once the land is known. Neither hashed nor
@@ -261,8 +274,16 @@ hashed (`ScreenDef::take_accepted`), then looked up into `SlotRules` once tags a
 `PackBodies::new` asks the same of any list (order, names, ranges, `MAX_BODIES`), so the snapshot, which ends with the bodies (`CONTENT_HASH_VERSION` 18), brings nothing a pack could not say. What the ranges do not tell (eyes over the head, a speed that never builds up, a box reading too many cells) is `game_sim`'s: `Bodies::of_packs` refuses it: the server's `load_content` tells every such body at its file, before a world is made of the content, `insert_world_registry` asks again, and a client that installs a snapshot disconnects, nothing installed. `cargo xtask content-report` cannot tell it (this crate knows no simulation), and says so. The report writes each body with what it says, in its author's units (`Body::said`, digits enough to read back the same integer), and compares two reports value by value.
 
 **The noise of a body** (`BodyNoise`, the section `noise` of the same file): how far creatures hear its steps, its runs and its work. The server's
-alone, so it is no field of `Body`, which is hashed and sent: `load_bodies` gives it beside the bodies (`LoadedBodies`), through the same `based_on`, and
-it goes in `ServerRules::noises`.
+alone, so it is no field of `Body`, which is hashed and sent: `load_bodies` gives it beside the bodies (`LoadedBodies`), through the same `based_on` and the
+same `body_changes` (`Says` holds the two that one file says), and it goes in `ServerRules::noises`.
+
+`body_changes/<name>.ron` (`src/bodies/load/changes.rs`) says what a pack changes of the bodies of those it depends on, `bodies` and `changes`,
+the latter a `BodyFile` without `based_on`. `Changes` holds every such file, a pack after those it depends on whatever the order they
+are given in; `resolved` lays them over the body's own file at each level of `based_on`, so that what is based on a changed body has the change
+and still says otherwise. Two files clash when a field, as `Says::said` writes it (`Body::said`, then the noise), is not said alike by both: refused, unless one's pack
+depends on the other's. All of it happens in `load_bodies`, before `PackBodies`, which holds the bodies as they come out and nothing of who
+changed them: the snapshot and the hash keep their layout, and packs without changes their bytes. `LoadedPacks::body_changes` has the files
+that made each changed body, for the server to name when `game_sim` refuses it. Tests: `src/bodies/load/tests/changes.rs`.
 
 ## Modes and catalogue
 

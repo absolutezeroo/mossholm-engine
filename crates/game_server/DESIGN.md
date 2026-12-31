@@ -1001,7 +1001,8 @@ not so, then draws one number under what the others weigh together.
 `cargo xtask loot <block>` (the `loot` example, `src/loot/explain.rs`) tells a pack's writer how one is drawn: the same
 reading (`draw_told`, of which `draw` is the silent one) gives each `Step`, an entry passed over with what it asked
 first that is not so, or its numbers against its chance, or where a `last` stops. Its numbers come from a seed; a
-server's come from a secret, so it says nothing of a game. Tests: `src/loot/explain/tests.rs`.
+server's come from a secret, so it says nothing of a game. A table that other packs changed is named with their files
+(`PackLoot::changed`). Tests: `src/loot/explain/tests.rs`.
 
 `inventory::lying::give_blocks` runs once the frame is journaled, before the tools wear:
 

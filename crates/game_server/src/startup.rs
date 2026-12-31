@@ -348,7 +348,11 @@ pub fn load_content(
                     .join(pack)
                     .join("bodies")
                     .join(format!("{stem}.ron"));
-                format!("\n  - {}: {}", file.display(), error.problems())
+                // What is wrong of it may be of any of them.
+                let changed = (loaded.body_changes.get(&error.name))
+                    .map(|files| format!(", changed by {}", files.join(", ")))
+                    .unwrap_or_default();
+                format!("\n  - {}{changed}: {}", file.display(), error.problems())
             })
             .collect();
         anyhow::bail!("loading the content packs:{list}");
@@ -986,6 +990,93 @@ mod tests {
         let times = (coin.taken_after_s, coin.thrower_waits_s);
         assert_eq!(times, (Some(200), Some(1800)));
         assert_eq!(coin.taken_within, Some(2 * game_voxel::SUB_BLOCK_UNITS));
+    }
+
+    /// The same pack changes how the game's donkeys move, and those whose body is based on it; the player and every other
+    /// body stay as they are, and each keeps its place.
+    #[test]
+    fn the_example_pack_changes_a_body_of_the_game() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.bodies
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        assert_eq!(plain.players(), changed.players());
+        assert_eq!(plain.iter().len(), changed.iter().len());
+        let mut others = Vec::new();
+        for ((name, was), (same, is)) in plain.iter().zip(changed.iter()) {
+            assert_eq!(name, same);
+            if was != is {
+                assert_eq!((was.feels.slip, is.feels.slip), (None, Some(0)), "{name}");
+                others.push(name);
+            }
+        }
+        assert_eq!(
+            others,
+            ["mossholm_survival:donkey", "mossholm_survival:donkey_foal"]
+        );
+    }
+
+    /// An add-on changes the body that the game gives its players, and one that no simulation can move once it is changed
+    /// is told with its own file and the one that changed it: each value alone is within its range.
+    #[test]
+    fn an_add_on_changes_the_players_body_and_is_named_when_it_cannot_be() {
+        let folder = crate::test_support::TempDir::new("content", "body_changes");
+        let content = crate::test_support::copied_content(&folder.0);
+        let on_game = format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*")"#);
+        write_pack(&content, "light", &on_game, &[]);
+        let changes = content.join("light").join("body_changes");
+        std::fs::create_dir(&changes).unwrap();
+        let file = changes.join("player.ron");
+        let load = |changes: &str| {
+            let text = format!(r#"(bodies: ["{GAME}:player"], changes: ({changes}))"#);
+            std::fs::write(&file, text).unwrap();
+            load_content(&content, &choice(GAME, &["light"]))
+        };
+
+        let (_, worldgen) = load("jump: (height: 2.5)").unwrap();
+        let bodies = &worldgen.content.bodies;
+        let players = usize::from(bodies.players().unwrap());
+        let (name, body) = bodies.iter().nth(players).unwrap();
+        assert_eq!(name, format!("{GAME}:player"));
+        assert_eq!(body.jump.height, Some(10_240));
+
+        let error = format!("{:#}", load("height: 1, eyes: 2").unwrap_err());
+        let own = content.join(GAME).join("bodies").join("player.ron");
+        let own = format!("{}, changed by ", own.display());
+        assert!(
+            error.contains(&own) && error.contains("body_changes/player.ron: `eyes`"),
+            "{error}"
+        );
+        // The worlds without it play on.
+        load_content(&content, &game(GAME)).unwrap();
+    }
+
+    /// It changes a table of the game too: one entry said again, one more, and which file did it.
+    #[test]
+    fn the_example_pack_changes_what_a_creature_of_the_game_leaves() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| {
+            let (_, worldgen) = load_content(content, &choice(GAME, add_ons)).unwrap();
+            worldgen.content.loot
+        };
+        let (plain, changed) = (load(&[]), load(&["examples_creatures"]));
+        let table = "mossholm_survival:horse";
+        let gives = |loot: &PackLoot| -> Vec<(Option<String>, u16)> {
+            let entries = loot.tables[table].entries.iter();
+            entries
+                .map(|entry| (entry.item.clone(), entry.count.most))
+                .collect()
+        };
+        let leather = || Some("mossholm_survival:leather".to_owned());
+        let bell = Some("examples_creatures:porter_bell".to_owned());
+        assert_eq!(gives(&plain), [(leather(), 2)]);
+        assert_eq!(gives(&changed), [(bell, 1), (leather(), 3)]);
+        assert!(plain.changed.is_empty());
+        let files = &changed.changed[table];
+        assert_eq!(files.len(), 1);
+        assert!(files[0].ends_with("crafting/loot/lost_bells.ron"));
     }
 
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of

@@ -178,6 +178,7 @@ fn each_item_is_worn_where_its_slot_is() {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

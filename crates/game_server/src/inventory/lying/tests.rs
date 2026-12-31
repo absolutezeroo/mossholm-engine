@@ -496,6 +496,7 @@ fn with_pouch(app: &mut App) {
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],

@@ -3,6 +3,8 @@ use game_voxel::SUB_BLOCK_UNITS as U;
 use super::*;
 use crate::pack::parse_manifest;
 
+mod changes;
+
 fn manifest(id: &str, rest: &str) -> PackManifest {
     parse_manifest(&format!(
         r#"(id: "{id}", version: "1.0.0", api_version: 1, {rest})"#
@@ -28,6 +30,7 @@ fn load_all(packs: &[(&str, &str, &[(&str, &str)])]) -> Result<LoadedBodies, Loa
             dir: id,
             manifest,
             files,
+            changes: &[],
         })
         .collect();
     load_bodies(&sources)

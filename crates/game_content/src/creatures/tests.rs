@@ -32,6 +32,7 @@ fn load_with(files: &[(&str, &str)], spawns: &[(&str, &str)]) -> Result<PackCrea
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        body_change_files: &[],
         screen_files: &[],
         sky_files: &[],
         gauge_files: &[],
@@ -153,6 +154,8 @@ fn a_creature_dies_and_gives_as_its_file_says() {
     };
     let said = unknown.to_string();
     assert!(said.contains("mymod:grazer") && said.contains("mymod:carcass"));
+    // Whether there is none or its file is none.
+    assert!(said.contains("only changes those of others"), "{said}");
     let table = crate::loot::LootTable {
         entries: Vec::new(),
     };

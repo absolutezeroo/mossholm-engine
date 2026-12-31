@@ -251,8 +251,9 @@ fn run() -> Result<bool, String> {
         Check {
             name: "bodies",
             result: Ok(format!(
-                "{} read; whether each can move is told when a server starts",
-                loaded.bodies.iter().len()
+                "{} read, {} of them as packs change them; whether each can move is told when a server starts",
+                loaded.bodies.iter().len(),
+                loaded.body_changes.len()
             )),
         },
         // The start-up encoder, checked as a client would check its bytes.
@@ -643,11 +644,16 @@ fn read_loot(
 
 fn check_loot(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let loot = read_loot(packs, loaded)?;
-    Ok(format!(
+    let mut said = format!(
         "ok, {} tables, {} blocks that do not give themselves",
         loot.tables.len(),
         loot.blocks.len()
-    ))
+    );
+    // One may look for an entry in a table's own file, and it is in another's.
+    for (table, files) in &loot.changed {
+        said.push_str(&format!("; `{table}` changed by {}", files.join(", ")));
+    }
+    Ok(said)
 }
 
 /// The slots where the packs' items are worn, as a server reads them, and how many there are.

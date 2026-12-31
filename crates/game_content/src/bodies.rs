@@ -1,7 +1,8 @@
 //! What a pack says of a body (ADR 0055): the outcomes an author reads in the game, not the
 //! per-tick values `game_sim` derives from them (`BodyMotion::of`). A value left out is the
 //! engine's own, exactly. A pack writes one in `bodies/<name>.ron` (`load`), in blocks, blocks per
-//! second and shares (`units`).
+//! second and shares (`units`), and changes those of the packs it depends on in
+//! `body_changes/<name>.ron` (`load::changes`).
 //!
 //! In integers, as they travel in the snapshot: lengths in 1/4096 of a block, speeds in
 //! thousandths of a block per second, shares in thousandths, durations in milliseconds.
@@ -334,25 +335,32 @@ pub struct BodyNoise {
 pub type BodyNoises = BTreeMap<String, BodyNoise>;
 
 impl BodyNoise {
-    /// Every value outside 0 to 48 blocks: as far as anything is sensed.
+    /// Every value outside its range.
     fn out_of_range(self) -> impl Iterator<Item = BodyRangeError> {
+        self.values().filter_map(|one| one.out_of_range())
+    }
+
+    /// What it says, as its author writes it.
+    fn said(self) -> impl Iterator<Item = (String, String)> {
+        self.values().filter_map(|one| one.said())
+    }
+
+    /// Every number it may say, said or not: 0 to 48 blocks each. A creature that hears well hears them from further,
+    /// up to a bound of the server's own.
+    fn values(self) -> impl Iterator<Item = BodyValue> {
         let Self { step, run, work } = self;
-        let range = 0..=i64::from(48 * SUB_BLOCK_UNITS);
         [
             ("noise.step", step),
             ("noise.run", run),
             ("noise.work", work),
         ]
         .into_iter()
-        .filter_map(move |(field, value)| {
-            let value = i64::from(value?);
-            (!range.contains(&value)).then_some(BodyRangeError {
-                field,
-                value,
-                min: *range.start(),
-                max: *range.end(),
-                units: SUB_BLOCK_UNITS,
-            })
+        .map(|(field, value)| BodyValue {
+            field,
+            value: value.map(i64::from),
+            min: 0,
+            max: i64::from(48 * SUB_BLOCK_UNITS),
+            units: SUB_BLOCK_UNITS,
         })
     }
 }
@@ -411,30 +419,37 @@ struct BodyValue {
     units: i32,
 }
 
+impl BodyValue {
+    /// What is wrong with it, when it is said and outside its bounds.
+    fn out_of_range(&self) -> Option<BodyRangeError> {
+        let value = self.value?;
+        (!(self.min..=self.max).contains(&value)).then_some(BodyRangeError {
+            field: self.field,
+            value,
+            min: self.min,
+            max: self.max,
+            units: self.units,
+        })
+    }
+
+    /// Its field and what is said of it, as its author writes it.
+    fn said(&self) -> Option<(String, String)> {
+        Some((self.field.to_owned(), shown(self.value?, self.units)))
+    }
+}
+
 impl Body {
     /// Every value outside its range, in the fields' order. The ranges are those of
     /// `docs/specs/bodies.md`; widening one later breaks no pack, narrowing one does.
     pub fn out_of_range(&self) -> Vec<BodyRangeError> {
-        self.values()
-            .filter_map(|one| {
-                let value = one.value?;
-                (!(one.min..=one.max).contains(&value)).then_some(BodyRangeError {
-                    field: one.field,
-                    value,
-                    min: one.min,
-                    max: one.max,
-                    units: one.units,
-                })
-            })
+        (self.values())
+            .filter_map(|one| one.out_of_range())
             .collect()
     }
 
     /// What it says that is not left to the engine, as its author writes it, in the fields' order.
     pub(crate) fn said(&self) -> Vec<(String, String)> {
-        let numbers = self.values().filter_map(|one| {
-            let value = one.value?;
-            Some((one.field.to_owned(), shown(value, one.units)))
-        });
+        let numbers = self.values().filter_map(|one| one.said());
         let guard = self.walk.edge_guard.map(|guard| {
             let guard = match guard {
                 EdgeGuard::Never => "never",
