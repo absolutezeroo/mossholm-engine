@@ -19,6 +19,7 @@ mod strikes;
 mod tags;
 #[cfg(test)]
 mod tests;
+mod throws;
 mod wear;
 mod worn;
 
@@ -28,6 +29,8 @@ use game_voxel::{
     motion::LyingMotion,
     registry::{MAX_BLOCK_NAME_LEN, is_valid_name},
 };
+
+use crate::projectiles::FlightTable;
 
 pub use consumed::{
     CONSUMED_MS, Consumed, ConsumedGauge, ConsumedItems, ConsumedRules, ConsumedStatus,
@@ -43,7 +46,6 @@ pub use lying::{
     JOINS_WITHIN, LIES_S, LiesFor, LyingItems, LyingRules, MAX_JOINS_WITHIN, MAX_SURVIVED,
     MAX_TAKEN_WITHIN, MotionRules, TAKEN_AFTER_MS, TAKEN_WITHIN, THROWER_WAITS_MS,
 };
-pub(crate) use places::TaggedBlocks;
 pub use places::{MAX_PLACED_ON, PLACES_WITHIN, PlacesRules, Placing};
 pub use pours::{PouringItems, PoursRules};
 pub use strikes::{
@@ -52,6 +54,9 @@ pub use strikes::{
 };
 pub(crate) use tags::named;
 pub use tags::{ItemJoins, ItemTags};
+pub use throws::{
+    Drawn, DrawnRules, MAX_DRAWN_MS, MAX_SPREAD, THROW_SPEED, ThrownItems, Throws, ThrowsRules,
+};
 pub use wear::{AtEnd, Durability, MAX_MENDS, MAX_USE_COST, Mend, UseCosts, mended};
 pub use worn::WornRules;
 
@@ -87,6 +92,12 @@ pub struct ItemType {
     pub cooldown: Option<Cooldown>,
     /// How its player strikes with it; `None`: as with a bare hand (ADR 0101).
     pub strikes: Option<Strikes>,
+    /// How its use is held to gather power; `None` for an item that is not drawn (ADR 0105).
+    pub drawn: Option<Drawn>,
+    /// What leaves the hand by its use; `None` for an item that throws nothing.
+    pub throws: Option<Throws>,
+    /// What it flies as, by its number among the projectiles; `None` for an item that does not fly.
+    pub projectile: Option<u16>,
     /// The stacks one of it holds; `None` for an item that holds none. The server's alone: a
     /// client is never told what is inside, so neither the snapshot nor the hash carries it.
     pub holds: Option<Holds>,
@@ -110,6 +121,9 @@ impl ItemType {
             consumed: None,
             cooldown: None,
             strikes: None,
+            drawn: None,
+            throws: None,
+            projectile: None,
             holds: None,
             spares_blocks: false,
             lies: LyingMotion::DEFAULT,
@@ -158,6 +172,8 @@ pub struct ItemRegistry {
     types: Vec<ItemType>,
     /// How a bare hand strikes, and whatever does not strike by itself.
     hand: Option<Strikes>,
+    /// What flies, and how (ADR 0105).
+    flights: FlightTable,
 }
 
 /// What a player holds, for what it strikes with.
@@ -218,6 +234,15 @@ pub enum ItemError {
     BadStrikes { name: String, problem: String },
     #[error("the bare hand: {0}")]
     BadHand(String),
+    #[error("item `{name}`: `{section}`: {problem}")]
+    BadThrown {
+        name: String,
+        /// The section of its file that is wrong.
+        section: &'static str,
+        problem: String,
+    },
+    #[error("{0}")]
+    BadFlights(String),
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
     LeavesNothing {
         name: String,
@@ -288,6 +313,17 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
             problem,
         });
     }
+    let drawn = item.drawn.and_then(Drawn::problem);
+    let throws = item.throws.as_ref().and_then(Throws::problem);
+    if let Some((section, problem)) = (drawn.map(|problem| ("drawn", problem)))
+        .or_else(|| Some(("throws", throws?)))
+    {
+        return Err(ItemError::BadThrown {
+            name: name(),
+            section,
+            problem,
+        });
+    }
     if !item.lies.is_valid() {
         return Err(ItemError::BadLies {
             name: name(),
@@ -321,7 +357,10 @@ impl ItemRegistry {
             }
             previous = Some(&item.name);
         }
-        Ok(Self { types, hand: None })
+        Ok(Self {
+            types,
+            ..Self::default()
+        })
     }
 
     /// These, and how a bare hand strikes; without it, it strikes nobody.
@@ -330,6 +369,54 @@ impl ItemRegistry {
             Some(problem) => Err(ItemError::BadHand(problem)),
             None => Ok(Self { hand, ..self }),
         }
+    }
+
+    /// These, and what flies: what each item flies as is one of them, and so is what each takes to throw, or itself.
+    pub fn with_flights(self, flights: FlightTable) -> Result<Self, ItemError> {
+        let flies = |item: &ItemType| {
+            let number = item.projectile?;
+            flights.get(number).map(|_| ())
+        };
+        for item in &self.types {
+            let bad = |section, problem: &str| ItemError::BadThrown {
+                name: item.name.clone(),
+                section,
+                problem: problem.to_owned(),
+            };
+            if item.projectile.is_some() && flies(item).is_none() {
+                return Err(bad("projectile", "it is no projectile there is"));
+            }
+            let taken = item.throws.as_ref().map_or(&[][..], |throws| throws.takes.as_slice());
+            if !taken.iter().all(|&id| self.get(id).and_then(flies).is_some()) {
+                return Err(bad("throws", "it takes an item that has no `projectile`"));
+            }
+        }
+        Ok(Self { flights, ..self })
+    }
+
+    /// What flies, and how.
+    #[must_use]
+    pub fn flights(&self) -> &FlightTable {
+        &self.flights
+    }
+
+    /// The items that `item` takes one of to throw, once the packs' tags are read. The problem when it cannot.
+    pub(crate) fn set_ammunition(
+        &mut self,
+        item: ItemTypeId,
+        takes: Vec<ItemTypeId>,
+    ) -> Result<(), String> {
+        for &id in &takes {
+            let one = self.get(id).filter(|one| one.projectile.is_none());
+            if let Some(one) = one {
+                return Err(format!("`{}` has no `projectile` to fly as", one.name));
+            }
+        }
+        let item = self.types.get_mut(usize::from(item.0));
+        if let Some(throws) = item.and_then(|item| item.throws.as_mut()) {
+            throws.takes = takes;
+        }
+        Ok(())
     }
 
     /// How a bare hand strikes.

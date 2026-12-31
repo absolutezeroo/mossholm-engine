@@ -127,6 +127,7 @@ fn shown_by(groups: &str, sections: &str) -> String {
         block_files: &ENGINE_BLOCK_FILES[..],
         tag_files: &[],
         item_files: &[],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

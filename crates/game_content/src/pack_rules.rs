@@ -12,12 +12,14 @@ mod holders;
 mod item_tags;
 mod statuses;
 mod structures;
+mod thrown;
 
 pub use harms::{HarmSource, load_harms};
 pub use holders::load_holders;
 pub use item_tags::{ItemTagSource, load_item_tags};
 pub use statuses::{StatusSource, load_statuses};
 pub use structures::{StructureSource, load_structures};
+pub use thrown::settle_thrown;
 
 use crate::blocks::{LoadedPacks, load_moved, load_reservoirs, load_sensed};
 use crate::creatures::{self, CreatureSource, PackCreatures, load_creatures};
@@ -182,6 +184,7 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         .collect();
     let tags =
         load_item_tags(&sources, loaded).map_err(doing("loading the packs' tags of items"))?;
+    settle_thrown(loaded, &tags).map_err(doing("loading what the packs' items throw"))?;
 
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| CreatureSource {

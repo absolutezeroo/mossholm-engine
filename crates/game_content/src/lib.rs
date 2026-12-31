@@ -44,6 +44,7 @@ pub mod animations;
 pub mod appearance;
 pub mod assets;
 mod between;
+mod block_names;
 pub mod blocks;
 pub mod bodies;
 pub mod catalogue;
@@ -74,6 +75,7 @@ pub mod pack;
 pub mod pack_rules;
 pub mod particles;
 mod program;
+pub mod projectiles;
 pub mod recipes;
 pub mod report;
 pub mod screens;
@@ -397,6 +399,9 @@ pub enum ContentError {
     /// A status that cannot be, or that nothing has (ADR 0086); `at` is what names it.
     #[error("{at}: {message}")]
     Status { at: String, message: String },
+    /// A projectile that cannot be, or that nothing has (ADR 0105); `at` is what names it.
+    #[error("{at}: {message}")]
+    Projectile { at: String, message: String },
     /// What a block gives, a table or a tag of items that cannot be, or that nothing has (ADR 0092); `at`
     /// is what names it.
     #[error("{at}: {message}")]

@@ -25,13 +25,15 @@ use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
+use crate::block_names::TaggedBlocks;
 use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{
-    ItemBlock, ItemJoins, ItemPack, ItemRegistry, LoadedItems, StrikesRules, TaggedBlocks,
-    load_hand, load_items,
+    ItemBlock, ItemError, ItemJoins, ItemPack, ItemRegistry, ItemType, LoadedItems, StrikesRules,
+    ThrownItems, load_hand, load_items,
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
+use crate::projectiles::{FlightTable, LoadedProjectiles, ProjectilePack, load_projectiles};
 use crate::screens::{ScreenDefs, load_definitions};
 use crate::skies::{LoadedSkies, PackSkies, SkyPack, load_skies};
 use crate::{
@@ -42,7 +44,7 @@ use crate::{
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
-/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` and `body_changes/` files (ADR 0055),
+/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `projectiles/` files (ADR 0105), its `bodies/` and `body_changes/` files (ADR 0055),
 /// its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its `rules/gauges/` files
 /// (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +54,7 @@ pub struct PackSource<'a, S> {
     pub block_files: &'a [(S, S)],
     pub tag_files: &'a [(S, S)],
     pub item_files: &'a [(S, S)],
+    pub projectile_files: &'a [(S, S)],
     pub body_files: &'a [(S, S)],
     pub body_change_files: &'a [(S, S)],
     pub screen_files: &'a [(S, S)],
@@ -73,6 +76,7 @@ pub struct PackTexts {
     pub blocks: Vec<(String, String)>,
     pub block_tags: Vec<(String, String)>,
     pub items: Vec<(String, String)>,
+    pub projectiles: Vec<(String, String)>,
     pub bodies: Vec<(String, String)>,
     pub body_changes: Vec<(String, String)>,
     pub screens: Vec<(String, String)>,
@@ -99,6 +103,7 @@ impl PackTexts {
             blocks: folder("blocks")?,
             block_tags: folder("tags/blocks")?,
             items: folder("items")?,
+            projectiles: folder("projectiles")?,
             bodies: folder("bodies")?,
             body_changes: folder("body_changes")?,
             screens: folder("screens")?,
@@ -119,6 +124,7 @@ impl PackTexts {
             block_files: &self.blocks,
             tag_files: &self.block_tags,
             item_files: &self.items,
+            projectile_files: &self.projectiles,
             body_files: &self.bodies,
             body_change_files: &self.body_changes,
             screen_files: &self.screens,
@@ -281,6 +287,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
     let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut projectile_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut body_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
@@ -300,6 +307,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         declared.push(tags);
         dirs.push(pack.dir);
         item_files.push(pack.item_files);
+        projectile_files.push(pack.projectile_files);
         body_files.push([pack.body_files, pack.body_change_files]);
         sky_files.push(pack.sky_files);
         gauge_files.push(pack.gauge_files);
@@ -413,10 +421,26 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .map(|(name, tag)| (name.as_str(), &tag.members))
         .collect();
     let LoadedItems {
-        items,
+        mut items,
         rules: mut item_rules,
         joins: item_joins,
     } = load_items(&item_packs, &tagged, &mut errors);
+    let projectile_packs: Vec<ProjectilePack<'_, S>> = loaded
+        .iter()
+        .zip(&dirs)
+        .zip(&projectile_files)
+        .map(|(((manifest, _), dir), files)| ProjectilePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let known: BTreeSet<&str> = named.keys().copied().collect();
+    let LoadedProjectiles {
+        flights,
+        rules: projectiles,
+    } = load_projectiles(&projectile_packs, (&known, &tagged), &mut errors);
+    fly_as(&mut items, (&item_rules.thrown, &flights), &mut errors);
     item_rules.striking.hand = hand;
     for (manifest, _) in &loaded {
         if let Some(stem) = &manifest.inventory_screen
@@ -487,7 +511,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
     let hand = item_rules.striking.hand.as_ref().map(StrikesRules::told);
-    let items = ItemRegistry::new(items, &registry).and_then(|items| items.with_hand(hand));
+    let items = ItemRegistry::new(items, &registry)
+        .and_then(|items| items.with_hand(hand))
+        .and_then(|items| items.with_flights(flights));
     let items = items.map_err(|error| {
         LoadError::Invalid(vec![ContentError::Item {
             at: "the items".to_owned(),
@@ -495,13 +521,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         }])
     })?;
     let blocks: Vec<&BlockEntry> = loaded.iter().flat_map(|(_, blocks)| blocks).collect();
-    let rules = ServerRules::of(
+    let mut rules = ServerRules::of(
         &blocks,
         (&registry, &tags, &covers),
         (&screens, shown, accepts),
         item_rules,
         (noises, daylight),
     );
+    rules.projectiles = projectiles;
     let drops = (blocks.iter())
         .filter_map(|block| Some((block.name.clone(), block.drops.clone()?)))
         .collect();
@@ -525,6 +552,30 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         sources,
         tags,
     })
+}
+
+/// Gives each of `items` the number of the projectile it flies as, among `flights`; one that is none goes in `errors`.
+fn fly_as(
+    items: &mut [ItemType],
+    (thrown, flights): (&ThrownItems, &FlightTable),
+    errors: &mut Vec<ContentError>,
+) {
+    for item in items {
+        let Some(projectile) = thrown.projectile_of(&item.name) else {
+            continue;
+        };
+        item.projectile = flights.number(projectile);
+        if item.projectile.is_none() {
+            errors.push(ContentError::Item {
+                at: "the items".to_owned(),
+                error: ItemError::BadThrown {
+                    name: item.name.clone(),
+                    section: "projectile",
+                    problem: format!("no loaded pack has the projectile `{projectile}`"),
+                },
+            });
+        }
+    }
 }
 
 /// What was `read`, or nothing with its mistakes added to `errors`, so that those of the other files are told with

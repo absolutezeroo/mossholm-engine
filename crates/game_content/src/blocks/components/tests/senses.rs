@@ -17,6 +17,7 @@ fn packs(files: &[(&str, &str)]) -> LoadedPacks {
         block_files: &blocks,
         tag_files: &[],
         item_files: &[("gem.ron", GEM), ("ore.ron", GEM), ("rag.ron", "()")],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

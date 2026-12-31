@@ -504,6 +504,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             block_files,
             tag_files: &[],
             item_files: &[],
+            projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
             screen_files: &[],

@@ -20,6 +20,7 @@ fn load(
         block_files: &crate::test_support::ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

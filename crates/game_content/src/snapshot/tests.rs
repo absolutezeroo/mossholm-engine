@@ -223,9 +223,10 @@ fn the_preimage_layout_is_pinned() {
         // Each set ends with what it needs to stand (B3-5a): nothing here.
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
-        // No block tag (ADR 0040), no item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), no body nor one players have (ADR 0055),
+        // No block tag (ADR 0040), no item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), nothing that flies
+        // (ADR 0105), no body nor one players have (ADR 0055),
         // no screen (ADR 0071), no sky nor one worlds have (ADR 0080).
-        &[0, 0, 0, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
@@ -234,7 +235,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 42);
+    assert_eq!(CONTENT_HASH_VERSION, 43);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -295,10 +296,10 @@ fn the_preimage_layout_is_pinned() {
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023), a bare hand
-        // that strikes nobody (ADR 0101),
+        // that strikes nobody (ADR 0101), nothing that flies (ADR 0105),
         // no body nor one players have (ADR 0055), no screen (ADR 0071), no sky nor one
         // worlds have (ADR 0080).
-        &[0, 0, 0, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).

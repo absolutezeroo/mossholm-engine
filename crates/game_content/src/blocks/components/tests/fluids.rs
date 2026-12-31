@@ -273,6 +273,7 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
             block_files: &all,
             tag_files: &[],
             item_files: &[],
+            projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
             screen_files: &[],

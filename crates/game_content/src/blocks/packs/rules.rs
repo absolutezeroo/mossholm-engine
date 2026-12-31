@@ -60,6 +60,10 @@ pub struct ServerRules {
     pub harms: crate::harms::PackHarms,
     /// The statuses, once the server has read them ([`crate::pack_rules::load_statuses`]).
     pub statuses: crate::statuses::PackStatuses,
+    /// What flies does where it ends (ADR 0105).
+    pub projectiles: crate::projectiles::PackProjectiles,
+    /// What the items throw and fly as (ADR 0105).
+    pub thrown: crate::items::ThrownItems,
     /// What the items that are consumed do to who consumes them (ADR 0086).
     pub consumed: crate::items::ConsumedItems,
     /// What the items do for whoever has them in hand (ADR 0086).
@@ -131,6 +135,7 @@ impl ServerRules {
             held,
             holders,
             striking,
+            thrown,
         } = items;
         let Shown {
             containers,
@@ -163,6 +168,8 @@ impl ServerRules {
             held,
             holders,
             striking,
+            thrown,
+            projectiles: crate::projectiles::PackProjectiles::default(),
             lying,
             scripted: by_name(all(), type_script),
             containers,

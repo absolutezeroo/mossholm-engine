@@ -155,6 +155,7 @@ domain client_options
 domain emotes
 domain families
 domain gauges
+domain block_names
 domain lang
 domain listing
 domain lying_looks
@@ -165,6 +166,7 @@ domain worn_looks
 domain harms
 domain modes
 domain statuses
+domain projectiles
 domain items
 domain screens
 domain blocks

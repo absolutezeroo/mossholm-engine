@@ -187,6 +187,7 @@ impl Game {
             block_files: &files,
             tag_files: &[],
             item_files: &[],
+            projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
             screen_files: &[("box.ron", BOX)],
