@@ -34,14 +34,14 @@ fn core() -> WorldgenSettings {
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
-    assert_eq!(s.biomes.len(), 19);
+    assert_eq!(s.biomes.len(), 23);
     let graph = s.field_graph().unwrap();
     // The land's declared range: what the fields could reach together is past it, what they do
     // reach is not (`game_worldgen`'s `tests/seas.rs`).
-    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 160.0)));
+    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 330.0)));
     assert_eq!(
         graph.octaves(),
-        23,
+        26,
         "a dearer land needs `perf gate` run by hand"
     );
 }
@@ -287,12 +287,19 @@ fn the_tags_of_a_biome_are_bounded() {
 /// A land made before its biomes had groups has those of today, and nothing else of today's.
 #[test]
 fn tags_of_today_change_nothing_else() {
-    let mut old = core();
+    let untagged = || {
+        let mut land = core();
+        for biome in &mut land.biomes {
+            biome.tags.clear();
+        }
+        land
+    };
+    let mut old = untagged();
     old.biomes[0].tags = vec!["ns:open".into(), "ns:old".into()];
     // One that today's land no longer has.
     old.biomes[2].name = "ns:gone".into();
     old.biomes[2].tags = vec!["ns:odd".into()];
-    let mut today = core();
+    let mut today = untagged();
     today.sea_level += 1;
     today.biomes[0].tags = vec!["ns:open".into(), "ns:new".into()];
     today.biomes[1].tags = vec!["ns:new".into()];
@@ -417,7 +424,7 @@ fn a_biome_of_the_sea_is_bounded() {
     let refused = |change: &dyn Fn(&mut WorldgenSettings)| {
         let mut s = core();
         s.surface.clear();
-        s.biomes.truncate(11);
+        s.biomes.retain(|biome| biome.depth.is_none());
         s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
         s.features = FeatureSettings::default();
         assert_eq!(validate_worldgen(&s, &registry()), []);

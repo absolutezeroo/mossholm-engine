@@ -19,10 +19,15 @@
     biomes: {
         "core:desert": (precipitation: nothing),
         "core:jungle": (),
-        "core:mountains": (cold_above: 180),
+        "core:mountains": (cold_above: 155),
         "core:snowy_taiga": (precipitation: cold),
+        // Snow falls where it lies: `snow_line` of `world/worldgen.ron`.
+        "mossholm_survival:alpine_forest": (cold_above: 75),
+        "mossholm_survival:alpine_meadow": (cold_above: 115),
         "mossholm_survival:deep_frozen_sea": (precipitation: cold),
+        "mossholm_survival:foothills": (cold_above: 115),
         "mossholm_survival:frozen_sea": (precipitation: cold),
+        "mossholm_survival:snowy_peaks": (precipitation: cold),
     },
     // It rains about a sixth of the time, never twice within 13 minutes.
     first_weather: "mossholm_survival:clear",

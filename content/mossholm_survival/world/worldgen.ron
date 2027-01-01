@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 22,
+    version: 23,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -44,6 +44,57 @@
         "mossholm_survival:erosion": noise(salt: Some("core:erosion"), period: 2048.0, octaves: 2),
         "mossholm_survival:temperature": noise(salt: Some("core:temperature"), period: 8192.0, octaves: 2),
         "mossholm_survival:humidity": noise(salt: Some("core:humidity"), period: 8192.0, octaves: 2),
+        // Where the land is raised as a whole: low erosion, away from the coast.
+        "mossholm_survival:massif": product([
+            spline(of: field("mossholm_survival:erosion"), points: [(x: -0.7, y: 1.0), (x: -0.4, y: 0.0)]),
+            spline(of: field("mossholm_survival:continentalness"), points: [(x: 0.02, y: 0.0), (x: 0.25, y: 1.0)]),
+        ]),
+        "mossholm_survival:uplift": product([const(40.0), field("mossholm_survival:massif")]),
+        // Crests: lines, where a hill noise gives blobs.
+        "mossholm_survival:ranges": product([
+            field("mossholm_survival:massif"),
+            spline(
+                of: noise(salt: Some("mossholm_survival:ranges"), period: 900.0, octaves: 3, fractal: ridged),
+                points: [(x: -0.3, y: 0.0), (x: 0.7, y: 1.0)],
+            ),
+        ]),
+        // What the climate is chosen from (`climate` below). The two noises above stay as they are: the seas are
+        // shaped by them. First the cold of the heights, by the general height of the land and not by each hill.
+        "mossholm_survival:chill": spline(
+            of: field("mossholm_survival:course_order"),
+            points: [(x: 55.0, y: 0.0), (x: 90.0, y: -0.15), (x: 170.0, y: -0.6)],
+        ),
+        // Milder by the sea, and wetter; drier far from it.
+        "mossholm_survival:air_temperature": sum([
+            product([
+                field("mossholm_survival:temperature"),
+                spline(
+                    of: field("mossholm_survival:continentalness"),
+                    points: [(x: -0.1, y: 1.0), (x: 0.0, y: 0.8), (x: 0.12, y: 0.8), (x: 0.35, y: 1.0)],
+                ),
+            ]),
+            field("mossholm_survival:chill"),
+        ]),
+        "mossholm_survival:air_humidity": sum([
+            field("mossholm_survival:humidity"),
+            spline(
+                of: field("mossholm_survival:continentalness"),
+                points: [(x: -0.1, y: 0.0), (x: 0.0, y: 0.12), (x: 0.15, y: 0.08), (x: 0.5, y: -0.1)],
+            ),
+        ]),
+        // What each place gives the watercourses, 1 being an ordinary one: few rivers in a desert.
+        "mossholm_survival:rain": spline(
+            of: field("mossholm_survival:air_humidity"),
+            points: [(x: -0.8, y: 0.25), (x: 0.0, y: 1.0), (x: 0.8, y: 1.6)],
+        ),
+        // Patches of ground, a house or a garden wide.
+        "mossholm_survival:ground_patches": noise(salt: Some("mossholm_survival:ground_patches"), period: 24.0, octaves: 2),
+        // Blocks added to a column's height before the snow line is asked: it lies at 115 in a temperate land, 75
+        // in a cold one and 155 in a hot one, and its edge wavers.
+        "mossholm_survival:snow_offset": sum([
+            product([const(-80.0), field("mossholm_survival:temperature")]),
+            product([const(10.0), field("mossholm_survival:ground_patches")]),
+        ]),
         // Hills and hollows, scaled by the roughness.
         "mossholm_survival:detail": noise(salt: Some("core:height"), period: 128.0, octaves: 4),
         // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
@@ -211,13 +262,19 @@
         ),
         // Where the ground of a sea changes: about a quarter of it.
         "mossholm_survival:sea_fields": sum([field("mossholm_survival:detail"), const(-0.2)]),
-        // Where watercourses go: around the mountains, whatever their hills and hollows.
+        // Where watercourses go: around the mountains and their crests, whatever their hills and hollows.
         "mossholm_survival:course_order": sum([
             field("mossholm_survival:base_height"),
             product([const(0.5), field("mossholm_survival:roughness")]),
+            field("mossholm_survival:uplift"),
+            product([const(65.0), field("mossholm_survival:ranges")]),
         ]),
-        // The height they run at: a block under the land's own.
-        "mossholm_survival:course_level": sum([field("mossholm_survival:base_height"), const(-1.0)]),
+        // The height they run at: a block under the land's own, raised with it.
+        "mossholm_survival:course_level": sum([
+            field("mossholm_survival:base_height"),
+            field("mossholm_survival:uplift"),
+            const(-1.0),
+        ]),
     },
     // Watercourses, found in one pass over the whole world, then shaped into the land they cross
     // (docs/specs/worldgen.md steps R1, R3 and M4). Areas are in square kilometres. Other packs
@@ -231,6 +288,7 @@
         scatter: 1.0,
         order: "mossholm_survival:course_order",
         level: "mossholm_survival:course_level",
+        supply: Some("mossholm_survival:rain"),
         // Smaller bodies under the sea level are ponds: no course ends there.
         outlet_area: 1.0,
         wander: 8.0,
@@ -324,13 +382,41 @@
     )),
     // Which blocks cover a column, asked before its biome and the shore.
     surface: [
-        // The beds, but at the sea level: a mouth keeps the shore's own.
+        // The beds, but at the sea level: a mouth keeps the shore's own. Before all the others: no snow lies on
+        // the bottom of a river.
         (
             name: "mossholm_survival:course_bed",
+            priority: 10,
             course: Some((-32.0, 0.0)),
             height: Some((0, 511)),
             top: "mossholm_survival:gravel",
             filler: Some("mossholm_survival:gravel"),
+        ),
+        // The heights: bare rock where it is steep, snow above its line, and patches of it under.
+        (
+            name: "mossholm_survival:bare_cliffs",
+            priority: 6,
+            biomes: ["#mossholm_survival:heights"],
+            slope: Some((1.2, 1000.0)),
+            top: "mossholm_survival:stone",
+            filler: Some("mossholm_survival:stone"),
+        ),
+        (
+            name: "mossholm_survival:snow_line",
+            priority: 5,
+            biomes: ["#mossholm_survival:heights"],
+            height: Some((115, 511)),
+            offset: Some("mossholm_survival:snow_offset"),
+            top: "mossholm_survival:snow_block",
+        ),
+        (
+            name: "mossholm_survival:snow_patches",
+            priority: 4,
+            biomes: ["#mossholm_survival:heights"],
+            height: Some((97, 511)),
+            offset: Some("mossholm_survival:snow_offset"),
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:snow_block",
         ),
         // The bottom of the rifts and of the volcanoes: magma in patches.
         (
@@ -388,8 +474,8 @@
     ],
     // What a biome is chosen from.
     climate: (
-        temperature: field("mossholm_survival:temperature"),
-        humidity: field("mossholm_survival:humidity"),
+        temperature: field("mossholm_survival:air_temperature"),
+        humidity: field("mossholm_survival:air_humidity"),
         erosion: field("mossholm_survival:erosion"),
     ),
     // A block at height y is solid where height - y + 0.5 + amplitude x overhang > 0. The
@@ -400,8 +486,10 @@
                 field("mossholm_survival:base_height"),
                 product([field("mossholm_survival:detail"), field("mossholm_survival:roughness")]),
                 field("mossholm_survival:sea_relief"),
+                field("mossholm_survival:uplift"),
+                product([const(130.0), field("mossholm_survival:ranges")]),
             ]),
-            range: (-160, 160),
+            range: (-160, 330),
         ),
         // How far the overhangs move the surface: 26 blocks at roughness 72, < 0.5 in plains.
         amplitude: (
@@ -420,11 +508,14 @@
         ),
     ),
     // Nearest climate box wins (inside several: the smallest, then the first listed). A biome
-    // only picks surface blocks.
+    // only picks surface blocks. `tags` are the groups it is in: whatever lists biomes takes
+    // `"#mossholm_survival:heights"` for all of one, in any pack. `layers` is what lies under its top block, in
+    // place of the filler.
     biomes: [
         (
             // Moved drier at forests stage F3: the forests take the humid side.
             name: "core:plains",
+            tags: ["mossholm_survival:open"],
             climate: (temperature: 0.05, humidity: -0.3, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
@@ -432,6 +523,7 @@
         (
             // Moved hotter at forests stage F4: the savanna lies between it and the plains.
             name: "core:desert",
+            tags: ["mossholm_survival:hot"],
             climate: (temperature: 0.65, humidity: -0.45, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:sand",
             filler: "mossholm_survival:sand",
@@ -440,46 +532,89 @@
             // The rough uplands' temperate and humid part (a box inside the mountains' box,
             // listed first so it wins there: Minecraft's plateau rule).
             name: "core:cherry_grove",
+            tags: ["mossholm_survival:heights"],
             climate: (temperature: 0.35, humidity: 0.3, erosion: -0.75, spread: Some((temperature: 0.2, humidity: 0.25, erosion: 0.25))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
-            // Every rough land (erosion -1 to -0.5), whatever its climate: a box, so the
-            // biomes chosen by temperature and humidity never speckle into it (forests F7).
+            // The rough lands (erosion -1 to -0.5) are boxes, side by side by temperature, so that the biomes
+            // chosen by temperature and humidity never speckle into them (forests F7). Height makes them
+            // cold (`chill`): up a mountain of a warm land one goes from this bare rock through the meadow and the
+            // forest to the snow.
             name: "core:mountains",
-            climate: (temperature: 0.0, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 2.0, humidity: 2.0, erosion: 0.25))),
+            tags: ["mossholm_survival:heights"],
+            climate: (temperature: 0.6, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 0.5, humidity: 2.0, erosion: 0.25))),
             top: "mossholm_survival:stone",
             filler: "mossholm_survival:stone",
+        ),
+        (
+            name: "mossholm_survival:snowy_peaks",
+            tags: ["mossholm_survival:heights", "mossholm_survival:cold"],
+            climate: (temperature: -1.0, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 0.5, humidity: 2.0, erosion: 0.25))),
+            top: "mossholm_survival:snow_block",
+            filler: "mossholm_survival:snow_block",
+            layers: [(block: "mossholm_survival:snow_block", thick: 2)],
+        ),
+        (
+            name: "mossholm_survival:alpine_forest",
+            tags: ["mossholm_survival:heights", "mossholm_survival:cold", "mossholm_survival:wood", "mossholm_survival:conifers"],
+            climate: (temperature: -0.325, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 0.175, humidity: 2.0, erosion: 0.25))),
+            top: "mossholm_survival:podzol",
+            filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 2)],
+        ),
+        (
+            name: "mossholm_survival:alpine_meadow",
+            tags: ["mossholm_survival:heights", "mossholm_survival:open"],
+            climate: (temperature: -0.025, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 0.125, humidity: 2.0, erosion: 0.25))),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 2)],
+        ),
+        (
+            // Between the lowlands and the mountains. Its box is thin on purpose: a box wins over the points of the
+            // lowlands well outside itself, and a wide one would take a quarter of the land.
+            name: "mossholm_survival:foothills",
+            tags: ["mossholm_survival:heights", "mossholm_survival:open"],
+            climate: (temperature: -0.1, humidity: 0.0, erosion: -0.5, spread: Some((temperature: 0.25, humidity: 0.4, erosion: 0.02))),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 3)],
         ),
         // Forests stage F3 (`reports/Forest biomes and tree shapes.md`, its biome table):
         // the temperate forests by humidity, then the cold ones.
         (
             name: "core:forest",
+            tags: ["mossholm_survival:wood"],
             climate: (temperature: -0.1, humidity: 0.05, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:birch_forest",
+            tags: ["mossholm_survival:wood"],
             climate: (temperature: 0.05, humidity: 0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:dark_forest",
+            tags: ["mossholm_survival:wood"],
             climate: (temperature: 0.05, humidity: 0.6, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:taiga",
+            tags: ["mossholm_survival:cold", "mossholm_survival:wood", "mossholm_survival:conifers"],
             climate: (temperature: -0.55, humidity: 0.15, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:podzol",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:snowy_taiga",
+            tags: ["mossholm_survival:cold", "mossholm_survival:wood"],
             climate: (temperature: -0.85, humidity: 0.1, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:snow_block",
             filler: "mossholm_survival:dirt",
@@ -488,12 +623,14 @@
         // Minecraft's plateau rule).
         (
             name: "core:savanna",
+            tags: ["mossholm_survival:hot", "mossholm_survival:open"],
             climate: (temperature: 0.45, humidity: -0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:jungle",
+            tags: ["mossholm_survival:hot", "mossholm_survival:wood"],
             climate: (temperature: 0.4, humidity: 0.4, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
@@ -1366,6 +1503,40 @@
                 dither: 6,
             ),
             (
+                // The alpine forest: the same woods on a steeper ground, up into the snow.
+                biome: "mossholm_survival:alpine_forest",
+                salt: "mossholm_survival:alpine_spruces",
+                cell: 4,
+                spread: 1,
+                chance: 0.25,
+                groves: Some((
+                    noise: (salt: "mossholm_survival:alpine_glades", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                    low: -0.5,
+                    high: -0.2,
+                )),
+                max_slope: 6,
+                ground: ["mossholm_survival:podzol", "mossholm_survival:snow_block"],
+                kinds: [(kind: "mossholm_survival:spruce", weight: 50), (kind: "mossholm_survival:tall_spruce", weight: 50)],
+                dither: 6,
+            ),
+            (
+                // The foothills: trees of the plains and of the heights, far apart.
+                biome: "mossholm_survival:foothills",
+                salt: "mossholm_survival:foothill_trees",
+                cell: 16,
+                spread: 5,
+                chance: 0.6,
+                groves: None,
+                max_slope: 4,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [
+                    (kind: "mossholm_survival:spruce", weight: 50),
+                    (kind: "mossholm_survival:oak", weight: 30),
+                    (kind: "mossholm_survival:birch", weight: 20),
+                ],
+                dither: 6,
+            ),
+            (
                 // The snowy taiga: sparse spruces on the snow.
                 biome: "core:snowy_taiga",
                 salt: "mossholm_survival:snowy_taiga_spruces",
@@ -1643,7 +1814,7 @@
             (
                 // And one here and there.
                 salt: "mossholm_survival:stray_flowers",
-                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:cherry_grove"],
+                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:cherry_grove", "mossholm_survival:foothills"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.012,
                 stacks: [
@@ -1687,6 +1858,22 @@
                 ],
             ),
             (
+                // The alpine meadows, all in flower.
+                salt: "mossholm_survival:alpine_flowers",
+                biomes: ["mossholm_survival:alpine_meadow"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.4,
+                groves: Some((noise: (salt: "mossholm_survival:alpine_beds", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
+                stacks: [
+                    (block: "mossholm_survival:gentian", weight: 4),
+                    (block: "mossholm_survival:edelweiss", weight: 3),
+                    (block: "mossholm_survival:bellflower", weight: 2),
+                    (block: "mossholm_survival:mountain_avens", weight: 2),
+                    (block: "mossholm_survival:purple_saxifrage", weight: 2),
+                    (block: "mossholm_survival:heather", weight: 1),
+                ],
+            ),
+            (
                 // The floor of the cold woods.
                 salt: "mossholm_survival:cold_wood_flowers",
                 biomes: ["core:taiga"],
@@ -1701,7 +1888,7 @@
             (
                 // What dares to grow in the snow.
                 salt: "mossholm_survival:snow_flowers",
-                biomes: ["core:snowy_taiga"],
+                biomes: ["core:snowy_taiga", "mossholm_survival:snowy_peaks"],
                 ground: ["mossholm_survival:snow_block"],
                 chance: 0.05,
                 groves: Some((noise: (salt: "mossholm_survival:snow_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
@@ -1772,7 +1959,7 @@
             (
                 // Ferns in the shade.
                 salt: "mossholm_survival:ferns",
-                biomes: ["core:forest", "core:birch_forest", "core:dark_forest", "core:jungle", "core:taiga"],
+                biomes: ["core:forest", "core:birch_forest", "core:dark_forest", "core:jungle", "#mossholm_survival:conifers"],
                 ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
                 chance: 0.14,
                 groves: Some((noise: (salt: "mossholm_survival:fern_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.2, high: 0.5)),
@@ -1783,7 +1970,7 @@
             (
                 // Tall grass in patches.
                 salt: "mossholm_survival:tall_grass",
-                biomes: ["core:plains", "core:savanna", "core:jungle", "core:cherry_grove"],
+                biomes: ["#mossholm_survival:open", "core:jungle", "core:cherry_grove"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:tall_patches", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
@@ -1794,7 +1981,7 @@
             (
                 // Short grass nearly everywhere there is grass, thicker in places.
                 salt: "mossholm_survival:short_grass",
-                biomes: ["core:plains", "core:savanna", "core:cherry_grove"],
+                biomes: ["#mossholm_survival:open", "core:cherry_grove"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:grass_patches", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.8, high: 0.4)),
@@ -2011,6 +2198,19 @@
             length: (min: 6, max: 15),
             radius: (min: 1.3, max: 2.4),
             fill: 0.8,
+        ),
+        (
+            // Near the surface of the heights: a reason to climb. There is iron everywhere below.
+            salt: "mossholm_survival:heights_iron",
+            block: "mossholm_survival:iron_ore",
+            cell: 32,
+            chance: 0.35,
+            heights: depth([(at: 3, share: 0.7), (at: 30, share: 1.0), (at: 70, share: 0.0)]),
+            length: (min: 4, max: 10),
+            radius: (min: 1.0, max: 1.8),
+            rise: 2.0,
+            fill: 0.8,
+            biomes: ["#mossholm_survival:heights"],
         ),
         (
             // Small and steep.

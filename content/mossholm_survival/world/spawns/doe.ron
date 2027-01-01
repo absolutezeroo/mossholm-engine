@@ -13,7 +13,7 @@
             "core:forest",
             "core:birch_forest",
             "core:dark_forest",
-            "core:taiga",
+            "#mossholm_survival:conifers",
         ],
         on: ["#pasture"],
     ),
