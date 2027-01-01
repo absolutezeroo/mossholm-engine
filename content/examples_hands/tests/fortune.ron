@@ -1,0 +1,24 @@
+// `cargo xtask mod-test examples_hands`: an improvement drawn among all that may be on what is in hand.
+[
+    Joined(1),
+    Typed(player: 1, name: "fortune"),
+    Asks(["players.tell"]),
+    Holds(player: 1, slot: 2, item: "mossholm_survival:gold_ingot"),
+    // Nothing improves the ingot itself.
+    Typed(player: 1, name: "fortune"),
+    Asks(["players.tell"]),
+    Holds(player: 1, slot: 1, item: "examples_hands:auger"),
+    Typed(player: 1, name: "fortune"),
+    Asks(["items.take", "items.improve"]),
+    // At the highest level of each that may be there, none goes further: `brisk` keeps `bountiful` off.
+    Holds(player: 1, slot: 1, item: "examples_hands:auger", improved: [
+        ("examples_hands:brisk", 3), ("examples_hands:lasting", 3),
+    ]),
+    Typed(player: 1, name: "fortune"),
+    Asks(["players.tell"]),
+    // What another mod did is heard; what is taken away is not told.
+    Improved(player: 1, item: "examples_hands:auger", improvement: "examples_hands:brisk"),
+    Asks(["players.tell"]),
+    Improved(player: 1, item: "examples_hands:auger", improvement: "examples_hands:brisk", level: 0, was: 1),
+    Asks([]),
+]

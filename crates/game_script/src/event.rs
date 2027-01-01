@@ -10,12 +10,13 @@ use crate::bindings::{
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
     GroundPickingUpEvent, GroundThrowingEvent, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
     HarmsRespawnedEvent, Hook, ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent,
-    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsReleasedEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
-    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    ProjectilesMetEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsImprovedEvent, ItemsMendedEvent,
+    ItemsReleasedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent,
+    ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, ProjectilesMetEvent, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
+    WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -43,6 +44,8 @@ pub enum Event {
     ItemsConsumed(ItemsConsumedEvent),
     ItemsReleased(ItemsReleasedEvent),
     ItemsCrafted(ItemsCraftedEvent),
+    ItemsImproved(ItemsImprovedEvent),
+    ItemsMended(ItemsMendedEvent),
     /// Asked before it is made, by [`ScriptHost::change_gives`](crate::ScriptHost::change_gives): never to be queued.
     ItemsBlockGives(ItemsBlockGivesEvent),
     ItemsCreatureGives(ItemsCreatureGivesEvent),
@@ -142,6 +145,8 @@ impl Event {
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
             Self::ItemsReleased(_) => Hook::ItemsReleased,
             Self::ItemsCrafted(_) => Hook::ItemsCrafted,
+            Self::ItemsImproved(_) => Hook::ItemsImproved,
+            Self::ItemsMended(_) => Hook::ItemsMended,
             Self::ItemsBlockGives(_) => Hook::ItemsBlockGives,
             Self::ItemsCreatureGives(_) => Hook::ItemsCreatureGives,
             Self::ItemsUsed(_) => Hook::ItemsUsed,

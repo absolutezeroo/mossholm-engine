@@ -240,6 +240,29 @@ fn what_would_not_fit_or_could_not_be_saved_is_refused() {
 }
 
 /// What is spared is the chance that a use is taken, whatever the draw: none is lost below it, and every one above.
+/// An improvement put on by a command is heard by the scripts, with the level it comes from; and one taken away.
+#[test]
+fn what_is_improved_is_noted_for_the_scripts() {
+    use crate::inventory::{Better, ItemsBettered};
+
+    let (mut app, player) = app();
+    app.init_resource::<ItemsBettered>();
+    for level in [None, None, Some(0)] {
+        improve(app.world_mut(), player, 0, (KEEN, level)).unwrap();
+    }
+    let heard = app
+        .world_mut()
+        .run_system_once(|mut system: ItemSystem<'_, '_>| system.take_bettered())
+        .unwrap();
+    let levels: Vec<(u8, u8)> = (heard.into_iter())
+        .filter_map(|one| match one.how {
+            Better::Improved { was, level, .. } => Some((was, level)),
+            Better::Mended { .. } => None,
+        })
+        .collect();
+    assert_eq!(levels, [(0, 1), (1, 2), (2, 0)]);
+}
+
 #[test]
 fn uses_are_spared_by_chance() {
     let half = Betters {

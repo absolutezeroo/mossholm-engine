@@ -29,7 +29,7 @@ use super::commands::{About, Effect};
 use super::containers::ScriptContainers;
 use super::creatures::{Ground, ScriptCreatures};
 use super::flights::ScriptFlights;
-use super::items::{Hands, Written};
+use super::items::{self, Hands, Written};
 use super::judge::Judged;
 use super::lists;
 use super::log::{Missed, Trouble, say_stopped};
@@ -370,6 +370,10 @@ pub(super) fn run_scripts(
     }
     if recipe_index.is_none() {
         *recipe_index = recipes.map(|recipes| Arc::new(RecipeIndex::of(&recipes.0)));
+    }
+    // Done by the scripts as they last ran, or by a command since: before what players did in this tick.
+    for bettered in inventories.take_bettered() {
+        host.push(items::bettered_event(bettered));
     }
     for happened in heard.0.drain(..) {
         let event = match happened {
@@ -717,6 +721,7 @@ pub(super) fn run_scripts(
                         world: ctx.world,
                     };
                     let mut changes = Changes::default();
+                    changes.quietly(asked.of_a_change);
                     let pack = pack_of(&asked.script);
                     hands
                         .work_out(&mut changes, command, (pack, false), &mut written)

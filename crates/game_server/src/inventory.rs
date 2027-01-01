@@ -6,6 +6,7 @@
 mod actions;
 mod aside;
 mod asked;
+mod bettered;
 mod broken;
 mod chances;
 mod containers;
@@ -49,6 +50,7 @@ pub(crate) use aside::{AsideSets, NotExchanged};
 pub(crate) use asked::{
     Answer, Crafting, LetsHandle, PickingUp, PlayerNow, PlayerParts, StackJudge, Throwing,
 };
+pub(crate) use bettered::{Better, Bettered, ItemsBettered};
 pub(crate) use containers::{ContainerBlocks, Containers};
 #[cfg(test)]
 pub(crate) use containers::{follow_content, serve_containers};

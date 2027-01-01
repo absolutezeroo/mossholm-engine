@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.33.0";
+pub const VERSION: &str = "0.34.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -33,8 +33,8 @@ pub const RULES: [&str; 10] = [
     "A command that is refused takes nothing back: what the handler kept in `storage` stays. \
      The script that asked hears `server.on_refused`, but not for what it asks from that handler.",
     "A change a script made raises no event of what players do, but `blocks.on_changed` and \
-     `on_neighbor_changed` tell it, unless a handler of one of the two asked for it, so two \
-     scripts cannot call each other for ever. What the engine does because of a change, a block \
+     `on_neighbor_changed` tell it, as `items.on_improved` and `on_mended` do, unless a handler \
+     of one of the four asked for it, so two scripts cannot call each other for ever. What the engine does because of a change, a block \
      that falls or a status that follows another, is told; so is what a player no longer wears.",
     "A read gives what the world holds now, which may be newer than the event.",
     "When the server is busy, or the pack's scripts asked more commands than they may in a tick, a handler \
@@ -86,6 +86,8 @@ pub enum Kind {
     WornStack,
     /// An improvement a stack carries: its name and its level.
     Improvement,
+    /// What the file of an item says of it.
+    ItemKind,
     /// A line shown on a stack's tooltip: a text or a language key, and what stands in it.
     LabelLine,
     /// A quantity of a gauge, in the units its file writes, fractions included.

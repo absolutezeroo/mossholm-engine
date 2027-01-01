@@ -8,12 +8,12 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, creatures, fluids, gauges, ground, items, modes, mods, networks,
-    players, recipes, screens, statuses, storage, time, timers, types, weather,
+    blocks, commands, containers, creatures, fluids, gauges, ground, improvements, items, modes,
+    mods, networks, players, recipes, screens, statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{
-    BlockBox, Command, Creature, GroundStack, Hook, Improvement, InnerStack, LabelLine, Mod,
-    ModImports, ModPre, Pos, Recipe, Stack, WornStack,
+    BlockBox, Command, Creature, GroundStack, Hook, Improvement, InnerStack, ItemKind, LabelLine,
+    Mod, ModImports, ModPre, Pos, Recipe, Stack, WornStack,
 };
 use crate::block_box::{self, box_of};
 use crate::event::Event;
@@ -92,6 +92,34 @@ pub trait ScriptWorld: 'static {
     /// The same of the container of a cell.
     fn container_improvements(&self, _at: (i32, i32, i32), _slot: u32) -> Vec<Improvement> {
         Vec::new()
+    }
+    /// What the file of the item `item` says of it.
+    fn item_kind(&self, _item: &str) -> Option<ItemKind> {
+        None
+    }
+    /// Whether `item` may be placed against `block`, a name with or without its state.
+    fn goes_on(&self, _item: &str, _block: &str) -> bool {
+        false
+    }
+    /// Whether the use of `item` throws one of `other`.
+    fn shoots(&self, _item: &str, _other: &str) -> bool {
+        false
+    }
+    /// The improvements there are, by name: 64 at most, those after `after`.
+    fn all_improvements(&self, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those that may be on `item`.
+    fn improvements_fitting(&self, _item: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The highest level of the improvement `name`.
+    fn improvement_levels(&self, _name: &str) -> Option<u32> {
+        None
+    }
+    /// Whether the improvements `one` and `other` are never on one stack.
+    fn improvement_excludes(&self, _one: &str, _other: &str) -> bool {
+        false
     }
     /// What the pack `pack` keeps on the block of a cell, as the guest wrote it.
     fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>>;
@@ -669,6 +697,18 @@ impl<W: ScriptWorld> items::Host for State<W> {
         Ok(self.read()?.improvements(player, slot))
     }
 
+    fn kind(&mut self, item: String) -> wasmtime::Result<Option<ItemKind>> {
+        Ok(self.read()?.item_kind(&item))
+    }
+
+    fn goes_on(&mut self, item: String, block: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.goes_on(&item, &block))
+    }
+
+    fn shoots(&mut self, item: String, other: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.shoots(&item, &other))
+    }
+
     fn all(&mut self, player: u32) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.items(player))
     }
@@ -792,6 +832,24 @@ impl<W: ScriptWorld> recipes::Host for State<W> {
 
     fn at(&mut self, kind: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.recipes_at(&kind, after.as_deref()))
+    }
+}
+
+impl<W: ScriptWorld> improvements::Host for State<W> {
+    fn all(&mut self, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.all_improvements(after.as_deref()))
+    }
+
+    fn fitting(&mut self, item: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.improvements_fitting(&item, after.as_deref()))
+    }
+
+    fn levels(&mut self, name: String) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.improvement_levels(&name))
+    }
+
+    fn excludes(&mut self, name: String, other: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.improvement_excludes(&name, &other))
     }
 }
 
@@ -1226,6 +1284,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::ItemsConsumed(event) => exports.call_items_consumed(store, event),
             Event::ItemsReleased(event) => exports.call_items_released(store, event),
             Event::ItemsCrafted(event) => exports.call_items_crafted(store, event),
+            Event::ItemsImproved(event) => exports.call_items_improved(store, event),
+            Event::ItemsMended(event) => exports.call_items_mended(store, event),
             Event::ItemsBlockGives(event) => exports.call_items_block_gives(store, event),
             Event::ItemsCreatureGives(event) => exports.call_items_creature_gives(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),

@@ -16,7 +16,8 @@ use proptest::prelude::*;
 
 use super::broken::ItemsBroken;
 use super::{
-    Changes, Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData,
+    Better, Changes, Inventory, InventoryLimits, ItemIds, ItemSystem, ItemsBettered, Refused,
+    SelectedSlot, StackData,
 };
 use crate::edit::{
     AskingHand, BlockStock, FrameEdits, Gives, InUse, ToolStock, UseStock, WorkCost, Worked,
@@ -481,6 +482,45 @@ fn a_script_mends_what_wears_and_has_lost_uses() {
         })
         .collect();
     assert_eq!(mended, [(4, 1), (1, 0)]);
+}
+
+/// What the scripts hear once `uses` are given back to what is in the first slot: `made`, or only worked out.
+fn mend_heard(
+    app: &mut App,
+    player: Entity,
+    uses: u32,
+    (quiet, made): (bool, bool),
+) -> Vec<(u16, Better)> {
+    app.world_mut()
+        .run_system_once(move |mut system: ItemSystem<'_, '_>| {
+            let mut changes = Changes::default();
+            changes.quietly(quiet);
+            system.mend(&mut changes, player, 0, uses).unwrap();
+            if made {
+                system.commit(&mut changes).unwrap();
+            }
+            let noted = system.take_bettered().into_iter();
+            noted.map(|one| (one.at.slot, one.how)).collect::<Vec<_>>()
+        })
+        .unwrap()
+}
+
+/// Noted once it is done, where scripts run alone; not what follows from one that was told.
+#[test]
+fn what_is_mended_is_noted_for_the_scripts() {
+    let (mut app, player) = app(3);
+    assert_eq!(give(&mut app, player, AXE, 1), Ok(1));
+    for _ in 0..4 {
+        wear(&mut app, player, AXE, 0);
+    }
+    assert_eq!(mend_heard(&mut app, player, 1, (false, true)), []);
+    app.init_resource::<ItemsBettered>();
+    // Worked out and not made, then made quietly.
+    assert_eq!(mend_heard(&mut app, player, 1, (false, false)), []);
+    assert_eq!(mend_heard(&mut app, player, 1, (true, true)), []);
+    // Two were given back, two are left.
+    let heard = mend_heard(&mut app, player, 9, (false, true));
+    assert_eq!(heard, [(0, Better::Mended { uses: 2 })]);
 }
 
 /// The engine pack and a pack `m` of these item files.

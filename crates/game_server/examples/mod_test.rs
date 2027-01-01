@@ -4,7 +4,7 @@
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
-//! `Respawned`, `Crafted`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
+//! `Respawned`, `Crafted`, `Improved`, `Mended`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, `Crafting`, `Throwing`, `PickingUp`, each with whether it is `refused`), of what a player has in hand
 //! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) or a creature leaves (`Dies`, the same) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
@@ -34,14 +34,15 @@ use game_script::{
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack, ItemKind,
     ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
-    ItemsReleasedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent,
-    Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent,
-    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
-    StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows,
-    read_scalar, stored_value,
+    ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
+use game_server::known;
 use serde::Deserialize;
 
 /// The most ticks one step may take to be heard.
@@ -259,6 +260,26 @@ enum Step {
         #[serde(default = "one")]
         times: u32,
     },
+    /// Another mod or a command improved a stack of a player: `level` from `was`, 0 being none.
+    Improved {
+        player: u32,
+        #[serde(default = "one")]
+        slot: u32,
+        item: String,
+        improvement: String,
+        #[serde(default = "one")]
+        level: u32,
+        #[serde(default)]
+        was: u32,
+    },
+    /// The same gave uses back to an item of a player.
+    Mended {
+        player: u32,
+        #[serde(default = "one")]
+        slot: u32,
+        item: String,
+        uses: u32,
+    },
     /// A creature dies and leaves `gives`: what the scripts make of it is `wanted` and `carried`, as `Gives` says it.
     Dies {
         id: u32,
@@ -473,6 +494,8 @@ struct Played {
     mode_of: BTreeMap<u32, u8>,
     ticks: u64,
     scripted: BTreeMap<String, ScriptedBlock>,
+    /// The items of the packs, with what may improve them.
+    items: ItemRegistry,
 }
 
 /// The type of the block `name`, without its state.
@@ -950,6 +973,34 @@ impl ScriptWorld for Played {
         self.carried(player, slot)?.data.get(pack).cloned()
     }
 
+    fn item_kind(&self, item: &str) -> Option<ItemKind> {
+        known::item_kind(&self.items, item)
+    }
+
+    fn goes_on(&self, item: &str, block: &str) -> bool {
+        known::goes_on(&self.items, item, block)
+    }
+
+    fn shoots(&self, item: &str, other: &str) -> bool {
+        known::shoots(&self.items, item, other)
+    }
+
+    fn all_improvements(&self, after: Option<&str>) -> Vec<String> {
+        known::all_improvements(&self.items, after)
+    }
+
+    fn improvements_fitting(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        known::improvements_fitting(&self.items, item, after)
+    }
+
+    fn improvement_levels(&self, name: &str) -> Option<u32> {
+        known::improvement_levels(&self.items, name)
+    }
+
+    fn improvement_excludes(&self, one: &str, other: &str) -> bool {
+        known::improvement_excludes(&self.items, one, other)
+    }
+
     fn improvements(&self, player: u32, slot: u32) -> Vec<Improvement> {
         let improved = self.carried(player, slot).map(|stack| &stack.improved);
         (improved.into_iter().flatten())
@@ -1274,6 +1325,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
     let mut host = load(guest, &pack.content.scripts)?;
     let mut world = Played {
         scripted: pack.rules.scripted.clone(),
+        items: pack.content.items.clone(),
         modes: pack.content.modes.clone(),
         screen_defs: pack.content.screens.defs.clone(),
         ..Played::default()
@@ -1750,6 +1802,40 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     player,
                     recipe,
                     times,
+                }));
+            }
+            Step::Improved {
+                player,
+                slot,
+                item,
+                improvement,
+                level,
+                was,
+            } => {
+                world.players.insert(player);
+                host.push(Event::ItemsImproved(ItemsImprovedEvent {
+                    player: Some(player),
+                    at: None,
+                    slot,
+                    item,
+                    improvement,
+                    level,
+                    was,
+                }));
+            }
+            Step::Mended {
+                player,
+                slot,
+                item,
+                uses,
+            } => {
+                world.players.insert(player);
+                host.push(Event::ItemsMended(ItemsMendedEvent {
+                    player: Some(player),
+                    at: None,
+                    slot,
+                    item,
+                    uses,
                 }));
             }
             Step::Gives {

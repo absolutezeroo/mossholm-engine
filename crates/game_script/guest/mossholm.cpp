@@ -1165,6 +1165,77 @@ int items_improvements(lua_State* L) {
     return 1;
 }
 
+// What the file of an item says of it, frozen.
+int items_kind(lua_State* L) {
+    reading(L);
+    mod_string_t which = borrowed(L, 1);
+    mossholm_script_api_types_item_kind_t found{};
+    if (!mossholm_script_api_items_kind(&which, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto number = [L](const char* name, double value) {
+        lua_pushnumber(L, value);
+        lua_setfield(L, -2, name);
+    };
+    auto flag = [L](const char* name, bool value) {
+        lua_pushboolean(L, value);
+        lua_setfield(L, -2, name);
+    };
+    lua_createtable(L, 0, 11);
+    number("stack", found.stack);
+    if (found.uses.is_some)
+        number("uses", found.uses.val);
+    lua_createtable(L, static_cast<int>(found.tools.len), 0);
+    for (size_t i = 0; i < found.tools.len; i++) {
+        auto* tool = &found.tools.ptr[i];
+        lua_createtable(L, 0, 3);
+        push_name(L, &tool->tool_class);
+        lua_setfield(L, -2, "class");
+        number("tier", tool->tier);
+        number("speed", tool->speed);
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.tools.ptr);
+    lua_setreadonly(L, -1, true);
+    lua_setfield(L, -2, "tools");
+    if (found.places.is_some) {
+        push_name(L, &found.places.val);
+        lua_setfield(L, -2, "places");
+    }
+    number("places_takes", found.places_takes);
+    if (found.places_within.is_some)
+        number("places_within", found.places_within.val);
+    if (found.projectile.is_some) {
+        push_name(L, &found.projectile.val);
+        lua_setfield(L, -2, "projectile");
+    }
+    flag("thrown", found.thrown);
+    flag("drawn", found.drawn);
+    flag("consumed", found.consumed);
+    if (found.holds.is_some)
+        number("holds", found.holds.val);
+    lua_setreadonly(L, -1, true);
+    return 1;
+}
+
+int items_goes_on(lua_State* L) {
+    reading(L);
+    mod_string_t item = borrowed(L, 1);
+    mod_string_t block = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_items_goes_on(&item, &block));
+    return 1;
+}
+
+int items_shoots(lua_State* L) {
+    reading(L);
+    mod_string_t item = borrowed(L, 1);
+    mod_string_t other = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_items_shoots(&item, &other));
+    return 1;
+}
+
 int containers_improvements(lua_State* L) {
     reading(L);
     mossholm_script_api_containers_pos_t at = position(L, 1);
@@ -2302,7 +2373,7 @@ int recipes_get(lua_State* L) {
     return 1;
 }
 
-// The three lists of recipes: of what they give, take, or are made at.
+// A page of names about one thing: the recipes that give it, take it or are made at it, what may improve it.
 int recipes_list(lua_State* L, void (*fill)(mod_string_t*, mod_string_t*, mod_list_string_t*)) {
     reading(L);
     mod_string_t of = borrowed(L, 1);
@@ -2329,6 +2400,46 @@ int recipes_taking(lua_State* L) {
 
 int recipes_at(lua_State* L) {
     return recipes_list(L, mossholm_script_api_recipes_at);
+}
+
+// ---- Improvements ---------------------------------------------------------------------------
+
+int improvements_all(lua_State* L) {
+    reading(L);
+    bool pages = !lua_isnoneornil(L, 1);
+    mod_string_t after = pages ? borrowed(L, 1) : mod_string_t{};
+    mod_list_string_t found{};
+    mossholm_script_api_improvements_all(pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int improvements_fitting(lua_State* L) {
+    return recipes_list(L, mossholm_script_api_improvements_fitting);
+}
+
+int improvements_levels(lua_State* L) {
+    reading(L);
+    mod_string_t name = borrowed(L, 1);
+    uint32_t levels = 0;
+    if (mossholm_script_api_improvements_levels(&name, &levels))
+        lua_pushnumber(L, levels);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int improvements_excludes(lua_State* L) {
+    reading(L);
+    mod_string_t name = borrowed(L, 1);
+    mod_string_t other = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_improvements_excludes(&name, &other));
+    return 1;
 }
 
 // ---- Creatures ------------------------------------------------------------------------------
@@ -2831,7 +2942,9 @@ const std::vector<Module>& modules() {
           {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
           {"on_worn", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN},
           {"on_taken_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKEN_OFF},
-          {"on_released", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_RELEASED}},
+          {"on_released", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_RELEASED},
+          {"on_improved", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_IMPROVED},
+          {"on_mended", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_MENDED}},
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
@@ -2841,6 +2954,9 @@ const std::vector<Module>& modules() {
           {"take_slot", items_take_slot},
           {"set_data", items_set_data},
           {"improvements", items_improvements},
+          {"kind", items_kind},
+          {"goes_on", items_goes_on},
+          {"shoots", items_shoots},
           {"improve", items_improve},
           {"mend", items_mend},
           {"craft", items_craft},
@@ -2894,6 +3010,12 @@ const std::vector<Module>& modules() {
           {"giving", recipes_giving},
           {"taking", recipes_taking},
           {"at", recipes_at}}},
+        {"improvements",
+         {},
+         {{"all", improvements_all},
+          {"fitting", improvements_fitting},
+          {"levels", improvements_levels},
+          {"excludes", improvements_excludes}}},
         {"ground",
          {{"on_picking_up", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_PICKING_UP},
           {"on_throwing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GROUND_THROWING},
@@ -3608,6 +3730,44 @@ extern "C" bool exports_mod_items_crafted(mod_items_crafted_event_t* e, mod_list
     lua_setfield(script, -2, "times");
     mossholm_script_api_types_items_crafted_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CRAFTED, ret, err);
+}
+
+// Who or what holds the stack an event tells of, and which it is.
+template <typename Event>
+void held_by(const Event* e) {
+    lua_createtable(script, 0, 6);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    if (e->at.is_some) {
+        push_position(script, e->at.val);
+        lua_setfield(script, -2, "at");
+    }
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    word("item", e->item);
+}
+
+extern "C" bool exports_mod_items_improved(mod_items_improved_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    held_by(e);
+    word("improvement", e->improvement);
+    lua_pushnumber(script, e->level);
+    lua_setfield(script, -2, "level");
+    lua_pushnumber(script, e->was);
+    lua_setfield(script, -2, "was");
+    mossholm_script_api_types_items_improved_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_IMPROVED, ret, err);
+}
+
+extern "C" bool exports_mod_items_mended(mod_items_mended_event_t* e, mod_list_command_t* ret,
+        mod_string_t* err) {
+    held_by(e);
+    lua_pushnumber(script, e->uses);
+    lua_setfield(script, -2, "uses");
+    mossholm_script_api_types_items_mended_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_MENDED, ret, err);
 }
 
 extern "C" bool exports_mod_items_crafting(mod_items_crafting_event_t* e, mod_list_command_t* ret,

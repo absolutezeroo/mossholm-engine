@@ -779,7 +779,7 @@ plan left open or had otherwise:
 - A level is never lowered by improving: a lower one asked is refused, and 0 takes the improvement away.
 - A recipe that would be refused is not shown in the grid, which does not say why. The book says what a recipe improves.
 - Lying or flying, an improved stack looks as any other; in a slot, in the hand and seen by the others it has the picture `improved`.
-- A creature's blows, and what it yields, know no improvement (`MS-28`); nothing reads which packs' improvements there are (`MS-29`).
+- A creature's blows, and what it yields, know no improvement (`MS-28`). What a grid says of an item that its recipe can improve no more is open (`MS-29`).
 
 ```ron
 // rules/improvements/sharpness.ron

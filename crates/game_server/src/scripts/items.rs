@@ -5,17 +5,18 @@
 
 use std::collections::BTreeMap;
 
+use game_persistence::ItemOwner;
 use game_protocol::{
     BoundedList, BoundedText, LABEL_BAR_FULL, Label, LabelLine, MAX_LABEL_ARGS, MAX_LABEL_LINES,
     printable,
 };
-use game_script::Command;
+use game_script::{Command, Event, ItemsImprovedEvent, ItemsMendedEvent};
 use game_sim::{Items, VoxelWorld};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::containers::ScriptContainers;
-use super::run::Present;
-use crate::inventory::{Changes, ItemSystem, label_name, write_label};
+use super::run::{Present, script_pos};
+use crate::inventory::{Better, Bettered, Changes, ItemSystem, label_name, write_label};
 
 /// What changing items takes.
 pub(super) struct Hands<'a, 'w, 's, 'cw, 'cs, 'pw, 'ps> {
@@ -374,6 +375,40 @@ pub(super) fn label_bytes(
         ..Label::default()
     };
     Ok((label != Label::default()).then(|| write_label(&label)))
+}
+
+/// What the scripts hear of a stack that was improved or mended.
+pub(super) fn bettered_event(bettered: Bettered) -> Event {
+    let Bettered { at, item, how } = bettered;
+    let (player, cell) = match at.owner {
+        ItemOwner::Player(player) | ItemOwner::Aside(player, _) => (Some(player.get()), None),
+        ItemOwner::Block(cell) => (None, Some(script_pos(cell))),
+        // Nothing betters a stack inside another, nor one that lies.
+        ItemOwner::Item(_) | ItemOwner::Lying(_) => (None, None),
+    };
+    let slot = u32::from(at.slot) + 1;
+    match how {
+        Better::Improved {
+            improvement,
+            was,
+            level,
+        } => Event::ItemsImproved(ItemsImprovedEvent {
+            player,
+            at: cell,
+            slot,
+            item,
+            improvement,
+            level: level.into(),
+            was: was.into(),
+        }),
+        Better::Mended { uses } => Event::ItemsMended(ItemsMendedEvent {
+            player,
+            at: cell,
+            slot,
+            item,
+            uses: uses.into(),
+        }),
+    }
 }
 
 /// A slot as a script counts it, from 1.

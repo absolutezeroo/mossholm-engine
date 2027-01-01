@@ -16,9 +16,10 @@ use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 
 use super::actions::{self, Anywhere, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
+use super::bettered::{Better, Bettered, ItemsBettered};
 use super::broken::ItemsBroken;
 use super::chances::{Chances, Drawn};
-use super::improved::{improved, why_not, without};
+use super::improved::{improved, kept, why_not, without};
 use super::inside::{self, Of};
 use super::lying::{Ground, Handled, LyingChange};
 use super::moves::{self, Holder, SlotChange};
@@ -213,9 +214,24 @@ pub(crate) struct Changes {
     /// What lies in a chunk, and what becomes of the stacks seen lying there.
     pub(super) ground: BTreeMap<ChunkPos, Inventory>,
     pub(super) lying: Vec<LyingChange>,
+    /// The stacks it improves and mends, for the scripts to hear.
+    bettered: Vec<Bettered>,
+    /// Whether what is asked from now on is told to none.
+    quiet: bool,
 }
 
 impl Changes {
+    /// Whether what is asked from now on is told to no script: it follows from what one was told.
+    pub(crate) fn quietly(&mut self, quiet: bool) {
+        self.quiet = quiet;
+    }
+
+    fn better(&mut self, one: Bettered) {
+        if !self.quiet {
+            self.bettered.push(one);
+        }
+    }
+
     /// The copy of the container of `cell` to work on, `held` being what it holds if this is the
     /// first asked of it: [`Self::put_container`] once it is as asked.
     pub(crate) fn lend_container(&mut self, cell: BlockPos, held: &Inventory) -> Inventory {
@@ -265,6 +281,8 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) ground: Ground<'w>,
     /// The items whose last use is taken.
     broken: Option<ResMut<'w, ItemsBroken>>,
+    /// The stacks improved and mended; none where no script runs.
+    bettered: Option<ResMut<'w, ItemsBettered>>,
     /// What stacks carry besides their types.
     pub(super) improves: Option<Res<'w, Improves>>,
     pub(super) chances: Local<'s, Chances>,
@@ -552,11 +570,14 @@ impl ItemSystem<'_, '_> {
             owner: ItemOwner::Player(session.player),
             slot,
         };
-        let (op, uses) = mend_at(&inventory, at, items, |wear, max| {
+        let (op, uses, better) = mend_at(&inventory, at, items, |wear, max| {
             mended(wear, max, percent)
         })?;
         if !self.saves.record_item_op(op.clone()) {
             return Err(NotMended::NotSaving);
+        }
+        if let Some(bettered) = &mut self.bettered {
+            bettered.note([better]);
         }
         actions::apply(&mut inventory, &op);
         inventory.revision = inventory.revision.wrapping_add(1);
@@ -578,8 +599,9 @@ impl ItemSystem<'_, '_> {
             slot,
         };
         let items = self.items.as_ref().ok_or("the server has no items")?;
-        let op = mend_by(inventory, at, items, uses)?;
+        let (op, better) = mend_by(inventory, at, items, uses)?;
         changes.ops.push(op);
+        changes.better(better);
         Ok(())
     }
 
@@ -593,8 +615,9 @@ impl ItemSystem<'_, '_> {
     ) -> Result<(), &'static str> {
         let at = container_slot(&in_, slot)?;
         let items = self.items.as_ref().ok_or("the server has no items")?;
-        let op = mend_by(in_.inventory, at, items, uses)?;
+        let (op, better) = mend_by(in_.inventory, at, items, uses)?;
         changes.ops.push(op);
+        changes.better(better);
         Ok(())
     }
 
@@ -624,9 +647,13 @@ impl ItemSystem<'_, '_> {
             owner: ItemOwner::Player(session.player),
             slot,
         };
-        let (op, level) = betters_at(&inventory, at, items, (asked, self.limits.data_bytes))?;
+        let (op, level, better) =
+            betters_at(&inventory, at, items, (asked, self.limits.data_bytes))?;
         if !self.saves.record_item_op(op.clone()) {
             return Err(NotBettered::NotSaving);
+        }
+        if let Some(bettered) = &mut self.bettered {
+            bettered.note([better]);
         }
         actions::apply(&mut inventory, &op);
         inventory.revision = inventory.revision.wrapping_add(1);
@@ -648,9 +675,11 @@ impl ItemSystem<'_, '_> {
             slot,
         };
         let items = self.items.as_ref().ok_or("the server has no items")?;
-        let (op, _) = betters_at(inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
+        let (op, _, better) =
+            betters_at(inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
         actions::apply(inventory, &op);
         changes.ops.push(op);
+        changes.better(better);
         Ok(())
     }
 
@@ -665,10 +694,11 @@ impl ItemSystem<'_, '_> {
         let at = container_slot(&in_, slot)?;
         let items = self.items.as_ref().ok_or("the server has no items")?;
         let most = self.limits.data_bytes;
-        let (op, _) =
+        let (op, _, better) =
             betters_at(in_.inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
         actions::apply(in_.inventory, &op);
         changes.ops.push(op);
+        changes.better(better);
         Ok(())
     }
 
@@ -824,7 +854,17 @@ impl ItemSystem<'_, '_> {
         if let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) {
             floor.apply_changes(changes, items, &mut self.saves);
         }
+        // Once all of it is made: what is refused betters nothing.
+        let bettered = std::mem::take(&mut changes.bettered);
+        if let Some(noted) = self.bettered.as_mut().filter(|_| !bettered.is_empty()) {
+            noted.note(bettered);
+        }
         Ok(())
+    }
+
+    /// The stacks improved and mended since the last call.
+    pub(crate) fn take_bettered(&mut self) -> Vec<Bettered> {
+        (self.bettered.as_mut()).map_or_else(Vec::new, |bettered| bettered.take())
     }
 
     /// The copy in `changes` of what `player` holds, with who it is.
@@ -1563,13 +1603,13 @@ fn write_data(
 }
 
 /// What mends the stack at `at`, `to` giving the uses it will have lost of those it has lost and of the most it takes;
-/// and the uses it has then.
+/// the uses it has then, and what the scripts hear of it.
 fn mend_at(
     inventory: &Inventory,
     at: ItemSlot,
     items: &ItemRegistry,
     to: impl FnOnce(u16, u16) -> u16,
-) -> Result<(ItemOp, u16), NotMended> {
+) -> Result<(ItemOp, u16, Bettered), NotMended> {
     let from = stack_at(inventory, at).map_err(|_| NotMended::Nothing)?;
     let held = inventory.get(at.slot).ok_or(NotMended::Nothing)?;
     let max = (items.id_of(&held.name))
@@ -1582,35 +1622,44 @@ fn mend_at(
     }
     let to = to(held.wear, max);
     let wear = held.wear;
-    Ok((ItemOp::Mend { from, wear, to }, max.saturating_sub(to)))
+    let better = Bettered {
+        at,
+        item: held.name.clone(),
+        // A pack may have lowered the most it takes since.
+        how: Better::Mended {
+            uses: wear.min(max).saturating_sub(to),
+        },
+    };
+    let op = ItemOp::Mend { from, wear, to };
+    Ok((op, max.saturating_sub(to), better))
 }
 
-/// Gives back `uses` uses to the stack at `at`: the operation, done on `inventory`.
+/// Gives back `uses` uses to the stack at `at`: the operation, done on `inventory`, and what the scripts hear of it.
 fn mend_by(
     inventory: &mut Inventory,
     at: ItemSlot,
     items: &ItemRegistry,
     uses: u32,
-) -> Result<ItemOp, &'static str> {
+) -> Result<(ItemOp, Bettered), &'static str> {
     let back = u16::try_from(uses).unwrap_or(u16::MAX);
     if back == 0 {
         return Err("no uses to give back");
     }
     // A pack may have lowered the most it takes since: it never has more than that left to give back.
     let to = |wear: u16, max: u16| wear.min(max).saturating_sub(back);
-    let (op, _) = mend_at(inventory, at, items, to).map_err(NotMended::why)?;
+    let (op, _, better) = mend_at(inventory, at, items, to).map_err(NotMended::why)?;
     actions::apply(inventory, &op);
-    Ok(op)
+    Ok((op, better))
 }
 
 /// What gives the stack at `at` the improvement `name` at a level, one more than it has for none, 0 taking it away, within
-/// `most` bytes of data; and the level it has then.
+/// `most` bytes of data; the level it has then, and what the scripts hear of it.
 fn betters_at(
     inventory: &Inventory,
     at: ItemSlot,
     items: &ItemRegistry,
     ((name, level), most): ((&str, Option<u8>), usize),
-) -> Result<(ItemOp, u8), NotBettered> {
+) -> Result<(ItemOp, u8, Bettered), NotBettered> {
     let from = stack_at(inventory, at).map_err(|_| NotBettered::Nothing)?;
     let held = inventory.get(at.slot).ok_or(NotBettered::Nothing)?;
     let before = held.data.as_ref();
@@ -1629,7 +1678,17 @@ fn betters_at(
         return Err(NotBettered::TooLarge);
     }
     let data = data.map(|data| data.bytes().into());
-    Ok((ItemOp::SetData { from, data }, level))
+    let was = (kept(before).into_iter()).find_map(|(on, level)| (on == name).then_some(level));
+    let better = Bettered {
+        at,
+        item: held.name.clone(),
+        how: Better::Improved {
+            improvement: name.to_owned(),
+            was: was.unwrap_or(0),
+            level,
+        },
+    };
+    Ok((ItemOp::SetData { from, data }, level, better))
 }
 
 /// Where new items may go.

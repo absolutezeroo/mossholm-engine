@@ -14,8 +14,8 @@ wasmtime::component::bindgen!({
 pub use mossholm_script::api::types::{
     BlockBox, BlocksSetCommand, BlocksSetDataCommand, Creature, FluidsMoveCommand,
     FluidsPutCommand, FluidsTakeCommand, Given, GroundStack, Improvement, Ingredient, InnerStack,
-    ItemsGiveMoreCommand, LabelLine, ListsAllowCommand, ListsCreateCommand, ListsDropCommand,
-    ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModsSendCommand, PlayersTellCommand,
-    Pos, ProjectilesLaunchCommand, Recipe, ScreensShowListCommand, Stack, TransactionsOpenCommand,
-    WornStack,
+    ItemKind, ItemTool, ItemsGiveMoreCommand, LabelLine, ListsAllowCommand, ListsCreateCommand,
+    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModsSendCommand,
+    PlayersTellCommand, Pos, ProjectilesLaunchCommand, Recipe, ScreensShowListCommand, Stack,
+    TransactionsOpenCommand, WornStack,
 };

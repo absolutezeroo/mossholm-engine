@@ -29,6 +29,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::InnerStack => "InnerStack",
         Kind::WornStack => "WornStack",
         Kind::Improvement => "Improvement",
+        Kind::ItemKind => "ItemKind",
         Kind::LabelLine => "LabelLine",
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
@@ -123,6 +124,14 @@ pub(super) fn write() -> String {
          export type WornStack = { place: string, slot: number, item: ItemName, wear: number }\n\
          --- What a stack is improved by: `name` is a file of `rules/improvements/`, `pack:name`.\n\
          export type Improvement = { name: string, level: number }\n\
+         --- What an item is to the blocks it mines: `speed` in percent of a hand's.\n\
+         export type ItemTool = { class: string, tier: number, speed: number }\n\
+         --- What the file of an item says: the most of a `stack`, the `uses` it takes, the block it `places`, how many one \
+         block takes and within how many blocks of the eyes, what it flies as (`projectile`), whether its use throws it \
+         (`thrown`), is held to gather power (`drawn`) or consumes it, and how many stacks one holds.\n\
+         export type ItemKind = { stack: number, uses: number?, tools: { ItemTool }, places: BlockName?, \
+         places_takes: number, places_within: number?, projectile: string?, thrown: boolean, drawn: boolean, \
+         consumed: boolean, holds: number? }\n\
          --- A tooltip's line: a text or a language key, or one with what stands in it.\n\
          export type LabelLine = string | { string | number }\n\
          --- What a recipe takes: any of `items`; `wears` uses of a tool, 0 for none; `improves` what it is improved by on \

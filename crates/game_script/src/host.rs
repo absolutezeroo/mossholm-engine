@@ -72,8 +72,8 @@ pub struct Asked {
     /// Asked by a handler that was hearing a refusal: its own refusal is told to nobody, or a
     /// script could answer refusals with refused commands for ever.
     pub of_a_refusal: bool,
-    /// Asked by a handler that was hearing of a change of blocks: what it changes raises no such
-    /// event, or two scripts could answer each other's changes for ever.
+    /// Asked by a handler that was hearing of a change of blocks, or of a stack improved or mended: what it
+    /// changes raises no such event, or two scripts could answer each other's changes for ever.
     pub of_a_change: bool,
     /// It follows from a network that changed: the networks tell nobody of what it changes.
     pub of_a_network: bool,
@@ -1367,17 +1367,24 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn push(&mut self, event: Event) {
         let hook = event.hook();
         let event = Arc::new(event);
-        // Many creatures, and what flies, leave room for what a script cannot miss.
+        // Many creatures, what flies and what scripts do to stacks leave room for what a script cannot miss.
         let room = if matches!(
             hook,
             Hook::CreaturesDeed
                 | Hook::CreaturesHarmed
                 | Hook::CreaturesCame
                 | Hook::ProjectilesMet
+                | Hook::ItemsImproved
+                | Hook::ItemsMended
         ) {
             self.limits.waiting / 2
         } else {
             self.limits.waiting
+        };
+        // What such a handler asks is told to none of them.
+        let after = After {
+            change: matches!(hook, Hook::ItemsImproved | Hook::ItemsMended),
+            network: false,
         };
         let place = self.pushed;
         self.pushed = self.pushed.wrapping_add(1);
@@ -1394,7 +1401,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             hearing.queue.push_back(Queued {
                 place,
                 event: Arc::clone(&event),
-                after: After::default(),
+                after,
                 since: self.now,
             });
         }

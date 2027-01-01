@@ -139,6 +139,7 @@ impl<'c> Plan<'c> {
             }
             command => {
                 self.about_items = Some(asked);
+                self.changes.quietly(asked.of_a_change);
                 hands.work_out(&mut self.changes, command, (pack, true), written)
             }
         }

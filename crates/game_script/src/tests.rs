@@ -289,6 +289,54 @@ impl ScriptWorld for Flat {
         keen.into_iter().collect()
     }
 
+    fn item_kind(&self, item: &str) -> Option<ItemKind> {
+        (item == "ns:item").then(|| ItemKind {
+            stack: 1,
+            uses: Some(60),
+            tools: vec![ItemTool {
+                tool_class: "ns:pick".to_owned(),
+                tier: 2,
+                speed: 400,
+            }],
+            places: Some("ns:block".to_owned()),
+            places_takes: 3,
+            places_within: Some(4.5),
+            projectile: None,
+            thrown: false,
+            drawn: true,
+            consumed: false,
+            holds: None,
+        })
+    }
+
+    fn goes_on(&self, item: &str, block: &str) -> bool {
+        (item, block) == ("ns:item", "ns:block")
+    }
+
+    fn shoots(&self, item: &str, other: &str) -> bool {
+        (item, other) == ("ns:item", "ns:other")
+    }
+
+    fn all_improvements(&self, after: Option<&str>) -> Vec<String> {
+        let all = ["ns:keen", "ns:tough"].into_iter();
+        all.filter(|name| after.is_none_or(|after| *name > after))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn improvements_fitting(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        let all = self.all_improvements(after);
+        if item == "ns:item" { all } else { Vec::new() }
+    }
+
+    fn improvement_levels(&self, name: &str) -> Option<u32> {
+        (name == "ns:keen").then_some(3)
+    }
+
+    fn improvement_excludes(&self, one: &str, other: &str) -> bool {
+        one != other && one.starts_with("ns:") && other.starts_with("ns:")
+    }
+
     fn container_improvements(&self, at: (i32, i32, i32), slot: u32) -> Vec<Improvement> {
         self.improvements(if at == (1, 2, 3) { 7 } else { 0 }, slot)
     }
@@ -3291,6 +3339,109 @@ fn a_script_reads_what_improves_a_stack_and_asks_for_more() {
     ] {
         failure_of(source);
     }
+}
+
+#[test]
+fn a_script_reads_what_an_item_is() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function()
+            local kind = items.kind("ns:item")
+            assert(kind.stack == 1 and kind.uses == 60 and #kind.tools == 1)
+            local tool = kind.tools[1]
+            assert(tool.class == "ns:pick" and tool.tier == 2 and tool.speed == 400)
+            assert(kind.places == "ns:block" and kind.places_takes == 3 and kind.places_within == 4.5)
+            assert(kind.projectile == nil and not kind.thrown and kind.drawn and not kind.consumed)
+            assert(kind.holds == nil)
+            assert(not pcall(function() kind.uses = 1 end))
+            assert(not pcall(function() tool.tier = 9 end))
+            assert(items.kind("ns:none") == nil)
+            assert(items.goes_on("ns:item", "ns:block") and not items.goes_on("ns:item", "ns:other"))
+            assert(items.shoots("ns:item", "ns:other") and not items.shoots("ns:other", "ns:item"))
+        end)"#,
+    );
+    host.push(broken(7));
+    assert_eq!(run(&mut host).failures, []);
+    for source in [
+        "items.kind()",
+        "items.kind({})",
+        "items.goes_on('ns:item')",
+        "items.shoots('ns:item')",
+    ] {
+        failure_of(source);
+    }
+}
+
+#[test]
+fn a_script_lists_what_stacks_may_be_improved_by() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function()
+            local all = improvements.all()
+            assert(#all == 2 and all[1] == "ns:keen")
+            assert(#improvements.all("ns:keen") == 1 and #improvements.all("ns:tough") == 0)
+            assert(#improvements.fitting("ns:item") == 2 and #improvements.fitting("ns:item", "ns:keen") == 1)
+            assert(#improvements.fitting("ns:other") == 0)
+            assert(improvements.levels("ns:keen") == 3 and improvements.levels("ns:none") == nil)
+            assert(improvements.excludes("ns:keen", "ns:tough"))
+            assert(not improvements.excludes("ns:keen", "ns:keen"))
+        end)"#,
+    );
+    host.push(broken(7));
+    assert_eq!(run(&mut host).failures, []);
+    for source in [
+        "improvements.fitting()",
+        "improvements.levels()",
+        "improvements.excludes('ns:keen')",
+    ] {
+        failure_of(source);
+    }
+}
+
+/// What a script asks as it hears of a stack improved or mended is said to follow from it, as what follows from a
+/// change of blocks: two scripts cannot answer each other for ever.
+#[test]
+fn a_script_hears_of_a_stack_improved_or_mended() {
+    let mut host = loaded(
+        r#"items.on_improved(function(e)
+            print(e.player, e.at, e.slot, e.item, e.improvement, e.level, e.was)
+            items.improve(7, 1, "ns:keen")
+        end)
+        items.on_mended(function(e)
+            print(e.player, e.at.y, e.slot, e.item, e.uses)
+        end)
+        blocks.on_broken(function(e)
+            items.improve(e.player, 1, "ns:keen")
+        end)"#,
+    );
+    host.push(Event::ItemsImproved(ItemsImprovedEvent {
+        player: Some(7),
+        at: None,
+        slot: 1,
+        item: "ns:item".to_owned(),
+        improvement: "ns:keen".to_owned(),
+        level: 2,
+        was: 0,
+    }));
+    host.push(Event::ItemsMended(ItemsMendedEvent {
+        player: None,
+        at: Some(Pos { x: 1, y: 2, z: 3 }),
+        slot: 4,
+        item: "ns:item".to_owned(),
+        uses: 12,
+    }));
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "7\tnil\t1\tns:item\tns:keen\t2\t0",
+            "nil\t2\t4\tns:item\t12"
+        ]
+    );
+    let follows: Vec<bool> = (tick.commands.iter())
+        .map(|asked| asked.of_a_change)
+        .collect();
+    assert_eq!(follows, [true, false]);
 }
 
 #[test]

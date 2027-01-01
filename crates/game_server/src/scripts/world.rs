@@ -12,8 +12,8 @@ use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
-    BlockBox, Command, Creature, Given, GroundStack, Improvement, Ingredient, InnerStack, Pos,
-    ScriptWorld, Stack, WornStack, box_of,
+    BlockBox, Command, Creature, Given, GroundStack, Improvement, Ingredient, InnerStack, ItemKind,
+    Pos, ScriptWorld, Stack, WornStack, box_of,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -35,6 +35,7 @@ use super::block_data::BlockWrites;
 use super::commands::About;
 use super::containers::{BlockSlots, ScriptContainers};
 use super::creatures::ScriptCreatures;
+use super::known;
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
@@ -672,6 +673,34 @@ impl ScriptWorld for Looked {
         inventory.map_or_else(Vec::new, |inventory| {
             improvements(inventory, u16::MAX, slot)
         })
+    }
+
+    fn item_kind(&self, item: &str) -> Option<ItemKind> {
+        known::item_kind(&self.items, item)
+    }
+
+    fn goes_on(&self, item: &str, block: &str) -> bool {
+        known::goes_on(&self.items, item, block)
+    }
+
+    fn shoots(&self, item: &str, other: &str) -> bool {
+        known::shoots(&self.items, item, other)
+    }
+
+    fn all_improvements(&self, after: Option<&str>) -> Vec<String> {
+        known::all_improvements(&self.items, after)
+    }
+
+    fn improvements_fitting(&self, item: &str, after: Option<&str>) -> Vec<String> {
+        known::improvements_fitting(&self.items, item, after)
+    }
+
+    fn improvement_levels(&self, name: &str) -> Option<u32> {
+        known::improvement_levels(&self.items, name)
+    }
+
+    fn improvement_excludes(&self, one: &str, other: &str) -> bool {
+        known::improvement_excludes(&self.items, one, other)
     }
 
     fn container_improvements(&self, at: (i32, i32, i32), slot: u32) -> Vec<Improvement> {

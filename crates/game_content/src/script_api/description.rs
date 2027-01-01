@@ -99,6 +99,18 @@ const MEND: &str = "Gives its uses back to the item in a slot, as many as it has
      wears. Made with every command about items and fluids of its handler or not at all, as \
      `set_data`: what is taken for it is taken only if it is done.";
 const USES: Field = field("uses", Kind::Count, "How many, 1 to 65535.");
+const OF_ITEM: Field = field("item", Kind::Item, "The item, `pack:name`.");
+/// Who or what holds the stack that an event tells of: one of the two.
+const HOLDING_PLAYER: Field = Field {
+    name: "player",
+    of: Type::Optional(Kind::Player),
+    doc: "Who holds it, nothing for one in a container.",
+};
+const HOLDING_CELL: Field = Field {
+    name: "at",
+    of: Type::Optional(Kind::Pos),
+    doc: "The cell of the container that holds it, nothing for a player's.",
+};
 const IMPROVEMENT: Field = field("name", Kind::Text, "The improvement, `pack:name`.");
 const LEVEL: Field = Field {
     name: "level",
@@ -581,6 +593,42 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "improved",
+                doc: "A script or a command improved a stack, of a player or of a container, or took an \
+                      improvement away: heard once it is done. A craft that improves is `on_crafted`, and \
+                      `recipes.get` says what it puts there. Not heard of what a handler of this event, of \
+                      `on_mended` or of a change of blocks asks. Many at once may leave some unheard.",
+                fields: &[
+                    HOLDING_PLAYER,
+                    HOLDING_CELL,
+                    SLOT,
+                    field("item", Kind::Item, "The item."),
+                    field("improvement", Kind::Text, "The improvement, `pack:name`."),
+                    field(
+                        "level",
+                        Kind::Count,
+                        "The level it has now, 0 for one taken away.",
+                    ),
+                    field(
+                        "was",
+                        Kind::Count,
+                        "The level it had, 0 for one it did not have.",
+                    ),
+                ],
+            },
+            Event {
+                name: "mended",
+                doc: "A script or a command gave uses back to an item, of a player or of a container: heard \
+                      as `on_improved`. A craft that mends is `on_crafted`.",
+                fields: &[
+                    HOLDING_PLAYER,
+                    HOLDING_CELL,
+                    SLOT,
+                    field("item", Kind::Item, "The item."),
+                    field("uses", Kind::Count, "How many uses it got back."),
+                ],
+            },
+            Event {
                 name: "block_gives",
                 doc: "What a block that went gives is drawn and about to be made: asked before, \
                       so that `items.give_more` and `items.give_less` change it. The scripts are \
@@ -737,6 +785,36 @@ pub const API: &[Module] = &[
             },
         ],
         reads: &[
+            Read {
+                name: "kind",
+                doc: "What the file of an item says of it, the same for every item of that name: nothing for \
+                      a name that is none. What its tools, its blows or what it gives come to for a player is \
+                      the server's to work out.",
+                takes: &[OF_ITEM],
+                gives: Type::Optional(Kind::ItemKind),
+            },
+            Read {
+                name: "goes_on",
+                doc: "Whether an item may be placed against a block, as its file says (`places.on`), named with \
+                      or without its state: false for an item that places nothing. What the block it places \
+                      needs to stay there is its own.",
+                takes: &[
+                    OF_ITEM,
+                    field(
+                        "block",
+                        Kind::Block,
+                        "The block it would be placed against.",
+                    ),
+                ],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "shoots",
+                doc: "Whether the use of an item throws another of which it takes one, as its file says \
+                      (`throws.takes`): a bow and an arrow.",
+                takes: &[OF_ITEM, field("other", Kind::Item, "What it would throw.")],
+                gives: Type::One(Kind::Flag),
+            },
             Read {
                 name: "all",
                 doc: "The items a player holds, each named once, but for what it wears.",
@@ -1219,6 +1297,44 @@ pub const API: &[Module] = &[
                     AFTER_NAME,
                 ],
                 gives: Type::List(Kind::Text),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "improvements",
+        doc: "What stacks may be improved by, as the packs say (`rules/improvements/<name>.ron`). What one \
+              carries is `items.improvements` and `containers.improvements`.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "all",
+                doc: "Every improvement there is, 64 at most, in name order.",
+                takes: &[AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "fitting",
+                doc: "Those that may be on an item, 64 at most, in name order. What a stack of it carries may \
+                      still exclude one, and it carries 16 at most.",
+                takes: &[OF_ITEM, AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "levels",
+                doc: "The highest level of an improvement, 1 or more; nothing for a name that is none.",
+                takes: &[IMPROVEMENT],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "excludes",
+                doc: "Whether two improvements are never on one stack together; false for a name that is none.",
+                takes: &[
+                    IMPROVEMENT,
+                    field("other", Kind::Text, "The other, `pack:name`."),
+                ],
+                gives: Type::One(Kind::Flag),
             },
         ],
         commands: &[],

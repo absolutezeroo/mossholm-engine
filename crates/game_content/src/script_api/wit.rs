@@ -92,6 +92,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::InnerStack => "inner-stack",
         Kind::WornStack => "worn-stack",
         Kind::Improvement => "improvement",
+        Kind::ItemKind => "item-kind",
         Kind::LabelLine => "label-line",
         Kind::Recipe => "recipe",
         Kind::GroundStack => "ground-stack",
@@ -170,6 +171,21 @@ pub(super) fn write() -> String {
          \x20   /// What a stack is improved by.\n\
          \x20   record improvement {{\n        /// A file of `rules/improvements/`, `pack:name`.\n        name: string,\n        \
          level: u32,\n    }}\n\
+         \x20   /// What an item is to the blocks it mines.\n\
+         \x20   record item-tool {{\n        /// The class of tool, `pack:name`, as a block's `mining` names it.\n        tool-class: string,\n        \
+         tier: u32,\n        /// In percent of a hand's.\n        speed: u32,\n    }}\n\
+         \x20   /// What the file of an item says of it.\n\
+         \x20   record item-kind {{\n        /// The most one stack holds.\n        stack: u32,\n        \
+         /// The uses it takes; none for one that does not wear.\n        uses: option<u32>,\n        \
+         /// The classes of tool it is, none for no tool.\n        tools: list<item-tool>,\n        \
+         /// The block it places.\n        places: option<block-name>,\n        \
+         /// How many of it one block takes.\n        places-takes: u32,\n        \
+         /// How far from the eyes it places, in blocks; none for as far as its player reaches.\n        places-within: option<f64>,\n        \
+         /// What it flies as, a file of `projectiles/`.\n        projectile: option<string>,\n        \
+         /// Whether its use throws the item itself.\n        thrown: bool,\n        \
+         /// Whether its use is held to gather power.\n        drawn: bool,\n        \
+         /// Whether it is consumed.\n        consumed: bool,\n        \
+         /// The stacks one of it holds; none for one that holds none.\n        holds: option<u32>,\n    }}\n\
          \x20   /// A line of a stack's tooltip.\n\
          \x20   record label-line {{\n        /// The text, or a language key.\n        text: string,\n        \
          /// What stands for `{{0}}`, `{{1}}`... in it.\n        args: list<string>,\n    }}\n\

@@ -13,6 +13,7 @@ mod flights;
 mod hear;
 mod items;
 mod judge;
+pub mod known;
 mod lists;
 mod loading;
 mod log;
@@ -59,8 +60,8 @@ use crate::edit::{
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News, Source};
 use crate::inventory::{
-    ContainerUsed, GivesJudge, GroundUsed, ItemsCrafted, RestedStacks, StackJudge, WornChanged,
-    WornHeard, WornJudge,
+    ContainerUsed, GivesJudge, GroundUsed, ItemsBettered, ItemsCrafted, RestedStacks, StackJudge,
+    WornChanged, WornHeard, WornJudge,
 };
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::networks::Networks;
@@ -279,6 +280,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
     // Only where scripts run is it noted which stacks come to rest.
     app.init_resource::<RestedStacks>();
+    // And which are improved or mended.
+    app.init_resource::<ItemsBettered>();
     // As what is worn otherwise than before.
     app.init_resource::<WornHeard>();
     app.insert_resource(ModCommands(commands))
