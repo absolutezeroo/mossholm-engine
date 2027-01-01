@@ -132,6 +132,7 @@ pub(crate) struct Flights {
 
 impl Flights {
     /// How many fly.
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.flying.len()
     }

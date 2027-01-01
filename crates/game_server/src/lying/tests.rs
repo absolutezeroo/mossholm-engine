@@ -138,6 +138,39 @@ fn what_rests_is_stepped_no_more_until_a_cell_near_it_changes() {
     );
 }
 
+/// Its watchers draw it pointing the way it flew until they are told of it again.
+#[test]
+fn one_no_longer_stuck_is_told_even_where_it_stays() {
+    let mut land = land();
+    let mut lying = Lying::default();
+    let cell = BlockPos::new(6, 0, 16);
+    let stone = land.1.id_of("mossholm_survival:stone").unwrap();
+    land.0.set_block(cell, stone);
+    let mut stuck = lies(5, 0, 0);
+    let points = game_protocol::Points { yaw: 0, pitch: 0 };
+    stuck.stuck = Some(Stuck { cell, points });
+    let id = lying.put(stuck, true).unwrap();
+    run(&mut lying, &land, 5);
+    assert!(lying.is_still(id));
+    lying.happened.clear();
+
+    land.0.set_block(cell, game_voxel::BlockId::AIR);
+    lying.wake_around([cell]);
+    run(&mut lying, &land, 5);
+    assert!(lying.is_still(id) && lying.get(id).unwrap().stuck.is_none());
+    let said: Vec<_> = lying.happened.iter().collect();
+    assert!(
+        matches!(
+            said.as_slice(),
+            [
+                Happened::In(_, LyingEvent::Moves { .. }),
+                Happened::In(_, LyingEvent::Rests { .. }),
+            ]
+        ),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_crossing_refused_leaves_it_on_its_side() {
     let land = land();

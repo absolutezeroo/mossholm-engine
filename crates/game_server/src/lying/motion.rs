@@ -62,6 +62,7 @@ pub(crate) fn step(
             continue;
         }
         let was = lies.body;
+        let mut freed = false;
         if let Some(stuck) = lies.stuck {
             if holds(world, blocks, stuck.cell) {
                 if lying.rest(id) {
@@ -70,6 +71,7 @@ pub(crate) fn step(
                 continue;
             }
             lies.stuck = None;
+            freed = true;
         }
         let kind = lies.kind.and_then(|kind| items.get(kind));
         let motion = kind.map_or(LyingMotion::DEFAULT, |kind| kind.lies);
@@ -79,6 +81,11 @@ pub(crate) fn step(
         };
         done.stepped.push(id);
         if now == was {
+            if freed {
+                // Told all the same: it no longer points the way it flew.
+                let lies = *lies;
+                lying.moves(id, &lies);
+            }
             if lying.rest(id) {
                 done.rested.push(id);
             }
@@ -87,6 +94,10 @@ pub(crate) fn step(
         // Only found to be on something, as one that was read: it has not moved.
         if (now.at, now.vel) == (was.at, was.vel) {
             lies.body = now;
+            if freed {
+                let lies = *lies;
+                lying.moves(id, &lies);
+            }
             continue;
         }
         let (cell, to) = (was.cell(), now.cell());

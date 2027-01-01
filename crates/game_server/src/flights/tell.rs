@@ -13,7 +13,7 @@ use crate::streaming::{ChunkStream, distance_squared};
 /// Every how many ticks each flight is looked at for the links that hold its chunk since: they come over time.
 const LOOKED_AT_EVERY: u32 = 8;
 /// What one event counts against a link's budget: as much as its bytes at most.
-const EVENT_COST: usize = 43;
+const EVENT_COST: usize = 44;
 
 /// Tells every client what flies near its player, and what no longer does.
 pub(super) fn tell_flights(

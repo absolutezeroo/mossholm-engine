@@ -7,7 +7,9 @@
 //! tick its client had simulated and is answered at the next one (as emotes, ADR 0070).
 //!
 //! It ends for nothing when its client says it stops, when its player dies, chooses another slot, mines, breaks, places
-//! or uses a block, or when its stack is no longer in the hand. An item with a `cooldown` starts it as it is let go.
+//! or uses a block, or when its stack is no longer in the hand or is worn out. Once its client has let go, what it takes
+//! in hand next ends nothing: that message comes ahead of the ticks. One asked before the last was answered takes its
+//! place, a use let go of before it was seen to begin included. An item with a `cooldown` starts it as it is let go.
 //! What only `throws` is let go as it begins, with all its power. Its tests are those of `flights`.
 
 use bevy::prelude::*;
@@ -180,12 +182,23 @@ pub(crate) fn draw(
         // Read first: most players draw nothing, and a mutable access marks what it touches changed.
         let asked = drawing.is_due(now);
         if !asked && drawing.under_way.is_none() {
+            // Cut short since, with a change of mode.
+            if draws.0.is_some() {
+                draws.0 = None;
+            }
             continue;
         }
         let slot = slot.map_or(0, |slot| slot.0);
         if let Some(way) = drawing.under_way {
-            let held = items.held(player, slot).map(|held| (slot, held.item));
-            let same = held == Some(way.stack) && !dead;
+            let let_go = matches!(drawing.pending, Some((_, Wants::LetsGo)));
+            let hand = if let_go { way.stack.0 } else { slot };
+            let free = modes.rules(mode).free_items;
+            // It may have worn out, or turned into another at its end, and be the same stack still.
+            let held = items.held(player, hand).filter(|held| {
+                let kind = kinds.get(way.kind).filter(|kind| kind.name == held.name);
+                kind.is_some_and(|kind| free || !kind.is_worn_out(held.wear))
+            });
+            let same = held.map(|held| (hand, held.item)) == Some(way.stack) && !dead;
             if !same || action.act != way.act() || (action.broken, action.used) != way.done {
                 ends(&mut drawing, &mut action);
             }
@@ -285,7 +298,7 @@ pub(crate) fn draw(
                 }
             }
         }
-        draws.set_if_neq(Draws(drawing.under_way.is_some()));
+        draws.set_if_neq(Draws(drawing.under_way.map(|way| way.stack.0)));
     }
 }
 

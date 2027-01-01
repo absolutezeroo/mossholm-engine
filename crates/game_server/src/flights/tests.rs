@@ -27,7 +27,7 @@ use crate::drawing::{Drawing, Releases};
 use crate::edit::EditLimits;
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, GaugeRules, PlayerGauges};
-use crate::inventory::{Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot};
+use crate::inventory::{Draws, Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot};
 use crate::lying::{Lying, LyingLimits};
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::player_interest::PlayerInterest;
@@ -428,6 +428,86 @@ fn another_slot_a_stop_and_death_let_go_for_nothing() {
         nothing
     );
     assert_eq!(let_go(|_| {}), ((9, 1), 1));
+}
+
+/// What its client takes in hand next is said ahead of the ticks, so read before it is seen to let go.
+#[test]
+fn a_slot_chosen_once_it_was_let_go_of_loses_nothing() {
+    let mut game = Game::new(&[], &dart(""));
+    game.begin(BOW);
+    game.ticks(14);
+    let now = game.now();
+    game.drawing().let_go(now);
+    game.holds(1);
+    game.ticks(1);
+    assert_eq!((game.has(), game.flying()), ((9, 1), 1));
+}
+
+/// A mode of its own ends what is drawn, and what it gave with it.
+#[test]
+fn what_is_cut_short_gives_nothing_more() {
+    let mut game = Game::new(&[], &dart(""));
+    let draws = |game: &Game| game.app.world().get::<Draws>(game.player).unwrap().0;
+    game.begin(BOW);
+    assert_eq!(draws(&game), Some(0));
+    game.drawing().cut_short();
+    game.ticks(1);
+    assert_eq!(draws(&game), None);
+}
+
+/// A shield whose last use went as it was held up is one no more, whichever its end.
+#[test]
+fn one_that_wears_out_as_it_is_drawn_is_let_go_for_nothing() {
+    let mut game = Game::new(&[], &dart(""));
+    game.begin(BOW);
+    game.ticks(5);
+    let most = {
+        let items = game.app.world().resource::<Items>();
+        let bow = items.id_of(BOW).unwrap();
+        items.get(bow).unwrap().uses().unwrap()
+    };
+    let mut worn = stack(1, 0, BOW, 1);
+    worn.wear = most;
+    let held = Inventory::from_stored(vec![worn, stack(1, 1, STICK, 10)]);
+    game.app.world_mut().entity_mut(game.player).insert(held);
+    game.ticks(1);
+    let action = *game.app.world().get::<PlayerAction>(game.player).unwrap();
+    assert_eq!(action.act, Act::Nothing);
+    game.ticks(10);
+    game.let_go();
+    assert_eq!((game.has(), game.flying()), ((10, most), 0));
+}
+
+/// Thrown itself where nothing more may lie, it is neither thrown nor worn.
+#[test]
+fn one_that_has_no_place_to_lie_is_not_worn_for_nothing() {
+    let mut game = Game::new(&[], &dart("on_block: stays"));
+    {
+        let mut items = game.app.world_mut().resource_mut::<Items>();
+        let bow = items.id_of(BOW).unwrap();
+        let types = items.iter().map(|(id, item)| {
+            let mut item = item.clone();
+            if id == bow {
+                item.projectile = Some(0);
+                item.throws = Some(Throws {
+                    takes: Vec::new(),
+                    speed: 60_000,
+                });
+            }
+            item
+        });
+        let flights = items.flights().clone();
+        let types = types.collect();
+        let changed = ItemRegistry::new(types, &shipped().registry).unwrap();
+        items.0 = changed.with_flights(flights).unwrap();
+    }
+    game.app.world_mut().resource_mut::<LyingLimits>().per_chunk = 0;
+    game.shoot(15);
+    assert_eq!((game.has(), game.flying()), ((10, 0), 0));
+    assert_eq!(game.ops(), []);
+    game.app.world_mut().resource_mut::<LyingLimits>().per_chunk = 8;
+    game.shoot(15);
+    assert_eq!(game.flying(), 1);
 }
 
 /// Its client says it lets go twice, or without having begun.

@@ -74,7 +74,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Files**: `projectiles`
 - **Data**: the weight, drag and size, how long it flies, which blocks let it through, what it takes and gives where it ends and around, whether
   it is gone, falls, stays or is thrown back; of the item, how fast it leaves, how far astray, how long it is drawn. In the code: the first 200 ms, in
-  which a player is not struck by their own; what is told of each, its two ends.
+  which a player is not struck by their own; what is told of each, its two ends; 200 ms between two starts of a player, since everyone who sees
+  them is told of each; one block a second at the least, so that one hardly drawn leaves its player; speed and harm go evenly with the power.
 - **Other packs**: bring an item with a tag that others take (`#mossholm_survival:arrows`), which flies as its own file says; nothing
   changes a projectile of another pack.
 - **Scripts**: `projectiles`: what a flight met, heard after (`projectiles.on_met`), and one launched (`projectiles.launch`), somebody's blow or nobody's,
@@ -82,7 +83,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   None is asked before one is thrown or strikes (`MS-21`).
 - **Shown**: the item, its head ahead or turning over, how large, what is heard as it leaves (`flies` of `lying.ron` and of `ground` in an item's look); particles and a
   sound where it ends; the clip of who draws (`draw` in `assets/animations/`).
-- **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once the world is opened again.
+- **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once its chunk is read again.
 - **Server**: `projectiles_per_player`, `projectiles_moved_per_tick`; areas and places where nothing harms spare who is in them.
 - **Example**: `content/examples_hands` (`javelin`, `bouncer`, `buckler`, `scripts/snare.luau`, `tests/snare.ron`), `content/examples_worn/items/quiver.ron`
 - **Holes**: `MS-07`, `MS-21`

@@ -3,7 +3,7 @@
 use game_voxel::{ItemTypeId, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
-/// The most events one `WorldToClient::Flights` carries: 27 of at most 43 bytes keep the message under the
+/// The most events one `WorldToClient::Flights` carries: 27 of at most 44 bytes keep the message under the
 /// protocol's 1,200 bytes.
 pub const MAX_FLIGHT_EVENTS: usize = 27;
 

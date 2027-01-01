@@ -208,6 +208,10 @@ impl Throwing<'_, '_, '_> {
     ) -> Result<Option<crate::inventory::Aloft>, &'static str> {
         let wears = costs > 0;
         if itself && wears {
+            // Alone in its stack, as all that wears: a place is all that may lack.
+            if keeps && !self.items.has_place(eyes) {
+                return Err("too many stacks lie around its player");
+            }
             let (slot, item) = one.stack;
             self.items.take_uses(one.player, one.stack, costs);
             if (self.items.held(one.player, slot)).is_none_or(|held| held.item != item) {

@@ -255,7 +255,7 @@ fn a_wrong_throw_is_told_with_its_item() {
         ),
         (
             "(durability: (max: 9, costs: (throw: 2)))",
-            "`throw` is the cost of what `throws`",
+            "`throw` is the cost of what `throws` or is `drawn`",
         ),
         (
             "(durability: (max: 9, costs: (guard: 2)))",
@@ -267,6 +267,23 @@ fn a_wrong_throw_is_told_with_its_item() {
         let error = error.unwrap_err().to_string();
         assert!(error.contains(expected), "{text}: {error}");
     }
+}
+
+/// What is only drawn, a shield, is let go of too, for as many uses as it says.
+#[test]
+fn what_is_only_drawn_says_what_letting_go_costs() {
+    let shield = "(durability: (max: 9, costs: (guard: 1, throw: 0)), drawn: (full_s: 1))";
+    let loaded = load(&[], &[("shield.ron", shield)]).unwrap();
+    let id = loaded.items.id_of("mymod:shield").unwrap();
+    let costs = &loaded
+        .items
+        .get(id)
+        .unwrap()
+        .durability
+        .as_ref()
+        .unwrap()
+        .costs;
+    assert_eq!((costs.guard, costs.throw), (1, 0));
 }
 
 #[test]

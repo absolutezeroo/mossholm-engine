@@ -506,11 +506,11 @@ fn putting_on(
 pub(super) fn wear_by_harm(
     struck: On<'_, '_, Struck>,
     (bodies, modes): (Option<Res<'_, BodyRules>>, PlayModes<'_>),
-    players: Query<'_, '_, (Option<&PlayerMode>, Option<&SelectedSlot>, Option<&Draws>)>,
+    players: Query<'_, '_, (Option<&PlayerMode>, Option<&Draws>)>,
     mut items: ItemSystem<'_, '_>,
 ) {
     let Struck { player, harm } = *struck;
-    let (Some(bodies), Ok((mode, selected, draws))) = (bodies, players.get(player)) else {
+    let (Some(bodies), Ok((mode, draws))) = (bodies, players.get(player)) else {
         return;
     };
     if modes.rules(mode).free_items {
@@ -521,12 +521,12 @@ pub(super) fn wear_by_harm(
     }) {
         items.take_uses(player, (slot, item), uses);
     }
-    let slot = selected.filter(|_| draws.is_some_and(|draws| draws.0));
+    let slot = draws.and_then(|draws| draws.0);
     let guarded = slot.and_then(|slot| {
-        let held = items.held(player, slot.0)?;
+        let held = items.held(player, slot)?;
         let kinds = items.items.as_ref()?;
         let kind = kinds.get(kinds.id_of(&held.name)?)?;
-        Some((slot.0, held.item, kind.durability.as_ref()?.costs.guard))
+        Some((slot, held.item, kind.durability.as_ref()?.costs.guard))
     });
     if let Some((slot, item, uses)) = guarded {
         items.take_uses(player, (slot, item), uses);

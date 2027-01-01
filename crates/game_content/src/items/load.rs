@@ -628,8 +628,10 @@ fn wear_problems(
     if item.strikes.is_none() && *strike != UseCosts::default().strike {
         problems.push("`strike` is the cost of what `strikes`, which it does not".to_owned());
     }
-    if item.throws.is_none() && *throw != UseCosts::default().throw {
-        problems.push("`throw` is the cost of what `throws`, which it does not".to_owned());
+    let let_go = item.throws.is_some() || item.drawn.is_some();
+    if !let_go && *throw != UseCosts::default().throw {
+        let message = "`throw` is the cost of what `throws` or is `drawn`, which it does not";
+        problems.push(message.to_owned());
     }
     if item.drawn.is_none() && *guard != UseCosts::default().guard {
         problems.push("`guard` is the cost of what is `drawn`, which it is not".to_owned());

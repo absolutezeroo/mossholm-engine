@@ -13,7 +13,7 @@ use game_sim::{
     Blocks, Blow, Bodies, FlightBody, FlightMet, Items, LYING_HALF, LyingBody, TICK_HZ, Tick,
     VoxelWorld, flown_into, step_flight, struck,
 };
-use game_voxel::{Aabb, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{Aabb, ChunkPos, SubBlockPos};
 
 use super::rules::{Around, Does, Gives, Harms, Impact};
 use super::{Flies, FlightLimits, FlightMetSomething, FlightRules, Flights, Hits, Over};
@@ -148,7 +148,7 @@ pub(super) fn fly(
         let end = if let Some(at) = on_body {
             Some((at, FlightEnd::Body, Ends::of_body(does.on_body)))
         } else if let Some(met) = turn.and_then(|turn| turn.met) {
-            there.does(flies, &does.at_block, to.at, None);
+            there.does(flies, &does.at_block, (to.at, None), &near);
             told.push((to.at, Hits::Block(met.cell, met.face), met.ends));
             met.ends
                 .then(|| (to.at, FlightEnd::Block, Ends::of_block(does.on_block, met)))
@@ -330,7 +330,7 @@ impl Reach<'_, '_, '_, '_> {
             };
             self.strikes(flies, does.strikes, (who, at), 100);
             self.gives(flies, &does.at_body.gives, who);
-            self.does(flies, &does.at_body, at, Some(who));
+            self.does(flies, &does.at_body, (at, Some(who)), near);
             let hits = match who {
                 Met::Player(_, player) => Hits::Player(player),
                 Met::Creature(id) => Hits::Creature(id),
@@ -395,7 +395,7 @@ impl Reach<'_, '_, '_, '_> {
             Met::Player(_, player) => {
                 let source = by.map_or(Source::Script, |by| Source::Player {
                     by: by.player,
-                    with: flies.launch.item,
+                    with: by.with,
                 });
                 let hit = Hit {
                     harm,
@@ -427,7 +427,13 @@ impl Reach<'_, '_, '_, '_> {
     }
 
     /// What `flies` does besides at `at`, where it met `who` if anyone.
-    fn does(&mut self, flies: &Flies, impact: &Impact, at: SubBlockPos, who: Option<Met>) {
+    fn does(
+        &mut self,
+        flies: &Flies,
+        impact: &Impact,
+        (at, who): (SubBlockPos, Option<Met>),
+        near: &Near,
+    ) {
         let point = StartsAt::Point(at);
         if let Some(effect) = impact.particles.clone() {
             self.particles.ask(ParticlesStarted { effect, at: point });
@@ -436,12 +442,18 @@ impl Reach<'_, '_, '_, '_> {
             self.sounds.ask(SoundStarted { sound, at: point });
         }
         if let Some(around) = &impact.around {
-            self.felt_around(flies, around, at, who);
+            self.felt_around(flies, around, (at, who), near);
         }
     }
 
     /// Those around `at` with nothing between feel `around`: less as they are further.
-    fn felt_around(&mut self, flies: &Flies, around: &Around, at: SubBlockPos, who: Option<Met>) {
+    fn felt_around(
+        &mut self,
+        flies: &Flies,
+        around: &Around,
+        (at, who): (SubBlockPos, Option<Met>),
+        near: &Near,
+    ) {
         let by = flies.launch.by;
         let players = by.is_none() || self.players.harm_each_other();
         let blow = Blow {
@@ -451,9 +463,14 @@ impl Reach<'_, '_, '_, '_> {
             reach: around.within,
             arc: 360,
         };
-        let everyone = (self.players.all(self.bodies).into_iter())
-            .filter(|(player, ..)| players || by.is_some_and(|by| by.player == *player))
-            .map(|(player, entity, body)| (Met::Player(player, entity), body));
+        // One in two columns is there twice: once by their name.
+        let everyone: BTreeMap<PlayerId, (Entity, Aabb)> =
+            (near.within(hull(at, at, around.within.saturating_mul(2))))
+                .filter(|(player, ..)| players || by.is_some_and(|by| by.player == *player))
+                .map(|&(player, entity, body)| (player, (entity, body)))
+                .collect();
+        let everyone = (everyone.into_iter())
+            .map(|(player, (entity, body))| (Met::Player(player, entity), body));
         let there = self
             .creatures
             .boxes_back((at, around.within), 0, (self.kinds, self.bodies))

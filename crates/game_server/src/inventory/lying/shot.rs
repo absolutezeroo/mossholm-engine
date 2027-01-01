@@ -108,6 +108,16 @@ impl ItemSystem<'_, '_> {
             })
     }
 
+    /// Whether a stack thrown from `from` has where to lie meanwhile: asked before it is worn by it, since what refuses
+    /// that takes nothing.
+    pub(crate) fn has_place(&mut self, from: SubBlockPos) -> bool {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+            return false;
+        };
+        let chunk = LyingBody::still(from).cell().chunk();
+        floor.slot(chunk, items, &mut self.saves).is_some()
+    }
+
     /// One of `what` leaves `player`, whose eyes are at `from`. `keeps`: it may lie somewhere once it has flown; else it is no
     /// more. Why not, in words, having done nothing.
     pub(crate) fn leaves(

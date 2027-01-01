@@ -33,6 +33,7 @@ use lightyear::prelude::ControlledBy;
 use crate::consuming::Consumes;
 use crate::creatures::harmed::{Attacker, Dies};
 use crate::creatures::{CreatureJudge, Creatures, Kinds, Touching};
+use crate::drawing::DrawsAndLetsGo;
 use crate::gauges::{BodyRules, Dead, GaugeStep, Source};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::item_use::Uses;
@@ -229,6 +230,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(Strikes)
                 .after(Consumes)
+                .after(DrawsAndLetsGo)
                 .before(Uses)
                 .before(Dies)
                 // What it did to players is told with the rest.

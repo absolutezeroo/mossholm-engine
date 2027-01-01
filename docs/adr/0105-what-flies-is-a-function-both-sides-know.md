@@ -36,7 +36,7 @@ Chosen: **1**.
 1. **The way** is `game_sim::step_flight`, in integers: the speed of the tick after weight, drag or the fluid's, then the whole segment of the tick
    against the shapes of the blocks, grown by the size of the projectile. Bodies are looked for by the server alone on the same segment, so nothing is
    jumped over. No body is put back in time (ADR 0101 does it for blows): one aims ahead of who runs, as the way takes time anyhow.
-2. **Told**: `WorldToClient::Flights`, on the `World` channel: `Left` or `Here` (kind, item, place, speed; not who threw it, whom no message names) to each client that holds the chunk it is in,
+2. **Told**: `WorldToClient::Flights`, on the `World` channel: `Left` or `Here` (kind, item, place, speed; not who threw it, whom no message names) to each client that holds the chunk it is in, near enough to be told of what lies,
    when it leaves or as it comes into one; `Ended` (place, why) to each that was told of it. The end told wins over the one computed.
 3. **The hand**: a use is held with `ClientIntent::Consume`, as what is consumed; the new `ClientIntent::LetGo { tick }` ends it to some effect, where
    `Consume { item: None }` ends it for none (another slot, a screen). The server times it, takes its own state of the player as it lets go, and gives the
@@ -45,7 +45,7 @@ Chosen: **1**.
    list that is walked or told while it flies. Where it ends, one more commit gives it to the chunk it is in. Killed in between, the world has it where it was
    thrown from. If the chunk it ends in is not loaded or is full, it lies there too. One that is `gone` at every end is destroyed at the shot.
 5. **Stuck**: a stack that `stays` lies with a direction and the cell that holds it; it is looked at again when a cell near it changes, and falls once
-   that one no longer stops it. Neither is saved: after the world is opened again it falls.
+   that one no longer stops it. Neither is saved: once its chunk is read again it falls.
 6. **Bounds**: `projectiles_per_player` (32) and `projectiles_moved_per_tick` (1024) in `server.ron`; past them a throw is refused, nothing taken. A flight ends
    after its `lasts_s`, 60 s at most, and at the edge of what is loaded.
 
