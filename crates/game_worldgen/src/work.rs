@@ -28,7 +28,7 @@ pub struct GenerationWork {
     pub column_samples: u64,
     /// Chunk columns whose feature anchors were drawn.
     pub feature_anchor_draws: u64,
-    /// Biomes read alone from the climate, one per feature candidate of the drawn anchors.
+    /// Biomes read alone, one per candidate of the drawn anchors that its chance and its groves keep.
     pub biome_samples: u64,
     /// Block columns computed alone for the features' anchors (an anchor and its four neighbours,
     /// once its biome and chance passed): what replaced sampling every

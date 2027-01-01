@@ -344,7 +344,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one, and a biome of
   the caves has no groups: what lives or is found in caves names each of them (`MS-37`).
-  A biome that a field weighs (`biome(name: ..)`: the dunes of the desert, the terraces of the savanna and their neighbours) is taken away with
+  A relief or a noise multiplied by a field that says where costs nothing where that field is 0, if the field is the first factor of
+  the `product`. A biome that a field weighs (`biome(name: ..)`: the dunes of the desert, the terraces of the savanna and their neighbours) is taken away with
   that field written over, or the land is refused.
 - **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
   loaded chunk with `blocks.set`.

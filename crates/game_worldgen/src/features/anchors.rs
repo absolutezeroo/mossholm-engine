@@ -26,6 +26,10 @@ pub(crate) trait Surface {
     fn climate(&self, x: i32, z: i32) -> Climate;
     /// Block column `(x, z)` exactly as its chunk column's terrain gives it.
     fn column(&self, x: i32, z: i32) -> Column;
+    /// The height of [`Self::column`] alone.
+    fn height(&self, x: i32, z: i32) -> i32 {
+        self.column(x, z).height
+    }
     /// The block at `column.height` in block column `(x, z)`.
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId;
     /// Whether a cave entrance carves block column `(x, z)`'s top (no feature there).
@@ -87,6 +91,18 @@ impl Features {
             (inside(lx) && inside(lz)).then(|| (lx + CHUNK_SIZE * lz) as usize)
         };
         local(x, z)?;
+        // The cheapest first: a hash, then the groves' noise, before the climate behind the biome,
+        // or the whole land for what stands in the sea.
+        let roll = splitmix(jitter);
+        // Written so a chance that is not a number keeps nothing.
+        let kept = |chance: f32| unit(roll) < chance;
+        if !kept(placement.chance) {
+            return None;
+        }
+        let chance = placement.chance_in_groves(x, z);
+        if !kept(chance) {
+            return None;
+        }
         // The biome read a hashed offset away from the anchor, so neighbouring
         // biomes' features interleave along their border (the surface keeps it sharp).
         let (bx, bz) = if placement.dither > 0 {
@@ -105,11 +121,7 @@ impl Features {
         if placement.biomes.get(usize::from(biome.0)) != Some(&true) {
             return None;
         }
-        let roll = splitmix(jitter);
-        let chance = placement.chance_at(x, z, || surface.climate(x, z));
-        // Written so a chance that is not a number keeps nothing.
-        let kept = unit(roll) < chance;
-        if !kept {
+        if !kept(placement.suited(chance, || surface.climate(x, z))) {
             return None;
         }
         let column = surface.column(x, z);
@@ -132,8 +144,7 @@ impl Features {
         }
         let steep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
             local(x + dx, z + dz).is_none()
-                || (surface.column(x + dx, z + dz).height - column.height).abs()
-                    > placement.max_slope
+                || (surface.height(x + dx, z + dz) - column.height).abs() > placement.max_slope
         });
         if steep || surface.breached(x, z) {
             return None;
@@ -248,17 +259,24 @@ impl Placement {
     /// The share of its cells that keep their feature at block column `(x, z)`, of climate
     /// `climate`.
     pub(super) fn chance_at(&self, x: i32, z: i32, climate: impl FnOnce() -> Climate) -> f32 {
-        let mut chance = self.chance;
-        if let Some(groves) = &self.groves {
+        self.suited(self.chance_in_groves(x, z), climate)
+    }
+
+    /// What the groves leave of its chance at block column `(x, z)`: never more than all of it.
+    fn chance_in_groves(&self, x: i32, z: i32) -> f32 {
+        self.groves.as_ref().map_or(self.chance, |groves| {
             let n = groves.noise.sample(x, z);
-            chance *= ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0);
-        }
-        // Denser where the climate suits the placement.
-        if let Some(fit) = self.density {
+            self.chance * ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0)
+        })
+    }
+
+    /// What `climate` leaves of `chance`: denser where it suits the placement, never more than all
+    /// of it.
+    fn suited(&self, chance: f32, climate: impl FnOnce() -> Climate) -> f32 {
+        self.density.map_or(chance, |fit| {
             let climate = climate();
-            chance *= fit.at(climate.temperature, climate.humidity);
-        }
-        chance
+            chance * fit.at(climate.temperature, climate.humidity)
+        })
     }
 
     /// Whether `column` is as high from the sea as its features ask.
