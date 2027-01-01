@@ -818,7 +818,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`
 - **`items`** `crates/game_content/src/items.rs`: Item types (ADR 0023), as data.
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::motion`, `game_voxel::names`, `game_voxel::registry`, `improvements`, `projectiles`
-  - used by: `(crate root)`, `animations`, `blocks::packs`, `blocks::packs::shown`, `catalogue`, `content_hash`, `item_looks`, `items::load`, `items::places`, `items::tags`, `pack_rules::holders`, `pack_rules::thrown` and 58 more
+  - used by: `(crate root)`, `animations`, `blocks::packs`, `blocks::packs::shown`, `catalogue`, `content_hash`, `item_looks`, `items::load`, `items::places`, `items::tags`, `pack_rules::holders`, `pack_rules::thrown` and 57 more
 - **`items::consumed`** `crates/game_content/src/items/consumed.rs`: Items that are consumed (ADR 0086): who holds their use long enough loses one, and what the item's file says is done to the player at once.
   - uses: `game_voxel::names`, `gauges`, `harms`, `pack`, `statuses`
   - used by: `blocks::packs::rules`, `items::load`, `snapshot::decode`, `game_server::gauges::consumed`, `game_server::gauges::harm`, `game_server::mechanisms::rules`
@@ -3444,7 +3444,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::fixed`, `game_persistence::item`, `game_sim::physics::body`, `game_sim::physics::lying`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `gauges::death`, `inventory`, `inventory::lying`, `inventory::system`, `lying::rules`, `session::placement`, `session::sessions`
   - used by: `inventory`, `startup`
 - **`inventory::lying::gives`** `crates/game_server/src/inventory/lying/gives.rs`: What comes out of the blocks that go (ADR 0092): the items `crate::loot` draws, and the stacks of a container that is there no more (ADR 0088).
-  - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::spatial::coords`, `game_content::items`, `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_sim`, `game_sim::mining`, `game_sim::modes`, `game_sim::physics::lying`, `game_sim::world`, `edit`, `edit::gone`, `edit::holds`, `inventory`, `inventory::actions`, `inventory::containers`, `inventory::lying`, `inventory::lying::owed`, `inventory::requests`, `inventory::system`, `loot`, `lying`, `world::block_data`, `world::generation::generator`, `world::save`
+  - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::spatial::coords`, `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_sim`, `game_sim::mining`, `game_sim::modes`, `game_sim::physics::lying`, `game_sim::world`, `edit`, `edit::gone`, `edit::holds`, `inventory`, `inventory::actions`, `inventory::containers`, `inventory::lying`, `inventory::lying::owed`, `inventory::requests`, `inventory::system`, `loot`, `lying`, `world::block_data`, `world::generation::generator`, `world::save`
   - used by: `inventory`
 - **`inventory::lying::gives::asked`** `crates/game_server/src/inventory/lying/gives/asked.rs`: Who else is asked what a block gives, once it is drawn and before it is made: the mods' scripts, which may add to it and take away from it.
   - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_content::blocks::drops`, `game_protocol::player`, `game_sim::world`, `inventory`, `loot`
