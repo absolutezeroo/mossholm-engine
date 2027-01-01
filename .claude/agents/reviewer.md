@@ -13,7 +13,7 @@ Read first:
 - the `AGENTS.md` of each crate touched
 
 Method:
-1. Find the modified files (those you are given, else those the request names) and sort them by crate.
+1. Find the modified files (those you are given, else those the request names, else the files of the functions in `target/quality/diff.json` if it is of this change) and sort them by crate.
 2. For each client input path (decoded message, then server handler, then effect on the state), go through the checklist: bounds, session, ownership, reach, cooldown, state, rate, unbounded work, possible panic.
 3. If `game_protocol` changes: is the version incremented? Are the changelog and the golden up to date? Are variants added at the end?
 4. If `game_sim` changes: is there a source of non-determinism (clock, RNG, iteration order, server-only logic)?
