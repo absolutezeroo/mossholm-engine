@@ -86,6 +86,7 @@ const _: () = assert!(
         && MAX_BIOME_DEPTH == 1024
         && MAX_OCTAVES == 16
         && MAX_SURFACE_DEPTH == 32
+        && MAX_GROUND_LAYERS == 8
         && MAX_FLOOR_LAYERS == 32
 );
 

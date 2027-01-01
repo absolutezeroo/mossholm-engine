@@ -284,7 +284,8 @@ fn trees_keep_their_ground() {
         };
         let ((trunks, patches), (all, _)) = (count(&patched), count(&plain));
         assert!(all > 50, "{wood}: {all} trees");
-        assert!(trunks * 10 >= all * 9, "{wood}: {trunks} of {all} trees");
+        // The patches take about a tenth of the ground, and birches do not stand on gravel.
+        assert!(trunks * 10 >= all * 8, "{wood}: {trunks} of {all} trees");
         assert!(patches > 100, "{wood}: {patches} blocks of {patch}");
     }
 }

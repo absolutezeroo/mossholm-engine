@@ -31,6 +31,17 @@ fn core() -> WorldgenSettings {
     load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
 }
 
+/// The shipped land without the relief of its regions: no field names a biome, so that one may go, change its
+/// name or go under the sea.
+fn unweighed() -> WorldgenSettings {
+    let mut s = core();
+    for heart in ["desert_heart", "savanna_heart"] {
+        let field = s.fields.get_mut(&format!("mossholm_survival:{heart}"));
+        *field.unwrap() = FieldNode::Const(0.0);
+    }
+    s
+}
+
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
@@ -422,7 +433,7 @@ fn a_placement_by_tag_is_on_the_land_or_under_the_sea() {
 #[test]
 fn a_biome_of_the_sea_is_bounded() {
     let refused = |change: &dyn Fn(&mut WorldgenSettings)| {
-        let mut s = core();
+        let mut s = unweighed();
         s.surface.clear();
         s.biomes.retain(|biome| biome.depth.is_none());
         s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
@@ -490,7 +501,7 @@ fn non_increasing_spline_is_rejected() {
 
 #[test]
 fn reports_every_error_at_once() {
-    let mut s = core();
+    let mut s = unweighed();
     for (field, change) in [
         ("erosion", (|p, _, _| *p = 0.0) as NoiseChange),
         ("detail", |_, o, _| *o = 0),
@@ -529,9 +540,10 @@ fn reports_every_error_at_once() {
     assert_eq!(
         errors.iter().map(at).collect::<Vec<_>>(),
         [
-            "fields.\"mossholm_survival:humidity\".gain",
-            "fields.\"mossholm_survival:erosion\".period",
+            // What the climate reads first: the height of the land, for its cold.
             "fields.\"mossholm_survival:base_height\".points",
+            "fields.\"mossholm_survival:erosion\".period",
+            "fields.\"mossholm_survival:humidity\".gain",
             "fields.\"mossholm_survival:detail\".octaves",
             "shape.amplitude.range",
             "shape.overhang.y_scale",
@@ -541,7 +553,7 @@ fn reports_every_error_at_once() {
         ]
     );
     assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
-    assert!(matches!(errors[2], ContentError::EmptyTable(_)));
+    assert!(matches!(errors[0], ContentError::EmptyTable(_)));
 }
 
 /// The land and what stands on it fit in the world's height, or the file is
@@ -767,7 +779,7 @@ fn an_unknown_floor_field_is_rejected_with_position() {
 
 #[test]
 fn empty_biome_table_is_rejected() {
-    let mut s = core();
+    let mut s = unweighed();
     s.biomes.clear();
     // What names a biome is reported too without them: the placements, the surface rules, the veins.
     s.features = FeatureSettings::default();
