@@ -1741,7 +1741,7 @@ interface types {
         creature: option<u32>,
         /// Whether it flies no further.
         ends: bool,
-        /// The stack that it is from now on, as `ground.get` takes it, with what mods keep on it. Nothing when none is left to pick up.
+        /// The stack that it is from now on, as `ground.stack` takes it, with what mods keep on it. Nothing when none is left to pick up.
         stack: option<u32>,
     }
     /// Has what flies go through whom it is about to strike, as if they were not there: from `on_striking` alone. The other scripts are not asked.

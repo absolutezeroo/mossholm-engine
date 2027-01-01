@@ -3145,7 +3145,7 @@ pub const API: &[Module] = &[
                     Field {
                         name: "stack",
                         of: Type::Optional(Kind::Count),
-                        doc: "The stack that it is from now on, as `ground.get` takes it, with what mods keep on \
+                        doc: "The stack that it is from now on, as `ground.stack` takes it, with what mods keep on \
                           it. Nothing when none is left to pick up.",
                     },
                 ],

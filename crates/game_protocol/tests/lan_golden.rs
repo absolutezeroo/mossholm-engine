@@ -15,10 +15,10 @@ use wire::{encode, hex};
 #[test]
 fn golden_wire_format() {
     assert_eq!(
-        PROTOCOL_VERSION, 83,
+        PROTOCOL_VERSION, 84,
         "a new version: update these bytes and their comment"
     );
-    // "VXLN", version 83 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
+    // "VXLN", version 84 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
     assert_eq!(
         hex(&TokenRequest::new(123_456, DeviceId([0xab; 16]))),
         "56 58 4c 4e 54 c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
@@ -48,7 +48,7 @@ fn golden_wire_format() {
         hex(&PreGameToClient::Refused(RefusalReason::NoIdentity)),
         "02 04"
     );
-    // Discovery (v11): "VXAN", the version (83 now), port 51234 (varint a2 90 03), the name "Cozy" (varint
+    // Discovery (v11): "VXAN", the version (84 now), port 51234 (varint a2 90 03), the name "Cozy" (varint
     // length 4, then its UTF-8 bytes).
     assert_eq!(
         hex(&LanAnnouncement::new(51_234, "Cozy")),

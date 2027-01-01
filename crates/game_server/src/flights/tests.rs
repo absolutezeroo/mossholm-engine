@@ -845,6 +845,21 @@ fn a_script_keeps_an_item_from_being_drawn_and_from_being_let_go_of() {
     assert_eq!(judges.heard(), [format!("draws {BOW}"), asked]);
 }
 
+/// However often a client asks, its scripts are asked no oftener than a player may begin.
+#[test]
+fn one_that_was_refused_waits_before_it_is_asked_about_again() {
+    let mut game = Game::new(&[], &dart(""));
+    let judges = Judges {
+        draws: true,
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    for _ in 0..30 {
+        game.begin(BOW);
+    }
+    assert_eq!(judges.heard().len(), 5);
+}
+
 /// One thrown at once is asked about as it leaves alone; one that could not be thrown, never.
 #[test]
 fn a_script_is_asked_of_what_is_thrown_and_not_of_what_cannot_be() {

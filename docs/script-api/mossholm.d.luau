@@ -893,7 +893,7 @@ export type ProjectilesMetEvent = {
 	creature: number?,
 	--- Whether it flies no further.
 	ends: boolean,
-	--- The stack that it is from now on, as `ground.get` takes it, with what mods keep on it. Nothing when none is left to pick up.
+	--- The stack that it is from now on, as `ground.stack` takes it, with what mods keep on it. Nothing when none is left to pick up.
 	stack: number?,
 }
 

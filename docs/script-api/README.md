@@ -858,7 +858,7 @@ What flies: what items throw, and what a script launches. What one is, how it go
   - `player: Player?`: The player it met.
   - `creature: number?`: The id of the creature it met.
   - `ends: boolean`: Whether it flies no further.
-  - `stack: number?`: The stack that it is from now on, as `ground.get` takes it, with what mods keep on it. Nothing when none is left to pick up.
+  - `stack: number?`: The stack that it is from now on, as `ground.stack` takes it, with what mods keep on it. Nothing when none is left to pick up.
 
 ### Commands
 

@@ -273,8 +273,13 @@ pub(crate) fn draw(
                     })();
                     // Last: what the server refuses by itself is asked of nobody.
                     let began = began.and_then(|began| {
-                        let lets = item.drawn.is_none()
-                            || asks.lets(&items, player, (item.name.as_str(), Handles::Draws));
+                        if item.drawn.is_none() {
+                            return Ok(began);
+                        }
+                        // Refused or not, the next one waits: scripts are asked no oftener than a player may begin.
+                        drawing.started = Some(now);
+                        let does = (item.name.as_str(), Handles::Draws);
+                        let lets = asks.lets(&items, player, does);
                         lets.then_some(began).ok_or("a script refuses it")
                     });
                     let (stack, early) = match began {
