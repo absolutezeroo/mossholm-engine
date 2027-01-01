@@ -18,6 +18,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `model` | text | allowed | A `.glb` from the pack's folder. |
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
 | `drawn` | list of [DrawnPictureFile](#drawnpicturefile) | allowed | For an item drawn before it is let go (`drawn` in its file), the pictures it goes through in the hand as it gathers power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most. |
+| `improved` | text | allowed | The picture of a stack that carries an improvement (`rules/improvements/`), in the slots and in the hand, drawn as `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other. |
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
 | `icon` | [IconPlace](#iconplace) | allowed | How the block it places, or its model, is drawn in a slot; nothing for an item with a picture of its own. |

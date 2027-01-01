@@ -88,6 +88,7 @@ gives exactly one, the more often the more it weighs:
 | `count` | [LootCount](#lootcount) | allowed | How many: a number, or `(least, most)`, drawn between the two (1). |
 | `chance` | whole number, 0 to 65535 | `ALWAYS` | How often it gives, in a thousand, 1 to 1000 (1000: always). |
 | `when` | [LootWhen](#lootwhen) | allowed | What must be so for it to give; nothing is asked without it. |
+| `improved` | `true` or `false` | allowed | Whether the improvements of the tool that broke the block (`amount_given`) have it give more (false). Only for an `item`, never the block's own: placed and broken again, that one would be made out of nothing. |
 | `last` | `true` or `false` | allowed | Once it gives, the entries after it are not read. |
 
 ## LootChoice

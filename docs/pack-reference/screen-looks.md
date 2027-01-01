@@ -564,6 +564,7 @@ A line the game writes of an item under the pointer, where there is something to
 
 | Written | What it is |
 |---|---|
+| `Improvements` | What it is improved by, one line each. |
 | `Uses` | How many of its uses are left. |
 | `Mends` | What mends it, and by how much. |
 | `Cooldown` | How long its player waits before they use it again. |
