@@ -131,6 +131,7 @@ fn attacker(feet: SubBlockPos) -> Attacker {
         eyes: 3 * SUB_BLOCK_UNITS / 2,
         sensed: true,
         with: None,
+        more: 0,
     }
 }
 

@@ -19,7 +19,7 @@ use super::moments::Moments;
 use super::shape::PICTURE_MIDDLE;
 use super::{Drawn, ItemLooks, Stage, Workshop, place, put};
 use crate::flying::Flights;
-use crate::lying::{Lying, LyingDid, LyingSettings};
+use crate::lying::{Flies, Lying, LyingDid, LyingSettings};
 
 /// Where each copy is from the first, times how far apart they are.
 const COPIES: [[f32; 3]; 8] = [
@@ -50,6 +50,7 @@ enum Of {
 struct Shown {
     root: Entity,
     kind: ItemTypeId,
+    stage: Stage,
     copies: usize,
     /// It points somewhere: drawn by itself, its head ahead.
     points: bool,
@@ -59,7 +60,15 @@ struct Shown {
 #[derive(Resource, Default, Debug)]
 pub(super) struct ShownLying {
     stacks: HashMap<Of, Shown>,
-    looks: HashMap<ItemTypeId, OnTheGround>,
+    looks: HashMap<(ItemTypeId, Stage), OnTheGround>,
+}
+
+impl ShownLying {
+    /// What `kind` sounds like, improved or not: as the one of them that was last there.
+    fn of(&self, kind: ItemTypeId) -> Option<&OnTheGround> {
+        let of = |stage| self.looks.get(&(kind, stage));
+        of(Stage::Plain).or_else(|| of(Stage::Improved))
+    }
 }
 
 /// An item on the ground: what the packs say of it, and what it is drawn from.
@@ -77,10 +86,12 @@ enum DrawnAs {
 }
 
 impl OnTheGround {
-    fn new(kind: ItemTypeId, items: &Items, looks: &ItemLooks) -> Option<Self> {
+    fn new((kind, stage): (ItemTypeId, Stage), items: &Items, looks: &ItemLooks) -> Option<Self> {
         let item = items.0.get(kind)?;
         let look = looks.0.looks.get(&item.name);
         let drawn = match look.map(|look| &look.drawn) {
+            // A picture, whatever it is drawn from otherwise.
+            _ if stage != Stage::Plain => DrawnAs::Upright,
             Some(ItemDrawn::Model(_) | ItemDrawn::Picture(_)) => DrawnAs::Upright,
             Some(ItemDrawn::Block) | None => DrawnAs::Block,
         };
@@ -166,6 +177,7 @@ impl OnTheGround {
 struct Wanted {
     of: Of,
     kind: ItemTypeId,
+    stage: Stage,
     count: u16,
     /// The middle of its bottom; of what points somewhere, its middle.
     at: Vec3,
@@ -211,18 +223,27 @@ pub(super) fn draw_lying(
         return;
     };
     let looks = &mut shown.looks;
-    let kinds = lying.drawn().map(|(_, lies, _)| lies.kind);
-    let kinds = kinds.chain(lying.flying().map(|(_, flies)| flies.kind));
-    let kinds = kinds.chain(flights.drawn().map(|(_, flies)| flies.kind));
-    for kind in kinds {
-        if !looks.contains_key(&kind)
-            && let Some(found) = OnTheGround::new(kind, &items, &workshop.looks)
+    // Those improved that look so; the others are as any.
+    let stage = |kind, improved| {
+        if improved {
+            workshop.stage(kind, None, true)
+        } else {
+            Stage::Plain
+        }
+    };
+    let kinds = lying.drawn().map(|(_, lies, _)| (lies.kind, lies.improved));
+    let kinds = kinds.chain((lying.flying()).map(|(_, flies)| (flies.kind, flies.improved)));
+    let kinds = kinds.chain((flights.drawn()).map(|(_, flies)| (flies.kind, flies.improved)));
+    for (kind, improved) in kinds {
+        let of = (kind, stage(kind, improved));
+        if !looks.contains_key(&of)
+            && let Some(found) = OnTheGround::new(of, &items, &workshop.looks)
         {
-            looks.insert(kind, found);
+            looks.insert(of, found);
         }
     }
-    let taken_s = |kind| {
-        let look = looks.get(&kind);
+    let taken_s = |flies: &Flies| {
+        let look = looks.get(&(flies.kind, stage(flies.kind, flies.improved)));
         look.and_then(|one| one.look.taken_s).unwrap_or(0.0)
     };
     lying.arrive(taken_s);
@@ -232,6 +253,7 @@ pub(super) fn draw_lying(
         .map(|(id, lies, feet)| Wanted {
             of: Of::Lies(id),
             kind: lies.kind,
+            stage: stage(lies.kind, lies.improved),
             count: lies.count,
             // Its box is beside the block it is stuck in, whose side it reaches.
             at: feet + (lies.points).map_or(Vec3::ZERO, |points| (Vec3::Y + points) * half),
@@ -240,14 +262,16 @@ pub(super) fn draw_lying(
         .chain(lying.flying().map(|(number, flies)| Wanted {
             of: Of::Flies(number),
             kind: flies.kind,
+            stage: stage(flies.kind, flies.improved),
             count: flies.count,
             at: flies.from,
             // Not there yet, so it takes some time.
-            way: Way::Taken(flies.since_s / taken_s(flies.kind), flies.to),
+            way: Way::Taken(flies.since_s / taken_s(flies), flies.to),
         }))
         .chain(flights.drawn().map(|(id, flies)| Wanted {
             of: Of::Flight(id),
             kind: flies.kind,
+            stage: stage(flies.kind, flies.improved),
             count: 1,
             at: flies.at,
             way: Way::Points(flies.ahead, Some(flies.since_s)),
@@ -263,7 +287,7 @@ pub(super) fn draw_lying(
     let mut still: HashMap<Of, Shown> = HashMap::with_capacity(wanted.len());
     let mut made = 0;
     for one in wanted {
-        let Some(ground) = looks.get(&one.kind) else {
+        let Some(ground) = looks.get(&(one.kind, one.stage)) else {
             continue;
         };
         let points = matches!(one.way, Way::Points(..));
@@ -286,7 +310,8 @@ pub(super) fn draw_lying(
         };
         let before = shown.stacks.remove(&one.of);
         if let Some(before) = before {
-            if (before.kind, before.copies, before.points) == (one.kind, copies, points) {
+            let was = (before.kind, before.stage, before.copies, before.points);
+            if was == (one.kind, one.stage, copies, points) {
                 // Not there yet in the frame after it is made.
                 if let Ok(mut place) = places.get_mut(before.root) {
                     *place = root;
@@ -299,16 +324,13 @@ pub(super) fn draw_lying(
         if made == IN_A_FRAME {
             continue;
         }
-        let built = drawn
-            .items
-            .entry((one.kind, Stage::Plain))
-            .or_insert_with(|| {
-                let built = workshop.build(one.kind, Stage::Plain);
-                if built.is_none() {
-                    debug!("{:?} has no look: nothing is drawn of it", one.kind);
-                }
-                built
-            });
+        let built = drawn.items.entry((one.kind, one.stage)).or_insert_with(|| {
+            let built = workshop.build(one.kind, one.stage);
+            if built.is_none() {
+                debug!("{:?} has no look: nothing is drawn of it", one.kind);
+            }
+            built
+        });
         let Some((look, _)) = built.clone() else {
             continue;
         };
@@ -327,6 +349,7 @@ pub(super) fn draw_lying(
         let now = Shown {
             root: entity,
             kind: one.kind,
+            stage: one.stage,
             copies,
             points,
         };
@@ -352,13 +375,13 @@ pub(super) fn give(
     mut moments: Moments<'_>,
 ) {
     for (kind, at) in &flights.left {
-        let look = shown.looks.get(kind).map(|ground| &ground.look);
+        let look = shown.of(*kind).map(|ground| &ground.look);
         if let Some(moment) = look.and_then(|look| look.flies.leaves.as_ref()) {
             moments.start(moment, *at);
         }
     }
     for one in &lying.happened {
-        let Some(ground) = shown.looks.get(&one.kind) else {
+        let Some(ground) = shown.of(one.kind) else {
             continue;
         };
         let look = &ground.look;

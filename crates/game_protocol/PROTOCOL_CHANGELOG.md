@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v84 — 2027-01-01
+
+- What is improved looks so wherever it is (ADR 0107). A stack that lies ends, after the way it points, with one raw byte, 0 or 1: whether something improves it, and nothing of by what. A `Lying` message carries 24 events at most, 25 until then.
+- So does one that flies, after how often it bounced. A `Flights` message carries 26 events at most, 27 until then.
+- `PlayerWorn` ends with a varint of 32 bits: a bit for each item, in their order, the first the lowest, set for one that is improved.
+- Goldens, for the owner's review: `world_to_client__golden_wire_format` (a byte more on each stack that lies and each that flies), `wire_format__golden_component_bytes` (a byte more on what is worn); `PROTOCOL_VERSION` 84: the LAN token request's and announcement's version byte becomes `54` (`tests/lan_golden.rs`).
+
 ## v83 — 2027-01-01
 
 - What stacks are improved by (ADR 0107; `docs/specs/item-components.md`, C8). `UiToClient::Label` says it after the bar: a count, 16 at most, then for each an option of a varint of 16 bits, the place of the improvement in the registry snapshot, none for one that no pack of the world has, and its level, one raw byte.

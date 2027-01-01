@@ -1,6 +1,7 @@
 // The words of this pack in English (ADR 0073). A slot where something is worn has its name while empty.
 (
     texts: {
+        "examples_worn.improvement.plated": "Plated",
         "examples_worn.item.gloves": "Work gloves",
         "examples_worn.item.quiver": "Quiver",
         "examples_worn.item.satchel": "Satchel",

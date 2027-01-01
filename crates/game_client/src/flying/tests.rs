@@ -46,6 +46,7 @@ fn dart(id: u32) -> Flying {
         at: SubBlockPos::new(4 * U, 8 * U, 8 * U),
         vel: SubBlockPos::new(U / 2, 0, 0),
         bounced: 0,
+        improved: false,
     }
 }
 

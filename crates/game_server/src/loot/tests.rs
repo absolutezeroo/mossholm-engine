@@ -82,6 +82,7 @@ pub(crate) fn rules_with_table(name: &str, one: &str, tool: &str) -> LootRules {
     };
     let entry = LootEntry {
         when: Some(when),
+        improved: true,
         ..item(one)
     };
     // The item of a block that is none, first: it gives nothing.

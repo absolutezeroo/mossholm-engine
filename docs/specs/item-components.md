@@ -778,8 +778,10 @@ plan left open or had otherwise:
 - What `throws_more` sends beside the first is made of nothing and gone where it ends, whatever it flies as: no stack is copied.
 - A level is never lowered by improving: a lower one asked is refused, and 0 takes the improvement away.
 - A recipe that would be refused is not shown in the grid, which does not say why. The book says what a recipe improves.
-- Lying or flying, an improved stack looks as any other; in a slot, in the hand and seen by the others it has the picture `improved`.
-- A creature's blows, and what it yields, know no improvement (`MS-28`). What a grid says of an item that its recipe can improve no more is open (`MS-29`).
+- Wherever it is seen, an improved stack has the picture `improved`, and on a body what `worn_improved` says (protocol 84): one raw byte says that it is improved,
+  nothing says by what. What is improved by an improvement that no pack has looks as any other.
+- What a creature gives to who shears, milks or kills it is as much more as the tool says, for the entries of its table that say `improved: true`; what it
+  lays or leaves by itself, and what another creature kills, is not. A creature holds nothing, so its blows know no improvement. What a grid says of an item that its recipe can improve no more is open (`MS-29`).
 
 ```ron
 // rules/improvements/sharpness.ron

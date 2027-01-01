@@ -11,6 +11,7 @@ use game_sim::{LyingBody, VoxelWorld};
 use game_voxel::{ItemTypeId, SubBlockPos};
 
 use super::super::actions::{Sides, apply, apply_across};
+use super::super::improved::is_improved;
 use super::super::opened::{inside_of, put_back};
 use super::super::system::ItemSystem;
 use super::super::{HeldStack, Inventory, in_their_places};
@@ -113,6 +114,21 @@ impl ItemSystem<'_, '_> {
                         })
                     })
             })
+    }
+
+    /// Whether something improves `what`, of `player`.
+    pub(crate) fn is_improved(&self, player: Entity, what: &Ammunition) -> bool {
+        let found = self.inventory_of(player).and_then(|inventory| {
+            let Some((slot, _)) = what.holder else {
+                return inventory.get(what.slot);
+            };
+            let inside = inventory.get(slot)?.inside.as_ref()?;
+            inside
+                .iter()
+                .find_map(|(&at, held)| (at == what.slot).then_some(held))
+        });
+        (found.zip(self.items.as_ref()))
+            .is_some_and(|(held, items)| is_improved(held.data.as_ref(), &items.0))
     }
 
     /// Whether a stack thrown from `from` has where to lie meanwhile: asked before it is worn by it, since what refuses

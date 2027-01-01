@@ -442,6 +442,7 @@ impl Eaten {
             source: None,
             within: 0,
             stuck: None,
+            improved: false,
         };
         self.lying.put(lies, false);
     }

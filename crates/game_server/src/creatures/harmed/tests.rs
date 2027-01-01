@@ -70,6 +70,7 @@ fn attacker(at: SubBlockPos, with: Option<ItemTypeId>) -> Attacker {
         eyes: 3 * SUB_BLOCK_UNITS / 2,
         sensed: true,
         with,
+        more: 0,
     }
 }
 
@@ -288,11 +289,20 @@ fn a_blow_meets_a_body_where_it_was() {
 fn what_one_gives_lies_where_it_died() {
     let items = game_content::test_support::shipped().items;
     let (sword, stick) = (items.id_of(SWORD).unwrap(), items.id_of(STICK).unwrap());
-    for (with, gives) in [(Some(sword), 1), (Some(stick), 0), (None, 0)] {
+    // As much again for what improves the sword, and nothing for what improves what gives nothing.
+    for (with, more, gives) in [
+        (Some(sword), 0, 1),
+        (Some(sword), 100_000, 2),
+        (Some(stick), 100_000, 0),
+        (None, 0, 0),
+    ] {
         let (shipped, world) = (kinds(), field());
         let mut creatures = Creatures::default();
         let id = shipped.put(&mut creatures, &world, "dummy", 0, 0);
-        let by = attacker(feet(0, 0, 2), with);
+        let by = Attacker {
+            more,
+            ..attacker(feet(0, 0, 2), with)
+        };
         assert!(creatures.harm(id, (&blow(), 10_000), by, &shipped.kinds));
         let mut app = App::new();
         app.insert_resource(Tick(1))

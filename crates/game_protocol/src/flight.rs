@@ -3,9 +3,9 @@
 use game_voxel::{ItemTypeId, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
-/// The most events one `WorldToClient::Flights` carries: 27 of at most 44 bytes keep the message under the
+/// The most events one `WorldToClient::Flights` carries: 26 of at most 45 bytes keep the message under the
 /// protocol's 1,200 bytes.
-pub const MAX_FLIGHT_EVENTS: usize = 27;
+pub const MAX_FLIGHT_EVENTS: usize = 26;
 
 /// Names a flight from when the client is told of it until it is told that it ended. Counted from the start of the
 /// server's run and never given twice in it.
@@ -26,6 +26,8 @@ pub struct Flying {
     pub vel: SubBlockPos,
     /// How often it was thrown back so far.
     pub bounced: u8,
+    /// As `LyingStack::improved`, of the stack that it is (protocol v84).
+    pub improved: bool,
 }
 
 /// What happens to one. The client computes the way between its two events by the function the server flies it with

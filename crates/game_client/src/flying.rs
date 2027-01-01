@@ -30,6 +30,8 @@ const FASTEST: i32 = 8 * SUB_BLOCK_UNITS;
 struct Flies {
     /// The item it is drawn as.
     kind: ItemTypeId,
+    /// Drawn as one that something improves.
+    improved: bool,
     projectile: u16,
     body: FlightBody,
     /// Where it was a tick ago.
@@ -54,6 +56,8 @@ enum Goes {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct DrawnFlight {
     pub kind: ItemTypeId,
+    /// As one that something improves.
+    pub improved: bool,
     /// The middle of its box.
     pub at: Vec3,
     /// Where it goes, of length 1.
@@ -79,6 +83,7 @@ impl Flights {
             let [from, to] = [flies.before, flies.body.at].map(sub_block_to_vec3);
             let drawn = DrawnFlight {
                 kind: flies.kind,
+                improved: flies.improved,
                 at: from.lerp(to, part),
                 ahead: sub_block_to_vec3(flies.body.vel).normalize_or(Vec3::NEG_Z),
                 since_s: (flies.age as f32 + part) / TICK_HZ as f32,
@@ -127,6 +132,7 @@ impl Flights {
         }
         let flies = Flies {
             kind,
+            improved: one.improved,
             projectile: one.projectile,
             body: FlightBody {
                 at: one.at,

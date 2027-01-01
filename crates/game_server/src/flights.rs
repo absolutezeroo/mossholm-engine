@@ -82,6 +82,8 @@ pub(crate) struct Launch {
     pub by: Option<Attacker>,
     /// What it takes from who it strikes, in percent of what its file says.
     pub strength: u32,
+    /// Whether something improves what it is, for how it is drawn.
+    pub improved: bool,
     /// The stack that it is, if that one may lie somewhere again.
     pub aloft: Option<Aloft>,
 }
@@ -193,6 +195,7 @@ impl Flies {
             at: body.at,
             vel: body.vel,
             bounced: body.bounced,
+            improved: self.launch.improved,
         }
     }
 }

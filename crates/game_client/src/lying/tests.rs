@@ -33,6 +33,7 @@ fn stack(id: u32, at: SubBlockPos) -> LyingStack {
         at,
         vel: SubBlockPos::default(),
         points: None,
+        improved: false,
     }
 }
 

@@ -12,7 +12,7 @@ use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
-use super::yields::Tables;
+use super::yields::{Tables, Tool};
 use super::{
     CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK, Spawns,
     corners,
@@ -37,6 +37,8 @@ pub(crate) struct Attacker {
     pub sensed: bool,
     /// The type of what it struck with.
     pub with: Option<ItemTypeId>,
+    /// How much more what improves that has what it kills give ([`Tool::more`]).
+    pub more: u32,
 }
 
 impl Attacker {
@@ -109,7 +111,11 @@ impl Creatures {
         by: Attacker,
         kinds: &Kinds,
     ) -> bool {
-        let of = DiesOf::Blow(by.with, Some(by.player));
+        let with = Tool {
+            item: by.with,
+            more: by.more,
+        };
+        let of = DiesOf::Blow(with, Some(by.player));
         self.harm_by(id, (harm, amount), (Some(by.met()), of), kinds)
     }
 
@@ -265,8 +271,8 @@ pub(crate) struct Dies;
 pub(super) enum DiesOf {
     /// What its own gauges do as time passes.
     Itself,
-    /// A blow, with an item of this type, by this player when one struck it.
-    Blow(Option<ItemTypeId>, Option<PlayerId>),
+    /// A blow, with this, by this player when one struck it.
+    Blow(Tool, Option<PlayerId>),
     /// A blow of this other creature.
     Hunted(CreatureId),
 }
@@ -317,7 +323,7 @@ pub(super) fn die(
             data,
         } = buried;
         let (by, with) = match of {
-            DiesOf::Blow(with, by) => (by, with),
+            DiesOf::Blow(with, by) => (by, with.item),
             DiesOf::Itself | DiesOf::Hunted(_) => (None, None),
         };
         let by_creature = match of {
@@ -332,8 +338,8 @@ pub(super) fn die(
         }
         let how = match of {
             DiesOf::Blow(with, _) => (Way::Broken, with),
-            DiesOf::Itself => (Way::Changed, None),
-            DiesOf::Hunted(_) => (Way::Hunted, None),
+            DiesOf::Itself => (Way::Changed, Tool::default()),
+            DiesOf::Hunted(_) => (Way::Hunted, Tool::default()),
         };
         let mut drawn = gives.map_or_else(Drawn::new, |table| tables.draw(&table, cell, how));
         let mut carrying = Vec::new();

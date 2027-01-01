@@ -23,9 +23,10 @@ use game_content::items::{HeldItems, ItemRegistry};
 use game_content::screens::MAX_WORN_SLOTS;
 use game_net::PlayerWorn;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
-use game_protocol::{BoundedList, FIRST_WORN_SLOT, ItemId, MAX_WORN, PlayerId};
+use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
 use game_sim::{Items, PlayModes, PlayerMode, Tick, VoxelWorld};
 
+use super::improved::is_improved;
 use super::{
     Draws, HeldStack, Improves, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions,
 };
@@ -243,14 +244,13 @@ pub(super) fn show_worn(
             continue;
         }
         to_show.0 = false;
-        let numbers = in_their_places(&inventory, &worn.0)
-            .filter_map(|(_, held)| items.0.id_of(&held.name))
-            // The content has no more slots than that.
-            .take(MAX_WORN)
-            .collect();
-        shown.set_if_neq(PlayerWorn {
-            items: BoundedList::new(numbers).unwrap_or_default(),
+        let on = in_their_places(&inventory, &worn.0).filter_map(|(_, held)| {
+            Some((
+                items.0.id_of(&held.name)?,
+                is_improved(held.data.as_ref(), &items.0),
+            ))
         });
+        shown.set_if_neq(PlayerWorn::of(on));
     }
 }
 

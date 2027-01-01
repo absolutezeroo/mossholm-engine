@@ -9,7 +9,7 @@ use super::super::touched::tests::Game;
 use super::super::{Mark, Passing};
 use super::*;
 use crate::creatures::Kinds;
-use crate::inventory::{Inventory, InventoryLimits};
+use crate::inventory::{Inventory, InventoryLimits, improve, improving};
 use crate::loot::tests::rules_with_table;
 use crate::world::WorldClock;
 
@@ -107,6 +107,18 @@ fn what_a_rule_gives_lies_where_the_creature_stands() {
         game.lives();
     }
     assert_eq!(game.creatures().all[&game.sheep].mark, Mark::Is(Some(0)));
+}
+
+/// What the tool carries has the entry that says so give as much again, with its last use too.
+#[test]
+fn an_improved_tool_has_the_creature_give_more() {
+    let mut game = game("ewe", &[(SHEARS, 1)], SHEARS);
+    let file = format!(r#"(on: ["{SHEARS}"], changes: [amount_given(first: 100, each: 100)])"#);
+    improving(game.app.world_mut(), &[("more.ron", &file)]);
+    let asked = ("mossholm_survival:more", None);
+    improve(game.app.world_mut(), game.player, 0, asked).unwrap();
+    game.press(game.item(SHEARS), game.sheep);
+    assert_eq!((lies(&game, STICK), game.refused()), (2, 0));
 }
 
 /// A table that gives nothing for that tool is no refusal: the coat is gone all the same.
@@ -291,7 +303,7 @@ fn one_that_is_fed_in_a_new_world_grows_sooner_too() {
     let lamb = shipped.put(&mut creatures, &world, "lamb", 0, 0);
     let player = game_protocol::PlayerId::new(1).unwrap();
     let there = (shipped.land(&world), MORNING);
-    creatures.touched((lamb, 0), (player, None), &shipped.kinds, there);
+    creatures.touched((lamb, 0), (player, Tool::default()), &shipped.kinds, there);
     creatures.clock = 179;
     creatures.grows(lamb, &shipped.kinds, there);
     assert!(creatures.get(lamb).is_some());
@@ -320,7 +332,7 @@ fn a_deed_leaves_what_a_table_gives() {
     lay(&mut creatures, &shipped.kinds, (&shipped, &world), 300);
     let given = Yield {
         cell: BlockPos::new(2, 0, 2),
-        what: Yields::Table(TABLE.into(), None, 1000),
+        what: Yields::Table(TABLE.into(), Tool::default(), 1000),
     };
     assert_eq!(creatures.yields, [given]);
     let egg = "mossholm_survival:egg";
@@ -375,7 +387,7 @@ fn what_waits_is_bounded() {
     let mut creatures = Creatures::default();
     let cell = BlockPos::new(0, 0, 0);
     for _ in 0..2 * MOST_WAITING {
-        creatures.leaves_there(cell, Yields::Table(TABLE.into(), None, 1000));
+        creatures.leaves_there(cell, Yields::Table(TABLE.into(), Tool::default(), 1000));
     }
     assert_eq!(creatures.yields.len(), MOST_WAITING);
     creatures.leaves_there(cell, Yields::One(ItemTypeId(1)));

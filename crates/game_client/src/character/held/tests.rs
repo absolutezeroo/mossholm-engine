@@ -333,6 +333,7 @@ fn the_first_person_falls_back_on_the_hand() {
         breaks: None,
         light: None,
         worn: game_content::skins::WornLook::default(),
+        worn_improved: None,
         file: String::new(),
     };
     let places = Places::new(Some(&look), BLOCK);

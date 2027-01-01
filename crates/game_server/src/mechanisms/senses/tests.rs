@@ -186,6 +186,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
         source: None,
         within: SUB_BLOCK_UNITS,
         stuck: None,
+        improved: false,
     };
     game.lying.put(lies, true).unwrap()
 }

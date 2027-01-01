@@ -310,11 +310,9 @@ fn what_a_player_wears_is_seen_over_its_look() {
         .add_systems(Update, wear_looks)
         .add_observer(release_look);
     let player = app.world_mut().spawn(Character).id();
-    let wear = |app: &mut App, items: &[ItemTypeId]| {
-        let items = game_protocol::BoundedList::new(items.to_vec()).unwrap();
-        app.world_mut()
-            .entity_mut(player)
-            .insert(PlayerWorn { items });
+    let wear = |app: &mut App, items: &[(ItemTypeId, bool)]| {
+        let worn = PlayerWorn::of(items.iter().copied());
+        app.world_mut().entity_mut(player).insert(worn);
         app.update();
     };
     // Its row, the layers in it, and what its model wears.
@@ -330,7 +328,7 @@ fn what_a_player_wears_is_seen_over_its_look() {
     assert_eq!(slot, 0);
     assert!(own.contains(&short) && bare.parts.is_empty());
 
-    wear(&mut app, &[apple]);
+    wear(&mut app, &[(apple, false)]);
     let (slot, layers, worn) = seen(&app);
     assert_eq!(slot, 1);
     assert!(layers.contains(&long) && !layers.contains(&short));
@@ -344,7 +342,17 @@ fn what_a_player_wears_is_seen_over_its_look() {
     assert_eq!((slot, layers), (0, own.clone()));
     assert!(worn.parts.contains("hat"));
 
+    // Improved, it is seen as its file says of that, in place of the rest; as any other without.
+    wear(&mut app, &[(apple, true)]);
+    assert!(seen(&app).2.parts.contains("hat"));
+    app.insert_resource(worn_as(r#"(worn: (parts: ["hat"]), worn_improved: ())"#));
+    app.update();
+    assert_eq!(seen(&app), (0, own.clone(), bare.clone()));
+
     // Another of the world's items, which no pack here draws, and a number of none.
-    wear(&mut app, &[ItemTypeId(0), ItemTypeId(u16::MAX)]);
+    wear(
+        &mut app,
+        &[(ItemTypeId(0), false), (ItemTypeId(u16::MAX), true)],
+    );
     assert_eq!(seen(&app), (0, own, bare));
 }

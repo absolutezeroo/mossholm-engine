@@ -287,11 +287,11 @@ fn golden_component_bytes() {
         dump += &format!("{hand:?} -> {}\n", hex(&hand));
     }
     // v64 (ADR 0100): what a player wears, a count and the items' numbers.
+    // v84 (ADR 0107): then which are improved, a bit each.
     for numbers in [Vec::new(), vec![2, 300]] {
-        let items = numbers.iter().copied().map(ItemTypeId).collect();
-        let worn = PlayerWorn {
-            items: game_protocol::BoundedList::new(items).unwrap(),
-        };
+        let worn = PlayerWorn::of(numbers.iter().map(|&item| (ItemTypeId(item), item == 300)));
+        let each = worn.each().map(|(item, improved)| (item.0, improved));
+        assert!(each.eq(numbers.iter().map(|&item| (item, item == 300))));
         dump += &format!("PlayerWorn {numbers:?} -> {}\n", hex(&worn));
     }
     let played = |since, still| EmotePlayed {

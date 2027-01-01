@@ -22,6 +22,14 @@ use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 /// How many tables wait at most for what is saved: one that gives past it gives nothing.
 const MOST_WAITING: usize = 1024;
 
+/// What was in the hand of who has a creature give something: nothing for one that gives by itself.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Tool {
+    pub item: Option<ItemTypeId>,
+    /// How much more what improves it has the entries that say so give, in thousandths of a percent ([`Asked::more`]).
+    pub more: u32,
+}
+
 /// What one that lives leaves where it stands.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Yield {
@@ -32,7 +40,7 @@ pub(super) struct Yield {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum Yields {
     /// From this table, with this in the hand of who used it, and so many times as much as it says, in thousandths.
-    Table(Box<str>, Option<ItemTypeId>, i32),
+    Table(Box<str>, Tool, i32),
     One(ItemTypeId),
 }
 
@@ -60,12 +68,7 @@ pub(crate) struct Tables<'w, 's> {
 
 impl Tables<'_, '_> {
     /// What the table `table` gives in `cell`, `way` being how it comes to give and `tool` what was in hand.
-    pub fn draw(
-        &mut self,
-        table: &str,
-        cell: BlockPos,
-        (way, tool): (Way, Option<ItemTypeId>),
-    ) -> Drawn {
+    pub fn draw(&mut self, table: &str, cell: BlockPos, (way, tool): (Way, Tool)) -> Drawn {
         let mut drawn = Drawn::new();
         let (Some(rules), Some(blocks)) = (&self.rules, &self.blocks) else {
             return drawn;
@@ -88,8 +91,8 @@ impl Tables<'_, '_> {
             // No block goes: what asks for one gives nothing.
             block: BlockId::AIR,
             way,
-            tool,
-            more: 0,
+            tool: tool.item,
+            more: tool.more,
             biomes: &biomes,
         };
         rules.draw(&asked, Some(table), &mut draw, &mut drawn);

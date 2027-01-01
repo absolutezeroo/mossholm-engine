@@ -30,7 +30,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
-use super::yields::Yields;
+use super::yields::{Tool, Yields};
 use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, Touching};
 use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
@@ -98,11 +98,11 @@ impl Creatures {
         .flatten()
     }
 
-    /// `player`, `item` in hand, did to `id` what the rule `rule` of its kind says.
+    /// `player`, `tool` in hand, did to `id` what the rule `rule` of its kind says.
     pub(super) fn touched(
         &mut self,
         (id, rule): (CreatureId, usize),
-        (player, item): (PlayerId, Option<ItemTypeId>),
+        (player, tool): (PlayerId, Tool),
         kinds: &Kinds,
         (land, over): (Land<'_>, Over<'_>),
     ) {
@@ -128,7 +128,7 @@ impl Creatures {
         let cell = creature.state.pos.block();
         if let Some(table) = &rule.gives {
             let times = creature.mind.gives_so_much(&kind.rules);
-            self.leaves_there(cell, Yields::Table(table.clone(), item, times));
+            self.leaves_there(cell, Yields::Table(table.clone(), tool, times));
         }
         self.thinks_soon(id);
         // With what it cost, in this frame.
@@ -350,6 +350,12 @@ pub(crate) fn answer_touches(
         // As it was used: it may be another once it is done.
         let used = creatures.seen(id, &kinds);
         let kind = (creatures.get(id)).and_then(|creature| kinds.get(creature.kind));
+        // Read before it is paid with: its last use may take it.
+        let held = item.and_then(|_| items.held(player, slot.map_or(0, |slot| slot.0)));
+        let tool = Tool {
+            item,
+            more: held.map_or(0, |held| items.betters(held).given),
+        };
         // What it costs first: refused, nothing is done to the creature.
         let done = done.and_then(|done| {
             let Some((rule, pays)) = done else {
@@ -369,7 +375,7 @@ pub(crate) fn answer_touches(
                     }
                 }
             }
-            let by = (session.player, item);
+            let by = (session.player, tool);
             let land = Land {
                 world,
                 blocks: &blocks,

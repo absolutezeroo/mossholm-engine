@@ -35,6 +35,7 @@ use game_voxel::{
 
 use super::actions::{Sides, apply, apply_across};
 use super::asked::{Answer, PlayerParts, StackJudge};
+use super::improved::is_improved;
 use super::inside::{apply_gathered, gather};
 use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
@@ -311,6 +312,7 @@ impl Floor<'_> {
             within: taking.within,
             source,
             stuck,
+            improved: is_improved(held.data.as_ref(), items),
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -582,6 +584,7 @@ impl Floor<'_> {
                 let left = self.lifetime(&stack.name, self.limits.lifetime);
                 (LyingBody::still(middle(chunk)), left)
             });
+            let improved = is_improved(stack.data.clone().map(StackData::new).as_ref(), items);
             let lies = Lies {
                 at: (chunk, stack.slot),
                 item: stack.item,
@@ -596,6 +599,7 @@ impl Floor<'_> {
                 // Not written with it.
                 source: None,
                 stuck: None,
+                improved,
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {

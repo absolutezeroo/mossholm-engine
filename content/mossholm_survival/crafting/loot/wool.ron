@@ -1,6 +1,6 @@
 // Loot table `mossholm_survival:wool` (ADR 0092): what comes off a sheep whose wool is cut (`gives` of its rule `shorn` in `creatures/`).
 (
     entries: [
-        (name: "wool", item: "mossholm_survival:wool", count: (1, 3)),
+        (name: "wool", item: "mossholm_survival:wool", improved: true, count: (1, 3)),
     ],
 )

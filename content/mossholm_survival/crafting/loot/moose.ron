@@ -2,7 +2,7 @@
 (
     entries: [
         // A hunter eats it.
-        (name: "venison", item: "mossholm_survival:venison", count: (2, 4), when: (by: [broken, changed])),
-        (name: "leather", item: "mossholm_survival:leather", count: (1, 3)),
+        (name: "venison", item: "mossholm_survival:venison", improved: true, count: (2, 4), when: (by: [broken, changed])),
+        (name: "leather", item: "mossholm_survival:leather", improved: true, count: (1, 3)),
     ],
 )

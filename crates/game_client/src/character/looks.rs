@@ -373,8 +373,8 @@ pub(super) fn wear_looks(
             let shape = def.defaults.shape.clone();
             game_content::skins::resolve_look(def, &game_content::skins::Look { shape, ..look })
         };
-        let numbers = worn.iter().flat_map(|worn| worn.items.as_slice());
-        let on = numbers.filter_map(|number| worn_look(*number, items.as_deref(), &item_looks));
+        let on = (worn.iter().flat_map(|worn| worn.each()))
+            .filter_map(|worn| worn_look(worn, items.as_deref(), &item_looks));
         let dressed = def.dressed(&look, on);
         let row = (looks.bodies.get(&look.shape))
             .and_then(|body| body.drawn_row(def, &dressed.look).ok());
@@ -394,14 +394,16 @@ pub(super) fn wear_looks(
     }
 }
 
-/// What the packs of this client say is seen of the item `number` on who wears it.
+/// What the packs of this client say is seen of the item `number` on who wears it, `improved` or not.
 fn worn_look<'a>(
-    number: ItemTypeId,
+    (number, improved): (ItemTypeId, bool),
     items: Option<&Items>,
     looks: &'a ItemLooks,
 ) -> Option<&'a WornLook> {
     let item = items?.0.get(number)?;
-    Some(&looks.0.looks.get(&item.name)?.worn)
+    let look = looks.0.looks.get(&item.name)?;
+    let better = look.worn_improved.as_ref().filter(|_| improved);
+    Some(better.unwrap_or(&look.worn))
 }
 
 /// A slot replaced or removed (the character gone) gives its row back (`Discard`, Bevy 0.20's

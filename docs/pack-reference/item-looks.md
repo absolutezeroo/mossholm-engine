@@ -18,7 +18,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `model` | text | allowed | A `.glb` from the pack's folder. |
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
 | `drawn` | list of [DrawnPictureFile](#drawnpicturefile) | allowed | For an item drawn before it is let go (`drawn` in its file), the pictures it goes through in the hand as it gathers power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most. |
-| `improved` | text | allowed | The picture of a stack that carries an improvement (`rules/improvements/`), in the slots and in the hand, drawn as `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other. |
+| `improved` | text | allowed | The picture of a stack that carries an improvement (`rules/improvements/`), in the slots, in the hand, on the ground and in the air, drawn as `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other. |
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
 | `icon` | [IconPlace](#iconplace) | allowed | How the block it places, or its model, is drawn in a slot; nothing for an item with a picture of its own. |
@@ -28,6 +28,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `breaks` | [LyingMoment](#lyingmoment) | allowed | What is heard and seen where its player stands as its last use is taken, instead of what `assets/ui/items.ron` says of every item; `()` for nothing at all. |
 | `light` | `(…)` of 3 × whole number, 0 to 255 | allowed | The light its own player sees by while holding it: red, green and blue, 0 to 15 each, one less for each block away. An item that places a block has that block's when this is left out. None once worn out. |
 | `worn` | [WornLook](#wornlook) | allowed | What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out. |
+| `worn_improved` | [WornLook](#wornlook) | allowed | The same of one that carries an improvement (`rules/improvements/`), in place of the whole of `worn`. Left out, it is seen as any other. |
 
 ## DrawnPictureFile
 

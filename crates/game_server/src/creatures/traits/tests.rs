@@ -89,7 +89,10 @@ fn a_trait_says_how_much_is_given() {
         panic!("{:?}", creatures.yields);
     };
     let table = "mossholm_survival:clip".into();
-    assert_eq!(given.what, Yields::Table(table, None, 1700));
+    assert_eq!(
+        given.what,
+        Yields::Table(table, crate::creatures::Tool::default(), 1700)
+    );
 }
 
 /// Drawn from its number, the same each time, and all over what there may be.

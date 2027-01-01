@@ -150,6 +150,8 @@ pub(crate) struct Lies {
     pub within: i32,
     /// What it is stuck in, if it is (ADR 0106). Not saved.
     pub stuck: Option<Stuck>,
+    /// Whether something improves it (ADR 0107), for how it is drawn: what it carries never changes while it lies.
+    pub improved: bool,
 }
 
 /// What a stack that flew is stuck in: it stays while that block stops anything.
@@ -785,5 +787,6 @@ fn told(id: LyingId, lies: &Lies) -> Option<LyingStack> {
         at: lies.body.at,
         vel: lies.body.vel,
         points: lies.stuck.map(|stuck| stuck.points),
+        improved: lies.improved,
     })
 }

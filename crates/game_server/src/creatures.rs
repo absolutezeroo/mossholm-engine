@@ -109,6 +109,7 @@ pub(crate) use spawns::Spawns;
 pub(crate) use tell::{KnownCreatures, tell_creatures};
 pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
+pub(crate) use yields::Tool;
 pub(crate) use yields::leave_yields;
 use yields::{Yield, Yields};
 
@@ -1130,7 +1131,7 @@ impl Creatures {
             let cell = creature.state.pos.block();
             let times = creature.mind.gives_so_much(&kind.rules);
             for table in gives {
-                self.leaves_there(cell, Yields::Table(table, None, times));
+                self.leaves_there(cell, Yields::Table(table, Tool::default(), times));
             }
             // With the gauges it was paid with.
             self.write_by(id, now);

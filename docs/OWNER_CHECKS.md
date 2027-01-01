@@ -517,6 +517,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `/give examples_hands:auger`, `/improve examples_hands:bountiful 2`: twice the coal of an ore; its picture turns blue, in the slot, in the hand and for a second player.
     `/improve examples_hands:brisk 3` on another auger: it mines faster, once the server has said so (a moment after it is in hand). `/improve examples_hands:forked` on a bow: two
     more arrows, one on each side, that cannot be picked up. `/lasting` with ingots: the item lasts longer; `/fortune` with gold ingots: one drawn at random. Are the colours and the words of the lines right?
+    `/give mossholm_survival:shears`, `/improve examples_hands:bountiful 2`, on a sheep: twice the wool. The improved auger thrown down keeps its blue picture, on the ground too. With the pack `examples_worn`:
+    gloves worn, then `/improve examples_worn:plated` with them in hand, worn again: steel on the hands, for you and for a second player; the same image in other colours, do they want their own?
     `/apart` with two swords, one worn or improved: does the answer say enough, and is a command the place for it?
     `cargo xtask world-check` on a copy of a world, with an item's `stack: (max: ...)` lowered in a copy of the packs: the chests and players that need more slots.
 11zzzzz. **How dangerous a world is** (ADR 0108), neither built nor tested yet: a world with wolves. `/danger`: "normal", and the three there are. `/danger calm`,

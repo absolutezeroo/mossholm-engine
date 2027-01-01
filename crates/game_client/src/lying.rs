@@ -56,6 +56,8 @@ impl Default for LyingSettings {
 pub(crate) struct Lies {
     pub kind: ItemTypeId,
     pub count: u16,
+    /// Drawn as one that something improves.
+    pub improved: bool,
     body: LyingBody,
     /// Where it was a tick ago.
     before: SubBlockPos,
@@ -72,6 +74,8 @@ pub(crate) struct Lies {
 pub(crate) struct Flies {
     pub kind: ItemTypeId,
     pub count: u16,
+    /// As [`Lies::improved`].
+    pub improved: bool,
     pub from: Vec3,
     pub to: Vec3,
     /// The seconds since it was taken.
@@ -119,10 +123,9 @@ impl Lying {
         self.flying.iter().map(|(&number, flies)| (number, flies))
     }
 
-    /// What flies and is there after the seconds `lasts` gives of its kind.
-    pub fn arrive(&mut self, lasts: impl Fn(ItemTypeId) -> f32) {
-        self.flying
-            .retain(|_, flies| flies.since_s < lasts(flies.kind));
+    /// What flies and is there after the seconds that `lasts` gives of it.
+    pub fn arrive(&mut self, lasts: impl Fn(&Flies) -> f32) {
+        self.flying.retain(|_, flies| flies.since_s < lasts(flies));
     }
 
     fn happens(&mut self, did: LyingDid, kind: ItemTypeId, at: Vec3) {
@@ -159,7 +162,8 @@ impl Lying {
                 let Some(lies) = self.stacks.get_mut(&id) else {
                     return;
                 };
-                let (kind, from) = (lies.kind, lies.drawn(self.turns.part_of(id.0)));
+                let (kind, improved) = (lies.kind, lies.improved);
+                let from = lies.drawn(self.turns.part_of(id.0));
                 let count = lies.count.saturating_sub(left).max(1);
                 lies.count = left;
                 if left == 0 {
@@ -170,6 +174,7 @@ impl Lying {
                     let flies = Flies {
                         kind,
                         count,
+                        improved,
                         from,
                         to: sub_block_to_vec3(to),
                         since_s: 0.0,
@@ -201,6 +206,7 @@ impl Lying {
         let lies = Lies {
             kind: stack.kind,
             count: stack.count.get(),
+            improved: stack.improved,
             body,
             before: stack.at,
             // Stuck, it stays until it is said to move.

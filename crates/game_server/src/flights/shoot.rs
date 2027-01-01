@@ -59,6 +59,8 @@ struct Found {
     /// Where it is taken, if it is taken from its player.
     taken: Option<Ammunition>,
     projectile: u16,
+    /// Whether something improves it.
+    improved: bool,
 }
 
 /// Who throws, and from where.
@@ -111,6 +113,8 @@ pub(super) fn shoot(
                 eyes,
                 sensed: rules_of_mode.sensed,
                 with: Some(one.kind),
+                more: (items.held(one.player, one.stack.0))
+                    .map_or(0, |held| items.betters(held).given),
             },
             eyes: SubBlockPos {
                 y: feet.0.y.saturating_add(eyes),
@@ -216,6 +220,7 @@ impl Throwing<'_, '_, '_> {
         let flies = self.kinds.get(kind).and_then(|item| item.projectile);
         Ok(Found {
             kind,
+            improved: found.is_some_and(|found| self.items.is_improved(one.player, &found)),
             taken: found.filter(|_| !from.free),
             projectile: flies.ok_or("it does not fly")?,
         })
@@ -235,6 +240,7 @@ impl Throwing<'_, '_, '_> {
             kind,
             taken,
             projectile,
+            improved,
         } = found;
         let does = self.rules.does(projectile).ok_or("no such projectile")?;
 
@@ -261,6 +267,7 @@ impl Throwing<'_, '_, '_> {
             body: FlightBody::thrown(from.eyes, input, speed, (spread, draw)),
             by: Some(from.by),
             strength,
+            improved,
             aloft,
         };
         self.flights.launch(leaves(from.input, aloft));

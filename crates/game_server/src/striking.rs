@@ -393,6 +393,7 @@ fn strike(
                     eyes,
                     sensed: rules.sensed,
                     with: id,
+                    more: better.given,
                 },
                 gives: better.struck,
                 wears: (begun.stack.1.zip(costs))

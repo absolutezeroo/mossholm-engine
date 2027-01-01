@@ -666,6 +666,31 @@ fn an_improved_launcher_sends_more_out_of_nothing() {
     }
 }
 
+/// Who sees it is told that it is improved, in the air and where it lies.
+#[test]
+fn one_that_is_improved_is_told_so_while_it_flies_and_lies() {
+    let file = format!(r#"(on: ["{STICK}"], changes: [strike(first: 1, each: 1)])"#);
+    for improves in [false, true] {
+        let mut game = Game::new(&[], &dart("on_block: falls"));
+        improving(game.app.world_mut(), &[("sharp.ron", &file)]);
+        if improves {
+            let asked = ("mossholm_survival:sharp", None);
+            improve(game.app.world_mut(), game.player, 1, asked).unwrap();
+        }
+        game.wall(8);
+        game.holds(1);
+        game.begin(STICK);
+        let flights = game.app.world().resource::<Flights>();
+        let (&id, flies) = flights.flying.iter().next().unwrap();
+        assert_eq!(flies.seen(id, flies.body).improved, improves);
+        game.ticks(6);
+        let lying = game.app.world().resource::<Lying>();
+        let found = lying.within(BlockPos::new(-9, -9, -9), BlockPos::new(9, 9, 9));
+        let lies = lying.get(found[0]).unwrap();
+        assert_eq!((found.len(), lies.improved), (1, improves));
+    }
+}
+
 #[test]
 fn those_beside_go_to_one_side_and_the_other() {
     let ahead = MoveInput {

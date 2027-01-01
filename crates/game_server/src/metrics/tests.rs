@@ -477,6 +477,7 @@ fn the_stacks_that_lie_are_counted() {
         source: None,
         within: SUB_BLOCK_UNITS,
         stuck: None,
+        improved: false,
     };
     lying.put(lies, false).expect("a free slot");
     app.insert_resource(lying);

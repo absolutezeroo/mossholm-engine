@@ -192,13 +192,16 @@ pub(super) fn show_improved(
         return;
     };
     for (inventory, slot, mut hand) in &mut players {
-        let held = inventory.get(slot.0).filter(|held| {
-            let (known, _) = carried(held.data.as_ref(), items.improvements());
-            !known.is_empty()
-        });
+        let held = (inventory.get(slot.0)).filter(|held| is_improved(held.data.as_ref(), &items.0));
         let item = held.and_then(|held| items.id_of(&held.name));
         hand.set_if_neq(ImprovedHand(item));
     }
+}
+
+/// Whether something that the packs have improves the stack of `data`: all that is told of it to who sees it.
+pub(super) fn is_improved(data: Option<&StackData>, items: &ItemRegistry) -> bool {
+    let table = items.improvements();
+    (kept(data).iter()).any(|(name, _)| table.number(name).is_some())
 }
 
 fn next(bytes: &[u8]) -> Option<(&[u8], u8, &[u8])> {

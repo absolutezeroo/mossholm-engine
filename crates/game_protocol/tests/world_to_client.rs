@@ -159,6 +159,7 @@ fn lying() -> impl Strategy<Value = LyingEvent> {
                 yaw: kind,
                 pitch: i8::MIN,
             }),
+            improved: kind % 2 == 0,
         };
         let ends = [
             LyingEnd::Away,
@@ -203,6 +204,7 @@ fn flight() -> impl Strategy<Value = FlightEvent> {
             at,
             vel,
             bounced,
+            improved: bounced % 2 == 0,
         };
         let ended = |how| FlightEvent::Ended { id, at, how };
         match event {
@@ -956,6 +958,7 @@ fn golden_wire_format() {
                         yaw: 300,
                         pitch: -5,
                     }),
+                    improved: true,
                 })])
                 .unwrap(),
             },
@@ -971,6 +974,7 @@ fn golden_wire_format() {
                         at: SubBlockPos::new(0, -4096, 4096),
                         vel: SubBlockPos::new(0, 273, -819),
                         points: None,
+                        improved: false,
                     }),
                     LyingEvent::Moves {
                         id: LyingId(7),
@@ -1020,6 +1024,7 @@ fn golden_wire_format() {
                         at: SubBlockPos::new(6144, 8192, 0),
                         vel: SubBlockPos::new(0, 273, -819),
                         bounced: 0,
+                        improved: true,
                     }),
                     FlightEvent::Here(Flying {
                         id: FlightId(7),
@@ -1028,6 +1033,7 @@ fn golden_wire_format() {
                         at: SubBlockPos::default(),
                         vel: SubBlockPos::default(),
                         bounced: 3,
+                        improved: false,
                     }),
                     FlightEvent::Ended {
                         id: FlightId(1),
@@ -1082,6 +1088,7 @@ fn lying_stacks_are_bounded_by_their_events() {
             yaw: u16::MAX,
             pitch: i8::MIN,
         }),
+        improved: true,
     });
     let message = WorldToClient::Lying {
         events: BoundedList::new(vec![widest; MAX_LYING_EVENTS]).unwrap(),
@@ -1107,6 +1114,7 @@ fn flights_are_bounded_by_their_events() {
         at: far,
         vel: far,
         bounced: u8::MAX,
+        improved: true,
     });
     let message = WorldToClient::Flights {
         events: BoundedList::new(vec![widest; MAX_FLIGHT_EVENTS]).unwrap(),

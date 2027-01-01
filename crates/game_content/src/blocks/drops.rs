@@ -104,8 +104,9 @@ pub struct LootEntry {
     /// What must be so for it to give; nothing is asked without it.
     #[serde(default)]
     pub when: Option<LootWhen>,
-    /// Whether the improvements of the tool that broke the block (`amount_given`) have it give more (false). Only for an
-    /// `item`, never the block's own: placed and broken again, that one would be made out of nothing.
+    /// Whether the improvements of the tool that broke the block, or that was used on the creature or killed it
+    /// (`amount_given`), have it give more (false). Only for an `item`, never the block's own: placed and broken again,
+    /// that one would be made out of nothing.
     #[serde(default)]
     pub improved: bool,
     /// Once it gives, the entries after it are not read.

@@ -151,6 +151,7 @@ impl Present<'_, '_> {
             eyes: self.bodies.of(body).eyes,
             sensed: self.modes.rules(mode).sensed,
             with: None,
+            more: 0,
         })
     }
 

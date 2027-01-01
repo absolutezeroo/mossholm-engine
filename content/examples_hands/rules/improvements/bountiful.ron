@@ -1,6 +1,7 @@
-// Has what says `improved: true` in the `drops` of a block come out in greater number. Never beside `brisk`.
+// Has what says `improved: true` in the `drops` of a block come out in greater number, and a sheep give more wool: the table it is
+// shorn by says so too. Never beside `brisk`.
 (
-    on: ["examples_hands:auger"],
+    on: ["examples_hands:auger", "mossholm_survival:shears"],
     levels: 2,
     excludes: ["examples_hands:brisk"],
     changes: [amount_given(first: 50, each: 50)],

@@ -73,8 +73,8 @@ struct ItemLookFile {
     /// power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most.
     #[serde(default)]
     drawn: Vec<DrawnPictureFile>,
-    /// The picture of a stack that carries an improvement (`rules/improvements/`), in the slots and in the hand, drawn as
-    /// `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other.
+    /// The picture of a stack that carries an improvement (`rules/improvements/`), in the slots, in the hand, on the ground
+    /// and in the air, drawn as `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other.
     #[serde(default)]
     improved: Option<String>,
     /// How the item is held: its size and its place in the hand.
@@ -109,6 +109,10 @@ struct ItemLookFile {
     /// What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out.
     #[serde(default)]
     worn: WornLook,
+    /// The same of one that carries an improvement (`rules/improvements/`), in place of the whole of `worn`. Left out, it is
+    /// seen as any other.
+    #[serde(default)]
+    worn_improved: Option<WornLook>,
 }
 
 /// The picture of an item that has gathered some of its power.
@@ -187,6 +191,8 @@ pub struct ItemLook {
     pub light: Option<Emission>,
     /// On the body of who wears it.
     pub worn: WornLook,
+    /// The same of one that is improved; `None`: as any other.
+    pub worn_improved: Option<WornLook>,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -342,7 +348,13 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
             })?)
         }
     };
-    (read.worn.check()).map_err(|wrong| refused(format!("`worn`: {wrong}")))?;
+    for (field, worn) in [
+        ("worn", Some(&read.worn)),
+        ("worn_improved", read.worn_improved.as_ref()),
+    ] {
+        let checked = worn.map_or(Ok(()), WornLook::check);
+        checked.map_err(|wrong| refused(format!("`{field}`: {wrong}")))?;
+    }
     let ground =
         (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
@@ -358,6 +370,7 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         breaks,
         light,
         worn: read.worn,
+        worn_improved: read.worn_improved,
         file: file.to_owned(),
     })
 }

@@ -112,6 +112,11 @@ fn each_rule_refuses_and_names_the_file() {
             "`worn`: `parts`: `Big Hat`",
         ),
         ("a.ron", r#"(worn: (hides: [""]))"#, "`worn`: `hides`"),
+        (
+            "a.ron",
+            r#"(worn_improved: (hides: [""]))"#,
+            "`worn_improved`: `hides`",
+        ),
         ("a.ron", r#"(worn: (colors: {}))"#, "colors"),
     ] {
         let said = refusal(name, src);
@@ -162,6 +167,7 @@ fn what_is_never_seen_is_told() {
         breaks: None,
         light: None,
         worn: crate::skins::WornLook::default(),
+        worn_improved: None,
         file: "f.ron".to_owned(),
     };
     let told = |looks: &[(&str, ItemDrawn)]| {

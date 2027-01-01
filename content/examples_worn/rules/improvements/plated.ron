@@ -1,0 +1,7 @@
+// Gloves with plates over the fingers: the hands strike harder still. Everybody sees them on who wears them
+// (`worn_improved` of `assets/items/gloves.ron`).
+(
+    on: ["examples_worn:gloves"],
+    levels: 1,
+    changes: [gives("examples_worn:wrapped")],
+)

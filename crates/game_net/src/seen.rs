@@ -70,6 +70,34 @@ pub struct PlayerWorn {
     /// Items of the world's, in the order of the slots they are worn in: of two that would take one place on the
     /// body, the first is seen.
     pub items: BoundedList<ItemTypeId, MAX_WORN>,
+    /// Which of them are improved, a bit for each in the same order, the first the lowest (ADR 0107).
+    pub improved: u32,
+}
+
+// A bit for each.
+const _: () = assert!(MAX_WORN <= u32::BITS as usize);
+
+impl PlayerWorn {
+    /// `worn`, each item with whether it is improved: the first ones, as many as are told.
+    pub fn of(worn: impl IntoIterator<Item = (ItemTypeId, bool)>) -> Self {
+        let (mut items, mut improved) = (Vec::new(), 0);
+        for (at, (item, is)) in (0..).zip(worn.into_iter().take(MAX_WORN)) {
+            items.push(item);
+            improved |= u32::from(is).checked_shl(at).unwrap_or(0);
+        }
+        Self {
+            items: BoundedList::new(items).unwrap_or_default(),
+            improved,
+        }
+    }
+
+    /// Each item worn, with whether it is improved.
+    pub fn each(&self) -> impl Iterator<Item = (ItemTypeId, bool)> {
+        let is = |at| self.improved.checked_shr(at).unwrap_or(0) & 1 == 1;
+        (0..)
+            .zip(self.items.as_slice())
+            .map(move |(at, &item)| (item, is(at)))
+    }
 }
 
 /// The emote a player plays, for itself and the others to draw.

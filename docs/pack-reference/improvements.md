@@ -55,8 +55,8 @@ striking, throwing, working a block or being worn. What consuming it or a recipe
 
 ### `amount_given`
 
-How much more the blocks that its player breaks with it give, in percent, up to 1000: only the things of their
-`drops` that say `improved: true`.
+How much more the blocks that its player breaks with it give, and the creatures they use it on or kill with it, in
+percent, up to 1000: only the things of their `drops`, or of their tables, that say `improved: true`.
 
 | Field | Value | Left out |
 |---|---|---|

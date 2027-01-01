@@ -199,9 +199,16 @@ fn tell_what_plays_for_nothing(
             .name
             .split_once(':')
             .is_some_and(|(pack, _)| here(pack));
-        if own && game_content::skins::packs_of(&look.worn).all(here) {
-            for line in skins.0.def.unknown_to(&look.worn) {
-                warn!("{}: `worn`: {line}", look.file);
+        let improved = look.worn_improved.as_ref();
+        let both = [("worn", Some(&look.worn)), ("worn_improved", improved)];
+        for (field, worn) in both {
+            let Some(worn) = worn.filter(|_| own) else {
+                continue;
+            };
+            if game_content::skins::packs_of(worn).all(here) {
+                for line in skins.0.def.unknown_to(worn) {
+                    warn!("{}: `{field}`: {line}", look.file);
+                }
             }
         }
     }

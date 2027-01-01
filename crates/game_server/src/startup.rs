@@ -1093,6 +1093,8 @@ mod tests {
         assert_eq!(raised(sword, &[(number("honed"), 2)], "lasting"), Some(1));
         assert_eq!(raised(auger, &[(number("brisk"), 1)], "bountiful"), None);
         assert_eq!(raised(auger, &[], "honed"), None);
+        let shears = id("mossholm_survival:shears");
+        assert_eq!(raised(shears, &[], "bountiful"), Some(1));
 
         let recipes = &worldgen.content.recipes;
         let honing = recipes.named("examples_hands:honed_sword").unwrap();

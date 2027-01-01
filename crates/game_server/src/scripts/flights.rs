@@ -70,6 +70,7 @@ impl ScriptFlights<'_> {
             body: FlightBody::towards(from, way, speed),
             by,
             strength: 100,
+            improved: false,
             aloft: None,
         });
         Ok(())

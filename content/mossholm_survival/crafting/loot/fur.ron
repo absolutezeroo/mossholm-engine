@@ -1,6 +1,6 @@
 // Loot table `mossholm_survival:fur` (ADR 0092): what a small one with a fur leaves where it dies (`gives` of its file in `creatures/`).
 (
     entries: [
-        (name: "leather", item: "mossholm_survival:leather", chance: 350),
+        (name: "leather", item: "mossholm_survival:leather", improved: true, chance: 350),
     ],
 )

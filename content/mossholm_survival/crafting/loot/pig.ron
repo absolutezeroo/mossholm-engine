@@ -2,6 +2,6 @@
 (
     entries: [
         // A hunter eats it.
-        (name: "pork", item: "mossholm_survival:pork", count: (1, 3), when: (by: [broken, changed])),
+        (name: "pork", item: "mossholm_survival:pork", improved: true, count: (1, 3), when: (by: [broken, changed])),
     ],
 )
