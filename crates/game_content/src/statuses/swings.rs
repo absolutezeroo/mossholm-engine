@@ -3,11 +3,13 @@
 //! thing, from every value its rules compare a gauge to.
 //!
 //! The server works gauges out from tick to tick in `game_sim`, which this crate may not use: what is played here is
-//! the same rules counted plainly, without what a pack cannot know of (other statuses, modes, paces).
+//! the same rules counted plainly, without what a pack cannot know of (other statuses, modes, paces). A test of
+//! `game_server` plays the same files by both: a change of the rules there is made here too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gauges::{AtMin, GaugeRules, GaugeStatus, GaugeTest, PackGauges};
+use crate::harms::PackHarms;
 
 use super::{Cannot, PackStatuses, StatusRules};
 
@@ -38,16 +40,16 @@ struct Swing<'a> {
 }
 
 impl PackStatuses {
-    /// One line for each status that one of `gauges` gives and that goes on and off by itself.
+    /// One line for each status that one of `gauges` gives and that goes on and off by itself. `harms`: which is a kind of which.
     #[must_use]
-    pub fn swing_notes(&self, gauges: &PackGauges) -> Vec<String> {
+    pub fn swing_notes(&self, gauges: &PackGauges, harms: &PackHarms) -> Vec<String> {
         let mut notes = Vec::new();
         for (giver, rules) in gauges.iter() {
             for given in &rules.gives {
                 let Some(status) = self.0.get(&given.status) else {
                     continue;
                 };
-                let Some(swing) = worst(given, status, gauges) else {
+                let Some(swing) = worst(given, (status, harms), gauges) else {
                     continue;
                 };
                 let doing = (swing.doing).map_or(String::new(), |doing| {
@@ -72,12 +74,13 @@ impl PackStatuses {
 /// The swing of `status`, given as `given` says, that goes on and off the most; the first of those as often.
 fn worst<'a>(
     given: &'a GaugeStatus,
-    status: &StatusRules,
+    (status, harms): (&StatusRules, &PackHarms),
     gauges: &'a PackGauges,
 ) -> Option<Swing<'a>> {
     let played = Played {
         given,
         status,
+        harms,
         gauges: asked(given, gauges),
     };
     let mut doings: Vec<Option<&GaugeTest>> = vec![None];
@@ -195,6 +198,7 @@ impl Goes {
 struct Played<'a, 's> {
     given: &'a GaugeStatus,
     status: &'s StatusRules,
+    harms: &'s PackHarms,
     gauges: BTreeMap<&'a str, &'a GaugeRules>,
 }
 
@@ -309,15 +313,19 @@ impl<'a> Played<'a, '_> {
 
     /// What the status itself leaves of `amount`, when it goes down by `harm`.
     fn left(&self, amount: i32, harm: Option<&str>) -> i64 {
-        let resisted = harm
-            .filter(|_| amount < 0)
-            .and_then(|harm| self.status.resists.get(harm))
+        // It, and those it is a kind of: the loader refuses a loop, and none is without end here.
+        let family = std::iter::successors(harm.filter(|_| amount < 0), |harm| {
+            self.harms.get(harm)?.kind_of.as_deref()
+        });
+        let resisted = (family.take(1 + self.harms.iter().len()))
+            .filter_map(|harm| self.status.resists.get(harm))
+            .max()
             .map_or(0, |percent| i64::from((*percent).min(100)));
         i64::from(amount) * (100 - resisted) / 100
     }
 }
 
-/// Whether `test` holds for a player who does `doing` and nothing else.
+/// Whether `test` holds for a player who does `doing`, and nothing that it does not bring ([`is_also`]).
 fn holds(test: &GaugeTest, doing: Option<&GaugeTest>, goes: &BTreeMap<&str, Goes>) -> bool {
     match test {
         GaugeTest::Gauge {
@@ -331,6 +339,18 @@ fn holds(test: &GaugeTest, doing: Option<&GaugeTest>, goes: &BTreeMap<&str, Goes
         GaugeTest::All(tests) => tests.iter().all(|test| holds(test, doing, goes)),
         GaugeTest::Any(tests) => tests.iter().any(|test| holds(test, doing, goes)),
         GaugeTest::Not(test) => !holds(test, doing, goes),
-        does => doing == Some(does),
+        does => doing.is_some_and(|doing| doing == does || is_also(doing, does)),
     }
+}
+
+/// Whether who does `doing` does `other` as well, on the ground or in a fluid: who sprints walks.
+fn is_also(doing: &GaugeTest, other: &GaugeTest) -> bool {
+    matches!(
+        (doing, other),
+        (GaugeTest::Sprinting, GaugeTest::Walking)
+            | (
+                GaugeTest::Swimming | GaugeTest::Breathless,
+                GaugeTest::InFluid
+            )
+    )
 }

@@ -301,6 +301,15 @@ impl Around<'_> {
         !overlaps_solid(self.world, self.blocks, self.body.aabb(feet))
     }
 
+    /// Whether one of its kind may come into the world at `feet`, for what is under them and what hurts there: the place may
+    /// be too small for it, or wet.
+    pub fn may_come_to(&self, feet: SubBlockPos) -> bool {
+        // What is not loaded stops a body too: it is no floor.
+        self.world.cell(under(feet).block()).is_some()
+            && !self.hurts(feet)
+            && !self.stands_on(feet, &self.ground.never)
+    }
+
     /// Whether a body whose feet are at `feet` is in a fluid of one of `kinds`.
     pub fn stands_in(&self, feet: SubBlockPos, kinds: &BTreeSet<BlockType>) -> bool {
         (self.fluid_in(feet.block()))

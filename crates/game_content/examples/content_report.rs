@@ -369,8 +369,8 @@ fn run() -> Result<bool, String> {
         let burning = recipes.burning_kinds(&loaded.screens, loaded.rules.works.values());
         warnings.extend(recipes.gain_notes(&loaded.items, &burning));
     }
-    if let Ok(statuses) = &statuses {
-        warnings.extend(statuses.swing_notes(&loaded.gauges));
+    if let (Ok(statuses), Ok(harms)) = (&statuses, check_harms(&packs, &loaded)) {
+        warnings.extend(statuses.swing_notes(&loaded.gauges, &harms));
     }
     if let Ok(sounds) = &sounds {
         warnings.extend(sounds.notes(&Languages::merge(&languages)));

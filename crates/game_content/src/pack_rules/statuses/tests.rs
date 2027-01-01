@@ -205,7 +205,8 @@ fn the_shipped_statuses_load() {
     let statuses = load_statuses(&[source], &loaded, &harms).unwrap();
     assert_eq!(statuses.iter().len(), GAME_STATUS_FILES.len());
     // None that a gauge gives goes on and off by itself.
-    assert_eq!(statuses.swing_notes(&loaded.gauges), Vec::<String>::new());
+    let notes = statuses.swing_notes(&loaded.gauges, &harms);
+    assert_eq!(notes, Vec::<String>::new());
 }
 
 /// The shipped fluids ask for a status that is there, and long enough not to be given many times a

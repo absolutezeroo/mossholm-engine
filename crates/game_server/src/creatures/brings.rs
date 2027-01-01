@@ -2,12 +2,12 @@
 //! `leaves` for, and live by their own file from then on. Nobody pays for them but the room of the world: so many around one, so many
 //! in all, and so many that are looked a place for in a tick.
 
-use game_content::creatures::Between;
+use game_content::creatures::{BRINGS_AWAY_RANGE, Between};
 use game_protocol::CreatureId;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::mind::Draws;
-use super::senses::{apart, sees_through};
+use super::senses::may_see;
 use super::way::{Around, Wet, ahead, yaw_to};
 use super::{Came, Comes, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, floor_near};
 
@@ -16,10 +16,9 @@ const AT_ONCE: usize = 8;
 const MOST_WAITING: usize = 256;
 /// How many places are looked at for each that comes.
 const TRIES: usize = 12;
-/// How far around one those of the kind are counted, in blocks.
-const AROUND: f32 = 32.0;
-/// How near a player is to be for it to matter whether one is seen to come, in blocks.
-const SEEN_FROM: f32 = 64.0;
+/// How far around one those of the kind are counted, in blocks: past the farthest that any comes, which is in the middle of
+/// a cell, and up or down from it by as much as [`floor_near`] looks.
+const AROUND: f32 = *BRINGS_AWAY_RANGE.end() + 4.0;
 
 /// Who comes, and how.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -109,15 +108,12 @@ impl Creatures {
                 z: from.z.saturating_add(z),
                 ..from
             };
-            let fits = |&feet: &SubBlockPos| {
-                // What is not loaded stops a body too: it is no floor.
-                let under = SubBlockPos::new(feet.x, feet.y - 1, feet.z).block();
-                land.world.cell(under).is_some()
-                    && is_home(feet)
-                    && !around.hurts(feet)
-                    && !around.stands_on(feet, &around.ground.never)
-            };
-            let Some(feet) = floor_near(land, kind, at.block()).filter(fits) else {
+            let fits = |&feet: &SubBlockPos| is_home(feet) && around.may_come_to(feet);
+            // One that lives in the fluids may be far over their bottom, as who calls it is.
+            let afloat = (around.lives_in(Wet::Swims) && around.has_room(at)).then_some(at);
+            let found = afloat.filter(fits);
+            let Some(feet) = found.or_else(|| floor_near(land, kind, at.block()).filter(fits))
+            else {
                 continue;
             };
             if !self.is_seen(feet, body.eyes, land) {
@@ -128,19 +124,9 @@ impl Creatures {
         seen
     }
 
-    /// Whether nothing stands between a player near enough and a body `tall` that stands at `feet`.
+    /// Whether a player may see a body `tall` that stands at `feet`.
     fn is_seen(&self, feet: SubBlockPos, tall: i32, land: Land<'_>) -> bool {
-        (self.players.iter())
-            .filter(|player| apart(player.feet, feet) <= SEEN_FROM)
-            .any(|player| {
-                [0, tall].into_iter().any(|up| {
-                    sees_through(
-                        (land.world, land.blocks),
-                        (player.feet, player.eyes),
-                        (feet, up),
-                    )
-                })
-            })
+        (self.players.iter()).any(|player| may_see(land, (player.feet, player.eyes), (feet, tall)))
     }
 }
 

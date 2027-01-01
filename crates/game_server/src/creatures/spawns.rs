@@ -29,7 +29,7 @@ use game_worldgen::splitmix64;
 use super::light::{WorldDaylight, level, of_the_sky};
 use super::mind::{Draws, is_between};
 use super::rules::hours;
-use super::senses::{apart, sees_through, turned_from};
+use super::senses::{apart, may_see, turned_from};
 use super::stocks::Population;
 use super::way::{Around, Wet, ahead};
 use super::{
@@ -57,8 +57,6 @@ const UNDER_TOP: i32 = 32;
 const FLUID_ASIDE: i32 = 8;
 /// How far above and below a player the places under something are drawn.
 const DEEP_WITHIN: u32 = 24;
-/// Farther than this from a player, none is seen, in blocks.
-const SEEN_FROM: f32 = 128.0;
 /// How far aside of where a player looks one may be and be seen, in degrees: more than any screen shows.
 const SEEN_ASIDE: f32 = 75.0;
 
@@ -258,32 +256,30 @@ impl Site<'_> {
 
     /// Whether a creature of `kind` may come to stand at `feet`.
     fn fits(&self, kind: &Kind, place: &Place, feet: SubBlockPos) -> bool {
-        let (land, at) = (self.land, feet.block());
+        let at = feet.block();
         let in_height = |(lowest, highest): (i32, i32)| (lowest..=highest).contains(&at.y);
         if !place.height.is_none_or(in_height) {
             return false;
         }
         let stands = self.around(kind, |around| {
-            let is_free = around.has_room(feet) && !around.hurts(feet);
             if let Some(fluids) = &place.fluids {
-                return is_free && around.stands_on(feet, fluids);
+                return around.has_room(feet)
+                    && !around.hurts(feet)
+                    && around.stands_on(feet, fluids);
             }
-            // What is not loaded stops a body too: it is no floor.
-            let under = BlockPos::new(at.x, at.y.saturating_sub(1), at.z);
-            is_free
-                && land.world.cell(under).is_some()
+            around.has_room(feet)
+                && around.may_come_to(feet)
                 && around.wet(feet) == Some(Wet::Dry)
-                && !around.stands_on(feet, &around.ground.never)
                 && (place.on.as_ref()).is_none_or(|on| around.stands_on(feet, on))
         });
         // The dearest last.
         stands
             && (place.under_sky)
-                .is_none_or(|open| self.sky.falls_to(land.world, land.blocks, at) == open)
+                .is_none_or(|open| self.sky.falls_to(self.land.world, self.land.blocks, at) == open)
             && (place.biomes.as_ref()).is_none_or(|biomes| biomes.has(self.biomes(at)))
             && place.lit.is_none_or(|(least, most)| {
                 let falls = of_the_sky(self.daylight, self.hour);
-                (least..=most).contains(&level(land, self.sky, at, falls))
+                (least..=most).contains(&level(self.land, self.sky, at, falls))
             })
     }
 
@@ -326,15 +322,8 @@ struct Near {
 impl Near {
     /// Whether they may see a body `tall` that stands at `feet`.
     fn sees(&self, land: Land<'_>, feet: SubBlockPos, tall: i32) -> bool {
-        apart(self.feet, feet) <= SEEN_FROM
-            && turned_from((self.feet, self.yaw), feet) <= SEEN_ASIDE
-            && [0, tall / 2, tall].into_iter().any(|up| {
-                sees_through(
-                    (land.world, land.blocks),
-                    (self.feet, self.eyes),
-                    (feet, up),
-                )
-            })
+        turned_from((self.feet, self.yaw), feet) <= SEEN_ASIDE
+            && may_see(land, (self.feet, self.eyes), (feet, tall))
     }
 }
 

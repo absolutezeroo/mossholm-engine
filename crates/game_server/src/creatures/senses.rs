@@ -15,12 +15,12 @@ use game_voxel::{
     BlockFlags, BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos, raycast::RayCell,
 };
 
-use super::KindId;
 use super::herd::Herd;
 use super::mind::Ask;
 use super::rules::{Moves, Whom};
 use super::traits::by_traits;
 use super::way::yaw_to;
+use super::{KindId, Land};
 
 /// How many others one knows of.
 pub(super) const MOST_KNOWN: usize = 8;
@@ -341,6 +341,22 @@ pub(super) fn turned_from((from, yaw): (SubBlockPos, u16), to: SubBlockPos) -> f
     }
     let off = yaw_to(x, z).wrapping_sub(yaw).cast_signed();
     f32::from(off.unsigned_abs()) / 65_536.0 * 360.0
+}
+
+/// Farther than this from a player, no body is seen to come, in blocks.
+const SEEN_FROM: f32 = 128.0;
+
+/// Whether a player whose feet are at `from` and whose eyes are `eyes` units over them may see a body `tall` that stands at
+/// `feet`, wherever they look: its feet, its middle or its head. What comes does so where this is not, when it can.
+pub(super) fn may_see(
+    land: Land<'_>,
+    (from, eyes): (SubBlockPos, i32),
+    (feet, tall): (SubBlockPos, i32),
+) -> bool {
+    apart(from, feet) <= SEEN_FROM
+        && [0, tall / 2, tall]
+            .into_iter()
+            .any(|up| sees_through((land.world, land.blocks), (from, eyes), (feet, up)))
 }
 
 /// Whether nothing hides one place from the other, each some units over feet, and all between is loaded.

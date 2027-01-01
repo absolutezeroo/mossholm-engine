@@ -3,25 +3,41 @@
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::{BlockPos, ChunkPos};
 
-use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
+use super::super::tests::{MORNING, Shipped, feet, field, sea, shipped_and};
 use super::*;
 use crate::creatures::CreatureNews;
-use crate::creatures::senses::{Met, Other};
+use crate::creatures::senses::{Met, Other, apart};
 
 /// One that has two or three others come, again and again, with no more than four around it.
 fn callers() -> Shipped {
-    shipped_and(&[
-        (
-            "caller.ron",
-            r#"(body: "cow", does: [
-                (name: "call_them", do: brings(creature: "called", count: (2, 3), most: 4, away: (8, 20), leaves: (beyond: 30)), then: [stand(s: 5)]),
-            ])"#,
-        ),
-        (
-            "called.ron",
-            r#"(body: "cow", does: [(name: "wait", do: stand(s: 1000))])"#,
-        ),
-    ])
+    callers_of(r#"body: "cow""#, "(8, 20)")
+}
+
+/// The same of a `body`, that have them come `away`.
+fn callers_of(body: &str, away: &str) -> Shipped {
+    let caller = format!(
+        r#"({body}, does: [
+            (name: "call_them", do: brings(creature: "called", count: (2, 3), most: 4, away: {away}, leaves: (beyond: 30)), then: [stand(s: 5)]),
+        ])"#
+    );
+    let called = format!(r#"({body}, does: [(name: "wait", do: stand(s: 1000))])"#);
+    shipped_and(&[("caller.ron", &caller[..]), ("called.ron", &called[..])])
+}
+
+fn player_at(feet: SubBlockPos) -> Met {
+    Met {
+        who: Other::Player(game_protocol::PlayerId::new(1).unwrap()),
+        kind: None,
+        feet,
+        eyes: 6636,
+        half: 1229,
+        loud: 0.0,
+        works: 0.0,
+        sneaks: false,
+        is_nothing: false,
+        lit: None,
+        holds: None,
+    }
 }
 
 struct Glade {
@@ -32,9 +48,13 @@ struct Glade {
 
 impl Glade {
     fn new() -> (Self, CreatureId) {
-        let (shipped, world) = (callers(), field());
+        Self::of(callers(), field(), 0)
+    }
+
+    /// One that calls at the height `y` of `world`.
+    fn of(shipped: Shipped, world: VoxelWorld, y: i32) -> (Self, CreatureId) {
         let mut creatures = Creatures::default();
-        let caller = shipped.put(&mut creatures, &world, "caller", 0, 0);
+        let caller = shipped.put_at(&mut creatures, &world, "caller", feet(0, y, 0));
         let glade = Self {
             shipped,
             world,
@@ -91,19 +111,7 @@ fn they_come_where_no_player_sees_them() {
     for (x, y) in (-40..40).flat_map(|x| (0..6).map(move |y| (x, y))) {
         glade.world.set_block(BlockPos::new(x, y, -4), stone);
     }
-    glade.creatures.players = vec![Met {
-        who: Other::Player(game_protocol::PlayerId::new(1).unwrap()),
-        kind: None,
-        feet: feet(0, 0, 6),
-        eyes: 6636,
-        half: 1229,
-        loud: 0.0,
-        works: 0.0,
-        sneaks: false,
-        is_nothing: false,
-        lit: None,
-        holds: None,
-    }];
+    glade.creatures.players = vec![player_at(feet(0, 0, 6))];
     glade.tick(2);
     let came = glade.came();
     assert!(!came.is_empty());
@@ -132,4 +140,69 @@ fn nobody_comes_where_nobody_may() {
         .insert(caller, crate::creatures::harmed::DiesOf::Itself);
     glade.tick(2);
     assert!(glade.came().is_empty());
+}
+
+/// It is seen from as far as one that comes by itself is, and by its middle alone.
+#[test]
+fn one_is_seen_from_far_and_through_a_gap() {
+    let (mut glade, _) = Glade::new();
+    glade.creatures.players = vec![player_at(feet(-50, 0, 0))];
+    let (there, tall) = (feet(30, 0, 0), 3 * SUB_BLOCK_UNITS);
+    let is_seen = |glade: &Glade| {
+        let land = glade.shipped.land(&glade.world);
+        glade.creatures.is_seen(there, tall, land)
+    };
+    assert!(is_seen(&glade), "80 blocks away on a field");
+    let stone = glade.shipped.stone();
+    for (y, z) in (0..6).flat_map(|y| (-3..=3).map(move |z| (y, z))) {
+        glade.world.set_block(BlockPos::new(-10, y, z), stone);
+    }
+    assert!(!is_seen(&glade), "behind a wall");
+    // Half way, the eyes look at the middle of the body through the second block of the wall, at its feet through the first
+    // and at its head through the third.
+    glade
+        .world
+        .set_block(BlockPos::new(-10, 1, 0), game_voxel::BlockId::AIR);
+    assert!(is_seen(&glade), "through the gap");
+}
+
+/// Those that stand a little past where the farthest may come are counted: one is put in the middle of its cell, higher or lower.
+#[test]
+fn those_at_the_end_of_where_they_may_come_are_counted() {
+    let shipped = callers_of(r#"body: "cow""#, "(32, 32)");
+    let (mut glade, _) = Glade::of(shipped, field(), 0);
+    for (x, z) in [(33, 0), (-33, 0), (0, 33), (0, -33)] {
+        let (creatures, world) = (&mut glade.creatures, &glade.world);
+        glade.shipped.put(creatures, world, "called", x, z);
+    }
+    glade.tick(2);
+    assert_eq!(glade.came().len(), 4, "{:?}", glade.came());
+}
+
+/// Far over the bottom of the sea, those that live there come beside who calls them.
+#[test]
+fn those_of_a_fluid_come_far_over_its_bottom() {
+    let shipped = callers_of(r#"body: "trout", ways: (fluids: lives)"#, "(8, 20)");
+    let world = sea(&shipped, 30);
+    let (mut glade, _) = Glade::of(shipped, world, 24);
+    glade.tick(2);
+    let came = glade.came();
+    assert!((2..=3).contains(&came.len()), "{came:?}");
+    assert!(
+        came.iter().all(|(_, at)| at.y > 20 * SUB_BLOCK_UNITS),
+        "{came:?}"
+    );
+}
+
+/// What a tick has to tell is forgotten where nobody hears it, but for the calls.
+#[test]
+fn what_nobody_hears_is_forgotten() {
+    let (mut glade, caller) = Glade::new();
+    glade.tick(2);
+    let creatures = &mut glade.creatures;
+    creatures.renews.push((caller, "m:s".into()));
+    assert!(!creatures.news.is_empty());
+    creatures.nobody_hears();
+    assert!(creatures.news.is_empty() && creatures.renews.is_empty());
+    assert!(creatures.changed.is_empty() && creatures.acted.is_empty());
 }

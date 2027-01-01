@@ -613,9 +613,7 @@ fn all_live(
         }
         ticks.took.push(millis(took));
 
-        // Nobody is told.
-        creatures.changed.clear();
-        creatures.acted.clear();
+        creatures.nobody_hears();
         creatures.called.clear();
         if load.scene == Scene::Panic && tick >= warm_up {
             went_round.goes_on(&creatures, tick - warm_up);
