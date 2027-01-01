@@ -284,8 +284,16 @@ models of `tools/plants/flora.py`:
 
 ## Blocks
 
-Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`: `<wood>_planks.png`, `<wood>_log_side.png`
-and `<wood>_log_top.png` of the eight woods.
+Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`, each by its name, which
+`cargo xtask dist --check` looks for:
+- `acacia_planks.png`, `acacia_log_side.png`, `acacia_log_top.png`
+- `birch_planks.png`, `birch_log_side.png`, `birch_log_top.png`
+- `cherry_planks.png`, `cherry_log_side.png`, `cherry_log_top.png`
+- `dark_oak_planks.png`, `dark_oak_log_side.png`, `dark_oak_log_top.png`
+- `jungle_planks.png`, `jungle_log_side.png`, `jungle_log_top.png`
+- `mangrove_planks.png`, `mangrove_log_side.png`, `mangrove_log_top.png`
+- `oak_planks.png`, `oak_log_side.png`, `oak_log_top.png`
+- `spruce_planks.png`, `spruce_log_side.png`, `spruce_log_top.png`
 
 ## Creatures
 
