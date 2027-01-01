@@ -241,6 +241,14 @@ before anything is laid over; depth, circles and the most items are judged of th
 them too, and the message names the files that changed them (`Names::changed_by`). `PackLoot::changed` keeps
 these files, for the report, `cargo xtask loot` and the biomes. A block's own `drops` are not changed so: its entries may not have a `name`. Tests: `src/loot/tests/changes.rs`.
 
+**Groups of tables** (`src/loot/groups.rs`): `tags/loot/<stem>.ron` declares one, a table joins it by the `tags` of its file, or by those
+of a file that changes it, and `"#pack:group"` in `changes` or `replaces` is each table in it, once, whatever pack it is of: the file's
+own, and those of packs that it knows nothing of, which a creature's group leaves out (`creatures/load/changes.rs`). What is added to a table harms no one
+who did not foresee it, so a `name` that a table of a stranger has already refuses nobody: the entry comes in without its name
+(`Changing::change`, `is_known`). Groups are read before any change is laid, so that a file which joins a table to a group is known to
+all. A file that is not read may have been of any group: the names spoken of through one are then not judged (`unsure`).
+`PackLoot::groups` keeps them, for scripts.
+
 `load_packs` keeps the lists (`LoadedPacks::drops`); `load_loot`, called by the server once the item tags are
 resolved, checks every name in one place (items, tables, tags, classes of tools, states) and that nothing gives
 more than 1,024 items at once. `unknown_biomes` asks for the biomes once the land is known. Neither hashed nor

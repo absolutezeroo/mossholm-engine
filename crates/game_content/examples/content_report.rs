@@ -767,12 +767,14 @@ fn read_loot(
 ) -> Result<game_content::loot::PackLoot, String> {
     let tags = read_item_tags(packs, loaded)?;
     let files = read_folders(packs, "crafting/loot")?;
+    let groups = read_folders(packs, "tags/loot")?;
     let mut tables = Vec::with_capacity(packs.len());
-    for (pack, files) in packs.iter().zip(&files) {
+    for ((pack, files), tags) in packs.iter().zip(&files).zip(&groups) {
         tables.push(game_content::loot::LootSource {
             dir: &pack.texts.dir,
             manifest: manifest_of(pack, loaded)?,
             files,
+            tags,
         });
     }
     game_content::loot::load_loot(&tables, loaded, tags).map_err(|e| e.to_string())

@@ -1350,6 +1350,18 @@ mod tests {
         let files = &changed.changed[table];
         assert_eq!(files.len(), 1);
         assert!(files[0].ends_with("crafting/loot/lost_bells.ron"));
+        // Those of a group at once, and a table of its own in one of the game's.
+        for table in &changed.groups["mossholm_survival:fish"] {
+            let files = &changed.changed[table];
+            assert!(
+                files[0].ends_with("crafting/loot/swallowed_bells.ron"),
+                "{table}"
+            );
+        }
+        assert_eq!(changed.groups["mossholm_survival:fish"].len(), 3);
+        assert!(
+            changed.groups["mossholm_survival:animals"].contains("examples_creatures:pack_donkey")
+        );
     }
 
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of

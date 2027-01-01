@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:songbird` (ADR 0092): what a small bird leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:animals"],
     entries: [
         (name: "feather", item: "mossholm_survival:feather", improved: true, chance: 600),
     ],

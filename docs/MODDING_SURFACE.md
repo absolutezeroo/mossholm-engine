@@ -172,12 +172,13 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Drops and recipes
 
-- **Files**: `loot`, `recipes`, `recipe_kinds`
+- **Files**: `loot`, `loot-tags`, `recipes`, `recipe_kinds`
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
 - **Other packs**: add recipes, replace or remove one with `replaces`. Of a table of a pack they depend on, add entries, put one
   in the place of another or take it away by its `name` (`changes`, with `instead` and `without`), replace or empty the whole (`replaces`),
-  all in a file of `crafting/loot/`. Tables are named there one by one: there is no group of them. Two that say one thing of a table
-  otherwise, or both add a `last`, are refused, unless one depends on the other. An entry without a `name`, and one
+  all in a file of `crafting/loot/`. Tables are named there one by one, or by a group, `"#pack:name"`
+  (`tags/loot/`), which reaches every table in it, those of packs that the file knows nothing of too. A table joins a group from its own
+  file or by one that changes it. Two that say one thing of a table otherwise, or both add a `last`, are refused, unless one depends on the other. An entry without a `name`, and one
   choice of a `one_of`, are only changed with all that is around them. The `drops` of a block are its own file's: no other pack
   changes them (`MS-07`), but for the table they may name, or by a script.
 - **Scripts**: `recipes`; made by `items.craft` and `containers.craft`; asked before a player makes one with `items.on_crafting`,

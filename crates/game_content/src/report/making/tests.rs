@@ -3,7 +3,8 @@
 use super::*;
 use crate::report::{Change, ContentReport, compare_reports};
 use crate::test_support::{
-    GAME_DIR, GAME_LOOT_FILES, GAME_MANIFEST, shipped, shipped_item_tags, shipped_recipes,
+    GAME_DIR, GAME_LOOT_FILES, GAME_LOOT_TAG_FILES, GAME_MANIFEST, shipped, shipped_item_tags,
+    shipped_recipes,
 };
 
 fn way(by: &str, takes: &[&[&str]], gives: &[&str]) -> WayReport {
@@ -156,6 +157,7 @@ fn shipped_making(loaded: &LoadedPacks, recipes: &RecipeTable) -> Making {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_LOOT_FILES,
+        tags: &GAME_LOOT_TAG_FILES,
     };
     let loot = crate::loot::load_loot(&[source], loaded, shipped_item_tags(loaded)).unwrap();
     let land = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");

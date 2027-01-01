@@ -151,3 +151,20 @@ theirs, or none. Such a file is no table itself.
   has twenty fields to name.
 - Depth, circles and the most items are judged of the tables once changed, by 64 files each at most and to 256 entries. The
   `drops` of a block stay its own file's; what several packs are to add to goes in a table.
+
+### Amendment (2027-01-01): groups of tables, and scripts that read and draw
+
+On the owner's word, as part of finishing what packs cannot do with items.
+
+- `tags/loot/<name>.ron` declares a group, which tables join from their own file (`tags`) or by a file that changes them. `changes`
+  and `replaces` take `"#pack:group"`: each table in it, those that come later too.
+- A group reaches every table in it, of packs that the file's own knows nothing of too, where ADR 0097 keeps a change of creatures to
+  the packs depended on. A deed or a gauge put on a strange creature may break what its author relied on; one more entry of a table
+  breaks nothing, and "a tooth now and then of any animal" is meant for animals nobody has heard of. To leave one table out, a
+  pack names the others one by one; to be left out, a table does not join.
+- What a name that such a stranger's table has already would refuse is added without its name: neither pack could have known. A table
+  that the pack does depend on, named or reached by a group, refuses it as before.
+- A script reads the tables as they are once changed, and draws from one (`loot.all`, `in_group`, `entries`, `draw`; script API
+  0.37.0). A draw makes nothing and tells nobody: what comes out is given by the commands that there are, whole or in a
+  transaction, so that no second way makes items. It is the server's own chance, as for a creature that dies; a block's own list,
+  which is in no table, is not read.

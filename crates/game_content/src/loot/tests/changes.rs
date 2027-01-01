@@ -10,6 +10,7 @@ struct Mod<'a> {
     needs: &'a [&'a str],
     blocks: &'a [(&'a str, &'a str)],
     loot: &'a [(&'a str, &'a str)],
+    groups: &'a [(&'a str, &'a str)],
 }
 
 /// The pack whose tables the others change.
@@ -37,6 +38,7 @@ const BASE: Mod<'static> = Mod {
         ),
         ("sack.ron", r#"(entries: [(table: "base:pods")])"#),
     ],
+    groups: &[],
 };
 
 /// A pack `id` that depends on `needs`, with these files in `crafting/loot/`.
@@ -109,6 +111,7 @@ fn load_as_listed(mods: &[Mod<'_>]) -> Result<PackLoot, String> {
             dir,
             manifest,
             files: one.loot,
+            tags: one.groups,
         })
         .collect();
     load_loot(&sources, &loaded, ItemTags::default()).map_err(told)
@@ -303,6 +306,163 @@ fn a_table_is_replaced_or_emptied() {
     let loot = load_mods(&[BASE, one]).unwrap();
     assert!(entries(&loot, "base:pods").is_empty());
     assert!(entries(&loot, "base:sack").is_empty());
+}
+
+/// A pack with a group of tables, `herd:beasts`: two of its own are in it, one is not.
+const HERD: Mod<'static> = Mod {
+    id: "herd",
+    needs: &[],
+    blocks: &[],
+    loot: &[
+        (
+            "goat.ron",
+            r#"(tags: ["herd:beasts"], entries: [(name: "horn", item: "herd:gem"), (name: "hide", item: "herd:gem", chance: 7)])"#,
+        ),
+        (
+            "ox.ron",
+            r#"(tags: ["herd:beasts"], entries: [(name: "hide", item: "herd:gem", chance: 8)])"#,
+        ),
+        ("egg.ron", r#"(entries: [(item: "herd:gem")])"#),
+    ],
+    groups: &[("beasts.ron", r#"(description: "What walks.")"#)],
+};
+
+/// A change of a group is one of each of its tables, those of a pack that its own knows nothing of too, and of no other.
+#[test]
+fn a_change_of_a_group_reaches_every_table_in_it() {
+    let tooth = r##"(changes: ["#herd:beasts", "herd:ox"], entries: [(name: "tooth", item: "one:gem", chance: 5)])"##;
+    let its = [("teeth.ron", tooth)];
+    let one = changing("one", &["herd"], &its);
+    let boar = r#"(tags: ["herd:beasts"], entries: [(item: "late:gem")])"#;
+    let its = [("boar.ron", boar)];
+    let late = changing("late", &["herd"], &its);
+    let loot = load_mods(&[HERD, one, late]).unwrap();
+    // Once, one that is named beside its group too.
+    let goat = listed(&[("tooth", 5), ("horn", 1_000), ("hide", 7)]);
+    assert_eq!(entries(&loot, "herd:goat"), goat);
+    assert_eq!(
+        entries(&loot, "herd:ox"),
+        listed(&[("tooth", 5), ("hide", 8)])
+    );
+    let boar = listed(&[("tooth", 5), ("late:gem", 1_000)]);
+    assert_eq!(entries(&loot, "late:boar"), boar);
+    assert_eq!(entries(&loot, "herd:egg"), listed(&[("herd:gem", 1_000)]));
+    let beasts = ["herd:goat", "herd:ox", "late:boar"].map(str::to_owned);
+    let groups = BTreeMap::from([("herd:beasts".to_owned(), BTreeSet::from(beasts))]);
+    assert_eq!(loot.groups, groups);
+
+    // What takes a place or goes does in those that have it; a table is emptied with the others.
+    let rest = r##"(changes: ["#herd:beasts"], without: ["horn"], instead: [(name: "hide", item: "one:gem", chance: 1)])"##;
+    let its = [("x.ron", rest)];
+    let loot = load_mods(&[HERD, changing("one", &["herd"], &its), late]).unwrap();
+    assert_eq!(entries(&loot, "herd:goat"), listed(&[("hide", 1)]));
+    assert_eq!(entries(&loot, "late:boar"), listed(&[("late:gem", 1_000)]));
+    let none = [("x.ron", r##"(replaces: ["#herd:beasts"])"##)];
+    let loot = load_mods(&[HERD, changing("one", &["herd"], &none), late]).unwrap();
+    assert!(entries(&loot, "herd:ox").is_empty() && entries(&loot, "late:boar").is_empty());
+}
+
+/// Two packs that know nothing of each other may choose one name for an entry: both give, and neither is refused. A pack
+/// that knows the table is.
+#[test]
+fn a_name_that_a_strangers_table_has_already_refuses_nobody() {
+    let tooth =
+        r##"(changes: ["#herd:beasts"], entries: [(name: "tooth", item: "one:gem", chance: 5)])"##;
+    let its = [("teeth.ron", tooth)];
+    let boar =
+        r#"(tags: ["herd:beasts"], entries: [(name: "tooth", item: "late:gem", chance: 9)])"#;
+    let boar = [("boar.ron", boar)];
+    let late = changing("late", &["herd"], &boar);
+    // Said by two packs alike, it is there once.
+    let one = changing("one", &["herd"], &its);
+    let loot = load_mods(&[HERD, one, late]).unwrap();
+    let both = listed(&[("one:gem", 5), ("tooth", 9)]);
+    assert_eq!(entries(&loot, "late:boar"), both);
+    let again = changing("two", &["herd", "one"], &its);
+    let loot = load_mods(&[HERD, one, again, late]).unwrap();
+    assert_eq!(entries(&loot, "late:boar"), both);
+    let error = load_mods(&[HERD, changing("one", &["herd", "late"], &its), late]).unwrap_err();
+    assert!(
+        error.contains("`late:boar` has an entry named `tooth` already"),
+        "{error}"
+    );
+}
+
+/// A pack puts the tables of another in a group, its own or that of a third, without touching what they give.
+#[test]
+fn a_change_puts_tables_in_a_group() {
+    let joins = r#"(changes: ["base:pods"], tags: ["one:greens"])"#;
+    let one = Mod {
+        groups: &[("greens.ron", "()")],
+        ..changing("one", &["base"], &[("joins.ron", joins)])
+    };
+    let adds = [(
+        "x.ron",
+        r##"(changes: ["#one:greens"], entries: [(item: "two:gem", chance: 3)])"##,
+    )];
+    let loot = load_mods(&[BASE, one, changing("two", &["one"], &adds)]).unwrap();
+    assert_eq!(entries(&loot, "base:pods")[0], ("two:gem".to_owned(), 3));
+    assert_eq!(entries(&loot, "base:pods").len(), 4);
+}
+
+#[test]
+fn each_mistake_about_a_group_is_told() {
+    for (text, said) in [
+        (
+            r##"(changes: ["#herd:birds"], entries: [(item: "one:gem")])"##,
+            "`changes`: no loaded pack has the group of tables `herd:birds`",
+        ),
+        (
+            r##"(changes: ["#beasts"], entries: [(item: "one:gem")])"##,
+            "`beasts` is no name of a group of tables",
+        ),
+        (
+            r##"(replaces: ["#base:greens"])"##,
+            "does not depend on `base`",
+        ),
+        (
+            r##"(changes: ["#herd:beasts"], without: ["hid"])"##,
+            "no table it changes has an entry named `hid`",
+        ),
+        (
+            r#"(tags: ["herd:birds"], entries: [(item: "one:gem")])"#,
+            "`tags`: no loaded pack has the group of tables `herd:birds`",
+        ),
+        (
+            r#"(tags: ["herd:beasts", "herd:beasts"], entries: [(item: "one:gem")])"#,
+            "`tags` names `herd:beasts` twice",
+        ),
+        (
+            r#"(replaces: ["herd:ox"], tags: ["herd:beasts"])"#,
+            "`tags` is for a table",
+        ),
+        (
+            r##"(changes: ["#herd:beasts"], tags: ["herd:beasts"])"##,
+            "are named one by one",
+        ),
+    ] {
+        let its = [("x.ron", text)];
+        let error = load_mods(&[HERD, changing("one", &["herd"], &its)]).unwrap_err();
+        assert!(error.contains(said), "{text}: {error}");
+    }
+    // A group whose file is wrong is there all the same: what names it is not at fault.
+    let broken = Mod {
+        groups: &[("beasts.ron", "(what: 1)")],
+        ..HERD
+    };
+    let error = load_mods(&[broken]).unwrap_err();
+    assert!(
+        error.contains("content/herd/tags/loot/beasts.ron"),
+        "{error}"
+    );
+    assert_eq!(
+        error
+            .lines()
+            .filter(|line| line.contains("content/"))
+            .count(),
+        1,
+        "{error}"
+    );
 }
 
 /// The same thing said otherwise by two packs is refused, both files named, unless one depends on the other: it then

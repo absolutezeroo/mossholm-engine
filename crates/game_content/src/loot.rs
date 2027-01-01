@@ -1,7 +1,8 @@
 //! What is given at random (ADR 0092). `crafting/loot/<name>.ron` ([`LootTable`]) is the table `pack:name`: a list
 //! of entries that several blocks, a rule or another table give from. A block's own list is in its file
 //! (`drops`, [`BlockDrops`]). A file may instead say what the tables of other packs give (the module `changes`): what is
-//! loaded is the tables once changed.
+//! loaded is the tables once changed. `tags/loot/<name>.ron` ([`LootTagFile`]) declares a group of tables, for these files to
+//! aim at (the module `groups`).
 //!
 //! The server's alone: neither in the content hash nor sent, since it tells what a client is not to
 //! know. Read after the packs are loaded, so that every name is checked in one place ([`load_loot`]): the
@@ -22,6 +23,7 @@ use crate::worldgen::{WorldgenSettings, biomes_of};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
 mod changes;
+mod groups;
 #[cfg(test)]
 mod tests;
 
@@ -61,6 +63,13 @@ pub const MAX_LOOT_CHANGED_ENTRIES: usize = 256;
 /// )
 /// ```
 ///
+/// or of every table of a group, those of packs that it knows nothing of too:
+///
+/// ```ron
+/// // content/other/crafting/loot/teeth.ron: a tooth now and then of any animal
+/// (changes: ["#mymod:animals"], entries: [(item: "other:tooth", chance: 50)])
+/// ```
+///
 /// Several files may add to one table, and all of it holds. Two that say one thing of it otherwise (an entry of the
 /// same name, or the whole table for one of them), or that both add an entry with a `last`, are refused, unless the
 /// pack of one depends on the pack of the other, which then comes first. The order in which packs load decides
@@ -70,12 +79,14 @@ pub const MAX_LOOT_CHANGED_ENTRIES: usize = 256;
 pub struct LootFile {
     /// What it gives: each entry is read in this order, and gives or not by itself. A table has one at least. With
     /// `changes`, what is added to each of the tables, read before their own entries, so that none of their `last`
-    /// hides it: a `name` that one of them has already is refused, unless `without` takes that one away. With
-    /// `replaces`, all that the tables give from then on.
+    /// hides it: a `name` that one of them has already is refused, unless `without` takes that one away. In a table of
+    /// a pack that this one does not depend on, reached by its group, it is added all the same, without its `name`.
+    /// With `replaces`, all that the tables give from then on.
     #[serde(default)]
     pub entries: Vec<LootEntry>,
     /// Tables whose entries this file changes, `pack:name`, of packs that this one depends on directly, 64 at most:
-    /// `without` goes first, then `instead`, then `entries`. When a file adds an entry with a `last`, all that it adds
+    /// `without` goes first, then `instead`, then `entries`. Or `"#pack:name"`, every table of that group, whatever pack
+    /// it is of, this one's own too. When a file adds an entry with a `last`, all that it adds
     /// is read after what the files without one add: that `last` stops the table's own entries, and never these.
     #[serde(default)]
     pub changes: Vec<String>,
@@ -88,10 +99,26 @@ pub struct LootFile {
     #[serde(default)]
     pub without: Vec<String>,
     /// Tables that give what this file says in place of what they gave, `pack:name`, of packs that this one depends
-    /// on directly, 64 at most. Without `entries`, they give nothing. What gives from them needs no change. A file has
-    /// `changes` or `replaces`, not both.
+    /// on directly, 64 at most, or `"#pack:name"` for every table of a group. Without `entries`, they give nothing.
+    /// What gives from them needs no change. A file has `changes` or `replaces`, not both.
     #[serde(default)]
     pub replaces: Vec<String>,
+    /// The groups that this table is of, `pack:name`, files of `tags/loot/` of this pack or of one it depends on: what
+    /// changes a group then changes it. With `changes`, the groups that the tables named there join; those are then
+    /// named one by one. A file that `replaces` has none.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Contents of a `tags/loot/<name>.ron` file: the group `pack:name` of loot tables, which each joins from its own file,
+/// `tags: ["pack:name"]`, or by the `tags` of a file that `changes` it. A file that changes or replaces tables names the
+/// group `"#pack:name"`, and a script lists them with `loot.in_group`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LootTagFile {
+    /// What its tables have in common, for whoever reads the pack.
+    #[serde(default)]
+    pub description: String,
 }
 
 impl LootFile {
@@ -117,11 +144,13 @@ pub struct PackLoot {
     pub tables: BTreeMap<String, LootTable>,
     /// The files that changed each table, for those that other packs changed.
     pub changed: BTreeMap<String, Vec<String>>,
+    /// The tables of each group, both by name.
+    pub groups: BTreeMap<String, BTreeSet<String>>,
     /// The tags that the entries name.
     pub tags: ItemTags,
 }
 
-/// One pack's `crafting/loot/` folder as the caller read it.
+/// One pack's `crafting/loot/` and `tags/loot/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct LootSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -129,6 +158,8 @@ pub struct LootSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `tags/loot/`.
+    pub tags: &'a [(S, S)],
 }
 
 /// One file as it was read.
@@ -157,7 +188,9 @@ pub fn load_loot<S: AsRef<str>>(
         .map(|manifest| manifest.id.as_str())
         .map(|id| (id, pack_set(&manifests, [id])))
         .collect();
-    let Made { tables, changed } = changes::all_made(&written, &broken, &needs, &mut errors);
+    let groups = groups::read(packs, &written, &broken, &mut errors);
+    let Made { tables, changed } =
+        changes::all_made(&written, &broken, &groups, &needs, &mut errors);
 
     let names = Names {
         loaded,
@@ -217,6 +250,7 @@ pub fn load_loot<S: AsRef<str>>(
             blocks: blocks.collect(),
             tables,
             changed,
+            groups,
             tags,
         })
     } else {
@@ -476,15 +510,17 @@ fn file_problems(says: &LootFile) -> Vec<String> {
         instead,
         without,
         replaces,
+        tags,
     } = says;
     let mut found = Vec::new();
     if !entries.is_empty() {
         found.extend(loot_problems(entries));
     } else if !says.is_of_others() {
         found.push("no `entries`: it gives nothing".to_owned());
-    } else if replaces.is_empty() && instead.is_empty() && without.is_empty() {
+    } else if replaces.is_empty() && instead.is_empty() && without.is_empty() && tags.is_empty() {
         found.push(
-            "`changes`: it says nothing, neither `entries`, `instead` nor `without`".to_owned(),
+            "`changes`: it says nothing, neither `entries`, `instead`, `without` nor `tags`"
+                .to_owned(),
         );
     }
     if !instead.is_empty() {
@@ -502,10 +538,18 @@ fn file_problems(says: &LootFile) -> Vec<String> {
     if !without.is_empty() && changes.is_empty() {
         found.push("`without` is for the tables that it `changes`, and it names none".to_owned());
     }
+    if !tags.is_empty() {
+        if !replaces.is_empty() {
+            found.push("`tags` is for a table, or for those that it `changes`".to_owned());
+        } else if changes.iter().any(|name| name.starts_with('#')) {
+            found.push("`tags`: the tables that join a group are named one by one".to_owned());
+        }
+    }
     for (field, names) in [
         ("changes", changes),
         ("without", without),
         ("replaces", replaces),
+        ("tags", tags),
     ] {
         if names.len() > MAX_LOOT_ENTRIES {
             let count = names.len();

@@ -100,8 +100,9 @@ pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/r
 /// `content/mossholm_survival/world/structures/` (ADR 0094).
 pub static GAME_STRUCTURE_FILES: Files =
     LazyLock::new(|| read("mossholm_survival/world/structures"));
-/// `content/mossholm_survival/crafting/loot/` and `tags/items/` (ADR 0092).
+/// `content/mossholm_survival/crafting/loot/`, `tags/loot/` and `tags/items/` (ADR 0092).
 pub static GAME_LOOT_FILES: Files = LazyLock::new(|| read("mossholm_survival/crafting/loot"));
+pub static GAME_LOOT_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/tags/loot"));
 pub static GAME_ITEM_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/tags/items"));
 /// `content/mossholm_survival/crafting/recipes/` and `crafting/recipe_kinds/` (ADR 0092).
 pub static GAME_RECIPE_FILES: Files = LazyLock::new(|| read("mossholm_survival/crafting/recipes"));

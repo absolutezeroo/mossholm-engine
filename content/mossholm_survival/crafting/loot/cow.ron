@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:cow` (ADR 0092): what a cow leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:animals"],
     entries: [
         // A hunter eats it.
         (name: "beef", item: "mossholm_survival:beef", improved: true, count: (1, 3), when: (by: [broken, changed])),

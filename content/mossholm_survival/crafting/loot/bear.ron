@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:bear` (ADR 0092): what a bear leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:animals"],
     entries: [
         (name: "leather", item: "mossholm_survival:leather", improved: true, count: (2, 3)),
     ],
