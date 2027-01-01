@@ -1,7 +1,7 @@
 # Gauges, harm and statuses: plan
 
 What measures a body (life, breath, hunger, stamina, warmth...), what harms it, and what lasts on
-it for a time. Decision: ADR 0086 (Proposed). What the files of G1 to G3
+it for a time. Decision: ADR 0086. What the files of G1 to G3
 hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `docs/specs/scripting.md`.
 
 ## The files of a pack

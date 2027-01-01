@@ -94,12 +94,12 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0083 | [Particles are effects described by packs, and simulated on the client's processor](0083-particles-are-effects-of-packs-the-client-simulates.md) | Proposed (2026-12-26) |
 | 0084 | [Sounds are described by packs, started by what the client sees, and heard through the world's own blocks](0084-sounds-are-described-by-packs-and-the-client-works-out-how-t.md) | Proposed (2026-12-26) |
 | 0085 | [The card skips what the land hides, by cutting the opaque pass in two](0085-the-card-skips-what-the-land-hides-by-cutting-the-opaque-pas.md) | Proposed (2026-12-26) |
-| 0086 | [Gauges, harm and statuses are pack data the server judges, that scripts may read and change](0086-gauges-harm-and-statuses-are-pack-data-judged-by-the-server.md) | Proposed (2026-12-26) |
+| 0086 | [Gauges, harm and statuses are pack data the server judges, that scripts may read and change](0086-gauges-harm-and-statuses-are-pack-data-judged-by-the-server.md) | Accepted (2027-01-01) |
 | 0087 | [The sides of a chunk that face away are left out, by drawing a run of its indices](0087-the-sides-of-a-chunk-that-face-away-are-left-out-by-drawing-a-run-of-its-indices.md) | Proposed (2026-12-26) |
-| 0088 | [A container's stacks belong to its cell, not to its block](0088-a-container-s-stacks-belong-to-its-cell-not-to-its-block.md) | Proposed (2026-12-26; amended 2026-12-27: spilled when its block goes) |
+| 0088 | [A container's stacks belong to its cell, not to its block](0088-a-container-s-stacks-belong-to-its-cell-not-to-its-block.md) | Accepted (2027-01-01; amended 2026-12-27: spilled when its block goes) |
 | 0089 | [The work behind the frame shares a number of places, counted from the machine](0089-the-work-behind-the-frame-shares-a-number-of-places.md) | Proposed (2026-12-26) |
 | 0090 | [A whole block's face takes eight bytes a corner, and every index two](0090-a-whole-block-s-face-takes-eight-bytes-a-corner.md) | Accepted (2026-12-27; amended 2026-12-27: by mesh without lamp light) |
-| 0091 | [Stacks lying in the world belong to their chunk, and are told by messages](0091-stacks-lying-in-the-world-belong-to-their-chunk.md) | Proposed (2026-12-27) |
+| 0091 | [Stacks lying in the world belong to their chunk, and are told by messages](0091-stacks-lying-in-the-world-belong-to-their-chunk.md) | Accepted (2027-01-01) |
 | 0092 | [Drops and recipes are pack data, and recipes name a kind of place](0092-drops-and-recipes-are-pack-data-and-recipes-name-a-kind-of-place.md) | Proposed (2026-12-27) |
 | 0093 | [What a field does is worked out on both sides, from an index of the fields by chunk](0093-what-a-field-does-is-worked-out-on-both-sides-from-an-index-by-chunk.md) | Proposed (2026-12-27) |
 | 0094 | [A structure built block by block is looked for around its core, which remembers how far it is right](0094-a-structure-is-looked-for-around-its-core.md) | Proposed (2026-12-27) |
@@ -107,13 +107,13 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0096 | [A creature belongs to its chunk, moves by a player's inputs, and is told by messages](0096-a-creature-belongs-to-its-chunk-moves-by-a-player-s-inputs-and-is-told-by-messages.md) | Accepted (2027-01-01) |
 | 0097 | [A creature picks among the deeds of its file, by rank then by weight](0097-a-creature-picks-among-the-deeds-of-its-file-by-rank-then-by-weight.md) | Accepted (2027-01-01) |
 | 0098 | [A block keeps an amount of one fluid, and the block that wants it moves it](0098-a-block-keeps-an-amount-of-one-fluid-and-the-block-that-wants-it-moves-it.md) | Proposed (2026-12-27) |
-| 0099 | [A mode is a file of rules, and each player is in one](0099-a-mode-is-a-file-of-rules-and-each-player-is-in-one.md) | Proposed (2026-12-27) |
-| 0100 | [What is worn lies in slots of the player that packs declare](0100-what-is-worn-lies-in-slots-of-the-player-that-packs-declare.md) | Proposed (2026-12-27) |
+| 0099 | [A mode is a file of rules, and each player is in one](0099-a-mode-is-a-file-of-rules-and-each-player-is-in-one.md) | Accepted (2027-01-01) |
+| 0100 | [What is worn lies in slots of the player that packs declare](0100-what-is-worn-lies-in-slots-of-the-player-that-packs-declare.md) | Accepted (2027-01-01) |
 | 0101 | [Who is struck is found by the server, in what the attacker saw](0101-who-is-struck-is-found-by-the-server-in-what-the-attacker-saw.md) | Accepted (2026-12-28) |
 | 0102 | [What a player does to a creature is a rule of its file, and what comes of it is saved with it](0102-what-a-player-does-to-a-creature-is-a-rule-of-its-file.md) | Accepted (2027-01-01) |
 | 0103 | [Small life that only makes a place alive is each client's own](0103-small-life-that-only-makes-a-place-alive-is-each-clients-own.md) | Accepted (2027-01-01) |
 | 0104 | [A failing script loses its event, and a pack out of commands waits](0104-a-failing-script-loses-its-event-and-a-noisy-pack-waits.md) | Accepted (2026-12-31) |
 | 0105 | [What died in a region is counted, and time makes it up](0105-what-died-in-a-region-is-counted-and-time-makes-it-up.md) | Accepted (2027-01-01) |
-| 0106 | [What flies is a function both sides know](0106-what-flies-is-a-function-both-sides-know.md) | Proposed (2026-12-31) |
-| 0107 | [What improves a stack is a file, which the stack carries by name](0107-what-improves-a-stack-is-a-file-the-stack-carries-by-name.md) | Proposed (2027-01-01) |
+| 0106 | [What flies is a function both sides know](0106-what-flies-is-a-function-both-sides-know.md) | Accepted (2027-01-01) |
+| 0107 | [What improves a stack is a file, which the stack carries by name](0107-what-improves-a-stack-is-a-file-the-stack-carries-by-name.md) | Accepted (2027-01-01) |
 | 0108 | [How dangerous a world is, is a file of the packs, changed any day](0108-how-dangerous-a-world-is-is-a-file-of-the-packs-changed-any-day.md) | Proposed (2027-01-01) |

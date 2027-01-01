@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2027-01-01)
 date: 2026-12-26
 decision-makers: the owner
 consulted: none
@@ -38,7 +38,7 @@ Each cell is read on demand, not with its chunk.
 > stacks by the cell to make loss and duplication impossible by construction, accepting that
 > stacks can wait unseen under a cell that holds no container.
 
-### Amendment (2026-12-27, pending the owner's approval)
+### Amendment (2026-12-27, accepted 2027-01-01)
 
 Stacks may now lie in the world (ADR 0091), so a container that goes **spills** them: the cell still owns them
 until then, and each is moved to the ground of its cell, never made anew.
@@ -50,7 +50,7 @@ until then, and each is moved to the ground of its cell, never made anew.
   again, and when they cannot be read.
 - It may still not be moved by a rule of the content.
 
-### Amendment (2026-12-28, pending the owner's approval)
+### Amendment (2026-12-28, accepted 2027-01-01)
 
 A stack that holds stacks is opened as a container is, on a screen with slots `from: Held`, when its player uses it in
 hand.

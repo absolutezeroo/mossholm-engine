@@ -11,7 +11,7 @@ Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a
 
 # ADR-0031: Commands, capabilities and ranked roles, noclip and spectator
 
-> Amended by ADR 0099 (proposed, 2026-12-27): there is no closed `GameMode`. A mode is a pack's file of rules, `PlayerMode` its number on each player; a world that allows cheats no longer makes blocks free, it allows commands. Hiding a spectator from the others is still to be made.
+> Amended by ADR 0099 (2026-12-27): there is no closed `GameMode`. A mode is a pack's file of rules, `PlayerMode` its number on each player; a world that allows cheats no longer makes blocks free, it allows commands. Hiding a spectator from the others is still to be made.
 
 ## Context and problem statement
 

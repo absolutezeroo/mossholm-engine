@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2027-01-01)
 date: 2026-12-27
 decision-makers: the owner
 consulted: none
@@ -74,14 +74,14 @@ stacks pass a tenth of the bytes of its players' positions.
 
 None for the owner: how long they lie, and how far they are told, are settings.
 
-### Amendment (2026-12-31, pending the owner's approval): a stack moves as its item says
+### Amendment (2026-12-31, accepted 2027-01-01): a stack moves as its item says
 
 An item's `lies` has a `motion` (weight, how much of it is out of a fluid or that it sinks, bounce, how it slides) and a `joins_within`. The motion is a
 parameter of `step_lying`, so it is hashed and sent with the item's type (content hash 42); the rest of the section stays the server's. Each value is bounded
 so that a stack still comes to rest, which is what keeps one at rest free: no more than 80 percent of it out of a fluid, no more than 90 of its speed kept at
 a bounce, and no bounce for what is only held against a block.
 
-### Amendment (2027-01-01, pending the owner's approval): a stack may be left alone by blocks
+### Amendment (2027-01-01, accepted 2027-01-01): a stack may be left alone by blocks
 
 Scripts are asked before a player picks a stack up, not before a block does: a block gathers with nobody near, for as long as
 something lies in its box, and a question each time would be paid by a server with no player about (ADR 0029). So the blocks are
