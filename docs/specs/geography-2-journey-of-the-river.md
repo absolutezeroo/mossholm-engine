@@ -347,6 +347,16 @@ Where the code went otherwise than the tasks above, and why.
 - **Names are the salts** of pools and mouths: one thing less to keep unique.
 - **`meander` has a default** (no bend) and is written over whole by a pack, as `shore` is.
 
+## What the gates said (2027-01-01)
+
+- **Tests**: all 7,612 pass at `5d764fa94`.
+- **Map**, seeds 42 and 7: flood plain 3.8 and 4.1 % of the land, marsh 3.6 and 3.1, bog 2.7 and 2.2, glacier 0.3; 59 and 67 deltas.
+  Of the journeys of 4 km or more, 99 % and more cross 3 regions (90 and 87 before) and 19 and 24 % begin in the cold; 3 and 2 begin in a
+  desert, where none was wanted. 19 and 14 rivers begin without a pool (0 and 1 before), on the heights, where none has room.
+- **Cost**: a cold chunk went from 2.5 to 4.05 ms. Each of the 1,800 places where a tree might stand around it asked the fields of the
+  marsh, of the flood plain and of the delta, for a tree of another region; the region is asked first since. To measure again.
+- **The walk**: the owner's, to come.
+
 ## Before delivery 3
 
 What a reading for upkeep found, in the order to do it, once the tests of this delivery pass. None of it changes a block.

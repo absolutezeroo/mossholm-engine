@@ -116,6 +116,29 @@ fn the_highest_priority_wins_then_the_name() {
     }
 }
 
+/// Asked of some biomes only, the answer is the same as by the biome there: for a region, for a place, for one
+/// that is not there, and for both.
+#[test]
+fn a_column_is_of_the_biomes_it_has() {
+    let placed = generator(vec![
+        place("t:one", &["core:plains"], "one", 0),
+        place("t:two", &["core:plains", "core:desert"], "two", 1),
+    ]);
+    let count = with(Vec::new()).biomes.len() + 2;
+    let mut seen = [0; 2];
+    for (x, z) in places_to_look_at() {
+        let own = usize::from(placed.sampler.land_biome(x, z).0);
+        for asked in 0..count {
+            let both = [asked, (asked + 1) % count];
+            let biomes: Vec<bool> = (0..count).map(|biome| both.contains(&biome)).collect();
+            let found = placed.sampler.land_is_of(x, z, &biomes);
+            assert_eq!(found, both.contains(&own), "({x}, {z}): {own} in {both:?}");
+        }
+        seen[usize::from(own + 2 >= count)] += 1;
+    }
+    assert!(seen.iter().all(|&n| n > 100), "{seen:?}");
+}
+
 /// Its own ground, written by the chunks, and the same answer in a chunk, for a column alone, in an
 /// estimate and in a far tile.
 #[test]
