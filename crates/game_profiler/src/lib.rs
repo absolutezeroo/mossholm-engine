@@ -15,6 +15,8 @@
 //! used. It is process-wide on purpose: in single player the client and the integrated server
 //! share one clock, so their times compare directly.
 
+#![warn(clippy::too_many_arguments)]
+
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub mod capture;

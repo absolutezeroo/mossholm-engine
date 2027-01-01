@@ -19,6 +19,8 @@
 //! [`TickBatch`]; a player's stacks come with its load), the creatures of each chunk (ADR 0096), and what mods' scripts keep (ADR 0050:
 //! [`ModWrite`] in the same batch, all of it read at start-up).
 
+#![warn(clippy::too_many_arguments)]
+
 mod batch;
 mod chunk;
 mod creature;

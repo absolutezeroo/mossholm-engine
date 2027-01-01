@@ -480,6 +480,10 @@ fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of one file, in the order it has them"
+)]
 fn block_file(
     first_line: &str,
     block: &str,

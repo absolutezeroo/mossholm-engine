@@ -82,6 +82,8 @@
 //!   ([`world_report`]).
 //!
 //! Deliberately dependency-free.
+
+#![warn(clippy::too_many_arguments)]
 #![expect(
     clippy::print_stdout,
     reason = "a command-line tool: stdout is its output, there is no `tracing` subscriber"

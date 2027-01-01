@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 27,
+    version: 28,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -82,11 +82,18 @@
                 points: [(x: -0.1, y: 0.0), (x: 0.0, y: 0.12), (x: 0.15, y: 0.08), (x: 0.5, y: -0.1)],
             ),
         ]),
-        // What each place gives the watercourses, 1 being an ordinary one: few rivers in a desert.
-        "mossholm_survival:rain": spline(
-            of: field("mossholm_survival:air_humidity"),
-            points: [(x: -0.8, y: 0.25), (x: 0.0, y: 1.0), (x: 0.8, y: 1.6)],
-        ),
+        // What each place gives the watercourses, 1 being an ordinary one: few rivers in a desert, and much on the
+        // heights. Water leaves them on every side: with no more than elsewhere, every river would begin at their feet.
+        "mossholm_survival:rain": min([
+            const(4.0),
+            sum([
+                spline(
+                    of: field("mossholm_survival:air_humidity"),
+                    points: [(x: -0.8, y: 0.25), (x: 0.0, y: 1.0), (x: 0.8, y: 1.6)],
+                ),
+                product([const(3.0), field("mossholm_survival:massif")]),
+            ]),
+        ]),
         // Patches of ground, a house or a garden wide.
         "mossholm_survival:ground_patches": noise(salt: Some("mossholm_survival:ground_patches"), period: 24.0, octaves: 2),
         // Above 0 in the middle of some of them, about a tenth of the ground.
@@ -412,7 +419,7 @@
         ]),
         // High and cold enough for the snow never to go: where rivers begin in the ice.
         "mossholm_survival:is_icy": product([
-            spline(of: field("mossholm_survival:course_level"), points: [(x: 60.0, y: 0.0), (x: 65.0, y: 1.0)]),
+            spline(of: field("mossholm_survival:massif"), points: [(x: 0.2, y: 0.0), (x: 0.3, y: 1.0)]),
             spline(of: field("mossholm_survival:air_temperature"), points: [(x: -0.5, y: 1.0), (x: -0.45, y: 0.0)]),
         ]),
         "mossholm_survival:is_glacier": product([

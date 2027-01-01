@@ -2,6 +2,8 @@
 //! `.glb`, on the CPU like that of a block, then kept as any picture. A model may be heavy: what is drawn of it is copied,
 //! up to a bound, and drawn by a task. The model is let go of once it is.
 
+use std::sync::Arc;
+
 use bevy::ecs::system::SystemParam;
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::image::ImageSampler;
@@ -131,7 +133,7 @@ impl ItemModels<'_, '_> {
 #[derive(Default)]
 struct Model {
     parts: Vec<Part>,
-    pictures: HashMap<AssetId<Image>, Image>,
+    pictures: HashMap<AssetId<Image>, Arc<Image>>,
 }
 
 struct Part {
@@ -151,7 +153,9 @@ impl Model {
                 culled: part.culled,
                 paint: Paint::Texture {
                     colour: part.colour,
-                    texture: part.texture.and_then(|texture| pictures.get(&texture)),
+                    texture: (part.texture)
+                        .and_then(|texture| pictures.get(&texture))
+                        .cloned(),
                     alpha: part.alpha,
                 },
             })
@@ -214,7 +218,9 @@ impl HeldAssets<'_> {
                     if pixels > MOST_PIXELS {
                         return None;
                     }
-                    model.pictures.insert(texture.id(), picture.clone());
+                    model
+                        .pictures
+                        .insert(texture.id(), Arc::new(picture.clone()));
                 }
                 let Some(triangles) = triangles(mesh, place, None) else {
                     continue;
@@ -234,7 +240,7 @@ impl HeldAssets<'_> {
 }
 
 /// `pieces` in a picture, as large as it holds them, each side as bright as in the world. `None` for nothing.
-fn draw(pieces: &[Piece<'_>], place: IconPlace, look: &ShadingLook) -> Option<Image> {
+fn draw(pieces: &[Piece], place: IconPlace, look: &ShadingLook) -> Option<Image> {
     let [x, y, z] = place.turn.unwrap_or(TURN).map(f32::to_radians);
     let turn = Quat::from_rotation_z(z) * Quat::from_rotation_x(x) * Quat::from_rotation_y(y);
     let corners = || {

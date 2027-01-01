@@ -12,6 +12,8 @@
 //! surface layers. Shore blocks at and below sea level, and a world floor. Runs on the server
 //! only; clients receive chunks. Rules: `crates/game_worldgen/AGENTS.md`.
 
+#![warn(clippy::too_many_arguments)]
+
 mod biome;
 mod build;
 mod caves;

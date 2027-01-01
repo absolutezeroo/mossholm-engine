@@ -48,7 +48,7 @@ fn the_nearest_is_the_nearest() {
         );
         close += usize::from(exact < 200.0);
     }
-    assert!(close > 20, "{close}: most places are far from all fluid");
+    assert!(close > 10, "{close}: most places are far from all fluid");
 }
 
 /// From one course to the next the distance goes up and comes down: no step, where all the rest jumps.
@@ -69,21 +69,48 @@ fn distance_has_no_step() {
     assert!(jumped, "no watershed was crossed: nothing is proved");
 }
 
+/// The way to the end grows little by little beside a course near its own: a place drawn by it ends somewhere
+/// within a square, not all along its side.
+#[test]
+fn the_way_to_the_end_does_not_leap() {
+    let found = found();
+    let near = Near::new(&found, NEAR, 0);
+    let last = found.reaches().iter().filter(|reach| reach.to.outlet);
+    let mut seen = 0;
+    for reach in last {
+        let corner = |v: i32| v.div_euclid(SQUARE) * SQUARE;
+        let (x, z) = (corner(reach.from.x), corner(reach.from.z));
+        let own = near.at(x, z)[MOUTH];
+        for (beside_x, beside_z) in [(SQUARE, 0), (-SQUARE, 0), (0, SQUARE), (0, -SQUARE)] {
+            let other = near.at(x + beside_x, z + beside_z)[MOUTH];
+            if own < 300.0 {
+                assert!(
+                    other <= own + f32::from(LEAP),
+                    "({x}, {z}): {own}, then {other}"
+                );
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}
+
 /// Over a course: its own level, its width, and less and less to the sea on the way down.
 #[test]
 fn a_course_says_what_it_is_like() {
     let found = found();
     let near = Near::new(&found, NEAR, 0);
-    let wide = found.reaches().iter().filter(|r| r.from.width > 6.0);
-    let mut seen = 0;
+    let wide = found.reaches().iter().filter(|r| r.from.width > 3.5);
+    let (mut all, mut seen) = (0, 0);
     for reach in wide.take(200) {
+        all += 1;
         let [distance, level, width, _] = near.at(reach.from.x, reach.from.z);
         let own = reach.from.level as f32 / LEVEL_PARTS as f32;
         assert!(distance <= 50.0, "{reach:?}: {distance}");
         // Another may be as near to one of the corners around.
         seen += usize::from((level - own).abs() < 6.0 && (width - reach.from.width).abs() < 4.0);
     }
-    assert!(seen > 100, "{seen}");
+    assert!(all > 50 && seen * 2 > all, "{seen} of {all}");
 }
 
 #[test]

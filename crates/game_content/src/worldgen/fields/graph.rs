@@ -136,6 +136,7 @@ impl FieldGraph {
             fields,
             biomes,
             fluid,
+            highest: shape.height.range.1,
             climate: None,
             nodes: Vec::new(),
             bounds: Vec::new(),
@@ -297,6 +298,8 @@ struct Builder<'a> {
     fields: &'a BTreeMap<String, FieldNode>,
     biomes: &'a [BiomeSettings],
     fluid: KnownCourses<'a>,
+    /// The land never stands higher.
+    highest: f32,
     /// `None` while the climate itself is resolved, then its axes (`None` for a refused one).
     climate: Option<[Option<usize>; 3]>,
     nodes: Vec<GraphNode>,

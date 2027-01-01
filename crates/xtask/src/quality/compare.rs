@@ -4,6 +4,8 @@
 //! with the same code are the same, moved or renamed: its length is no news, and does not disappear either.
 //! With most of its lines alone, that is likely and said so. The rest came or went.
 
+mod copies;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::revision::Revision;
@@ -263,6 +265,8 @@ pub fn compare(before: &Revision, after: &Revision) -> Comparison {
         .extend(new_numbers(&old.constants, &new.constants));
     let twice = told_twice(&found.functions, &new.functions);
     found.signals.extend(twice);
+    let copied = copies::copied_runs(&found.functions, &old.functions, &new.functions);
+    found.signals.extend(copied);
     found.links = new_links(before, after, &found.functions);
     for (file, source) in &after.files {
         let same = (before.files.get(file)).is_some_and(|was| was.text == source.text);
@@ -606,13 +610,18 @@ fn new_numbers(before: &[Named<'_, Constant>], after: &[Named<'_, Constant>]) ->
         .collect()
 }
 
-/// The functions the change wrote whose code is another's too.
-fn told_twice(functions: &[Changed], after: &[Named<'_, Function>]) -> Vec<Signal> {
-    let written: BTreeSet<(&str, usize)> = (functions.iter())
+/// The functions the change wrote, each by its file and its line.
+fn written(functions: &[Changed]) -> BTreeSet<(&str, usize)> {
+    (functions.iter())
         .filter(|changed| !changed.same_code)
         .filter_map(|changed| changed.after.as_ref())
         .map(|now| (now.file.as_str(), now.line))
-        .collect();
+        .collect()
+}
+
+/// The functions the change wrote whose code is another's too.
+fn told_twice(functions: &[Changed], after: &[Named<'_, Function>]) -> Vec<Signal> {
+    let written = written(functions);
     let mut by_code: BTreeMap<u64, Vec<&Named<'_, Function>>> = BTreeMap::new();
     for named in after {
         if named.view == View::Shipped && named.of.code.len() >= TOLD_TWICE {

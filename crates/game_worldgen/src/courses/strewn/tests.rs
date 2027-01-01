@@ -150,7 +150,32 @@ fn a_kind_does_not_move_those_before_it() {
     assert!(of(&turned, 0).len() > of(&both, 1).len());
 }
 
-/// The fields know them as any other fluid, and no pool is where what follows the fluid changed the land.
+/// No pool is where what follows the courses changed the land: felt in its turn, it would move its own ground.
+#[test]
+fn a_lone_pool_keeps_out_of_the_valleys() {
+    let valleys = pass::relief::valleys();
+    let bare = WorldgenSettings {
+        course_relief: Vec::new(),
+        ..valleys.clone()
+    };
+    let bare = WorldGenerator::new(42, &bare, &registry()).unwrap();
+    // Of the courses alone: a pool has a ceiling of its own once it is there.
+    let ceiling = FieldSampler::new(42, &valleys, "t:ceiling")
+        .unwrap()
+        .unwrap();
+    let mut settings = valleys.clone();
+    settings.courses.as_mut().unwrap().pools = vec![kind("t:a")];
+    let courses = pass::courses(42, &settings);
+    let pools = courses.lone_pools();
+    assert!(pools.len() > 50, "{}", pools.len());
+    for pool in pools {
+        let was = bare.estimate(pool.x, pool.z).surface as f32;
+        let most = ceiling.at(pool.x, pool.z);
+        assert!(most > was - 1.0, "{pool:?}: {was} brought down to {most}");
+    }
+}
+
+/// The fields know them as any other fluid.
 #[test]
 fn the_fields_feel_a_lone_pool() {
     let mut settings = land(&[kind("t:a")]);

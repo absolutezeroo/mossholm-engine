@@ -1,0 +1,48 @@
+// What water makes of the land, by a second pack: pools where no river runs, the green around them, and a mouth in two
+// arms for rivers too narrow for the game's deltas. Format: `docs/pack-reference/worldgen-fragments.md`.
+(
+    fields: {
+        // Where the pools may be: the middle of the red hills. The courses are found with it, so it may not read them.
+        "examples_land:is_deep_red": sum([biome(name: "examples_land:red_hills", fade: 0.1), const(-0.5)]),
+        // Above 0 up to 48 blocks from any fluid: a pool of ours, one of the game's, a river. `course(..)` is read on a
+        // grid of 64 blocks: nothing much finer than this can be drawn with it.
+        "examples_land:is_waterside": sum([const(48), product([const(-1), course(distance)])]),
+    },
+    biomes: [
+        (
+            // A place: no climate of its own, it takes over a part of the regions it is `within`.
+            name: "examples_land:waterside",
+            // The game strews its reeds and sends its frogs to what is wet, without a file that names this place.
+            tags: ["mossholm_survival:wet", "mossholm_survival:open"],
+            place: Some((within: ["examples_land:red_hills", "core:savanna"], where: "examples_land:is_waterside")),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:clay",
+            layers: [(block: "mossholm_survival:clay", thick: 3)],
+        ),
+    ],
+    courses: Some((
+        pools: [
+            (
+                name: "examples_land:red_pool",
+                cell: 256,
+                chance: 0.7,
+                where: Some("examples_land:is_deep_red"),
+                radius: (6.0, 14.0),
+                depth: 3.0,
+                uneven: 8.0,
+            ),
+        ],
+        mouths: [
+            (
+                name: "examples_land:fork",
+                // After the game's deltas, which so keep every river wide enough for them.
+                priority: -1,
+                width_from: 7.0,
+                reach: (90.0, 180.0),
+                arms: (2, 2),
+                depth: 1.5,
+                rise: 1.5,
+            ),
+        ],
+    )),
+)

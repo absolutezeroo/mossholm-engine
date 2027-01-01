@@ -60,7 +60,7 @@ Contents of `worldgen.ron`. Shortened example (the shipped file has every field)
 | `biomes` | list of [BiomeSettings](#biomesettings) | refused | Nearest climate box wins; inside several, the smallest, then the first in this list. |
 | `surface` | list of [SurfaceRule](#surfacerule) | allowed | What covers a column before its biome and the shore are asked; left out, nothing. |
 | `courses` | [CourseSettings](#coursesettings) | allowed | Where fluid runs down to the sea; left out, no course. |
-| `course_relief` | list of [ShapeChange](#shapechange) | allowed | What changes the `shape` once the courses are found, by fields that may read them (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order but its own, before a course digs its bed; where the courses go does not depend on it. At most 64. |
+| `course_relief` | list of [ShapeChange](#shapechange) | allowed | What changes the `shape` once the courses are found, by fields that may read them (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order but its own, before a course digs its bed; where the courses go does not depend on it. At most 64. A `raise` beside a course raises the floor of the sea beyond its mouth too, and may shut it in: give it a `mask` that is 0 where the land is low. |
 | `features` | [FeatureSettings](#featuresettings) | allowed | Features (ADR 0015 amendment of 2026-12-20); left out, none. |
 | `caves` | [CaveSettings](#cavesettings) | allowed | Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the terrain alone, as before caves existed. |
 | `veins` | list of [VeinSettings](#veinsettings) | allowed | Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none: the rock is the `default_block` alone. |
@@ -260,7 +260,7 @@ distance jump half way from one course to another: what reads them comes to noth
 | `distance` | Blocks to its edge, 0 over it, give or take half a square of the grid; `courses.near` where there is none. |
 | `level` | The height it stands at; the sea level where there is none. |
 | `width` | How wide that course is there, in blocks; 0 for a hollow, a pool, and where there is none. |
-| `mouth` | Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and where there is none. |
+| `mouth` | Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and where there is none. Beside a course that ends nearer, at most 1,024 more than that one's. |
 
 ## ClimateFields
 
@@ -518,7 +518,7 @@ the land lets it. It stands one block under the lowest of the land it covers.
 |---|---|---|---|
 | `name` | text | refused | `namespace:name`, unique among the pools and the heads: what another pack replaces or removes it by, and what its places are drawn from: renamed, it lies elsewhere. |
 | `priority` | whole number | allowed | -1000 to 1000: where two would be too near each other, the one of the higher priority is there, then the first by name. |
-| `cell` | whole number, 0 or more | refused | The side of the squares, 128 to 1024 blocks, a power of two. |
+| `cell` | whole number, 0 or more | refused | The side of the squares, 128 to 1024 blocks, a power of two. Over all the kinds at most 524,288 squares try (`chance`): as many as two kinds of 128 blocks with a chance of 1. |
 | `chance` | number | `1.0` | How many of the squares try to have one, 0 to 1. |
 | `where` | text | allowed | A field without `course`: its middle only lies where it is above 0. Left out, anywhere. |
 | `radius` | `(…)` of number, number | refused | The smallest and the largest, from the middle to the farthest edge, 3 to 64 blocks. The smallest is tried where a larger one has no room. |

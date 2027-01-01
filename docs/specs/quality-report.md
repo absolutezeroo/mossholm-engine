@@ -12,6 +12,7 @@ to read: it fails for nothing it finds. What must hold is checked where it was (
 | R3 | The ten changes below read, false alarms and misses noted, the limits set by them (CQ-10) | done 2026-12-30 |
 | R4 | What of it fails the CI | nothing, agreed by the owner on 2027-01-01: see the end |
 | R5 | What grew over a week, blocks deep in one another, what each signal asks (CQ-13 of `CODE_QUALITY_AND_MAINTAINABILITY.md`) | written 2027-01-01 |
+| R6 | Runs of code copied among other lines (CQ-18) | written 2027-01-01 |
 
 ## What is compared
 
@@ -58,6 +59,7 @@ None fails the command. Those that ask the most come first.
 | wide struct | shipped, gets to 15 named fields, or had them and gets 5 or more: everything moved into one value |
 | number in the code | a constant with a number comes in the shipped code of `game_server` or `game_sim`, under a name and value that were not there: perhaps a pack should say it (`docs/MODDING_SURFACE.md`). Not one named `DEFAULT_`, `MAX_`, `MIN_` or `MOST_`: a setting or a bound |
 | same code twice | a function the change wrote, of 8 lines of code or more, that is another's word for word |
+| copied run | 45 words of code in a row or more, marks counted, that a function the change wrote has as another: a rule copied among other lines. Once for all that have it. Not code that moved, nor a list without a `;`, nor two copies changed alike |
 | new link | a domain names another for the first time; with the functions that got branches in the modules that were there. A domain that comes is one line, with all its links |
 | ways round | a group of domains that all lead to one another is new, grew, or joins two; with the shortest way |
 
@@ -108,6 +110,16 @@ for `begin_step`, `kind`, `load_packs` and `load_items` only.
 
 Lengths and depths were compared with those of a parser (tree-sitter) for the 26,063 functions of `48f194875`: every length is the same,
 and three depths differ, where a `match` is inside a condition.
+
+## What the copied runs were tried on
+
+On 2027-01-01, with a script of the same rule before it was written in `xtask`, on commits of 2026-12-28 to 2027-01-01 drawn by lot.
+
+- It finds the three copies that the plan names and nothing had told: whose player a command acts on (`beaf72cc5`, `b7214b1a8`), a rule
+  for each state of a block (`f6becbf4a`), and what is checked of a save (`beaf72cc5`, `e8a880ab9`).
+- At 50 words, 80 commits gave 11 signals, one of no interest: a rename made in two copies that were there. It is left out since.
+- At 45, 40 other commits gave 2. The ten that had the most gave 22, four of them at most of little interest.
+- It misses a rule written again in other words: the gauges of `statuses/swings.rs`, say. That takes a reader.
 
 ## What may fail the CI
 

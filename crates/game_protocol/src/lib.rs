@@ -6,6 +6,7 @@
 //! Rules: see `crates/game_protocol/AGENTS.md` and `docs/adr/0004-serialization.md`.
 //! This crate does not depend on Bevy and must never panic on network input.
 #![warn(clippy::indexing_slicing)]
+#![warn(clippy::too_many_arguments)]
 
 mod appearance;
 mod biomes;

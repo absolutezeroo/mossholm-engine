@@ -674,8 +674,8 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
     );
 }
 
-/// The example of a land (`content/examples_land`): its region joins the game's, in the groups it says, and moves
-/// nothing of the others, whatever other pack is there.
+/// The example of a land (`content/examples_land`): its region and its place join the game's, in the groups they
+/// say, its pools and its mouth the game's own, and move nothing of the others, whatever other pack is there.
 #[test]
 fn the_example_land_joins_the_game() {
     let base = base();
@@ -684,8 +684,17 @@ fn the_example_land_joins_the_game() {
         "examples_land/world/worldgen/red_hills.ron",
         include_str!("../../../../../content/examples_land/world/worldgen/red_hills.ron"),
     );
+    let water = source(
+        "examples_land",
+        "examples_land/world/worldgen/red_pools.ron",
+        include_str!("../../../../../content/examples_land/world/worldgen/red_pools.ron"),
+    );
     let glade = source("mymod", "mymod/world/worldgen/glade.ron", GLADE);
-    for fragments in [&[land][..], &[land, glade], &[glade, land]] {
+    for fragments in [
+        &[land, water][..],
+        &[land, water, glade],
+        &[glade, land, water],
+    ] {
         let merged = merge_worldgen(&base, fragments, &registry()).unwrap();
         assert_eq!(merged.biomes[..base.biomes.len()], base.biomes);
         let hot = merged.biomes.iter();
@@ -702,6 +711,16 @@ fn the_example_land_joins_the_game() {
         );
         assert_ne!(merged.shape.height.value, base.shape.height.value);
         assert_eq!(merged.shape.height.range, base.shape.height.range);
+
+        let wet = merged.biomes.iter();
+        let mut wet = wet.filter(|biome| biome.is_named("#mossholm_survival:wet"));
+        assert!(wet.any(|biome| biome.name == "examples_land:waterside"));
+        let (own, game) = (merged.courses.unwrap(), base.courses.as_ref().unwrap());
+        assert_eq!(own.pools.len(), game.pools.len() + 1);
+        // The game's deltas are tried first: theirs is every river wide enough.
+        let mouths = crate::worldgen::course_mouths(&own.mouths);
+        let mouths: Vec<&str> = mouths.iter().map(|mouth| mouth.name.as_str()).collect();
+        assert_eq!(mouths, ["mossholm_survival:delta", "examples_land:fork"]);
     }
 }
 
@@ -743,4 +762,25 @@ fn a_pack_brings_a_place_changes_one_and_takes_one_away() {
     assert_eq!(changed.biomes.len(), game.biomes.len());
     let gone = merged(&game, r#"(disable: ["core:hollow"])"#);
     assert_eq!(top(&gone, "core:hollow"), None);
+}
+
+/// The places the game ships are named by its rules and its plants: a pack takes one away by the field that
+/// says where it is.
+#[test]
+fn a_pack_takes_a_shipped_place_away_by_its_field() {
+    let game = base();
+    let places = game.biomes.iter().filter_map(|biome| biome.place.as_ref());
+    let masks: Vec<&str> = places.map(|place| place.mask.as_str()).collect();
+    assert!(masks.len() >= 7, "{masks:?}");
+    for mask in masks {
+        let text = format!(r#"(fields: {{ "{mask}": const(0) }})"#);
+        let fragment = source("mymod", "mymod/world/worldgen/gone.ron", &text);
+        let land = merge_worldgen(&game, &[fragment], &registry()).unwrap();
+        let graph = land.field_graph().unwrap();
+        assert_eq!(
+            graph.bounds(graph.field(mask).unwrap()),
+            Some((0.0, 0.0)),
+            "{mask}"
+        );
+    }
 }

@@ -6,7 +6,8 @@
 //!   reach to the middle of the next, a curve that the node between pulls. What joins at a node
 //!   leaves it by one line, so branches meet without a corner.
 //! - **Meanders.** Where a reach goes down by nothing two more corners stand between its nodes, one on each
-//!   side of it, when the settings ask (`meander`). A reach with steps stays straight: they are cut across it.
+//!   side of it, when the settings ask (`meander`). A reach with steps stays straight: they are cut across it. So does the last
+//!   one before the sea: its arms leave from its line.
 //! - **Steps.** A reach goes down in whole blocks, where the land under it does: a block at a
 //!   time on a slope, all at once where it breaks. Each step is a straight cut across the
 //!   reach's longer axis, whatever its direction: a ragged edge would need rocks all along
@@ -80,10 +81,12 @@ pub(crate) struct Winding {
 }
 
 impl Winding {
-    /// The two corners that bend `reach`, in blocks; `None` where it stays straight.
+    /// The two corners that bend `reach`, in blocks; `None` where it stays straight: where it goes down, and where
+    /// it meets the sea, since its arms leave from its line (`mouths`).
     fn corners(&self, reach: &Reach) -> Option<[(i32, i32); 2]> {
         let (from, to) = (&reach.from, &reach.to);
-        if from.width < self.width_from || whole(from.level) != whole(to.level) {
+        let goes_down = whole(from.level) != whole(to.level);
+        if from.width < self.width_from || goes_down || to.outlet {
             return None;
         }
         let by = ((to.x - from.x) as f32, (to.z - from.z) as f32);

@@ -340,6 +340,10 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Files**: `worldgen`, `worldgen-fragments`
 - **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it. A biome and a surface rule say what is under their
   top block, one filler or `layers` (8 of them, 31 blocks in all).
+  A biome with a `place` has no climate: it takes over the part of the regions it is `within` where a field is above 0. What water is near
+  is a field too (`course(distance)`, `level`, `width`, `mouth`), and `course_relief` is what it makes of the land. The courses say what they
+  begin with (`heads`, each with its `where`), the pools that no river feeds (`pools`), the mouths in several arms (`mouths`) and how
+  slow rivers wind (`meander`).
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one, and a biome of
@@ -347,12 +351,18 @@ What is written here was read in the two references and in the code on 2026-12-3
   A relief or a noise multiplied by a field that says where costs nothing where that field is 0, if the field is the first factor of
   the `product`. A biome that a field weighs (`biome(name: ..)`: the dunes of the desert, the terraces of the savanna and their neighbours) is taken away with
   that field written over, or the land is refused.
+  Places, pools, heads and mouths are added and replaced by their names too; pools, heads and mouths are disabled by them (`courses:
+  disable`). A place of the game is named by its rules and its plants, so it is taken away by its field:
+  `"mossholm_survival:is_marsh": const(0)`, and its region has the ground back. Of two places that want one column the higher
+  `priority` has it, then the first by name; so it is of pools and of mouths: a pack that only wants what the game leaves says `priority: -1`.
+  What the courses are found with (the height before `course_relief`, `where` of a head, a pool or a mouth) may not read
+  `course(..)`: refused at load, by name.
 - **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
   loaded chunk with `blocks.set`.
 - **Shown**: tints of the biomes, by packs.
 - **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
-- **Example**: `content/examples_land`
+- **Example**: `content/examples_land`: a region with its relief; its pools, the place around them and a mouth of its own
 - **Holes**: `MS-37`
 
 ### Screens and menus

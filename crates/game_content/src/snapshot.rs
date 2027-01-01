@@ -508,6 +508,10 @@ pub enum SnapshotError {
 
 /// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies`, `gauges`, `recipes` and `modes`,
 /// compressed, then checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each part of the content, in the order of the hash"
+)]
 pub fn build_snapshot(
     registry: &BlockRegistry,
     items: &ItemRegistry,

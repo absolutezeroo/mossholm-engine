@@ -40,6 +40,8 @@
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
 
+#![warn(clippy::too_many_arguments)]
+
 pub mod animations;
 pub mod appearance;
 pub mod assets;

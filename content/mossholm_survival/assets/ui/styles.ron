@@ -19,5 +19,27 @@
         "section": (text: (color: "bbe992", size: 19)),
         "heading": (text: (color: "fff1cf", size: 29)),
         "danger": (text: (color: "ffa68f")),
+        "luciole_play": (
+            base: "action",
+            slice: 6,
+            textures: (normal: "lm_jade", hover: "lm_jade_hover", pressed: "lm_jade_down", disabled: "lm_jade_off"),
+            text: (size: 25, color: "103233"),
+            motion: (normal: 130, hover: 100, pressed: 55, disabled: 90, curve: Out),
+        ),
+        "luciole_secondary": (
+            base: "soft",
+            slice: 6,
+            textures: (normal: "lm_slate", hover: "lm_slate_hover", pressed: "lm_slate_down", disabled: "lm_slate_off"),
+            text: (size: 20, color: "eff9f7"),
+            motion: (normal: 130, hover: 100, pressed: 55, disabled: 90, curve: Out),
+        ),
+        "luciole_exit": (
+            base: "soft",
+            slice: 6,
+            textures: (normal: "lm_exit", hover: "lm_exit_hover", pressed: "lm_exit_down", disabled: "lm_exit_off"),
+            text: (size: 20, color: "ffc3b5"),
+            motion: (normal: 130, hover: 100, pressed: 55, disabled: 90, curve: Out),
+        ),
     },
 )
+

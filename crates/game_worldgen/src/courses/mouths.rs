@@ -126,7 +126,7 @@ pub(super) fn fans(kinds: &[Kind], coast: &Coast<'_>) -> Box<[Fan]> {
             continue;
         };
         for (from, to) in fan.lines() {
-            taken.add(from, to, fan.land_to(), system);
+            taken.add(from, to, fan.half(), system);
         }
         found.push(fan);
     }
@@ -148,9 +148,10 @@ impl Kind {
         if from.width < says.width_from || chance >= says.chance {
             return None;
         }
-        // Where it comes to the sea: the first place of its last reach under it.
-        let steps: [(i32, i32); 17] = std::array::from_fn(|i| {
-            let along = |a: i32, b: i32| a + (b - a) * i as i32 / 16;
+        // Where it comes to the sea: the first place under it in the second half of its last reach, where the
+        // course lies on the straight line (`channel`), so that it runs into its arms.
+        let steps: [(i32, i32); 9] = std::array::from_fn(|i| {
+            let along = |a: i32, b: i32| a + (b - a) * (i as i32 + 8) / 16;
             (along(from.x, reach.to.x), along(from.z, reach.to.z))
         });
         let open = (coast.sea)(&steps).into_iter().position(|open| open);
@@ -297,6 +298,12 @@ impl Fan {
         (1.0 + SWAY) * self.spread
     }
 
+    /// The farthest from an arm that anything of it is: its land, or its own edge where the arm is the wider.
+    pub(super) fn half(&self) -> f32 {
+        let widest = self.arms.iter().map(|arm| arm.width).fold(0.0, f32::max);
+        self.land_to().max(0.5 * widest)
+    }
+
     /// Whether `arm` ends in the open sea, past the land of all the others, and is away from all that is not
     /// of its system.
     fn is_clear(&self, arm: &Arm, system: u32, coast: &Coast<'_>, taken: &Taken) -> bool {
@@ -311,18 +318,21 @@ impl Fan {
             return false;
         }
         // The lines are short: what is between two ends of them is as near as their length.
-        let far = self.land_to() + coast.apart;
+        let far = self.half() + coast.apart;
         arm.lines().all(|(from, to)| {
             let long = (to.0 - from.0).abs().max((to.1 - from.1).abs());
             let floods = |at: (i32, i32)| coast.courses.floods(at.0, at.1);
-            let around = COMPASS.map(|way| beside(to, way, far));
-            taken.is_clear(to, far + long as f32, system) && !around.into_iter().any(floods)
+            let rings = [far / 3.0, far / 1.5, far];
+            let mut around = rings
+                .into_iter()
+                .flat_map(|blocks| COMPASS.map(|way| beside(to, way, blocks)));
+            taken.is_clear(to, far + long as f32, system) && !floods(to) && !around.any(floods)
         })
     }
 
     /// The first and the last block column its land may reach.
     pub(super) fn reach(&self) -> ((i32, i32), (i32, i32)) {
-        let far = (self.land_to() + TALUS).ceil() as i32;
+        let far = (self.land_to() + TALUS).ceil() as i32 + 1;
         let points = self.arms.iter().flat_map(|arm| arm.points);
         points.fold(
             ((self.x, self.z), (self.x, self.z)),
@@ -335,7 +345,8 @@ impl Fan {
         )
     }
 
-    /// How high its land stands over the sea in block column `(x, z)`, negative under it.
+    /// How high its land stands over the sea in block column `(x, z)`, negative under it; nothing past
+    /// [`Self::reach`], however deep the sea is: a chunk asks only the fans that reach it.
     pub(super) fn over(&self, x: i32, z: i32) -> f32 {
         let p = ((x - self.x) as f32 + 0.5, (z - self.z) as f32 + 0.5);
         let mut nearest = f32::INFINITY;
@@ -347,7 +358,11 @@ impl Fan {
             let away = (to.0 - by.0 * t, to.1 - by.1 * t);
             nearest = nearest.min(away.0 * away.0 + away.1 * away.1);
         }
-        let inside = self.spread * (1.0 + SWAY * self.sway(x, z)) - nearest.sqrt();
+        let away = nearest.sqrt();
+        if away > self.land_to() + TALUS {
+            return f32::NEG_INFINITY;
+        }
+        let inside = self.spread * (1.0 + SWAY * self.sway(x, z)) - away;
         let high = inside / SLOPE;
         if high < -SHELF {
             // Falls to whatever the sea has there.

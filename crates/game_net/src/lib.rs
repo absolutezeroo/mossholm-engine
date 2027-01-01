@@ -11,6 +11,8 @@
 //! lightyear owns the tick (ADR 0002 amended): this crate copies its `LocalTimeline` into
 //! [`game_sim::Tick`], so `game_sim`'s own [`LocalTickPlugin`] must be disabled.
 
+#![warn(clippy::too_many_arguments)]
+
 mod connection;
 mod faults;
 mod input;

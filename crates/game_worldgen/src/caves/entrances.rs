@@ -314,6 +314,10 @@ impl Caves {
 
     /// The highest cave air of block column `i` from `aim` down `search` blocks, in the caves'
     /// own field (no entrance: the field an entrance joins).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one look down a column, called from one place"
+    )]
     fn cave_air_below(
         &self,
         cx: i32,

@@ -240,7 +240,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, the faces of a block, fixed-point sub-block positions and boxes.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::face`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 315 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 316 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
   - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 102 more
@@ -447,8 +447,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`, `quality::week`
   - used by: `(crate root)`, `all`, `quality::revision`
 - **`quality::compare`** `crates/xtask/src/quality/compare.rs`: What changed between two revisions, function by function, and what of it is worth a look.
-  - uses: `codemap::model`, `deps_check::domains`, `quality::revision`, `quality::scan`
-  - used by: `quality`, `quality::report`, `quality::week`
+  - uses: `codemap::model`, `deps_check::domains`, `quality::compare::copies`, `quality::revision`, `quality::scan`
+  - used by: `quality`, `quality::compare::copies`, `quality::report`, `quality::week`
+- **`quality::compare::copies`** `crates/xtask/src/quality/compare/copies.rs`: Runs of code that a change writes and that another function has already, word for word: a rule written again among other lines, which two whole functions compared do not show.
+  - uses: `quality::compare`, `quality::scan`
+  - used by: `quality::compare`
 - **`quality::cycles`** `crates/xtask/src/quality/cycles.rs`: The domains of a crate that lead back to one another, directly or through others, against those that did before.
   - uses: `deps_check::domains`
   - used by: `quality`, `quality::report`
@@ -460,7 +463,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `quality`, `quality::compare`, `quality::report`
 - **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, the fields of its structs, and its constants that are a number.
   - uses: `codemap::source`
-  - used by: `quality::compare`, `quality::report`, `quality::revision`, `quality::week`
+  - used by: `quality::compare`, `quality::compare::copies`, `quality::report`, `quality::revision`, `quality::week`
 - **`quality::week`** `crates/xtask/src/quality/week.rs`: How much the functions that a change makes longer have grown in the last days.
   - uses: `(crate root)`, `quality::compare`, `quality::scan`
   - used by: `quality`
@@ -1190,7 +1193,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen::caves`, `worldgen::validate`
   - used by: `worldgen::caves`, `worldgen::fragments::land`, `game_worldgen::caves::pools`
 - **`worldgen::courses`** `crates/game_content/src/worldgen/courses.rs`: Watercourse settings (`docs/specs/worldgen.md` step R1, ADR 0016 amended): what the one pass over the whole world reads to decide where fluid runs down to the sea, how high it stands and how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses and what it springs from.
-  - uses: `game_voxel::fluid`, `game_voxel::names`, `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::validate`
+  - uses: `game_voxel::fluid`, `game_voxel::names`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::validate`
   - used by: `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::courses`, `game_worldgen::courses::basins`, `game_worldgen::courses::channel`, `game_worldgen::courses::heads`, `game_worldgen::courses::mouths`, `game_worldgen::courses::near`, `game_worldgen::courses::strewn`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for programs, of 2026-12-21): feature kinds drawn from pre-grown programs, and where each biome places them.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::shape`, `worldgen`, `worldgen::programs`
@@ -1980,7 +1983,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::raster`, `character::skin`, `shading::lighting`
   - used by: `character::held::modelled`, `character::portrait`
 - **`character::portrait`** `crates/game_client/src/character/portrait.rs`: This client's player drawn in a screen, where its look says (`Figure`): its body, its colours and the parts it wears, standing.
-  - uses: `character::animation`, `character::animation::slots`, `character::animation::standing`, `character::assets`, `character::held::shape`, `character::looks`, `character::material`, `character::parts`, `character::pieces`, `character::raster`, `character::skin_material`, `character::spawn`, `local_player`, `schedule`, `screens::figure`, `shading`, `shading::lighting`
+  - uses: `character::animation`, `character::animation::slots`, `character::animation::standing`, `character::assets`, `character::held::shape`, `character::looks`, `character::material`, `character::parts`, `character::pieces`, `character::raster`, `character::skin_material`, `character::spawn`, `local_player`, `schedule`, `screens::figure`, `shading`, `shading::lighting`, `terrain::places`
   - used by: `character`
 - **`character::raster`** `crates/game_client/src/character/raster.rs`: Triangles drawn on the CPU into a small picture for the interface: a block in its slot (`held::shape::icon`), a character in a screen (`portrait`).
   - uses: `shading::lighting`
@@ -2877,7 +2880,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::moving`, `terrain::moving::passages`
 - **`terrain::places`** `crates/game_client/src/terrain/places.rs`: The places the work behind the frame shares (ADR 0089): the chunk meshes, the light and the far view here, and in single player the server's chunks and far tiles, which are given the same ones.
   - uses: `game_work`, `terrain::meshing`
-  - used by: `character::held::modelled`, `debug::capture`, `terrain::far::meshing`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::threads`, `world_picture`, `game::integrated`
+  - used by: `character::held::modelled`, `character::portrait`, `debug::capture`, `terrain::far::meshing`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::threads`, `world_picture`, `game::integrated`
 - **`terrain::ready`** `crates/game_client/src/terrain/ready.rs`: Keeps the pipelines of both vertex layouts ready (ADR 0090).
   - uses: `terrain::chunks`, `terrain::material`, `terrain::vertex`, `terrain::vertex::looks`
   - used by: `terrain::material`

@@ -4,6 +4,8 @@
 //!
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
+#![warn(clippy::too_many_arguments)]
+
 pub mod appearance;
 mod block_id;
 mod cell;

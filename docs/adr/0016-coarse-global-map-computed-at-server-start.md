@@ -95,6 +95,14 @@ Chosen option: **3**. It is the only one that guarantees downstream flow on our 
 - **A course says what it holds** (`courses.fluid`): the sea's fluid, nothing, or a fluid of its own. That last one ends one column before a sea of another fluid: two fluids side by side would react, and generated fluid is still (INV-33).
 - **Packs change the courses** field by field in their fragments, each value by one pack.
 
+**Amendment (2027-01-01, `docs/specs/geography.md`, delivery 2; status Proposed): the pass says what fluid is near, and a course has more beginnings and more ends.**
+- **A second map is kept**: at each corner of a grid of 64 blocks, the distance to the nearest fluid, its level, its width and how far its mouth is. Four numbers a corner, straight between. Nothing of it is computed where no field reads `course(..)`. It is right to about half a square: nearer, the surface rules have the exact `course`.
+- **Pools that no course springs from** (`courses.pools`) are laid after the courses, on the land they leave, one at most in a square of a grid. Never where `course_relief` changed the land: the pool would be felt by the fields and move the ground under itself.
+- **A mouth may part in several arms** (`courses.mouths`). "Courses merge but never split" holds for levels that differ: a fan is all at the sea level, where fluid has nowhere to run. Each arm lies on a tongue of low land raised first, then is dug, so the land can never shut it in; one that does not reach the open sea is left out.
+- **A slow course winds** (`courses.meander`): two more bends in a reach that does not go down. A reach with steps stays straight, its steps being cut across it.
+- **Order**: courses, hollows and heads, mouths, then lone pools; each keeps away from all that came before. What is near a fan or a lone pool is not fed back into where they may lie.
+- **Ruled out**: a whole sector of land at a mouth, which shut arms in; arms that divide and join again, left for later with the same bends.
+
 ### Consequences
 
 - Positive: rivers that flow downhill and join, high-altitude lakes, designatable major places (quests, map, names), basis for the far view. Three problems solved by a single structure.

@@ -2,6 +2,8 @@
 //! (`held::shape::icon`), a character in a screen (`portrait`). No camera and no pass of the card: such a
 //! picture is made once and kept. Pure: corners and colours in, pixels out.
 
+use std::ops::Range;
+
 use bevy::prelude::*;
 
 use crate::shading::ShadingLook;
@@ -26,11 +28,13 @@ pub fn brightness(normal: Vec3, look: &ShadingLook) -> f32 {
 /// (the larger, the nearer), and where it reads its texture.
 pub type Corner = (Vec3, Vec2);
 
-/// A picture being drawn, [`POINTS`] points a pixel along each axis.
+/// A picture being drawn, or some rows of one, [`POINTS`] points a pixel along each axis.
 pub struct Canvas {
     /// In pixels.
     width: usize,
     height: usize,
+    /// The row of the picture its first one is.
+    top: usize,
     /// The colours in linear light times their opacity.
     points: Vec<Vec4>,
     nearest: Vec<f32>,
@@ -38,10 +42,18 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn new(width: usize, height: usize) -> Self {
+        Self::band(width, 0..height)
+    }
+
+    /// The `rows` alone of a picture, in pixels. The corners drawn in it are still places of the whole picture: what
+    /// several bands show is what one canvas would.
+    pub fn band(width: usize, rows: Range<usize>) -> Self {
+        let height = rows.len();
         let points = width * POINTS * height * POINTS;
         Self {
             width,
             height,
+            top: rows.start,
             points: vec![Vec4::ZERO; points],
             nearest: vec![f32::NEG_INFINITY; points],
         }
@@ -61,16 +73,17 @@ impl Canvas {
         if area.abs() < f32::EPSILON {
             return;
         }
-        let (across, down) = (self.width * POINTS, self.height * POINTS);
-        let ends = |along: fn(&Vec3) -> f32, most_of_it: usize| {
+        let across = self.width * POINTS;
+        let first = self.top * POINTS;
+        let ends = |along: fn(&Vec3) -> f32, held: Range<usize>| {
             let along = at.each_ref().map(along);
             let least = along.iter().copied().fold(f32::INFINITY, f32::min);
             let most = along.iter().copied().fold(f32::NEG_INFINITY, f32::max);
             // The float casts stop at 0 and at the largest number.
-            (least as usize)..(most.ceil() as usize).min(most_of_it)
+            (least as usize).max(held.start)..(most.ceil() as usize).min(held.end)
         };
-        for y in ends(|at| at.y, down) {
-            for x in ends(|at| at.x, across) {
+        for y in ends(|at| at.y, first..first + self.height * POINTS) {
+            for x in ends(|at| at.x, 0..across) {
                 let point = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
                 let share = Vec3::new(
                     cross(at[1], at[2], point),
@@ -82,7 +95,7 @@ impl Canvas {
                     continue;
                 }
                 let depth = share.dot(Vec3::new(at[0].z, at[1].z, at[2].z));
-                let place = y * across + x;
+                let place = (y - first) * across + x;
                 let (Some(drawn), Some(nearest)) =
                     (self.points.get_mut(place), self.nearest.get_mut(place))
                 else {

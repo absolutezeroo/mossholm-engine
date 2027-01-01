@@ -7,7 +7,9 @@
 //! Every shape is a setting, left out for the ordinary one: what a pack does not write stays as
 //! it was when that setting did not exist.
 
-use game_voxel::{BlockRegistry, fluid::MAX_FLUID_LEVEL, registry::is_valid_name};
+use game_voxel::{
+    BlockRegistry, WORLD_HALF_EXTENT, fluid::MAX_FLUID_LEVEL, registry::is_valid_name,
+};
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES, MAX_SPLINE_POINTS};
@@ -29,6 +31,9 @@ pub const MAX_HEAD_RADIUS: f32 = 64.0;
 pub const MAX_COURSE_HEADS: usize = 16;
 /// Kinds of pools that no course springs from, at most.
 pub const MAX_COURSE_POOLS: usize = 16;
+/// Squares that may try to have such a pool, over the whole world and all the kinds: each is so much work
+/// before the first chunk.
+const MAX_POOL_TRIES: f32 = 524_288.0;
 /// Kinds of mouths at most.
 pub const MAX_COURSE_MOUTHS: usize = 8;
 /// Lobes of a pool at most: one for each direction of the compass.
@@ -300,7 +305,8 @@ pub struct CoursePool {
     /// the first by name.
     #[serde(default)]
     pub priority: i32,
-    /// The side of the squares, 128 to 1024 blocks, a power of two.
+    /// The side of the squares, 128 to 1024 blocks, a power of two. Over all the kinds at most 524,288 squares
+    /// try (`chance`): as many as two kinds of 128 blocks with a chance of 1.
     pub cell: u32,
     /// How many of the squares try to have one, 0 to 1.
     #[serde(default = "default_chance")]
@@ -546,9 +552,14 @@ pub(super) fn validate(
         "areas from 0 and depths from 1 to 16 blocks",
         errors,
     );
-    let Some(graph) = graph else {
-        return;
-    };
+    if let Some(graph) = graph {
+        check_ways(courses, graph, errors);
+        check_masks(courses, graph, errors);
+    }
+}
+
+/// The fields the courses are found with.
+fn check_ways(courses: &CourseSettings, graph: &FieldGraph, errors: &mut Vec<ContentError>) {
     let mut read = Vec::new();
     for (what, field) in [
         ("order", Some(&courses.order)),
@@ -581,6 +592,10 @@ pub(super) fn validate(
             expected: "at most 48 noise octaves behind its fields",
         });
     }
+}
+
+/// The fields that say where each kind of head, of pool and of mouth may be.
+fn check_masks(courses: &CourseSettings, graph: &FieldGraph, errors: &mut Vec<ContentError>) {
     let heads = courses.heads.iter().map(|head| head.mask.as_ref());
     let pools = courses.pools.iter().map(|pool| pool.mask.as_ref());
     let heads = heads.enumerate().map(|(i, field)| ("heads", i, field));
@@ -673,6 +688,17 @@ fn check_pools(courses: &CourseSettings, errors: &mut Vec<ContentError>) {
                 name: String::new(),
             });
         }
+    }
+    let tries = courses.pools.iter().filter(|pool| pool.cell >= 128);
+    let tries = tries.map(|pool| {
+        let side = (2 * WORLD_HALF_EXTENT) as f32 / pool.cell as f32;
+        side * side * pool.chance.clamp(0.0, 1.0)
+    });
+    if tries.sum::<f32>() > MAX_POOL_TRIES {
+        errors.push(ContentError::OutOfRange {
+            at: "courses.pools".into(),
+            expected: "at most 524,288 squares that try, over all the kinds: larger cells or smaller chances",
+        });
     }
     let alone: Vec<CourseHead> = courses.pools.iter().map(CoursePool::as_head).collect();
     let mut names = std::collections::BTreeSet::new();

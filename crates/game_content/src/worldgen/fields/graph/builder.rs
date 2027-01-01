@@ -128,7 +128,8 @@ impl<'a> Builder<'a> {
 
     /// The values that what the nearest fluid is like stays between.
     fn fluid_bounds(&mut self, value: CourseValue, at: &str, depth: usize) -> Option<(f32, f32)> {
-        let sea_level = self.fluid.sea_level as f32;
+        // One past its range has its own error.
+        let sea_level = self.fluid.sea_level.clamp(-512, 512) as f32;
         let courses = self.fluid.courses;
         Some(match value {
             CourseValue::Distance => {
@@ -141,11 +142,28 @@ impl<'a> Builder<'a> {
                 let Some(courses) = courses else {
                     return Some((sea_level, sea_level));
                 };
+                // Said once, where it is written, and not for each field that reads it.
+                if !self.fields.contains_key(&courses.level) {
+                    if self.broken.insert(&courses.level) {
+                        self.errors.push(ContentError::UnknownName {
+                            at: "courses.level".into(),
+                            kind: "field",
+                            name: courses.level.clone(),
+                        });
+                    }
+                    return None;
+                }
                 // Resolved first: a level that reads the fluid is a cycle, told as one.
                 let level = self.named(&courses.level, at, depth)?;
                 let (low, high) = self.bounds.get(level).copied()?;
                 // A course cuts under it, a pool lies a block under it.
                 let low = low - courses.max_cut.max(1.0);
+                // One that no course springs from lies on the land itself, wherever that is.
+                let high = if courses.pools.is_empty() {
+                    high
+                } else {
+                    high.max(self.highest)
+                };
                 (low.min(sea_level), high.max(sea_level))
             }
         })

@@ -18,6 +18,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     birch wood and a dark one, each has its own floor. Boulders here and there, none that floats.
 3d. **A world made before**: its land is as it was up to the last chunk, and ibex still come in its mountains.
 3e. **From afar**: fly towards a mountain: its colours and its snow line do not change as the full chunks replace the far view.
+3f. **The journey of a river** (`docs/specs/geography.md`, delivery 2), once its tests pass; in a new world. `cargo xtask world-report`
+    gives where the longest rivers begin. From the ice it springs from, walk down to the sea: a valley with a floor and no wall,
+    a flood plain and its marsh, bends where it is slow, then a delta that can be crossed from arm to arm. No step in the land half way
+    between two rivers; no water that hangs or runs out of its bed. Away from rivers: a bog with its dark pools, an oasis in the
+    middle of a desert.
+3g. **Clay, peat and reeds**: their pictures, beside the blocks around them; peat burns in a furnace, half as long as coal.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
@@ -739,7 +745,8 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     leaves nothing.
     **Your character in the inventory** (`docs/specs/ui-figures.md`): on the left, with its face, its hair, its clothes and its parts, the same
     as in third person, even while you play in first person. A drag turns it with the pointer, without a jerk. The recipes take its place and give it back.
-    Is it too small, too smooth beside the pixels of the slots, turned the right way when it opens?
+    Is it too small, turned the right way when it opens? Since 2027-01-01 it has the pixels of the screen: its edges and those of its
+    skin's pixels are sharp, in a small window and in the largest. Turned fast, does it follow the pointer, and does the game stay smooth?
     **What just happened**: a world deleted is told at the bottom right for four seconds, with the pack's own textures, and a click goes
     through it. In game, look whether that corner suits it, beside the subtitles.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never

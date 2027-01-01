@@ -7,11 +7,11 @@
         layout: (width: Px(464), height: Px(18)),
         children: [
             (
-                kind: Image(texture: "gr_breath_empty"),
+                kind: Image(texture: "lm_breath_empty"),
                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
             ),
             (
-                kind: Image(texture: "gr_breath", fill: (value: "breath", toward: Left)),
+                kind: Image(texture: "lm_breath", fill: (value: "breath", toward: Left)),
                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
             ),
         ],

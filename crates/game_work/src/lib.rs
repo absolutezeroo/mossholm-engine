@@ -21,6 +21,8 @@
 //! In Rust terms: a task is a `Future`, which an executor calls (`poll`) with a `Waker`. Answering
 //! `Pending` gives the thread back; calling the waker asks for another call.
 
+#![warn(clippy::too_many_arguments)]
+
 use std::collections::BTreeMap;
 use std::future::poll_fn;
 use std::pin::pin;

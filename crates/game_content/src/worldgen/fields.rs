@@ -150,7 +150,7 @@ pub enum CourseValue {
     /// How wide that course is there, in blocks; 0 for a hollow, a pool, and where there is none.
     Width,
     /// Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and
-    /// where there is none.
+    /// where there is none. Beside a course that ends nearer, at most 1,024 more than that one's.
     Mouth,
 }
 

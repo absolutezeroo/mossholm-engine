@@ -27,7 +27,7 @@ const FOLDER: &str = "target/quality";
 
 pub const USAGE: &str = "quality diff [--base REVISION] [--head REVISION]
   What a change does to the shape of the code: functions and files that get long, in this
-  change or little by little over seven days, blocks deep in one another, structs that get wide, the same code twice, new links between domains and the ways round they close, what
+  change or little by little over seven days, blocks deep in one another, structs that get wide, the same code twice, whole or a run of it, new links between domains and the ways round they close, what
   to test. To read: it fails for nothing it finds. Everything is in target/quality/diff.json.
   --base REVISION    what it goes to (default origin/mossholm/foundation); compared from the
                      last commit they share

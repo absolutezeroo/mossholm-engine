@@ -96,7 +96,7 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
     // in branches and in mounds, the icebergs and two boulders; and what is strewn over its seas and its land.
     let shipped = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
     assert_eq!(shipped.features.kinds.len(), 25);
-    assert_eq!(shipped.features.scatters.len(), 20);
+    assert_eq!(shipped.features.scatters.len(), 22);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]
             .iter()
