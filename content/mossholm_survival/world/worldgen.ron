@@ -443,6 +443,14 @@
                 product([const(12.0), field("mossholm_survival:ground_patches")]),
             ]),
         ]),
+        // The last blocks of a large river, and all along its arms.
+        "mossholm_survival:is_delta": product([
+            spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
+            product([
+                spline(of: course(width), points: [(x: 11.0, y: 0.0), (x: 12.0, y: 1.0)]),
+                spline(of: course(mouth), points: [(x: 480.0, y: 1.0), (x: 520.0, y: 0.0)]),
+            ]),
+        ]),
     },
     // What the water makes of the land, once it is known where it runs. A range is so crossed by a valley.
     course_relief: [
@@ -591,6 +599,21 @@
                 uneven: 3.0,
             ),
         ],
+        // A large river parts where it meets the sea, each arm on a tongue of low land. Where there is no room for the
+        // fewest arms it ends as it came.
+        mouths: [
+            (
+                name: "mossholm_survival:delta",
+                width_from: 12.0,
+                reach: (160.0, 380.0),
+                arms: (3, 5),
+                arm_width: 0.45,
+                depth: 2.0,
+                // Two blocks over the sea in the middle: grass there, mud along the water.
+                rise: 2.5,
+                spread: 0.2,
+            ),
+        ],
     )),
     // Which blocks cover a column, asked before its biome and the shore.
     surface: [
@@ -672,6 +695,13 @@
             height: Some((3, 511)),
             where: Some("mossholm_survival:bare_patches"),
             top: "mossholm_survival:podzol",
+        ),
+        (
+            name: "mossholm_survival:delta_mud",
+            priority: 1,
+            biomes: ["mossholm_survival:delta"],
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:mud",
         ),
         // Half of a marsh is mud, half of a bog the litter of its spruces.
         (
@@ -971,6 +1001,25 @@
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
             layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:sand", thick: 4)],
+        ),
+        (
+            name: "mossholm_survival:delta",
+            tags: ["mossholm_survival:wet", "mossholm_survival:open"],
+            place: Some((within: ["#mossholm_survival:lowlands"], where: "mossholm_survival:is_delta", priority: 5)),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:mud",
+            layers: [(block: "mossholm_survival:mud", thick: 2), (block: "mossholm_survival:clay", thick: 4)],
+            shore: Some((block: "mossholm_survival:mud", depth: 4)),
+        ),
+        (
+            // Where a river of the jungle ends: mangroves between its arms.
+            name: "mossholm_survival:mangrove_delta",
+            tags: ["mossholm_survival:wet", "mossholm_survival:hot"],
+            place: Some((within: ["core:jungle"], where: "mossholm_survival:is_delta", priority: 5)),
+            top: "mossholm_survival:mud",
+            filler: "mossholm_survival:mud",
+            layers: [(block: "mossholm_survival:mud", thick: 4), (block: "mossholm_survival:clay", thick: 3)],
+            shore: Some((block: "mossholm_survival:mud", depth: 6)),
         ),
         // The seas, by warmth alone: each lies as deep as its `depth` says, in blocks of water over
         // its ground. Down to 2 blocks the coast keeps its land's biome and shore.
@@ -1940,6 +1989,32 @@
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:acacia", weight: 65), (kind: "mossholm_survival:oak", weight: 35)],
                 dither: 6,
+            ),
+            (
+                // The delta: hardly a tree.
+                biome: "mossholm_survival:delta",
+                salt: "mossholm_survival:delta_trees",
+                cell: 16,
+                spread: 5,
+                chance: 0.15,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [(kind: "mossholm_survival:birch", weight: 1)],
+                dither: 6,
+            ),
+            (
+                // But in the jungle: mangroves, on the mud and in the shallow water.
+                biome: "mossholm_survival:mangrove_delta",
+                salt: "mossholm_survival:delta_mangroves",
+                cell: 8,
+                spread: 3,
+                chance: 0.8,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:mud"],
+                above_sea: Some((min: -4, max: 2)),
+                kinds: [(kind: "mossholm_survival:mangrove", weight: 1)],
             ),
             (
                 // The savanna: acacias, a few oaks, in clumps where a slow noise rises (an open land, never an even scatter).

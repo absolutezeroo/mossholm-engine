@@ -18,6 +18,7 @@
             "mossholm_survival:flood_plain",
             "mossholm_survival:marsh",
             "mossholm_survival:bog",
+            "mossholm_survival:delta",
         ],
         under_sky: true,
     ),

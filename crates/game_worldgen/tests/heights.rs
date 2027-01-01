@@ -77,7 +77,9 @@ impl World {
 fn every_region_of_the_land_is_on_the_map() {
     let world = world();
     let land = world.land();
-    for biome in world.settings.biomes.iter().filter(|b| b.depth.is_none()) {
+    // Those of the water are judged by `journey.rs`.
+    let regions = world.settings.biomes.iter();
+    for biome in regions.filter(|b| b.depth.is_none() && b.place.is_none()) {
         let columns = land.iter().flatten();
         let found = columns.filter(|at| world.biome(at).name == biome.name);
         assert!(found.count() > 0, "{} is nowhere", biome.name);

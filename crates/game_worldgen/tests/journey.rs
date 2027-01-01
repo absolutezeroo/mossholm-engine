@@ -180,6 +180,7 @@ fn each_place_of_the_water_is_on_the_map() {
         ("bog", 0.005),
         ("glacier", 0.001),
         ("oasis", 0.000_2),
+        ("delta", 0.000_5),
     ] {
         let name = format!("mossholm_survival:{place}");
         let of = found.get(name.as_str()).copied().unwrap_or(0);
@@ -217,6 +218,41 @@ fn rivers_begin_in_the_ice() {
         }
     }
     assert!(all >= 10 && iced * 2 >= all, "{iced} in a glacier of {all}");
+}
+
+/// The large rivers end in arms, between which there is a delta, and no cell of them has anywhere to flow.
+#[test]
+fn large_rivers_end_in_deltas() {
+    let world = world_with(|_| ());
+    let courses = world.generator.courses().unwrap();
+    let fans = courses.fans();
+    assert!(fans.len() >= 5, "{} deltas", fans.len());
+    let (mut inside, mut places) = (0, 0);
+    for fan in fans {
+        for arm in &fan.arms {
+            // Half way: between two tongues of land, or on the bank of one.
+            let (x, z) = arm.points[2];
+            places += 1;
+            inside += usize::from(world.biome(x, z).ends_with("delta"));
+        }
+    }
+    // The cold and the dry lands have no delta of their own.
+    assert!(inside * 2 >= places, "{inside} of {places}");
+    for fan in fans.iter().step_by((fans.len() / 5).max(1)).take(5) {
+        let mut cells = Cells::of(&world.generator, &world.registry);
+        let parts = [(fan.x, fan.z), fan.arms[0].points[2], fan.arms[1].points[3]];
+        let mut wet = 0;
+        for (x, z) in parts {
+            let chunk = BlockPos::new(x, world.settings.sea_level, z).chunk();
+            for pos in (-1..=1).map(|up| chunk.offset(0, up, 0)) {
+                for local in LocalPos::all() {
+                    let (_, fluid) = cells.at_rest(pos.block(local), "delta");
+                    wet += usize::from(fluid != BlockId::AIR);
+                }
+            }
+        }
+        assert!(wet > 300, "{wet} cells of water");
+    }
 }
 
 /// The pools that no river feeds: each where its place is, the place around it, still water in it.

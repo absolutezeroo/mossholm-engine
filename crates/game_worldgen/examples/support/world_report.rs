@@ -389,6 +389,10 @@ fn course_lines(
         line("beginnings", beginnings.to_string()),
         line("beginnings in a hollow", in_hollows.to_string()),
         line("beginnings from nothing", alone.to_string()),
+        line("mouths in several arms", {
+            let arms: usize = courses.fans().iter().map(|fan| fan.arms.len()).sum();
+            format!("{} of {arms} arms in all", courses.fans().len())
+        }),
         line("pools that stand alone, of each kind", {
             let pools = courses.lone_pools();
             let kinds = pools.iter().map(|p| p.kind + 1).max().unwrap_or(0);
