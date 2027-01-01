@@ -32,19 +32,16 @@ def gathered(at, rounds=2):
     return at
 
 
-def _domes(points, edge, **how):
-    """Round all over, and steep at their edge: clods, where `relief.lumps` alone makes chips."""
-    hump, _, joint = R.lumps(points, **how)
-    return np.sqrt(np.clip(joint / edge, 0, 1)) + 2 * hump
-
-
-def clods(tones, shares, seed, large=(8, 9), small=(15, 15)):
-    """Earth: clods of every size one against the other, and crumbs all over them. A tile."""
-    points, rng = R.seeds(seed, *large, 0.45), random.Random(seed)
-    bend = [0.8 * R.rough(seed + k, 1.4) for k in (1, 2)]
-    height = 1.5 * _domes(points, 2.2, bend=bend, sizes=[rng.choice((0.7, 0.9, 1, 1.15, 1.35)) for _ in points])
-    height = height + 0.35 * _domes(R.seeds(seed + 500, *small, 0.5), 1.5, bend=bend)
-    return R.toned(R.lit(R.soft(height, 0.45), 0.1 * R.rough(seed + 9, 2), 0.8, 1.8), tones, shares)
+def clods(tones, shares, seed, across=(8, 9), crumbly=1.0):
+    """Earth, at two sizes at once: clods lit as a relief, and over them, pixel by pixel, what crumbles off. Clods alone are soft, a paved floor;
+    crumbs alone are mud. `crumbly`: how much of the second. A tile."""
+    points, rng = R.seeds(seed, *across, 0.45), random.Random(seed)
+    hump, _, joint = R.lumps(points, bend=[R.rough(seed + k, 1.6) for k in (1, 2)], sizes=[rng.choice((0.65, 0.85, 1, 1.2, 1.45)) for _ in points])
+    large = R.lit(R.soft(1.5 * np.sqrt(np.clip(joint / 2.6, 0, 1)) + 2.4 * hump, 0.45), 0, 0.9, 1.4, 1.0)
+    small = np.random.default_rng(seed).standard_normal((SIDE, SIDE))
+    # Two or three pixels together, most of them aslant.
+    small = small + 0.6 * np.roll(np.roll(small, 1, 1), -1, 0) + 0.35 * np.roll(small, 1, 1) + 0.2 * np.roll(small, 1, 0)
+    return R.toned(large / large.std() + crumbly * small / small.std(), tones, shares)
 
 
 def strewn(image, lumps, tones, places):

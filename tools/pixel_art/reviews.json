@@ -256,10 +256,9 @@
       "rules": 3
     },
     "dirt": {
-      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
-      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
-      "picture": "21ec809274337497ad862df5a24248c17583d4f169a098bae384d6edabdf2fa8",
-      "rounds": 3,
+      "notes": "The owner found the first one dull, and it was: soft clods like a paved floor, and few lights. Eleven others were drawn beside Faithful's: crumbs on crumbs were mud, three colours of earth a camouflage. This one has clods lit as a relief and a grain over them, pixel by pixel, one pixel in ten light; pebbles smaller. On the wall it is loose earth; at 8 x 8 no clod is counted.",
+      "picture": "246c6445f42b8176725f004817f170e7d0aaa043f0f6e3f76c1baaf3766b232e",
+      "rounds": 2,
       "rules": 3
     },
     "gloves": {

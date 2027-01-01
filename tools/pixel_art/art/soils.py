@@ -8,16 +8,14 @@ from picture import Picture
 
 BLOCKS = "content/mossholm_survival/assets/textures/blocks/"
 
-PEBBLES = {"two": ("ab", "bc"), "flat": (".ab", "bbc"), "long": ("ab.", "bbc", ".c."), "low": ("ab", "cc")}
+PEBBLES = {"two": ("ab", "bc"), "round": (".ab", "abc", ".cd"), "flat": ("ab.", "bbc")}
+EARTH = ("#543723", "#725037", "#886041", "#a3744d", "#bd8f65")
 
 
-EARTH = ("#573b26", "#735138", "#886142", "#a0734d", "#ba885c")
-
-
-def _dirt(seed=29):
-    earth = soil.clods(EARTH, (10, 24, 33, 24, 9), seed).image()
-    return soil.strewn(earth, PEBBLES, {"a": "#a39a90", "b": "#857c74", "c": "#625a54"},
-                       (("two", 5, 5), ("flat", 22, 9), ("long", 12, 19), ("two", 27, 24), ("low", 3, 28)))
+def _dirt():
+    earth = soil.clods(EARTH, (13, 30, 26, 20, 11), 57).image()
+    return soil.strewn(earth, PEBBLES, {"a": "#a2978a", "b": "#857b71", "c": "#675d54", "d": "#4d3a2b"},
+                       (("round", 3, 5), ("two", 22, 10), ("flat", 12, 20), ("two", 28, 25), ("two", 6, 28)))
 
 
 # Grey: the block's tint colours it.
