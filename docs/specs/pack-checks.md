@@ -23,12 +23,12 @@ the lists the server draws from, by the same `When::unmet`.
 
 ## The steps
 
-- [ ] **C1, loops that give more than they take** (`game_content/src/recipes/loops.rs`). Chains of at most 4 recipes, each
+- [x] **C1, loops that give more than they take** (`game_content/src/recipes/loops.rs`). Chains of at most 4 recipes, each
   taking what the one before gives, the first what the last gives. Each is balanced in whole numbers; what is left over is
   the gain. First with what is surely given, then, for the others, on average. What the gain costs (another item, a tool's
   uses, fuel) is said. One loop for each set of recipes, none that holds a smaller one. Past 2,000,000 steps the search
   stops and says so.
-- [ ] **C2, what can no longer be had** (`game_content/src/report/making.rs`). The report keeps every *way* to have
+- [x] **C2, what can no longer be had** (`game_content/src/report/making.rs`). The report keeps every *way* to have
   something: a block of the land, a block broken, an item placed, a recipe at a place that makes it, a fluid taken, a
   table that creatures or rules give from. `--against` works out what can be had before and after, and names each first
   thing lost, why, and what goes with it. What scripts give is not known, and said.

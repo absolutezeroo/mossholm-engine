@@ -17,6 +17,7 @@ use crate::screens::MAX_GRID_SIDE;
 mod fits;
 mod grids;
 mod load;
+mod loops;
 mod pours;
 mod rivals;
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod worked;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
+pub use loops::{Gain, Gains, MAX_LOOP, MAX_LOOP_STEPS};
 pub use pours::{MAX_POURED_FLUIDS, MAX_WASHED_BLOCKS, PouredFluid, PoursTable, Vessel};
 pub use rivals::Rivals;
 pub use worked::{InHand, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, Work, WorkedTable};

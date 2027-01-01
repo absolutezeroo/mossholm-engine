@@ -197,7 +197,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 27
+content report, format 28
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -285,10 +285,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 27: write a new one with --out")
+            .starts_with("report format 1, this build reads format 28: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 27)"),
+        ContentReport::from_ron("(format: 28)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -456,7 +456,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 27\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 28\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"

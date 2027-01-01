@@ -674,3 +674,107 @@ fn recipes_that_no_grid_fits_both_are_not_told() {
     // Those of the survival pack leave each other alone.
     assert!(shipped_recipes().rivals(&shipped().items).is_empty());
 }
+
+/// What the content report says of these recipes, each made by hand, that give back more than they take.
+fn gains(recipes: &[(&str, &str)]) -> Vec<String> {
+    let texts: Vec<(&str, String)> = recipes
+        .iter()
+        .map(|&(name, text)| (name, hand(text)))
+        .collect();
+    let texts: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(name, text)| (*name, text.as_str()))
+        .collect();
+    let none = BTreeSet::new();
+    load(&texts).unwrap().gain_notes(&content().items, &none)
+}
+
+/// Nine for one and one for eight make one out of nothing; one for nine does not.
+#[test]
+fn a_loop_that_gives_more_than_it_takes_is_told() {
+    let split = r#"takes: [(item: "m:a")], gives: [(item: "m:b", count: 9)]"#;
+    let eight = r#"takes: [(item: "m:b", count: 8)], gives: [(item: "m:a")]"#;
+    let nine = r#"takes: [(item: "m:b", count: 9)], gives: [(item: "m:a")]"#;
+    assert_eq!(
+        gains(&[("join.ron", eight), ("split.ron", split)]),
+        ["`m:join`, then `m:split`: 1 `m:b` more than it takes"]
+    );
+    assert!(gains(&[("join.ron", nine), ("split.ron", split)]).is_empty());
+    // The places of a shape are counted.
+    let shape =
+        r#"pattern: ["BBB", "BBB", "BB "], keys: { "B": (item: "m:b") }, gives: [(item: "m:a")]"#;
+    assert_eq!(gains(&[("join.ron", shape), ("split.ron", split)]).len(), 1);
+}
+
+/// Each recipe is made as often as the next one needs, and a loop is told once whatever a tag lets in.
+#[test]
+fn a_loop_is_balanced_and_told_once() {
+    let one = r#"takes: [(item: "m:a")], gives: [(item: "m:b", count: 3)]"#;
+    let two = r#"takes: [(item: "m:b")], gives: [(item: "m:c")]"#;
+    let three = r#"takes: [(item: "m:c", count: 2)], gives: [(item: "m:a")]"#;
+    assert_eq!(
+        gains(&[("one.ron", one), ("three.ron", three), ("two.ron", two)]),
+        ["`m:two` 2 times, then `m:three`, then `m:one`: 1 `m:b` more than it takes"]
+    );
+    let any = r##"takes: [(item: "#m:ab")], gives: [(item: "m:c", count: 2)]"##;
+    let back = r#"takes: [(item: "m:c")], gives: [(item: "m:a")]"#;
+    assert_eq!(gains(&[("any.ron", any), ("back.ron", back)]).len(), 1);
+}
+
+/// What is only given now and then counts on average; what else is taken is the price of the gain, and a tool worn is
+/// told beside it.
+#[test]
+fn what_a_gain_hangs_on_is_told() {
+    let back = r#"takes: [(item: "m:b")], gives: [(item: "m:a")]"#;
+    let chance = r#"takes: [(item: "m:a")], gives: [(item: "m:b"), (item: "m:b", chance: 500)]"#;
+    assert_eq!(
+        gains(&[("back.ron", back), ("chance.ron", chance)]),
+        ["`m:back`, then `m:chance`: 0.5 `m:b` more than it takes on average"]
+    );
+    let price = r#"takes: [(item: "m:a"), (item: "m:e")], gives: [(item: "m:b", count: 2)]"#;
+    assert_eq!(
+        gains(&[("back.ron", back), ("price.ron", price)]),
+        ["`m:back`, then `m:price`: 1 `m:b` more than it takes, for 1 `m:e`"]
+    );
+    let worn =
+        r#"takes: [(item: "m:a"), (item: "m:d", wears: 1)], gives: [(item: "m:b", count: 2)]"#;
+    assert_eq!(
+        gains(&[("back.ron", back), ("worn.ron", worn)]),
+        ["`m:back`, then `m:worn`: 1 `m:b` more than it takes, and it wears `m:d`"]
+    );
+    // What is left in the place of what was taken is given back: alone, this one is made of nothing.
+    let left = r#"takes: [(item: "m:a", leaves: "m:a")], gives: [(item: "m:c")]"#;
+    let over = r#"takes: [(item: "m:c")], gives: [(item: "m:a")]"#;
+    let told = ["`m:left`: 1 `m:c` more than it takes"];
+    assert_eq!(gains(&[("left.ron", left)]), told);
+    assert_eq!(gains(&[("left.ron", left), ("over.ron", over)]), told);
+}
+
+/// The search ends however many recipes follow one another, and says that it did not see them all.
+#[test]
+fn too_many_chains_stop_the_search() {
+    let split = hand(r#"takes: [(item: "m:a")], gives: [(item: "m:b", count: 9)]"#);
+    let join = hand(r#"takes: [(item: "m:b", count: 8)], gives: [(item: "m:a")]"#);
+    let recipes = load(&[("join.ron", &join), ("split.ron", &split)]).unwrap();
+    let none = BTreeSet::new();
+    assert!(!recipes.gains(&none).cut);
+    let cut = recipes.gains_within(&none, 1);
+    assert!(cut.cut && cut.found.is_empty(), "{cut:?}");
+}
+
+/// A kind of place burns when every place of it does.
+#[test]
+fn what_is_only_made_with_fuel_says_so() {
+    let shipped = shipped();
+    let recipes = shipped_recipes();
+    let burning = recipes.burning_kinds(&shipped.screens, shipped.rules.works.values());
+    let named: Vec<&str> = (burning.iter())
+        .filter_map(|&kind| Some(recipes.kinds().get(usize::from(kind))?.name.as_str()))
+        .collect();
+    assert_eq!(named, ["mossholm_survival:smelting"]);
+    // No loop of the survival pack gives anything for nothing.
+    assert_eq!(
+        recipes.gain_notes(&shipped.items, &burning),
+        Vec::<String>::new()
+    );
+}

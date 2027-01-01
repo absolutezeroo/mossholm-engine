@@ -20,8 +20,11 @@
 //! Format 17 (audit 2, COMPOSANTS-05) adds each block's components as its file writes them: the
 //! registry holds only what clients share, so what the server alone reads (`timed`, `responds`,
 //! `falls`, half of `fluid`, `pushes` and `interact`...) changed without a word.
+//!
+//! Format 28 adds how one has each thing (`making.rs`), so that an update tells what nobody can make any more.
 
 mod compare;
+mod making;
 mod size;
 mod stored;
 #[cfg(test)]
@@ -30,6 +33,7 @@ mod text;
 mod types;
 
 pub use compare::{Capacity, Change, compare_reports, render_changes};
+pub use making::{Making, WayReport, land_blocks};
 
 use std::collections::BTreeMap;
 
@@ -69,8 +73,8 @@ use types::{keep_longest, type_report};
 /// each body says; 21: each type's components as written, and a shape digest of shapes alone;
 /// 22: the screen definitions, ADR 0071; 23: the skies' rules, ADR 0080;
 /// 24: the gauges, ADR 0086; 25: the recipes, ADR 0092; 26: the modes, ADR 0099; 27: former names of properties, how much
-/// each block keeps, and a digest of each state's shapes).
-pub const REPORT_FORMAT: u32 = 27;
+/// each block keeps, and a digest of each state's shapes; 28: every way to have something).
+pub const REPORT_FORMAT: u32 = 28;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -146,6 +150,8 @@ pub struct ContentReport {
     /// Every block tag (ADR 0040), by id; empty when the report was made from a registry
     /// alone. Since format 4.
     pub tags: Vec<TagReport>,
+    /// Every way to have something ([`Making::of`]); none when the recipes or the loot were not read.
+    pub making: Making,
 }
 
 /// One body of a [`ContentReport`] (ADR 0055).
@@ -458,6 +464,7 @@ impl ContentReport {
                 .map(|a| 1 + a.textures.len() + a.overlaid.len() + a.replays.len()),
             blocks,
             tags: Vec::new(),
+            making: Making::default(),
         }
     }
 

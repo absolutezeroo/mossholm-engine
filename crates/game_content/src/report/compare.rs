@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use super::making::{lost, now_had, some};
 use super::{BodyReport, ContentReport, PropertyReport, SkyReport, TypeReport};
 
 /// One difference between two reports ([`compare_reports`]).
@@ -280,6 +281,20 @@ pub enum Change {
         old: Option<String>,
         new: Option<String>,
     },
+    /// Something could be had and no longer can, as far as the packs' files say.
+    NoLongerHad {
+        /// An item by its name, or what stands in the world (`block pack:name`, `screen pack:name`).
+        name: String,
+        because: String,
+        /// The items that only it led to.
+        with: Vec<String>,
+        /// A pack has scripts: one may give what no file does.
+        scripted: bool,
+    },
+    /// These items were there and could not be had.
+    NowHad {
+        items: Vec<String>,
+    },
 }
 
 /// What a block keeps of what is put in it.
@@ -294,7 +309,8 @@ pub enum Capacity {
 impl Change {
     /// Whether a world's stored rows may not come back as they were: a type removed without
     /// an alias, a value removed without one, an alias removed, geometry changed under
-    /// blocks already placed, or less room than what they may hold.
+    /// blocks already placed, or less room than what they may hold. Or whether players lose the only way to
+    /// something.
     #[must_use]
     pub fn is_risk(&self) -> bool {
         match self {
@@ -318,7 +334,8 @@ impl Change {
             | Self::CellsChanged { .. }
             | Self::ShapesChanged { .. }
             | Self::SupportChanged { .. }
-            | Self::PropertyRemoved { .. } => true,
+            | Self::PropertyRemoved { .. }
+            | Self::NoLongerHad { .. } => true,
             Self::Total { .. }
             | Self::ItemsChanged
             | Self::BodyAdded { .. }
@@ -349,7 +366,8 @@ impl Change {
             | Self::MiningChanged { .. }
             | Self::PlacingChanged { .. }
             | Self::SurfaceChanged { .. }
-            | Self::ComponentChanged { .. } => false,
+            | Self::ComponentChanged { .. }
+            | Self::NowHad { .. } => false,
         }
     }
 }
@@ -368,6 +386,23 @@ impl fmt::Display for Change {
                 write!(f, "{what}: {old} -> {new} ({delta:+})")
             }
             Self::ItemsChanged => f.write_str("the item types changed"),
+            Self::NoLongerHad {
+                name,
+                because,
+                with,
+                scripted,
+            } => {
+                let name = some(std::slice::from_ref(name), "");
+                write!(f, "nobody can have {name} any more: {because}")?;
+                if *scripted {
+                    f.write_str(" (unless a script gives it)")?;
+                }
+                if !with.is_empty() {
+                    write!(f, "; lost with it: {}", some(with, ", "))?;
+                }
+                Ok(())
+            }
+            Self::NowHad { items } => write!(f, "can be had now: {}", some(items, ", ")),
             Self::BodyAdded { body } => write!(f, "body added: {body}"),
             Self::BodyRemoved { body } => write!(f, "body removed: {body}"),
             Self::BodyChanged {
@@ -818,6 +853,23 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
     }
     if old.item_table_digest != new.item_table_digest {
         changes.push(Change::ItemsChanged);
+    }
+    changes.extend(lost(&old.making, &new.making).into_iter().map(|lost| {
+        let super::making::Lost {
+            name,
+            because,
+            with,
+        } = lost;
+        Change::NoLongerHad {
+            name,
+            because,
+            with,
+            scripted: new.making.scripted,
+        }
+    }));
+    let items = now_had(&old.making, &new.making);
+    if !items.is_empty() {
+        changes.push(Change::NowHad { items });
     }
     compare_bodies(&old.bodies, &new.bodies, &mut changes);
     compare_skies(&old.skies, &new.skies, &mut changes);

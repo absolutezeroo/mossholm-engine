@@ -178,7 +178,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   draws from one.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
-- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
+- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw. `cargo xtask content-report` tells recipes that give back
+  more than they take, what no file gives, and, `--against` an older report, what an update leaves nobody able to have.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
   `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
