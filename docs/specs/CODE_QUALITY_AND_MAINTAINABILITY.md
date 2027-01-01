@@ -13,7 +13,8 @@
 | CQ-17 | `too_many_arguments` on in twelve crates, the seven functions past seven each with its reason. `type_complexity` stays off (section 12). Clippy is clean |
 | CQ-18 | Done: `quality/compare/copies.rs`, runs of 45 words and not 60. Its tests pass; what it was tried on is in `quality-report.md` |
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
-| CQ-20 | Written: `commands/own.rs`, for 19 commands and those of mods, where the plan counted thirteen files: `/particle`, `/sound` and `/creature` asked through `/pour`'s `feet`. Its test waits for a run |
+| CQ-20 | Written: `commands/own.rs`, for 19 commands and those of mods, where the plan counted thirteen files: `/particle`, `/sound` and `/creature` asked through `/pour`'s `feet`. Its tests pass (the owner's run of `game_server`) |
+| CQ-21 | Written: `ReadPack` in `blocks/packs.rs`, one list of the packs in load order. Its test of the order of errors waits for a run |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
