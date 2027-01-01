@@ -115,7 +115,6 @@
                     biome(name: "core:plains", fade: 1.0),
                     biome(name: "core:jungle", fade: 1.0),
                     biome(name: "core:birch_forest", fade: 1.0),
-                    biome(name: "core:cherry_grove", fade: 1.0),
                     biome(name: "core:mountains", fade: 1.0),
                     biome(name: "mossholm_survival:foothills", fade: 1.0),
                 ])]),

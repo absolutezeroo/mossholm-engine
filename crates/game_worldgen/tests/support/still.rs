@@ -1,5 +1,5 @@
 //! A generated world read cell by cell, each cell judged: what needs a support has it (ADR 0038), and no
-//! fluid has anywhere to go (INV-33).
+//! source has anywhere to go (INV-33).
 
 use std::collections::BTreeMap;
 
@@ -55,7 +55,13 @@ impl<'w> Cells<'w> {
                 registry.fits_fluid(Cell::single(block), fluid),
                 "{place} {at:?}"
             );
-            for face in Face::ALL.into_iter().filter(|&face| face != Face::PosY) {
+            // What already runs down a step thins out where it may: the server's own rules judge it
+            // (`game_server`'s `mechanisms::flow` tests).
+            let source = registry.fluid(fluid).is_some_and(|state| state.is_source());
+            for face in Face::ALL
+                .into_iter()
+                .filter(|&face| source && face != Face::PosY)
+            {
                 let (beside, wet) = self.at(face.neighbor(at));
                 assert!(
                     wet != BlockId::AIR || !registry.fits_fluid(Cell::single(beside), fluid),

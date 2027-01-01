@@ -500,7 +500,7 @@ const MASSIF: &str = r#"(
         (slot: height, how: raise, by: "mymod:massif", mask: Some("mymod:where")),
         (slot: amplitude, how: scale, by: "mymod:where"),
     ],
-    ranges: (height: Some((-160, 220))),
+    ranges: (height: Some((-160, 360))),
 )"#;
 
 /// Another mod's: a plain added everywhere and a ceiling.
@@ -522,7 +522,7 @@ fn packs_shape_the_land_together_whatever_their_order() {
     let other = merge_worldgen(&base, &[plain, massif], &registry()).unwrap();
     assert_eq!(one.shape, other.shape);
     assert_eq!(one.fields, other.fields);
-    assert_eq!(one.shape.height.range, (-160.0, 220.0));
+    assert_eq!(one.shape.height.range, (-160.0, 360.0));
     assert_eq!(one.shape.amplitude.range, base.shape.amplitude.range);
     // Scale, add, raise, lower, from the inside out: the last one is outermost.
     let FieldNode::Min(lowered) = &one.shape.height.value else {
