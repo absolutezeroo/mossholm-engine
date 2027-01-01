@@ -70,6 +70,9 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 - **Ore** (`ore.set_in`, `ore.vein`): its form by hand, its light from a relief: facets, never the one shade of a ball; the rock is in its shadow at the lower right. Coal in
   seams, iron in slipped bands (whole round lumps are potatoes), copper in veins that run on through the next block, gold in torn leaves and wires (arms all round are
   stars). Places differ in each rock, half of them mirrored (`~`). In a rock of its own hue a mineral gets tones of its own.
+- **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
+  goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
+  place; a `_glow` shines in the dark too, and would tell of an ore from afar.
 - **Crystal block** (`crystal.bed`): points seen from above, large ones then small ones, four facets and two pale ridges.
 - **Moss, litter** (`organic.clumps`): no bare ground, 2 to 6 pixels a clump, tones that alternate a warm and a cold hue.
 - **Planks** (`wood.planks`): a wood is known by the width of its boards, how its grain bends, its knots and where boards end, before its colour. The end of a board is

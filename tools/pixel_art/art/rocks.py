@@ -181,6 +181,12 @@ MINERALS = {
     "copper": (COPPER_LUMPS, ("#75402d", "#a9583a", "#cf7049", "#e78f63", "#f9bd93"), (14, 26, 30, 20, 10), (10, 0.5)),
     "gold": (GOLD_LUMPS, ("#8f5f1a", "#c8891f", "#edb932", "#fbdc55", "#fff6b8"), (12, 24, 30, 22, 12), (12, 0.7)),
 }
+# The light that goes over the three metals; coal is dull.
+GLEAMS = {
+    "iron": ore.Gleam(("#fae6d3", "#ffffff"), 2, 4300),
+    "copper": ore.Gleam(("#ffdcc0", "#fff6ea"), 2, 3700),
+    "gold": ore.Gleam(("#fff3a0", "#fffef0"), 3, 2700),
+}
 GREEN = ("#2f6351", "#468d74", "#6cba9a")
 # Black in a white rock is a hole: a little lighter there.
 PALE_COAL = ("#1d1e22", "#292b31", "#383a43", "#4c4f5a", "#6d727f")
@@ -238,7 +244,7 @@ def _ore(rock, mineral):
         for path in VEINS[rock] if mineral == "copper" else ():
             held = {**ore.vein(path), **held}
         held = {**held, **ore.form(lumps, PLACES[rock][mineral])}
-        return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, 1 + list(ROCKS).index(rock), GREEN)
+        return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, 1 + list(ROCKS).index(rock), GREEN, GLEAMS.get(mineral))
     return draw
 
 
@@ -251,4 +257,5 @@ def _at(*names):
 
 
 PICTURES = {rock: Picture(f"{BLOCKS}{rock}.png", lambda draw=draw: draw().image(), kind="block", beside=_at("dirt", _name(rock, "coal"))) for rock, draw in ROCKS.items()} | {
-    _name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", _ore(rock, mineral), kind="block", beside=_at(rock, "dirt")) for rock in ROCKS for mineral in MINERALS}
+    _name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", _ore(rock, mineral), kind="block", beside=_at(rock, "dirt"),
+                                   meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None) for rock in ROCKS for mineral in MINERALS}

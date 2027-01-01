@@ -157,4 +157,9 @@ def together(all_, letters):
             colour = (150, 230, 150) if not faults else (255, 150, 120) if fault.gravity == "blocks" else (255, 220, 120)
             for i, part in enumerate(textwrap.wrap(f"{fault.rule}: {fault}" if faults else fault, 62)):
                 pen.text((x + 492, y + 322 + 42 * j + 16 * i), part, fill=colour, font=_font(13))
+        if image.height > image.width:
+            # A strip: each of its frames; how they move is seen in its film.
+            for k in range(min(image.height // image.width, 14)):
+                one = image.convert("RGBA").crop((0, k * image.width, image.width, (k + 1) * image.width))
+                out.alpha_composite(enlarge(one, 2), (x + 492 + 68 * (k % 7), y + 448 + 68 * (k // 7)))
     return out.convert("RGB")

@@ -133,6 +133,24 @@ class Alike(unittest.TestCase):
         self.assertLess((steps > 2).mean(), 0.06)
         self.assertEqual(sorted(np.unique(at)), [0, 1, 2, 3, 4])
 
+    def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
+        import film
+        from art.rocks import GLEAMS, PICTURES, ROCKS
+        for mineral, gleam in GLEAMS.items():
+            picture = PICTURES[f"{mineral}_ore"]
+            strip, rock = np.asarray(picture.draw()).reshape(-1, 32, 32, 4).astype(int), np.asarray(ROCKS["stone"]().image())
+            self.assertEqual(len(strip), gleam.frames + 1)
+            played = film.steps(picture.meta)
+            self.assertEqual({frame for frame, _ in played}, set(range(len(strip))))
+            # The rest does not fade: it goes from the first frame to itself.
+            self.assertEqual(played[:2], [(0, gleam.rest_ms), (0, gleam.frame_ms)])
+            bare = (strip[0] == rock).all(axis=-1)
+            for frame in strip[1:]:
+                changed = (frame != strip[0]).any(axis=-1)
+                self.assertTrue(changed.any(), mineral)
+                # But for the arms of a spark, which go two pixels out.
+                self.assertLess((changed & bare).sum(), 20, mineral)
+
     def test_a_vein_runs_on_through_the_next_block(self):
         from art.rocks import VEINS
         for rock, veins in VEINS.items():

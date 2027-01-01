@@ -4,6 +4,7 @@
     python tools/pixel_art/studio.py sheet NAME...        draws, measures, writes target/pixel_art/NAME.png to look at
     python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind item|block|face|plant     the same of any picture
     python tools/pixel_art/studio.py together NAME...     blocks of one family on one sheet, with one code: their drawings compared
+    python tools/pixel_art/studio.py film NAME...         those that move, on a wall, each block at its own time (a .gif)
     python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
     python tools/pixel_art/studio.py install NAME... --seen CODE --notes "what was seen, what was mended"
     python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, was seen, and is clean
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import block_sheet  # noqa: E402
+import film  # noqa: E402
 import matters  # noqa: E402
 import reviews as kept_reviews  # noqa: E402
 from alike import families  # noqa: E402
@@ -71,6 +73,8 @@ def shown(name, kind):
 
 
 def measured(name, image, kind):
+    """Of a strip, its first frame: what it is at rest, nearly all the time."""
+    image = frame(image) if kind == "block" else image
     return faults(image, kind, name) + (warnings(image, name) if kind == "block" else [])
 
 
@@ -177,6 +181,8 @@ def install(name, seen, notes, once=None, really=True):
     path = REPO / picture.path
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, optimize=True)
+    if picture.meta:
+        path.with_suffix(".mossmeta").write_text(picture.meta, encoding="utf-8")
     kept[name] = {"picture": digest(image), "notes": notes, "rules": VERSION, "rounds": rounds, **({"once": once} if once else {})}
     kept_reviews.keep(REVIEWS, kept)
     print(f"{picture.path} written")
@@ -197,7 +203,25 @@ def state(name, picture, kept):
         return ("review_required" if seen else "draft"), ["what the script draws now was not looked at"], image
     if not path.exists() or digest(Image.open(path)) != drawn:
         return "regression_detected", [f"{picture.path} is not what the script draws"], image
+    meta = path.with_suffix(".mossmeta")
+    if picture.meta and (not meta.exists() or meta.read_text(encoding="utf-8") != picture.meta):
+        return "regression_detected", [f"{meta.relative_to(REPO)} is not what the script writes"], image
+    if (image.height > image.width) != bool(picture.meta):
+        return "technical_failed", ["a strip of frames and how they are played go together"], image
     return "installed", [], image
+
+
+def draw_film(names):
+    moving = [(name, chosen(name)) for name in names]
+    if still := [name for name, picture in moving if not picture.meta]:
+        raise SystemExit(f"these do not move: {' '.join(still)}")
+    ground = Image.open(REPO / moving[0][1].beside[0]).convert("RGBA") if moving[0][1].beside else Image.new("RGBA", (32, 32), (110, 110, 112, 255))
+    shots = film.wall([(picture.draw(), picture.meta) for _, picture in moving], frame(ground))
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"film_{names[0]}{'_and_more' if len(names) > 1 else ''}.gif"
+    shots[0].save(path, save_all=True, append_images=shots[1:], duration=1000 // film.A_SECOND, loop=0)
+    shots[len(shots) // 3].save(path.with_suffix(".png"))
+    print(path)
 
 
 def check():
@@ -258,6 +282,7 @@ def main():
     one = commands.add_parser("report")
     one.add_argument("--pack", action="store_true")
     one.add_argument("--json", type=Path)
+    commands.add_parser("film").add_argument("names", nargs="+")
     commands.add_parser("together").add_argument("names", nargs="+")
     one = commands.add_parser("install")
     one.add_argument("names", nargs="+")
@@ -280,6 +305,8 @@ def main():
             install(asked.names[0], asked.seen, asked.notes, asked.once)
         else:
             install_all(asked.names, asked.seen, asked.notes, asked.once)
+    elif asked.command == "film":
+        draw_film(asked.names)
     elif asked.command == "together":
         draw_together(asked.names)
     elif asked.file:

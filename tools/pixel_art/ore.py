@@ -3,11 +3,39 @@ vein; the light on it comes from a relief, as the rock's does (`relief.py`): fac
 thing laid on the rock. It stands out of the face a little, so the rock is in its shadow at its lower right. Where it lies is another
 matter in each rock, or five ores are one drawing."""
 import random
+from dataclasses import dataclass
 
 import numpy as np
+from PIL import Image
 
 import relief
 from palette import rgba
+
+
+@dataclass(frozen=True)
+class Gleam:
+    """A light that goes over a metal now and then, from the upper left to the lower right, and the sparks it strikes on the way. It is drawn
+    on the metal, which the world lights: it shines by a torch and by day, and not in the dark, where it would tell of an ore from afar."""
+    tones: tuple        # two, past the lightest of the metal: where the light is, and a spark
+    sparks: int         # how many lumps strike one
+    rest_ms: int        # how long nothing happens; not the same of two metals, or a wall of both blinks as one
+    frames: int = 7     # that it takes to go over the block
+    frame_ms: int = 100
+
+    def meta(self, name):
+        steps = ", ".join(f"(frame: {k})" for k in range(1, self.frames + 1))
+        return f"""// Animation of {name}.png (`TextureMeta` in crates/game_content/src/texture_meta.rs), written with it by
+// `tools/pixel_art/studio.py`: a light goes over the metal now and then, in each block at its own time. It fades from a frame
+// to the next, so the long rest ends on the same frame it began with.
+(
+    animation: (
+        frame_ms: {self.frame_ms},
+        order: steps([(frame: 0, ms: {self.rest_ms}), (frame: 0), {steps}]),
+        interpolate: true,
+        start: scattered,
+    ),
+)
+"""
 
 
 def form(lumps, places, side=32):
@@ -22,10 +50,10 @@ def form(lumps, places, side=32):
     return out
 
 
-def set_in(rock, held, tones, shares, facets, seed=1, gone=None):
+def set_in(rock, held, tones, shares, facets, seed=1, gone=None, gleam=None):
     """The picture of `rock`, a tile, with the mineral `held` in it ({pixel: letter}). `tones` and `shares`: as for `relief.toned`, of the
     mineral alone; `facets`: how many across the tile and how much each has a light of its own; `gone`: the tones of what the air
-    made of it, where its letter is `g`, three."""
+    made of it, where its letter is `g`, three; `gleam`: the strip of its frames then, the first as it is at rest."""
     side = rock.side
     there = np.zeros((side, side))
     for x, y in held:
@@ -51,10 +79,46 @@ def set_in(rock, held, tones, shares, facets, seed=1, gone=None):
     for dx, dy, way in ((-1, 0, 1), (0, -1, 1), (1, 1, -1), (1, 0, -1), (0, 1, -2)):
         for x, y in {((x + dx) % side, (y + dy) % side) for x, y in held} - set(held):
             rock.put(x, y, max(0, min(len(rock.tones) - 1, rock.get(x, y) + way)) if way < 0 else rock.get(x, y))
-    out = rock.image()
-    for pixel, step in step_at.items():
-        green = gone and held[pixel] == "g"
-        out.putpixel(pixel, rgba(gone[min(2, step * 3 // len(tones))] if green else tones[step]))
+    ground = rock.image()
+
+    def at_moment(more, sparks=()):
+        out = ground.copy()
+        ramp = (*tones, *(gleam.tones if gleam else ()))
+        for pixel, step in step_at.items():
+            green = gone and held[pixel] == "g"
+            out.putpixel(pixel, rgba(gone[min(2, step * 3 // len(tones))] if green else ramp[min(len(tones), step + more(pixel))]))
+        for (x, y), arms in sparks:
+            for way in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                for far in range(1, arms + 1):
+                    pixel = (x + far * way[0]) % side, (y + far * way[1]) % side
+                    out.putpixel(pixel, rgba(ramp[-2] if far == 1 else ramp[-3]))
+            out.putpixel((x, y), rgba(ramp[-1]))
+        return out
+
+    still = at_moment(lambda pixel: 0)
+    if not gleam:
+        return still
+    along = lambda x, y: x + 0.6 * y
+    struck = _struck({pixel: step for pixel, step in step_at.items() if held[pixel] != "g"}, gleam.sparks, side)
+    strip = Image.new("RGBA", (side, side * (gleam.frames + 1)))
+    strip.paste(still, (0, 0))
+    before, last = (way(along(*pixel) for pixel in step_at) for way in (min, max))
+    reach = last - before
+    for k in range(gleam.frames):
+        middle = before + reach * (k + 0.5) / gleam.frames
+        away = lambda pixel: abs(along(*pixel) - middle)
+        more = lambda pixel: 2 if away(pixel) < 3.2 else 1 if away(pixel) < 6.5 else 0
+        sparks = [(pixel, 2) for pixel in struck if away(pixel) <= reach / gleam.frames / 2]
+        strip.paste(at_moment(more, sparks), (0, side * (k + 1)))
+    return strip
+
+
+def _struck(level, many, side):
+    """The lightest pixels of a metal that are far from one another: where the light strikes a spark."""
+    out = []
+    for pixel in sorted(level, key=lambda p: (-level[p], p[0] * 7 % 11, p)):
+        if len(out) < many and all(max(min((a - b) % side, (b - a) % side) for a, b in zip(pixel, other)) > 8 for other in out):
+            out.append(pixel)
     return out
 
 

@@ -21,6 +21,9 @@ def pattern(image, name=""):
     the mean tone: what is compared is what is drawn round it. Of a face with a frame, by its `name`, the inside alone: two machines, two
     ends of a log have the same frame and are not the same."""
     image = image.convert("RGBA")
+    if image.height > image.width:
+        # Of a strip, its first frame.
+        image = image.crop((0, 0, image.width, image.width))
     if image.width != 32 or image.height != 32 or not image.getchannel("A").getextrema()[1]:
         return None
     light = np.array(lightness(image))

@@ -1,0 +1,11 @@
+// Animation of gold_ore.png (`TextureMeta` in crates/game_content/src/texture_meta.rs), written with it by
+// `tools/pixel_art/studio.py`: a light goes over the metal now and then, in each block at its own time. It fades from a frame
+// to the next, so the long rest ends on the same frame it began with.
+(
+    animation: (
+        frame_ms: 100,
+        order: steps([(frame: 0, ms: 2700), (frame: 0), (frame: 1), (frame: 2), (frame: 3), (frame: 4), (frame: 5), (frame: 6), (frame: 7)]),
+        interpolate: true,
+        start: scattered,
+    ),
+)

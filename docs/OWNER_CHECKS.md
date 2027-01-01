@@ -517,7 +517,9 @@ thin boxes. Is each wood known without reading its name? Is one too loud (acacia
 **The rocks and the ores are ours** (`tools/pixel_art/art/rocks.py`), looked at in Python only. Faithful's, our first and ours now, side by side: `target/pixel_art/rocks_before_after.png`, where it was made.
 In the game, stone first, for it is what one sees most: in a cave by torchlight, a cliff at noon, a floor: calm, or dull? Do its level beds make stripes at 30 blocks? Then the
 four ores in it: is each known at a glance, copper from iron above all, at ten blocks in the dark? The stone spikes are still shaped from Faithful's: do they match the new
-stone? Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
+stone? Gold, copper and iron shine now and then, each block
+at its own time (`gold_ore.mossmeta` and the others; a film: `target/pixel_art/film_gold_ore_and_more.gif`): a shine, or a blink? Too often in a wall full of ore (the first `ms`
+of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
 
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:

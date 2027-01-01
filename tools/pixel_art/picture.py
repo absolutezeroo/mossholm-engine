@@ -18,6 +18,8 @@ class Picture:
     top: Callable | None = None
     # What is measured and is meant here (`rules.Excuse`): which rule, why, and how far.
     excused: tuple = ()
+    # When it is a strip of frames, how they are played: the text of the `.mossmeta` that goes beside it.
+    meta: str | None = None
 
 
 def among(*names):
