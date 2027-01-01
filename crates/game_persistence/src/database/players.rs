@@ -69,114 +69,64 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
             )));
         }
     }
-    check_gauges(batch, &starting)?;
-    check_statuses(batch, &starting)?;
-    check_cooldowns(batch, &starting)?;
-    check_modes(batch, &starting)
+    let are = |what: &'static str| {
+        move |player: u32| {
+            format!(
+                "the {what} of player {player} are saved twice, in another session or as they cannot be"
+            )
+        }
+    };
+    let gauges = batch.gauge_saves.iter().map(|save| {
+        let sound = named_once(&save.gauges, MAX_SAVED_GAUGES, |held| {
+            held.valid().then_some(held.gauge.as_str())
+        });
+        (save.player, save.session, sound)
+    });
+    once_in_its_session(gauges, &starting, are("gauges"))?;
+    let statuses = batch.status_saves.iter().map(|save| {
+        let sound = named_once(&save.statuses, MAX_SAVED_STATUSES, |held| {
+            held.valid().then_some(held.status.as_str())
+        });
+        (save.player, save.session, sound)
+    });
+    once_in_its_session(statuses, &starting, are("statuses"))?;
+    let cooldowns = batch.cooldown_saves.iter().map(|save| {
+        let sound = named_once(&save.cooldowns, MAX_SAVED_COOLDOWNS, |held| {
+            held.valid().then_some(held.name.as_str())
+        });
+        (save.player, save.session, sound)
+    });
+    once_in_its_session(cooldowns, &starting, are("cooldowns"))?;
+    let modes = (batch.mode_saves.iter()).map(|save| (save.player, save.session, save.valid()));
+    once_in_its_session(modes, &starting, |player| {
+        format!("the mode of player {player} is saved twice, in another session or as it cannot be")
+    })
 }
 
-/// The same promises for the gauges: a player's are saved at most once a tick, in the session it
-/// starts this tick if it does, each gauge once and as the table takes it.
-fn check_gauges(
-    batch: &TickBatch,
+/// What is promised of each thing kept of players: a player's is saved at most once a tick, in the session it starts
+/// this tick if it does, and as its tables take it. `saves` are whose each is, in which session, and whether the tables
+/// take it. The first that is not so is refused, in the words that `refused` gives of its player.
+fn once_in_its_session(
+    saves: impl Iterator<Item = (PlayerId, PlayerSession, bool)>,
     starting: &BTreeMap<PlayerId, PlayerSession>,
+    refused: impl Fn(u32) -> String,
 ) -> Result<(), DbError> {
     let mut saved = BTreeSet::new();
-    for save in &batch.gauge_saves {
-        let mut names = BTreeSet::new();
-        let sound = saved.insert(save.player)
-            && starting
-                .get(&save.player)
-                .is_none_or(|&session| session == save.session)
-            && save.gauges.len() <= MAX_SAVED_GAUGES
-            && save
-                .gauges
-                .iter()
-                .all(|held| held.valid() && names.insert(&held.gauge));
-        if !sound {
-            return Err(DbError::InvalidBatch(format!(
-                "the gauges of player {} are saved twice, in another session or as they cannot be",
-                save.player.get()
-            )));
+    for (player, session, sound) in saves {
+        let its_own = starting
+            .get(&player)
+            .is_none_or(|&starts| starts == session);
+        if !(saved.insert(player) && its_own && sound) {
+            return Err(DbError::InvalidBatch(refused(player.get())));
         }
     }
     Ok(())
 }
 
-/// The same for the statuses.
-fn check_statuses(
-    batch: &TickBatch,
-    starting: &BTreeMap<PlayerId, PlayerSession>,
-) -> Result<(), DbError> {
-    let mut saved = BTreeSet::new();
-    for save in &batch.status_saves {
-        let mut names = BTreeSet::new();
-        let sound = saved.insert(save.player)
-            && starting
-                .get(&save.player)
-                .is_none_or(|&session| session == save.session)
-            && save.statuses.len() <= MAX_SAVED_STATUSES
-            && save
-                .statuses
-                .iter()
-                .all(|held| held.valid() && names.insert(&held.status));
-        if !sound {
-            return Err(DbError::InvalidBatch(format!(
-                "the statuses of player {} are saved twice, in another session or as they cannot be",
-                save.player.get()
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// The same for the cooldowns.
-fn check_cooldowns(
-    batch: &TickBatch,
-    starting: &BTreeMap<PlayerId, PlayerSession>,
-) -> Result<(), DbError> {
-    let mut saved = BTreeSet::new();
-    for save in &batch.cooldown_saves {
-        let mut names = BTreeSet::new();
-        let sound = saved.insert(save.player)
-            && starting
-                .get(&save.player)
-                .is_none_or(|&session| session == save.session)
-            && save.cooldowns.len() <= MAX_SAVED_COOLDOWNS
-            && save
-                .cooldowns
-                .iter()
-                .all(|held| held.valid() && names.insert(&held.name));
-        if !sound {
-            return Err(DbError::InvalidBatch(format!(
-                "the cooldowns of player {} are saved twice, in another session or as they cannot be",
-                save.player.get()
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// The same for the modes and what is aside.
-fn check_modes(
-    batch: &TickBatch,
-    starting: &BTreeMap<PlayerId, PlayerSession>,
-) -> Result<(), DbError> {
-    let mut saved = BTreeSet::new();
-    for save in &batch.mode_saves {
-        let sound = saved.insert(save.player)
-            && starting
-                .get(&save.player)
-                .is_none_or(|&session| session == save.session)
-            && save.valid();
-        if !sound {
-            return Err(DbError::InvalidBatch(format!(
-                "the mode of player {} is saved twice, in another session or as it cannot be",
-                save.player.get()
-            )));
-        }
-    }
-    Ok(())
+/// Whether `held` are at most `most`, each with a name, no name twice; `name` gives none for one that no table takes.
+fn named_once<'a, T>(held: &'a [T], most: usize, name: impl Fn(&'a T) -> Option<&'a str>) -> bool {
+    let mut names = BTreeSet::new();
+    held.len() <= most && (held.iter()).all(|one| name(one).is_some_and(|name| names.insert(name)))
 }
 
 /// The rows of the tick's new players: each `player`, its identity and its state at
