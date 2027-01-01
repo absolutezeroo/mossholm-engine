@@ -1,0 +1,163 @@
+# Realms: what exists, what is missing, and the steps
+
+The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
+**Nothing here is built.** "Reserved" means: the format or the type allows it, no code is written for it before its step.
+
+## Before the first step (gate G0)
+
+R1 does not begin before both hold:
+
+1. **`VoxelWorld` is no slower.** The change of 2027-01-01 (one entry a chunk, a hash table) is judged by `cargo xtask perf gate`, machine idle, against the runs of the same machine before it (`perf/history/4fe4c3b50f7a82a6.jsonl`, `f31fec5a1`): `sim-players-flat` 1.12 ms, `sim-players-shapes` 1.19 ms, `sim-players-fluid` 2.21 ms for 1,000 players in 32,768 chunks. No more than 5 % over on any of the three (the two runs before it differ by 1 %). Otherwise it is corrected or taken back first.
+2. **The CI is green on that commit, and on three pushes in a row.** The red runs of 2027-01-01 that were read (ten, from 13:52 to 15:40 UTC) failed by the same tests on Linux and Windows each time: real faults, since mended, none that comes and goes.
+
+During R2, a red run stops the next domain until it is explained.
+
+## Systems to change
+
+| Where | What |
+|---|---|
+| `game_persistence` | `ChunkKey`, `ColumnKey`, `cell_id`; every record that names a chunk; the migration; deletion by range; `world-check` |
+| `game_server`, land | `world/` (acquire, generation, messages, stale, sky, residency, unloading, saves, spawn, block data, work, fluids), `far/`, `streaming/` |
+| `game_server`, blocks | `edit/` and every queue of `mechanisms/` (updates, flow, falls, pushes, signals, networks, senses, timed, movers, reservoirs, matches, spreads) |
+| `game_server`, things | `creatures/`, `lying/`, `inventory/` (containers, works, owed, stacks on the ground), `flights/` |
+| `game_server`, players | `session/` (placement, sessions), `joining/` (saves, return), `mode_switch`, `player_interest`, `striking/`, `between_players`, `danger`, `gauges/` (harm, death), `protected`, `skies/`, `effects`, `commands/` |
+| `game_server`, all | `scripts/`, metrics by realm, `opening/` (missing content, repairs, prefill) |
+| `game_sim` | the movement systems' way to the blocks; nothing in the pure functions |
+| `game_protocol`, `game_net` | two messages, the epoch on far tiles and on the player; `PROTOCOL_VERSION` |
+| `game_client` | `SessionReset` split into what ends with a session and what ends with a realm; loading screen; sky by realm |
+| `game_content`, `game_script` | the realm files, `realms` in spawns and fragments, `realms: true`, `Pos`, the module `realms` |
+| `game_bots`, tools | bots that travel; `worldmap`, `mod-test` and `creature-lab` by realm |
+
+## The subjects
+
+### Rules of a realm
+
+| Rule | Today | In a realm |
+|---|---|---|
+| Hour, sky, weather | One sky a world; `PackSkies` holds several; hour and weather are functions of the clock | `sky`, step R4 |
+| Gravity, speed, flight, thin air | `body`, `gauges`, `cannot` and `allows` of a status (ADR 0086), which the client predicts | `statuses`: given on arrival, taken on leaving. No new mechanism |
+| What players may do | A mode (ADR 0099), chosen or the world's | `mode`: in force while there; the player's own choice stays saved beneath and comes back |
+| Danger | One for the world (`danger.rs`, `world_meta`) | `danger` |
+| Players against players | One for the world (`between_players.rs`) | `players_harm` |
+| What death takes | `on_death` of `world.ron`, never changed | `on_death` |
+| Which creatures come | `world/spawns/` by biome | `realms` in those files |
+| How blocks act (a fluid that boils away, a fire that does not catch) | Nothing says it by place | Not reserved: it waits for a use somebody can name |
+
+One rule makes this cheap: **whoever reads such a value asks its realm, never the world.** The realm answers what its file says, else the world's. R2 moves `WorldDanger`, `PlayersHarmPlayers` and `on_death` to the main realm's entity with the rest, so the later steps only fill in values.
+
+### Instances: one player's, a group's, a script's
+
+- The engine has no notion of a group of players, and this does not add one. **A realm made on demand has a key**, a text of at most 64 bytes given by whoever opens it: `player/12`, `party/7`, `arena/red`. Opening the same file with the same key gives the same realm, so two members who walk in together find one dungeon, not two.
+- The server itself makes the key of a personal one (`for: player` in the file, or at a portal); all others come from a script, which knows what a group is.
+- Who may enter: anyone, or the players listed, 64 at most, kept by the server as areas are (`protected.rs`): a script that stops opens nothing.
+- Reserved in R1: `name`, `key` and `state` in the table `realm`, unique together while it lives. The list is a table of its own, added in R7.
+
+### Inventories of their own
+
+- **Exists**: sets of slots by name. A mode with another `inventory` puts the stacks aside whole (`ItemOwner::Aside`), in the tick's transaction, and brings them back (`inventory/aside.rs`, `ModeSwitch::change`); 32 sets a player at most.
+- A realm's `inventory: "pack:set"` uses the same: the set in force is the realm's, else the mode's, answered by one function (`set_of` today). Realms that write the same name share it: that is the group of inventories.
+- Left to decide in R7: a set for one instance alone. Its stacks are of the instance, so they end with it, by the same policy as its chests. Gauges and statuses do not go aside today; a realm that wants them apart waits for a use.
+
+### Passing from one realm to another
+
+Three stages; only the second changes anything.
+
+| Stage | What happens | If it stops here |
+|---|---|---|
+| **Asked** | Right to enter, room, guards. The destination opens and loads what is around the arrival; a reservation keeps it from ending. The player stays where they are, plays, can be harmed | Nothing happened. The reservation goes with the link, or after a delay |
+| **Passed** | In one tick and its one transaction: scripts asked a last time; mining, consuming, drawing end; the screen closes and its grid is given back; sets exchanged; the way back pushed; realm and position of the player saved | Before the commit, the player is found in the first realm with everything; after it, in the second with everything |
+| **Shown** | `EnterRealm`, then the client's answer | The player is in the second realm, and comes back there |
+
+What exists for it: `ModeSwitch::change` does most of the second stage already, in that order and refused whole when nothing can be saved; `Placing` and `Teleported` hold a player until the land is there, and save where it is put. What is missing: the player's own row in that very tick (`joining/saves.rs` writes it on an interval and on leaving), and one function for both. **R5 makes a `Passage`, from which `ModeSwitch` takes its common part**, never a second copy.
+
+- **Stack under the pointer**: it never left its slot. It is a drawing of the client (`SlotAction` names slots, never a hand), so nothing can be lost; the client forgets it with the screen.
+- **Crafting grid**: its slots are the player's. What has no room goes to the ground of the realm they leave, as when a screen closes. What a script forbids to throw stays in the grid's slots and travels.
+- **Container being read or open**: the session ends, what was under way is not applied; requests name a session, so a late one does nothing.
+- **Saves halted**: no passage, said to the player.
+- **The destination ends meanwhile**: a realm that is ending takes no reservation, and one that is reserved does not end. If a fault or an operator closes it all the same before the second stage, the passage is given up; after it, the player is sent back by their way.
+- **Two passages asked at once**: the last replaces the first, its reservation freed. Once passed, none for a second: two portals face to face do not throw a player back and forth.
+- **What a player left behind** (a flight, a creature that trusts them) stays there.
+
+### Ways back, and portals inside portals
+
+- `player_way`: for each player, up to 8 places, from the oldest to the last (realm, feet, yaw). Entering a realm made on demand pushes where one stood. Entering one already in the list cuts the list there: going round in circles does not grow it. Past 8, the oldest goes.
+- Leaving takes the last whose realm still opens, then the one before, then the main spawn, which always exists: it is the safe end of every path.
+- A portal with a destination of its own (`leads_to`) does not read the list.
+- A player who joins is found where they were saved; if that realm is gone, closed or refused by its guards, by the same descent.
+- Death: `comes_back` of the realm's file is `main` (the default), `arrival`, or `way_back`. A destination that cannot be used falls to the main spawn.
+
+### What is left in an instance that ends
+
+`on_end` is **required** in the file of a realm with `kept: false`: no author loses players' things by omission.
+
+| Value | Stacks in chests and on the ground |
+|---|---|
+| `destroy` | Gone, each told to `item_events` |
+| `hold(days: n)` | Moved to an owner "left in realm r", given back by a script or a command until then, then gone |
+| `way_back` | Laid at the way back of the last player who left; what would pass the limit of stacks there is held |
+
+"Give back to whoever owned it" is not offered: a chest does not know who filled it, and who threw a stack is forgotten at a restart. A script that wants it notes it itself. The blocks go in all cases. `server.ron` may forbid `destroy`. R1 has nothing to reserve for it: a new `owner_kind` comes with its own migration.
+
+Creatures and thrown stacks stay in their realm in the first delivery. Reserved: a passage is of a `Traveller`, whose only kind is the player; a creature (its row, its gauges) and a stack (its one item row) each have one row that names its place, so their passage is one update in the tick's transaction.
+
+### Guards: protections that must be there
+
+- A realm's file names packs in `guards`, and `server.ron` may add some for all realms or for one (`realm_guards`).
+- A realm opens only if each of them is loaded, says `realms: true`, and has its scripts running. Otherwise it stays closed, and the log and `/realms` say why.
+- One that stops later: it refuses all it is asked to decide until it is loaded again (ADR 0104), so nothing opens; players inside may leave, nobody enters.
+- The main realm has no guards: a world always opens.
+
+### Light generators
+
+- **Exists**: `ChunkGenerator` holds a function from a position to cells, and its tops, biomes and columns are each optional. Another generator plugs in without a change to what calls it. The land generator needs the whole of `worldgen.ron`: fields, climate, shape, biomes.
+- `generation` of a realm's file: `land` (a `worldgen.ron`), `flat(layers)`, `empty`, later `plan` (a drawing of rooms laid block by block). The first three in R4, `plan` in R7. `world/structures/` is no such plan: its letters are patterns to recognise, not blocks to lay.
+- `flat`, `empty` and `plan` compute nothing by column: no cache, no courses, no far generator.
+- `extent` bounds a realm (up to the world's). Outside, a wall, as at the world's edge.
+
+### Memory and generation, for all realms together
+
+Measured or read in the code, not guessed:
+
+| What | How much | With 100 instances |
+|---|---|---|
+| A loaded chunk on the server | 13.3 to 14.6 KiB (`perf/budgets.json`) | 8 × 8 columns of 4 chunks: 3.7 MiB each, 365 MiB in all. A full view each: 35.7 MiB, 3.5 GiB in all, as 100 players far apart today |
+| Column caches of a land generator | 1,024 columns of 80 KiB, for the chunks and as many for the far view: 160 MiB a realm | **15.6 GiB**: what would break first |
+| Chunks generated | about 2,550 a second (200 explorers, 2026-12-25) | 25,600 chunks: 10 s if all open at once |
+
+So:
+- **The column cache is one for the server**, keyed by realm and column, at the size `worldgen_column_cache` gives today. Settings and compiled land are shared by realms of the same file (`Arc`); only the seed differs. A far generator is made when a tile is asked for.
+- **One budget**: `realm_memory_mib` bounds what realms other than the main one may hold, counted from loaded chunks. Past it, no new realm opens; who is inside one is never refused their land.
+- **One pool, one queue**: `generation_max_tasks` stays the server's. Keys become (realm, chunk). The queue already merges players by distance; since every arrival is near, a storm of openings would pass before those who explore, so openings take at most a quarter of the places.
+- `realms_open_most`, `realms_opening_at_once` and `realms_made_per_hour`, for the server and for each pack.
+
+## Steps
+
+R2 in detail; the others are in the ADR.
+
+**R2 rules.** A domain at a time, from the lowest of `domain_order.txt` up. For each:
+1. Before: the domain's tests pass, and a test of its visible results exists; if not, it is written first, on the code as it is.
+2. The type changes from `Resource` to `Component`; `Single<..>` takes the place of `Res<..>`. No other change in the same commit, no value, no order of systems.
+3. After: the same tests, unchanged. No golden, no snapshot, no protocol byte moves: one that does is a fault of the step.
+4. The commit is pushed alone; the next waits for its green run.
+5. Every fourth domain: `perf gate`, and the load test of 100 bots against `crowd-100` (tick p99 9.7 ms on 2026-12-25).
+
+Order, each line one commit or more: (1) the parameter of `game_sim` for the blocks, and `VoxelWorld`; (2) messages, stale, residency, sky, spawn; (3) generation, acquire, saves; (4) block data, work, fluids; (5) each queue of `mechanisms/`; (6) edits; (7) containers, lying stacks, owed; (8) creatures; (9) flights, effects; (10) far view, streaming, interest; (11) skies, danger, players' harm, areas; (12) scripts.
+
+## Load tests
+
+With the bots (ADR 0030) and a new behaviour, `delver`, that asks for a realm, walks, digs, fills a chest and leaves. The shipped game stays at 16 players: these need the `load_test` build.
+
+| Scenario | What | Passes when |
+|---|---|---|
+| `instances-steady` | 100 bots, each in its own small realm, 3 min | tick p99 under 16 ms, and at most 20 % over `crowd-100` with the same acts; memory at most 600 MiB over an empty server |
+| `instances-land` | the same, each with a land generator and a full view | nothing refused to who is inside; the memory budget refuses the next one |
+| `instances-storm` | 100 openings in 10 s, while 20 explore the main realm | no tick over 33 ms; entering takes under 15 s for 95 of 100; the explorers' view delivered as without the storm |
+| `instances-churn` | 30 min: enter, build, leave, end | memory at the end within 10 % of that at 5 min; no row left of an ended realm; the database queue never full |
+| `instances-killed` | the server killed at a random moment of the storm and of the churn | `world-check` clean; each item once; each player somewhere they can stand |
+
+The bounds for memory and for entering are goals set before any measure: R3 measures the cost of a loop over realms and of an opening, and they are set again then, with the reason.
+
+## Left open
+
+1. Whether a realm's `mode` may give rights a player lacks elsewhere (flight), or only take some. Proposed: as `/gamemode` would, so a pack can; a server may forbid it.
+2. Whether `hold` shows players what waits for them by a screen of the engine or of packs. Proposed: packs.
