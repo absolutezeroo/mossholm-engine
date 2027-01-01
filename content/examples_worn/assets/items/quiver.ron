@@ -1,2 +1,2 @@
-// What `examples_worn:quiver` looks like in the hand. Its picture is ours (tools/item_pictures/quiver.py).
+// What `examples_worn:quiver` looks like in the hand. Its picture is ours (tools/pixel_art/art/worn.py).
 (picture: "assets/textures/items/quiver.png")

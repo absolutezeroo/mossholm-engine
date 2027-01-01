@@ -5,12 +5,10 @@ Outputs (under <repo>/content/examples_worn/):
   assets/models/straw_hat.glb                  boxes, their origin on `head_slot`
   assets/models/wings.glb                      the same on `back_slot`, with the clips `fold`, `spread` and `flap`
   assets/skins/gloves.png                      a layer of the shape `slim`, its code 0 the colour of the gloves
-  assets/textures/items/*.png           their pictures, 16 x 16
-  assets/textures/gui/slot_*.png        the same in one dark shade: what their slots show while empty
 and, for review only (git-ignored), target/character_models/examples_worn.png: hat and gloves worn, from three sides, and
 examples_wings.png: the wings in the first pose of each clip, from the back and from the side.
 
-Ours, drawn from the rules below; nothing is copied. Prints the ramp of the gloves, for `player/wardrobes/player.ron`.
+Their pictures are drawn by `tools/pixel_art/art/worn.py`. Ours, drawn from the rules below; nothing is copied. Prints the ramp of the gloves, for `player/wardrobes/player.ron`.
 Usage: python tools/character_models/examples_worn.py
 """
 import json, os
@@ -154,101 +152,6 @@ def wings():
     return painted(wing_boxes(), WING_SHEET, feathered, pivot)
 
 
-# ------------------------------------------------------------------ the pictures
-PICTURES = {
-    "straw_hat": (STRAW, BAND, [
-        "................",
-        "................",
-        "................",
-        "................",
-        ".....llllll.....",
-        "....lmmmmmmd....",
-        "....lmmmmmmd....",
-        "....mmmmmmdd....",
-        "....bbbbbbbb....",
-        "....bbbbbbbb....",
-        ".llllmmmmmmmmdd.",
-        "llmmmmmmmmmmmmdd",
-        ".ddmmmmmmmmmddd.",
-        "...dddddddddd...",
-        "................",
-        "................"]),
-    "gloves": (HIDE, BAND, [
-        "................",
-        "...lm.lm........",
-        "..lmmlmmd.......",
-        "..lmmmmmd.lm....",
-        "..lmmmmmdlmmd...",
-        "..lmmmmmmmmd....",
-        "...mmmmmmmd.lm..",
-        "...lmmmmmd.lmmd.",
-        "...bbbbbblmmmmd.",
-        "...lmmmddlmmmmmm",
-        "...lmmmmdlmmmmmm",
-        ".......dmmmmmmd.",
-        "........mmmmmd..",
-        "........bbbbbb..",
-        "........lmmmdd..",
-        "........lmmmmd.."]),
-    "wings": (FEATHER, BAND, [
-        "................",
-        ".bb..........bb.",
-        "bbbbb......bbbbb",
-        "lmlmbbb..bbbmlml",
-        "lmlmlmbbbbmlmlml",
-        "lmlmlmlbblmlmlml",
-        "lmlmlmlbblmlmlml",
-        "ldldlmlbblmldldl",
-        ".dldldl..ldldld.",
-        "..d.dld..dld.d..",
-        ".....d....d.....",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................"]),
-    "sky_feather": ("#8fc4e0", "#e9eef0", [
-        "................",
-        "............ll..",
-        "..........llml..",
-        ".........lmmbd..",
-        "........lmmbmd..",
-        ".......lmmbmd...",
-        "......lmmbmmd...",
-        ".....lmmbmmd....",
-        "....lmmbmmd.....",
-        "....lmbmmd......",
-        "...lmbmmd.......",
-        "...lbmdd........",
-        "...bdd..........",
-        "..b.............",
-        ".b..............",
-        "................"]),
-}
-
-
-def picture(base, band, rows):
-    ramp, other = B.ramp(base, 0.55, 1.25), B.ramp(band, 0.55, 1.25)
-    shades = {"l": ramp[6], "m": ramp[4], "d": ramp[2], "b": other[4]}
-    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    for y, row in enumerate(rows):
-        assert len(row) == 16, row
-        for x, pixel in enumerate(row):
-            if pixel != ".":
-                image.putpixel((x, y), (*shades[pixel], 255))
-    return image
-
-
-def empty(rows):
-    """The outline of a picture, filled: seen on any slot, and never taken for a thing that is there."""
-    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    for y, row in enumerate(rows):
-        for x, pixel in enumerate(row):
-            if pixel != ".":
-                image.putpixel((x, y), (150, 155, 150, 90 if pixel == "b" else 60))
-    return image
-
-
 def save(path, data):
     path = os.path.join(OUT, path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -266,10 +169,6 @@ def main():
     feathers, feather_sheet = wings()
     save("assets/models/wings.glb", glb_bytes(WING_BONES, feathers, [], feather_sheet, WING_CLIPS,
                                        {name for name, *_ in WING_CLIPS}))
-    for name, drawn in PICTURES.items():
-        save(f"assets/textures/items/{name}.png", B.png_bytes(picture(*drawn)))
-    for slot, name in (("head", "straw_hat"), ("hands", "gloves"), ("back", "wings")):
-        save(f"assets/textures/gui/slot_{slot}.png", B.png_bytes(empty(PICTURES[name][2])))
     hide = [B.to_hex(c) for c in B.ramp(HIDE, 0.55, 1.25)]
     print(json.dumps(hide))
 
