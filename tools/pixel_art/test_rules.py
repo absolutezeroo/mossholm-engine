@@ -133,6 +133,23 @@ class Alike(unittest.TestCase):
         self.assertLess((steps > 2).mean(), 0.06)
         self.assertEqual(sorted(np.unique(at)), [0, 1, 2, 3, 4])
 
+    def test_the_grass_of_a_side_is_that_of_its_top_and_hangs_from_all_of_its_edge(self):
+        from art.soils import GRASS, PICTURES
+        side = np.asarray(PICTURES["grass_block_side_overlay"].draw())
+        self.assertTrue((side[:4, :, 3] == 255).all())
+        self.assertEqual(set(np.unique(side[..., 3])), {0, 255})
+        seen = {"#%02x%02x%02x" % tuple(pixel[:3]) for pixel in side[side[..., 3] > 0]}
+        self.assertLessEqual(seen, set(GRASS))
+        # Nothing floats: what is under a hole is a hole.
+        self.assertTrue((np.diff(side[..., 3].astype(int), axis=0) <= 0).all())
+
+    def test_the_ground_keeps_the_colour_of_what_lies_beside_it(self):
+        """The side of podzol and coarse earth hold the earth that was there before."""
+        from art.soils import PICTURES
+        for name, was in {"dirt": (132, 95, 66), "grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
+            mean = np.asarray(PICTURES[name].draw())[..., :3].reshape(-1, 3).mean(axis=0)
+            self.assertLess(np.abs(mean - was).max(), 6, name)
+
     def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
         import film
         from art.rocks import GLEAMS, PICTURES, ROCKS

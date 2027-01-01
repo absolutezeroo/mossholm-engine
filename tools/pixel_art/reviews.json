@@ -255,6 +255,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "dirt": {
+      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
+      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
+      "picture": "21ec809274337497ad862df5a24248c17583d4f169a098bae384d6edabdf2fa8",
+      "rounds": 3,
+      "rules": 3
+    },
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
       "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
@@ -292,6 +299,27 @@
     "granite_iron_ore": {
       "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
       "picture": "0879fc1ec31349f0d4e3ca9440e139f0a88f421034b2afc42627e29566d1e2c3",
+      "rounds": 1,
+      "rules": 3
+    },
+    "grass_block_side_overlay": {
+      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
+      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
+      "picture": "d63f8c99b29e3e311f7d92cae2fab08fd3b8fc09fcedc791080156f0f90f5f75",
+      "rounds": 4,
+      "rules": 3
+    },
+    "grass_block_top": {
+      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
+      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
+      "picture": "537c5352c584b202e87b01f0281e463592ca24d59fd30e54461c3e0f7ba2dfa0",
+      "rounds": 4,
+      "rules": 3
+    },
+    "gravel": {
+      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
+      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
+      "picture": "28ec3bd103389e67254b904ff2816910dd937c95d2513b908aef1050abc2f353",
       "rounds": 1,
       "rules": 3
     },
@@ -395,6 +423,13 @@
     "salmon": {
       "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
       "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+    },
+    "sand": {
+      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
+      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
+      "picture": "c695d21f62f363656f6de70eccee5a78f00a793ec5406bf535abb7846a72d79b",
+      "rounds": 2,
+      "rules": 3
     },
     "sardine": {
       "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",

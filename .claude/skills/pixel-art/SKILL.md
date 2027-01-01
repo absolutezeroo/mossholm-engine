@@ -70,6 +70,9 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 - **Ore** (`ore.set_in`, `ore.vein`): its form by hand, its light from a relief: facets, never the one shade of a ball; the rock is in its shadow at the lower right. Coal in
   seams, iron in slipped bands (whole round lumps are potatoes), copper in veins that run on through the next block, gold in torn leaves and wires (arms all round are
   stars). Places differ in each rock, half of them mirrored (`~`). In a rock of its own hue a mineral gets tones of its own.
+- **The ground** (`soil.py`), seen more than all the rest: **earth** is clods with crumbs on them (one size alone makes chips), a few pebbles; **grass** is blades one before the
+  other, dark at the foot, strokes of two pixels at least, tones close (its tint is the biome's); **sand** is grain, its ridges hardly seen; **gravel** is pebbles of three greys
+  close to one another. Draw sixty seeds, keep the evenest by what is left of it once blurred, then choose by eye among three.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
   goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
   place; a `_glow` shines in the dark too, and would tell of an ore from afar.
