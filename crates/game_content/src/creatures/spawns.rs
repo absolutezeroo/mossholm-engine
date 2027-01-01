@@ -149,7 +149,8 @@ pub struct SpawnOverTime {
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpawnPlace {
-    /// The biomes of the land or of the caves, by the names the land gives them. Any without it.
+    /// The biomes of the land or of the caves, by the names the land gives them, or all those of the land in a
+    /// group: `"#ns:tag"`. Any without it. A world made before its biomes had groups has them too.
     #[serde(default)]
     pub biomes: Vec<String>,
     /// The blocks it stands on: `name`, `pack:name`, or `"#tag"`. Any without it.

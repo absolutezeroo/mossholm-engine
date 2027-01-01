@@ -88,19 +88,21 @@ pub(crate) struct Places {
 }
 
 impl Places {
-    /// Those of `biomes`, by their names in `land`.
+    /// Those of `biomes`, by their names in `land` or by the tags they have there: none of a cave has any.
     pub(crate) fn of(biomes: &[String], land: &WorldgenSettings) -> Self {
-        let numbers = |names: &mut dyn Iterator<Item = &str>| -> BTreeSet<u8> {
+        let numbers = |named: &mut dyn Iterator<Item = bool>| -> BTreeSet<u8> {
             (0..=u8::MAX)
-                .zip(names)
-                .filter(|(_, name)| biomes.iter().any(|wanted| wanted == name))
-                .map(|(number, _)| number)
+                .zip(named)
+                .filter_map(|(number, named)| named.then_some(number))
                 .collect()
         };
         let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
         Self {
-            surface: numbers(&mut land.biomes.iter().map(|biome| biome.name.as_str())),
-            caves: numbers(&mut caves.map(|biome| biome.name.as_str())),
+            surface: numbers(
+                &mut (land.biomes.iter())
+                    .map(|biome| biomes.iter().any(|wanted| biome.is_named(wanted))),
+            ),
+            caves: numbers(&mut caves.map(|biome| biomes.contains(&biome.name))),
         }
     }
 

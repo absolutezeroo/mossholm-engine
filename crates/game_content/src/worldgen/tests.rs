@@ -284,6 +284,26 @@ fn the_tags_of_a_biome_are_bounded() {
     );
 }
 
+/// A land made before its biomes had groups has those of today, and nothing else of today's.
+#[test]
+fn tags_of_today_change_nothing_else() {
+    let mut old = core();
+    old.biomes[0].tags = vec!["ns:open".into(), "ns:old".into()];
+    // One that today's land no longer has.
+    old.biomes[2].name = "ns:gone".into();
+    old.biomes[2].tags = vec!["ns:odd".into()];
+    let mut today = core();
+    today.sea_level += 1;
+    today.biomes[0].tags = vec!["ns:open".into(), "ns:new".into()];
+    today.biomes[1].tags = vec!["ns:new".into()];
+    today.biomes[1].filler = "mossholm_survival:sand".into();
+    today.biomes.swap(0, 1);
+    let mut expected = old.clone();
+    expected.biomes[0].tags.push("ns:new".into());
+    expected.biomes[1].tags = vec!["ns:new".into()];
+    assert_eq!(old.with_tags_of(&today), expected);
+}
+
 /// What grows on land is anchored otherwise than what grows under the sea: one placement is
 /// one or the other.
 #[test]

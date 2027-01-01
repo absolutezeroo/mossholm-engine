@@ -185,6 +185,24 @@ impl WorldgenSettings {
         FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
     }
 
+    /// This land, each of its biomes being also in the groups that the one of its name is in in `today`. For what
+    /// names biomes from outside a land made before they had groups (creatures, loot): a land is generated from
+    /// what it was made with.
+    #[must_use]
+    pub fn with_tags_of(&self, today: &Self) -> Self {
+        let mut land = self.clone();
+        for biome in &mut land.biomes {
+            for now in today.biomes.iter().filter(|now| now.name == biome.name) {
+                for tag in &now.tags {
+                    if !biome.tags.contains(tag) {
+                        biome.tags.push(tag.clone());
+                    }
+                }
+            }
+        }
+        land
+    }
+
     /// The fluid the courses hold, by name: `None` for dry beds, and without courses.
     #[must_use]
     pub fn course_fluid(&self) -> Option<&str> {
@@ -370,13 +388,16 @@ pub fn load_worldgen(src: &str, registry: &BlockRegistry) -> Result<WorldgenSett
     }
 }
 
-/// The names of the biomes of `lands`, those of the caves too.
-pub(crate) fn biomes_of<'a>(lands: &[&'a WorldgenSettings]) -> BTreeSet<&'a str> {
+/// What names the biomes of `lands`: their names, those of the caves too, and `#` with each of their tags.
+pub(crate) fn biomes_of(lands: &[&WorldgenSettings]) -> BTreeSet<String> {
     let mut known = BTreeSet::new();
     for land in lands {
-        known.extend(land.biomes.iter().map(|biome| biome.name.as_str()));
+        for biome in &land.biomes {
+            known.insert(biome.name.clone());
+            known.extend(biome.tags.iter().map(|tag| format!("#{tag}")));
+        }
         let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
-        known.extend(caves.map(|biome| biome.name.as_str()));
+        known.extend(caves.map(|biome| biome.name.clone()));
     }
     known
 }

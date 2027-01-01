@@ -658,7 +658,7 @@ pub fn insert_world(
     insert_world_rules(app, world.rules());
     let LoadedWorld {
         meta,
-        worldgen,
+        biomes_today,
         registry,
         database,
         clock,
@@ -682,6 +682,7 @@ pub fn insert_world(
         dir: _,
         created: _,
         // In the generator, which `spawn` has.
+        worldgen: _,
         fluids: _,
     } = world;
     let WorldContent {
@@ -712,8 +713,8 @@ pub fn insert_world(
     insert_content_rules(app, content_rules);
     app.insert_resource(EmoteRules(emotes));
     insert_creatures(app, &creatures);
-    insert_spawns(app, &creatures, &worldgen, meta.seed);
-    insert_loot(app, &loot, &worldgen);
+    insert_spawns(app, &creatures, &biomes_today, meta.seed);
+    insert_loot(app, &loot, &biomes_today);
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
     app.insert_resource(database)

@@ -127,6 +127,18 @@ impl Checks<'_> {
         names
     }
 
+    /// As [`Self::names`], one of them being also `#` and a tag.
+    pub fn names_or_tags(&mut self, field: &str, names: &[String]) {
+        self.count(field, names.len(), 0..=64);
+        for name in names {
+            if !is_valid_name(name.strip_prefix('#').unwrap_or(name)) {
+                self.refuse(format!(
+                    "`{field}`: `{name}`, expected `pack:name` or `#pack:tag`"
+                ));
+            }
+        }
+    }
+
     /// What a `replaces` names: something of another pack.
     pub fn replaces(&mut self, other: &str) -> Option<String> {
         let whole = self.name("replaces", other)?;
