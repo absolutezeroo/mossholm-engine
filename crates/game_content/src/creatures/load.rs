@@ -10,12 +10,13 @@ use serde::de::DeserializeOwned;
 use super::{
     BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, Breeds, CIRCLE_HIGH_RANGE,
     CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
-    Clings, Creature, CreatureCall, CreatureFile, CreatureGroup, CreatureHome, CreatureSenses,
-    CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest, CreatureTrait, CreatureWays,
-    DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE,
-    GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS,
-    MAX_CREATURE_BLOW, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
-    MAX_CREATURE_NAMES, MAX_CREATURE_RESISTS, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
+    CREATURE_THROW_RANGE, Clings, Creature, CreatureCall, CreatureFile, CreatureGroup,
+    CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest,
+    CreatureThrows, CreatureTrait, CreatureWays, DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed,
+    FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows,
+    HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
+    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
+    MAX_CREATURE_RESISTS, MAX_CREATURE_SHOTS, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
     MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
     MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES, MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace,
     PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step,
@@ -29,7 +30,7 @@ use crate::gauges::{
     AfterDeath, AtMin, GaugeRules, GaugeTest, MAX_GAUGE_NAME_BYTES, MAX_TEST_DEPTH, PackGauges,
     ShownTo, problems,
 };
-use crate::items::{ItemTags, MAX_PUSH};
+use crate::items::{ItemTags, MAX_PUSH, MAX_SPREAD, THROW_SPEED};
 use crate::pack::{PackManifest, is_valid_pack_id, pack_set};
 use crate::{ContentError, LoadError, parse_ron_with};
 
@@ -486,23 +487,37 @@ impl Checks<'_> {
         let CreatureStrike {
             harm,
             amount,
+            throws,
             reach,
             push,
             lands_s,
             every_s,
         } = strike;
         let at = format!("strikes.{name}");
-        if let Some(whole) = self.name(&format!("{at}.harm"), harm) {
-            *harm = whole;
-        }
-        if !(1..=MAX_CREATURE_BLOW).contains(amount) {
-            self.refuse(format!("`{at}.amount`: expected above 0, to 1000"));
-        }
+        let within = if let Some(throws) = throws {
+            if !harm.is_empty() || *amount != 0 || *push != 0 {
+                self.refuse(format!(
+                    "`{at}`: with `throws`, the projectile says its `harm`, `amount` and `push` (`strikes` of its file)"
+                ));
+            }
+            self.throws(&at, throws);
+            CREATURE_THROW_RANGE
+        } else {
+            if harm.is_empty() {
+                self.refuse(format!("`{at}`: give it `harm` and `amount`, or `throws`"));
+            } else if let Some(whole) = self.name(&format!("{at}.harm"), harm) {
+                *harm = whole;
+            }
+            if !(1..=MAX_CREATURE_BLOW).contains(amount) {
+                self.refuse(format!("`{at}.amount`: expected above 0, to 1000"));
+            }
+            CREATURE_REACH_RANGE
+        };
         if !(0..=i32::from(MAX_PUSH)).contains(push) {
             let most = f64::from(MAX_PUSH) / 1000.0;
             self.refuse(format!("`{at}.push`: expected 0 to {most}"));
         }
-        self.within(&format!("{at}.reach"), *reach, CREATURE_REACH_RANGE);
+        self.within(&format!("{at}.reach"), *reach, within);
         self.within(
             &format!("{at}.every_s"),
             *every_s,
@@ -513,6 +528,34 @@ impl Checks<'_> {
             self.refuse(format!(
                 "`{at}.lands_s` is {lands_s}, expected 0 to its `every_s`, {every_s}"
             ));
+        }
+    }
+
+    /// The projectile it names is looked for with those of the packs ([`super::unknown_projectiles`]).
+    fn throws(&mut self, at: &str, throws: &mut CreatureThrows) {
+        let CreatureThrows {
+            projectile,
+            speed,
+            spread,
+            shots,
+            apart,
+        } = throws;
+        let at = format!("{at}.throws");
+        if let Some(whole) = self.name(&format!("{at}.projectile"), projectile) {
+            *projectile = whole;
+        }
+        if !u32::try_from(*speed).is_ok_and(|speed| THROW_SPEED.contains(&speed)) {
+            self.refuse(format!("`{at}.speed`: expected 1 to 100"));
+        }
+        if !(1..=MAX_CREATURE_SHOTS).contains(shots) {
+            self.refuse(format!(
+                "`{at}.shots` is {shots}, expected 1 to {MAX_CREATURE_SHOTS}"
+            ));
+        }
+        for (field, angle) in [("spread", *spread), ("apart", *apart)] {
+            if !u32::try_from(angle).is_ok_and(|angle| angle <= MAX_SPREAD) {
+                self.refuse(format!("`{at}.{field}`: expected 0 to 45"));
+            }
         }
     }
 

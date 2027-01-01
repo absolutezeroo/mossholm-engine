@@ -69,6 +69,7 @@ impl ScriptFlights<'_> {
             item,
             body: FlightBody::towards(from, way, speed),
             by,
+            thrower: None,
             strength: 100,
             improved: false,
             aloft: None,

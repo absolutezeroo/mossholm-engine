@@ -209,6 +209,8 @@ pub(super) struct Mind {
     next_blow: u64,
     /// How many times in a row it did not come home.
     astray: u8,
+    /// Nothing is between it and who it is after, as was last looked at: asked of one that throws.
+    clear: bool,
     /// The blow that lands at this thought: among the strikes of its kind, and on whom.
     deals: Option<(usize, Other)>,
     /// A deed that somebody's use of something on it, or a script, asks for.
@@ -380,6 +382,7 @@ impl Mind {
             killed: None,
             next_blow: 0,
             astray: 0,
+            clear: false,
             deals: None,
             wanted: None,
             place: None,

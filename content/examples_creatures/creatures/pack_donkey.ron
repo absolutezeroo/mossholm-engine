@@ -3,8 +3,8 @@
 (
     based_on: "mossholm_survival:donkey",
     // It stays where it was left, and not with the others; nor does it go and see its like, as `creature_changes/curious.ron`
-    // has the game's donkeys do, and what is based on them. It has its saddle already.
-    without: ["does.rejoin", "does.see_the_load", "takes.saddled"],
+    // has the game's donkeys do, and what is based on them, nor kicks clods (`clods.ron`) with a load on its back. It has its saddle already.
+    without: ["does.rejoin", "does.see_the_load", "does.kick_clod", "strikes.clod", "takes.saddled"],
     // Used to people: it hears no better than another, sees who sneaks up to it as well as who walks, and soon forgets both.
     senses: (sees: (range: 26, angle: 340, sneaking: 1), hears: 1, smells: 8, remembers_s: 4),
     group: (within: 24, most: 6, of: ["pack_donkey", "mossholm_survival:donkey", "mossholm_survival:donkey_foal"]),

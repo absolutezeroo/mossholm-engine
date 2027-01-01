@@ -337,7 +337,7 @@ def elder():
 
 
 # Drawn, and not in the game yet: written beside the sheets, never into the pack.
-WAITING = {"thornback", "elder"}
+WAITING = {"elder"}
 
 
 def all_monsters():

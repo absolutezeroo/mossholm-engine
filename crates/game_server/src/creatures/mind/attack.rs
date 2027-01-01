@@ -13,6 +13,9 @@ use super::{Act, Ask, Mind};
 use crate::creatures::paths::Goal;
 use crate::creatures::senses::{Met, Other};
 
+/// How near one that throws comes to who it has not in sight, in blocks.
+const NO_VIEW: f32 = 0.5;
+
 /// An attack under way.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Attack {
@@ -61,8 +64,17 @@ impl Mind {
         }
     }
 
-    /// The one it is after is so now, whatever it last sensed of it.
-    pub(in crate::creatures) fn follows(&mut self, quarry: Quarry) {
+    /// By which of its strikes it attacks.
+    pub(in crate::creatures) fn strikes_by(&self) -> Option<usize> {
+        match self.doing?.act {
+            Act::Attacks(attack) => Some(attack.by),
+            _ => None,
+        }
+    }
+
+    /// The one it is after is so now, whatever it last sensed of it, and with nothing between if `clear`.
+    pub(in crate::creatures) fn follows(&mut self, quarry: Quarry, clear: bool) {
+        self.clear = clear;
         let Some(who) = self.quarry() else {
             return;
         };
@@ -88,7 +100,8 @@ impl Mind {
         input: &mut MoveInput,
         (who, by, blows, pace): (Other, usize, Option<u8>, Pace),
     ) -> (Goes, Act) {
-        (self.hits, self.killed) = (0, None);
+        // Whether anything is between is looked at from its next thought on.
+        (self.hits, self.killed, self.clear) = (0, None, false);
         let mut attack = Attack {
             who,
             by,
@@ -122,7 +135,9 @@ impl Mind {
         };
         let (now, at) = (ask.now, ask.state.pos);
         let far = between(ask.around.body, at, &met);
-        if attack.lands.is_none() && attack.next <= now && far <= strike.reach {
+        // What it throws stops at what is between; a blow is told so as it lands.
+        let clear = strike.throws.is_none() || self.clear;
+        if attack.lands.is_none() && attack.next <= now && far <= strike.reach && clear {
             attack.lands = Some(now + strike.lands);
             attack.next = now + strike.every;
             self.next_blow = attack.next;
@@ -132,8 +147,13 @@ impl Mind {
             self.deals = Some((attack.by, attack.who));
         }
         attack.swings = attack.lands.is_some() || now < attack.next;
-        // It keeps on it: one that runs is out of reach before the blow lands.
-        let close = strike.reach / 2.0;
+        let close = match &strike.throws {
+            // It keeps on it: one that runs is out of reach before the blow lands.
+            None => strike.reach / 2.0,
+            Some(_) if clear => strike.reach,
+            // On, until nothing is between.
+            Some(_) => NO_VIEW,
+        };
         let flies = attack.pace.flies();
         if far <= close && (flies || !is_in_the_air(ask)) {
             input.buttons = if flies && is_aloft(ask) {

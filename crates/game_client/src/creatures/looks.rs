@@ -114,7 +114,8 @@ mod tests {
             assert_eq!(is.acts["wonder"].model.as_deref(), Some(model), "{name}");
             assert_eq!(is.calls["greet"].len(), 1, "{name}");
             assert_eq!((&was.model, &was.coats), (&is.model, &is.coats), "{name}");
-            assert_eq!(is.acts.len(), was.acts.len() + 1, "{name}");
+            assert!(is.acts.contains_key("clod"), "{name}");
+            assert_eq!(is.acts.len(), was.acts.len() + 2, "{name}");
         }
         let cow = "mossholm_survival:cow";
         assert_eq!(plain[cow], changed[cow]);

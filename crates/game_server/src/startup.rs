@@ -998,6 +998,14 @@ mod tests {
         for name in [donkey, "mossholm_survival:donkey_foal", porter] {
             assert!(thrifty(&changed, name), "{name}");
         }
+        // It throws what is this pack's own; neither what bears a load nor what has no strike does.
+        let kicks = |name: &str| {
+            let mut deeds = changed.get(name).unwrap().does.iter();
+            deeds.any(|deed| deed.name == "kick_clod")
+        };
+        assert!(kicks(donkey) && !kicks(porter) && !kicks("mossholm_survival:donkey_foal"));
+        let clod = changed.get(donkey).unwrap().strikes["clod"].throws.as_ref();
+        assert_eq!(clod.unwrap().projectile, "examples_creatures:clod");
         // They eat one thing more of what lies; and its own lands better.
         let gleans = |name: &str| {
             let mut deeds = changed.get(name).unwrap().does.iter();

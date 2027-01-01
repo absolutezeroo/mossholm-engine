@@ -1,0 +1,8 @@
+// A clod of earth in the air (ADR 0106): heavy, it hurts little and pushes. What each field is: `docs/pack-reference/projectiles.md`.
+(
+    gravity: 110,
+    size: 0.25,
+    shows: "mossholm_survival:dirt",
+    strikes: (harm: "mossholm_survival:blow", amount: 1, push: 4),
+    at_block: (sound: "mossholm_survival:soil_hit"),
+)

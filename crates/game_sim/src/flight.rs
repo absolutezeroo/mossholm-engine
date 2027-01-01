@@ -5,7 +5,7 @@
 //! The whole segment of the tick is looked at, in steps shorter than the thinnest thing a block has: nothing is
 //! jumped over, however fast.
 
-use game_content::projectiles::Flight;
+use game_content::projectiles::{Flight, MAX_AIMED_S};
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ use crate::strike::{from_to, meets, narrow};
 const STEP: i32 = SUB_BLOCK_UNITS / 16;
 /// The fastest one goes along an axis, in units per tick: 120 blocks a second.
 const FASTEST: i32 = 4 * SUB_BLOCK_UNITS;
+/// For how many ticks of its way one is aimed at most.
+const MOST_AIMED: u32 = MAX_AIMED_S * crate::TICK_HZ;
 /// So many angles of a `u16` turn in a thousandth of a degree are this over that.
 const TURN: (i64, i64) = (65_536, 360_000);
 
@@ -87,6 +89,68 @@ impl FlightBody {
         Self {
             at,
             vel: sped_along(looking(0, 0, (turn(yaw), turn(pitch))), speed),
+            bounced: 0,
+        }
+    }
+
+    /// One that leaves `from` at about `speed` thousandths of a block a second and, in still air with nothing between, gets to
+    /// `to`, which it is aimed high enough for. It is turned `aside` thousandths of a degree to the left, and astray by up to
+    /// `spread` more, as `draw` picks. One that the air stops before it is there goes straight at it.
+    #[must_use]
+    pub fn aimed(
+        (from, to): (SubBlockPos, SubBlockPos),
+        speed: u32,
+        flight: &Flight,
+        (aside, spread, draw): (i32, u32, u32),
+    ) -> Self {
+        /// A thousandth of a degree is this many billionths of what is far.
+        const RADIAN: i64 = 17_453;
+        let one = i64::from(Q16_ONE);
+        let [x, y, z] = from_to(from, to);
+        let far = (x * x + y * y + z * z).isqrt();
+        // Turned by little, one goes to the side by as much as it goes ahead times the angle.
+        let [a, b, c, d] = draw.to_le_bytes();
+        let astray = |low: u8, high: u8| {
+            let part = i64::from(u16::from_le_bytes([low, high])) - 32_768;
+            i64::from(spread) * part / 32_768
+        };
+        let turned = |far: i64, angle: i64| far * angle * RADIAN / 1_000_000_000;
+        let left = i64::from(aside) + astray(a, b);
+        let (x, y, z) = (
+            x + turned(z, left),
+            y + turned(far, astray(c, d)),
+            z - turned(x, left),
+        );
+        // How far it is after each tick, for a speed of one a tick, and how far it fell: as `step_flight` counts them.
+        let kept = one * (100 - i64::from(flight.drag).min(100)) / 100;
+        let weight = i64::from(GRAVITY) * i64::from(flight.gravity) / 100 * one;
+        let speed =
+            i64::from(speed) * i64::from(SUB_BLOCK_UNITS) / (1000 * i64::from(crate::TICK_HZ));
+        let (mut along, mut pace) = (0, one);
+        let (mut fell, mut falls) = (0, 0);
+        let mut gets_there = false;
+        for _ in 0..MOST_AIMED {
+            pace = pace * kept / one;
+            along += pace;
+            falls = (falls + weight) * kept / one;
+            fell += falls;
+            if along * speed >= far * one {
+                gets_there = true;
+                break;
+            }
+        }
+        let (along, far) = (along.max(1), far.max(1));
+        let way = if gets_there {
+            [x * one / along, (y * one + fell) / along, z * one / along]
+        } else {
+            [x, y, z].map(|part| part * speed / far)
+        };
+        // As fast as it may go: what it is told to leave at is what it does.
+        let fastest = i64::from(FASTEST);
+        let [x, y, z] = way.map(|part| narrow(part.clamp(-fastest, fastest)));
+        Self {
+            at: from,
+            vel: SubBlockPos::new(x, y, z),
             bounced: 0,
         }
     }

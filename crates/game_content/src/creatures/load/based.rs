@@ -469,7 +469,13 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
         }
     }
     for strike in strikes.values_mut() {
-        each(&mut strike.harm);
+        // One that throws has none.
+        if !strike.harm.is_empty() {
+            each(&mut strike.harm);
+        }
+        if let Some(throws) = &mut strike.throws {
+            each(&mut throws.projectile);
+        }
     }
     if let Some(WhenStruck { gauges, .. }) = struck {
         for TakesGauge { gauge, .. } in gauges {

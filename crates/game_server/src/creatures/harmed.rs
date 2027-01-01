@@ -139,6 +139,22 @@ impl Creatures {
             .ok_or("the harm takes nothing from its kind")
     }
 
+    /// The same by what the creature `by` threw, which may be gone since.
+    pub(crate) fn harm_thrown(
+        &mut self,
+        id: CreatureId,
+        harm: (&HarmKind, i32),
+        by: CreatureId,
+        (kinds, bodies): (&Kinds, &Bodies),
+    ) -> bool {
+        let thrower = (self.all.get(&by)).and_then(|creature| {
+            let kind = kinds.get(creature.kind)?;
+            Some(creature.met((by, self.now), kind, bodies))
+        });
+        let of = thrower.map_or(DiesOf::Itself, |_| DiesOf::Hunted(by));
+        self.harm_by(id, harm, (thrower, of), kinds)
+    }
+
     /// The same by whoever `by` is, if anybody; `of` is what it dies of if it does.
     pub(super) fn harm_by(
         &mut self,

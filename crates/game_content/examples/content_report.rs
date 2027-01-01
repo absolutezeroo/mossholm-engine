@@ -811,6 +811,8 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         let unknown = game_content::creatures::unknown_tables(&creatures, &loot);
         wrong.extend(unknown.iter().map(ToString::to_string));
     }
+    let unknown = game_content::creatures::unknown_projectiles(&creatures, loaded.items.flights());
+    wrong.extend(unknown.iter().map(ToString::to_string));
     if let Ok(harms) = check_harms(packs, loaded) {
         let unknown = game_content::creatures::unknown_harms(&creatures, &harms);
         wrong.extend(unknown.iter().map(ToString::to_string));

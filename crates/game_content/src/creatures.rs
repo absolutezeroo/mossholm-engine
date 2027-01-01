@@ -17,6 +17,7 @@ use crate::gauges::{GaugeRules, PackGauges, thousandths, thousandths_or_none};
 use crate::harms::PackHarms;
 use crate::loot::PackLoot;
 use crate::pack::PackManifest;
+use crate::projectiles::FlightTable;
 
 mod breeds;
 mod load;
@@ -87,6 +88,10 @@ pub const MAX_CREATURE_STRIKES: usize = 8;
 pub const MAX_CREATURE_BLOW: i32 = 1_000_000;
 /// How far a creature strikes, from its body to the other's, in blocks.
 pub const CREATURE_REACH_RANGE: RangeInclusive<f32> = 0.1..=6.0;
+/// The same of what it throws.
+pub const CREATURE_THROW_RANGE: RangeInclusive<f32> = 1.0..=40.0;
+/// The most projectiles of one blow.
+pub const MAX_CREATURE_SHOTS: u8 = 8;
 /// The time from one blow of a creature to the next, in seconds.
 pub const CREATURE_BLOW_EVERY_S_RANGE: RangeInclusive<f32> = 0.2..=10.0;
 /// The most blows one step strikes before it is over.
@@ -326,29 +331,68 @@ pub struct CreatureFile {
     pub resists: BTreeMap<String, u8>,
 }
 
-/// A way a creature strikes others.
+/// A way a creature strikes others: a blow of its body, or what it throws.
+///
+/// ```ron
+/// strikes: {
+///     "bite": (harm: "bite", amount: 3),
+///     "volley": (throws: (projectile: "spine", speed: 22, shots: 3, apart: 6), reach: 16, lands_s: 0.5, every_s: 2.5),
+/// }
+/// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureStrike {
     /// The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its
-    /// `takes_from` names, and nothing from one that has no such gauge.
+    /// `takes_from` names, and nothing from one that has no such gauge. Needed without `throws`; with it, the projectile says it.
+    #[serde(default)]
     pub harm: String,
-    /// How much each blow takes: above 0, to 1000.
-    #[serde(deserialize_with = "thousandths")]
+    /// How much each blow takes: above 0, to 1000. Needed without `throws`, as `harm`.
+    #[serde(default, deserialize_with = "thousandths")]
     pub amount: i32,
-    /// How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block.
+    /// What it throws in place of a blow of its body. It stops as soon as it is near enough (`reach`) and has who it is after in
+    /// sight, and the blow counts once it is thrown, whoever it meets.
+    #[serde(default)]
+    pub throws: Option<CreatureThrows>,
+    /// How far from its body the other's may be, in blocks: 0.1 to 6, or 1 to 40 with `throws`. No blow goes through a block.
     #[serde(default = "a_bite_away")]
     pub reach: f32,
     /// How fast who is struck is pushed away, in blocks a second, 0 to 20; what a creature resists is taken off.
     #[serde(default, deserialize_with = "thousandths")]
     pub push: i32,
     /// How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is
-    /// missed.
+    /// missed; what it throws leaves it all the same, while nothing is between.
     #[serde(default = "a_snap")]
     pub lands_s: f32,
     /// How long from one blow to the next, in seconds: 0.2 to 10.
     #[serde(default = "one")]
     pub every_s: f32,
+}
+
+/// What a creature throws: a projectile out of nothing, from its eyes to who it is after, where that one is as it leaves. It is
+/// aimed high enough to get there, by its weight and the drag of the air. It harms players as the blows of creatures do, and
+/// other creatures on its way, never the one that threw it.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureThrows {
+    /// The projectile, a file of `projectiles/`: `name`, or `pack:name`. It is drawn as the item that it `shows`. At `speed`, with its
+    /// `drag` and for as long as it `lasts_s`, 10 seconds at most, it must get as far as `reach` and two blocks.
+    pub projectile: String,
+    /// How fast it leaves, in blocks a second: 1 to 100.
+    #[serde(deserialize_with = "thousandths")]
+    pub speed: i32,
+    /// How far it goes astray at most, in degrees: 0 to 45.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub spread: i32,
+    /// How many leave at once: 1 to 8.
+    #[serde(default = "one_shot")]
+    pub shots: u8,
+    /// How far apart these are, in degrees, 0 to 45: the first one straight, then one on each side.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub apart: i32,
+}
+
+const fn one_shot() -> u8 {
+    1
 }
 
 const fn a_bite_away() -> f32 {
@@ -1193,7 +1237,8 @@ pub struct Creature {
     pub takes: Vec<Takes>,
     pub shows: Vec<Shows>,
     pub ways: CreatureWays,
-    /// `harm` is a kind of harm, by its whole name ([`unknown_harms`]).
+    /// `harm` is a kind of harm, by its whole name ([`unknown_harms`]), or empty for one that `throws` a projectile, by its
+    /// whole name too ([`unknown_projectiles`]).
     pub strikes: BTreeMap<String, CreatureStrike>,
     pub struck: Option<WhenStruck>,
     /// `on` holds blocks by their whole names, those of the tags too.
@@ -1252,6 +1297,7 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
     let mut unknown = Vec::new();
     for (name, creature) in creatures.iter() {
         let strikes = (creature.strikes.iter())
+            .filter(|(_, says)| says.throws.is_none())
             .map(|(strike, says)| (format!("strikes.{strike}.harm"), &says.harm));
         let resists = (creature.resists.keys()).map(|harm| ("resists".to_owned(), harm));
         for (at, harm) in strikes.chain(resists) {
@@ -1264,6 +1310,42 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
         }
     }
     unknown
+}
+
+/// How much farther than the `reach` of a strike what it throws must get, in blocks: to the middle of who it is thrown at, and up.
+const THROWN_PAST: f32 = 2.0;
+
+/// What `creatures` throw that is no projectile of `flights`, or that does not get as far as they throw it from.
+#[must_use]
+pub fn unknown_projectiles(creatures: &PackCreatures, flights: &FlightTable) -> Vec<ContentError> {
+    let thrown = creatures.iter().flat_map(|(name, creature)| {
+        (creature.strikes.iter()).filter_map(move |(strike, says)| {
+            Some((name, strike, says.reach, says.throws.as_ref()?))
+        })
+    });
+    let wrong = |strike: &str, reach: f32, throws: &CreatureThrows| {
+        let projectile = &throws.projectile;
+        let known = flights.number(projectile);
+        let Some((_, flight)) = known.and_then(|number| flights.get(number)) else {
+            return Some(format!(
+                "`strikes.{strike}.throws.projectile`: no loaded pack has the projectile `{projectile}`"
+            ));
+        };
+        let goes = flight.goes(u32::try_from(throws.speed).unwrap_or(0));
+        (goes < reach + THROWN_PAST).then(|| {
+            format!(
+                "`strikes.{strike}.reach` is {reach}: thrown at this speed, `{projectile}` gets {goes:.1} blocks away at most, and must get {THROWN_PAST} past it"
+            )
+        })
+    };
+    thrown
+        .filter_map(|(name, strike, reach, throws)| {
+            Some(ContentError::Creature {
+                at: format!("creature `{name}`"),
+                message: wrong(strike, reach, throws)?,
+            })
+        })
+        .collect()
 }
 
 /// The creatures of a set of packs, by name (`pack:name`), and where they come from.

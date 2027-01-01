@@ -228,6 +228,11 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         load_creatures(&sources, loaded, &tags).map_err(doing("loading the packs' creatures"))?;
     none_of(creatures::unknown_harms(&creatures, &loaded.rules.harms))
         .map_err(doing("loading how the packs' creatures strike"))?;
+    none_of(creatures::unknown_projectiles(
+        &creatures,
+        loaded.items.flights(),
+    ))
+    .map_err(doing("loading what the packs' creatures throw"))?;
 
     loaded.rules.holders = load_holders(loaded, &tags).map_err(doing(
         "loading what goes into the packs' items that hold stacks",

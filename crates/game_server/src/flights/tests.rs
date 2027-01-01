@@ -17,6 +17,7 @@ use game_sim::{
     Blocks, GaugeNames, Gauges, Items, MoveState, PlayerInput, SimPos, SimVel, Statuses, Tick,
     VoxelWorld,
 };
+use game_voxel::SUB_BLOCK_UNITS;
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::*;
@@ -180,7 +181,7 @@ impl Game {
             .init_resource::<SoundsAsked>()
             .add_systems(
                 FixedPostUpdate,
-                (crate::drawing::draw, way::fly, shoot::shoot).chain(),
+                (crate::drawing::draw, way::fly, shoot::shoot, thrown::throw).chain(),
             );
         let link = app.world_mut().spawn(rights).id();
         let player = archer(app.world_mut(), link, (1, (0, 0), 0));
@@ -962,4 +963,128 @@ fn what_it_met_is_told_with_the_stack_that_lies_there() {
         let found = id.and_then(|id| lying.get(id));
         assert_eq!((id.is_some(), found.is_some()), (lies, lies), "{rules}");
     }
+}
+
+/// The creature `by` throws `shots` at the eyes of the player of `game`, in a world where creatures take `players` percent from them.
+fn hurls(game: &mut Game, by: CreatureId, shots: u8, players: u16) {
+    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let feet = creatures.feet(by).unwrap();
+    let eyes = SubBlockPos {
+        y: feet.y + SUB_BLOCK_UNITS,
+        ..feet
+    };
+    creatures.shots.push(crate::creatures::Shot {
+        by,
+        throws: crate::creatures::Throws {
+            projectile: "a:dart".into(),
+            speed: 30_000,
+            spread: 0,
+            shots,
+            apart: 30_000,
+        },
+        way: (
+            eyes,
+            SubBlockPos::new(SUB_BLOCK_UNITS / 2, SUB_BLOCK_UNITS, SUB_BLOCK_UNITS / 2),
+        ),
+        strength: 100,
+    });
+    creatures.strikes_players = players;
+}
+
+/// By the danger of the world, whether players harm one another or not, and nothing of it in a safe place.
+#[test]
+fn what_a_creature_throws_strikes_players() {
+    let took = |players: u16, safe: bool| {
+        let mut game = Game::new(&[(0, -8)], &dart(""));
+        if safe {
+            let mut areas = crate::protected::Areas::default();
+            let harmless = AreaRules {
+                usable: true,
+                harmless: true,
+            };
+            let area = Area::new(
+                BlockPos::new(-2, -2, -1),
+                BlockPos::new(2, 4, 1),
+                &[],
+                harmless,
+            );
+            assert!(areas.protect(10, "mossholm", "safe", area));
+            game.app.insert_resource(areas);
+        }
+        let before = game.life(game.player);
+        let by = game.creatures[0];
+        hurls(&mut game, by, 1, players);
+        game.ticks(20);
+        assert_eq!(
+            (game.flying(), game.took()),
+            (0, vec![0]),
+            "never who threw it"
+        );
+        assert_eq!(game.lying(), []);
+        before - game.life(game.player)
+    };
+    assert_eq!(took(100, false), 6);
+    assert_eq!(took(50, false), 3);
+    assert_eq!(took(0, false), 0);
+    assert_eq!(took(100, true), 0);
+}
+
+/// The world that becomes calm while it flies spares them from it too.
+#[test]
+fn what_flies_as_the_world_becomes_calm_takes_nothing() {
+    let mut game = Game::new(&[(0, -12)], &dart(""));
+    let before = game.life(game.player);
+    let by = game.creatures[0];
+    hurls(&mut game, by, 1, 100);
+    game.ticks(2);
+    assert_eq!(game.flying(), 1);
+    (game.app.world_mut().resource_mut::<Creatures>()).strikes_players = 0;
+    game.ticks(20);
+    assert_eq!(game.life(game.player), before);
+}
+
+/// Who threw it is no more: it strikes all the same, and nobody is told of.
+#[test]
+fn what_one_threw_outlives_it() {
+    let thrown_at = |places: &[(i32, i32)]| {
+        let mut game = Game::new(places, &dart(""));
+        let before = game.life(game.player);
+        let by = game.creatures.remove(0);
+        hurls(&mut game, by, 1, 100);
+        game.ticks(1);
+        let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+        let at = creatures.feet(by).unwrap().block();
+        assert_eq!(creatures.remove_around(at, 1, None), 1);
+        game.ticks(20);
+        (before - game.life(game.player), game.took())
+    };
+    assert_eq!(thrown_at(&[(0, -12)]), (6, vec![]));
+    assert_eq!(thrown_at(&[(0, -12), (0, -6)]), (0, vec![6]));
+}
+
+/// One of its kind that stands in the way is struck in place of the player, and knows by whom.
+#[test]
+fn what_a_creature_throws_strikes_another_on_its_way() {
+    let mut game = Game::new(&[(0, -12), (0, -6)], &dart(""));
+    let before = game.life(game.player);
+    let by = game.creatures[0];
+    hurls(&mut game, by, 1, 100);
+    game.ticks(20);
+    assert_eq!(game.took(), [0, 6]);
+    assert_eq!(game.life(game.player), before);
+}
+
+/// As many as it says, to both sides; all the creatures together have half of what may fly.
+#[test]
+fn creatures_leave_room_for_what_players_throw() {
+    let mut game = Game::new(&[(0, -8)], &dart(""));
+    game.app.insert_resource(FlightLimits::of(16, 16));
+    for shots in [3, 8] {
+        let by = game.creatures[0];
+        hurls(&mut game, by, shots, 100);
+    }
+    game.ticks(1);
+    assert_eq!(game.flying(), 8);
+    game.shoot(15);
+    assert!(game.has().0 < 10, "the player has thrown");
 }

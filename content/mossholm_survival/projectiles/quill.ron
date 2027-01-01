@@ -1,0 +1,8 @@
+// A quill in the air (ADR 0106), thrown by a thornback: lighter than an arrow, and broken where it ends.
+(
+    gravity: 70,
+    shows: "mossholm_survival:quill",
+    strikes: (harm: "mossholm_survival:shot", amount: 2.5, push: 1.5),
+    on_block: gone,
+    at_block: (sound: "mossholm_survival:wood_hit"),
+)

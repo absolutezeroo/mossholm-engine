@@ -530,6 +530,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzzzzzz. **The blind one of the caves** (`stonehide`, `docs/specs/monsters.md`), neither built nor tested yet: survival, in a cave deep down, `/creature stonehide` fifteen blocks away. Stand still: it goes
     about its business. Walk: it lifts its nose, growls, comes. Sneak away: it loses you. Mine: it comes from afar. Its paw takes 5 and throws you: too much? Shoot it: hardly anything. Nearly dead, it digs in, and is better later.
     Dig a tunnel one block wide: it stays out. Lying down, are its claws on the ground? Its voices are a boar's and a stag's, played low: do they fit?
+11zzzzzzzz. **The porcupine that throws** (`thornback`, `docs/specs/monsters.md`), neither built nor tested yet: survival, at night in a wood, `/creature thornback` fifteen blocks away. It rattles, comes to fourteen blocks, shakes and throws
+    three quills: do they leave its back well enough, or its eyes too visibly? Stand still: one or two strike (2.5 of 20 each); walk across: they miss. Behind a tree it comes round. Run at it: it backs off, and bites against a wall.
+    `/danger calm`: its quills take nothing. Two of them, one behind the other: the first is struck. Its rattle is computed: does it please? A quill and a feather make two arrows: enough?
+    With the pack `examples_creatures`, shoot a donkey from ten blocks: it kicks a clod of earth at you.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

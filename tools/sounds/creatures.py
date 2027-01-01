@@ -468,6 +468,16 @@ def giggle(turn):
     return joined(*parts)
 
 
+def rattle(turn):
+    """Hollow quills that knock on each other, faster and faster."""
+    parts, at = [], 0.0
+    for k in range(16 + 4 * turn):
+        x = tap(2100 + 900 * DICE.random(), 1300 + 300 * DICE.random(), 0.045, 0.5)
+        parts.append((at, (0.35 + 0.65 * k / 20) * (0.7 + 0.3 * DICE.random()) * x))
+        at += max(0.022, 0.07 - 0.003 * k) * (0.7 + 0.6 * DICE.random())
+    return joined(*parts)
+
+
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
@@ -477,7 +487,7 @@ MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (sq
         "hoot": (hoot, 5), "caw": (caw, 3), "croak": (croak, 3), "scream": (scream, 3), "drum": (drum, 3), "pik": (pik, 3),
         "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3),
         "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3), "chatter": (chatter, 3), "hiss": (hiss, 3),
-        "whoop": (whoop, 3), "giggle": (giggle, 3)}
+        "whoop": (whoop, 3), "giggle": (giggle, 3), "rattle": (rattle, 3)}
 
 
 def ready(name):

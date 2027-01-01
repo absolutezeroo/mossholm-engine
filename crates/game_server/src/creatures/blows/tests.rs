@@ -19,7 +19,7 @@ const HUNGER: &str = "mossholm_survival:hunger";
 const ANGER: &str = "mossholm_survival:anger";
 
 /// The creatures of these tests. What each strikes with takes 1 of a life.
-const FILES: [(&str, &str); 12] = [
+const FILES: [(&str, &str); 13] = [
     // It goes after its prey until that one is dead, then eats.
     (
         "hunter.ron",
@@ -117,6 +117,13 @@ const FILES: [(&str, &str); 12] = [
         r#"(based_on: "ewe", without: ["does.defend", "strikes"], grows: (into: "ewe", after_s: 600000),
             voice: [(call: "distress", when: harmed_within(4), every_s: (1, 1))])"#,
     ),
+    // It throws at players from where it is.
+    (
+        "slinger.ron",
+        r#"(body: "wolf", senses: (smells: 24),
+            strikes: {"volley": (throws: (projectile: "arrow", speed: 20, shots: 2), reach: 14, lands_s: 0.3, every_s: 1)},
+            does: [(name: "throw", do: attack(who: player, by: "volley", s: 30, blows: 3), again_s: 3600), (name: "wait", do: stand(s: 1))])"#,
+    ),
     // It goes after players.
     (
         "guard.ron",
@@ -182,25 +189,29 @@ impl Fight {
 
     /// As the server does each tick, for `s` seconds.
     fn lives(&mut self, s: u32) {
+        for _ in 0..s * TICK_HZ {
+            self.tick();
+        }
+    }
+
+    fn tick(&mut self) {
         let kinds = &self.shipped.kinds;
         let land = self.shipped.land(&self.world);
-        for _ in 0..s * TICK_HZ {
-            self.creatures.meet(self.players.clone(), kinds);
-            self.creatures.tick(kinds, land, self.over, 100);
-            let most = DEFAULT_CREATURE_WAY_PLACES as usize;
-            self.creatures.look_now(kinds, land, most);
-            let safe = self.safe;
-            let struck = self
-                .creatures
-                .land_blows(kinds, land, &self.shipped.harms, |met| {
-                    safe && met.kind.is_none()
-                });
-            self.struck.extend(struck);
-            let dying = self.creatures.dying.iter();
-            let hunted = dying.filter(|(_, of)| matches!(of, DiesOf::Hunted(_)));
-            self.hunted.extend(hunted.map(|(id, _)| *id));
-            self.creatures.bury(kinds);
-        }
+        self.creatures.meet(self.players.clone(), kinds);
+        self.creatures.tick(kinds, land, self.over, 100);
+        let most = DEFAULT_CREATURE_WAY_PLACES as usize;
+        self.creatures.look_now(kinds, land, most);
+        let safe = self.safe;
+        let struck = self
+            .creatures
+            .land_blows(kinds, land, &self.shipped.harms, |met| {
+                safe && met.kind.is_none()
+            });
+        self.struck.extend(struck);
+        let dying = self.creatures.dying.iter();
+        let hunted = dying.filter(|(_, of)| matches!(of, DiesOf::Hunted(_)));
+        self.hunted.extend(hunted.map(|(id, _)| *id));
+        self.creatures.bury(kinds);
     }
 
     /// The first strike of each of `by` lands on the other of its pair, all in one tick.
@@ -578,4 +589,48 @@ fn what_is_blind_strikes_who_it_hears() {
     };
     assert!(struck(8.0, 25) > 0);
     assert_eq!(struck(0.0, 8), 0);
+}
+
+/// It stops as soon as it is near enough and sees who it is after, and has thrown once it did, whoever that meets.
+#[test]
+fn one_that_throws_does_so_from_afar() {
+    let mut fight = Fight::new();
+    let slinger = fight.put("slinger", 0, 0);
+    fight.players = vec![player(feet(20, 0, 0))];
+    let mut shots = 0;
+    for _ in 0..20 * TICK_HZ {
+        fight.tick();
+        for shot in &fight.creatures.shots {
+            assert_eq!(shot.by, slinger);
+            assert_eq!(&*shot.throws.projectile, "mossholm_survival:arrow");
+            let (from, to) = shot.way;
+            assert!(from.y > 0 && to.x > from.x, "{from:?} to {to:?}");
+            shots += 1;
+        }
+    }
+    assert_eq!(shots, 3, "as many as its deed says");
+    assert_eq!(fight.struck, [], "no blow of its body");
+    let far = apart(fight.at(slinger), feet(20, 0, 0));
+    assert!((10.0..16.0).contains(&far), "{far}");
+}
+
+/// Behind a wall it throws nothing: it comes round it first.
+#[test]
+fn one_that_throws_does_not_throw_at_a_wall() {
+    let mut fight = Fight::new();
+    let slinger = fight.put("slinger", 0, 0);
+    fight.players = vec![player(feet(8, 0, 0))];
+    let stone = fight.shipped.stone();
+    for (y, z) in (0..3).flat_map(|y| (-4..=4).map(move |z| (y, z))) {
+        fight.world.set_block(BlockPos::new(4, y, z), stone);
+    }
+    for _ in 0..30 * TICK_HZ {
+        fight.tick();
+        if !fight.creatures.shots.is_empty() {
+            break;
+        }
+    }
+    assert!(!fight.creatures.shots.is_empty(), "it never came round");
+    let at = fight.at(slinger).block();
+    assert!(at.x >= 4 || at.z.abs() > 2, "{at:?}");
 }

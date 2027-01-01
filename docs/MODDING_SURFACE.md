@@ -80,6 +80,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   it is gone, falls, stays or is thrown back; of the item, how fast it leaves, how far astray, how long it is drawn. In the code: the first 200 ms, in
   which a player is not struck by their own; what is told of each, its two ends; 200 ms between two starts of a player, since everyone who sees
   them is told of each; one block a second at the least, so that one hardly drawn leaves its player; speed and harm go evenly with the power.
+- **Creatures** throw too (`throws` of a strike of their file, or of a change of one): which projectile, how fast, how far astray, how many at once and how far apart. In the code: from its
+  eyes, at where who it is after is, high enough to get there; never at who it has not in sight; no stack flies, so none lies there after, whatever the projectile says.
 - **Other packs**: bring an item with a tag that others take (`#mossholm_survival:arrows`), which flies as its own file says; nothing
   changes a projectile of another pack.
 - **Scripts**: `projectiles`: what a flight met, heard after (`projectiles.on_met`), and one launched (`projectiles.launch`), somebody's blow or nobody's,
@@ -95,7 +97,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Example**: `content/examples_hands/items/javelin.ron`, `content/examples_hands/items/bouncer.ron`, `content/examples_hands/items/buckler.ron`,
   `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_hands/scripts/truce.luau`,
   `content/examples_hands/tests/truce.ron`, `content/examples_worn/items/quiver.ron`
-- **Holes**: `MS-07`
+- **Holes**: `MS-07`, `MS-32`
 
 ### What improves a stack
 
@@ -244,7 +246,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`
-- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, what it gives while it lives (a table, for what a player uses on it or by a deed), what is left in
+- **Data**: body, gauges, deeds, calls, blows, what it throws in place of one (`throws` of `strikes`, see "What flies"), ages, what it takes, what it gives while it lives (a table, for what a player uses on it or by a deed), what is left in
   hand, what it becomes, with whom it has young, when, how many and among how many (`breeds`), what differs from one to another, is handed on and strays (`traits`), what it eats of what lies on the ground, from how far and how it goes there (the step `eat_item`), how much of each harm does nothing to it (`resists`: falls, blocks, fluids and blows harm it by the same files as a player), what may be seen of it (`shows`, and `shown` of its look), where it comes from, how many live in a region and how they come back (`population`); what it senses, how long it remembers,
   and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
@@ -262,7 +264,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`
+- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`
 
 ### Small life
 

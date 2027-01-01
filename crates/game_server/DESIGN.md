@@ -561,6 +561,9 @@ for bodies on the segment of the tick (`flown_into`), and does what `FlightRules
 same areas, the same modes, the same push. What a script refuses (`drawing/asked.rs`, `flights/asked.rs`) is asked once nothing else does, with the
 players it is about as they are then: no request of the frame had `judge::look` copy them. `flights/tell.rs` tells a flight as it leaves and as it ends, to who holds its chunk.
 
+What a creature threw (`flights/thrown.rs`, `Launch::thrower`) is of no player and no stack. It goes through who threw it, harms players by what the danger of the world leaves, creatures as a hunter does, and is spared
+by what spares from creatures. All of them have half of `projectiles_moved_per_tick` together (`has_room_for_creatures`).
+
 `inventory/lying/shot.rs`: the stack thrown lies in the chunk it was thrown from, marked as flying (`Lying::flies`): in no list, told to nobody, found by nothing. Where it
 ends, a second commit moves it. Killed in between, the world has it where it was thrown from. `Lies::stuck` is the cell that
 holds one and the way it points: looked at when a cell near it changes, never saved. Tests `flights/tests.rs`.
@@ -797,6 +800,9 @@ and thinks again at the tick it lands, where the thought `deals` it. `Creatures:
 nothing solid between (`game_sim::struck`). So the order of thoughts changes nothing. Between two looks an attacker keeps its eyes on that one (`Creatures::quarry`), but for one that hides. One
 killed by another is remembered three seconds (`killed`): whoever was after it has done its attack. What strikes a player goes to `gauges::StruckPlayers`, and `gauges/by_creatures.rs` deals it
 in `FixedPostUpdate`, as any harm, then pushes that one (`push_player`, which the blows of players use too). A gauge that a call or a blow made go up remembers by whom for a while (`Inner::blames`, as long as `blames_s` of the file says), so that `cause` finds one this kind feels nothing for by itself.
+
+A strike that `throws` is an attack that stops at its `reach` once nothing is between (`Mind::clear`, looked at for those alone, `is_clear`) and goes on to half a block otherwise. What lands is a `Shot` in
+`Creatures::shots`, not a blow; it counts as one. `flights/thrown.rs` makes flights of them in `FixedPostUpdate`, aimed from its eyes at the body; what the danger leaves of it for players is read as it strikes (`Creatures::strikes_players`).
 
 **Homes and hiding.** `Mind::settles` takes the first place it stands on for its home, on what its file says; a `go_home` that finds no way gives it up. One at the step `hide` is
 `Rests::Hidden`: `about`, `boxes_back`, `found_at` and `touched` pass it over. `Herd::young_of` looks for its young, by the row of their mother, only for a kind whose file speaks of them.

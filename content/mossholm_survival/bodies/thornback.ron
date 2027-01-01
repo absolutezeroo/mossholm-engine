@@ -1,0 +1,12 @@
+// The thornback's body (ADR 0055).
+(
+    width: 0.9,
+    height: 1.1,
+    eyes: 0.75,
+    reach: 1.5,
+    // Running, as fast as a player who walks.
+    walk: (speed: 1.5, sprint: 2.9, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.2),
+    can: (climb: false, fly: false, noclip: false),
+)

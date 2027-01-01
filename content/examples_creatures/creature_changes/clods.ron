@@ -1,0 +1,15 @@
+// The game's donkeys kick a clod of earth at who struck them from too far for their hooves: an archer. A strike that `throws` a projectile, here one
+// of this pack, and the deed that uses it. Its look is in `assets/creature_changes/curious.ron`. What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:donkey"],
+    changes: (
+        strikes: {
+            "clod": (throws: (projectile: "clod", speed: 15, spread: 3), reach: 12, lands_s: 0.5, every_s: 2.5),
+        },
+        does: [
+            // Before its own `fight_back`, which runs to who struck it.
+            (name: "kick_clod", rank: 33, when: all([harmed_within(10), knows(who: striker, within: 14), not(knows(who: striker, within: 4))]),
+                do: attack(who: striker, by: "clod", s: (3, 6), blows: 1), again_s: (4, 8)),
+        ],
+    ),
+)

@@ -1,0 +1,4 @@
+// The item `mossholm_survival:quill`: left by a thornback (`crafting/loot/`). Its point makes arrows, and it is what one flies as (`projectiles/quill.ron`).
+(
+    stack: (max: 64),
+)

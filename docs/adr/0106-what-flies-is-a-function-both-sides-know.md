@@ -49,6 +49,10 @@ Chosen: **1**.
 6. **Bounds**: `projectiles_per_player` (32) and `projectiles_moved_per_tick` (1024) in `server.ron`; past them a throw is refused, nothing taken. A flight ends
    after its `lasts_s`, 60 s at most, and at the edge of what is loaded.
 
+7. **Creatures throw too** (added 2027-01-01, as this ADR is still proposed): a strike of a creature's file may name a projectile. It is aimed once, as it leaves (`FlightBody::aimed`, the same integers as the way), at where who it is
+   after is then. No player answers for it: it harms players as the blows of creatures do, and never who threw it. Nothing tells a client it is a creature's. They have half of the room there is, all together, so that
+   players can always shoot.
+
 ### Consequences
 
 - Good: a flight costs two messages a watcher and one step a tick; it has no component, no interest set and no interpolation.

@@ -11,7 +11,7 @@ the first drawings had them). Each one is heard or seen before it harms, and eac
 | Beast | Where, when | What it does | The answer |
 |---|---|---|---|
 | **Bramblehound**, a striped hound with a crest of thorns | Woods and plains, at night, by two or three | Keeps round its prey, calls the others, one runs in, bites and goes back among them | A fence, a wall behind one's back, raw meat on the ground, light where it would come, the morning |
-| **Thornback**, a porcupine as large as a boar | Edge of the woods, at night, alone | Keeps its distance and throws its quills; turns its back when one comes near, and who touches it is pricked | A shield, a wall between, come from the front |
+| **Thornback**, a porcupine as large as a boar | Edge of the woods, at night, alone | Keeps its distance, rattles, throws its quills by threes; backs off when one comes near, bites when it cannot | A wall or a tree between, a step aside as it jerks, come to it fast |
 | **Stonehide**, a blind mole in scales | Caves, in the dark, at any hour | Blind: goes to what it hears, strikes with its paws; slower than a walk | Sneak or stand still, a tunnel one block wide, walk away, do not mine beside it |
 | **Elder**, the oldest stag | One old wood, far from another | The boss: rams, stamps, calls hounds, rages as it weakens | Learn its three moves; prepare |
 
@@ -20,8 +20,8 @@ the first drawings had them). Each one is heard or seen before it harms, and eac
 | Step | Content | State |
 |---|---|---|
 | **M1** | How dangerous a world is (ADR 0108, `/danger`); the bramblehound | Written 2027-01-01, neither compiled nor tested; its cost not measured yet |
-| **M2** | Creatures that throw what flies (ADR 0106), the thornback; what hunts by what it hears, the stonehide | Stonehide written 2027-01-01, neither compiled nor tested; thornback drawn, seen by the owner |
-| **M3** | Light that is feared, or harms; doors opened or broken, blocks dug, by rules of packs and where areas let them; statuses by blows | — |
+| **M2** | Creatures that throw what flies (ADR 0106), the thornback; what hunts by what it hears, the stonehide | Written 2027-01-01, neither compiled nor tested; the costs not measured yet |
+| **M3** | Who touches a thornback is pricked; light that is feared, or harms; doors opened or broken, blocks dug, by rules of packs and where areas let them; statuses by blows | — |
 | **M4** | The boss: moves that change with its life, its place, how its life is shown to those who fight it, what it leaves | Drawn, seen by the owner |
 
 **The bramblehound** is files alone (`creatures/`, `bodies/`, `crafting/loot/`, `world/spawns/`, `assets/creatures/`, `assets/sounds/`). One gauge, `eager`, goes up for a player it senses, twice as fast among its own; from 15 it follows at 8 to 12
@@ -32,6 +32,11 @@ player whom creatures do not sense (a mode) moves nothing. It hunts no animal: a
 smells them. `stirred` goes up with what it hears: it listens, comes, then strikes with a paw (5, pushed far). Arrows do little to its scales. With less than 8 of its 30 of life it goes some way off and digs itself in for half a
 minute. It leaves raw iron, copper and coal, which it gnawed. Under -12, in the dark, one at a time.
 
+**The thornback** is files, and one thing of the engine: a strike of any creature may `throws` a projectile of `projectiles/` in place of a blow. It goes on until it is near enough and has who it is after in sight, then throws from its eyes
+at the body of that one, high enough for the weight and the drag of what flies; who runs across is missed. What it throws harms players as blows of creatures do (the danger of the world, `creatures_strike_players`, safe
+places), strikes another creature that stands between, never who threw it, and leaves no stack. All creatures together have half of `projectiles_moved_per_tick`. `cross` goes up for a player within 26 blocks: from 30 it
+rattles, from 50 it throws, three quills at 7 degrees, each 2.5 of 20. Nearer than 5 blocks it backs off to 11. It leaves quills, which make arrows with a feather.
+
 Rules held all along: nothing dangerous comes with the land nor by day in the open in the first worlds; a calm world has none; what comes, comes out of sight and never beside a player; those that come over time leave, so that
 none is kept; one blow never kills a player with all their life; each has its cost measured by `cargo xtask creature-lab` before it is in the game.
 
@@ -40,13 +45,16 @@ none is kept; one blow never kills a player with all their life; each has its co
 - **`.ron`**: yes. Every number of a beast is in its file, as an animal's; a danger is a file (`rules/dangers/`); what a light, a door or a phase does will be fields, not code.
 - **Other packs**: yes. Another beast `based_on` one of these, a change of one (`creature_changes/`), a spawn that replaces another, more dangers.
 - **Luau**: yes for what every creature has (`creatures`, asked before a blow on one, told of deeds). Later: reading the danger (`MS-31`).
-- **The rest**: looks, sounds and words from the pack; `creatures_strike_players`; one without its pack is nowhere, since those that pass are not kept. An example in `content/examples_creatures` comes with M2.
+- **The rest**: looks, sounds and words from the pack; `creatures_strike_players`; one without its pack is nowhere, since those that pass are not kept. `content/examples_creatures/creature_changes/clods.ron` is a strike that throws, given to a creature of another pack.
 
 ## What may go wrong, each a test
 
-- The danger changes while they hunt: those there go at once, a blow already begun takes nothing.
+- The danger changes while they hunt: those there go at once, a blow already begun takes nothing, nor what they threw before.
 - The pack of the danger is taken out: the world opens, as one where nobody chose.
 - The world cannot be saved: the danger does not change.
 - A hunter cannot reach its prey (a tower, a pit): it rests ten seconds before it looks for a way again, and hunts on from below.
 - A player leaves, dies or changes of mode in the middle of a blow.
+- What is thrown meets who threw it, another of its kind, a wall, or a player whom this world spares.
+- Hundreds throw at once: players can still shoot.
+- Who threw is dead, or gone with its chunk, before it lands.
 - A door is opened in an area that is another player's: no.

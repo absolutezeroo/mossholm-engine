@@ -89,6 +89,19 @@ impl Takes {
     }
 }
 
+/// What a strike throws.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Throws {
+    /// Its projectile, by its whole name.
+    pub projectile: Box<str>,
+    /// In thousandths of a block a second.
+    pub speed: u32,
+    /// In thousandths of a degree, as `apart`.
+    pub spread: u32,
+    pub shots: u8,
+    pub apart: i32,
+}
+
 /// A way a kind strikes.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Strike {
@@ -98,6 +111,8 @@ pub(super) struct Strike {
     pub harm: Box<str>,
     /// In thousandths.
     pub amount: i32,
+    /// What leaves it in place of a blow: then the two above say nothing.
+    pub throws: Option<Throws>,
     /// From one body to the other, in blocks.
     pub reach: f32,
     /// In thousandths of a block a second.
@@ -801,6 +816,13 @@ impl Maker<'_> {
             name: ActName::new(name)?,
             harm: strike.harm.as_str().into(),
             amount: strike.amount,
+            throws: strike.throws.as_ref().map(|throws| Throws {
+                projectile: throws.projectile.as_str().into(),
+                speed: u32::try_from(throws.speed).unwrap_or(0),
+                spread: u32::try_from(throws.spread).unwrap_or(0),
+                shots: throws.shots,
+                apart: throws.apart,
+            }),
             reach: strike.reach,
             push: u16::try_from(strike.push).unwrap_or(0),
             lands: ticks(strike.lands_s),

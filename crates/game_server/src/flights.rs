@@ -1,4 +1,4 @@
-//! What flies (ADR 0106): thrown by players as they let go of an item ([`shoot`]), or launched by a script. A flight is an
+//! What flies (ADR 0106): thrown by players as they let go of an item ([`shoot`]) or by creatures ([`thrown`]), or launched by a script. A flight is an
 //! entry of [`Flights`], moved each tick by the function its watchers draw it with ([`way`]), until it meets
 //! something; what it does then is a pack's ([`rules`]), and whom it strikes is asked of the mods' scripts ([`asked`]). Clients are told of its two ends alone ([`tell`]).
 //!
@@ -13,6 +13,7 @@ mod shoot;
 mod tell;
 #[cfg(test)]
 mod tests;
+mod thrown;
 mod way;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -78,8 +79,10 @@ pub(crate) struct Launch {
     /// What it is, or is drawn as.
     pub item: Option<ItemTypeId>,
     pub body: FlightBody,
-    /// Who answers for what it does; `None`: nobody.
+    /// Who answers for what it does; `None`: no player.
     pub by: Option<Attacker>,
+    /// The creature that threw it, if one did: then no player answers for it.
+    pub thrower: Option<CreatureId>,
     /// What it takes from who it strikes, in percent of what its file says.
     pub strength: u32,
     /// Whether something improves what it is, for how it is drawn.
@@ -162,6 +165,12 @@ impl Flights {
         Ok(())
     }
 
+    /// Whether a creature may throw one more: all of them have half of what may fly, so that players always have some.
+    fn has_room_for_creatures(&self, limits: &FlightLimits) -> bool {
+        let theirs = (self.flying.values()).filter(|flies| flies.launch.thrower.is_some());
+        self.has_room(None, limits).is_ok() && theirs.count() < limits.moved_per_tick / 2
+    }
+
     /// `launch` flies from now on. Whether there was room for it is asked before (`has_room`).
     pub(crate) fn launch(&mut self, launch: Launch) -> FlightId {
         self.named = self.named.saturating_add(1);
@@ -237,7 +246,7 @@ pub(crate) fn plugin(app: &mut App) {
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included. What flew before what is thrown now, which
             // so leaves the eyes of its player as the tick left them.
-            (way::fly, shoot::shoot)
+            (way::fly, shoot::shoot, thrown::throw)
                 .chain()
                 .in_set(FliesStep)
                 .after(DrawsAndLetsGo)

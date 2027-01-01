@@ -1,0 +1,26 @@
+// What the thornback looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "assets/models/creatures/thornback.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 0.61),
+        run: (clip: "run", stride: 0.84),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        "bite": (clip: "bite", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:snuffles", from: "head")]),
+        // Shaken, then thrown: what leaves it is a projectile of its own.
+        "volley": (clip: "volley", fade_ms: 120, sounds: [(sound: "mossholm_survival:rattles", from: "body"), (sound: "mossholm_survival:quills_leave", from: "body", at_s: 0.6)]),
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "rattle": [(sound: "mossholm_survival:rattles", from: "body")],
+    },
+    steps: (loud: 0.9, pitch: 0.8, each: 0.9),
+    sizes: (0.93, 1.1),
+)

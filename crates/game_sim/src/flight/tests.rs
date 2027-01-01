@@ -286,3 +286,81 @@ proptest! {
         }
     }
 }
+
+/// How near `body` comes to `to` on its way, in units.
+fn nearest(mut body: FlightBody, to: SubBlockPos, flight: &Flight) -> i64 {
+    let world = air();
+    let mut near = i64::MAX;
+    for _ in 0..300 {
+        let Some(turn) = step_flight(&world, &REGISTRY, &body, flight) else {
+            break;
+        };
+        // Along the segment of the tick, and not at its ends alone.
+        for part in 0..=16 {
+            let along = |from: i32, to: i32| i64::from(from) + i64::from(to - from) * part / 16;
+            let far = [
+                along(body.at.x, turn.body.at.x) - i64::from(to.x),
+                along(body.at.y, turn.body.at.y) - i64::from(to.y),
+                along(body.at.z, turn.body.at.z) - i64::from(to.z),
+            ];
+            near = near.min(far.iter().map(|d| d * d).sum::<i64>().isqrt());
+        }
+        body = turn.body;
+    }
+    near
+}
+
+/// Whatever it weighs and however the air slows it, up or down, it gets there.
+#[test]
+fn one_that_is_aimed_gets_there() {
+    let from = at(-10 * U, 0, 3 * U);
+    for (gravity, drag) in [(0, 0), (100, 1), (60, 0), (150, 2)] {
+        let flight = Flight {
+            gravity,
+            drag,
+            ..straight()
+        };
+        for to in [
+            at(8 * U, 0, 3 * U),
+            at(0, 6 * U, -9 * U),
+            at(-4 * U, -9 * U, 12 * U),
+            at(-10 * U, 7 * U, 3 * U),
+        ] {
+            let body = FlightBody::aimed((from, to), 20_000, &flight, (0, 0, 7));
+            let near = nearest(body, to, &flight);
+            assert!(near < i64::from(U) / 4, "{gravity} {drag} {to:?}: {near}");
+        }
+    }
+}
+
+/// What the air stops on its way is thrown straight at it all the same, no faster than it is thrown.
+#[test]
+fn one_that_cannot_get_there_goes_straight() {
+    let (from, to) = (at(0, 0, 0), at(12 * U, 0, 0));
+    let flight = Flight {
+        gravity: 100,
+        drag: 10,
+        ..straight()
+    };
+    let vel = FlightBody::aimed((from, to), 20_000, &flight, (0, 0, 32_768)).vel;
+    assert_eq!((vel.y, vel.z), (0, 0));
+    assert_eq!(vel.x, 20 * U / 30);
+}
+
+/// To the left as it looks, by the angle that is said, and astray by no more than it may.
+#[test]
+fn one_that_is_aimed_aside_goes_there() {
+    let (from, to) = (at(0, 0, 0), at(0, 0, -10 * U));
+    let aimed = |aside, spread, draw| {
+        FlightBody::aimed((from, to), 30_000, &straight(), (aside, spread, draw)).vel
+    };
+    let (left, right) = (aimed(6_000, 0, 0), aimed(-6_000, 0, 0));
+    assert_eq!((left.x, left.z), (-right.x, right.z));
+    // The tangent of six degrees is a tenth, and a bit.
+    assert!((left.x * 1000 / left.z - 104).abs() < 3, "{left:?}");
+    for draw in [0, u32::MAX, 0x00FF_7F00, 12_345] {
+        let astray = aimed(0, 6_000, draw);
+        assert!(astray.x.abs() <= left.x.abs() + 1, "{astray:?}");
+        assert!(astray.y.abs() <= left.x.abs() + 1, "{astray:?}");
+    }
+}

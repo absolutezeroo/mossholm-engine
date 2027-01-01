@@ -8,7 +8,8 @@ use std::num::NonZeroU8;
 use bevy::prelude::*;
 use game_content::projectiles::{OnBlock, OnBody};
 use game_protocol::{
-    FlightEnd, FlightId, LyingId, ParticlesStarted, PlayerId, Points, SoundStarted, StartsAt,
+    CreatureId, FlightEnd, FlightId, LyingId, ParticlesStarted, PlayerId, Points, SoundStarted,
+    StartsAt,
 };
 use game_sim::{
     Blocks, Blow, Bodies, FlightBody, FlightMet, Items, LYING_HALF, LyingBody, TICK_HZ, Tick,
@@ -361,6 +362,8 @@ impl Reach<'_, '_, '_, '_> {
         let there = self
             .creatures
             .boxes_back((middle, reach + size), 0, (self.kinds, self.bodies))
+            // It leaves from the eyes of who threw it, and never comes back to harm it.
+            .filter(|(id, _)| !threw(flies, *id))
             .map(|(id, body)| (Met::Creature(id), body));
         let mut met = flown_into((from, to), size, found.chain(there));
         // One in two columns is there twice.
@@ -440,7 +443,11 @@ impl Reach<'_, '_, '_, '_> {
                 self.safe.hold(feet)
             }
             Some(by) => is_spared(self.areas, self.safe, by, (who, feet)),
-            None => self.safe.hold(feet),
+            None => {
+                // As the world is now, not as it was when it was thrown.
+                let calm = flies.launch.thrower.is_some() && self.creatures.strikes_players == 0;
+                self.safe.hold(feet) || calm && matches!(who, Met::Player(..))
+            }
         }
     }
 
@@ -458,7 +465,13 @@ impl Reach<'_, '_, '_, '_> {
         if self.spares(flies, who) {
             return;
         }
-        let amount = i64::from(amount) * i64::from(flies.launch.strength) * percent / 10_000;
+        let thrower = flies.launch.thrower;
+        let danger = match who {
+            Met::Player(..) => thrower.map_or(100, |_| i64::from(self.creatures.strikes_players)),
+            Met::Creature(_) => 100,
+        };
+        let amount =
+            i64::from(amount) * i64::from(flies.launch.strength) * percent / 10_000 * danger / 100;
         let amount = i32::try_from(amount).unwrap_or(i32::MAX);
         let Some(kind) = self.harms.kind(harm).filter(|_| amount > 0) else {
             return;
@@ -475,10 +488,14 @@ impl Reach<'_, '_, '_, '_> {
         let by = flies.launch.by;
         match who {
             Met::Player(_, player) => {
-                let source = by.map_or(Source::Script, |by| Source::Player {
-                    by: by.player,
-                    with: by.with,
-                });
+                let source = match (by, thrower) {
+                    (Some(by), _) => Source::Player {
+                        by: by.player,
+                        with: by.with,
+                    },
+                    (None, Some(_)) => Source::Creature,
+                    (None, None) => Source::Script,
+                };
                 let hit = Hit {
                     harm,
                     amount,
@@ -501,9 +518,17 @@ impl Reach<'_, '_, '_, '_> {
                             (kind, amount),
                         )
                     }
-                    None => (self.creatures)
-                        .harm_asked(id, (kind, amount), None, self.kinds)
-                        .is_ok(),
+                    None => match thrower {
+                        Some(by) => (self.creatures).harm_thrown(
+                            id,
+                            (kind, amount),
+                            by,
+                            (self.kinds, self.bodies),
+                        ),
+                        None => (self.creatures)
+                            .harm_asked(id, (kind, amount), None, self.kinds)
+                            .is_ok(),
+                    },
                 };
                 if taken {
                     self.creatures
@@ -561,6 +586,7 @@ impl Reach<'_, '_, '_, '_> {
         let there = self
             .creatures
             .boxes_back((at, around.within), 0, (self.kinds, self.bodies))
+            .filter(|(id, _)| !threw(flies, *id))
             .map(|(id, body)| (Met::Creature(id), body));
         let felt = struck(
             self.world,
@@ -591,6 +617,11 @@ impl Reach<'_, '_, '_, '_> {
             self.players.give(player, gives, self.harms, self.now);
         }
     }
+}
+
+/// Whether the creature `id` threw `flies`.
+fn threw(flies: &Flies, id: CreatureId) -> bool {
+    flies.launch.thrower == Some(id)
 }
 
 /// The box that one `size` wide goes through from one place to another.

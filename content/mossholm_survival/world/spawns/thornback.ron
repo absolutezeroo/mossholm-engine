@@ -1,0 +1,22 @@
+// Alone, by night, among the trees and not far from them. None is kept with the world, and none comes to a calm one (`rules/dangers/`).
+// What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "thornback",
+    dangerous: true,
+    over_time: (every_s: 260, most_near: 2, near: 72, away: (26, 46)),
+    hours: (20, 4),
+    leaves: (beyond: 56, after_s: 8),
+    where: (
+        biomes: [
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:cherry_grove",
+        ],
+        on: ["#pasture", "#soil"],
+        under_sky: true,
+        // What a torch lights, they do not come to.
+        lit: (0, 5),
+    ),
+)

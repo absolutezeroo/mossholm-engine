@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:arrow_of_quill` (ADR 0092): a quill is a point and a shaft. Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "Q",
+        "F",
+    ],
+    keys: {
+        "Q": (item: "mossholm_survival:quill"),
+        "F": (item: "mossholm_survival:feather"),
+    },
+    gives: [(item: "mossholm_survival:arrow", count: 2)],
+    group: "tools",
+)

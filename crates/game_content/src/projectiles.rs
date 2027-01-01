@@ -72,6 +72,29 @@ pub struct Flight {
     pub shows: Option<String>,
 }
 
+/// For how long a creature aims one at most, in seconds: what gets there later is not aimed high enough.
+pub const MAX_AIMED_S: u32 = 10;
+/// The steps of a flight in a second, those of the simulation.
+const STEPS_A_SECOND: u32 = 30;
+
+impl Flight {
+    /// How far it goes at most in the time it lasts and is aimed for, in blocks, when it leaves at `speed` thousandths of a block
+    /// a second: the air slows it until it hardly moves.
+    pub(crate) fn goes(&self, speed: u32) -> f32 {
+        let steps = (self.lasts_ms / 1000 * STEPS_A_SECOND
+            + self.lasts_ms % 1000 * STEPS_A_SECOND / 1000)
+            .min(MAX_AIMED_S * STEPS_A_SECOND);
+        let kept = 1.0 - f32::from(self.drag.min(100)) / 100.0;
+        let mut pace = speed as f32 / 1000.0 / STEPS_A_SECOND as f32;
+        let mut far = 0.0;
+        for _ in 0..steps {
+            pace *= kept;
+            far += pace;
+        }
+        far
+    }
+}
+
 /// How a projectile is thrown back by blocks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 pub struct Bounces {

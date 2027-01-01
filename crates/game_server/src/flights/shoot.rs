@@ -178,6 +178,17 @@ pub(super) fn shoot(
     }
 }
 
+/// How many times to the left the one numbered `count` is turned, from 0, which goes straight: one to the left, one to the
+/// right, then further.
+pub(super) fn beside(count: u32) -> i32 {
+    let steps = i32::try_from(count.div_ceil(2)).unwrap_or(0);
+    if count.is_multiple_of(2) {
+        -steps
+    } else {
+        steps
+    }
+}
+
 /// `input` turned to the side for the one numbered `beside`, from 1: one to the left, one to the right, then further, each
 /// `apart` thousandths of a degree from the next.
 pub(super) fn beside_of(input: MoveInput, beside: u32, apart: i32) -> MoveInput {
@@ -266,6 +277,7 @@ impl Throwing<'_, '_, '_> {
             item: Some(kind),
             body: FlightBody::thrown(from.eyes, input, speed, (spread, draw)),
             by: Some(from.by),
+            thrower: None,
             strength,
             improved,
             aloft,

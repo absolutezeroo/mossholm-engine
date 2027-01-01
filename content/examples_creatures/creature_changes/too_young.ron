@@ -1,5 +1,5 @@
-// What holds for the donkey holds for its foal, which is based on it: but it bears nothing yet.
+// What holds for the donkey holds for its foal, which is based on it: but it bears nothing yet, and its hooves are too small to strike.
 (
     creatures: ["mossholm_survival:donkey_foal"],
-    changes: (without: ["takes.saddled"]),
+    changes: (without: ["takes.saddled", "does.kick_clod"]),
 )

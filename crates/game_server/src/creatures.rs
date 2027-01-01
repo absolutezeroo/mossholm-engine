@@ -84,6 +84,7 @@ use crate::skies::WorldDay;
 use crate::streaming::ChunkStream;
 use crate::trail::Trail;
 use crate::world::{ChunkSaves, WorldClock};
+pub(crate) use blows::Shot;
 use blows::{KILL_KNOWN, Lands};
 use calls::{Called, Calls, Noise};
 pub(crate) use eats::eat_lying;
@@ -98,6 +99,7 @@ use mind::{About, Ask, Asked, Mind, Shown, Thought};
 use over::Lights;
 pub(crate) use over::{Above, Over};
 use paths::{Found, search};
+pub(crate) use rules::Throws;
 use scripted::CreatureNews;
 pub(crate) use scripted::{
     Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureUsed, DeedAbout,
@@ -393,6 +395,11 @@ pub struct Creatures {
     dying: BTreeMap<CreatureId, DiesOf>,
     /// The blows that land in the tick.
     blows: Vec<Lands>,
+    /// What they threw in it, until it flies.
+    pub(crate) shots: Vec<Shot>,
+    /// What they take from players, in percent of what their files say, by the danger of the world and the settings of the server:
+    /// of a blow as it lands, and of what they threw as it strikes.
+    pub(crate) strikes_players: u16,
     /// Those that others killed lately, and when: who was after one knows that it has it.
     killed: BTreeMap<CreatureId, u64>,
     /// What the database has of them, and is to have.
@@ -1048,9 +1055,10 @@ impl Creatures {
         let (about, lit) = self.looks_about(id, kinds, land, over);
         let quarry = (self.all.get(&id)).and_then(|creature| creature.mind.quarry());
         let quarry = quarry.map(|who| self.quarry(who, kinds, land));
+        let clear = quarry.is_some_and(|quarry| self.is_clear(id, quarry, kinds, land));
         let creature = self.all.get_mut(&id)?;
         if let Some(quarry) = quarry {
-            creature.mind.follows(quarry);
+            creature.mind.follows(quarry, clear);
         }
         let Some(kind) = kinds.get(creature.kind) else {
             creature.thinks = None;
@@ -1452,6 +1460,7 @@ fn step_creatures(
     for struck in &mut players {
         struck.amount = part(struck.amount, strikes);
     }
+    creatures.strikes_players = strikes;
     creatures.suffer(&kinds, land, &rules, |feet| safe.hold(feet));
     // Written only then: a write marks it changed.
     if !players.is_empty() {

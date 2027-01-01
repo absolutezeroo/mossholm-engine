@@ -822,6 +822,36 @@ fn each_rule_of_a_file_is_told() {
         ),
         (
             "a.ron",
+            strikes("reach: 2"),
+            "`strikes.bite`: give it `harm` and `amount`, or `throws`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"amount: 1, throws: (projectile: "dart", speed: 9)"#),
+            "the projectile says its `harm`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"reach: 41, throws: (projectile: "dart", speed: 9)"#),
+            "`strikes.bite.reach` is 41",
+        ),
+        (
+            "a.ron",
+            strikes(r#"throws: (projectile: "dart", speed: 101), reach: 9"#),
+            "`strikes.bite.throws.speed`",
+        ),
+        (
+            "a.ron",
+            strikes(r#"throws: (projectile: "dart", speed: 9, shots: 0), reach: 9"#),
+            "`strikes.bite.throws.shots` is 0",
+        ),
+        (
+            "a.ron",
+            strikes(r#"throws: (projectile: "dart", speed: 9, apart: 46), reach: 9"#),
+            "`strikes.bite.throws.apart`",
+        ),
+        (
+            "a.ron",
             strikes(r#"harm: "bite", amount: 1, reach: 7"#),
             "`strikes.bite.reach` is 7",
         ),
@@ -943,6 +973,7 @@ fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
     let plain = CreatureStrike {
         harm: "mymod:bite".to_owned(),
         amount: 1500,
+        throws: None,
         reach: 0.8,
         push: 0,
         lands_s: 0.25,
@@ -989,6 +1020,53 @@ fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
         said.iter()
             .any(|said| said.contains("mymod:mild") && said.contains("mymod:bite"))
     );
+}
+
+/// What is thrown is named whole, has no harm of its own, and is a projectile of some pack.
+#[test]
+fn what_one_throws_is_a_projectile() {
+    let text = r#"(body: "walker", strikes: {"volley": (throws: (projectile: "dart", speed: 20, shots: 3), reach: 12)})"#;
+    let creatures = load(&[("a.ron", text)]).unwrap();
+    let strike = &creatures.get("mymod:a").unwrap().strikes["volley"];
+    let throws = strike.throws.as_ref().unwrap();
+    assert_eq!((&*throws.projectile, throws.speed), ("mymod:dart", 20_000));
+    assert_eq!((throws.spread, throws.shots, throws.apart), (0, 3, 0));
+    assert_eq!(strike.harm, "");
+    assert_eq!(unknown_harms(&creatures, &PackHarms::default()), []);
+    let unknown = unknown_projectiles(&creatures, &FlightTable::default());
+    let [one] = &unknown[..] else {
+        panic!("{unknown:?}");
+    };
+    assert!(
+        one.to_string()
+            .contains("no loaded pack has the projectile `mymod:dart`")
+    );
+}
+
+/// One that the air stops before it is there, or that ends first, is no way to strike from so far.
+#[test]
+fn what_one_throws_gets_as_far_as_it_throws() {
+    let text = r#"(body: "walker", strikes: {"volley": (throws: (projectile: "dart", speed: 20), reach: 14)})"#;
+    let creatures = load(&[("a.ron", text)]).unwrap();
+    let told = |drag: u8, lasts_ms: u32| {
+        let flight = crate::projectiles::Flight {
+            gravity: 100,
+            drag,
+            size: 400,
+            lasts_ms,
+            bounces: None,
+            through: Vec::new(),
+            shows: None,
+        };
+        let flights = FlightTable::new(vec![("mymod:dart".to_owned(), flight)]).unwrap();
+        let wrong = unknown_projectiles(&creatures, &flights);
+        wrong.iter().map(ToString::to_string).collect::<String>()
+    };
+    assert_eq!(told(1, 60_000), "");
+    // Six blocks, and ten.
+    for wrong in [told(10, 60_000), told(0, 500)] {
+        assert!(wrong.contains("`strikes.volley.reach`"), "{wrong}");
+    }
 }
 
 /// By whole names, entry by entry over the one it is based on; the harms are looked for once they are read.

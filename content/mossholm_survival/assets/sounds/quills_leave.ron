@@ -1,0 +1,10 @@
+// Three quills leave a thornback at once.
+(
+    files: ["flap_1", "flap_2"],
+    volume: (0.4, 0.48),
+    pitch: (1.35, 1.5),
+    heard_from: 24,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.quills_leave",
+)

@@ -1,0 +1,10 @@
+// The thornback shakes its quills: who hears it is too near.
+(
+    files: ["rattle_1", "rattle_2", "rattle_3"],
+    volume: (0.42, 0.5),
+    pitch: (0.95, 1.05),
+    heard_from: 28,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.rattles",
+)
