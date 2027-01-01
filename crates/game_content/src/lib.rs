@@ -57,6 +57,7 @@ mod content_hash;
 pub mod creature_looks;
 pub mod creatures;
 pub mod critters;
+pub mod dangers;
 pub mod describe;
 pub mod emotes;
 pub mod families;
@@ -403,6 +404,9 @@ pub enum ContentError {
     /// A projectile that cannot be, or that nothing has (ADR 0106); `at` is what names it.
     #[error("{at}: {message}")]
     Projectile { at: String, message: String },
+    /// A danger that cannot be (ADR 0108); `at` is what names it.
+    #[error("{at}: {message}")]
+    Danger { at: String, message: String },
     /// An improvement that cannot be, or that names what nothing has (ADR 0107); `at` is what names it.
     #[error("{at}: {message}")]
     Improvement { at: String, message: String },

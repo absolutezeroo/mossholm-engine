@@ -1,0 +1,3 @@
+// Nothing hunts players, by night or under the ground, and no animal harms them; the wolf still eats the sheep (ADR 0108).
+// What each field is: `docs/pack-reference/dangers.md`.
+(order: 0, comes: 0, strikes: 0)

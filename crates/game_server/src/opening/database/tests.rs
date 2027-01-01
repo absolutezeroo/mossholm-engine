@@ -130,6 +130,11 @@ fn an_opened_world_goes_whole_into_its_app() {
     // As one that ran, and says no more what an app without a world says.
     world.clock = WorldClock::at(1_234);
     world.players_harm = PlayersHarmPlayers(!PlayersHarmPlayers::default().0);
+    let danger = WorldDanger::opened(
+        crate::danger::tests::dangers(),
+        Some("mossholm_survival:calm".to_owned()),
+    );
+    world.danger = danger.clone();
     let (harm, day, blocks) = (world.players_harm, world.day.clone(), world.registry.len());
     let (weather, next) = (world.weather.clone(), world.player_ids.next());
 
@@ -140,6 +145,7 @@ fn an_opened_world_goes_whole_into_its_app() {
     let kept = app.world();
     assert_eq!(kept.resource::<WorldClock>().ticks(), 1_234);
     assert_eq!(*kept.resource::<PlayersHarmPlayers>(), harm);
+    assert_eq!(*kept.resource::<WorldDanger>(), danger);
     assert_eq!(*kept.resource::<WorldDay>(), day);
     assert_eq!(*kept.resource::<WorldWeather>(), weather);
     assert_eq!(kept.resource::<PlayerIds>().next(), next);
@@ -461,6 +467,39 @@ fn a_world_opens_with_what_was_said_of_players_harming_one_another() {
     assert!(world.report.players_harm_unread.is_some());
     drop(world);
     closer.close().unwrap();
+}
+
+/// ADR 0108: kept by name; a name that no pack has is as none chosen, and is still there afterwards.
+#[test]
+fn a_world_opens_as_dangerous_as_it_was_left() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "danger");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    let usual = Some("mossholm_survival:normal");
+    assert_eq!((world.danger.name(), world.danger.gone()), (usual, None));
+    let value = Some("some_mod:grim".to_owned());
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            meta: vec![MetaChange {
+                key: MetaKey::Danger,
+                value,
+            }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    for _ in 0..2 {
+        let OpenedStore { world, closer } = open(&worlds, &core);
+        assert_eq!(world.danger.gone(), Some("some_mod:grim"));
+        assert_eq!(world.danger.name(), usual);
+        drop(world);
+        closer.close().unwrap();
+    }
 }
 
 /// ADR 0052: a world opens with the clock it was left at, and a clock nobody can read

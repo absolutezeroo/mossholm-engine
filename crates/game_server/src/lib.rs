@@ -27,6 +27,7 @@ mod commands;
 mod config;
 mod consuming;
 mod creatures;
+mod danger;
 mod drawing;
 mod edit;
 mod effects;
@@ -87,6 +88,7 @@ pub use config::{
     process_env,
 };
 pub use creatures::Creatures;
+pub use danger::WorldDanger;
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{
     AsksNoInventory, EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection,

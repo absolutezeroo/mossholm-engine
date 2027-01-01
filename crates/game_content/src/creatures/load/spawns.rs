@@ -166,6 +166,12 @@ impl Checks<'_> {
             self.within("leaves.beyond", leaves.beyond, LEAVES_BEYOND_RANGE);
             self.within("leaves.after_s", leaves.after_s, LEAVES_AFTER_S_RANGE);
         }
+        if spawn.dangerous && spawn.over_time.is_none() {
+            self.refuse(
+                "`dangerous`: it says how often they come `over_time`, which is not there"
+                    .to_owned(),
+            );
+        }
         if let Some(population) = spawn.population {
             self.population(population);
             if spawn.with_land.is_none() && spawn.leaves.is_none() {

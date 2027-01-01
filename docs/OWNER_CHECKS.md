@@ -519,6 +519,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     more arrows, one on each side, that cannot be picked up. `/lasting` with ingots: the item lasts longer; `/fortune` with gold ingots: one drawn at random. Are the colours and the words of the lines right?
     `/apart` with two swords, one worn or improved: does the answer say enough, and is a command the place for it?
     `cargo xtask world-check` on a copy of a world, with an item's `stack: (max: ...)` lowered in a copy of the packs: the chests and players that need more slots.
+11zzzzz. **How dangerous a world is** (ADR 0108), neither built nor tested yet: a world with wolves. `/danger`: "normal", and the three there are. `/danger calm`,
+    strike a wolf: it runs at you and takes nothing; it still eats a sheep. `/danger hard`: its bite takes half as much again. Leave, open again: still hard.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

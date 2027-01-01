@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use bevy::prelude::*;
 use game_content::assets::AssetManifest;
@@ -63,11 +64,14 @@ fn a_client_downloads_what_it_lacks_and_draws_the_session_from_it() {
         program: default_content_dir(),
         store: Some(folder.join("cache")),
     });
-    for _ in 0..600 {
+    // Its files are compared and written behind the frame, in the time of the clock: each step leaves it some, as a frame
+    // does, or all of them would be over before a slow disk has read anything. Fewer than the client waits for.
+    for _ in 0..1_500 {
         game.step_with(&mut [&mut joiner.app]);
         if joiner.app.world().contains_resource::<Blocks>() {
             break;
         }
+        std::thread::sleep(Duration::from_millis(20));
     }
     assert!(joiner.app.world().contains_resource::<Blocks>(), "joined");
     let session = joiner.app.world().resource::<ContentDir>().0.clone();

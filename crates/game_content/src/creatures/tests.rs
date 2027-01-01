@@ -1387,6 +1387,10 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
             "`leaves.beyond`",
         ),
         (
+            "with_land: (one_in: 5), dangerous: true",
+            "`dangerous`: it says how often",
+        ),
+        (
             "with_land: (one_in: 5), population: (most: 5, back_s: 9)",
             "made up for `over_time`",
         ),

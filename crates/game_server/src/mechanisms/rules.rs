@@ -184,6 +184,8 @@ impl ContentRules {
             slots,
             noises,
             daylight,
+            // The world that was opened has them, with the one it is in (`crate::WorldDanger`).
+            dangers: _,
             // Resolved by the recipes' table, where the edits read them.
             worked: _,
             pouring: _,

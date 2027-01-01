@@ -20,6 +20,7 @@ pub(in crate::creatures) struct Game {
     world: VoxelWorld,
     sky: ServerSky,
     daylight: Daylight,
+    danger: u16,
     pub spawns: Spawns,
 }
 
@@ -36,6 +37,7 @@ impl Game {
             world: field(),
             sky: ServerSky::default(),
             daylight: Daylight::DEFAULT,
+            danger: 100,
             spawns,
         };
         game.look_up();
@@ -65,6 +67,7 @@ impl Game {
             generator: None,
             hour,
             daylight: self.daylight,
+            danger: self.danger,
         }
     }
 
@@ -236,6 +239,7 @@ fn a_group_comes_with_its_young() {
         world: field(),
         sky: ServerSky::default(),
         daylight: Daylight::DEFAULT,
+        danger: 100,
         shipped,
     };
     game.look_up();
@@ -360,6 +364,55 @@ fn they_come_at_their_hours_and_where_it_is_dark_enough() {
     assert_eq!((count(hours, 12), count(hours, 23)), (0, 5));
     let dark = "where: (lit: (0, 7))";
     assert_eq!((count(dark, 12), count(dark, 23)), (0, 5));
+}
+
+/// What is dangerous comes as the world says, what is not as its file does; in a calm world none does, and those that were
+/// there go.
+#[test]
+fn what_is_dangerous_comes_as_the_world_is() {
+    let count = |says: &str, danger: u16| {
+        let mut game = Game::new(&format!(
+            "over_time: (every_s: 8, most_near: 400, near: 128, away: (16, 40)), leaves: (beyond: 100), {says}"
+        ));
+        game.danger = danger;
+        let mut creatures = Creatures::default();
+        game.time(&mut creatures, (0, NOON), 400);
+        creatures.counts().0
+    };
+    let usual = count("dangerous: true", 100);
+    assert_eq!(count("", 100), usual);
+    assert_eq!(count("", 0), usual);
+    assert_eq!(count("dangerous: true", 0), 0);
+    let many = count("dangerous: true", 400);
+    assert!(usual > 0 && many > 2 * usual, "{usual}, then {many}");
+
+    let game = Game::new(
+        "over_time: (every_s: 1, most_near: 3, near: 128, away: (16, 40)), leaves: (beyond: 100), dangerous: true",
+    );
+    let mut creatures = Creatures::default();
+    game.time(&mut creatures, (0, NOON), 60);
+    for id in creatures.all.keys().copied().collect::<Vec<_>>() {
+        creatures.all.get_mut(&id).unwrap().thinks = Some(0);
+    }
+    let here = [feet(0, 0, 0)];
+    creatures.let_go(&here, false);
+    assert_eq!(creatures.counts().0, 3);
+    creatures.let_go(&here, true);
+    assert_eq!(creatures.counts().0, 0);
+}
+
+/// A server that spares its players does so in the hardest world.
+#[test]
+fn the_server_spares_players_whatever_the_danger() {
+    let hard = DangerRules {
+        strikes: 150,
+        ..DangerRules::PLAIN
+    };
+    let limits = |strike_players| CreatureLimits {
+        strike_players,
+        ..CreatureLimits::default()
+    };
+    assert_eq!([true, false].map(|it| limits(it).strikes(hard)), [150, 0]);
 }
 
 /// The dark is what the file of the sky says it is.

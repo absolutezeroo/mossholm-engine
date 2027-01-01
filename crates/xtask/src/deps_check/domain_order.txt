@@ -40,6 +40,7 @@ domain edit
 domain player_interest
 domain skies
 domain between_players
+domain danger
 domain cheats
 domain inventory
 domain joining
@@ -171,6 +172,7 @@ domain modes
 domain statuses
 domain projectiles
 domain improvements
+domain dangers
 domain items
 domain screens
 domain blocks

@@ -25,6 +25,7 @@ pub use thrown::settle_thrown;
 
 use crate::blocks::{LoadedPacks, load_moved, load_reservoirs, load_sensed};
 use crate::creatures::{self, CreatureSource, PackCreatures, load_creatures};
+use crate::dangers::{DangerSource, load_dangers};
 use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
 use crate::improvements::{ImprovementSource, read_improvements};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
@@ -50,6 +51,7 @@ pub struct PackRules {
     pub worn_slots: Files,
     pub harms: Files,
     pub statuses: Files,
+    pub dangers: Files,
     pub improvements: Files,
     pub structures: Files,
     pub emotes: Files,
@@ -78,6 +80,7 @@ impl PackRules {
             worn_slots: read("player/worn_slots")?,
             harms: read("rules/harms")?,
             statuses: read("rules/statuses")?,
+            dangers: read("rules/dangers")?,
             improvements: read("rules/improvements")?,
             structures: read("world/structures")?,
             emotes: read("player/emotes")?,
@@ -151,6 +154,14 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         })
         .collect();
     loaded.rules.harms = load_harms(&sources, loaded).map_err(doing("loading the packs' harms"))?;
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| DangerSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.dangers,
+        })
+        .collect();
+    loaded.rules.dangers = load_dangers(&sources).map_err(doing("loading the packs' dangers"))?;
     // Before the statuses, which are held to what gives them.
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| ImprovementSource {

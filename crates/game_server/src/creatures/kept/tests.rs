@@ -380,11 +380,11 @@ fn one_that_passes_is_not_kept() {
     // Nothing is kept of it: a mod is told rather than losing what it gave.
     assert!(creatures.set_data(id, ("ns", Some(b"one"))).is_err());
     let wait = |creatures: &mut Creatures, player| {
-        creatures.let_go(&[player]);
+        creatures.let_go(&[player], false);
         for _ in 0..61 {
             creatures.tick(&shipped.kinds, land, MORNING, 100);
         }
-        creatures.let_go(&[player]);
+        creatures.let_go(&[player], false);
         creatures.get(id).is_some()
     };
     assert!(wait(&mut creatures, feet(9, 0, 0)));

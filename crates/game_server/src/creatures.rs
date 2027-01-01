@@ -61,6 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
+use game_content::dangers::DangerRules;
 use game_persistence::{CreatureWrite, StoredTrait};
 use game_protocol::{ActName, ContentName, CreatureId, LyingId, MoveInput, PlayerId};
 use game_sim::{
@@ -70,6 +71,7 @@ use game_sim::{
 };
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
+use crate::danger::{WorldDanger, part};
 use crate::gauges::{BodyRules, Dead, StruckPlayers};
 use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
@@ -229,6 +231,16 @@ impl CreatureLimits {
             save_interval: save_interval.into(),
         }
     }
+
+    /// What creatures' blows take from players, in percent of what their files say: nothing where the server spares them, whatever
+    /// the danger of the world.
+    fn strikes(&self, danger: DangerRules) -> u16 {
+        if self.strike_players {
+            danger.strikes
+        } else {
+            0
+        }
+    }
 }
 
 /// One creature.
@@ -293,6 +305,8 @@ pub(crate) struct Passing {
     pub beyond: f32,
     /// ...for so many ticks.
     pub after: u64,
+    /// It is there to harm players: it goes at once from a calm world.
+    pub dangerous: bool,
     /// Since when it is, if it is.
     since: Option<u64>,
 }
@@ -302,6 +316,7 @@ impl Passing {
         Self {
             beyond,
             after,
+            dangerous: false,
             since: None,
         }
     }
@@ -610,8 +625,9 @@ impl Creatures {
         self.gone.push(id);
     }
 
-    /// Those that only pass go once they are far from every one of `players` for long enough.
-    fn let_go(&mut self, players: &[SubBlockPos]) {
+    /// Those that only pass go once they are far from every one of `players` for long enough, and the dangerous ones at once if
+    /// the world is `calm`.
+    fn let_go(&mut self, players: &[SubBlockPos], calm: bool) {
         let now = self.now;
         let mut gone = Vec::new();
         for (&id, passing) in &mut self.passing {
@@ -621,7 +637,7 @@ impl Creatures {
             let at = creature.state.pos;
             let near = (players.iter()).any(|player| apart(*player, at) <= passing.beyond);
             // One that waits far from all would wait for ever.
-            if creature.thinks.is_none() {
+            if creature.thinks.is_none() || calm && passing.dangerous {
                 gone.push((id, creature.chunk, creature.kind));
             } else if near {
                 passing.since = None;
@@ -1373,11 +1389,12 @@ fn step_creatures(
         Option<Res<'_, ChunkSaves>>,
         Option<Res<'_, Lying>>,
     ),
-    mut above: Above<'_, '_>,
+    (mut above, danger): (Above<'_, '_>, Option<Res<'_, WorldDanger>>),
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
     (mut creatures, mut struck): (ResMut<'_, Creatures>, ResMut<'_, StruckPlayers>),
 ) {
+    let danger = danger.map_or(DangerRules::PLAIN, |danger| danger.rules());
     let creatures = creatures.bypass_change_detection();
     if let Some(clock) = &clock {
         creatures.clock = clock.ticks();
@@ -1390,7 +1407,7 @@ fn step_creatures(
         let at: Vec<SubBlockPos> = players.iter().map(|(at, ..)| at.0).collect();
         let chunks: Vec<_> = at.iter().map(|at| at.block().chunk()).collect();
         creatures.look_who_lives(&chunks, limits.alive_radius);
-        creatures.let_go(&at);
+        creatures.let_go(&at, danger.comes == 0);
     }
     let land = Land {
         world: &world,
@@ -1428,8 +1445,12 @@ fn step_creatures(
         ..above.over()
     };
     creatures.tick(&kinds, land, over, limits.moved_per_tick);
-    let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && !limits.strike_players);
-    let players = creatures.land_blows(&kinds, land, &rules.touch, spares);
+    let strikes = limits.strikes(danger);
+    let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && strikes == 0);
+    let mut players = creatures.land_blows(&kinds, land, &rules.touch, spares);
+    for struck in &mut players {
+        struck.amount = part(struck.amount, strikes);
+    }
     creatures.suffer(&kinds, land, &rules, |feet| safe.hold(feet));
     // Written only then: a write marks it changed.
     if !players.is_empty() {

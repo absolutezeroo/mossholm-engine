@@ -91,6 +91,8 @@ pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/worl
 pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/gauges"));
 /// `content/mossholm_survival/rules/modes/` (ADR 0099).
 pub static GAME_MODE_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/modes"));
+/// `content/mossholm_survival/rules/dangers/` (ADR 0108).
+pub static GAME_DANGER_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/dangers"));
 /// `content/mossholm_survival/rules/harms/` (ADR 0086).
 pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/rules/harms"));
 /// `content/mossholm_survival/rules/statuses/` (ADR 0086).

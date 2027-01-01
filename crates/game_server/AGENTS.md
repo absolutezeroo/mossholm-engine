@@ -208,6 +208,7 @@ the value as an argument, or move what is needed to the lower one.
 | What lasts on a player, `/status` (ADR 0086) | `src/gauges/status.rs`, `src/commands/status.rs` | Sessions and players, "Statuses" |
 | Items that are consumed (ADR 0086) | `src/consuming.rs`, `src/gauges/consumed.rs` | Sessions and players, "What is consumed" |
 | Players that strike, how far back a body is put, whether players harm one another (ADR 0101) | `src/striking.rs`, `src/striking/`, `src/trail.rs`, `src/between_players.rs`, `src/commands/pvp.rs` | Sessions and players, "Striking" |
+| How dangerous the world is, `/danger` (ADR 0108) | `src/danger.rs`, `src/commands/danger.rs` | Creatures, "How dangerous the world is" |
 | Items drawn and let go, what is thrown and flies (ADR 0106); a script's launch goes through `Flights::launch` too | `src/drawing.rs`, `src/drawing/`, `src/flights.rs`, `src/flights/`, `src/inventory/lying/shot.rs`, `src/scripts/flights.rs` | Sessions and players, "What is drawn, thrown and flies" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
 | The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/joining/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |

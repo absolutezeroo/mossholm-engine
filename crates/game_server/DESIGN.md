@@ -831,6 +831,10 @@ full. `Spawns::asked` is how many groups the files of each biome ask for in all:
 drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
+**How dangerous the world is** (`danger.rs`, ADR 0108). `WorldDanger` has the packs' dangers and the name somebody chose, kept in `world_meta` (`danger`) by the tick of `/danger`; `rules()` is that one, else the first, else
+100 and 100. `give_time` draws a `dangerous` file of spawns against its `comes`, the others as ever, by the same draws; at 0 `let_go` takes out those that only pass. `CreatureLimits::strikes` is what blows take from players, 0
+where the server spares them: then they are not even missed by a blow, as in a safe place. Tests: `danger.rs`, `commands/danger.rs`, `spawns/tests.rs`.
+
 **How many live there** (`creatures/stocks.rs`, ADR 0105). `Kept::lacks` has, by file and region, what is missing in thousandths, how many of the dead nobody took the place
 of, and when it was so: nothing for a region where none died. `die` tells `is_missed` of each that was not born of two that were fed; `give_around` asks `may_come` once a place is
 found and room is left there, has `come_instead` draw of which kind each is, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once

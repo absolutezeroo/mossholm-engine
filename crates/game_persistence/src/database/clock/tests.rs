@@ -193,7 +193,13 @@ fn a_tick_writes_only_the_keys_that_are_its_own_and_each_once() {
     };
     assert!(check(&batch(&[(MetaKey::DayAnchor, MAX_TICK_META_BYTES)])).is_ok());
     assert!(check(&batch(&[(MetaKey::Weather, 1), (MetaKey::DayAnchor, 1)])).is_ok());
-    assert!(check(&batch(&[(MetaKey::PlayersHarmPlayers, 1)])).is_ok());
+    assert!(
+        check(&batch(&[
+            (MetaKey::PlayersHarmPlayers, 1),
+            (MetaKey::Danger, 1)
+        ]))
+        .is_ok()
+    );
     for refused in [
         &[(MetaKey::DayAnchor, MAX_TICK_META_BYTES + 1)][..],
         &[(MetaKey::DayAnchor, 1), (MetaKey::DayAnchor, 1)],

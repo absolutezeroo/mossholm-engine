@@ -47,6 +47,9 @@ pub enum MetaKey {
     /// Whether players may harm one another (ADR 0101), in the server's format; absent in a world
     /// nobody asked it of. Written by the ticks, as [`Self::DayAnchor`].
     PlayersHarmPlayers,
+    /// How dangerous the world is (ADR 0108): the name of a file of the packs; absent in a world in which nobody
+    /// chose. Written by the ticks, as [`Self::DayAnchor`].
+    Danger,
 }
 
 impl MetaKey {
@@ -65,6 +68,7 @@ impl MetaKey {
             Self::DayAnchor => "day_anchor",
             Self::Weather => "weather",
             Self::PlayersHarmPlayers => "players_harm_players",
+            Self::Danger => "danger",
         }
     }
 }

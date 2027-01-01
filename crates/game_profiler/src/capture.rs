@@ -232,6 +232,8 @@ mod tests {
         drop(WORK.scope());
         count("test.capture.count", 1.0);
         let open_before = OPEN.scope();
+        // The clock of some systems is coarse: begun at the very time the capture is, it would be inside it.
+        std::thread::sleep(std::time::Duration::from_millis(1));
         start(3).unwrap();
         assert_eq!(start(3), Err(AlreadyRecording));
         drop(open_before);

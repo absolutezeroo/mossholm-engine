@@ -68,6 +68,10 @@ pub struct SpawnFile {
     /// world lasts.
     #[serde(default)]
     pub leaves: Option<SpawnLeaves>,
+    /// `true`: what comes is there to harm players. How often it comes over time follows the danger of the world
+    /// (`rules/dangers/`), and in a calm one it does not.
+    #[serde(default)]
+    pub dangerous: bool,
     /// How many live in each region, and how those that died are made up for. Without it nobody counts: they come
     /// `over_time` however many were killed.
     #[serde(default)]

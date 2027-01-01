@@ -60,6 +60,8 @@ pub struct ServerRules {
     pub harms: crate::harms::PackHarms,
     /// The statuses, once the server has read them ([`crate::pack_rules::load_statuses`]).
     pub statuses: crate::statuses::PackStatuses,
+    /// How dangerous a world may be (ADR 0108), once the server has read them ([`crate::dangers::load_dangers`]).
+    pub dangers: crate::dangers::PackDangers,
     /// What the improvements of stacks change (ADR 0107), once the server has read them
     /// ([`crate::improvements::read_improvements`]).
     pub improvements: crate::improvements::PackImprovements,
@@ -167,6 +169,7 @@ impl ServerRules {
             touch: touches(all(), registry),
             harms: crate::harms::PackHarms::default(),
             statuses: crate::statuses::PackStatuses::default(),
+            dangers: crate::dangers::PackDangers::default(),
             improvements: crate::improvements::PackImprovements::default(),
             consumed,
             held,
