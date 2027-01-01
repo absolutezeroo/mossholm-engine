@@ -332,6 +332,45 @@ class Kept(unittest.TestCase):
         self.assertEqual(studio.state("study", studio.pictures()["study_moss"], {})[0], "study")
 
 
+class Workshop(unittest.TestCase):
+    def test_a_side_of_a_piston_is_turned_and_its_light_is_not(self):
+        from art.machines import PICTURES, TURNS
+        sides = {way: np.asarray(PICTURES[f"piston_side{way}"].draw().convert("L"), int) for way in TURNS}
+        plate = {"": (slice(0, 8), slice(None)), "_down": (slice(24, 32), slice(None)), "_left": (slice(None), slice(0, 8)), "_right": (slice(None), slice(24, 32))}
+        for way, side in sides.items():
+            # The shade between the plate and the body is where the front is, and the iron at the corners is lit from the upper left.
+            line = {"": side[8], "_down": side[23], "_left": side[:, 8], "_right": side[:, 23]}[way]
+            self.assertLess(line.mean(), side[plate[way]].mean() - 40, way)
+            self.assertFalse(np.array_equal(side, np.rot90(sides[""], TURNS[way])) and TURNS[way], way)
+
+    def test_the_plate_is_the_same_on_the_body_and_on_the_head(self):
+        from art.machines import PICTURES
+        body, head = (np.asarray(PICTURES[name].draw())[:7] for name in ("piston_side", "piston_arm"))
+        self.assertTrue(np.array_equal(body, head))
+
+    def test_the_wire_goes_on_from_block_to_block(self):
+        from art.machines import PICTURES
+        for name in ("redstone_dust_line0", "redstone_dust_line1"):
+            wire = np.asarray(PICTURES[name].draw())
+            self.assertTrue(np.array_equal(wire[:8], wire[24:]), name)
+            self.assertTrue(wire[..., 3].any(axis=1).all(), name)
+
+    def test_what_is_on_has_the_shape_of_what_is_off_and_more_light(self):
+        from art.machines import PICTURES
+        for off, on in (("redstone_lamp", "redstone_lamp_on"), ("repeater", "repeater_on"), ("comparator", "comparator_on"), ("observer_back", "observer_back_on"),
+                        ("redstone_torch_off", "redstone_torch"), ("furnace_front", "furnace_front_on")):
+            dark, lit = (np.asarray(PICTURES[name].draw().convert("RGBA"), int) for name in (off, on))
+            self.assertGreater(lit[..., 0][lit[..., 3] > 0].mean(), dark[..., 0][dark[..., 3] > 0].mean() + 8, on)
+
+    def test_fewer_colours_keep_those_seen_most(self):
+        import workshop
+        pixels = np.zeros((4, 4, 4), np.uint8)
+        pixels[..., 3] = 255
+        pixels[0, 0, :3], pixels[3, :, :3] = 9, 200
+        out = workshop.fewer(pixels, 2)
+        self.assertEqual({tuple(c) for c in out.reshape(-1, 4)}, {(0, 0, 0, 255), (200, 200, 200, 255)})
+
+
 class Sheets(unittest.TestCase):
     def test_the_code_changes_with_how_a_block_wears_it(self):
         from preview import code

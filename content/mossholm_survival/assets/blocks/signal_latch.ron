@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:signal_latch` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's textures (CREDITS.md).
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the textures are.
 //
 // A plate with a letter by each side, read from the front: S turns it on, R turns it off. Of the two torches,
 // the one by the side its signal goes out by is lit (`model`, ADR 0076).

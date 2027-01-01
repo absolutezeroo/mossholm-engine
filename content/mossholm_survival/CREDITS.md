@@ -34,54 +34,26 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `bubble_coral_block.png`
 - `bubble_coral_fan.png`
 - `coal_block.png`
-- `cobblestone.png`
-- `comparator.png`
-- `comparator_on.png`
 - `copper_block.png`
 - `crafting_table_front.png`
 - `crafting_table_side.png`
 - `crafting_table_top.png`
 - `crying_obsidian.png`
 - `dripstone_block.png`
-- `dropper_front.png`
 - `fire_coral.png`
 - `fire_coral_block.png`
 - `fire_coral_fan.png`
-- `furnace_front.png`
-- `furnace_front_on.png`
-- `furnace_side.png`
-- `furnace_top.png`
 - `gold_block.png`
-- `hopper_outside.png`
 - `horn_coral.png`
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
 - `iron_block.png`
-- `lever.png`
 - `mossy_cobblestone.png`
-- `observer_back.png`
-- `observer_back_on.png`
-- `observer_front.png`
-- `observer_side.png`
-- `observer_top.png`
 - `obsidian.png`
-- `redstone_block.png`
-- `redstone_dust_dot.png`
-- `redstone_dust_line0.png`
-- `redstone_dust_line1.png`
-- `redstone_lamp.png`
-- `redstone_lamp_on.png`
-- `redstone_torch.png`
-- `redstone_torch_off.png`
-- `repeater.png`
-- `repeater_on.png`
-- `smooth_stone.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
 - `torch.png`
-
-Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 
 Used unmodified under another name: `wool.png` (Faithful `white_wool.png`).
 
@@ -126,17 +98,6 @@ Modified (mirrored left to right, converted from a palette to RGBA):
 
 - `oak_door_bottom_back.png` (Faithful `oak_door_bottom.png`)
 - `oak_door_top_back.png` (Faithful `oak_door_top.png`)
-
-Modified (converted to RGBA by `tools/piston_textures/build.py`):
-
-- `piston_bottom.png`, `piston_inner.png`, `piston_side.png`, `piston_top.png`,
-  `piston_top_sticky.png` (Faithful's of the same names)
-
-Modified (built by `tools/piston_textures/build.py` from Faithful's `piston_side.png`: turned for
-each side, the `piston_arm*` ones with the band of its top as a rod):
-
-- `piston_side_down.png`, `piston_side_left.png`, `piston_side_right.png`
-- `piston_arm.png`, `piston_arm_down.png`, `piston_arm_left.png`, `piston_arm_right.png`
 
 Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
 `.mossmeta` files are ours):
@@ -262,6 +223,17 @@ And by `tools/pixel_art/art/leaves.py`:
 
 And by `tools/pixel_art/art/wetland.py`:
 - `peat.png`, `reeds.png`, `reeds_stem.png`
+
+And by `tools/pixel_art/art/machines.py`:
+- `cobblestone.png`, `smooth_stone.png`, `furnace_front.png`, `furnace_front_on.png`, `furnace_side.png`, `furnace_top.png`
+- `piston_top.png`, `piston_top_sticky.png`, `piston_bottom.png`, `piston_inner.png`
+- `piston_side.png`, `piston_side_down.png`, `piston_side_left.png`, `piston_side_right.png`
+- `piston_arm.png`, `piston_arm_down.png`, `piston_arm_left.png`, `piston_arm_right.png`
+- `observer_front.png`, `observer_back.png`, `observer_back_on.png`, `observer_side.png`, `observer_top.png`
+- `dropper_front.png`, `hopper_outside.png`, `hopper_top_filled.png`, `lever.png`
+- `redstone_block.png`, `redstone_lamp.png`, `redstone_lamp_on.png`, `redstone_torch.png`, `redstone_torch_off.png`
+- `redstone_dust_dot.png`, `redstone_dust_line0.png`, `redstone_dust_line1.png`
+- `repeater.png`, `repeater_on.png`, `comparator.png`, `comparator_on.png`
 
 ## Creatures
 

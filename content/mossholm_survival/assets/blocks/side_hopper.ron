@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:side_hopper` (client side, ADR 0022). Format: `AppearanceEntry` in
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Drawn as its
-// shape's boxes. Faithful 32x's textures (CREDITS.md).
+// shape's boxes. CREDITS.md says whose the textures are.
 (
     textures: top_bottom_side(top: "hopper_top_filled", bottom: "hopper_outside", side: "hopper_outside"),
     sounds: (set: "stone"),

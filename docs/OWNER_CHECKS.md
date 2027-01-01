@@ -550,6 +550,11 @@ a tint (`glow_crystal`, `pull_crystal`, `crystal_bud`, the three sensors): are t
 game: a forest at noon and at dusk, does it glitter as one walks? The crowns far away, where their holes are closed: still of the same green as near? Under a jungle and under dark oaks, is it
 too dark or too closed? To go back: revert "Draw the leaves of the trees and moss".
 
+**Cobblestone, the pistons and all that carries a signal are ours** (`tools/pixel_art/art/machines.py`), chosen by the owner in Python (`target/pixel_art/machines_before_after.png`). In the
+game: a house of cobblestone, calm, or a net? A piston of each kind turned to the six sides, in and out: does the plate's edge meet on the body and on the head, is the light right on each
+side? A circuit: is the twisted wire whole at its turns and up a wall, is a repeater that is on told from one that is off, which way does it point? The block of signal beside lava and magma: taken
+for them? Gates and plates stand on the new polished stone. To go back: revert "Draw cobblestone, the pistons and what carries a signal".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

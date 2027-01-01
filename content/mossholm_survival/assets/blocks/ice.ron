@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:ice` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's texture (CREDITS.md), as see-through as its alpha says.
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the texture is. It is as see-through as its alpha says.
 (
     textures: all("ice"),
     translucent: true,
