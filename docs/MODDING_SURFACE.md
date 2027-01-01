@@ -204,7 +204,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Gauges, harms and statuses
 
 - **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`; its displays are with the screens
-- **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
+- **Data**: bounds, what moves a gauge, its ends, the statuses it gives and what ends each (`until`, which the content report
+  asks for where one goes on and off by itself), kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
   end, a status it gives, and what moves it, by the `name` of the change; a change without a name only goes with all the others).

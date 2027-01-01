@@ -657,6 +657,11 @@ and checks the names it holds (gauges, harms, the status that follows) and those
 harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself, nor moves a gauge's `max`), an item's `held.gives` or `worn.gives` (the same, moving nothing at `once` either, and given by nothing else: `given_by_items`; one worn may move a `max`). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/pack_rules/statuses/tests.rs`.
 
+**Those that end themselves** (`src/statuses/swings.rs`): `PackStatuses::swing_notes` plays each status a gauge gives
+for a minute, alone, its player doing nothing then each thing its gauges ask about, from every value they are
+compared to, and tells the one given more than three times. What gauges do is counted again there, plainly: the
+rule of `game_sim` is above this crate. Left out: other statuses, modes, paces. Tests `src/statuses/swings/tests.rs`.
+
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and
 `assets/harms/`, all errors collected; the client alone calls it, nothing of it is hashed. The checks are
 those of the particles and sounds (`src/checks.rs`). That the effects and sounds named are there is not

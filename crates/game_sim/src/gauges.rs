@@ -236,12 +236,22 @@ struct Change {
     harm: Option<Box<str>>,
 }
 
-/// A status its player has as long as `when` holds.
+/// A status its player has as long as `when` holds, and then until `until` does.
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Given {
     /// `pack:name`.
     status: Box<str>,
     when: Test,
+    /// Without it, as soon as `when` no longer holds.
+    until: Option<Test>,
+}
+
+impl Given {
+    /// Whether its player has it now, who `had` it until now or not.
+    fn holds(&self, had: bool, doing: Doing, values: &[i64]) -> bool {
+        let stays = || (self.until.as_ref()).is_some_and(|until| !until.holds(doing, values));
+        self.when.holds(doing, values) || (had && stays())
+    }
 }
 
 impl Change {
@@ -476,6 +486,10 @@ impl Gauges {
                             Some(Given {
                                 status: given.status.as_str().into(),
                                 when: Test::new(&given.when, &table)?,
+                                until: match &given.until {
+                                    None => None,
+                                    Some(until) => Some(Test::new(until, &table)?),
+                                },
                             })
                         })
                         .collect(),
@@ -643,9 +657,13 @@ impl Gauges {
                 changed = true;
             }
         }
+        let had = std::mem::take(&mut held.given);
+        // None was had before the first time.
+        let had = had.into_iter().chain(std::iter::repeat(false));
         held.given = (self.0.iter())
             .flat_map(|gauge| gauge.gives.iter().map(move |given| (gauge, given)))
-            .map(|(gauge, given)| !gauge.keeps(doing) && given.when.holds(doing, &values))
+            .zip(had)
+            .map(|((gauge, given), had)| !gauge.keeps(doing) && given.holds(had, doing, &values))
             .collect();
         held.due = self.next_change(held, now);
         changed
@@ -758,6 +776,8 @@ impl Gauges {
     /// unless it is kept.
     pub fn come_back(&self, held: &mut GaugesHeld, now: u64) {
         self.stop(held, now);
+        // None of what they gave is carried over.
+        held.given.fill(false);
         for (gauge, flow) in self.0.iter().zip(&mut held.flows) {
             if !gauge.kept {
                 *flow = Flow::at_rest(gauge.first, now);
@@ -772,7 +792,7 @@ impl Gauges {
         let changes = self.0.iter().flat_map(|gauge| &gauge.changes);
         let given = self.0.iter().flat_map(|gauge| &gauge.gives);
         let tests = (changes.filter_map(|change| change.when.as_ref()))
-            .chain(given.map(|given| &given.when));
+            .chain(given.flat_map(|given| std::iter::once(&given.when).chain(&given.until)));
         for when in tests {
             when.marks(&mut |number, mark| {
                 let crossed = (held.flows.get(number))

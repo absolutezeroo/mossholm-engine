@@ -420,7 +420,7 @@ fn wrong_by_itself(
         wrong.extend(may_name(pack, "harm", harm).err());
     }
     let tests = entries.iter().filter_map(|new| new.when.as_ref());
-    for gauge in named(tests.chain(says.gives.iter().map(|new| &new.when))) {
+    for gauge in named(tests.chain(says.gives.iter().flat_map(GaugeStatus::tests))) {
         if let Err(message) = reachable(pack, gauge) {
             wrong.push(message);
         } else if !written.contains_key(gauge) && !broken.contains(gauge) {

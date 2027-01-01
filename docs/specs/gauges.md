@@ -314,7 +314,9 @@ responds(rules: [
 
 | Case | What happens |
 |---|---|
-| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. |
+| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. With `until`, it stays until that holds. |
+| The status itself pushes the gauge back over the mark | The same, all the time it lasts: the content report says so, and `until` ends it |
+| Left, or died, between the mark and `until` | The player comes back without it: `when` alone gives it |
 | Two gauges give one status | Refused as the packs load, both files named |
 | The status is of no pack, or ends by itself | Refused as the packs load |
 | Dead | It goes with the others; nothing is given until the player is back |
@@ -328,6 +330,9 @@ responds(rules: [
 ```ron
 // rules/gauges/food.ron
 gives: [(status: "mymod:weak", when: gauge(name: "mymod:food", under: 6))],
+// The same of a status that feeds: it ends at 9, not at 6 where it would start again at once.
+gives: [(status: "mymod:spared",
+    when: gauge(name: "mymod:food", under: 6), until: gauge(name: "mymod:food", at_least: 9))],
 // assets/animations/player.ron
 status: {"mymod:weak": (clip: "weak", sounds: [(sound: "mymod:sigh", from: "head", every_s: 4)])},
 ```

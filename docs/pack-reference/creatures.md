@@ -198,6 +198,7 @@ goes `in_every_mode`.
 |---|---|---|---|
 | `status` | text | refused | `pack:name`, a file of `rules/statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge alone gives it. |
 | `when` | [GaugeTest](#gaugetest) | refused | When its player has it. |
+| `until` | [GaugeTest](#gaugetest) | allowed | Once its player has it, what ends it: it then stays while `when` no longer holds, until this does and `when` does not. Without it, it ends as soon as `when` no longer holds. For a status that pushes its own gauge, which would otherwise go on and off: `when: gauge(name: "mymod:food", under: 6), until: gauge(name: "mymod:food", at_least: 9)`. A player who enters the world or comes back from death has it by `when` alone. |
 
 ## AtMin
 

@@ -190,6 +190,46 @@ fn a_gauge_gives_a_status_from_the_tick_it_passes_its_mark() {
     assert_eq!(given(&held), is(false, false));
 }
 
+/// With `until`, a status stays between what gives it and what ends it, and starts again only from what gives it.
+#[test]
+fn a_gauge_s_status_stays_until_what_ends_it() {
+    let gauges = gauges(&[(
+        "a.ron",
+        r#"(max: 9, changes: [(each_s: 1, when: still)], gives: [
+            (status: "m:low", when: gauge(name: "m:a", under: 2), until: gauge(name: "m:a", at_least: 4)),
+        ])"#,
+    )]);
+    let has = |held: &GaugesHeld| gauges.given(held).any(|(_, has)| has);
+    let mut held = gauges.held(0, |_| Some(3_000));
+    gauges.step(&mut held, Doing::default(), 0);
+    assert!(!has(&held), "between the two, it was never given");
+    gauges.set(&mut held, 0, 1_000, 1);
+    // Up from 1 to 4 in three seconds: the end is known in advance, as its start is.
+    let end = 1 + seconds(3);
+    for now in 1..=end {
+        gauges.step(&mut held, Doing::STILL, now);
+        assert_eq!(has(&held), now < end, "{now}");
+    }
+    gauges.set(&mut held, 0, 3_000, end + 1);
+    gauges.step(&mut held, Doing::default(), end + 1);
+    assert!(!has(&held), "over, it waits for what gives it");
+    // One whose mode spares it, or who comes back from death, has it no more.
+    let spared = Doing::default().with(Doing::UNDRAINED, true);
+    for lose in [true, false] {
+        gauges.set(&mut held, 0, 1_000, end + 2);
+        gauges.step(&mut held, Doing::default(), end + 2);
+        assert!(has(&held));
+        if lose {
+            gauges.step(&mut held, spared, end + 2);
+        } else {
+            gauges.come_back(&mut held, end + 2);
+        }
+        gauges.set(&mut held, 0, 3_000, end + 2);
+        gauges.step(&mut held, Doing::default(), end + 2);
+        assert!(!has(&held));
+    }
+}
+
 /// Where nothing harms, what goes down by a harm stays; the rest goes on, a status's too.
 #[test]
 fn what_a_harm_takes_as_time_passes_waits_where_its_player_is_safe() {

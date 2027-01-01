@@ -13,6 +13,8 @@ use game_voxel::SUB_BLOCK_UNITS;
 
 use crate::gauges::{thousandths, thousandths_or_none};
 
+mod swings;
+
 /// The most statuses a set of packs may have.
 pub const MAX_PACK_STATUSES: usize = 256;
 /// The most bytes one status file may have, checked before it is parsed.

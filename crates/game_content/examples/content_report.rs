@@ -25,7 +25,7 @@
 //! (`game_content::blocks::idle_components`), the family files whose blocks are not written
 //! (`game_content::families::unwritten_members`), the recipes that one grid fits
 //! (`RecipeTable::rival_notes`), those that give back more than they take
-//! (`RecipeTable::gain_notes`), the sounds and effects that warn of less than what they replace
+//! (`RecipeTable::gain_notes`), the statuses that end themselves (`PackStatuses::swing_notes`), the sounds and effects that warn of less than what they replace
 //! (`Sounds::notes`, `Particles::notes`), and what the language files miss or hold for nothing
 //! (`game_content::lang::language_notes`, ADR 0073). They never fail a check: the server takes such a
 //! pack.
@@ -80,7 +80,7 @@ layers, per block type and state), what changed since an earlier report, and the
 start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the looks of the skies, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, the recipes that one grid fits or that
-give back more than they take, the sounds without their words, the warnings that
+give back more than they take, the statuses that end themselves, the sounds without their words, the warnings that
 another pack weakens, and what the language files miss or hold for nothing.
 
   --content DIR   content folder: the game and every pack made for it are loaded together, as in
@@ -163,6 +163,7 @@ fn run() -> Result<bool, String> {
         read_particles(&packs, &loaded),
     );
     let emotes = read_emotes(&packs, &loaded);
+    let statuses = read_statuses(&packs, &loaded);
     let recipes = read_recipes(&packs, &loaded);
     let making = read_making(&content, &packs, &loaded, recipes.as_ref().ok());
     let mut checks = vec![
@@ -177,8 +178,9 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "statuses",
-            result: read_statuses(&packs, &loaded)
-                .map(|statuses| format!("ok, {} of them", statuses.iter().len())),
+            result: (statuses.as_ref())
+                .map(|statuses| format!("ok, {} of them", statuses.iter().len()))
+                .map_err(Clone::clone),
         },
         Check {
             name: "structures",
@@ -359,6 +361,9 @@ fn run() -> Result<bool, String> {
         warnings.extend(recipes.rival_notes(&loaded.items));
         let burning = recipes.burning_kinds(&loaded.screens, loaded.rules.works.values());
         warnings.extend(recipes.gain_notes(&loaded.items, &burning));
+    }
+    if let Ok(statuses) = &statuses {
+        warnings.extend(statuses.swing_notes(&loaded.gauges));
     }
     if let Ok(sounds) = &sounds {
         warnings.extend(sounds.notes(&Languages::merge(&languages)));

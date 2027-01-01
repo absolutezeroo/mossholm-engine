@@ -43,9 +43,10 @@ the lists the server draws from, by the same `When::unmet`.
 - [x] **P1, effects that warn less** (`game_content/src/particles/notes.rs`). One that takes the place of a `warning` and is
   none, is seen later, shorter or from less far. Read in the files, not on captured pictures: whether it is legible stays
   for the eyes of its author.
-- [ ] **V1, statuses that end themselves** (`game_content/src/gauges/swings.rs`). A gauge that gives a status under a
+- [x] **V1, statuses that end themselves** (`game_content/src/statuses/swings.rs`). A gauge that gives a status under a
   value, when that status pushes the gauge out of it: played for a minute with nothing else, and told if it goes on and
-  off more than three times.
+  off more than three times. What the guide advises, an end apart from the start, could not be written: a status that a
+  gauge gives now has `until`.
 - [ ] **V2, what one died of.** The server keeps the last harms of each player, and the screen `death` lists them: at most
   5 lines, the last first, harms of one kind added up, how long ago, and the protections that had just ended. A gauge the
   player may not see is not sent. Buttons: **Respawn** and **Main menu**. In the look the pack has today; a new protocol

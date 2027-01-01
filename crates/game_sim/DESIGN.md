@@ -153,6 +153,8 @@ client is told values and rates.
 
 The statuses a gauge gives (`given`) are worked out with the rates, and only then: their tests' values are
 among those `next_change` looks ahead for. The server compares them with what the player has.
+One with an `until` is had between the two marks by who had it the time before: the last answer is the only memory,
+the crossing of `until`'s values is known in advance as the others', and neither a save nor a death carries it over.
 
 `harm` takes from a gauge, unless its player's mode spares it (ADR 0099) and the gauge goes by it;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
