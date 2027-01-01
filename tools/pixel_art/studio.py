@@ -180,13 +180,14 @@ def install(name, seen, notes, once=None, really=True):
     if not really:
         return
     path = REPO / picture.path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path, optimize=True)
-    if picture.meta:
-        path.with_suffix(".mossmeta").write_text(picture.meta, encoding="utf-8")
+    if not picture.waits:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path, optimize=True)
+        if picture.meta:
+            path.with_suffix(".mossmeta").write_text(picture.meta, encoding="utf-8")
     kept[name] = {"picture": digest(image), "notes": notes, "rules": VERSION, "rounds": rounds, **({"once": once} if once else {})}
     kept_reviews.keep(REVIEWS, kept)
-    print(f"{picture.path} written")
+    print(f"{picture.path} {f'not written: {picture.waits}' if picture.waits else 'written'}")
 
 
 def state(name, picture, kept):
@@ -202,6 +203,9 @@ def state(name, picture, kept):
     seen, path = kept.get(name, {}).get("picture"), REPO / picture.path
     if seen != drawn:
         return ("review_required" if seen else "draft"), ["what the script draws now was not looked at"], image
+    if picture.waits:
+        early = [str(file.relative_to(REPO)) for file in (path, path.with_suffix(".mossmeta")) if file.exists()]
+        return ("technical_failed", [f"{' and '.join(early)} is in the pack too early: {picture.waits}"], image) if early else ("waits", [], image)
     if not path.exists() or digest(Image.open(path)) != drawn:
         return "regression_detected", [f"{picture.path} is not what the script draws"], image
     meta = path.with_suffix(".mossmeta")

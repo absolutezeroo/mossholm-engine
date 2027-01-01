@@ -258,4 +258,5 @@ def _at(*names):
 
 PICTURES = {rock: Picture(f"{BLOCKS}{rock}.png", lambda draw=draw: draw().image(), kind="block", beside=_at("dirt", _name(rock, "coal"))) for rock, draw in ROCKS.items()} | {
     _name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", _ore(rock, mineral), kind="block", beside=_at(rock, "dirt"),
-                                   meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None) for rock in ROCKS for mineral in MINERALS}
+                                   meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None,
+                                   waits="no block is an ore of this rock yet" if mineral in GLEAMS and rock != "stone" else None) for rock in ROCKS for mineral in MINERALS}

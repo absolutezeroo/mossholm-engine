@@ -20,6 +20,8 @@ class Picture:
     excused: tuple = ()
     # When it is a strip of frames, how they are played: the text of the `.mossmeta` that goes beside it.
     meta: str | None = None
+    # Why it is not in the pack although it was looked at: no block wears it yet. A pack holds no picture that moves and that nothing draws.
+    waits: str | None = None
 
 
 def among(*names):

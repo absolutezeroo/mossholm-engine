@@ -1,4 +1,5 @@
 """What is measured finds what is wrong, and lets go what only looks so."""
+import dataclasses
 import json
 import tempfile
 import unittest
@@ -322,6 +323,19 @@ class Kept(unittest.TestCase):
         for shape in SHAPES:
             drawn = {np.asarray(tool(shape, matter))[..., 3].tobytes() for matter in HEADS}
             self.assertEqual(len(drawn), 1, shape)
+
+    def test_what_waits_for_a_block_is_not_in_the_pack(self):
+        name, kept = "andesite_copper_ore", studio.reviews()
+        picture = studio.pictures()[name]
+        self.assertEqual(studio.state(name, picture, kept)[0], "waits")
+        early = dataclasses.replace(studio.pictures()["copper_ore"], waits="no block wears it")
+        self.assertEqual(studio.state("copper_ore", early, kept)[0], "technical_failed")
+
+    def test_no_texture_moves_that_no_block_draws(self):
+        folder = studio.REPO / catalogue.PACK / "assets"
+        looks = "".join(path.read_text(encoding="utf-8") for path in (folder / "blocks").glob("*.ron"))
+        moving = {path.stem.removesuffix("_glow") for path in (folder / "textures/blocks").glob("*.mossmeta")}
+        self.assertEqual({name for name in moving if f'"{name}"' not in looks}, set())
 
     def test_a_state_is_worked_out(self):
         picture, name = studio.pictures()["bow"], "bow"

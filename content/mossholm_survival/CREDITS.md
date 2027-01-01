@@ -204,7 +204,7 @@ Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pi
 - `oak_planks.png`, `oak_log_side.png`, `oak_log_top.png`
 - `spruce_planks.png`, `spruce_log_side.png`, `spruce_log_top.png`
 
-And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it:
+And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it (the iron, copper and gold of the five others than stone wait for their blocks, out of the pack):
 - `stone.png`, `coal_ore.png`, `iron_ore.png`, `copper_ore.png`, `gold_ore.png`
 - `andesite.png`, `andesite_coal_ore.png`, `andesite_iron_ore.png`, `andesite_copper_ore.png`, `andesite_gold_ore.png`
 - `diorite.png`, `diorite_coal_ore.png`, `diorite_iron_ore.png`, `diorite_copper_ore.png`, `diorite_gold_ore.png`
