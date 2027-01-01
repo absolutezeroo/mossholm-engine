@@ -71,7 +71,7 @@ fn page(status: &str) -> App {
                     pack: &menu.pack,
                     focused: false,
                     over_game: false,
-                    gauges: None,
+                    reads: None,
                     pixels: OF_MENUS,
                 };
                 let row: Element = ron::from_str(
