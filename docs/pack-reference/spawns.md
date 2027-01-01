@@ -19,6 +19,7 @@ one for each kind of place; one that has none comes only by a command.
 | `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to: all that is written must hold. |
 | `hours` | `(…)` of number, number | allowed | The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without it. |
 | `leaves` | [SpawnLeaves](#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
+| `dangerous` | `true` or `false` | allowed | `true`: what comes is there to harm players. How often it comes over time follows the danger of the world (`rules/dangers/`), and in a calm one it does not. |
 | `population` | [SpawnPopulation](#spawnpopulation) | allowed | How many live in each region, and how those that died are made up for. Without it nobody counts: they come `over_time` however many were killed. |
 
 ## SpawnWithLand
