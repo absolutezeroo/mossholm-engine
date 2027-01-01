@@ -443,6 +443,31 @@ def hiss(turn):
     return joined((0, one(0.28 + 0.05 * turn, 0.8)), (0.34 + 0.05 * turn, one(0.42, 1.0)))
 
 
+def whoop(turn):
+    """A hyena's: low, then up in one sweep, again and again, each a little higher."""
+    round_ = [(430, 170, 1.0), (900, 260, 0.45), (2300, 450, 0.08)]
+    parts, at = [], 0.0
+    for k in range(3 + turn):
+        up = [1, 1.1, 0.92][turn] * (1 + 0.06 * k)
+        x = voice(0.95, [(0, 165 * up), (0.45, 190 * up), (0.75, 470 * up), (0.9, 520 * up), (1, 400 * up)],
+                  [(0, SHUT), (0.4, SHUT), (0.75, round_), (1, round_)], rough=0.16, breath=0.06, shakes=(6, 0.03), tilt=1.3)
+        parts.append((at, (0.7 + 0.1 * k) * shape(x, [(0, 0), (0.15, 0.45), (0.5, 0.6), (0.8, 1), (1, 0)])))
+        at += 1.1 + 0.25 * DICE.random()
+    return joined(*parts)
+
+
+def giggle(turn):
+    """A hyena that is about to run in: short high notes that tumble over each other."""
+    mouth = [(760, 220, 1.0), (1500, 320, 0.65), (2900, 600, 0.22)]
+    parts, at = [], 0.0
+    for k in range(7 + 2 * turn):
+        high = 560 + 150 * DICE.random() + (90 if k % 3 == 0 else 0)
+        x = voice(0.11 + 0.05 * DICE.random(), [(0, high * 0.8), (0.3, high), (1, high * 0.66)], [(0, mouth), (1, SHUT)], rough=0.45, breath=0.16, tilt=0.95)
+        parts.append((at, (0.6 + 0.4 * DICE.random()) * shape(x, [(0, 0), (0.14, 1), (0.55, 0.6), (1, 0)])))
+        at += 0.12 + 0.07 * DICE.random()
+    return joined(*parts)
+
+
 MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (squeal, 2), "cluck": (cluck, 4), "cackle": (cackle, 2),
         "cockcrow": (cockcrow, 2),
         "howl": (howl, 3), "snarl": (snarl, 2), "bark": (bark, 3), "bellow": (bellow, 2), "thump": (thump, 2), "claws": (claws, 3),
@@ -451,7 +476,8 @@ MADE = {"moo": (moo, 3), "bleat": (bleat, 3), "grunt": (grunt, 4), "squeal": (sq
         "squeak": (squeak, 3), "chitter": (chitter, 3),
         "hoot": (hoot, 5), "caw": (caw, 3), "croak": (croak, 3), "scream": (scream, 3), "drum": (drum, 3), "pik": (pik, 3),
         "twitter": (twitter, 3), "buzz": (buzz, 3), "flap": (flap, 3),
-        "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3), "chatter": (chatter, 3), "hiss": (hiss, 3)}
+        "quack": (quack, 4), "arf": (arf, 3), "chirp": (chirp, 3), "slap": (slap, 3), "chatter": (chatter, 3), "hiss": (hiss, 3),
+        "whoop": (whoop, 3), "giggle": (giggle, 3)}
 
 
 def ready(name):

@@ -1,0 +1,10 @@
+// The night hound, from afar: three to five notes that go up.
+(
+    files: ["whoop_1", "whoop_2", "whoop_3"],
+    volume: (0.36, 0.44),
+    pitch: (0.94, 1.05),
+    heard_from: 110,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.whoops",
+)

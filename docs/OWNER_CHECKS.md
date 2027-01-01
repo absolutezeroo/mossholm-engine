@@ -523,6 +523,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `cargo xtask world-check` on a copy of a world, with an item's `stack: (max: ...)` lowered in a copy of the packs: the chests and players that need more slots.
 11zzzzz. **How dangerous a world is** (ADR 0108), neither built nor tested yet: a world with wolves. `/danger`: "normal", and the three there are. `/danger calm`,
     strike a wolf: it runs at you and takes nothing; it still eats a sheep. `/danger hard`: its bite takes half as much again. Leave, open again: still hard.
+11zzzzzz. **The night hounds** (`docs/specs/monsters.md`), neither built nor tested yet: survival, in the open, past half past eight in the evening (`/time`); they come in a few minutes, or
+    `/creature bramblehound 3` ten blocks away. Are they heard before they are seen? They go round you, one runs in, bites, goes back: too often, too seldom, too hard (3 of 20 a bite)?
+    Throw raw meat: they leave you for it. Behind a fence, or in a doorway? At dawn they run. `/danger calm` while they hunt: gone at once. Run: they are a little faster, is that fair?
+    Their voices are computed: do the whoop and the giggle please?
+11zzzzzzz. **The blind one of the caves** (`stonehide`, `docs/specs/monsters.md`), neither built nor tested yet: survival, in a cave deep down, `/creature stonehide` fifteen blocks away. Stand still: it goes
+    about its business. Walk: it lifts its nose, growls, comes. Sneak away: it loses you. Mine: it comes from afar. Its paw takes 5 and throws you: too much? Shoot it: hardly anything. Nearly dead, it digs in, and is better later.
+    Dig a tunnel one block wide: it stays out. Lying down, are its claws on the ground? Its voices are a boar's and a stag's, played low: do they fit?
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

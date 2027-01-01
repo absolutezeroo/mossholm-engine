@@ -1,0 +1,27 @@
+// What the bramblehound looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "assets/models/creatures/bramblehound.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 1.42),
+        run: (clip: "run", stride: 2.49),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        // Over its steps too: it strikes on the run.
+        "bite": (clip: "bite", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:hound_snarls", from: "head")]),
+        "graze": (clip: "graze"),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "whoop": [(sound: "mossholm_survival:whoops", from: "head")],
+        "rally": [(sound: "mossholm_survival:hound_rallies", from: "head")],
+        "giggle": [(sound: "mossholm_survival:giggles", from: "head")],
+    },
+    steps: (loud: 0.6, pitch: 0.9, each: 1.0),
+    sizes: (0.92, 1.08),
+)

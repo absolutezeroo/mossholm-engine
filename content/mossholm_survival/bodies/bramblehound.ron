@@ -1,0 +1,12 @@
+// The bramblehound's body (ADR 0055).
+(
+    width: 0.8,
+    height: 1.5,
+    eyes: 1.3,
+    reach: 1.5,
+    // Running, a little faster than a player who sprints.
+    walk: (speed: 2.3, sprint: 2.7, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.3),
+    can: (climb: false, fly: false, noclip: false),
+)

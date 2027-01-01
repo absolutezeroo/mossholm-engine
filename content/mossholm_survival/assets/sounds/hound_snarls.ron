@@ -1,0 +1,10 @@
+// The night hound as it bites.
+(
+    files: ["wild_snarls_1", "wild_snarls_2"],
+    volume: (0.42, 0.5),
+    pitch: (0.8, 0.9),
+    heard_from: 21,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.hound_snarls",
+)

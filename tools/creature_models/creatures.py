@@ -27,6 +27,7 @@ from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
+from monsters import WAITING, all_monsters  # noqa: E402
 from packed import all_packed  # noqa: E402
 from shorn import all_shorn  # noqa: E402
 from waters import WAYS, all_waters, legged_swims, own_ways  # noqa: E402
@@ -369,8 +370,10 @@ def acts(beast, joint):
     for name, top, _, back in beast.legs:
         for side, sign in (("r", 1), ("l", -1)):
             legs[f"{name}_{side}"] = {"rotation": still((86, 0, 0 if bird else sign * 12))}
-            legs[f"{name}_low_{side}"] = {"rotation": still((-164, 0, 0))}
-            legs[f"{name}_bend_{side}"] = {"rotation": still((-82, 0, 0))}
+            # One that digs has its front claws before it, on the ground.
+            fold = -88 if beast.gait.get("digs") and not back else -164
+            legs[f"{name}_low_{side}"] = {"rotation": still((fold, 0, 0))}
+            legs[f"{name}_bend_{side}"] = {"rotation": still((fold / 2, 0, 0))}
     breath = lambda deep: {"position": wave(4.0, lambda a: (0, -low + deep * math.sin(a), 0))}
     lies = {"body": breath(0.10), **legs}
     if nod in names:
@@ -522,7 +525,7 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def made(job):
     """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
     name, where = job
-    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_packed() if b.name == name)
+    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed() if b.name == name)
     try:
         glbs, skins, strides = build(beast)
     except AssertionError as problem:
@@ -530,6 +533,8 @@ def made(job):
     if where == OUT and (pack := getattr(beast, "pack", None)):
         where = os.path.join(REPO, "content", pack, "assets", "models", "creatures")
         os.makedirs(where, exist_ok=True)
+    if name in WAITING:
+        where = SHEETS
     path, glb = os.path.join(where, f"{name}.glb"), glbs[""]
     blocky.write_if_changed(path, glb)
     worn = [path]
@@ -558,7 +563,7 @@ def main():
     os.makedirs(SHEETS, exist_ok=True)
     where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_packed()]
+    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()]
     with ProcessPoolExecutor(6) as pool:
         told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
     print("\n".join(told))

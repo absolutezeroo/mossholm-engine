@@ -849,9 +849,9 @@ impl Mind {
         let rested = rules.does.get(deed);
         let again = (rested.and_then(|deed| deed.again_s))
             .map_or(0, |again| ticks(again.at(self.draws.share())));
-        // One that flees is not left to stand.
+        // One that flees is not left to stand; one that first goes somewhere, and flees from there, waits as any other.
         let flees = |step: &Step| matches!(step, Step::Flee { .. });
-        let may_wait = rested.is_some_and(|deed| !deed.steps.iter().any(flees));
+        let may_wait = rested.is_some_and(|deed| !deed.steps.first().is_some_and(flees));
         let rest = match how {
             Goes::Failed if may_wait && self.route.is_nowhere() => again.max(NO_WAY_REST),
             Goes::Failed => again.max(FAILED_REST),

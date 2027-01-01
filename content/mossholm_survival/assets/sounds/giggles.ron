@@ -1,0 +1,10 @@
+// The night hound, about to run in.
+(
+    files: ["giggle_1", "giggle_2", "giggle_3"],
+    volume: (0.3, 0.38),
+    pitch: (0.94, 1.05),
+    heard_from: 36,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.giggles",
+)

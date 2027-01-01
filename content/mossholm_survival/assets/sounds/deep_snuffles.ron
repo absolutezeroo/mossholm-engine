@@ -1,0 +1,10 @@
+// What is blind in the deep, and looks for who it heard.
+(
+    files: ["wild_boar_grunt_1", "wild_boar_grunt_2", "wild_boar_grunt_3", "wild_boar_grunt_4"],
+    volume: (0.32, 0.40),
+    pitch: (0.72, 0.84),
+    heard_from: 22,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.deep_snuffles",
+)

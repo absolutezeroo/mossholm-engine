@@ -3,12 +3,14 @@
 
 use game_persistence::StoredTrust;
 use game_protocol::PlayerId;
-use game_sim::{TICK_HZ, VoxelWorld};
+use game_sim::{HOUR, TICK_HZ, VoxelWorld};
 use game_voxel::BlockPos;
 
 use super::super::harmed::Attacker;
-use super::super::tests::{MORNING, Shipped, feet, field, gauge, player, shipped_and, went};
-use super::super::{DEFAULT_CREATURE_WAY_PLACES, apart};
+use super::super::tests::{
+    MORNING, Shipped, feet, field, gauge, player, shipped, shipped_and, went,
+};
+use super::super::{DEFAULT_CREATURE_WAY_PLACES, Over, apart};
 use super::*;
 use crate::mechanisms::HarmKind;
 
@@ -140,6 +142,8 @@ struct Fight {
     world: VoxelWorld,
     creatures: Creatures,
     players: Vec<Met>,
+    /// The hour and the sky they live under.
+    over: Over<'static>,
     /// Whether nothing harms the players.
     safe: bool,
     struck: Vec<StruckPlayer>,
@@ -154,11 +158,17 @@ impl Fight {
             r#"(based_on: "prey", grows: (into: "mother", after_s: 600000))"#,
         )];
         let files: Vec<_> = FILES.into_iter().chain(young).collect();
+        Self::among(shipped_and(&files))
+    }
+
+    /// The creatures of `shipped`, in the morning.
+    fn among(shipped: Shipped) -> Self {
         Self {
-            shipped: shipped_and(&files),
+            shipped,
             world: field(),
             creatures: Creatures::default(),
             players: Vec::new(),
+            over: MORNING,
             safe: false,
             struck: Vec::new(),
             hunted: Vec::new(),
@@ -176,7 +186,7 @@ impl Fight {
         let land = self.shipped.land(&self.world);
         for _ in 0..s * TICK_HZ {
             self.creatures.meet(self.players.clone(), kinds);
-            self.creatures.tick(kinds, land, MORNING, 100);
+            self.creatures.tick(kinds, land, self.over, 100);
             let most = DEFAULT_CREATURE_WAY_PLACES as usize;
             self.creatures.look_now(kinds, land, most);
             let safe = self.safe;
@@ -483,4 +493,89 @@ fn a_player_is_struck_unless_it_is_spared() {
     assert_eq!(strikes(true, |_| {}).struck, [], "nothing harms there");
     let builds = strikes(false, |met| met.is_nothing = true);
     assert_eq!(builds.struck, [], "creatures do not heed it");
+}
+
+/// Two of the game's night hounds and a player who stands still.
+fn hunted(change: fn(&mut Met)) -> (Fight, [CreatureId; 2]) {
+    let mut fight = Fight::among(shipped());
+    fight.over = Over::at(22 * HOUR);
+    let pack = [(-14, 0), (-14, 3)].map(|(x, z)| fight.put("bramblehound", x, z));
+    let mut met = player(feet(0, 0, 0));
+    change(&mut met);
+    fight.players = vec![met];
+    (fight, pack)
+}
+
+/// By night they find the player, bite one after the other, and go back out of reach between two: never as many blows as
+/// two that stay there would strike. One whom creatures do not heed is left alone.
+#[test]
+fn night_hounds_run_in_by_turns() {
+    let (mut fight, pack) = hunted(|_| {});
+    let (mut near, mut far) = (0, 0);
+    for _ in 0..60 {
+        fight.lives(1);
+        for id in pack {
+            let away = apart(fight.at(id), feet(0, 0, 0));
+            near += u32::from(away < 4.0);
+            far += u32::from((6.0..16.0).contains(&away));
+        }
+    }
+    let blows = fight.struck.len();
+    assert!((4..40).contains(&blows), "{blows} blows in a minute");
+    assert!(near > 0 && far > near, "{near} near, {far} about");
+
+    let (mut builds, _) = hunted(|met| met.is_nothing = true);
+    builds.lives(60);
+    assert_eq!(builds.struck, []);
+}
+
+/// In the morning they run from whom they hunted.
+#[test]
+fn night_hounds_go_as_the_night_does() {
+    let (mut fight, pack) = hunted(|_| {});
+    fight.lives(20);
+    fight.over = Over::at(6 * HOUR);
+    fight.lives(1);
+    fight.struck.clear();
+    // For good: they do not come back to whom they still remember.
+    for _ in 0..4 {
+        fight.lives(10);
+        assert_eq!(fight.struck, []);
+        for id in pack {
+            let away = apart(fight.at(id), feet(0, 0, 0));
+            assert!(away > 24.0, "{away}");
+        }
+    }
+}
+
+/// One that has little left leaves it there, though the player whom it knows stands near.
+#[test]
+fn a_night_hound_that_is_nearly_dead_bites_nobody() {
+    let (mut fight, [id, other]) = hunted(|_| {});
+    let bite = fight.bite();
+    for id in [id, other] {
+        let by = attacker(feet(0, 0, 0));
+        let kinds = &fight.shipped.kinds;
+        assert!(fight.creatures.harm(id, (&bite, 10_000), by, kinds));
+    }
+    // It heals one in twenty seconds.
+    fight.lives(15);
+    assert_eq!(fight.struck, []);
+}
+
+/// What is blind finds who is heard: one that walks near it is struck, one that makes no noise is not.
+#[test]
+fn what_is_blind_strikes_who_it_hears() {
+    // In the shorter time it cannot come so near by chance that it smells who stands there.
+    let struck = |loud: f32, s: u32| {
+        let mut fight = Fight::among(shipped());
+        fight.put("stonehide", 0, 0);
+        let mut met = player(feet(12, 0, 0));
+        met.loud = loud;
+        fight.players = vec![met];
+        fight.lives(s);
+        fight.struck.len()
+    };
+    assert!(struck(8.0, 25) > 0);
+    assert_eq!(struck(0.0, 8), 0);
 }

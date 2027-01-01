@@ -1,0 +1,62 @@
+// What digs in the deep: blind, slow and in scales. It goes to what it hears, a step, a pickaxe, and strikes what it finds there. What holds it off: to
+// sneak or to stand still, a tunnel one block wide, to walk away. What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:stonehide",
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 30, at_min: die, changes: [(each_s: 0.06), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Half a minute with its nose under what it cannot breathe, then it drowns.
+        "breath": (max: 30, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
+        // By what it hears: it listens, then it comes, then it strikes.
+        "stirred": (max: 100, start: 0, changes: [(each_s: -9)]),
+        "hunger": (max: 100, start: 50, changes: [(each_s: -0.12)]),
+    },
+    ways: (drops: 5),
+    // Its scales: a blade slides on them more than a thing that weighs.
+    resists: {"shot": 60, "stab": 30, "fall": 40},
+    resists_push: 70,
+    // No eyes. It forgets soon what makes no more noise.
+    senses: (hears: 1.7, through_walls: 0.6, smells: 1.5, remembers_s: 4),
+    feels: [
+        (of: player, gauge: "stirred", within: 40, each_s: 28, at_once: 12),
+    ],
+    calls: {
+        "snuffle": (reaches: 12),
+        "growl": (reaches: 24),
+    },
+    voice: [
+        (call: "snuffle", when: gauge(name: "stirred", under: 40), every_s: (5, 14)),
+        (call: "growl", when: gauge(name: "stirred", at_least: 40), every_s: (3, 7)),
+    ],
+    does: [
+        // Nearly done for: some way off, and into the ground until it is better.
+        (name: "dig_in", rank: 35, when: all([harmed_within(6), gauge(name: "life", under: 8)]), do: flee(from: striker, to: 10), then: [
+            hide(s: (25, 45)),
+        ], again_s: (60, 90)),
+        // Struck, it turns on who did it, heard or not.
+        (name: "turn_on", rank: 30, when: harmed_within(4), do: attack(who: striker, by: "maul", s: (4, 7), blows: 2), again_s: (1, 3)),
+        (name: "strike", rank: 20, when: all([gauge(name: "stirred", at_least: 60), knows(who: cause("stirred"), within: 9)]),
+            do: attack(who: cause("stirred"), by: "maul", s: (5, 9), blows: 3), again_s: (1, 2)),
+        // To where the noise is, while it lasts.
+        (name: "seek", rank: 15, when: all([gauge(name: "stirred", at_least: 35), knows(who: cause("stirred"))]),
+            do: approach(who: cause("stirred"), stops: 3), again_s: (0.5, 1.5)),
+        // Its nose up: what was that?
+        (name: "listen", rank: 10, when: gauge(name: "stirred", at_least: 8), do: look_at(who: cause("stirred"), s: (0.8, 1.8))),
+        // It gnaws the rock for what lives in it.
+        (name: "gnaw", weight: 5, by: [low("hunger")], do: go_to(blocks: ["#rock", "#soil"], within: 8), then: [
+            act(name: "graze", s: (4, 9)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "plod", weight: 5, do: wander(within: 18), again_s: (1, 5)),
+        (name: "sniff", weight: 2, do: look_around(s: (2, 5))),
+        (name: "rest", weight: 1, do: act(name: "lie", s: (10, 30)), again_s: (40, 90)),
+        (name: "sleep", weight: 0.3, do: sleep(s: (30, 90)), again_s: (200, 400)),
+    ],
+    // What it leaves where it dies: what it gnawed.
+    gives: "mossholm_survival:stonehide",
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "maul": (harm: "maul", amount: 5, reach: 0.9, push: 5, lands_s: 0.5, every_s: 1.6),
+    },
+    struck: (gauges: [(gauge: "stirred", by: 60)]),
+)

@@ -1,0 +1,10 @@
+// The night hound that calls the others to the one it hunts: higher than from afar.
+(
+    files: ["whoop_1", "whoop_2"],
+    volume: (0.34, 0.42),
+    pitch: (1.1, 1.2),
+    heard_from: 80,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.whoops",
+)

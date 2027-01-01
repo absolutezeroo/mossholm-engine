@@ -771,24 +771,27 @@ fn one_that_is_to_look_seldom_does() {
     assert!(often > 2 * seldom, "{often}");
 }
 
-/// Shut in, it looks for a way once, and not again for a good while.
+/// Shut in, it looks for a way once, and not again for a good while; nor does one that is to flee once it has been there.
 #[test]
 fn it_gives_up_what_it_has_no_way_to() {
-    let shipped = one(SEEKS);
-    let mut world = walled(&shipped, 3);
-    for y in 0..3 {
-        for along in -3..=3 {
-            for (x, z) in [(-3, along), (along, -3), (along, 3)] {
-                world.set_block(BlockPos::new(x, y, z), shipped.stone());
+    const RAIDS: &str = r#"(name: "raid", do: go_to(blocks: ["mossholm_survival:dirt"], within: 10), then: [flee(from: player, to: 8)])"#;
+    for does in [SEEKS, RAIDS] {
+        let shipped = one(does);
+        let mut world = walled(&shipped, 3);
+        for y in 0..3 {
+            for along in -3..=3 {
+                for (x, z) in [(-3, along), (along, -3), (along, 3)] {
+                    world.set_block(BlockPos::new(x, y, z), shipped.stone());
+                }
             }
         }
+        let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+        for _ in 0..5 * TICK_HZ {
+            game.tick();
+        }
+        assert_eq!((game.does(), game.searches), ("", 1));
+        assert!(game.mind.rests[0] > game.now + 4 * u64::from(TICK_HZ));
     }
-    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
-    for _ in 0..5 * TICK_HZ {
-        game.tick();
-    }
-    assert_eq!((game.does(), game.searches), ("", 1));
-    assert!(game.mind.rests[0] > game.now + 4 * u64::from(TICK_HZ));
 }
 
 /// What it was told of is not what is there: it looks again, three times in all.
