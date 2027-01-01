@@ -36,13 +36,13 @@ impl FieldSampler {
 
     /// Its value in the block column `(x, z)`.
     pub fn at(&self, x: i32, z: i32) -> f32 {
-        let near = match &self.courses {
+        let near = || match &self.courses {
             Some(courses) => courses.near(x, z),
             None => self.dry,
         };
         let [[value]] = self
             .program
-            .run_near(&[x], &[z], &near.map(|value| [value]));
+            .run_near(&[x], &[z], &|| near().map(|value| [value]));
         value
     }
 

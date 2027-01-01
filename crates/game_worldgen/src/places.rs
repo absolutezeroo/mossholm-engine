@@ -8,26 +8,26 @@
 use game_content::worldgen::{FieldGraph, WorldgenSettings, biome_places};
 
 use crate::biome::Biome;
-use crate::fields::Program;
 
-/// Every place, the first that holds a column having it.
+/// Every place, the first that holds a column having it. Their fields are branches of the programs of whoever asks.
 pub(crate) struct Places(Box<[Place]>);
 
 struct Place {
     biome: Biome,
     /// By biome index.
     within: Box<[bool]>,
-    mask: Program<1>,
 }
 
 impl Places {
-    /// `graph` is the settings' own; both are valid (`game_content::worldgen::validate_worldgen`).
-    pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Self {
-        let places = biome_places(&settings.biomes)
+    /// The places, and the node of `graph` that says where each is, in the same order. `graph` is the settings' own;
+    /// both are valid (`game_content::worldgen::validate_worldgen`).
+    pub(crate) fn new(settings: &WorldgenSettings, graph: &FieldGraph) -> (Self, Vec<usize>) {
+        let (places, masks): (Vec<Place>, Vec<usize>) = biome_places(&settings.biomes)
             .into_iter()
             .filter_map(|(biome, place)| {
                 let regions = settings.biomes.iter();
-                Some(Place {
+                let mask = graph.field(&place.mask)?;
+                let place = Place {
                     biome: Biome(u8::try_from(biome).ok()?),
                     within: regions
                         .map(|region| {
@@ -35,11 +35,11 @@ impl Places {
                             region.is_of_the_land() && names.any(|name| region.is_named(name))
                         })
                         .collect(),
-                    mask: Program::new(seed, graph, [graph.field(&place.mask)?]),
-                })
+                };
+                Some((place, mask))
             })
-            .collect();
-        Self(places)
+            .unzip();
+        (Self(places.into()), masks)
     }
 
     /// The places that may take over some of `region`.
@@ -51,15 +51,15 @@ impl Places {
     }
 
     /// Puts in `biomes`, those of the land's climates in some block columns, the places that take
-    /// them over. `read` gives what a place's field is worth in those columns.
+    /// them over. `read` gives what the field of a place, by its number, is worth in those columns.
     pub(crate) fn take_over<const N: usize>(
         &self,
         biomes: &mut [Biome; N],
-        read: impl Fn(&Program<1>) -> [f32; N],
+        read: &mut dyn FnMut(usize) -> [f32; N],
     ) {
         let regions = *biomes;
         let mut taken = [false; N];
-        for place in &self.0 {
+        for (number, place) in self.0.iter().enumerate() {
             let wanted: [bool; N] = std::array::from_fn(|i| {
                 !taken[i] && place.within.get(usize::from(regions[i].0)) == Some(&true)
             });
@@ -67,7 +67,7 @@ impl Places {
             if !wanted.contains(&true) {
                 continue;
             }
-            let mask = read(&place.mask);
+            let mask = read(number);
             let held = wanted
                 .iter()
                 .zip(mask)

@@ -7,6 +7,9 @@
 //! batch, the operations that nothing but its other factors read are not run ([`gates`]). A land
 //! pays for the relief of a region in that region, and nowhere else.
 //!
+//! A program may have branches: more outputs, each worked out only when asked for, from what the first ones left in
+//! the registers. What a column is asked next depends on what it is ([`Program::run_asking`]).
+//!
 //! Only `+ − × ÷`, `sqrt` and comparisons (ADR 0007), and the noise library's own. The smallest and
 //! largest of two values are written as comparisons: `f32::min` leaves the sign of a zero open.
 
@@ -22,12 +25,25 @@ use crate::spline::Spline;
 const FEW_REGISTERS: usize = 40;
 const MORE_REGISTERS: usize = 128;
 
-/// The operations `OUT` nodes of a graph need.
+/// The operations `OUT` nodes of a graph need, then those of its branches.
 pub(crate) struct Program<const OUT: usize> {
     steps: Box<[Step]>,
+    /// How many of the steps the outputs need: the first ones.
+    always: usize,
     /// The register of each output.
     outputs: [usize; OUT],
+    branches: Box<[Branch]>,
 }
+
+/// An output worked out when it is asked for.
+struct Branch {
+    /// The steps it needs past those, in order.
+    steps: Box<[usize]>,
+    output: usize,
+}
+
+/// What the fluid near is like in a batch of block columns, in the order of [`CourseValue::ALL`].
+pub(crate) type FluidNear<const N: usize> = [[f32; N]; 4];
 
 /// One operation, and when it may be left out.
 struct Step {
@@ -165,9 +181,22 @@ fn gates(
 impl<const OUT: usize> Program<OUT> {
     /// The program of the nodes `outputs` of `graph`, nothing else computed.
     pub(crate) fn new(seed: u64, graph: &FieldGraph, outputs: [usize; OUT]) -> Self {
+        Self::branching(seed, graph, outputs, &[])
+    }
+
+    /// [`Self::new`], with a branch for each of the nodes `branches`.
+    pub(crate) fn branching(
+        seed: u64,
+        graph: &FieldGraph,
+        outputs: [usize; OUT],
+        branches: &[usize],
+    ) -> Self {
         let inputs: Vec<Vec<usize>> = graph.nodes().iter().map(GraphNode::inputs).collect();
-        let order = reading_order(&inputs, &outputs);
-        let gates = gates(graph, &inputs, &order, &outputs);
+        // All that the outputs need comes before what only a branch does.
+        let always = reading_order(&inputs, &outputs).len();
+        let all: Vec<usize> = outputs.iter().chain(branches).copied().collect();
+        let order = reading_order(&inputs, &all);
+        let gates = gates(graph, &inputs, &order, &all);
         let mut registers = vec![0; inputs.len()];
         for (register, &node) in order.iter().enumerate() {
             if let Some(own) = registers.get_mut(node) {
@@ -232,55 +261,92 @@ impl<const OUT: usize> Program<OUT> {
                 Step { operation, gate }
             })
             .collect();
+        let branches = branches.iter().map(|&node| {
+            let mut steps: Vec<usize> = all(&reading_order(&inputs, &[node])).into();
+            steps.retain(|&step| step >= always);
+            steps.sort_unstable();
+            Branch {
+                steps: steps.into(),
+                output: register(node),
+            }
+        });
         Self {
             steps,
+            always,
             outputs: outputs.map(register),
+            branches: branches.collect(),
         }
-    }
-
-    /// Whether it reads what fluid is near: it then runs by [`Self::run_near`].
-    pub(crate) fn reads_fluid(&self) -> bool {
-        let mut steps = self.steps.iter();
-        steps.any(|step| matches!(step.operation, Operation::Given(_)))
     }
 
     /// The outputs in each of the block columns `(xs[i], zs[i])`, of a program that reads no fluid.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
-        self.run_near(xs, zs, &[[0.0; N]; 4])
+        self.run_near(xs, zs, &|| {
+            debug_assert!(self.steps.is_empty(), "run without the fluid it reads");
+            [[0.0; N]; 4]
+        })
     }
 
-    /// The outputs in each of the block columns `(xs[i], zs[i])`, where the fluid near is `near`, in the
-    /// order of [`CourseValue::ALL`].
+    /// The outputs in each of the block columns `(xs[i], zs[i])`. `near` says what the fluid near them is like:
+    /// it is asked once, and only if something reads it.
     pub(crate) fn run_near<const N: usize>(
         &self,
         xs: &[i32; N],
         zs: &[i32; N],
-        near: &[[f32; N]; 4],
+        near: &dyn Fn() -> FluidNear<N>,
     ) -> [[f32; N]; OUT] {
-        match self.steps.len() {
-            count if count <= FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs, near),
-            count if count <= MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs, near),
-            _ => self.run_on::<N, MAX_FIELD_NODES>(xs, zs, near),
-        }
+        self.run_sized(self.always, xs, zs, near, |outputs, _| *outputs)
     }
 
-    /// [`Self::run`] on `REGISTERS` registers, at least as many as there are operations.
-    fn run_on<const N: usize, const REGISTERS: usize>(
+    /// What `ask` makes of the outputs in each of the block columns `(xs[i], zs[i])`, and of the branches it asks
+    /// for by their place in the list the program was made with. `near` as in [`Self::run_near`].
+    pub(crate) fn run_asking<const N: usize, T>(
         &self,
         xs: &[i32; N],
         zs: &[i32; N],
-        near: &[[f32; N]; 4],
-    ) -> [[f32; N]; OUT] {
+        near: &dyn Fn() -> FluidNear<N>,
+        ask: impl FnOnce(&[[f32; N]; OUT], &mut dyn FnMut(usize) -> [f32; N]) -> T,
+    ) -> T {
+        self.run_sized(self.steps.len(), xs, zs, near, ask)
+    }
+
+    /// [`Self::run_asking`] for who asks nothing past the first `count` steps.
+    fn run_sized<const N: usize, T>(
+        &self,
+        count: usize,
+        xs: &[i32; N],
+        zs: &[i32; N],
+        near: &dyn Fn() -> FluidNear<N>,
+        ask: impl FnOnce(&[[f32; N]; OUT], &mut dyn FnMut(usize) -> [f32; N]) -> T,
+    ) -> T {
+        if count <= FEW_REGISTERS {
+            self.run_on::<N, FEW_REGISTERS, T>(xs, zs, near, ask)
+        } else if count <= MORE_REGISTERS {
+            self.run_on::<N, MORE_REGISTERS, T>(xs, zs, near, ask)
+        } else {
+            self.run_on::<N, MAX_FIELD_NODES, T>(xs, zs, near, ask)
+        }
+    }
+
+    /// [`Self::run_asking`] on `REGISTERS` registers, at least as many as there are operations to run.
+    fn run_on<const N: usize, const REGISTERS: usize, T>(
+        &self,
+        xs: &[i32; N],
+        zs: &[i32; N],
+        near: &dyn Fn() -> FluidNear<N>,
+        ask: impl FnOnce(&[[f32; N]; OUT], &mut dyn FnMut(usize) -> [f32; N]) -> T,
+    ) -> T {
         // Exact in `f32`: below 2^24.
         let limit = |v: i32| v.clamp(-FIELD_COORDINATE_LIMIT, FIELD_COORDINATE_LIMIT) as f32;
         let (xs, zs) = (xs.map(limit), zs.map(limit));
         let mut registers = [[0.0f32; N]; REGISTERS];
+        let mut fluid = None;
+        let mut given = |value: CourseValue| fluid.get_or_insert_with(near)[value as usize];
         // The last gate looked at, and whether it is shut: 0 in every column.
         let mut last = (usize::MAX, false);
-        for (i, step) in self.steps.iter().enumerate() {
+        let mut run = |registers: &mut [[f32; N]; REGISTERS], i: usize| {
             let (known, rest) = registers.split_at_mut(i);
-            let Some(out) = rest.first_mut() else {
-                break;
+            let (Some(out), Some(step)) = (rest.first_mut(), self.steps.get(i)) else {
+                return;
             };
             if let Some(gate) = step.gate {
                 if gate != last.0 {
@@ -288,12 +354,28 @@ impl<const OUT: usize> Program<OUT> {
                 }
                 if last.1 {
                     // Its register stays 0: a gate left out is shut too.
-                    continue;
+                    return;
                 }
             }
-            step.operation.run(&xs, &zs, near, known, out);
+            step.operation.run(&xs, &zs, &mut given, known, out);
+        };
+        for i in 0..self.always {
+            run(&mut registers, i);
         }
-        self.outputs.map(|register| registers[register])
+        let outputs = self.outputs.map(|register| registers[register]);
+        // Two branches may share steps.
+        let mut done = [false; REGISTERS];
+        ask(&outputs, &mut |branch| {
+            let Some(branch) = self.branches.get(branch) else {
+                return [0.0; N];
+            };
+            for &i in &branch.steps {
+                if !std::mem::replace(&mut done[i], true) {
+                    run(&mut registers, i);
+                }
+            }
+            registers[branch.output]
+        })
     }
 
     /// The outputs in one block column, bit for bit those of a batch.
@@ -307,12 +389,12 @@ impl Operation {
         &self,
         xs: &[f32; N],
         zs: &[f32; N],
-        near: &[[f32; N]; 4],
+        given: &mut impl FnMut(CourseValue) -> [f32; N],
         known: &[[f32; N]],
         out: &mut [f32; N],
     ) {
         match self {
-            Self::Given(value) => *out = near[*value as usize],
+            Self::Given(value) => *out = given(*value),
             Self::Const(value) => *out = [*value; N],
             Self::X => *out = *xs,
             Self::Z => *out = *zs,

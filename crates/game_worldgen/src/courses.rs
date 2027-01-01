@@ -550,12 +550,13 @@ impl CoursePlan {
             let at = |i: usize| batch.get(i).copied().unwrap_or_default();
             let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
             let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
-            let fluid: [[f32; 4]; BATCH] = std::array::from_fn(|i| match near {
-                Some(near) => near.at(xs[i], zs[i]),
-                None => far_from_all(self.near, self.sea_level),
+            let [before, after] = self.heights.run_near(&xs, &zs, &|| {
+                let fluid: [[f32; 4]; BATCH] = std::array::from_fn(|i| match near {
+                    Some(near) => near.at(xs[i], zs[i]),
+                    None => far_from_all(self.near, self.sea_level),
+                });
+                std::array::from_fn(|value| fluid.map(|near| near[value]))
             });
-            let fluid = std::array::from_fn(|value| fluid.map(|near| near[value]));
-            let [before, after] = self.heights.run_near(&xs, &zs, &fluid);
             let both = before.into_iter().zip(after).take(batch.len());
             heights.extend(both.map(|(before, after)| [before, after]));
         }

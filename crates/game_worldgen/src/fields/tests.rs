@@ -5,15 +5,25 @@ use proptest::prelude::*;
 
 use game_content::worldgen::WorldgenSettings;
 
+use super::Program;
 use crate::FieldSampler;
 
 /// Settings whose only field, `t:a`, is written `node`.
 fn settings(node: &str) -> WorldgenSettings {
+    settings_of(&[("t:a", node)])
+}
+
+/// Settings with each of `fields`, a name and what it is.
+fn settings_of(fields: &[(&str, &str)]) -> WorldgenSettings {
+    let fields = fields
+        .iter()
+        .map(|(name, node)| format!("{name:?}: {node}"));
+    let fields = fields.collect::<Vec<String>>().join(", ");
     let text = format!(
         r#"(
             version: 1, sea_level: 0, default_block: "t:b", shore_block: "t:b",
             surface_depth: 1, floor: None, biomes: [],
-            fields: {{"t:a": {node}}},
+            fields: {{{fields}}},
             climate: (temperature: const(0), humidity: const(0), erosion: const(0)),
             shape: (
                 height: (value: const(0), range: (0, 0)),
@@ -212,6 +222,29 @@ fn the_extreme_noises_hold() {
     }
 }
 
+/// A branch is worked out once it is asked for, and the fluid near is asked for once it is read.
+#[test]
+fn a_branch_costs_only_who_asks_for_it() {
+    let settings = settings_of(&[
+        ("t:a", "sum([x, const(1)])"),
+        ("t:b", "product([x, const(3)])"),
+        ("t:wet", "sum([x, course(width)])"),
+    ]);
+    let graph = settings.field_graph().unwrap();
+    let node = |name: &str| graph.field(name).unwrap();
+    let program = Program::branching(42, &graph, [node("t:a")], &[node("t:b"), node("t:wet")]);
+    let asked = std::cell::Cell::new(0);
+    let near = || {
+        asked.set(asked.get() + 1);
+        [[0.0], [0.0], [7.0], [0.0]]
+    };
+    assert_eq!(program.run_near(&[5], &[0], &near), [[6.0]]);
+    let found = program.run_asking(&[5], &[0], &near, |[a], branch| (*a, branch(0)));
+    assert_eq!((found, asked.get()), (([6.0], [15.0]), 0));
+    let found = program.run_asking(&[5], &[0], &near, |_, branch| [branch(1), branch(1)]);
+    assert_eq!((found, asked.get()), ([[12.0]; 2], 1));
+}
+
 /// Written pieces that nest into any node.
 fn written() -> impl Strategy<Value = String> {
     let leaf = prop_oneof![
@@ -254,6 +287,34 @@ fn written() -> impl Strategy<Value = String> {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// A branch gives the bits its field has alone, whichever is asked first and whatever the first outputs left out.
+    #[test]
+    fn a_branch_is_its_field_alone(
+        nodes in proptest::array::uniform3(written()),
+        at in proptest::array::uniform7((-32_768i32..32_768, -32_768i32..32_768)),
+    ) {
+        let [a, b, c] = &nodes;
+        let settings = settings_of(&[("t:a", a.as_str()), ("t:b", b.as_str()), ("t:c", c.as_str())]);
+        let graph = settings.field_graph().unwrap();
+        let node = |name: &str| graph.field(name).unwrap();
+        let (xs, zs) = (at.map(|c| c.0), at.map(|c| c.1));
+        let bits = |[values]: [[f32; 7]; 1]| values.map(f32::to_bits);
+        let alone = ["t:a", "t:b", "t:c"]
+            .map(|name| bits(Program::new(42, &graph, [node(name)]).run(&xs, &zs)));
+        let program = Program::branching(42, &graph, [node("t:a")], &[node("t:b"), node("t:c")]);
+        prop_assert_eq!(bits(program.run(&xs, &zs)), alone[0], "{:?}", nodes);
+        for order in [[0, 1], [1, 0]] {
+            let dry = || [[0.0; 7]; 4];
+            let (first, branches) = program.run_asking(&xs, &zs, &dry, |outputs, branch| {
+                (bits(*outputs), order.map(|i| bits([branch(i)])))
+            });
+            prop_assert_eq!(first, alone[0], "{:?}", nodes);
+            for (i, found) in order.into_iter().zip(branches) {
+                prop_assert_eq!(found, alone[i + 1], "{} of {:?}", i, nodes);
+            }
+        }
+    }
 
     /// A batch gives each column the bits it gets alone, and no value leaves its bounds: what
     /// the early exits and the anchors in a neighbouring chunk column rely on.

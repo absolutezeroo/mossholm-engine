@@ -13,7 +13,7 @@ use crate::biome::{Biome, Biomes};
 use crate::climate::Climate;
 use crate::courses::{CourseLand, DRY, Local, MARGIN, Settled, Spread, Wet, dry_land, settle};
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
-use crate::fields::Program;
+use crate::fields::{FluidNear, Program};
 use crate::places::Places;
 use crate::sea::Beside;
 use crate::surface::{SurfaceRules, rise};
@@ -150,9 +150,9 @@ const ROW: usize = CHUNK_SIZE as usize;
 
 /// Pure function of the seed and settings: block column → `Column`.
 pub(crate) struct ColumnSampler {
-    /// Temperature, humidity, erosion, then the shape's height and amplitude.
+    /// Temperature, humidity, erosion, then the shape's height and amplitude; the field of each place for branches.
     land: Program<5>,
-    /// The first three alone, bit for bit those of `land`.
+    /// The first three alone, bit for bit those of `land`, with the same branches.
     climate: Program<3>,
     /// The shape's height alone, bit for bit that of `land`.
     height: Program<1>,
@@ -197,10 +197,9 @@ fn shaped([temperature, humidity, erosion, height, amplitude]: [f32; 5]) -> (Cli
     )
 }
 
-/// The climate of each column of `land`'s outputs.
-fn climates<const N: usize>(land: &[[f32; N]; 5]) -> [Climate; N] {
-    let [temperature, humidity, erosion, ..] = land;
-    std::array::from_fn(|i| Climate::new([temperature[i], humidity[i], erosion[i]]))
+/// The climate of each column of a program whose first outputs are its three axes.
+fn climates<const N: usize, const OUT: usize>(outputs: &[[f32; N]; OUT]) -> [Climate; N] {
+    std::array::from_fn(|i| Climate::new(std::array::from_fn(|axis| outputs[axis][i])))
 }
 
 impl ColumnSampler {
@@ -216,18 +215,20 @@ impl ColumnSampler {
         let overhang = &settings.shape.overhang;
         let climate = [slots.temperature, slots.humidity, slots.erosion];
         let [t, h, e] = climate;
+        let (places, masks) = Places::new(settings, graph);
         Self {
-            land: Program::new(
+            land: Program::branching(
                 seed,
                 graph,
                 [t, h, e, slots.land_height, slots.land_amplitude],
+                &masks,
             ),
-            climate: Program::new(seed, graph, climate),
+            climate: Program::branching(seed, graph, climate, &masks),
             height: Program::new(seed, graph, [slots.land_height]),
             rules: SurfaceRules::new(seed, settings, graph),
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
             biomes: Biomes::new(&settings.biomes, settings.sea.is_some()),
-            places: Places::new(seed, settings, graph),
+            places,
             sea_level: settings.sea_level,
             courses: CourseLand::new(seed, settings, graph).map(Arc::new),
             dry: dry_land(settings),
@@ -253,15 +254,16 @@ impl ColumnSampler {
         xs: &[i32; N],
         zs: &[i32; N],
     ) -> [[f32; N]; OUT] {
-        if !program.reads_fluid() {
-            return program.run(xs, zs);
-        }
+        program.run_near(xs, zs, &|| self.near(xs, zs))
+    }
+
+    /// What fluid is near the block columns `(xs[i], zs[i])`, as the fields read it.
+    fn near<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> FluidNear<N> {
         let near: [[f32; 4]; N] = std::array::from_fn(|i| match &self.courses {
             Some(courses) => courses.near(xs[i], zs[i]),
             None => self.dry,
         });
-        let by_value = std::array::from_fn(|value| near.map(|own| own[value]));
-        program.run_near(xs, zs, &by_value)
+        std::array::from_fn(|value| near.map(|own| own[value]))
     }
 
     /// The outputs of `land` in one block column.
@@ -310,12 +312,13 @@ impl ColumnSampler {
     /// lattice: its own four node columns over its own band (`Lattice::column_alone`,
     /// bit-identical). What a feature's anchor tests read in a neighbouring chunk column.
     pub(crate) fn exact_column(&self, x: i32, z: i32) -> Column {
-        let (climate, shape) = self.sample(x, z);
+        let (land, [region]) = self.placed(&self.land, &[x], &[z]);
+        let (climate, shape) = shaped(land.map(|[value]| value));
         let height = self.top_alone(x, z, &shape);
         self.covered(
             (x, z),
             height,
-            self.biome_of(self.region(&climate, x, z), &climate, shape.surface, None),
+            self.biome_of(region, &climate, shape.surface, None),
             climate,
             None,
             None,
@@ -409,39 +412,41 @@ impl ColumnSampler {
     /// detail noise. What every feature candidate of the land asks first, most of them going no
     /// further. Under the sea the column's own may be another ([`Self::biome_of`]).
     pub(crate) fn land_biome(&self, x: i32, z: i32) -> Biome {
-        self.region(&Climate::new(self.climate.at(x, z)), x, z)
+        let (_, [region]) = self.placed(&self.climate, &[x], &[z]);
+        region
     }
 
     /// Whether [`Self::land_biome`] is one of `biomes`, by biome index. The fields of the places cost more than the
     /// climate: they are read only where the region leaves the answer open, and most candidates are not for it.
     pub(crate) fn land_is_of(&self, x: i32, z: i32, biomes: &[bool]) -> bool {
         let is_one = |biome: Biome| biomes.get(usize::from(biome.0)) == Some(&true);
-        let climate = Climate::new(self.climate.at(x, z));
-        let region = self.biomes.of_land(climate.axes());
-        let open = is_one(region) || self.places.within(region).any(is_one);
-        open && is_one(self.region(&climate, x, z))
+        let (xs, zs) = ([x], [z]);
+        let near = || self.near(&xs, &zs);
+        self.climate.run_asking(&xs, &zs, &near, |axes, mask| {
+            let mut biome = climates(axes).map(|climate| self.biomes.of_land(climate.axes()));
+            let [region] = biome;
+            if !is_one(region) && !self.places.within(region).any(is_one) {
+                return false;
+            }
+            self.places.take_over(&mut biome, mask);
+            biome.into_iter().all(is_one)
+        })
     }
 
-    /// The land's biome in each of the block columns `(xs[i], zs[i])`, whose climates are `climates`: what
-    /// these choose, or the place that takes it over there.
-    fn regions<const N: usize>(
+    /// The outputs of `program` in each of the block columns `(xs[i], zs[i])`, and the land's biome there: what their
+    /// climate chooses, or the place that takes it over. `program` is [`Self::land`] or [`Self::climate`].
+    fn placed<const OUT: usize, const N: usize>(
         &self,
-        climates: &[Climate; N],
+        program: &Program<OUT>,
         xs: &[i32; N],
         zs: &[i32; N],
-    ) -> [Biome; N] {
-        let mut regions = climates.map(|climate| self.biomes.of_land(climate.axes()));
-        self.places.take_over(&mut regions, |mask| {
-            let [mask] = self.read(mask, xs, zs);
-            mask
-        });
-        regions
-    }
-
-    /// [`Self::regions`] of one block column.
-    fn region(&self, climate: &Climate, x: i32, z: i32) -> Biome {
-        let [region] = self.regions(&[*climate], &[x], &[z]);
-        region
+    ) -> ([[f32; N]; OUT], [Biome; N]) {
+        program.run_asking(xs, zs, &|| self.near(xs, zs), |outputs, mask| {
+            let climates = climates(outputs);
+            let mut biomes = climates.map(|climate| self.biomes.of_land(climate.axes()));
+            self.places.take_over(&mut biomes, mask);
+            (*outputs, biomes)
+        })
     }
 
     /// The biome of a column of that climate, `land` on the land, whose ground the 2D noises, courses
@@ -486,8 +491,7 @@ impl ColumnSampler {
         zs: &[i32; N],
         shown: f32,
     ) -> [ColumnEstimate; N] {
-        let land = self.read(&self.land, xs, zs);
-        let regions = self.regions(&climates(&land), xs, zs);
+        let (land, regions) = self.placed(&self.land, xs, zs);
         let mut near = NearestCourses::new(self, shown);
         std::array::from_fn(|i| {
             let mut own: [f32; 5] = std::array::from_fn(|output| land[output][i]);
@@ -597,8 +601,7 @@ impl ColumnSampler {
         // From the 2D height, as an estimate gives them: before what holds a course is written.
         let mut biomes = Vec::with_capacity(COLUMNS);
         for z in z0..z0 + CHUNK_SIZE {
-            let mut land = self.read(&self.land, &xs, &[z; ROW]);
-            let regions = self.regions(&climates(&land), &xs, &[z; ROW]);
+            let (mut land, regions) = self.placed(&self.land, &xs, &[z; ROW]);
             if let Some(local) = &local {
                 for (i, &x) in xs.iter().enumerate() {
                     let carved = local.land(x, z, land[HEIGHT][i], 0.0);
