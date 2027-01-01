@@ -9,6 +9,7 @@ use game_sim::{BodyChange, HandsChange};
 use super::*;
 use crate::app_state::AppState;
 use crate::content::default_content_dir;
+use crate::ui::places::Form;
 
 const S: u32 = TICK_HZ;
 
@@ -78,12 +79,23 @@ fn has(app: &mut App, player: Entity, statuses: &[(&str, u8, Option<u32>)]) {
     app.world_mut().entity_mut(player).insert(statuses);
 }
 
+/// Whether `entity` is in the list as it is where there is room for it: it has a shorter form too, built beside.
+fn is_whole(world: &World, entity: Entity) -> bool {
+    let mut above = std::iter::successors(Some(entity), |&at| Some(world.get::<ChildOf>(at)?.0));
+    !above
+        .find_map(|at| world.get::<Form>(at))
+        .expect("in a form of the list")
+        .short
+}
+
 /// What the list says of each status, by its name: `name`, `times`, `time`.
 fn said(app: &mut App) -> Vec<(String, String, String)> {
-    let mut texts = app.world_mut().query::<(&OfItem, &MenuValue, &Text)>();
+    let mut texts = (app.world_mut()).query::<(Entity, &OfItem, &MenuValue, &Text)>();
+    let world = app.world();
     let mut found: Vec<_> = texts
-        .iter(app.world())
-        .map(|(of, value, text)| (of.0.clone(), value.0.clone(), text.0.clone()))
+        .iter(world)
+        .filter(|(entity, ..)| is_whole(world, *entity))
+        .map(|(_, of, value, text)| (of.0.clone(), value.0.clone(), text.0.clone()))
         .collect();
     found.sort();
     found
@@ -154,7 +166,8 @@ fn only_an_icon_about_to_end_blinks() {
     };
     faded(&mut app);
     app.update();
-    let whole = [("a:bad".to_owned(), 1.0), ("a:good".to_owned(), 1.0)];
+    // In the whole form of the list and in the short one.
+    let whole = ["a:bad", "a:bad", "a:good", "a:good"].map(|name| (name.to_owned(), 1.0));
     assert_eq!(faded(&mut app), whole);
     for (moment, alpha) in [(0.0, 1.0), (0.5, BLINK_LEAST), (1.0, 1.0)] {
         assert!((blink(moment) - alpha).abs() < 1e-6, "{moment}");

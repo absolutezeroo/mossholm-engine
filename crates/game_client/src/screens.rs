@@ -108,6 +108,10 @@ pub struct ScreenAction {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct ScreenView;
 
+/// The system that fits the open screen to the room there is: a set for the same reason.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ScreenRoom;
+
 /// The systems of the tooltip over a slot and of the stack in hand: a set for the same reason.
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct Tooltips;
@@ -196,7 +200,7 @@ pub fn plugin(app: &mut App) {
             (
                 // Before a screen built again takes its rows; once what is typed is known.
                 lists::arrange.after(crate::ui::search::tell),
-                (view::rescale, room::follow).chain(),
+                (view::rescale, room::follow.in_set(ScreenRoom)).chain(),
                 lists::follow.before(LongLists::Plan),
                 lists::build.in_set(LongLists::Build),
                 // What is built in this frame says what it has to in it.

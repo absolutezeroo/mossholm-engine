@@ -123,7 +123,10 @@ fn only_a_body_that_may_and_asks_holds_on() {
     assert!(!falls(&CLIMBER, start, MoveInput::CLING));
     assert!(falls(&CLIMBER, start, 0));
     assert!(falls(&cannot, start, MoveInput::CLING | MoveState::UNDER));
-    assert!(falls(&BodyMotion::DEFAULT, start, u8::MAX));
+    // Wider: against the wall, not in it.
+    let mut wide = start;
+    wide.pos.z = -2 * U + BodyMotion::DEFAULT.half_width;
+    assert!(falls(&BodyMotion::DEFAULT, wide, u8::MAX));
     let mut dead = start;
     dead.abilities.inert = true;
     assert!(falls(&CLIMBER, dead, MoveInput::CLING));

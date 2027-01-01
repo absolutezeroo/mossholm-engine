@@ -62,6 +62,8 @@ pub fn plugin(app: &mut App) {
                 .ambiguous_with(super::crosshair::show_crosshair)
                 // And a mod screen its own texts.
                 .ambiguous_with(crate::screens::ScreenView)
+                // Nor do the elements of one, which follow the room there is, hold the bar.
+                .ambiguous_with(crate::screens::ScreenRoom)
                 // A tooltip is no part of the bar.
                 .ambiguous_with(crate::screens::Tooltips),
         )

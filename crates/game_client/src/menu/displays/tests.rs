@@ -17,6 +17,8 @@ use crate::ui::test_support::{focus_on, named};
 /// In game, the screen open, over the engine's own displays. Its window is 1280 by 720.
 fn arranging() -> App {
     let mut app = app();
+    // Bevy's sliders read it for whatever is dragged.
+    app.init_resource::<UiScale>();
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Session);

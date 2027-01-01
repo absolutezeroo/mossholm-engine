@@ -287,12 +287,13 @@ fn one_change_of_a_style_reaches_every_menu() {
         assert_eq!(was, is);
     }
     // The choice made too, in a list that opens and among radio buttons.
-    assert_eq!(changed.len(), 11);
+    assert_eq!(changed.len(), 12, "{changed:?}");
     for button in [
         "solo play",
         "create create",
         "pause resume",
         "choices choose",
+        "arrange arrange-done",
     ] {
         assert!(changed.iter().any(|name| name == button), "{changed:?}");
     }

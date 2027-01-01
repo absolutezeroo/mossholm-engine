@@ -128,7 +128,10 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Texts>().add_systems(
         PostUpdate,
         // Before what measures them, in the frame that changed them.
-        word.in_set(Wording).before(UiSystems::Content),
+        word.in_set(Wording)
+            .before(UiSystems::Content)
+            // It changes nothing of a font: it marks them all, for their texts to be measured again.
+            .ambiguous_with(bevy::text::load_font_assets_into_font_collection),
     );
 }
 

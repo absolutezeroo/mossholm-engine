@@ -38,7 +38,7 @@ pub const MAX_JOINS_WITHIN: i32 = 2 * SUB_BLOCK_UNITS;
 /// // content/mymod/items/spark.ron: whoever walks near has it at once, but for who threw it
 /// (lies: (taken_after_s: 0, thrower_waits_s: 5, taken_within: 2.5))
 ///
-/// // content/mymod/items/down.ron: drifts to the ground, and stays high on the water
+/// // content/mymod/items/down.ron: drifts to the ground, and stays high in a fluid
 /// (lies: (motion: (gravity: 15, floats: 80), joins_within: 1.5))
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]

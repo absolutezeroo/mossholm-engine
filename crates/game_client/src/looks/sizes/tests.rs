@@ -13,7 +13,7 @@ fn app() -> App {
     app.add_plugins((MinimalPlugins, schedule::plugin, plugin))
         .init_resource::<Again>()
         .add_systems(super::super::DrawAgain, |mut again: ResMut<'_, Again>| {
-            again.0 += 1
+            again.0 += 1;
         });
     app.update();
     app

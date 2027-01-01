@@ -361,9 +361,13 @@ fn a_client_is_told_what_a_kind_takes_with_its_first() {
     let [CreaturesToClient::Takes { kind, items, bare }] = &told[..] else {
         panic!("{told:?}");
     };
-    let hay = shipped.items.id_of("mossholm_survival:hay").unwrap();
+    // To milk it, and to feed it.
+    let taken = ["bucket", "hay"].map(|name| {
+        let name = format!("mossholm_survival:{name}");
+        shipped.items.id_of(&name).unwrap()
+    });
     assert_eq!(kind.as_str(), "mossholm_survival:cow");
-    assert_eq!((items.as_slice(), *bare), (&[hay][..], true));
+    assert_eq!((items.as_slice(), *bare), (&taken[..], true));
     heard(&mut creatures);
     shipped.put(&mut creatures, &world, "cow", 1, 5);
     client.hears((&creatures, &shipped), near, |_| true, true);

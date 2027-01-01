@@ -1146,10 +1146,12 @@ fn matters(rules: &Rules) -> Matters {
             Whom::Cause(_) | Whom::Leader | Whom::Group | Whom::Parent => {}
         }
     }
-    let mut matters = Matters::default();
-    // Whoever a call is about, or strikes it, may be a player: it is to know where that one goes from then on.
-    matters.players = (rules.heeds.iter()).any(|heeds| heeds.adds > 0)
-        || (rules.struck.gauges.iter()).any(|(_, by)| *by > 0);
+    let mut matters = Matters {
+        // Whoever a call is about, or strikes it, may be a player: it is to know where that one goes from then on.
+        players: (rules.heeds.iter()).any(|heeds| heeds.adds > 0)
+            || (rules.struck.gauges.iter()).any(|(_, by)| *by > 0),
+        ..Matters::default()
+    };
     rules.tests().for_each(|of| test(&mut matters, of));
     (rules.feels.iter()).for_each(|feels| whom(&mut matters, &feels.of));
     let about = rules.calls.iter().flat_map(|call| &call.about);

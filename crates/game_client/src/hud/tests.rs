@@ -575,7 +575,7 @@ fn the_shipped_displays_never_cover_one_another() {
     assert_eq!(*app.world().resource::<LeftOut>(), LeftOut(0));
 }
 
-/// Life and hunger are over the bar, side by side, as wide as it.
+/// Life and hunger are over the bar, side by side, as wide as its slots: its frame goes past them.
 #[test]
 fn the_shipped_gauges_stand_over_the_bar() {
     let mut app = everything();
@@ -590,9 +590,11 @@ fn the_shipped_gauges_stand_over_the_bar() {
     let breath = at("mossholm_survival:breath");
     assert!((life.min.y - hunger.min.y).abs() <= 1.0);
     assert!(life.max.x <= hunger.min.x && life.max.y <= bar.min.y);
-    assert!((life.min.x - bar.min.x).abs() <= 2.0, "{life:?} {bar:?}");
+    // The `padding` of its panel.
+    let slots = bar.inflate(-5.0);
+    assert!((life.min.x - slots.min.x).abs() <= 1.0, "{life:?} {bar:?}");
     assert!(
-        (hunger.max.x - bar.max.x).abs() <= 2.0,
+        (hunger.max.x - slots.max.x).abs() <= 1.0,
         "{hunger:?} {bar:?}"
     );
     assert!(breath.max.y <= life.min.y);
