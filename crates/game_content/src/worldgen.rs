@@ -30,8 +30,9 @@ pub use caves::{
     MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor, column_reach,
 };
 pub use courses::{
-    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, MAX_COURSE_DEPTH,
-    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
+    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR,
+    MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
+    course_heads,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,
@@ -40,10 +41,10 @@ pub use features::{
     ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
-    ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
-    MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, NoiseBasis,
-    OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings,
-    ShapeSlot, Slots, Warp,
+    ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
+    KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MOUTH_FAR,
+    NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
+    ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{
     CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
@@ -65,6 +66,8 @@ pub use veins::{
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
+/// At most this many local places ([`BiomePlace`]).
+pub const MAX_PLACES: usize = 32;
 /// At most this many tags on one biome.
 pub const MAX_BIOME_TAGS: usize = 16;
 /// The deepest a biome may lie under the sea, in blocks: the world's own height.
@@ -82,6 +85,7 @@ pub const MAX_FLOOR_LAYERS: i32 = 32;
 // `&'static str`): changing a constant must change its message too.
 const _: () = assert!(
     MAX_BIOMES == 256
+        && MAX_PLACES == 32
         && MAX_BIOME_TAGS == 16
         && MAX_BIOME_DEPTH == 1024
         && MAX_OCTAVES == 16
@@ -185,7 +189,17 @@ impl WorldgenSettings {
     /// The fields resolved and checked, or every rule they break ([`validate_worldgen`] lists
     /// them too).
     pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
-        FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
+        let fluid = KnownCourses {
+            courses: self.courses.as_ref(),
+            sea_level: self.sea_level,
+        };
+        FieldGraph::new(
+            &self.fields,
+            &self.climate,
+            &self.shape,
+            &self.biomes,
+            fluid,
+        )
     }
 
     /// This land, each of its biomes being also in the groups that the one of its name is in in `today`. For what
@@ -308,7 +322,8 @@ pub struct SplinePoint {
 }
 
 /// One biome: a climate point and its surface layers. Those of the land share its climates among
-/// themselves, those with a `depth` the sea's.
+/// themselves, those with a `depth` the sea's. Those with a `place` have no climate: a field says where
+/// they are.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeSettings {
@@ -318,8 +333,13 @@ pub struct BiomeSettings {
     /// for all those of the group; one that no biome is in is refused there. At most 16.
     #[serde(default)]
     pub tags: Vec<String>,
-    /// Where it is: each column takes the biome whose climate is nearest to its own.
+    /// Where it is: each column takes the biome whose climate is nearest to its own. Needed, but by a
+    /// `place`, which has none.
+    #[serde(default = "nowhere")]
     pub climate: BiomeClimate,
+    /// A local place: what this biome takes over, and where. Left out, its climate says where it is.
+    #[serde(default)]
+    pub place: Option<BiomePlace>,
     /// Block right under air, by name.
     pub top: String,
     /// The next solid blocks under the top one, by name.
@@ -340,6 +360,12 @@ pub struct BiomeSettings {
 }
 
 impl BiomeSettings {
+    /// Whether the climate of a column chooses it, on the land: neither of the sea nor a place.
+    #[must_use]
+    pub fn is_of_the_land(&self) -> bool {
+        self.depth.is_none() && self.place.is_none()
+    }
+
     /// Whether `wanted`, a name or `#` and a tag, is this biome or a group it is in.
     #[must_use]
     pub fn is_named(&self, wanted: &str) -> bool {
@@ -348,6 +374,39 @@ impl BiomeSettings {
             None => self.name == wanted,
         }
     }
+}
+
+/// A local place: a biome that takes over some regions of the land where a field says so, whatever the
+/// climate. It has all that a biome has, and ends where the field does.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiomePlace {
+    /// The biomes of the land it may take the place of, by name or by tag (`"#ns:tag"`); places and biomes of
+    /// the sea in a tag are left alone.
+    pub within: Vec<String>,
+    /// A field: there where it is above 0. It may read what fluid is near (`course(distance)`).
+    #[serde(rename = "where")]
+    pub mask: String,
+    /// -1000 to 1000: of two places that hold a column, the one of higher priority has it, then the first
+    /// name.
+    #[serde(default)]
+    pub priority: i32,
+}
+
+/// The local places in the order they are asked, each with its index in `biomes`: the first that holds a
+/// column has it.
+#[must_use]
+pub fn biome_places(biomes: &[BiomeSettings]) -> Vec<(usize, &BiomePlace)> {
+    let mut places: Vec<(usize, &BiomeSettings, &BiomePlace)> = biomes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, biome)| Some((i, biome, biome.place.as_ref()?)))
+        .collect();
+    places.sort_by(|(_, a, own), (_, b, other)| {
+        let by_priority = other.priority.cmp(&own.priority);
+        by_priority.then_with(|| a.name.cmp(&b.name))
+    });
+    places.into_iter().map(|(i, _, place)| (i, place)).collect()
 }
 
 /// One layer of the ground, under the top block.
@@ -388,6 +447,20 @@ pub struct BiomeClimate {
     /// others' borders inside it.
     #[serde(default)]
     pub spread: Option<BiomeSpread>,
+}
+
+impl BiomeClimate {
+    /// The climate of a biome that gives none: no column has it.
+    pub const NOWHERE: Self = Self {
+        temperature: f32::INFINITY,
+        humidity: f32::INFINITY,
+        erosion: f32::INFINITY,
+        spread: None,
+    };
+}
+
+fn nowhere() -> BiomeClimate {
+    BiomeClimate::NOWHERE
 }
 
 /// A biome's half widths around its climate point, each 0 to 2; an axis

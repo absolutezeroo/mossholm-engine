@@ -193,6 +193,14 @@ climate itself may not read it.
 | `name` | text | refused | The biome's full name. |
 | `fade` | number | refused | 0.01 to 4, in climate units. |
 
+### `course`
+
+Written `course(…)`, with [CourseValue](#coursevalue).
+
+What the nearest fluid is like: a course, a hollow that fills up or a pool, as far as
+`courses.near`. Nothing that decides where the fluid goes may read it: not the climate, the
+shape nor the fields of `courses`.
+
 ### `mix`
 
 `from` where `by` is 0 or less, `to` where it is 1 or more, in between in proportion.
@@ -239,6 +247,19 @@ One point a spline passes through.
 |---|---|---|
 | `x` | number | refused |
 | `y` | number | refused |
+
+## CourseValue
+
+What a field may ask of the nearest fluid. Known on a grid of 64 blocks and straight between: for
+places and valleys; a surface rule has the exact distance to a course (`course`). All but the
+distance jump half way from one course to another: what reads them comes to nothing before.
+
+| Written | What it is |
+|---|---|
+| `distance` | Blocks to its edge, 0 over it, give or take half a square of the grid; `courses.near` where there is none. |
+| `level` | The height it stands at; the sea level where there is none. |
+| `width` | How wide that course is there, in blocks; 0 for a hollow, a pool, and where there is none. |
+| `mouth` | Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and where there is none. |
 
 ## ClimateFields
 
@@ -294,13 +315,15 @@ A fractal (fBm) noise.
 ## BiomeSettings
 
 One biome: a climate point and its surface layers. Those of the land share its climates among
-themselves, those with a `depth` the sea's.
+themselves, those with a `depth` the sea's. Those with a `place` have no climate: a field says where
+they are.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique. |
 | `tags` | list of text | allowed | The groups it is in, of any pack: `tags: ["ns:cold"]`. Whatever lists biomes takes `"#ns:cold"` for all those of the group; one that no biome is in is refused there. At most 16. |
-| `climate` | [BiomeClimate](#biomeclimate) | refused | Where it is: each column takes the biome whose climate is nearest to its own. |
+| `climate` | [BiomeClimate](#biomeclimate) | `BiomeClimate::NOWHERE` | Where it is: each column takes the biome whose climate is nearest to its own. Needed, but by a `place`, which has none. |
+| `place` | [BiomePlace](#biomeplace) | allowed | A local place: what this biome takes over, and where. Left out, its climate says where it is. |
 | `top` | text | refused | Block right under air, by name. |
 | `filler` | text | refused | The next solid blocks under the top one, by name. |
 | `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of the filler and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's `surface_depth`. |
@@ -328,6 +351,17 @@ left out is 0.
 | `temperature` | number | allowed |
 | `humidity` | number | allowed |
 | `erosion` | number | allowed |
+
+## BiomePlace
+
+A local place: a biome that takes over some regions of the land where a field says so, whatever the
+climate. It has all that a biome has, and ends where the field does.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `within` | list of text | refused | The biomes of the land it may take the place of, by name or by tag (`"#ns:tag"`); places and biomes of the sea in a tag are left alone. |
+| `where` | text | refused | A field: there where it is above 0. It may read what fluid is near (`course(distance)`). |
+| `priority` | whole number | allowed | -1000 to 1000: of two places that hold a column, the one of higher priority has it, then the first name. |
 
 ## GroundLayer
 
@@ -402,6 +436,7 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `ramp` | whole number, 0 or more | `7` | The longest a step of one block is drawn out into sloping fluid, 1 to 7 cells, as far as the fluid's own `drop_off` goes. 1 keeps every step short. |
 | `fall_from` | whole number, 0 or more | `4` | Where the land drops at least so many blocks over 8, the course falls at once, 2 to 64; below, a block at a time. |
 | `shown_from` | number | `6.0` | Seen from afar, where one block column in many is drawn, courses at least this wide show as wide as what is drawn, 1 to 64 blocks; narrower ones may be missed. |
+| `near` | whole number, 0 or more | `DEFAULT_NEAR` | How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as what it makes of the land may reach. |
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
 

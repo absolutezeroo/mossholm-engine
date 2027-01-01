@@ -3,7 +3,10 @@
 
 use proptest::prelude::*;
 
+use game_content::worldgen::WorldgenSettings;
+
 use super::*;
+use crate::FieldSampler;
 
 /// Settings whose only field, `t:a`, is written `node`.
 fn settings(node: &str) -> WorldgenSettings {

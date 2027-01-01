@@ -262,6 +262,114 @@ fn a_list_of_biomes_takes_a_tag() {
     assert_eq!(errors.len(), 4, "{errors:?}");
 }
 
+/// The shipped land with the biome `ns:place`, where a field of its own says.
+fn with_a_place(change: impl FnOnce(&mut BiomeSettings)) -> WorldgenSettings {
+    let mut s = core();
+    s.fields.insert("ns:mask".into(), FieldNode::X);
+    s.biomes[0].tags = vec!["ns:open".into()];
+    let mut place = BiomeSettings {
+        name: "ns:place".into(),
+        tags: vec!["ns:open".into()],
+        climate: BiomeClimate::NOWHERE,
+        place: Some(BiomePlace {
+            within: vec!["#ns:open".into()],
+            mask: "ns:mask".into(),
+            priority: 0,
+        }),
+        ..s.biomes[0].clone()
+    };
+    change(&mut place);
+    s.biomes.push(place);
+    s
+}
+
+#[test]
+fn a_place_is_written_without_a_climate() {
+    let place: BiomeSettings = crate::parse_ron(
+        r##"(
+            name: "ns:place",
+            place: Some((within: ["#ns:open"], where: "ns:mask", priority: 2)),
+            top: "mossholm_survival:stone", filler: "mossholm_survival:stone",
+        )"##,
+    )
+    .unwrap();
+    assert_eq!(place.climate, BiomeClimate::NOWHERE);
+    assert!(!place.is_of_the_land());
+    // Itself in the group it is within: that one has a biome of the land too.
+    assert_eq!(validate_worldgen(&with_a_place(|_| {}), &registry()), []);
+}
+
+#[test]
+fn a_place_is_refused_at_its_path() {
+    type Change = fn(&mut BiomeSettings);
+    fn place(biome: &mut BiomeSettings) -> &mut BiomePlace {
+        biome.place.as_mut().unwrap()
+    }
+    let cases: [(&str, Change); 9] = [
+        ("climate", |b| b.climate.temperature = 0.5),
+        ("climate", |b| b.place = None),
+        ("depth", |b| b.depth = Some(Span { min: 1, max: 9 })),
+        ("place.within", |b| place(b).within.clear()),
+        ("place.within[0]", |b| {
+            place(b).within = vec!["#ns:gone".into()]
+        }),
+        ("place.within[1]", |b| {
+            place(b).within.push("mossholm_survival:warm_sea".into());
+        }),
+        // A place within another: which comes first would be a second order.
+        ("place.within[1]", |b| {
+            place(b).within.push("ns:place".into())
+        }),
+        ("place.where", |b| place(b).mask = "ns:gone".into()),
+        ("place.priority", |b| place(b).priority = 1001),
+    ];
+    for (path, change) in cases {
+        let s = with_a_place(change);
+        let path = format!("biomes[{}].{path}", s.biomes.len() - 1);
+        let errors = validate_worldgen(&s, &registry());
+        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert!(
+            errors.len() == 1 && errors[0].contains(&path),
+            "`{path}` expected alone in {errors:#?}"
+        );
+    }
+}
+
+/// What weighs a region reads the climate, which a place has not.
+#[test]
+fn no_field_weighs_a_place() {
+    let mut s = with_a_place(|_| {});
+    let weight = FieldNode::Biome {
+        name: "ns:place".into(),
+        fade: 1.0,
+    };
+    s.fields.insert("ns:weight".into(), weight);
+    let errors = validate_worldgen(&s, &registry());
+    assert!(
+        errors.iter().any(|e| e.to_string().contains("nor `place`")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn places_are_asked_by_priority_then_by_name() {
+    let of = |name: &str, priority| {
+        let s = with_a_place(|b| {
+            b.name = name.into();
+            b.place.as_mut().unwrap().priority = priority;
+        });
+        s.biomes.last().unwrap().clone()
+    };
+    let biomes = [
+        of("ns:b", 0),
+        core().biomes[0].clone(),
+        of("ns:c", 5),
+        of("ns:a", 0),
+    ];
+    let order: Vec<usize> = biome_places(&biomes).into_iter().map(|(i, _)| i).collect();
+    assert_eq!(order, [2, 3, 0]);
+}
+
 #[test]
 fn the_tags_of_a_biome_are_bounded() {
     let errors = |tags: Vec<String>| {

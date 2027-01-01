@@ -704,3 +704,43 @@ fn the_example_land_joins_the_game() {
         assert_eq!(merged.shape.height.range, base.shape.height.range);
     }
 }
+
+/// A pack's place within a group of the game's regions; one the game has is replaced and taken away.
+#[test]
+fn a_pack_brings_a_place_changes_one_and_takes_one_away() {
+    let place = |name: &str, top: &str| {
+        format!(
+            r##"(
+                fields: {{ "mymod:mask": x }},
+                biomes: [(
+                    name: "{name}",
+                    place: Some((within: ["#mossholm_survival:open"], where: "mymod:mask")),
+                    top: "mossholm_survival:{top}", filler: "mossholm_survival:dirt",
+                )],
+            )"##
+        )
+    };
+    let merged = |base: &WorldgenSettings, text: &str| {
+        let fragment = source("mymod", "mymod/world/worldgen/hollow.ron", text);
+        merge_worldgen(base, &[fragment], &registry()).unwrap()
+    };
+    let top = |land: &WorldgenSettings, name: &str| {
+        let hollow = land.biomes.iter().find(|biome| biome.name == name);
+        hollow.map(|biome| biome.top.clone())
+    };
+    let gravel = Some("mossholm_survival:gravel".to_owned());
+    let brought = merged(&base(), &place("mymod:hollow", "gravel"));
+    assert_eq!(top(&brought, "mymod:hollow"), gravel);
+
+    let mut game = base();
+    let mut own = brought.biomes.last().unwrap().clone();
+    own.name = "core:hollow".into();
+    own.place.as_mut().unwrap().mask = "mossholm_survival:detail".into();
+    own.top = "mossholm_survival:stone".into();
+    game.biomes.push(own);
+    let changed = merged(&game, &place("core:hollow", "gravel"));
+    assert_eq!(top(&changed, "core:hollow"), gravel);
+    assert_eq!(changed.biomes.len(), game.biomes.len());
+    let gone = merged(&game, r#"(disable: ["core:hollow"])"#);
+    assert_eq!(top(&gone, "core:hollow"), None);
+}
