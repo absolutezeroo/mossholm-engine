@@ -3,7 +3,10 @@ import unittest
 
 from PIL import Image
 
+import crystal
 import items
+import organic
+import stone
 import studio
 from clusters import doubled_corners, lone_pixels
 from palette import WOOD, from_oklch, ramp, to_oklch
@@ -52,6 +55,25 @@ class Faults(unittest.TestCase):
         self.assertEqual(faults(items.blank(), "item"), ["nothing is drawn"])
 
 
+    def test_a_faint_grain_is_no_noise_and_a_strong_one_is(self):
+        for step, told in ((3, False), (60, True)):
+            image = plain()
+            for y in range(0, 32, 2):
+                for x in range(0, 32, 2):
+                    image.putpixel((x, y), (90 + step,) * 3 + (255,))
+            self.assertEqual(any("noise" in fault for fault in faults(image, "block")), told)
+
+
+class Materials(unittest.TestCase):
+    def test_each_is_the_same_twice_and_has_no_seam(self):
+        grey = ramp("#808080", 3, 3, 0.05)
+        for made in (lambda: stone.strata(grey[:4], 9), lambda: organic.clumps(grey[:6], 9),
+                     lambda: stone.cobbles(grey[:6], [(8, 8, 8, 7, 10), (24, 8, 8, 7, -10), (0, 24, 8, 7, 5), (16, 24, 8, 8, 0)]),
+                     lambda: crystal.bed(grey, [(0, 0, 9, 9, 9, 9), (16, 16, 9, 9, 9, 9), (31, 31, 4, 4, 4, 4, 2)])):
+            self.assertEqual(made().cells, made().cells)
+            self.assertFalse([fault for fault in faults(made().image(), "block") if "seam" in fault])
+
+
 class Drawing(unittest.TestCase):
     def test_a_letter_with_no_tone_and_a_pixel_outside_are_refused(self):
         with self.assertRaises(ValueError):
@@ -61,6 +83,10 @@ class Drawing(unittest.TestCase):
 
 
 class Looking(unittest.TestCase):
+    def test_a_study_goes_in_no_pack(self):
+        with self.assertRaises(SystemExit):
+            studio.install("study_moss", "AAAA", "one two three four five six")
+
     def test_the_code_changes_with_one_pixel_and_with_the_name(self):
         image = plain()
         other = image.copy()

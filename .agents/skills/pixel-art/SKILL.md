@@ -38,16 +38,38 @@ pixel was computed, and nobody had looked at the result.
 - **Clusters, not pixels.** A lone pixel is a glint; more than 8 % are dirt. No texture by random noise, no regular dots.
 - **Lines**: runs of one length, or that change by one (45 degrees, 1:2, 1:4). No doubled corner.
 - **Not pillow shading** (light in the middle, dark all round), nor bands that follow the outline.
-- **Wood**: soft steps along the grain, no glint. **Metal**: few tones far apart, a continuous light, one glint.
-  **Rough stone, sand**: broken edges between tones, low contrast. **Crystal**: flat facets with sharp edges.
 - **A block**: nothing stands out alone; what runs off one side comes back on the other.
+
+## What each matter looks like (studied on 969 items and 923 blocks of Faithful and of its pack for mods)
+
+Two tones that touch differ by about 0.12 of OKLCH lightness in an item, 0.05 in a block: a face as contrasted as an
+item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
+
+- **Handle**: `wood.shaft`, the tones of the pack's own. A thin limb (a bow) is 3 pixels: lit edge, light in touches of
+  2 or 3, dark edge. **String**: dark grey, never cream, or it is lost on a pale ground.
+- **Metal item**: two planes, pale and dark, and a white ridge between them; the outline is its own grey.
+- **Round thing** (fruit, ball): one patch of light of 3 to 6 pixels up on the left, never on the edge; 4 or 5 tones that
+  bend with the form; at times a faint light low on the right.
+- **Leather, cloth**: large plain masses of 4 tones, dark folds, next to no texture.
+- **Gem**: flat facets, pale edges between them, white at the upper left, a small light back at the lower right.
+- **Fish, meat**: fish have a dark back and a pale belly, an eye of 2 x 2 black with no white, scales as short strokes
+  close to the flank, fins of another tone with rays. Cooked is the same drawing in browns, with marks of the grill.
+- **Raw stone** (`stone.strata`): 4 tones, level strokes of 3 to 9 pixels. **Cobbles** (`stone.cobbles`): the shade runs
+  into the joint (a joint drawn as a line makes marbles), shoulders, pits two pixels long; never a chequer.
+- **Crystal block** (`crystal.bed`): points seen from above, large ones then small ones, four facets and two pale ridges.
+- **Moss, litter** (`organic.clumps`): no bare ground, 2 to 6 pixels a clump, tones that alternate a warm and a cold hue.
+- **Planks, logs**: strokes along the grain, twice as long as high; a joint is broken and has a pale line under it.
+
+When in doubt, look before drawing: `studio.py sheet --file` on two or three of Faithful's pictures of the same matter
+(the game pack holds many; the owner has the whole packs). Learn how they are made, then draw ours from nothing.
 
 ## The library
 
-`palette` (ramps), `items` (grids, rods, lines), `wood`, `metal`, `clusters` and `validation` (faults measured),
-`tiling` (mosaic, seam), `preview` (the sheet), `studio` (the command). A material that is missing (stone, organic,
-crystal) gets its module with the first picture that needs it. A fault meant in one picture goes in its `excused`, with
-the reason beside it. Any picture can be looked at: `studio.py sheet --file PNG --kind block --top PNG`.
+`palette` (ramps), `items` (grids, rods, lines), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
+`validation` (faults measured), `tiling` (a face that wraps, mosaic, seam), `preview` (the sheet), `studio` (the command).
+`art/studies.py` holds one face of each block material to start from. A draft made by code may propose an outline; what
+is kept is the grid, gone over by hand. A fault meant in one picture goes in its `excused`, with the reason beside it.
+Any picture can be looked at: `studio.py sheet --file PNG --kind block --top PNG`.
 
 Tests: `python -m unittest discover tools/pixel_art`. What each picture was seen to have is in `reviews.json`.
 Never copy another pack's pixels; the credits of the pack name the script of each picture that is ours.

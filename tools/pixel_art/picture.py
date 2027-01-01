@@ -7,7 +7,8 @@ ITEMS = "content/mossholm_survival/assets/textures/items/"
 
 @dataclass(frozen=True)
 class Picture:
-    path: str
+    # Where it goes in the repository; None for a study, which is looked at and goes nowhere.
+    path: str | None
     draw: Callable
     kind: str = "item"
     # Pictures of the pack shown in the slots next to it: ours must not be told from them.

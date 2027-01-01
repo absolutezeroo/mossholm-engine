@@ -1,7 +1,7 @@
 {
   "arrow": {
-    "notes": "Broad head with a lit edge and a dark one, two feathers each with its shade; reads at slot size.",
-    "picture": "853cf3a140ee95d9fc50b193f4317aee9cbb4f6c54354c017e097b7a19f2e42f"
+    "notes": "The lit edge of the shaft was too dark beside the other handles: one tone paler.",
+    "picture": "32a9b509497124ae87d0ed34380d9290d69e85427bcf9ebe5223cf99e66a8073"
   },
   "auger": {
     "notes": "The bar was cut by the edge and the thread was loose bits: whole bar, two turns that slant round the shaft.",
@@ -12,23 +12,47 @@
     "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
   },
   "bow": {
-    "notes": "The string was lost on pale ground: darker. Recurved tips, leather grip, one light along the limbs.",
-    "picture": "5efe9e6ec49a3caf7f6594763d43d2a1bd96915b42f302060dbaa5ffe6d6e910"
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string.",
+    "picture": "be96e4474dfccaeb86f961b6730aed5e870fe5e2edd22da10e1fa7694b51f7e4"
   },
   "bow_pulled_1": {
-    "notes": "The string was made of stairs: runs of 2 and 1 now. The feathers hung loose: against the shaft, and clear of the string.",
-    "picture": "671ca97f65ec908757d9db6cb08e11f6aaa10e39709ce292ffd39c7dbbc8b6db"
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. The string goes by runs of 2 and 1.",
+    "picture": "e66048645966066bc9c7150f5427e2475e69c2af6561c6847739435861001274"
   },
   "bow_pulled_2": {
-    "notes": "Bits of outline hung under the limbs, and the feathers thickened the string where they met: both removed. Runs of 2.",
-    "picture": "7c283aa6252724b0de331cb7a0d2ec1d0a22cef60f3327654556a119439ebfb0"
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 2.",
+    "picture": "0a2fc81e54c3bf68f0bfe37c9a7d880775b99575fae244d15052e032339db129"
   },
   "bow_pulled_3": {
-    "notes": "Bits of outline hung under the limbs: removed. The string goes by runs of 4, limbs bent the most.",
-    "picture": "c6500d16f4131e3da65f615235a3d10a5540f7259c69689dd39624f18fa29657"
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 4.",
+    "picture": "f545bbdaa6b976e8ce4b204fdccb0ee51b0baaf913d32be5aefb272a5c394573"
+  },
+  "cooked_salmon": {
+    "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
+    "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
+  },
+  "cooked_sardine": {
+    "notes": "Marks shortened to stay in the body; told from the two others by size and a greyer brown.",
+    "picture": "39868aecc861eb459764d6fea3c7b484bdb4e101d67a4827e748b60eef69a4fa"
+  },
+  "cooked_trout": {
+    "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
+    "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+  },
+  "salmon": {
+    "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
+    "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+  },
+  "sardine": {
+    "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
+    "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
+  },
+  "trout": {
+    "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
+    "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
   },
   "wooden_hammer": {
-    "notes": "First head was short and fat and read as a stump, its handle's end floated, then its grooves did not show: longer barrel, lit end with rings, deeper grooves with a lit lip.",
-    "picture": "cc79960f4d08e1d2f05867348a833f8c31d942b24a4d3ff9724258501f9336bb"
+    "notes": "Head drawn again three times (a stump, then no grooves). The handle now has the very tones of the other tools' handles.",
+    "picture": "474d63666106a62cfe8712ab1525d820538fc09f9651e2db9e29fd8e2cde0ead"
   }
 }

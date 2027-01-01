@@ -2,6 +2,7 @@
 
 Steps are made in OKLCH, where the same step of lightness looks the same whatever the colour. The ramps written out by
 hand are the tones our neighbours of the pack use, so that a handle of ours is of the same wood as theirs."""
+import functools
 import math
 
 SHADOW_HUE, LIGHT_HUE = 275.0, 85.0
@@ -15,6 +16,7 @@ def rgba(text):
     return tuple(int(text[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
 
 
+@functools.lru_cache(maxsize=None)
 def to_oklch(text):
     r, g, b = ((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
                for v in (c / 255 for c in rgba(text)[:3]))

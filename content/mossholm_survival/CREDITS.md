@@ -148,7 +148,7 @@ Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `leather.png`, `feather.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and
 `golden_`. `wooden_hammer.png` is ours (`tools/pixel_art/art/hammer.py`), and so are the bow and its pulled pictures and
 `arrow.png` (`tools/pixel_art/art/bow.py`), `quill.png` (`tools/item_pictures/quill.py`), `salmon.png`, `trout.png`,
-`sardine.png` and their `cooked_` ones (`tools/item_pictures/fish.py`).
+`sardine.png` and their `cooked_` ones (`tools/pixel_art/art/fish.py`).
 
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
 

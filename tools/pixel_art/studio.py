@@ -64,15 +64,17 @@ def write_sheet(name, image, kind, **more):
 def draw_sheets(names):
     for name in names:
         picture = chosen(name)
-        held = REPO / picture.path
+        held = REPO / picture.path if picture.path else None
         write_sheet(name, picture.draw(), picture.kind,
-                    before=Image.open(held).convert("RGBA") if held.exists() else None,
+                    before=Image.open(held).convert("RGBA") if held and held.exists() else None,
                     neighbours=[(Path(p).stem, Image.open(REPO / p).convert("RGBA")) for p in picture.beside],
                     top=picture.top() if picture.top else None)
 
 
 def install(name, seen, notes):
     picture = chosen(name)
+    if not picture.path:
+        raise SystemExit(f"{name} is a study: it goes in no pack")
     image = picture.draw()
     if seen != code(image, name):
         raise SystemExit(f"{name}: this is not the code of its sheet. Draw the sheet again, look at it, read its code.")
@@ -93,6 +95,8 @@ def install(name, seen, notes):
 def check():
     wrong, kept = [], reviews()
     for name, picture in pictures().items():
+        if not picture.path:
+            continue
         drawn, path = digest(picture.draw()), REPO / picture.path
         if kept.get(name, {}).get("picture") != drawn:
             wrong.append(f"{name}: what the script draws now was not looked at")
@@ -118,7 +122,7 @@ def main():
     one.add_argument("--notes", required=True)
     asked = parser.parse_args()
     if asked.command == "list":
-        print("\n".join(f"{name:24} {p.kind:6} {p.path}" for name, p in pictures().items()))
+        print("\n".join(f"{name:24} {p.kind:6} {p.path or '(a study)'}" for name, p in pictures().items()))
     elif asked.command == "check":
         sys.exit(check())
     elif asked.command == "install":
