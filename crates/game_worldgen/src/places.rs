@@ -42,6 +42,14 @@ impl Places {
         Self(places)
     }
 
+    /// The places that may take over some of `region`.
+    pub(crate) fn within(&self, region: Biome) -> impl Iterator<Item = Biome> {
+        let places = self.0.iter();
+        places
+            .filter(move |place| place.within.get(usize::from(region.0)) == Some(&true))
+            .map(|place| place.biome)
+    }
+
     /// Puts in `biomes`, those of the land's climates in some block columns, the places that take
     /// them over. `read` gives what a place's field is worth in those columns.
     pub(crate) fn take_over<const N: usize>(

@@ -412,6 +412,16 @@ impl ColumnSampler {
         self.region(&Climate::new(self.climate.at(x, z)), x, z)
     }
 
+    /// Whether [`Self::land_biome`] is one of `biomes`, by biome index. The fields of the places cost more than the
+    /// climate: they are read only where the region leaves the answer open, and most candidates are not for it.
+    pub(crate) fn land_is_of(&self, x: i32, z: i32, biomes: &[bool]) -> bool {
+        let is_one = |biome: Biome| biomes.get(usize::from(biome.0)) == Some(&true);
+        let climate = Climate::new(self.climate.at(x, z));
+        let region = self.biomes.of_land(climate.axes());
+        let open = is_one(region) || self.places.within(region).any(is_one);
+        open && is_one(self.region(&climate, x, z))
+    }
+
     /// The land's biome in each of the block columns `(xs[i], zs[i])`, whose climates are `climates`: what
     /// these choose, or the place that takes it over there.
     fn regions<const N: usize>(

@@ -20,6 +20,11 @@ pub(crate) trait Surface {
     /// The land's biome in the climate of block column `(x, z)`, whatever covers it (cheap: a few
     /// 2D noises).
     fn land_biome(&self, x: i32, z: i32) -> Biome;
+    /// Whether [`Self::land_biome`] is one of `biomes`, by biome index: what nearly every candidate ends with,
+    /// for less than knowing which one it is.
+    fn land_is_of(&self, x: i32, z: i32, biomes: &[bool]) -> bool {
+        biomes.get(usize::from(self.land_biome(x, z).0)) == Some(&true)
+    }
     /// The biome of block column `(x, z)`, the sea's where it lies under it: its 2D height too.
     fn biome(&self, x: i32, z: i32) -> Biome;
     /// The climate of block column `(x, z)` (2D noises: the fits).
@@ -113,12 +118,13 @@ impl Features {
         } else {
             (x, z)
         };
-        let biome = if placement.under {
-            surface.biome(bx, bz)
+        let grows = if placement.under {
+            let biome = surface.biome(bx, bz);
+            placement.biomes.get(usize::from(biome.0)) == Some(&true)
         } else {
-            surface.land_biome(bx, bz)
+            surface.land_is_of(bx, bz, &placement.biomes)
         };
-        if placement.biomes.get(usize::from(biome.0)) != Some(&true) {
+        if !grows {
             return None;
         }
         if !kept(placement.suited(chance, || surface.climate(x, z))) {
