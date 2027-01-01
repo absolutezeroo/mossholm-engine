@@ -28,6 +28,7 @@ pub(super) fn with_sea_biomes() -> WorldgenSettings {
         filler: block.to_owned(),
         layers: Vec::new(),
         shore: None,
+        place: None,
         depth: Some(Span { min, max }),
     };
     settings.biomes.extend([

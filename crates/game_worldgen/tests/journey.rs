@@ -86,7 +86,7 @@ fn both() -> (World, World) {
 fn across(reach: &Reach) -> ((f32, f32), (f32, f32)) {
     let (from, to) = (&reach.from, &reach.to);
     let along = ((to.x - from.x) as f32, (to.z - from.z) as f32);
-    let length = along.0.hypot(along.1).max(1.0);
+    let length = (along.0 * along.0 + along.1 * along.1).sqrt().max(1.0);
     let middle = ((from.x + to.x) as f32 / 2.0, (from.z + to.z) as f32 / 2.0);
     (middle, (-along.1 / length, along.0 / length))
 }
