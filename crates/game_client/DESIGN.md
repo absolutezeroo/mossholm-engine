@@ -22,7 +22,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Texts](#texts)
 - [Mod screens](#mod-screens)
 - [Characters](#characters): Material
-- [Debug tools](#debug-tools): F3 overlay, chords and client metrics, What F3 shows, Triangles, F4 free camera and the input gate, Integrated server metrics, One status source, Block inspector
+- [Debug tools](#debug-tools): F3 overlay, chords and client metrics, What F3 shows, Triangles, Merged faces, F4 free camera and the input gate, Integrated server metrics, One status source, Block inspector
 - [Agent debug channel](#agent-debug-channel): Methods, Without a window, Security, Tunables, Server metrics need no method
 
 ## Structure and running
@@ -930,6 +930,16 @@ Each line of the text, graph, panel and view is an `Entry` (`src/debug_options/s
 - **Where the triangles go** (`src/debug/triangles.rs`): a panel, bottom right, of the chunks in the camera's view: their triangles by bucket and by distance, what the card itself counted of each pass (`clipper_invocations`, `clipper_primitives_out`; the difference with the chunks in view is what occlusion culling skipped), then block by block what is drawn, how much merging saves, and what ambient occlusion and light keep from merging; the heaviest chunks last. The same report is `triangles` in `game/status` while the panel is shown. The base game has no shadow pass (ADR 0044), so none is listed.
 - The sizes come from `ChunkEntities`. Which block draws what does not: `game_voxel::mesher::census` meshes a chunk once more and merges its faces again without occlusion, without light, without both, on the `AsyncComputeTaskPool` (`terrain/chunks/count.rs`), the nearest chunks first, `debug.triangle_counts` at a time, and again when the size of its meshes changes. A block is given the quads that begin on it, so two blocks that look alike share theirs. The chunks are taken a slice a frame (`debug.triangle_frames`).
 - The heat map: each chunk is coloured by all it draws, blue, green, yellow, then red from `debug.triangle_heat` on, grey before it is looked at. Its entities carry the heat (`MeshTag`, written when it changes), read by a variant of the terrain's pipelines (`TerrainExtension::heat`, shader def `TRIANGLE_HEAT`): off, no vertex and no fragment costs more. Turning it on looks up every chunk's pipeline again, so a long frame there is the tool's.
+
+### Merged faces
+
+What greedy merging does to the land, and what stops it (`src/debug/merging.rs`; `game_voxel::mesher::merged_faces`, `mesher/greedy/sides.rs`): the outlines drawn in the world and the panel are two elements of F3.
+
+- Each merged face has its four sides cut where what is past them changes (`Side`): nothing, the edge of the chunk, another picture, another tint, the shade of the corners, the light, both, or a face alike that made no rectangle with it (`Stop`). The last is the most that another way to merge could gain; the others need another look, other light, or larger chunks.
+- The faces come from the mesher's own search and keys (`each_slice`, which the census uses too), so the tool cannot say something else than what is drawn: a test compares them with the quads of `mesh_greedy`. The quads of shapes and fluids have an outline and no reason.
+- Background threads find them for the chunks within `debug.merged_radius` of the camera, `debug.merged_counts` at a time, the nearest first, and again when a mesh of the chunk is made again (`ChunkEntities::versions_of`). The lines are a `GizmoAsset` for each chunk: nothing is built while nothing changes.
+- A side between two faces is drawn and counted once (`Side::is_again` on the other).
+- `game/merging` answers the same for any loaded chunk or block, worked out on the spot.
 
 ### F4 free camera and the input gate
 

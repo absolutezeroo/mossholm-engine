@@ -127,6 +127,8 @@ pub struct ChunkEntities {
     columns: HashMap<(i32, i32), u32>,
     /// Changes when a column gains its first entity or loses its last one.
     columns_revision: u64,
+    /// How many meshes were put in the scene so far.
+    made: u64,
 }
 
 /// A chunk's mesh entity.
@@ -136,6 +138,8 @@ pub(super) struct ChunkEntity {
     pub(super) handle: Handle<Mesh>,
     pub(super) size: MeshSize,
     makeup: Makeup,
+    /// The number of its mesh, among all those put in the scene.
+    made: u64,
     /// Its place in `ChunkEntities::order`.
     pub(super) slot: usize,
 }
@@ -160,6 +164,8 @@ impl ChunkEntities {
     pub(super) fn made_of(&mut self, key: (ChunkPos, Bucket), makeup: Makeup) {
         if let Some(chunk) = self.map.get_mut(&key) {
             let before = std::mem::replace(&mut chunk.makeup, makeup);
+            self.made += 1;
+            chunk.made = self.made;
             self.makeup = self.makeup.replaced(before, makeup);
         }
     }
@@ -246,6 +252,12 @@ impl ChunkEntities {
         })
     }
 
+    /// The numbers of the meshes of chunk `pos`, in the order of [`Bucket::ALL`], 0 for none: others once one is
+    /// made again, comes or goes.
+    pub fn versions_of(&self, pos: ChunkPos) -> [u64; Bucket::ALL.len()] {
+        Bucket::ALL.map(|bucket| self.map.get(&(pos, bucket)).map_or(0, |chunk| chunk.made))
+    }
+
     /// The chunks of slice `index` of `count`, as [`Self::slice`] cuts the entities: over `count`
     /// calls, each chunk of an unchanged set comes once, with the first of its meshes.
     pub fn chunks_in_slice(
@@ -270,6 +282,7 @@ impl ChunkEntities {
         size: MeshSize,
     ) {
         let slot = self.order.len();
+        self.made += 1;
         self.order.push(((pos, bucket), entity));
         self.map.insert(
             (pos, bucket),
@@ -278,6 +291,7 @@ impl ChunkEntities {
                 handle,
                 size,
                 makeup: Makeup::default(),
+                made: self.made,
                 slot,
             },
         );

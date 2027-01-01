@@ -13,6 +13,7 @@
 //! - `game/memory` ([`memory`]): what fills the graphics card.
 //! - `game/sky` ([`sky`]): what the sky is worth and its colour, held there.
 //! - `game/sounds` ([`sounds`]): what is heard, and why so loud.
+//! - `game/merging` ([`merging`]): how a chunk's faces merge, and what stops them.
 //! - `game/capture` ([`capture`]): the profiler's timeline and summary between two moments.
 //! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
@@ -39,6 +40,7 @@ pub mod key;
 pub mod look;
 pub mod memory;
 pub mod menu;
+pub mod merging;
 pub mod misplaced;
 pub mod offscreen;
 pub mod particles;
@@ -111,6 +113,7 @@ pub fn methods_plugin(app: &mut App) {
         sky::plugin,
         sounds::plugin,
         particles::plugin,
+        merging::plugin,
     ));
 }
 
@@ -192,6 +195,7 @@ mod tests {
                 sky::METHOD,
                 sounds::METHOD,
                 particles::METHOD,
+                merging::METHOD,
             ])
             .map(str::to_owned)
             .collect();

@@ -37,8 +37,10 @@
 mod boxes;
 mod census;
 mod fluid;
+mod sides;
 
 pub use census::{BlockTriangles, Merging, census};
+pub use sides::{MergedFace, MergedFaces, Side, Stop, merged_faces};
 
 use super::buried::Buried;
 use super::joins::{face_texture, joined_texture};
@@ -346,6 +348,26 @@ impl FaceKey {
         Self(self.0, [[0; 4]; 4])
     }
 
+    /// What keeps a face with this key from one with the key `other`.
+    fn stop(self, other: Self) -> Stop {
+        const TINT: u64 = 0xff_ffff << 24;
+        const OCCLUSION: u64 = 0xff << 48;
+        let differs = self.0 ^ other.0;
+        let (shade, light) = (differs & OCCLUSION != 0, self.1 != other.1);
+        if differs & !(TINT | OCCLUSION) != 0 {
+            Stop::Look
+        } else if differs & TINT != 0 {
+            Stop::Tint
+        } else {
+            match (shade, light) {
+                (true, true) => Stop::Shading,
+                (true, false) => Stop::Occlusion,
+                (false, true) => Stop::Light,
+                (false, false) => Stop::Cut,
+            }
+        }
+    }
+
     fn texture(self) -> FaceTexture {
         // Truncations keep exactly the fields packed by `new`.
         FaceTexture {
@@ -516,6 +538,28 @@ impl Slices {
             let origin = cell_of(axes, slice, at);
             push_quad(mesh, axes, origin, size, padded.get(origin), key);
         });
+    }
+}
+
+/// For the tools: gives `see` each slice that has a face, by its direction and its chunk coordinate along the normal,
+/// its faces keyed as [`mesh_greedy`] keys them and none merged yet.
+fn each_slice(
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    appearances: &BlockAppearances,
+    mut see: impl FnMut(&FaceAxes, usize, &Slices),
+) {
+    let columns = Columns::new(padded, registry, appearances);
+    let uniform = padded.uniform_light(|c| columns.is_opaque(c));
+    let mut slices = Slices::new();
+    for axes in &FACES {
+        let mut any = slices.find_visible(axes, &columns);
+        while any != 0 {
+            let bit = any.trailing_zeros() as usize;
+            any &= any - 1;
+            slices.fill(axes, bit, padded, &columns, registry, appearances, uniform);
+            see(axes, bit - 1, &slices);
+        }
     }
 }
 

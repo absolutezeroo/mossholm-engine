@@ -5,9 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use super::{Columns, FaceKey, SIZE, Slices, cell_of, merge_slice, mesh_greedy};
+use super::{FaceKey, SIZE, cell_of, each_slice, merge_slice, mesh_greedy};
 use crate::BlockId;
-use crate::appearance::{BlockAppearances, FACES};
+use crate::appearance::BlockAppearances;
 use crate::mesher::PaddedChunk;
 use crate::registry::BlockRegistry;
 
@@ -96,47 +96,38 @@ fn count_merging(
     appearances: &BlockAppearances,
     mut count: impl FnMut(BlockId, Merging),
 ) {
-    let columns = Columns::new(padded, registry, appearances);
-    let uniform = padded.uniform_light(|c| columns.is_opaque(c));
-    let mut slices = Slices::new();
-    for axes in &FACES {
-        let mut any = slices.find_visible(axes, &columns);
-        while any != 0 {
-            let bit = any.trailing_zeros() as usize;
-            any &= any - 1;
-            slices.fill(axes, bit, padded, &columns, registry, appearances, uniform);
-            let block = |at| padded.get(cell_of(axes, bit - 1, at));
-            for (v, row) in slices.rows.iter().enumerate() {
-                for u in (0..SIZE).filter(|u| row >> u & 1 != 0) {
-                    let one = Merging {
-                        faces: 1,
-                        ..Merging::default()
-                    };
-                    count(block([u, v]), one);
-                }
+    each_slice(padded, registry, appearances, |axes, slice, slices| {
+        let block = |at| padded.get(cell_of(axes, slice, at));
+        for (v, row) in slices.rows.iter().enumerate() {
+            for u in (0..SIZE).filter(|u| row >> u & 1 != 0) {
+                let one = Merging {
+                    faces: 1,
+                    ..Merging::default()
+                };
+                count(block([u, v]), one);
             }
-            let mut quads = |seen: fn(FaceKey) -> FaceKey, one: Merging| {
-                let mut rows = slices.rows;
-                let keys: Vec<_> = slices.keys.iter().map(|&key| seen(key)).collect();
-                merge_slice(&mut rows, &keys, |at, _, _| count(block(at), one));
-            };
-            let none = Merging::default();
-            quads(|key| key, Merging { quads: 1, ..none });
-            let one = Merging {
-                without_occlusion: 1,
-                ..none
-            };
-            quads(FaceKey::without_occlusion, one);
-            let one = Merging {
-                without_light: 1,
-                ..none
-            };
-            quads(FaceKey::without_light, one);
-            let one = Merging {
-                without_shading: 1,
-                ..none
-            };
-            quads(|key| key.without_occlusion().without_light(), one);
         }
-    }
+        let mut quads = |seen: fn(FaceKey) -> FaceKey, one: Merging| {
+            let mut rows = slices.rows;
+            let keys: Vec<_> = slices.keys.iter().map(|&key| seen(key)).collect();
+            merge_slice(&mut rows, &keys, |at, _, _| count(block(at), one));
+        };
+        let none = Merging::default();
+        quads(|key| key, Merging { quads: 1, ..none });
+        let one = Merging {
+            without_occlusion: 1,
+            ..none
+        };
+        quads(FaceKey::without_occlusion, one);
+        let one = Merging {
+            without_light: 1,
+            ..none
+        };
+        quads(FaceKey::without_light, one);
+        let one = Merging {
+            without_shading: 1,
+            ..none
+        };
+        quads(|key| key.without_occlusion().without_light(), one);
+    });
 }

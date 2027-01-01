@@ -572,7 +572,8 @@ How pictures, coats and motions are made, measured and looked at; its steps ART-
 | Step | Content | State |
 |---|---|---|
 | DBG-01 | What F3 shows, chosen element by element on a page of the options (F3+F6), and 8 chords instead of 20: `crates/game_client/DESIGN.md`, "What F3 shows" | Done, its tests passed on 2027-01-02; eyes: `docs/OWNER_CHECKS.md` 15n |
-| DBG-02 | What greedy meshing merges and what it does not, asked by the owner on 2027-01-02: the outline of each quad drawn on the land, coloured by why its neighbour is not of it (another block or state, occlusion, light, a turned texture, the edge of the chunk), the count of each reason for the chunk looked at, and the same told to an agent by the debug channel. Built on `game_voxel::mesher::census`, which already tells occlusion from light | Open, next |
+| DBG-02 | What greedy meshing merges and what it does not, asked by the owner on 2027-01-02: the outline of each face drawn, coloured by what stops it, a panel that counts it and says it of the face aimed at, and `game/merging` for agents: `crates/game_client/DESIGN.md`, "Merged faces" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15o |
+| DBG-03 | The same reasons for the shapes and the fluids, which have an outline alone: two merges of their own (`greedy/boxes.rs`, `greedy/fluid.rs`) | Open, if the panel shows that they weigh |
 
 ## Later (measured need first)
 

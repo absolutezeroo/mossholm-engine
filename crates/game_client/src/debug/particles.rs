@@ -69,7 +69,7 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
 }
 
 /// The panel is there while the player wants it, and while an effect is alone: it says that the others are set aside.
-fn follow(
+pub(super) fn follow(
     seen: Seen<'_>,
     mut panel: ResMut<'_, ParticlePanel>,
     pool: Option<ResMut<'_, Pool>>,

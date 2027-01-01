@@ -817,6 +817,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 15n. **What F3 shows.** F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
     search and the two presets easy to find, in a small window too? Put "Graph of the frames" on "Always", close F3: it stays; start the game again: it is still there.
     F3+G twice. F3+R after a change in a language file, a menu and a creature's look: all three are read.
+15o. **Merged faces**, not built yet. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
+    as you walk? Place a lamp: yellow sides appear around it. Aim at a face: the panel says how far it goes and what stops it on each side; is it true to the eye? Break a block: the lines
+    follow. Is the red, what no rectangle took, a large part of the total? Off again: the frame rate is as before.
 
 ## Stopping (5 minutes)
 
