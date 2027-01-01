@@ -18,7 +18,7 @@ one for each kind of place; one that has none comes only by a command.
 | `with` | list of [SpawnBeside](#spawnbeside) | allowed | Who else comes with each group, beside it, 8 kinds at most: the other sex, the young. |
 | `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to: all that is written must hold. |
 | `hours` | `(…)` of number, number | allowed | The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without it. |
-| `leaves` | [SpawnLeaves](#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
+| `leaves` | [SpawnLeaves](creatures.md#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
 | `dangerous` | `true` or `false` | allowed | `true`: what comes is there to harm players. How often it comes over time follows the danger of the world (`rules/dangers/`), and in a calm one it does not. |
 | `population` | [SpawnPopulation](#spawnpopulation) | allowed | How many live in each region, and how those that died are made up for. Without it nobody counts: they come `over_time` however many were killed. |
 
@@ -58,21 +58,12 @@ Where a creature may come: a floor its body has room on, dry and harmless to it,
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `biomes` | list of text | allowed | The biomes of the land or of the caves, by the names the land gives them. Any without it. |
+| `biomes` | list of text | allowed | The biomes of the land or of the caves, by the names the land gives them, or all those of the land in a group: `"#ns:tag"`. Any without it. A world made before its biomes had groups has them too. |
 | `on` | list of text | allowed | The blocks it stands on: `name`, `pack:name`, or `"#tag"`. Any without it. |
 | `in` | list of text | allowed | The fluids it comes in: `name`, `pack:name`, or `"#tag"`. It then has no floor, and no `on`: it comes as deep as the `ways.deep` of its file says. Those of the land that come in a fluid come beside the others, whatever a biome is asked for. |
 | `under_sky` | `true` or `false` | allowed | `true`: under the open sky alone. `false`: under something alone. |
 | `height` | `(…)` of whole number, whole number | allowed | How high its feet are, `(lowest, highest)`, 0 being the height of the seas. |
 | `lit` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How much light there is, `(least, most)`, from 0 to 15: what blocks give, and the day where it falls. |
-
-## SpawnLeaves
-
-When one that is not kept goes.
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `beyond` | number | refused | Farther than this from every player, in blocks... |
-| `after_s` | number | allowed | ...for so many seconds. |
 
 ## SpawnPopulation
 

@@ -25,6 +25,7 @@ Contents of `pack.ron`.
 | `data_version` | whole number, 0 or more | allowed | The version of the shape of what this pack's scripts keep, raised when it changes: `storage.on_upgrade` then brings a world's data to it. 0 for a pack that says none. |
 | `depends` | list of [Dependency](#dependency) | allowed | The packs it needs, each in a range of versions. |
 | `former_ids` | list of text | allowed | Ids this pack had before (ADR 0033): every block `id:path` of the pack also claims `former:path` as a block alias, so a world's rows written under a former id resolve to it. Never the pack's own id. |
+| `former_names` | [FormerNames](#formernames) | allowed | The names that what this pack brings had before, so that the worlds there are keep it (a stack in a container, a creature in a field) under the name it has today. What its `former_ids` changed needs no line here, nor the item that a block makes: that block's `aliases` say it. |
 | `game` | `true` or `false` | allowed | Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose `worldgen.ron` generates it. Never the engine's own name for a game: data says it. |
 | `player_character` | text | allowed | A game pack's player character: the stem of a file in its `player/characters/` folder (`player` is `player/characters/player.ron`), never named by engine code. |
 | `player_body` | text | allowed | A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is `bodies/player.ron`, ADR 0055); the engine's own without. |
@@ -42,6 +43,24 @@ A hard dependency on another pack, within a semver range.
 |---|---|---|---|
 | `id` | text | refused | The id of the pack needed. |
 | `version` | text, the versions that do: `"^1.2"` | refused | The versions that fit, `^0.1` for any 0.1.x. |
+
+## FormerNames
+
+The names that what a pack brings had before, each with the one it has today. A former name is written alone for one of
+this pack, or whole (`other_pack:name`) for one that came from another; today's is one of this pack.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `items` | map from text to text | allowed | Items: the stacks there are become of the item of today, what they carry and how worn they are kept. |
+| `improvements` | map from text to text | allowed | Improvements: on the stacks that carry them, at their level. |
+| `creatures` | map from text to text | allowed | Creatures: those that live in the world. |
+| `spawns` | map from text to text | allowed | Files of `world/spawns/`: the land that was given its creatures is not given them again. |
+| `gauges` | map from text to text | allowed | Gauges: what each player has of them. |
+| `creature_gauges` | map from text to text | allowed | Gauges of creatures (`gauges` of their files): what each creature that lives in the world has of them. One that a creature of the pack has still cannot be given up. |
+| `statuses` | map from text to text | allowed | Statuses: those that last on players and creatures. |
+| `modes` | map from text to text | allowed | Modes: the one each player is in, and the one the world was made with. |
+| `inventories` | map from text to text | allowed | Sets of slots that modes name (`inventory`): the stacks each player keeps in them. |
+| `dangers` | map from text to text | allowed | Dangers: the one chosen for the world. |
 
 ## OnDeath
 
