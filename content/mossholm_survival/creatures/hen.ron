@@ -77,15 +77,17 @@
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#grains"]), within: 8), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
-        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "nibble", s: (2, 3)), act(name: "fond", s: 1)]),
+        // Fed enough to have young, and nobody near for it: it shows.
+        (name: "yearn", rank: 3, when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]), do: act(name: "love", s: 1.2), again_s: (6, 10)),
         // To the one it may have young with; they stay face to face for a while.
-        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.2), then: [look_at(who: mate, s: (2, 4)), breed], again_s: (5, 15)),
+        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.2), then: [look_at(who: mate, s: (1, 2)), act(name: "love", s: 1.5), breed, act(name: "love", s: 1)], again_s: (5, 15)),
         // Offered what it does not want now.
-        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
-        (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
+        (name: "turn_away", rank: 6, asked: true, do: act(name: "refuse", s: 0.9), then: [look_around(s: (1, 2))]),
+        (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (0.5, 1)), then: [act(name: "fond", s: (1.5, 2.5))]),
         // To who fed it often, now and then.
         (name: "greet", weight: 2, when: knows(who: trusted(60), within: 14), do: approach(who: trusted(60), stops: 2),
-            then: [look_at(who: trusted(60), s: (2, 5))], again_s: (40, 120)),
+            then: [look_at(who: trusted(60), s: (2, 5)), act(name: "fond", s: 1)], again_s: (40, 120)),
         // What lies on the ground that it would take from a hand: the nearest, one at a time.
         (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#grains"], within: 8), then: [
             act(name: "graze", s: (1.5, 3)),

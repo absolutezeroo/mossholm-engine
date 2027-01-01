@@ -1,0 +1,17 @@
+// What falls of a fleece under the shears.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        count: (5, 8),
+        from: ball(radius: 0.45),
+        color: ["#efe9db", "#d9cfb9"],
+        toward: (0, 1, 0),
+        spread_degrees: 80,
+        speed: (0.5, 1.2),
+        gravity: 3.5,
+        drag: 1.2,
+        life_s: (0.7, 1.2),
+        size: (0.05, 0.1),
+        size_over_life: [(0, 1), (0.8, 1), (1, 0)],
+    )],
+)

@@ -12,6 +12,8 @@ On 2026-12-25, asked about the decisions built since (0052, 0053 and 0056 to 006
 
 Later that day the owner accepted what was built and still said "Proposed": ADR 0072 and 0073, the amendments of ADR 0014, `interact` (0041), `falls`, `span` and `chance` (0045), which worlds distrust the fluid they generated (0047); and chose how a world of an older generator opens (0020).
 
+On 2027-01-01 the owner accepted the decisions on creatures: ADR 0096, 0097, 0102, 0103 and 0105.
+
 Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0047) was not built: the fluids keep their own (0052).
 
 | No. | Title | Status |
@@ -102,15 +104,15 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0093 | [What a field does is worked out on both sides, from an index of the fields by chunk](0093-what-a-field-does-is-worked-out-on-both-sides-from-an-index-by-chunk.md) | Proposed (2026-12-27) |
 | 0094 | [A structure built block by block is looked for around its core, which remembers how far it is right](0094-a-structure-is-looked-for-around-its-core.md) | Proposed (2026-12-27) |
 | 0095 | [Stacks are moved by the block that wants them, which sleeps while it cannot](0095-stacks-are-moved-by-the-block-that-wants-them-and-sleeps-otherwise.md) | Proposed (2026-12-27) |
-| 0096 | [A creature belongs to its chunk, moves by a player's inputs, and is told by messages](0096-a-creature-belongs-to-its-chunk-moves-by-a-player-s-inputs-and-is-told-by-messages.md) | Proposed (2026-12-27) |
-| 0097 | [A creature picks among the deeds of its file, by rank then by weight](0097-a-creature-picks-among-the-deeds-of-its-file-by-rank-then-by-weight.md) | Proposed (2026-12-27) |
+| 0096 | [A creature belongs to its chunk, moves by a player's inputs, and is told by messages](0096-a-creature-belongs-to-its-chunk-moves-by-a-player-s-inputs-and-is-told-by-messages.md) | Accepted (2027-01-01) |
+| 0097 | [A creature picks among the deeds of its file, by rank then by weight](0097-a-creature-picks-among-the-deeds-of-its-file-by-rank-then-by-weight.md) | Accepted (2027-01-01) |
 | 0098 | [A block keeps an amount of one fluid, and the block that wants it moves it](0098-a-block-keeps-an-amount-of-one-fluid-and-the-block-that-wants-it-moves-it.md) | Proposed (2026-12-27) |
 | 0099 | [A mode is a file of rules, and each player is in one](0099-a-mode-is-a-file-of-rules-and-each-player-is-in-one.md) | Proposed (2026-12-27) |
 | 0100 | [What is worn lies in slots of the player that packs declare](0100-what-is-worn-lies-in-slots-of-the-player-that-packs-declare.md) | Proposed (2026-12-27) |
 | 0101 | [Who is struck is found by the server, in what the attacker saw](0101-who-is-struck-is-found-by-the-server-in-what-the-attacker-saw.md) | Accepted (2026-12-28) |
-| 0102 | [What a player does to a creature is a rule of its file, and what comes of it is saved with it](0102-what-a-player-does-to-a-creature-is-a-rule-of-its-file.md) | Proposed (2026-12-28) |
-| 0103 | [Small life that only makes a place alive is each client's own](0103-small-life-that-only-makes-a-place-alive-is-each-clients-own.md) | Proposed (2026-12-30) |
+| 0102 | [What a player does to a creature is a rule of its file, and what comes of it is saved with it](0102-what-a-player-does-to-a-creature-is-a-rule-of-its-file.md) | Accepted (2027-01-01) |
+| 0103 | [Small life that only makes a place alive is each client's own](0103-small-life-that-only-makes-a-place-alive-is-each-clients-own.md) | Accepted (2027-01-01) |
 | 0104 | [A failing script loses its event, and a pack out of commands waits](0104-a-failing-script-loses-its-event-and-a-noisy-pack-waits.md) | Accepted (2026-12-31) |
-| 0105 | [What died in a region is counted, and time makes it up](0105-what-died-in-a-region-is-counted-and-time-makes-it-up.md) | Proposed (2026-12-31) |
+| 0105 | [What died in a region is counted, and time makes it up](0105-what-died-in-a-region-is-counted-and-time-makes-it-up.md) | Accepted (2027-01-01) |
 | 0106 | [What flies is a function both sides know](0106-what-flies-is-a-function-both-sides-know.md) | Proposed (2026-12-31) |
 | 0107 | [What improves a stack is a file, which the stack carries by name](0107-what-improves-a-stack-is-a-file-the-stack-carries-by-name.md) | Proposed (2027-01-01) |

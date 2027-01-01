@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2027-01-01)
 date: 2026-12-31
 decision-makers: the owner
 consulted: none

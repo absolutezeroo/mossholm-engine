@@ -12,6 +12,12 @@
         // Into the ground, and out of it.
         "hide": (clip: "hide", fade_ms: 650, sounds: [(sound: "mossholm_survival:soil_hit"), (sound: "mossholm_survival:soil_hit", at_s: 0.3)]),
         "graze": (clip: "graze"),
+        // From a hand.
+        "nibble": (clip: "nibble", particles: [(effect: "mossholm_survival:crumbs", from: "head", offset: (0, -0.08, -0.23), at_s: 0.2, every_s: 0.35)]),
+        // What it thinks of what was done to it: glad, ready to have young, or none of it.
+        "fond": (clip: "fond", particles: [(effect: "mossholm_survival:fond_hearts", from: "head", offset: (0, 0.19, -0.12), every_s: 0.5)]),
+        "love": (clip: "fond", particles: [(effect: "mossholm_survival:love_hearts", from: "head", offset: (0, 0.19, -0.12), every_s: 0.6)]),
+        "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, -0.08, -0.23), at_s: 0.2)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
         "rear": (clip: "rear", fade_ms: 600),

@@ -2,7 +2,7 @@
 (
     based_on: "goat",
     // Nothing to have of one so small.
-    without: ["breeds", "does.court", "gauges.ease", "gives", "strikes", "does.fight_back", "gauges.milk", "takes.milked", "takes.not_milked"],
+    without: ["breeds", "does.court", "does.yearn", "gauges.ease", "gives", "strikes", "does.fight_back", "gauges.milk", "takes.milked", "takes.not_milked"],
     body: "mossholm_survival:kid",
     grows: (into: "goat", after_s: (1200, 1500)),
     gauges: {

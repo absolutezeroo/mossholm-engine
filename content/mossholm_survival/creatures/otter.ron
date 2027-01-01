@@ -67,8 +67,8 @@
         // Round who holds a fish.
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#raw_fish"]), within: 12), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#raw_fish"]), least: 1.4, most: 2.4, s: (3, 8)), again_s: (0, 2)),
-        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.3), then: [act(name: "graze", s: (1.5, 3))]),
-        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.3), then: [act(name: "nibble", s: (1.5, 3)), act(name: "fond", s: 1)]),
+        (name: "turn_away", rank: 6, asked: true, do: act(name: "refuse", s: 0.9), then: [look_around(s: (1, 2))]),
         // What lies on the ground that it would take from a hand: the nearest, one at a time.
         (name: "find_food", rank: 3, by: [low("hunger")], when: all([gauge(name: "hunger", under: 85), not(in_fluid)]), do: eat_item(items: ["#raw_fish"], within: 8), then: [
             act(name: "graze", s: (1.5, 3)),

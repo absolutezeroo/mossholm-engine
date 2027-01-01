@@ -543,6 +543,17 @@ Each region of land counts its dead, and time makes up for them (ADR 0105). No m
 - `/creature_region <kind> [missing]` says how many live where one stands, or sets how many are missing.
 - Left: no script reads nor sets it (`MS-26`); the distant world's scene of the lab; seasons.
 
+### What one shows of what was done to it (written 2027-01-01, neither compiled nor tested)
+
+Seen by the owner: a cow that ate had its head folded under its chest, and nothing said that it was fed, glad, or ready to have young.
+
+- The poses (`tools/creature_models/creatures.py`, `reach_down`): a neck goes `STOOPS` below level and a face `DIPS` at most; what is left is taken by the base of the neck, which goes down the chest and never
+  out of it. Asleep too. A bird tips its body more and its head less.
+- Three clips more for each that eats from a hand: `nibble` (its muzzle held out, in place of `graze`, which is for the ground), `fond` and `refuse`.
+- All of it is acts of deeds and particles of looks: files alone, which a pack changes as any other (`creature_changes/`, `assets/creature_changes/`). Crumbs while it eats; one or two hearts as it was fed, stroked or
+  milked, and when it greets who it trusts; many, again and again, from one that is ready to have young (the deed `yearn`) and round two that have; a huff and a shake of the head from one that wants none of it; tufts
+  under the shears.
+
 ### What the player lives
 
 1. **Wild.** A sheep runs from who comes too near. One who holds what it eats and walks slowly is let nearer.

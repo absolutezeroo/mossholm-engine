@@ -3,7 +3,7 @@
     based_on: "rabbit",
     body: "mossholm_survival:kit",
     // Nothing to have of one so small.
-    without: ["breeds", "does.court", "gauges.ease", "gives"],
+    without: ["breeds", "does.court", "does.yearn", "gauges.ease", "gives"],
     grows: (into: "rabbit", after_s: (700, 1000)),
     gauges: {
         "life": (max: 1, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),

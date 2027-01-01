@@ -3,7 +3,7 @@
     based_on: "pig",
     body: "mossholm_survival:piglet",
     // Nothing to have of one so small, and it is light.
-    without: ["breeds", "does.court", "gauges.ease", "gives", "resists_push"],
+    without: ["breeds", "does.court", "does.yearn", "gauges.ease", "gives", "resists_push"],
     grows: (into: "pig", after_s: (1100, 1400)),
     gauges: {
         "life": (max: 4, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),

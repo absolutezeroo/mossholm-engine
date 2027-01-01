@@ -14,6 +14,12 @@
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
         "graze": (clip: "graze"),
+        // From a hand.
+        "nibble": (clip: "nibble", particles: [(effect: "mossholm_survival:crumbs", from: "head", offset: (0, -0.01, -0.77), at_s: 0.2, every_s: 0.35)]),
+        // What it thinks of what was done to it: glad, ready to have young, or none of it.
+        "fond": (clip: "fond", particles: [(effect: "mossholm_survival:fond_hearts", from: "head", offset: (0, 0.26, -0.19), every_s: 0.5)]),
+        "love": (clip: "fond", particles: [(effect: "mossholm_survival:love_hearts", from: "head", offset: (0, 0.26, -0.19), every_s: 0.6)]),
+        "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, -0.01, -0.77), at_s: 0.2)]),
         "one_leg": (clip: "one_leg", fade_ms: 600),
         // Its neck shot out: at a fish, and at who struck it.
         "stab": (clip: "stab", fade_ms: 90, moving: true),

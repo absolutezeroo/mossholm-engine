@@ -276,38 +276,50 @@ def clips(beast):
     return out, strides
 
 
-def reach_down(beast, joint, face, lowered=0.0, slides=0.0):
-    """How the lowest of the head comes near the ground when the body is `lowered`: the turn of the neck, the turn
-    of the head on it, both in degrees, and how far the neck slides down, `slides` of it before it turns. The head
-    itself never turns past `face` below where it looks at rest."""
+# How far below level a neck goes, and the face from where it looks at rest, in degrees: past these an animal folds under itself.
+STOOPS, DIPS = 58, 42
+
+
+def reach_down(beast, joint, face, lowered=0.0, slides=0.0, near=0.8, leans=0.0):
+    """How the lowest of the head comes within `near` of the ground when the body is `lowered` and `leans` forward: the turn
+    of the neck, the turn of the head on it, both in degrees, and how far the neck slides down. The neck slides `slides` of
+    it before it turns; it turns no farther than `STOOPS` below level, the face no farther than `face`, and what is left
+    comes from its base, that goes down the chest and never out of it."""
     names = {b for b, *_ in beast.bones}
     nod = "neck" if "neck" in names else "head"
-    held = [b for b in beast.boxes if b.bone == "head" and not b.name.startswith(("ear", "horn", "beam", "tine", "branch", "crown", "tusk"))]
+    held = [b for b in beast.boxes if b.bone == "head" and not b.name.startswith(("ear", "horn", "beam", "tine", "branch", "crown", "tusk", "beard", "comb"))]
     points = [turned((x, y, z), b, joint[b.bone]) for b in held for x in b.b[0:2] for y in b.b[2:4] for z in b.b[4:6]]
-    root, top = joint[nod], joint["head"]
+    root, top, hips = joint[nod], joint["head"], joint["body"]
 
     def tip(y, z, deg):
         c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
-        return y * c - z * s, y * s + z * c
+        return y * c - z * s
+
+    # A neck that rises has farther to go than one that is level.
+    rises = math.degrees(math.atan2(top[1] - root[1], root[2] - top[2])) if nod == "neck" else 0.0
+    most = face if nod == "head" else min(0.0, beast.gait.get("bows", -STOOPS - rises))
 
     def lowest(neck, down):
         head = max(neck, face)
-        foot = tip(top[1] - root[1], top[2] - root[2], neck)[0]
-        return root[1] + foot + min(tip(p[1] - top[1], p[2] - top[2], head)[0] for p in points) - down - lowered
+        foot = tip(top[1] - root[1], top[2] - root[2], neck - leans)
+        low = min(tip(p[1] - top[1], p[2] - top[2], head - leans) for p in points)
+        return hips[1] + tip(root[1] - hips[1], root[2] - hips[2], -leans) + foot + low - down - lowered
+    chest = min(b.b[2] for b in beast.boxes if b.bone == "body" and b.b[4] < root[2] + 3)
+    # The head of a bird has no neck to hide how far it goes.
+    room = min(3.0 if leans else 99.0, max(0.0, root[1] - chest - 2))
     slide = 0.0
-    while slide < slides and lowest(0.0, slide) > 0.3:
+    while slide < min(slides, room) and lowest(0.0, slide) > near:
         slide += 0.1
-    neck, most = 0.0, beast.gait.get("bows", -150.0) if nod == "neck" else face
-    while neck > most and lowest(neck, slide) > 0.3:
+    neck = 0.0
+    while neck > most and lowest(neck, slide) > near:
         neck -= 1.0
-    # A neck too short for its legs: the shoulders give a little.
-    while slide < 4 and lowest(neck, slide) > 0.3:
+    while slide < room and lowest(neck, slide) > near:
         slide += 0.1
     return nod, neck, max(neck, face) - neck, slide
 
 
 def acts(beast, joint):
-    """What it does where it stands: `graze`, its mouth at the ground; `lie`, its legs under it; `sleep`."""
+    """What it does where it stands: `graze`, its mouth at the ground; `nibble`, at a hand; `fond`, its head leant; `refuse`, its head shaken; `lie`, its legs under it; `sleep`."""
     names = {b for b, *_ in beast.bones}
     if ways := own_ways(beast, wave):
         return ways[1]
@@ -323,17 +335,19 @@ def acts(beast, joint):
                 low[f"step{k}_{side}"] = {"rotation": still((0, 0, sign * 20))}
         return [("graze", 1.6, True, eats), ("lie", 4.0, True, low), ("sleep", 4.0, True, low)]
 
-    nod, down, up, slide = reach_down(beast, joint, beast.gait.get("dips", -78))
     bird = beast.gait.get("biped")
+    # A bird tips over its legs to peck.
+    leans = 24 if bird else 0
+    nod, down, up, slide = reach_down(beast, joint, beast.gait.get("dips", -DIPS), leans=leans)
     if bird:
         # Down and up again, then a look: it begins and ends upright, or the loop would jolt.
         dip = lambda a: 0.5 - 0.5 * math.cos(2 * a) if a < math.pi else 0.0
         eats = {nod: {"rotation": wave(1.4, lambda a: (down * dip(a), 0, 0), 24), "position": wave(1.4, lambda a: (0, -slide * dip(a), 0), 24)},
-                "body": {"rotation": wave(1.4, lambda a: (-14 * dip(a), 0, 0), 24)}}
+                "body": {"rotation": wave(1.4, lambda a: (-leans * dip(a), 0, 0), 24)}}
         # The legs stay upright under a body that tips.
         for name, *_ in beast.legs:
             for side in "rl":
-                eats[f"{name}_{side}"] = {"rotation": wave(1.4, lambda a: (14 * dip(a), 0, 0), 24)}
+                eats[f"{name}_{side}"] = {"rotation": wave(1.4, lambda a: (leans * dip(a), 0, 0), 24)}
         graze = ("graze", 1.4, True, eats)
     else:
         # It chews, and moves along its tuft.
@@ -343,6 +357,11 @@ def acts(beast, joint):
         if "tail" in names:
             eats["tail"] = {"rotation": wave(3.0, lambda a: (0, 14 * math.sin(2 * a), 0))}
         graze = ("graze", 3.0, True, eats)
+    nibble = nibbles(beast, nod)
+    # Its head up, leant to one side and then to the other.
+    fond = ("fond", 1.6, True, {"head": {"rotation": wave(1.6, lambda a: (9 + 2 * math.sin(2 * a), 0, 9 * math.sin(a)), 24)}})
+    # It shakes its head, twice.
+    refuse = ("refuse", 0.9, True, {"head": {"rotation": wave(0.9, lambda a: (-4 * math.sin(a / 2), 20 * math.sin(2 * a) * math.sin(a / 2), 0), 24)}})
 
     # Down until its belly is on the ground, its legs folded under it.
     low = min(b.b[2] for b in beast.boxes if b.bone == "body") - 0.1
@@ -372,9 +391,24 @@ def acts(beast, joint):
         ball = {"body": breath(0.06), nod: {"rotation": still((-14, 0, 0)), "position": still((0, 0.7, 3.9))}, **legs}
         own.append(("curl", 4.0, True, ball))
     if beast.gait.get("flight"):
-        ways = {name: (length, tracks) for name, length, _, tracks in (graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps))}
+        ways = {name: (length, tracks) for name, length, _, tracks in (graze, nibble, fond, refuse, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps))}
         return [(name, length, True, tracks) for name, (length, tracks) in {**ways, **perched(beast, wave)}.items()]
-    return [graze, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod), *getattr(beast, "more", lambda *_: [])(beast, wave)]
+    return [graze, nibble, fond, refuse, ("lie", 4.0, True, lies), ("sleep", 4.0, True, sleeps), *own, *blows(beast, nod), *getattr(beast, "more", lambda *_: [])(beast, wave)]
+
+
+def nibbles(beast, nod):
+    """It eats from a hand: its muzzle held out, up for one that is small, and small bites."""
+    small = max(b.b[3] for b in beast.boxes if b.bone == "body") < 13
+    if beast.gait.get("biped"):
+        # Two quick pecks, and a look.
+        peck = lambda a: max(0.0, math.sin(3 * a)) if a < 4 * math.pi / 3 else 0.0
+        return ("nibble", 1.4, True, {nod: {"rotation": wave(1.4, lambda a: (8 - 30 * peck(a), 0, 0), 24)}})
+    reach, face = (6, 10) if small else (-16, -8)
+    bites = lambda a: 4 * math.sin(4 * a)
+    if nod == "head":
+        return ("nibble", 2.0, True, {nod: {"rotation": wave(2.0, lambda a: (face + bites(a), 3 * math.sin(a), 0), 32)}})
+    return ("nibble", 2.0, True, {nod: {"rotation": wave(2.0, lambda a: (reach + math.sin(a), 0, 0), 32)},
+                                  "head": {"rotation": wave(2.0, lambda a: (face - reach + bites(a), 3 * math.sin(a), 0), 32)}})
 
 
 def rears(beast, joint, nod, deg):

@@ -77,9 +77,9 @@
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#fruits"]), within: 9), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#fruits"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
-        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "nibble", s: (2, 3)), act(name: "fond", s: 1)]),
         // Offered what it does not want now.
-        (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        (name: "turn_away", rank: 6, asked: true, do: act(name: "refuse", s: 0.9), then: [look_around(s: (1, 2))]),
         // What lies on the ground that it would take from a hand: the nearest, one at a time.
         (name: "find_food", rank: 2, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fruits", "#raw_meat", "#raw_fish"], within: 16), then: [
             act(name: "graze", s: (1.5, 3)),

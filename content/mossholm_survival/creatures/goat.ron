@@ -2,7 +2,7 @@
 (
     based_on: "sheep",
     // It has no fleece.
-    without: ["traits.woolly", "gauges.wool", "takes.shorn", "shows"],
+    without: ["traits.woolly", "gauges.wool", "takes.shorn", "does.lose_wool", "shows"],
     body: "mossholm_survival:goat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.

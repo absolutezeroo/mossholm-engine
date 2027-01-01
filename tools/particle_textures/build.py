@@ -1,7 +1,7 @@
 """Paints the pictures of the particles, each image a square, several side by side: `leaf.png` (four
 grey leaves of 8 x 8, which take the tint of their block), `needle.png` (four of them, for conifers),
 `petal.png` (four, pink), `smoke.png` (eight images of 16 x 16, from a puff to nothing), `glow.png`
-(16 x 16, a soft light) and `bubble.png` (8 x 8). Our own pictures, no third-party pixels.
+(16 x 16, a soft light), `bubble.png` (8 x 8) and `heart.png` (16 x 16). Our own pictures, no third-party pixels.
 
 Run from the repository root: `python tools/particle_textures/build.py`.
 """
@@ -90,6 +90,35 @@ def bubble():
     return image
 
 
+HEART = [
+    "................",
+    "..dddd....dddd..",
+    ".dllmmd..dmmmmd.",
+    "dlwwmmmddmmmmmmd",
+    "dlwlmmmmmmmmmmsd",
+    "dlmmmmmmmmmmmmsd",
+    "dmmmmmmmmmmmmmsd",
+    "dmmmmmmmmmmmmssd",
+    ".dmmmmmmmmmmssd.",
+    "..dmmmmmmmmssd..",
+    "...dmmmmmmssd...",
+    "....dmmmmssd....",
+    ".....dmmssd.....",
+    "......dssd......",
+    ".......dd.......",
+    "................",
+]
+
+
+def heart():
+    colors = {".": CLEAR, "d": (134, 24, 48, 255), "l": (255, 138, 150, 255), "w": (255, 232, 232, 255), "m": (232, 58, 84, 255), "s": (190, 36, 64, 255)}
+    image = Image.new("RGBA", (16, 16), CLEAR)
+    for y, row in enumerate(HEART):
+        for x, dot in enumerate(row):
+            image.putpixel((x, y), colors[dot])
+    return image
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     pink = ((255, 205, 226, 255), (240, 160, 196, 255), (206, 112, 156, 255))
@@ -100,6 +129,7 @@ def main():
         ("smoke", smoke()),
         ("glow", glow()),
         ("bubble", bubble()),
+        ("heart", heart()),
     ]:
         image.save(OUT / f"{name}.png", optimize=True)
 
