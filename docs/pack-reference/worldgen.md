@@ -297,9 +297,11 @@ themselves, those with a `depth` the sea's.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique. |
+| `tags` | list of text | allowed | The groups it is in, of any pack: `tags: ["ns:cold"]`. Whatever lists biomes takes `"#ns:cold"` for all those of the group; one that no biome is in is refused there. At most 16. |
 | `climate` | [BiomeClimate](#biomeclimate) | refused | Where it is: each column takes the biome whose climate is nearest to its own. |
 | `top` | text | refused | Block right under air, by name. |
 | `filler` | text | refused | The next solid blocks under the top one, by name. |
+| `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of the filler and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's `surface_depth`. |
 | `shore` | [BiomeShore](#biomeshore) | allowed | This biome's own shore; left out, the file's `shore_block`. |
 | `depth` | [Span](#span) | allowed | How deep the ground lies under the sea where this biome is, in blocks of fluid (1 to `1024`); left out, it is one of the land. Where no biome's depth holds a column, and down to the land biome's own `shore`, the land biome of that climate goes on under the sea, over shore blocks. |
 
@@ -324,6 +326,15 @@ left out is 0.
 | `temperature` | number | allowed |
 | `humidity` | number | allowed |
 | `erosion` | number | allowed |
+
+## GroundLayer
+
+One layer of the ground, under the top block.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | By name. |
+| `thick` | whole number | refused | How many blocks of it, 1 to 31. |
 
 ## BiomeShore
 
@@ -352,7 +363,7 @@ What covers the columns some conditions select. A condition left out always hold
 |---|---|---|---|
 | `name` | text | refused | `namespace:name`, unique: of two rules of one priority, the first name wins. |
 | `priority` | whole number | allowed | -1000 to 1000; the highest rule that applies wins. |
-| `biomes` | list of text | allowed | The biomes it covers, by name; every one when empty. |
+| `biomes` | list of text | allowed | The biomes it covers, by name or by tag (`"#ns:tag"`); every one when empty. |
 | `height` | `(…)` of whole number, whole number | allowed | Lowest and highest top block of the column. |
 | `offset` | text | allowed | A field, in blocks, added to the column's height before `height` is asked: an altitude line that wavers. |
 | `slope` | `(…)` of number, number | allowed | Lowest and highest rise of the land, in blocks per block (1 is a 45° slope), without its overhangs. |
@@ -360,6 +371,7 @@ What covers the columns some conditions select. A condition left out always hold
 | `where` | text | allowed | A field: only where it is above 0. |
 | `top` | text | refused | The solid block right under air. |
 | `filler` | text | allowed | The solid blocks under it; the ones the biome or the shore gives when left out. |
+| `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of a `filler` and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out with the filler: what the biome or the shore has there. |
 
 ## CourseSettings
 
@@ -493,7 +505,7 @@ Where features grow: a jittered grid over a biome, one candidate anchor per cell
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `biome` | text | refused | A biome of the file's `biomes`, by name. |
+| `biome` | text | refused | A biome of the file's `biomes`, by name, or all those of a tag (`"#ns:tag"`), which are then all of the land or all of the sea. |
 | `salt` | text | refused | Name hashed into the world seed for this grid's anchors and choices: renaming it moves every feature it places. Unique among every salt of the file. |
 | `cell` | whole number | refused | The grid cell's side, in blocks: 4, 8, 16 or 32. |
 | `spread` | whole number | refused | How far an anchor may move from its cell's centre, 0 to `cell / 2 - 1`: an anchor lies `cell / 2 - spread` to `cell / 2 + spread - 1` from its cell's origin (`cell / 2` for 0), so at least one column from its cell's sides: its four neighbours, which the slope test reads, are in its own chunk column. |
@@ -556,7 +568,7 @@ feature takes, and gives up when that leaves it less than its lowest height.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `salt` | text | refused | Name hashed into the world seed for its draws: renaming it moves everything it strews. Unique among every salt of the file. |
-| `biomes` | list of text | refused | The biomes it covers, by name. |
+| `biomes` | list of text | refused | The biomes it covers, by name or by tag (`"#ns:tag"`). |
 | `ground` | list of text | allowed | The blocks it may lie on or over (the column's top block), by full state key; left out, any. |
 | `chance` | number | refused | The chance of each block column, 0 to 1 (before `groves`). |
 | `groves` | [Groves](#groves) | allowed | Patches: the chance is multiplied by this noise mapped from `low` (0) to `high` (1), clamped; left out, the chance is even. |
@@ -860,7 +872,7 @@ an earlier one only if its `into` names that one's block.
 | `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
 | `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. |
 | `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
-| `biomes` | list of text | allowed | Only under these biomes, by name; every one when empty. |
+| `biomes` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty. |
 
 ## VeinHeights
 

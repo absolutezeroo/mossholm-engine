@@ -11,6 +11,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`tags/blocks/<name>.ron`](block-tags.md) | A named group of blocks. |
 | [`families/<name>.ron`](families.md) | Block files written from one description (`cargo xtask families`). |
 | [`items/<name>.ron`](items.md) | An item. |
+| [`item_changes/<name>.ron`](item-changes.md) | What a pack changes of the items of others. |
 | [`projectiles/<name>.ron`](projectiles.md) | What an item, or what a script launches, is while it flies: its way, what it does and where it ends. |
 | [`player/worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
 | [`tags/items/<name>.ron`](item-tags.md) | A named group of items. |
@@ -49,8 +50,10 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`rules/gauge_changes/<name>.ron`](gauge-changes.md) | What a pack changes of the gauges of others. |
 | [`player/hand.ron`](hand.md) | How a bare hand strikes, in a game pack: one file, written as the `strikes` of an item. |
 | [`rules/modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
+| [`rules/mode_changes/<name>.ron`](mode-changes.md) | What a pack changes of the modes of others. |
 | [`rules/harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
 | [`rules/statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
+| [`rules/status_changes/<name>.ron`](status-changes.md) | What a pack changes of the statuses of others. |
 | [`rules/dangers/<name>.ron`](dangers.md) | How dangerous a world is: how often what is dangerous comes, and how hard creatures strike players. |
 | [`rules/improvements/<name>.ron`](improvements.md) | What a stack may carry besides its type, with a level: what it changes, and on which items. |
 | [`world/structures/<name>.ron`](structures.md) | What players build block by block around a block that says whether it is there. |

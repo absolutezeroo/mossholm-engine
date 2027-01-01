@@ -198,7 +198,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/treasure.luau`,
   `content/examples/tests/treasure.ron`
-- **Holes**: none
+- **Holes**: `MS-07`, `MS-22`
 
 ### The player's body and character
 

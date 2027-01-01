@@ -326,6 +326,9 @@ The `worn` section of an item file.
 // content/mymod/items/spark.ron: whoever walks near has it at once, but for who threw it
 (lies: (taken_after_s: 0, thrower_waits_s: 5, taken_within: 2.5))
 
+// content/mymod/items/seal.ron: lies there for a player, never for a block
+(lies: (gathered: false))
+
 // content/mymod/items/down.ron: drifts to the ground, and stays high in a fluid
 (lies: (motion: (gravity: 15, floats: 80), joins_within: 1.5))
 ```
@@ -337,6 +340,7 @@ The `worn` section of an item file.
 | `taken_after_s` | number of seconds | allowed | How long a stack that was thrown or given lies there before anybody, a block that gathers included, picks it up, in seconds, 0 to 60; 0.5 without. One read again from the save, as the world opens or its chunk comes back, has no wait left. |
 | `thrower_waits_s` | number of seconds | allowed | How much longer than the others who threw it waits to have it back, in seconds, 0 to 60; 1.5 without. Nothing of it is saved either: once read again, the stack is anybody's. |
 | `taken_within` | number of blocks | allowed | How far around its body a player picks it up, in blocks, 0 to 4; 1 without. Half as far above and below. Past the 1 block (half of one above and below), only when nothing solid is on the way to it from the middle of that body. |
+| `gathered` | `true` or `false` | allowed | Whether the blocks that gather what lies pick it up: `true` without. Players do all the same. A script says otherwise of one stack (`ground.set_gathered`). |
 | `joins_within` | number of blocks | allowed | How near one like it is, both at rest, for the two to become one, in blocks, 0 (never) to 2; 0.5 without. Past that, only with nothing solid between the two. Looked at once, as a stack comes to rest. Where a part of the world holds too many stacks, those alike join from anywhere in it. |
 | `motion` | [MotionRules](#motionrules) | allowed | How it moves until it rests. |
 

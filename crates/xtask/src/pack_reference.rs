@@ -421,7 +421,7 @@ pub(super) fn kinds() -> impl Iterator<Item = &'static str> {
 }
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 23] = [
+const NOT_IN_PACKS: [(&str, &str); 27] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -432,15 +432,19 @@ const NOT_IN_PACKS: [(&str, &str); 23] = [
         "Drawn",
         "how long an item is drawn, for the snapshot; a pack writes it in the `throws` of the item",
     ),
+    ("Fields", UNREAD),
     ("Format", REPORT),
+    ("Making", REPORT),
     ("PackReport", REPORT),
     ("PropertyAliasReport", REPORT),
     ("PropertyReport", REPORT),
+    ("RawEntries", UNREAD),
     ("SkyReport", REPORT),
     ("StateReport", REPORT),
     ("TagReport", REPORT),
     ("TypeReport", REPORT),
     ("ValueAliasReport", REPORT),
+    ("WayReport", REPORT),
     (
         "DropsWord",
         "the words a block's `drops` may be, told in the docs of that field",
@@ -460,6 +464,7 @@ const NOT_IN_PACKS: [(&str, &str); 23] = [
 ];
 const RECIPE: &str =
     "a recipe once its names are resolved, for the clients; a pack writes `RecipeFile`";
+const UNREAD: &str = "a file as text, before the changes of other packs are laid over it; its own type says what it holds";
 const REPORT: &str = "what `cargo xtask content-report --out` writes";
 
 /// What a type with a reader of its own holds: its docs say how.

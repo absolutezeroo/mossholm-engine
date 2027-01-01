@@ -73,6 +73,7 @@ Contents of a `creatures/<name>.ron` file.
 | `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
 | `strikes` | map from text to [CreatureStrike](#creaturestrike) | allowed | How it strikes, 8 ways at most, each by a name of its own, `[a-z0-9_]+`: the step `attack` says which, and its look what it plays meanwhile, the act of that name. |
 | `struck` | [WhenStruck](#whenstruck) | allowed | What a blow that takes something from it does to what it feels. |
+| `statuses` | list of [CreatureStatus](#creaturestatus) | allowed | The statuses it has for as long as something is so, 8 at most: what burns in the light of the day, is stronger by night, rages once it has little left. |
 | `home` | [CreatureHome](#creaturehome) | allowed | The place it comes back to; without it, it has none. |
 | `grows` | [Grows](#grows) | allowed | What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only passes does not grow. |
 | `breeds` | [Breeds](#breeds) | allowed | With whom it has young, and what it takes; it has none without it. The step `breed` of a deed is what brings one. |
@@ -378,6 +379,7 @@ It knows where one of these is.
 |---|---|---|---|
 | `who` | [Who](#who) | refused |  |
 | `within` | number | allowed | No farther than this, in blocks; however far without it. |
+| `lit` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | The light where that one is, from 0 to 15, the least and the most, as it last sensed it: who stands by what shines, or in the dark. In any light without it. One of its group that it does not sense is in none. |
 
 ### `on`
 
@@ -730,6 +732,42 @@ Has young with its `mate`, at once, as its `breeds` says: it is to be beside it 
 before). It cannot when it has none within 3 blocks. Nothing is born, nor spent, without room for one, where they are
 too many, or once the world has as many creatures as it may.
 
+### `breaks`
+
+Breaks the blocks that stand against it, those ahead first, at once: what it plays meanwhile is for an `act` before, and it
+is turned to them by a `go_to` with `beside`, or by a `look_at`. A block of several cells goes whole. It gives what its file says of one
+that is `crushed`, and leaves in its place what it `becomes` on a break; what it held up is not felled with it, as by a player. One that
+changed since it was seen stays. It cannot when none is there, and fails where it may not: in an area that is protected, around the spawn
+point where nothing harms, what holds stacks or cannot be broken, or on a server where creatures change no block
+(`creatures_change_blocks`).
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. |
+| `most` | whole number, 0 to 255 | `1` | How many at most, 1 to 8. |
+
+### `opens`
+
+Uses a block that stands in its way, as a player would: one that swings or slides out of it. One that it goes by as it is is left so. It cannot and fails as `breaks` does; an area where anyone may use what is there lets it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. |
+
+### `brings`
+
+Has others come around it, at once, on dry ground (or in the fluid, for those that live there) and out of sight of the players where there is
+such a place: what it plays as it calls them is for an `act` before. They are not kept with the world, belong to nobody and live by their own file:
+one that is to hunt with it says so there. Scripts hear each come as `wild`. None comes past the `most` around it, or once the world has as many creatures as it may.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `creature` | text | refused | The creature that comes: `name` of this pack, or `pack:name`. |
+| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How many, `(least, most)`, 1 to 8. |
+| `most` | whole number, 0 to 255 | refused | None comes where as many of the kind are within 32 blocks of it already, 1 to 16. |
+| `away` | [Between](#between) | allowed | How far from it they come, in blocks: a number, or the least and the most, 2 to 32. |
+| `leaves` | [SpawnLeaves](#spawnleaves) | allowed | When each goes, as in `world/spawns/`: 48 blocks from every player for 10 seconds without it. |
+
 ## Pace
 
 How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
@@ -757,6 +795,15 @@ Where a creature holds on to a block.
 |---|---|
 | `side` | To one of its four sides. |
 | `under` | Under it. |
+
+## SpawnLeaves
+
+When one that is not kept goes.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `beyond` | number | refused | Farther than this from every player, in blocks... |
+| `after_s` | number | allowed | ...for so many seconds. |
 
 ## Worth
 
@@ -833,7 +880,7 @@ Something that may be seen of a creature besides what it does.
 ## CreatureWays
 
 What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
-opens anything.
+opens anything on its way: the step `opens` of a deed does.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -859,16 +906,38 @@ How far into a fluid a creature goes by itself. One that is in a fluid already g
 
 ## CreatureStrike
 
-A way a creature strikes others.
+A way a creature strikes others: a blow of its body, or what it throws.
+
+```ron
+strikes: {
+    "bite": (harm: "bite", amount: 3),
+    "volley": (throws: (projectile: "spine", speed: 22, shots: 3, apart: 6), reach: 16, lands_s: 0.5, every_s: 2.5),
+}
+```
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `harm` | text | refused | The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its `takes_from` names, and nothing from one that has no such gauge. |
-| `amount` | number | refused | How much each blow takes: above 0, to 1000. |
-| `reach` | number | `0.8` | How far from its body the other's may be, in blocks: 0.1 to 6. No blow goes through a block. |
+| `harm` | text | allowed | The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. It takes from the gauge of the other that its `takes_from` names, and nothing from one that has no such gauge. Needed without `throws`; with it, the projectile says it. |
+| `amount` | number | allowed | How much each blow takes: above 0, to 1000. Needed without `throws`, as `harm`. |
+| `throws` | [CreatureThrows](#creaturethrows) | allowed | What it throws in place of a blow of its body. It stops as soon as it is near enough (`reach`) and has who it is after in sight, and the blow counts once it is thrown, whoever it meets. |
+| `reach` | number | `0.8` | How far from its body the other's may be, in blocks: 0.1 to 6, or 1 to 40 with `throws`. No blow goes through a block. |
 | `push` | number | allowed | How fast who is struck is pushed away, in blocks a second, 0 to 20; what a creature resists is taken off. |
-| `lands_s` | number | `0.25` | How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is missed. |
+| `lands_s` | number | `0.25` | How long after it begins the blow lands, in seconds: no more than `every_s`. One that is out of reach by then is missed; what it throws leaves it all the same, while nothing is between. |
 | `every_s` | number | `1.0` | How long from one blow to the next, in seconds: 0.2 to 10. |
+
+## CreatureThrows
+
+What a creature throws: a projectile out of nothing, from its eyes to who it is after, where that one is as it leaves. It is
+aimed high enough to get there, by its weight and the drag of the air. It harms players as the blows of creatures do, and
+other creatures on its way, never the one that threw it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `projectile` | text | refused | The projectile, a file of `projectiles/`: `name`, or `pack:name`. It is drawn as the item that it `shows`. At `speed`, with its `drag` and for as long as it `lasts_s`, 10 seconds at most, it must get as far as `reach` and two blocks. |
+| `speed` | number | refused | How fast it leaves, in blocks a second: 1 to 100. |
+| `spread` | number | allowed | How far it goes astray at most, in degrees: 0 to 45. |
+| `shots` | whole number, 0 to 255 | `1` | How many leave at once: 1 to 8. |
+| `apart` | number | allowed | How far apart these are, in degrees, 0 to 45: the first one straight, then one on each side. |
 
 ## WhenStruck
 
@@ -878,6 +947,34 @@ What a blow does to what a creature feels, whatever struck it.
 |---|---|---|---|
 | `trust` | number | allowed | How much more it trusts the player who struck it, or less under 0, as is usual: -100 to 100. |
 | `gauges` | list of [TakesGauge](#takesgauge) | allowed | What it does to its gauges, 8 at most. |
+| `back` | [StruckBack](#struckback) | allowed | What it does back to who struck it from near: what has spines pricks who bites it. |
+
+## StruckBack
+
+What a blow costs who strikes it. It is spared by what spares from the creature's own blows, and is itself no blow that
+another would answer.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `harm` | text | refused | The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`. |
+| `amount` | number | refused | How much it takes: above 0, to 1000. |
+| `within` | number | `0.8` | How far from its body the other's may be, in blocks: 0.1 to 6. Who strikes from farther, by a long weapon or by what flies, is not touched. |
+
+## CreatureStatus
+
+A status a creature has by itself.
+
+```ron
+statuses: [
+    (status: "mymod:burning", when: all([lit(least: 12), under_sky])),
+    (status: "mymod:rage", when: gauge(name: "life", under: 15)),
+]
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `status` | text | refused | Its name, a file of `rules/statuses/`: `name`, or `pack:name`. It has a `lasts_s`, of 2 at least: it is given again meanwhile, and goes that long after `when` no longer holds. |
+| `when` | [CreatureTest](#creaturetest) | refused | When it has it. |
 
 ## CreatureHome
 

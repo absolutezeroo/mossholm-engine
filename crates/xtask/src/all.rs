@@ -3,6 +3,8 @@
 //! them are told together at the end, with the files that changed. What the compiler and the tests say is kept in
 //! [`LOG`] too, without its colours, for who reads it later.
 //!
+//! The quality report comes last (`target/quality/diff.json`), which fails nothing.
+//!
 //! [`ci`](crate::ci) checks and writes nothing, as the CI does; this is for the working tree one is in.
 
 use std::fs::{self, File};
@@ -17,10 +19,11 @@ use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
     Result, cargo, codemap, content_report, engine_names, env_check, families, grow,
-    modding_surface, output, pack_reference, perf, protocol_check, script_api, workspace_root,
+    modding_surface, output, pack_reference, perf, protocol_check, quality, script_api,
+    workspace_root,
 };
 
-pub const USAGE: &str = "all\n  what follows a change: format, lint, every generated file written again (skills, families,\n  programs, configuration examples, code map, pack reference, script API, the pins of a new\n  protocol), the checks, the tests and the content report. Goes on after a step that fails, and\n  sums up at the end; what the compiler and the tests said is in target/all.log";
+pub const USAGE: &str = "all\n  what follows a change: format, lint, every generated file written again (skills, families,\n  programs, configuration examples, code map, pack reference, script API, the pins of a new\n  protocol), the checks, the tests, the content report and the quality report. Goes on after a\n  step that fails, and sums up at the end; what the compiler and the tests said is in target/all.log";
 
 /// Where the output of the long steps is kept, from the root of the repository.
 const LOG: &str = "target/all.log";
@@ -78,6 +81,7 @@ pub fn run(args: &[String]) -> Result<()> {
         check(&mut steps);
         test(&mut steps, &log);
         steps.step("content report", || content_report::run(&[]));
+        report_quality();
     }
 
     let (summary, all_well) = steps.summary();
@@ -137,6 +141,15 @@ fn test(steps: &mut Steps, log: &Mutex<File>) {
     steps.step("tests in the documentation", || {
         kept("test --doc --workspace --locked --no-fail-fast", log)?.0
     });
+}
+
+/// What the branch does to the shape of the code, for who reviews it: it judges nothing, so that nothing here makes the
+/// command fail, not even a base that git does not know.
+fn report_quality() {
+    println!("\nxtask: quality report");
+    if let Err(why) = quality::run(&["diff".to_owned()]) {
+        println!("xtask: no quality report: {why}");
+    }
 }
 
 /// The files that git sees changed, one a line, each with how.

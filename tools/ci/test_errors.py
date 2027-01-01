@@ -57,5 +57,55 @@ class Errors(unittest.TestCase):
         self.assertLess(len(found[0].splitlines()), 20)
 
 
+class Before(unittest.TestCase):
+    """What the run before had already is no news, and what cannot be told is not said to be new."""
+
+    def told_before(self, job, log_before, holds=True):
+        runs = {"workflow_runs": [
+            {"id": 3, "head_sha": "c", "status": "completed"},
+            {"id": 2, "head_sha": "b", "status": "in_progress"},
+            {"id": 1, "head_sha": "a", "status": "completed"},
+        ]}
+        answers = [runs, {"jobs": [job]}]
+        with mock.patch.object(errors, "asked", side_effect=answers), \
+                mock.patch.object(errors, "is_in", return_value=holds), \
+                mock.patch.object(errors, "log_of", return_value=log_before):
+            return errors.errors_before({"id": 3, "head_sha": "c"}, {"tests"})
+
+    def test_the_last_run_that_is_over_is_looked_at(self):
+        job = {"name": "tests", "conclusion": "failure"}
+        before, known = self.told_before(job, log("error: old", "  --> a.rs:1:2"))
+        self.assertEqual(before, "a")
+        self.assertTrue(errors.was_known("error: old\n  --> a.rs:7:2", known["tests"]))
+        self.assertFalse(errors.was_known("error: new\n  --> a.rs:1:2", known["tests"]))
+
+    def test_a_job_that_passed_makes_every_error_new(self):
+        _, known = self.told_before({"name": "tests", "conclusion": "success"}, "")
+        self.assertEqual(known["tests"], set())
+
+    def test_a_job_that_was_stopped_tells_nothing(self):
+        _, known = self.told_before({"name": "tests", "conclusion": "cancelled"}, "")
+        self.assertNotIn("tests", known)
+
+    def test_a_job_that_failed_without_a_known_error_tells_nothing(self):
+        _, known = self.told_before({"name": "tests", "conclusion": "failure"}, log("lost"))
+        self.assertNotIn("tests", known)
+
+    def test_the_run_of_another_branch_is_none_before(self):
+        before, known = self.told_before({"name": "tests", "conclusion": "success"}, "", holds=False)
+        self.assertEqual((before, known), (None, {}))
+
+    def test_a_test_that_fails_for_another_reason_is_not_new(self):
+        known = {errors.key_of("FAIL game a::b"), errors.key_of("thread 'a::b' (1) panicked at a.rs:1:1:\n    one")}
+        now = ["FAIL game a::b", "    thread 'a::b' (2) panicked at a.rs:1:1:\n    two", "FAIL game a::c"]
+        self.assertEqual(errors.new_among(now, known), ["FAIL game a::c"])
+
+    def test_what_changes_at_each_run_is_left_out(self):
+        one = "    thread 'a' (33351) panicked at crates/a/b.rs:16:5:\n    left"
+        other = "    thread 'a' (5380) panicked at crates\\a\\b.rs:18:5:\n    left"
+        self.assertEqual(errors.key_of(one), errors.key_of(other))
+
+
+
 if __name__ == "__main__":
     unittest.main()

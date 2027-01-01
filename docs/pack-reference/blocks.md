@@ -117,7 +117,7 @@ What an entry asks before it gives: all of it must hold.
 | `tool` | [LootTool](#loottool) | allowed | The tool that broke the block. Never so for a block that nobody broke. |
 | `state` | map from text to [Condition](#condition) | allowed | The values of the block's properties, one or a list of them each: `{"age": "7"}`. A block without the property does not have them. |
 | `by` | list of [Way](#way) | allowed | How the block went, one of them; left out, any way. |
-| `biomes` | list of text | allowed | The biomes of the place, by name, one of them: the land's or a cave's. |
+| `biomes` | list of text | allowed | The biomes of the place, by name, one of them: the land's or a cave's; or all those of the land in a group, `"#ns:tag"`. |
 | `not` | [LootWhen](#lootwhen) | allowed | What must not be so, written the same way. |
 
 ## LootTool
@@ -151,7 +151,7 @@ How a block went.
 | `unsupported` | What held it is gone. |
 | `washed` | A fluid took its place. |
 | `landed` | It fell where it cannot stay. |
-| `crushed` | A block that pushes crushed it, or one that fell on it. |
+| `crushed` | A block that pushes crushed it, one that fell on it, or a creature that broke it. |
 | `changed` | Time or a rule turned it into another, and said that it gives. |
 | `hunted` | Not a block: a creature, that another creature killed. |
 
