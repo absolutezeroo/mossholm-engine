@@ -1,0 +1,54 @@
+// Red hills, where a land is warm and very dry. Format: `docs/pack-reference/worldgen-fragments.md`. To see them on a map:
+// `cargo xtask world-report --with examples_land`.
+(
+    biomes: [
+        (
+            name: "examples_land:red_hills",
+            // Groups of the game's. What lives in the open and what is made for hot lands comes here too, and no
+            // file of the game names this region.
+            tags: ["mossholm_survival:open", "mossholm_survival:hot"],
+            // A box (`spread`) takes its own climates and moves no border outside it.
+            climate: (temperature: 0.3, humidity: -0.6, erosion: 0.25, spread: Some((temperature: 0.1, humidity: 0.1, erosion: 0.5))),
+            top: "mossholm_survival:coarse_dirt",
+            filler: "mossholm_survival:coarse_dirt",
+            // Under the top block, from the top down; then the land's own rock.
+            layers: [
+                (block: "mossholm_survival:coarse_dirt", thick: 2),
+                (block: "mossholm_survival:red_sandstone", thick: 12),
+            ],
+        ),
+    ],
+    fields: {
+        // Mounds up to 24 blocks high, whole in the region, and gone at a climate distance of 0.2 from it: no step
+        // where it ends.
+        "examples_land:mounds": product([
+            biome(name: "examples_land:red_hills", fade: 0.2),
+            spline(
+                of: noise(salt: Some("examples_land:mounds"), period: 140, octaves: 2),
+                points: [(x: -0.2, y: 0), (x: 0.6, y: 24)],
+            ),
+        ]),
+    },
+    // Added to the height the game gives, with what other packs add.
+    shape: [(slot: height, how: add, by: "examples_land:mounds")],
+    surface: [
+        // The high ground of every hot land, the game's too, is bare red rock.
+        (
+            name: "examples_land:red_tops",
+            priority: 2,
+            biomes: ["#mossholm_survival:hot"],
+            height: Some((80, 511)),
+            top: "mossholm_survival:red_sandstone",
+            filler: Some("mossholm_survival:red_sandstone"),
+        ),
+    ],
+    scatters: [
+        (
+            salt: "examples_land:agaves",
+            biomes: ["examples_land:red_hills"],
+            ground: ["mossholm_survival:coarse_dirt"],
+            chance: 0.02,
+            stacks: [(block: "mossholm_survival:agave", weight: 1)],
+        ),
+    ],
+)

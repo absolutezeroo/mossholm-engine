@@ -1596,6 +1596,7 @@ mod tests {
                 "examples_bank",
                 "examples_creatures",
                 "examples_hands",
+                "examples_land",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1615,6 +1616,7 @@ mod tests {
                 "examples_bank",
                 "examples_creatures",
                 "examples_hands",
+                "examples_land",
                 "examples_worn"
             ]
         );

@@ -1,6 +1,6 @@
 # Geography: overall design
 
-**Status: approved by the owner on 2027-01-01. No code yet.** The owner chose the approach (2) and the seven deliveries the same
+**Status: approved by the owner on 2027-01-01. Delivery 1 is written, not built nor run yet.** The owner chose the approach (2) and the seven deliveries the same
 day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes: delivery 1 is
 [`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md).
 
@@ -435,7 +435,7 @@ Answers to `docs/MODDING_SURFACE.md`, for the whole; each delivery brings its se
 
 | Delivery | Decision |
 |---|---|
-| 1 | Amend 0015: soil, tags of biomes, a climate that reads the land |
+| 1 | Amend 0015: layers under the top block, tags of biomes, a climate that reads the land (written) |
 | 2 | Amend 0015 and 0016: local places; ranks of fields; what the pass keeps and who reads it; arms at one level |
 | 3 | New: geology apart from the surface, and its cost in chunks |
 | 5 | New: pieces and sites; marks of a generated chunk, and loot drawn at the first opening |

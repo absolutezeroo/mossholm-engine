@@ -10,6 +10,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 2. **New world.** The choice of the game and of its packs; then the world in the list.
 3. **Land.** Walk or fly over plains, forests, mountains and a cherry grove: size of the biomes, how
    thick the forests are, the shape of the trees and their leaves.
+3b. **The mountains** (`docs/specs/geography.md`, delivery 1), neither built nor tested yet; in a new world. From a lowland, walk
+    up to a snowy peak: foothills, a meadow in flower or a wood of spruces, patches of snow, then snow; it is colder as one goes up, and never
+    sand beside snow. A range seen from 300 blocks: its outline is a mountain's, not a heap of hills. Steep sides are bare rock, and a
+    river up there has gravel under it, never snow. Ibex, marmots and goats live there; iron shows near the surface. Snow falls where it lies.
+3c. **The lowlands**: dunes in the desert, that end where it does; flat-topped steps in the savanna; eyes down in an oak wood, a
+    birch wood and a dark one, each has its own floor. Boulders here and there, none that floats.
+3d. **A world made before**: its land is as it was up to the last chunk, and ibex still come in its mountains.
+3e. **From afar**: fly towards a mountain: its colours and its snow line do not change as the full chunks replace the far view.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

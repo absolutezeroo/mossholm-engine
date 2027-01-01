@@ -536,6 +536,21 @@ Owner runs: `cargo xtask pack-reference`, `cargo xtask codemap`, `cargo xtask mo
 - Gate B holds, and the owner has walked the list of `OWNER_CHECKS.md`.
 - A world made before opens, with its land as it was and ibex in its mountains.
 
+## As built
+
+What was decided while writing, where the plan said otherwise or nothing:
+
+- `soil` is `layers` (see task 3): the engine may not say a word of the game.
+- The bed of a river is asked before the other surface rules (`priority: 10`), or snow and bare rock would have covered the beds of the
+  high rivers.
+- The land has 139 nodes with the relief of two regions; the limit was 128. It is 256, and a program of fields runs on 40, 128 or 256
+  registers, so that the climate alone, 34 operations now, stays on the small file.
+- Dunes and terraces are 0 along the coast (`inland`), or they would have made islets; the patches of ground start at height 3, or
+  they would have covered the beaches.
+- `savanna_heart` looks at the birch forest too, which the savanna touches.
+- Form of names: `where.biomes` of `world/spawns/` refused `#`; it takes a tag now.
+- The example's red rock starts at 80 blocks, which the hot lowlands hardly reach: it shows the rule, seldom the rock.
+
 ## Left for later
 
 - Foothills and edges of woods drawn by what is near on the ground: local places, delivery 2.

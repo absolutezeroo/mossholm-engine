@@ -333,13 +333,15 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one (`MS-37`).
+  A biome that a field weighs (`biome(name: ..)`: the dunes of the desert, the terraces of the savanna and their neighbours) is taken away with
+  that field written over, or the land is refused.
 - **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
   loaded chunk with `blocks.set`.
 - **Shown**: tints of the biomes, by packs.
 - **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
-- **Example**: none: no example has a fragment
-- **Holes**: `MS-11`, `MS-37`
+- **Example**: `content/examples_land`
+- **Holes**: `MS-37`
 
 ### Screens and menus
 
