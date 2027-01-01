@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::LoadError;
 use crate::blocks::{LoadedPacks, PackSource, load_packs};
