@@ -510,6 +510,8 @@ impl CoursePlan {
                 })
                 .collect()
         };
+        // Distances are to straight lines, and a bend cuts the corner of two of them: a right angle by so much.
+        let apart = apart + 0.3 * self.grid as f32;
         let coast = mouths::Coast {
             seed: self.seed,
             courses: &courses,

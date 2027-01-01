@@ -18,6 +18,9 @@ const SQUARE: i32 = 64;
 const CORNERS: usize = (2 * WORLD_HALF_EXTENT / SQUARE) as usize + 1;
 /// Values a corner keeps.
 const VALUES: usize = CourseValue::ALL.len();
+/// The place of [`CourseValue::Mouth`] in it, and the most it grows from a corner to the next, in blocks.
+const MOUTH: usize = 3;
+const LEAP: u16 = 1024;
 /// Parts of a block a corner keeps, and the lowest level it can.
 const PARTS: f32 = 4.0;
 const LOWEST: f32 = -8192.0;
@@ -140,7 +143,27 @@ impl Near {
                 kept(values)
             })
             .collect();
-        Self { corners }
+        let mut near = Self { corners };
+        near.soften_mouths();
+        near
+    }
+
+    /// Keeps the way to the end from leaping within one square: from a course near its own end to a pool, which
+    /// has none, whatever number a field looks for would be crossed right beside the corner, all along the
+    /// square's side, as if ruled.
+    fn soften_mouths(&mut self) {
+        let was: Vec<u16> = self.corners.iter().map(|corner| corner[MOUTH]).collect();
+        for (i, corner) in self.corners.iter_mut().enumerate() {
+            let (column, row) = (i % CORNERS, i / CORNERS);
+            let around = |at: usize| at.saturating_sub(1)..=(at + 1).min(CORNERS - 1);
+            let beside = around(row).flat_map(|row| {
+                let columns = around(column);
+                columns.map(move |column| column + row * CORNERS)
+            });
+            let least = beside.filter_map(|at| was.get(at)).min();
+            let most = least.map_or(u16::MAX, |least| least.saturating_add(LEAP));
+            corner[MOUTH] = corner[MOUTH].min(most);
+        }
     }
 
     /// In [`CourseValue::ALL`]'s order, in block column `(x, z)`; outside the world, as at its edge.

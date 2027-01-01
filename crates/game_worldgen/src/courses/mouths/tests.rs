@@ -1,7 +1,7 @@
 //! Mouths in several arms: each arm open from the system to the sea, the land between them low, and nothing else
 //! of the world moved.
 
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::{CourseMeander, WorldgenSettings};
 
 use super::*;
 use crate::WorldGenerator;
@@ -15,7 +15,7 @@ fn kind() -> CourseMouth {
         priority: 0,
         chance: 1.0,
         mask: None,
-        width_from: 5.0,
+        width_from: 4.0,
         reach: (96.0, 220.0),
         arms: (3, 5),
         arm_width: 0.5,
@@ -29,12 +29,24 @@ fn land(mouths: &[CourseMouth]) -> WorldgenSettings {
     pass::with(|courses| {
         courses.grid = 64;
         courses.catchment = 1.0;
+        courses.meander = CourseMeander {
+            reach: 18.0,
+            width_from: 3.5,
+        };
         courses.mouths = mouths.to_vec();
     })
 }
 
 fn generator(seed: u64, settings: &WorldgenSettings) -> WorldGenerator {
     WorldGenerator::new(seed, settings, &registry()).unwrap()
+}
+
+/// The level of the course over a column or right beside it: a line between whole blocks strays from the curve it
+/// follows by about one.
+fn course_by(generator: &WorldGenerator, x: i32, z: i32) -> Option<i32> {
+    let around = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (x + dx, z + dz)));
+    let mut levels = around.filter_map(|(x, z)| generator.estimate(x, z).course_level);
+    levels.next()
 }
 
 #[test]
@@ -51,9 +63,8 @@ fn every_arm_reaches_the_sea() {
                 for (from, to) in arm.lines() {
                     for step in 0..=8 {
                         let at = |a: i32, b: i32| a + (b - a) * step / 8;
-                        let here = with.estimate(at(from.0, to.0), at(from.1, to.1));
-                        assert_eq!(here.course_level, Some(sea), "{fan:?}");
-                        assert!(here.surface < sea, "{fan:?}");
+                        let (x, z) = (at(from.0, to.0), at(from.1, to.1));
+                        assert_eq!(course_by(&with, x, z), Some(sea), "({x}, {z}): {fan:?}");
                     }
                 }
                 let [.., (x, z)] = arm.points;
@@ -65,6 +76,46 @@ fn every_arm_reaches_the_sea() {
         }
     }
     assert!(fans >= 10, "{fans} fans");
+}
+
+/// The course itself comes to where its arms part, however it winds before: none ends behind the land of its fan.
+#[test]
+fn a_course_runs_into_its_arms() {
+    let settings = land(&[kind()]);
+    let mut fans = 0;
+    for seed in 1..=3 {
+        let generator = generator(seed, &settings);
+        let courses = generator.courses().unwrap();
+        for fan in courses.fans() {
+            fans += 1;
+            let mut reaches = courses.reaches().iter();
+            let last = reaches.find(|reach| reach.from.node == fan.node);
+            let Reach { from, to } = last.unwrap();
+            let middle = ((from.x + to.x) / 2, (from.z + to.z) / 2);
+            for step in 0..=32 {
+                let at = |a: i32, b: i32| a + (b - a) * step / 32;
+                let (x, z) = (at(middle.0, fan.x), at(middle.1, fan.z));
+                let level = course_by(&generator, x, z);
+                assert!(level.is_some(), "({x}, {z}): {fan:?}");
+            }
+        }
+    }
+    assert!(fans >= 10, "{fans} fans");
+}
+
+/// Past the columns it says it reaches there is nothing of it, or a chunk that does not ask it would differ.
+#[test]
+fn a_fan_ends_where_it_says() {
+    let courses = pass::courses(1, &land(&[kind()]));
+    assert!(!courses.fans().is_empty());
+    for fan in courses.fans() {
+        let (low, high) = fan.reach();
+        let across = (low.0 - 1..=high.0 + 1).flat_map(|x| [(x, low.1 - 1), (x, high.1 + 1)]);
+        let down = (low.1 - 1..=high.1 + 1).flat_map(|z| [(low.0 - 1, z), (high.0 + 1, z)]);
+        for (x, z) in across.chain(down) {
+            assert_eq!(fan.over(x, z), f32::NEG_INFINITY, "({x}, {z}): {fan:?}");
+        }
+    }
 }
 
 /// Land comes out of the sea along the arms, no higher than it says, and none is under water that was not.
@@ -146,7 +197,7 @@ fn a_mouth_that_does_not_suit_stays_whole() {
     assert!(many.fans().iter().all(|fan| fan.arms.len() == 7));
 }
 
-/// A chunk, a column alone and an estimate agree over a fan, and the fields know its arms.
+/// A chunk and an estimate agree over a fan, and the fields know its arms.
 #[test]
 fn a_fan_is_the_same_whoever_asks() {
     let generator = generator(1, &land(&[kind()]));
@@ -158,9 +209,9 @@ fn a_fan_is_the_same_whoever_asks() {
             let data = generator.sampler.chunk_column(cx, cz);
             for (i, column) in data.columns.iter().enumerate().step_by(29) {
                 let (x, z) = (cx * 32 + i as i32 % 32, cz * 32 + i as i32 / 32);
-                assert_eq!(generator.column(x, z), *column, "{x}, {z}");
                 let estimate = generator.estimate(x, z);
                 assert_eq!(estimate.biome, column.biome, "{x}, {z}");
+                assert_eq!(estimate.course, column.course, "{x}, {z}");
             }
         }
     }

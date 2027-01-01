@@ -234,6 +234,14 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.pools", |c| {
             c.pools = (0..17).map(|i| alone(&format!("t:p{i}"))).collect();
         }),
+        ("courses.pools", |c| {
+            let crowded = |name: &str| CoursePool {
+                cell: 128,
+                chance: 0.7,
+                ..alone(name)
+            };
+            c.pools = ["t:a", "t:b", "t:c"].map(crowded).to_vec();
+        }),
         ("courses.pools[0].name", |c| c.pools = vec![alone("")]),
         ("courses.pools[0].name", |c| {
             c.heads[0].name = "t:twice".into();

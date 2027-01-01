@@ -268,6 +268,15 @@ fn what_the_fluid_is_like_has_bounds() {
     assert_eq!(of("distance", fluid), (0.0, 256.0));
     // Cut 12 under the level at most, and never under the sea.
     assert_eq!(of("level", fluid), (-7.0, 80.0));
+    // A pool without a course lies on the land, as high as the shape may be.
+    let mut strewn = courses.clone();
+    let pool = r#"(name: "t:pool", cell: 512, radius: (3, 9), depth: 2, uneven: 2)"#;
+    strewn.pools = vec![crate::parse_ron(pool).unwrap()];
+    let strewn = KnownCourses {
+        courses: Some(&strewn),
+        ..fluid
+    };
+    assert_eq!(of("level", strewn), (-7.0, 100.0));
     assert_eq!(of("width", fluid), (0.0, 64.0));
     assert_eq!(of("mouth", fluid), (0.0, 65_535.0));
     // Without courses, what there is far from all of them: a pack may take them away.

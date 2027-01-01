@@ -65,7 +65,7 @@ impl Taken {
         }
         for fan in courses.fans() {
             for (from, to) in fan.lines() {
-                taken.add(from, to, fan.land_to(), system(fan.node));
+                taken.add(from, to, fan.half(), system(fan.node));
             }
         }
         taken

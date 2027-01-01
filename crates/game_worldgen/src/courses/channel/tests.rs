@@ -269,10 +269,19 @@ fn the_banks_end_at_the_blend() {
 
 /// Slow courses one after the other, then one that goes down.
 fn slow() -> Courses {
-    let places = [(0, 300), (10, 232), (-6, 170), (4, 104), (0, 40), (12, -24)];
+    // The last one, to the sea, is straight.
+    let places = [
+        (0, 370),
+        (0, 300),
+        (10, 232),
+        (-6, 170),
+        (4, 104),
+        (0, 40),
+        (12, -24),
+    ];
     let stops: Vec<Stop> = places
         .into_iter()
-        .zip([3, 3, 3, 3, 6, 6])
+        .zip([3, 3, 3, 3, 3, 6, 6])
         .zip(1..)
         .map(|((at, level), node)| stop(node, at, level, 8.0))
         .collect();

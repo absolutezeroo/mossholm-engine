@@ -179,6 +179,8 @@ pub struct WorldgenSettings {
     /// What changes the `shape` once the courses are found, by fields that may read them
     /// (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order
     /// but its own, before a course digs its bed; where the courses go does not depend on it. At most 64.
+    /// A `raise` beside a course raises the floor of the sea beyond its mouth too, and may shut it in: give it a
+    /// `mask` that is 0 where the land is low.
     #[serde(default)]
     pub course_relief: Vec<ShapeChange>,
     /// Features (ADR 0015 amendment of 2026-12-20); left out, none.

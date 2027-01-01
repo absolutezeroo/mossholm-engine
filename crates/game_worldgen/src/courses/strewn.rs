@@ -91,38 +91,40 @@ pub(super) fn pools(
     for (i, kind) in kinds.iter().enumerate() {
         for (middle, mut draws) in kind.tries(seed) {
             let (least, most) = kind.shape.radius;
-            let radius = least + (most - least) * draws.next();
-            let fits = [radius, 0.5 * (least + radius), least]
-                .into_iter()
-                .find_map(|radius| {
-                    let around = |blocks: f32| COMPASS.map(|way| beside(middle, way, blocks));
-                    let far = radius + apart;
-                    if !taken.is_clear(middle, far, ALONE) {
-                        return None;
-                    }
-                    let floods = |&(x, z): &(i32, i32)| courses.floods(x, z);
-                    if around(radius).iter().chain(&around(far)).any(floods) {
-                        return None;
-                    }
-                    let mut places = [middle; PLACES];
-                    let edges = around(0.5 * radius).into_iter().chain(around(radius));
-                    for (place, edge) in places.iter_mut().skip(1).zip(edges) {
-                        *place = edge;
-                    }
-                    let heights = land(&places);
-                    if heights.iter().any(|[was, is]| (was - is).abs() >= 1.0) {
-                        return None;
-                    }
-                    let heights = heights.iter().map(|[_, is]| is.floor() as i32);
-                    let low = heights.clone().fold(i32::MAX, i32::min);
-                    let high = heights.fold(i32::MIN, i32::max);
-                    let level = low - 1;
-                    (level > sea_level && (high - low) as f32 <= kind.shape.uneven)
-                        .then_some((radius, level))
-                });
-            let Some((radius, level)) = fits else {
+            let drawn = least + (most - least) * draws.next();
+            let fit = |radius: f32| -> Option<(f32, i32)> {
+                let around = |blocks: f32| COMPASS.map(|way| beside(middle, way, blocks));
+                let far = radius + apart;
+                if !taken.is_clear(middle, far, ALONE) {
+                    return None;
+                }
+                let mut places = [middle; PLACES];
+                let edges = around(0.5 * radius).into_iter().chain(around(radius));
+                for (place, edge) in places.iter_mut().skip(1).zip(edges) {
+                    *place = edge;
+                }
+                let floods = |&(x, z): &(i32, i32)| courses.floods(x, z);
+                let beyond = [radius + 0.5 * apart, far].map(around);
+                if places.iter().chain(beyond.iter().flatten()).any(floods) {
+                    return None;
+                }
+                let heights = land(&places);
+                if heights.iter().any(|[was, is]| (was - is).abs() >= 1.0) {
+                    return None;
+                }
+                let heights = heights.iter().map(|[_, is]| is.floor() as i32);
+                let low = heights.clone().fold(i32::MAX, i32::min);
+                let high = heights.fold(i32::MIN, i32::max);
+                let level = low - 1;
+                (level > sea_level && (high - low) as f32 <= kind.shape.uneven)
+                    .then_some((radius, level))
+            };
+            // The smallest first: most places suit none, and are then asked once.
+            let Some(smallest) = fit(least) else {
                 continue;
             };
+            let larger = [drawn, 0.5 * (least + drawn)];
+            let (radius, level) = larger.into_iter().find_map(fit).unwrap_or(smallest);
             taken.add(middle, middle, radius, ALONE);
             found.push(Pool {
                 node: Pool::ALONE,

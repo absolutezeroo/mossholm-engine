@@ -9,7 +9,7 @@ use super::*;
 use crate::WorldGenerator;
 use crate::tests::{registry, settings};
 
-mod relief;
+pub(super) mod relief;
 
 /// The frozen land's courses on a coarse grid.
 pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings {
