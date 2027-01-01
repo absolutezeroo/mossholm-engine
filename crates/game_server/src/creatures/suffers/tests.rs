@@ -3,7 +3,7 @@
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
-use super::super::statuses::tests::bodies;
+use super::super::statuses::tests::{bodies, bodies_with};
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, sea, shipped, shipped_and};
 use super::*;
 use crate::creatures::{HowLoud, Perils};
@@ -147,6 +147,30 @@ fn a_block_that_comes_harms_one_that_was_there() {
     place.creatures.wake_around([under]);
     place.lives(2, false);
     assert_eq!(place.life(id), 9000);
+}
+
+/// A block that seldom harms does not shield one that rests on it from a fluid that comes and does it often.
+#[test]
+fn a_slow_block_shields_none_from_a_fluid_that_comes() {
+    const MAGMA: &str = "mossholm_survival:magma_block";
+    let mut place = Place::new();
+    place.rules = bodies_with(|rules| {
+        for state in rules.touch.get_mut(MAGMA).unwrap() {
+            state.hurts.as_mut().unwrap().every_ms = 60_000;
+        }
+    });
+    let magma = place.block(MAGMA);
+    place.world.set_block(BlockPos::new(0, -1, 0), magma);
+    let id = place.put("dummy", 0);
+    place.lives(2 * TICK_HZ, false);
+    assert_eq!(place.life(id), 9000, "once a minute");
+
+    let (cell, lava) = (BlockPos::new(0, 0, 0), place.block(LAVA));
+    place.world.set_fluid(cell, lava);
+    place.creatures.wake_around([cell]);
+    place.lives(2, false);
+    assert!(place.life(id) <= 5000, "{}", place.life(id));
+    assert_eq!(place.creatures.burns.len(), 1);
 }
 
 /// A fluid harms, and gives what its file says until another ends it.

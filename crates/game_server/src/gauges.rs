@@ -46,7 +46,7 @@ pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::{Dead, boxes_of_living};
 pub(crate) use explain::{Explains, shown};
 pub(crate) use given::{GivenKinds, ItemsGive, with_given};
-pub(crate) use harm::{BodyRules, Where, WorldHarm, harms_landing, harms_there};
+pub(crate) use harm::{BodyRules, HarmWaits, Where, WorldHarm, harms_landing, harms_there};
 use harm::{Harmed, Hit, Killer};
 use news::Ends;
 pub(crate) use news::{Became, News, Source, Struck, Why};

@@ -595,9 +595,10 @@ harm `Harmed::take` let through since the last tick, or, each second, the one th
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
-world's ids. In a tick, of each kind what takes the most as time passes harms (`Hit::outdoes`), and that kind waits its time (the `every_ms` of the
+world's ids. In a tick, of each kind what takes the most as time passes harms (`WorldHarm::outdoes`), and that kind waits its time (the `every_ms` of the
 block or of the fluid, which takes at once what that time is worth of its `damage` a second) before it may
-again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
+again (`HarmWaits`, which creatures share). What outdoes the harm that struck comes through its wait, which goes on: a
+slow block shields nobody from a fast fluid, and going from one to the other has neither strike more often. A fall harms as it lands, less
 what the block under it `cushions`. A glide ends a fall in the ticks it comes down no faster than its body glides, not
 while it still slows. Through blocks (noclip), nothing touches.
 

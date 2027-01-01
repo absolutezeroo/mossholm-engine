@@ -843,8 +843,8 @@ none is named. One `network` per kind, 4 at most. Per type (root list only).
 It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
 collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `rules/harms/`; `amount`: how
 much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
-same body again, all the blocks of that harm together; `sneaking_safe` (false): a body that
-sneaks takes none.
+same body again, all the blocks of that harm together, but for what takes more as time passes;
+`sneaking_safe` (false): a body that sneaks takes none.
 
 | Field | Value | Left out |
 |---|---|---|

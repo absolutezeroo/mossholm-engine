@@ -645,3 +645,54 @@ fn what_drowns_is_told_each_second() {
     let apart = |pair: &[u64]| pair[1] - pair[0] == SECOND;
     assert!(told.windows(2).all(apart), "{told:?}");
 }
+
+/// Whoever goes to and fro between the two is harmed by each at its own pace.
+#[test]
+fn a_fast_fluid_does_not_end_the_wait_of_a_slow_block() {
+    let mut game = Game::with_rules("magma_block", |rules| {
+        let lava = rules.fluids.get_mut("mossholm_survival:lava").unwrap();
+        lava.contact.every_ms = 100;
+        let states = (rules.touch.get_mut("mossholm_survival:magma_block")).unwrap();
+        for state in states {
+            let hurts = state.hurts.as_mut().unwrap();
+            (hurts.amount, hurts.every_ms) = (2000, 10_000);
+        }
+    });
+    let (before, cell) = (game.life(), BlockPos::new(0, 0, 0));
+    for _ in 0..10 {
+        game.set(cell, "lava");
+        game.stands(1);
+        let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+        world.set_fluid(cell, BlockId::AIR);
+        game.stands(1);
+    }
+    // It waits three ticks, and is there every other one: once in four.
+    assert_eq!(game.life(), before - 5 * 800);
+}
+
+/// What waits is what strikes as much or less: of one kind, the stronger comes through the wait of the weaker, which
+/// goes on.
+#[test]
+fn a_harm_waits_for_no_weaker_one() {
+    let harm = |kind, amount, every| WorldHarm {
+        kind,
+        amount,
+        every,
+    };
+    let (slow, fast, other) = (harm(0, 2000, 300), harm(0, 800, 3), harm(1, 1, 3));
+    let mut waits = HarmWaits::default();
+    waits.begin(slow, 10);
+    assert_eq!(waits.until(slow), Some(310));
+    assert_eq!(waits.until(other), None, "another kind");
+    assert_eq!(waits.until(fast), None);
+    waits.begin(fast, 11);
+    assert_eq!(waits.until(fast), Some(14));
+    assert_eq!(waits.until(slow), Some(310), "its own wait, the longer");
+    waits.end(13);
+    assert_eq!(waits.until(fast), Some(14));
+    waits.end(14);
+    assert_eq!(waits.until(fast), None);
+    assert_eq!(waits.until(slow), Some(310));
+    waits.end(310);
+    assert_eq!(waits, HarmWaits::default());
+}

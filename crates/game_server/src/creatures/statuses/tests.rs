@@ -1,5 +1,6 @@
 //! What a status does to a creature, how long, and what follows it.
 
+use game_content::blocks::ServerRules;
 use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, GAME_STATUS_FILES};
 use game_sim::GaugeNames;
@@ -48,7 +49,13 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
 
 /// What the game's blocks, fluids and harms do to a body, with the statuses above beside its own.
 pub(in crate::creatures) fn bodies() -> BodyRules {
-    let loaded = game_content::test_support::shipped();
+    bodies_with(|_| {})
+}
+
+/// The same, once `change` has changed what the blocks and the fluids do.
+pub(in crate::creatures) fn bodies_with(change: impl FnOnce(&mut ServerRules)) -> BodyRules {
+    let mut loaded = game_content::test_support::shipped();
+    change(&mut loaded.rules);
     let manifest = loaded.manifest(GAME_PACK_ID).unwrap();
     let harms = HarmSource {
         dir: GAME_DIR,

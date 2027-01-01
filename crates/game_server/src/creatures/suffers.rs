@@ -12,7 +12,7 @@ use game_voxel::SubBlockPos;
 
 use super::harmed::DiesOf;
 use super::{Creature, Creatures, Kinds, Land};
-use crate::gauges::{BodyRules, Where, WorldHarm, harms_landing, harms_there};
+use crate::gauges::{BodyRules, HarmWaits, Where, WorldHarm, harms_landing, harms_there};
 
 /// Every how many ticks what one that moves touches is looked at: it goes less than a block meanwhile.
 const LOOKED_EVERY: u64 = 5;
@@ -24,8 +24,8 @@ const GIVEN_EVERY: u64 = TICK_HZ as u64;
 #[derive(Clone, PartialEq, Debug, Default)]
 pub(super) struct Suffers {
     fall: Fall,
-    /// The kinds that harmed it where it is, each with the first tick it may again.
-    next: Vec<(u16, u64)>,
+    /// What harmed it where it is, and may not yet again.
+    waits: HarmWaits,
     /// When it is looked at again, as noted in [`Creatures::burns`].
     again: Option<u64>,
 }
@@ -143,17 +143,14 @@ impl Creatures {
             sneaks: state.movement.prev_buttons & MoveInput::SNEAK != 0,
             fluid: contact.map(|contact| contact.fluid),
         };
-        suffers.next.retain(|(_, next)| now < *next);
+        suffers.waits.end(now);
         let spared = spares(state.pos);
         let (mut harms, mut again) = (Vec::new(), None::<u64>);
         for harm in harms_there(rules, &place) {
-            let waits = suffers.next.iter().find(|(kind, _)| *kind == harm.kind);
-            let next = match waits {
-                Some((_, next)) => *next,
-                None => now + u64::from(harm.every.max(1)),
-            };
+            let waits = suffers.waits.until(harm);
+            let next = waits.unwrap_or_else(|| harm.next(now));
             if waits.is_none() && !spared {
-                suffers.next.push((harm.kind, next));
+                suffers.waits.begin(harm, now);
                 harms.push(harm);
             }
             again = Some(again.map_or(next, |again| again.min(next)));

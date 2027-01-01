@@ -97,15 +97,6 @@ pub(super) struct Hit {
     pub source: Source,
 }
 
-impl Hit {
-    /// Whether it takes more than `other` as time passes; of two that take as much, whether it takes more at once.
-    fn outdoes(&self, other: &Self) -> bool {
-        // So much each so many ticks, the two brought to the same number of ticks.
-        let over = |hit: &Self, ticks: u32| i64::from(hit.amount) * i64::from(ticks.max(1));
-        (over(self, other.every), self.amount) > (over(other, self.every), other.amount)
-    }
-}
-
 /// Where a body is, and what it does.
 pub(crate) struct Where<'a> {
     pub world: &'a VoxelWorld,
@@ -149,8 +140,7 @@ pub(crate) struct Harmed {
     fall: Fall,
     /// It was flying as it lost the right to: the fall that follows does nothing ([`Self::spare_fall`]).
     spared: bool,
-    /// The kinds that harmed it, each with the first tick it may again.
-    next: Vec<(u16, u64)>,
+    waits: HarmWaits,
     /// The part of each kind of harm its statuses take away, in hundredths.
     pub(super) resists: Vec<(u16, u8)>,
     /// The statuses its harms give, each once, until they are given.
@@ -198,18 +188,17 @@ impl Harmed {
         at: &Where<'_>,
         now: u64,
     ) -> bool {
-        // Ended first: a kind long done harming is not kept.
-        self.next.retain(|(_, next)| now < *next);
+        self.waits.end(now);
         let mut took = false;
         for hit in self.fallen(rules, at) {
             took |= self.take(rules, gauges, held, hit, now, false);
         }
         for hit in hits(rules, at) {
-            if self.next.iter().any(|(kind, _)| *kind == hit.kind) {
+            if self.waits.until(hit.into()).is_some() {
                 continue;
             }
             if self.take(rules, gauges, held, hit, now, false) {
-                self.next.push((hit.kind, now + u64::from(hit.every)));
+                self.waits.begin(hit.into(), now);
                 took = true;
             }
         }
@@ -344,6 +333,47 @@ pub(crate) struct WorldHarm {
     pub every: u32,
 }
 
+impl WorldHarm {
+    /// Whether it takes more than `other` as time passes; of two that take as much, whether it takes more at once.
+    fn outdoes(self, other: Self) -> bool {
+        // So much each so many ticks, the two brought to the same number of ticks.
+        let over = |harm: Self, ticks: u32| i64::from(harm.amount) * i64::from(ticks.max(1));
+        (over(self, other.every), self.amount) > (over(other, self.every), other.amount)
+    }
+
+    /// The first tick it may harm again, once it has in `now`.
+    pub(crate) fn next(self, now: u64) -> u64 {
+        now + u64::from(self.every.max(1))
+    }
+}
+
+/// The harms of the world that struck a body, each with the first tick it may again. Of one kind, each outdoes those before
+/// it: no more are kept than differ in what they take.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct HarmWaits(Vec<(WorldHarm, u64)>);
+
+impl HarmWaits {
+    /// Those over by `now` are kept no longer.
+    pub(crate) fn end(&mut self, now: u64) {
+        self.0.retain(|(_, next)| now < *next);
+    }
+
+    /// The first tick `harm` may strike, if it waits: for those of its kind that struck, but for one it outdoes. A block
+    /// that seldom harms would else shield, for as long as it waits, whoever goes from it into a fluid that does it often.
+    pub(crate) fn until(&self, harm: WorldHarm) -> Option<u64> {
+        (self.0.iter())
+            .filter(|(struck, _)| struck.kind == harm.kind && !harm.outdoes(*struck))
+            .map(|(_, next)| *next)
+            .max()
+    }
+
+    /// `harm` strikes in `now`, and waits from then on. What it came through waits on as well, or going to and fro
+    /// between the two would have both strike at the pace of the faster.
+    pub(crate) fn begin(&mut self, harm: WorldHarm, now: u64) {
+        self.0.push((harm, harm.next(now)));
+    }
+}
+
 impl From<Hit> for WorldHarm {
     fn from(hit: Hit) -> Self {
         Self {
@@ -429,7 +459,7 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
         return hits;
     }
     let mut add = |hit: Hit| match hits.iter_mut().find(|other| other.kind == hit.kind) {
-        Some(other) if hit.outdoes(other) => *other = hit,
+        Some(other) if WorldHarm::from(hit).outdoes((*other).into()) => *other = hit,
         Some(_) => {}
         None => hits.push(hit),
     };
