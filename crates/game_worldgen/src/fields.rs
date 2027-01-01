@@ -173,8 +173,8 @@ impl<const OUT: usize> Program<OUT> {
     /// The outputs in each of the block columns `(xs[i], zs[i])`.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
         match self.operations.len() {
-            ..=FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs),
-            ..=MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs),
+            count if count <= FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs),
+            count if count <= MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs),
             _ => self.run_on::<N, MAX_FIELD_NODES>(xs, zs),
         }
     }

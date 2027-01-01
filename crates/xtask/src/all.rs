@@ -67,7 +67,8 @@ pub fn run(args: &[String]) -> Result<()> {
     steps.step("format", || cargo(&["fmt", "--all"]));
     let mut builds = true;
     steps.step("lint", || {
-        let lint = "clippy --workspace --all-targets --locked -- -D warnings";
+        // Past a crate that fails, those that do not need it: all there is to mend is told at once.
+        let lint = "clippy --workspace --all-targets --locked --keep-going -- -D warnings";
         let (done, said) = kept(lint, &log)?;
         builds = done.is_ok() || !has_compile_error(&said);
         done
