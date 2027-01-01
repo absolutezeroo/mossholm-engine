@@ -1,16 +1,17 @@
 //! Voxel world as seen by the simulation.
 
+mod chunks;
 mod fields;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
 use game_content::{
     gauges::GaugeTable, items::ItemRegistry, recipes::RecipeTable, skies::PackSkies,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, LocalPos};
 
+use chunks::{Chunks, LoadedChunk};
 use fields::FieldCells;
 pub use fields::{MOST_FIELDS, within_field};
 
@@ -43,7 +44,8 @@ pub struct Recipes(pub RecipeTable);
 
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///
-/// `BTreeMap` rather than `HashMap`: deterministic iteration order (INV-05).
+/// A chunk is one entry of a hash table, with all its layers, so that a cell costs one lookup. Its
+/// order never shows (INV-05): [`Self::chunk_positions`] sorts.
 ///
 /// Each chunk is behind an `Arc`, so work that needs a snapshot (a client mesh task, later a
 /// server save or compression task) shares it for the cost of a reference count instead of
@@ -67,11 +69,7 @@ pub struct Recipes(pub RecipeTable);
 /// ([`Self::follow_fields`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
-    chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
-    /// The second parts of the chunks holding a mixed cell (air elsewhere in them).
-    seconds: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
-    /// The fluids of the chunks holding one (air elsewhere in them).
-    fluids: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
+    chunks: Chunks,
     /// The blocks that draw or push away what is around them, of the first parts alone.
     fields: FieldCells,
 }
@@ -80,25 +78,21 @@ impl VoxelWorld {
     /// Block at `pos`, or `None` if its chunk is not loaded.
     pub fn block(&self, pos: BlockPos) -> Option<BlockId> {
         let (chunk, local) = pos.split();
-        self.chunks.get(&chunk).map(|c| c.get(local))
+        self.chunks.get(chunk).map(|c| c.blocks.get(local))
     }
 
     /// The second part of the cell at `pos`, if it holds one.
     pub fn second(&self, pos: BlockPos) -> Option<BlockId> {
-        let (chunk, local) = pos.split();
-        self.seconds
-            .get(&chunk)
-            .map(|layer| layer.get(local))
+        self.cell(pos)
+            .map(|cell| cell.second)
             .filter(|second| *second != BlockId::AIR)
     }
 
     /// The cell at `pos` (its block, and its second part when mixed), or `None` if its chunk
     /// is not loaded.
     pub fn cell(&self, pos: BlockPos) -> Option<Cell> {
-        Some(Cell {
-            first: self.block(pos)?,
-            second: self.second(pos).unwrap_or(BlockId::AIR),
-        })
+        let (chunk, local) = pos.split();
+        self.chunks.get(chunk).map(|c| c.cell(local))
     }
 
     /// Writes `cell` at `pos` (both parts; `cell` normalized by the caller,
@@ -106,14 +100,7 @@ impl VoxelWorld {
     /// nothing) if its chunk is not loaded. The second layer is created with the first mixed
     /// cell of the chunk.
     pub fn set_cell(&mut self, pos: BlockPos, cell: Cell) -> Option<Cell> {
-        let old = self.cell(pos)?;
-        let (chunk, local) = pos.split();
-        self.set_first(pos, cell.first);
-        if cell.second != old.second {
-            let layer = self.seconds.entry(chunk).or_default();
-            Arc::make_mut(layer).set(local, cell.second);
-        }
-        Some(old)
+        self.write_parts(pos, cell).map(|(old, ..)| old)
     }
 
     /// [`Self::set_cell`], then the one rule of a block written where a fluid lies (ADR 0047):
@@ -126,12 +113,12 @@ impl VoxelWorld {
         pos: BlockPos,
         cell: Cell,
     ) -> Option<(Cell, [BlockId; 2])> {
-        let old = self.set_cell(pos, cell)?;
-        let fluid = self.fluid(pos)?;
+        let (old, chunk, local) = self.write_parts(pos, cell)?;
+        let fluid = chunk.fluid(local);
         if registry.fits_fluid(cell, fluid) {
             return Some((old, [fluid; 2]));
         }
-        self.set_fluid(pos, BlockId::AIR);
+        chunk.set_fluid(local, BlockId::AIR);
         Some((old, [fluid, BlockId::AIR]))
     }
 
@@ -140,59 +127,47 @@ impl VoxelWorld {
     /// chunk first only if a snapshot of it is still shared ([`Self::shared_chunk`]) and the
     /// block actually changes.
     pub fn set_block(&mut self, pos: BlockPos, block: BlockId) -> Option<BlockId> {
-        let old = self.set_first(pos, block)?;
-        if self.second(pos).is_some() {
-            let (chunk, local) = pos.split();
-            if let Some(layer) = self.seconds.get_mut(&chunk) {
-                Arc::make_mut(layer).set(local, BlockId::AIR);
-            }
-        }
-        Some(old)
+        self.set_cell(pos, Cell::single(block)).map(|old| old.first)
     }
 
-    /// Writes the first part at `pos`, leaving the second.
-    fn set_first(&mut self, pos: BlockPos, block: BlockId) -> Option<BlockId> {
+    /// Writes both parts of the cell at `pos`, leaving its fluid: the previous cell, and where it lies for
+    /// who has more to write there.
+    fn write_parts(
+        &mut self,
+        pos: BlockPos,
+        cell: Cell,
+    ) -> Option<(Cell, &mut LoadedChunk, LocalPos)> {
         let (chunk, local) = pos.split();
-        let chunk = self.chunks.get_mut(&chunk)?;
-        let old = chunk.get(local);
-        if old == block {
-            // `ChunkStorage::set` would change nothing: no copy of a shared chunk.
-            return Some(old);
+        let chunk = self.chunks.get_mut(chunk)?;
+        let old = chunk.cell(local);
+        chunk.set_first(local, cell.first);
+        chunk.set_second(local, cell.second);
+        if cell.first != old.first {
+            self.fields.written(pos, cell.first);
         }
-        let old = Arc::make_mut(chunk).set(local, block);
-        self.fields.written(pos, block);
-        Some(old)
+        Some((old, chunk, local))
     }
 
     /// The fluid at `pos` (ADR 0047): air when its cell holds none, `None` if its chunk is not
     /// loaded.
     pub fn fluid(&self, pos: BlockPos) -> Option<BlockId> {
         let (chunk, local) = pos.split();
-        self.chunks.get(&chunk)?;
-        Some(
-            self.fluids
-                .get(&chunk)
-                .map_or(BlockId::AIR, |layer| layer.get(local)),
-        )
+        self.chunks.get(chunk).map(|c| c.fluid(local))
     }
 
     /// Writes `fluid` (air for none) at `pos`, leaving the blocks, and returns the previous
     /// fluid, or `None` (writing nothing) if its chunk is not loaded. The fluid layer is created
     /// with the chunk's first fluid; a write of the fluid already there copies no shared layer.
     pub fn set_fluid(&mut self, pos: BlockPos, fluid: BlockId) -> Option<BlockId> {
-        let old = self.fluid(pos)?;
-        if old != fluid {
-            let (chunk, local) = pos.split();
-            let layer = self.fluids.entry(chunk).or_default();
-            Arc::make_mut(layer).set(local, fluid);
-        }
-        Some(old)
+        let (chunk, local) = pos.split();
+        let chunk = self.chunks.get_mut(chunk)?;
+        Some(chunk.set_fluid(local, fluid))
     }
 
     /// The fluid layer of chunk `pos`, if one of its cells holds (or held) a fluid: what a
     /// chunk's encoding, meshing and light read.
     pub fn fluid_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
-        self.fluids.get(&pos)
+        self.chunks.get(pos)?.fluids.as_ref()
     }
 
     /// Gives the loaded chunk `pos` its fluid layer (a uniform air layer removes it), or
@@ -203,34 +178,30 @@ impl VoxelWorld {
         pos: ChunkPos,
         fluids: impl Into<Arc<ChunkStorage>>,
     ) -> bool {
-        if !self.chunks.contains_key(&pos) {
+        let Some(chunk) = self.chunks.get_mut(pos) else {
             return false;
-        }
+        };
         let fluids = fluids.into();
-        if *fluids == ChunkStorage::Uniform(BlockId::AIR) {
-            self.fluids.remove(&pos);
-        } else {
-            self.fluids.insert(pos, fluids);
-        }
+        chunk.fluids = (*fluids != ChunkStorage::Uniform(BlockId::AIR)).then_some(fluids);
         true
     }
 
     /// The second layer of chunk `pos`, if one of its cells is (or was) mixed: what a chunk's
     /// encoding and meshing read.
     pub fn second_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
-        self.seconds.get(&pos)
+        self.chunks.get(pos)?.seconds.as_ref()
     }
 
     /// Chunk `pos`, or `None` if it is not loaded.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&ChunkStorage> {
-        self.chunks.get(&pos).map(Arc::as_ref)
+        self.shared_chunk(pos).map(Arc::as_ref)
     }
 
     /// Chunk `pos` as a shared snapshot (clone the `Arc` to keep it), or `None` if it is not
     /// loaded: what an off-thread job takes instead of a copy. A later edit of the chunk copies
     /// it rather than change the snapshot.
     pub fn shared_chunk(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
-        self.chunks.get(&pos)
+        self.chunks.get(pos).map(|chunk| &chunk.blocks)
     }
 
     /// Loads a chunk (a `ChunkStorage` or an already shared `Arc`), returning the one it
@@ -242,11 +213,7 @@ impl VoxelWorld {
     ) -> Option<Arc<ChunkStorage>> {
         // A chunk loaded whole has no second parts (one with them comes with its layer:
         // `insert_chunk_with_parts`) and no fluids (`insert_fluid_layer` follows).
-        self.seconds.remove(&pos);
-        self.fluids.remove(&pos);
-        let chunk = chunk.into();
-        self.fields.loaded(pos, &chunk);
-        self.chunks.insert(pos, chunk)
+        self.load(pos, LoadedChunk::of_blocks(chunk.into()))
     }
 
     /// Loads a chunk and its second layer (a chunk holding mixed cells).
@@ -256,25 +223,29 @@ impl VoxelWorld {
         chunk: impl Into<Arc<ChunkStorage>>,
         seconds: impl Into<Arc<ChunkStorage>>,
     ) -> Option<Arc<ChunkStorage>> {
-        let old = self.insert_chunk(pos, chunk);
-        self.seconds.insert(pos, seconds.into());
-        old
+        let mut loaded = LoadedChunk::of_blocks(chunk.into());
+        loaded.seconds = Some(seconds.into());
+        self.load(pos, loaded)
+    }
+
+    /// Puts `chunk` at `pos` with the fields of its blocks, and returns the blocks it replaces.
+    fn load(&mut self, pos: ChunkPos, chunk: LoadedChunk) -> Option<Arc<ChunkStorage>> {
+        self.fields.loaded(pos, &chunk.blocks);
+        self.chunks.insert(pos, chunk).map(|old| old.blocks)
     }
 
     /// Unloads a chunk: its blocks become unknown.
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<Arc<ChunkStorage>> {
-        self.seconds.remove(&pos);
-        self.fluids.remove(&pos);
         self.fields.unloaded(pos);
-        self.chunks.remove(&pos)
+        self.chunks.remove(pos).map(|old| old.blocks)
     }
 
-    /// Positions of the loaded chunks, in `ChunkPos` order.
+    /// Positions of the loaded chunks, in `ChunkPos` order: sorted at each call, so never each frame.
     pub fn chunk_positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.chunks.keys().copied()
+        self.chunks.sorted().map(|(pos, _)| pos)
     }
 
-    /// Number of loaded chunks, in constant time (the map keeps its length): what a
+    /// Number of loaded chunks, in constant time (the table keeps its length): what a
     /// per-frame diagnostic reads, never `chunk_positions().count()` (a walk of every chunk).
     pub fn len(&self) -> usize {
         self.chunks.len()
@@ -490,6 +461,37 @@ mod tests {
         assert_eq!(heap(world.fluid_layer(chunk)), Some(0));
         world.set_fluid(BlockPos::new(0, -32, 0), BlockId::AIR);
         assert!(heap(world.fluid_layer(chunk)).is_some_and(|bytes| bytes > 0));
+    }
+
+    /// INV-05: what was loaded and unloaded before, and in which order, never shows: not in the order the
+    /// chunks are walked in, nor in a comparison, nor in what is printed.
+    #[test]
+    fn the_order_chunks_were_loaded_in_never_shows() {
+        let mut area: Vec<_> = (-3..3)
+            .flat_map(|x| (-3..3).map(move |y| ChunkPos::new(x, y, -x)))
+            .collect();
+        area.sort_unstable();
+        let load = |world: &mut VoxelWorld, pos| {
+            world.insert_chunk(pos, ChunkStorage::Uniform(STONE));
+        };
+        let mut straight = VoxelWorld::default();
+        for &pos in &area {
+            load(&mut straight, pos);
+        }
+        // Backwards, in a table that grew with a thousand chunks since gone.
+        let mut wandered = VoxelWorld::default();
+        let gone = (0..1000).map(|x| ChunkPos::new(x, 9, x));
+        for pos in gone.clone().chain(area.iter().rev().copied()) {
+            load(&mut wandered, pos);
+        }
+        for pos in gone {
+            wandered.remove_chunk(pos);
+        }
+        for world in [&straight, &wandered] {
+            assert_eq!(world.chunk_positions().collect::<Vec<_>>(), area);
+        }
+        assert_eq!(straight, wandered);
+        assert_eq!(format!("{straight:?}"), format!("{wandered:?}"));
     }
 
     #[test]

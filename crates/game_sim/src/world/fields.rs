@@ -86,8 +86,8 @@ impl VoxelWorld {
             kinds: Some(kinds),
             chunks: BTreeMap::new(),
         };
-        for (&chunk, blocks) in &self.chunks {
-            self.fields.loaded(chunk, blocks);
+        for (pos, chunk) in self.chunks.sorted() {
+            self.fields.loaded(pos, &chunk.blocks);
         }
     }
 

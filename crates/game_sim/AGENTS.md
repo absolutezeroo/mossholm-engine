@@ -15,7 +15,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 
 - Same state + same inputs + same seed = same next state.
 - No `Instant::now`/`SystemTime::now`, no `HashMap`/`HashSet` (std's, `bevy::platform`'s,
-  `EntityHashMap`), no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`,
+  `EntityHashMap`; the one exception is `world/chunks.rs`, looked up, and walked only sorted), no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`,
   `ln`…, under std's or `bevy::math::ops`' name, and `mul_add`): their result depends on the
   platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by
   `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`), and by the same lists
@@ -115,7 +115,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Determinism lints, fixed-point trig | `clippy.toml`, `src/physics/trig.rs` | Determinism |
-| `VoxelWorld`, two-part cells, `Blocks` | `src/world.rs` | The world |
+| `VoxelWorld`, two-part cells, `Blocks` | `src/world.rs`, `src/world/chunks.rs` | The world |
 | Units, collision, step-up, ground snap, fly, noclip, swimming | `src/physics/` | Movement and physics |
 | Edit rules, placement resolver, traces, interact | `src/edit.rs`, `src/edit/` | Edits |
 | Placed state | `src/placement.rs` | Edits |

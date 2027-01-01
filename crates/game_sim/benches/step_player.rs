@@ -17,7 +17,7 @@ use game_voxel::{ChunkPos, ChunkStorage};
 /// The players a server aims for (ADR 0029).
 const PLAYERS: usize = 1000;
 
-/// Chunks loaded around the leg's own: every cell read looks its chunk up in a tree, as deep
+/// Chunks loaded around the leg's own: every cell read looks its chunk up in a table, as large
 /// here (32,768 chunks) as a busy server's.
 const LOADED: std::ops::Range<i32> = -32..32;
 const LOADED_UP: std::ops::Range<i32> = -4..4;
