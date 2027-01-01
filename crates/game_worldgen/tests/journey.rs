@@ -173,14 +173,87 @@ fn each_place_of_the_water_is_on_the_map() {
             }
         }
     }
-    for place in ["flood_plain", "marsh", "bog"] {
+    // The ice and the water of a desert are small on purpose.
+    for (place, least) in [
+        ("flood_plain", 0.005),
+        ("marsh", 0.005),
+        ("bog", 0.005),
+        ("glacier", 0.001),
+        ("oasis", 0.000_2),
+    ] {
         let name = format!("mossholm_survival:{place}");
         let of = found.get(name.as_str()).copied().unwrap_or(0);
         let share = of as f32 / land as f32;
         assert!(
-            (0.005..0.10).contains(&share),
+            (least..0.10).contains(&share),
             "{place}: {of} of {land}, {found:?}"
         );
+    }
+}
+
+/// High and cold, a river begins in the ice: a pool on blue ice, and a glacier around it.
+#[test]
+fn rivers_begin_in_the_ice() {
+    let world = world_with(|_| ());
+    let heads = &world.settings.courses.as_ref().unwrap().heads;
+    let kinds = game_content::worldgen::course_heads(heads);
+    let ice = kinds
+        .iter()
+        .position(|kind| kind.name.ends_with(":ice_mouth"));
+    let courses = world.generator.courses().unwrap();
+    let mouths = courses.pools().iter().filter(|pool| Some(pool.kind) == ice);
+    let (mut all, mut iced) = (0, 0);
+    for pool in mouths {
+        all += 1;
+        // The rough lands that are neither peaks nor high woods have none.
+        if world.biome(pool.x, pool.z) == "mossholm_survival:glacier" {
+            iced += 1;
+            let bed = world.generator.column(pool.x, pool.z);
+            let bed = BlockPos::new(pool.x, bed.height, pool.z);
+            let mut cells = Cells::of(&world.generator, &world.registry);
+            let (block, _) = cells.at_rest(bed, "glacier");
+            let name = world.registry.name(block).unwrap();
+            assert_eq!(name, "mossholm_survival:blue_ice", "{pool:?}");
+        }
+    }
+    assert!(all >= 10 && iced * 2 >= all, "{iced} in a glacier of {all}");
+}
+
+/// The pools that no river feeds: each where its place is, the place around it, still water in it.
+#[test]
+fn an_oasis_and_a_bog_have_their_pools() {
+    let world = world_with(|_| ());
+    let pools = &world.settings.courses.as_ref().unwrap().pools;
+    let kinds = game_content::worldgen::course_pools(pools);
+    let courses = world.generator.courses().unwrap();
+    for (kind, place) in [("oasis", "oasis"), ("bog_pool", "bog")] {
+        let index = kinds.iter().position(|one| one.name.ends_with(kind));
+        let found = courses.lone_pools().iter();
+        let found: Vec<_> = found.filter(|pool| Some(pool.kind) == index).collect();
+        assert!(found.len() >= 20, "{kind}: {}", found.len());
+        let name = format!("mossholm_survival:{place}");
+        let around = |pool: &&&game_worldgen::Pool| {
+            world.biome(pool.x + pool.radius as i32 + 6, pool.z) == name
+        };
+        let inside = found.iter().filter(around).count();
+        assert!(
+            inside * 10 >= found.len() * 7,
+            "{kind}: {inside} of {}",
+            found.len()
+        );
+        for pool in found.iter().step_by(found.len() / 4).take(4) {
+            let mut cells = Cells::of(&world.generator, &world.registry);
+            let level = pool.level.div_euclid(LEVEL_PARTS);
+            let centre = BlockPos::new(pool.x, level, pool.z).chunk();
+            let mut wet = 0;
+            for pos in (-1..=1).map(|up| centre.offset(0, up, 0)) {
+                for local in LocalPos::all() {
+                    let (_, fluid) = cells.at_rest(pos.block(local), kind);
+                    wet += usize::from(fluid != BlockId::AIR);
+                }
+            }
+            assert!(wet > 20, "{pool:?}: {wet} cells of water");
+        }
     }
 }
 
@@ -226,7 +299,11 @@ fn nothing_flows_by_the_water() {
     let reeds = |name: &str| name.contains(":reeds");
     let reaches = world.reaches(4.0, 300, usize::MAX);
     let (mut wet, mut grown) = (0, 0);
-    for place in ["mossholm_survival:flood_plain", "mossholm_survival:marsh"] {
+    for place in [
+        "mossholm_survival:flood_plain",
+        "mossholm_survival:marsh",
+        "mossholm_survival:glacier",
+    ] {
         let of_place: Vec<&Reach> = reaches
             .iter()
             .filter(|reach| {
