@@ -268,9 +268,6 @@ fn told(cycle: &Cycle) -> String {
         // The first link of the way is the one that closes it.
         told.push_str(&format!("; {}", cycle.way.join(" -> ")));
     }
-    if cycle.is_pair() {
-        told.push_str("; a pair, which deps-check judges");
-    }
     if let Some((new, gone)) = &cycle.maybe_renamed {
         told.push_str(&format!(
             "; in doubt: {} may be one of those gone, renamed ({})",

@@ -27,7 +27,7 @@ A new command, or a new option, is told here; `AGENTS.md` gets its name when an 
 
 | Goal | Command |
 |---|---|
-| Dependency rules between crates, no new pair of domains of a crate that name each other, and in a crate whose domains have an order no new link that goes up in it (`crates/xtask/src/deps_check/domain_order.txt`) | `cargo xtask deps-check` |
+| Dependency rules between crates, and between the domains (top-level modules) of each: they have an order, and no new link goes up in it (`crates/xtask/src/deps_check/domain_order.txt`) | `cargo xtask deps-check` |
 | What a change does to the shape of the code, to read before a review: long functions, wide structs, the same code twice, new links and ways round between domains, what to test (`docs/specs/quality-report.md`; it fails for nothing it finds) | `cargo xtask quality diff` (`--base REVISION`, `origin/mossholm/foundation` by default; `--head COMMIT`, else the working tree; all of it in `target/quality/diff.json`) |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |

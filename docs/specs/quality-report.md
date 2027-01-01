@@ -112,8 +112,8 @@ and three depths differ, where a `match` is inside a condition.
 ## What may fail the CI
 
 Nothing, for now. A signal may only if it is a rule: the same answer each time, and wrong each time it says no. A long
-function is none. The nearest to one is a new way round between domains. In the crates whose domains have an order
-(`domain_order.txt`), `deps-check` refuses it already; the others are CQ-19's.
+function is none. The nearest to one is a new way round between domains, and `deps-check` refuses it already: the domains of
+every crate have an order (`domain_order.txt`).
 
 An exception to such a rule is written with its reason, who asked for it, what it covers and when to look at it again, in
 a change of its own: never in the one that breaks the rule.

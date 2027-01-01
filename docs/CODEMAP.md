@@ -302,7 +302,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`deps_check`** `crates/xtask/src/deps_check.rs`: `cargo xtask deps-check`: the layering rules between crates, read from `cargo metadata` and `cargo tree` and judged against the tables of `main.rs`; then the links between the domains inside each crate (`domains`).
   - uses: `(crate root)`, `deps_check::domains`, `json`
   - used by: `(crate root)`, `all`, `ci`, `codemap::model`
-- **`deps_check::domains`** `crates/xtask/src/deps_check/domains.rs`: No new knot between the domains of a crate.
+- **`deps_check::domains`** `crates/xtask/src/deps_check/domains.rs`: The domains of a crate and what each uses.
   - uses: `(crate root)`, `codemap`, `codemap::model`, `deps_check::order`
   - used by: `deps_check`, `deps_check::order`, `quality`, `quality::compare`, `quality::cycles`
 - **`deps_check::order`** `crates/xtask/src/deps_check/order.rs`: The order of a crate's domains, from the lowest to the highest: a domain names only those below it.

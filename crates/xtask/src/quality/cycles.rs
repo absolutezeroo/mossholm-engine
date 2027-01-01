@@ -1,7 +1,7 @@
 //! The domains of a crate that lead back to one another, directly or through others, against those that did
 //! before. A domain is a top-level module of a library, and the links are those `deps-check` reads
-//! ([`crate::deps_check::domains::links`]). That check judges two domains that name each other; a longer way
-//! round is only told here.
+//! ([`crate::deps_check::domains::links`]). That check refuses a link that goes up in the order of its crate;
+//! here is the way round that one closes, and those that are listed with their reason.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -36,13 +36,6 @@ pub struct Cycle {
     pub way: Vec<String>,
     /// Domains of it that did not exist, when others of the crate are gone: they may be the same, renamed.
     pub maybe_renamed: Option<(BTreeSet<String>, BTreeSet<String>)>,
-}
-
-impl Cycle {
-    /// Two domains that name each other: `deps-check` judges them.
-    pub fn is_pair(&self) -> bool {
-        self.group.members.len() == 2
-    }
 }
 
 /// The domains of the libraries and the links between them, at one revision.
@@ -230,7 +223,6 @@ mod tests {
         assert_eq!(cycles[0].change, Change::New);
         assert_eq!(cycles[0].new_links, [("c".to_owned(), "a".to_owned())]);
         assert_eq!(cycles[0].way, ["c", "a", "b", "c"]);
-        assert!(!cycles[0].is_pair());
         // The link taken away again.
         let (cycles, opened) = told("a>b b>c c>a", "a>b b>c");
         assert!(cycles.is_empty());
@@ -238,9 +230,9 @@ mod tests {
     }
 
     #[test]
-    fn two_that_name_each_other_are_left_to_the_check_of_pairs() {
+    fn two_that_name_each_other_are_the_shortest_way_round() {
         let (cycles, _) = told("a>b", "a>b b>a");
-        assert!(cycles[0].is_pair());
+        assert_eq!(cycles[0].group.members, set("a b"));
         assert_eq!(cycles[0].way, ["b", "a", "b"]);
     }
 
