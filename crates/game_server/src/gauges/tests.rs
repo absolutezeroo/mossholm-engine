@@ -44,6 +44,7 @@ fn app() -> App {
         .insert_resource(Blocks(game_content::test_support::shipped_registry()))
         .init_resource::<Bodies>()
         .init_resource::<BodyRules>()
+        .init_resource::<DeathRecap>()
         .insert_resource(WorldClock::at(0))
         .insert_resource(Tick(0))
         .insert_resource(GaugeNames(gauges.table()))

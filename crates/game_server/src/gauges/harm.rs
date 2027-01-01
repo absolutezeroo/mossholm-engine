@@ -18,7 +18,8 @@ use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 use super::consumed::ConsumedKinds;
 use super::given::GivenKinds;
 use super::news::{self, News, Source};
-use super::status::StatusKinds;
+use super::past::Past;
+use super::status::{StatusKind, StatusKinds};
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
 use crate::ticks::ticks_of_ms;
 
@@ -87,6 +88,16 @@ impl BodyRules {
 
     pub fn kind(&self, kind: u16) -> Option<&HarmKind> {
         self.touch.kinds().get(usize::from(kind))
+    }
+
+    /// The part of each kind of harm the status `status` takes away, in hundredths.
+    pub(super) fn resists(&self, status: u16) -> &[(u16, u8)] {
+        (self.statuses.get(status).map(StatusKind::resisted)).unwrap_or_default()
+    }
+
+    /// The number of the gauge the harm `kind` takes from.
+    pub(super) fn gauge_of(&self, kind: u16) -> Option<usize> {
+        self.takes_from.get(usize::from(kind)).copied().flatten()
     }
 
     /// Whether the fluid may be breathed; what is no fluid may.
@@ -163,6 +174,8 @@ pub(crate) struct Harmed {
     pub(super) dealt: Vec<u16>,
     /// The last harm, one that took nothing included.
     pub(super) last: Option<LastHarm>,
+    /// What harmed it lately, for its death to say.
+    pub(super) past: Past,
 }
 
 impl Harmed {
@@ -252,7 +265,7 @@ impl Harmed {
             .map_or(0, |(_, percent)| (*percent).min(100));
         let left = i64::from(amount) * i64::from(100 - resisted) / 100;
         let amount = i32::try_from(left).unwrap_or(amount);
-        let from = rules.takes_from.get(usize::from(kind)).copied().flatten();
+        let from = rules.gauge_of(kind);
         let before = from.and_then(|gauge| gauges.value(held, gauge, now));
         let took = from.is_some_and(|gauge| {
             if whoever {
@@ -282,6 +295,7 @@ impl Harmed {
             last.taken = taken;
             // A gauge with nothing left gives nothing more.
             if taken > 0 {
+                self.past.took(kind, taken, now);
                 news::note_struck(&mut self.dealt, kind);
                 self.note(News::Dealt {
                     harm: kind,

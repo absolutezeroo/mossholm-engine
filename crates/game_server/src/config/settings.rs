@@ -69,6 +69,7 @@ use crate::flights::{
     DEFAULT_PROJECTILES_MOVED_PER_TICK, DEFAULT_PROJECTILES_PER_PLAYER,
     PROJECTILES_MOVED_PER_TICK_RANGE, PROJECTILES_PER_PLAYER_RANGE,
 };
+use crate::gauges::{DEATH_LINES_S_RANGE, DEFAULT_DEATH_LINES_S};
 use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
@@ -1700,6 +1701,15 @@ server_settings! {
         creatures_change_blocks: bool = true, none,
             "Creatures break and open blocks, those whose file says so, outside the protected\n\
              areas and the safe place around the spawn point. Off, no block is theirs to change.";
+        /// How long before a death what harmed its player is said of it (`gauges/death.rs`).
+        death_lines_s: u32 = DEFAULT_DEATH_LINES_S, range(DEATH_LINES_S_RANGE),
+            format!(
+                "Seconds before a death that its player is told of: what harmed it, how much and\n\
+                 when, the last first, and the protections that ended. 0: what it died of alone.\n\
+                 Range: {} to {}.",
+                DEATH_LINES_S_RANGE.start(),
+                DEATH_LINES_S_RANGE.end()
+            );
         /// How far back a blow may put those it strikes (`striking.rs`, ADR 0101).
         strike_rewind_ms: u32 = DEFAULT_STRIKE_REWIND_MS, range(STRIKE_REWIND_MS_RANGE),
             format!(

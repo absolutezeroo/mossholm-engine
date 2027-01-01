@@ -7,8 +7,7 @@ use game_content::blocks::{BodyDeed, ServerRules};
 use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_net::{Act, PlayerAction};
-use game_protocol::MoveInput;
-use game_protocol::PlayerId;
+use game_protocol::{DeathPart, MoveInput, PlayerId};
 use game_sim::SimVel;
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
@@ -141,6 +140,16 @@ impl Game {
 
     fn words(&self) -> Option<&str> {
         self.dead()?.words.as_ref().map(|words| words.as_str())
+    }
+
+    /// The harms its death tells, and how much each took.
+    fn led_to_it(&self) -> Vec<(String, u32)> {
+        let lines = self.dead().unwrap().lines.as_slice().iter();
+        let harms = lines.filter_map(|line| match &line.what {
+            DeathPart::Harm { harm, taken } => Some((harm.as_str().to_owned(), *taken)),
+            DeathPart::Ended { .. } => None,
+        });
+        harms.collect()
     }
 
     fn inert(&self) -> bool {
@@ -491,6 +500,10 @@ fn a_player_dies_once_of_what_emptied_it_and_does_nothing_until_it_is_back() {
     game.app.world_mut().entity_mut(game.player).insert(action);
     game.kill();
     assert_eq!(game.words(), Some("mossholm_survival.death.fall"));
+    let led = game.led_to_it();
+    assert_eq!(led[0].0, "mossholm_survival:fall");
+    // With what it burned a little before, all it had.
+    assert_eq!(led.iter().map(|(_, taken)| taken).sum::<u32>(), 20_000);
     assert!(game.inert());
     assert_eq!(game.life(), 0);
     let act = game
@@ -581,6 +594,7 @@ fn one_who_left_dead_enters_dead() {
     game.go(HOME, true);
     assert!(game.dead().is_some() && game.inert());
     assert_eq!(game.words(), None);
+    assert!(game.led_to_it().is_empty());
 }
 
 #[test]
@@ -592,6 +606,10 @@ fn out_of_breath_it_drowns() {
     // The shipped breath and life hold for far less than a few minutes.
     game.stands(120 * TICK_HZ);
     assert_eq!(game.words(), Some("mossholm_survival.death.drowning"));
+    assert_eq!(
+        game.led_to_it(),
+        [("mossholm_survival:drowning".to_owned(), 20_000)]
+    );
 }
 
 /// Who sees it is told of each harm that took something, once a tick, by its name: a hit at once, what

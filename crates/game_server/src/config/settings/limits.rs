@@ -19,6 +19,7 @@ use crate::exposure::Exposure;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::flights::FlightLimits;
+use crate::gauges::DeathRecap;
 use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
 use crate::inventory::{InventoryLimits, MoversLimits, SlotActionLimits, WorksLimits};
@@ -495,6 +496,11 @@ impl ServerConfig {
                 self.creatures_change_blocks.value,
             ),
         )
+    }
+
+    /// How long before a death what harmed is said of it (validated by `load`).
+    pub fn death_recap(&self) -> DeathRecap {
+        DeathRecap::of_seconds(self.death_lines_s.value)
     }
 
     /// How far back a blow puts those it strikes (validated by `load`).

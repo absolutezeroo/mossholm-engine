@@ -221,9 +221,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   rules of a harm.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
-- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
+- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs. What a death says: the words of its
+  harm, and what led to it, in the look `death` (its list `harms`, left out if a pack wants), each harm by the text `pack.harm.name`.
 - **Kept**: a value without its gauge stays saved, unused; one whose gauge or status was renamed follows it (`former_names`).
-- **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
+- **Server**: `creatures_strike_players`, `strike_rewind_ms`, `death_lines_s`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
   `content/examples_creatures/rules/gauge_changes`, `content/examples_hands/rules/status_changes`

@@ -601,8 +601,8 @@ fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
     use crate::net::{BreaksTold, LyingTold, ParticlesTold, SoundsTold};
     use crate::session::{Died, ModNotices, ToldGauges};
     use game_protocol::{
-        BoundedList, BoundedText, EffectName, EmoteName, GaugeNow, GaugesNow, ItemBroke,
-        ParticlesStarted, SoundName, SoundStarted, StartsAt,
+        BoundedList, BoundedText, ContentName, DeathLine, DeathPart, EffectName, EmoteName,
+        GaugeNow, GaugesNow, ItemBroke, ParticlesStarted, SoundName, SoundStarted, StartsAt,
     };
 
     let mut net = Net::new();
@@ -630,6 +630,12 @@ fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
         .unwrap(),
     };
     let emote = EmoteName::new("ns:emote").unwrap();
+    let line = DeathLine {
+        what: DeathPart::Ended {
+            status: ContentName::new("ns:status").unwrap(),
+        },
+        ago_s: 3,
+    };
     let said = || {
         vec![
             WorldToClient::Particles(particles("ns:one")),
@@ -648,6 +654,7 @@ fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
             WorldToClient::Gauges(gauges(2_000)),
             WorldToClient::Died {
                 words: BoundedText::new("ns.death"),
+                lines: BoundedList::new(vec![line.clone()]).unwrap(),
             },
         ]
     };
@@ -688,5 +695,7 @@ fn what_is_said_beside_the_blocks_reaches_who_shows_it() {
     assert_eq!(notices.shown(now).collect::<Vec<_>>(), ["a line"]);
     assert_eq!(world.resource::<OfferedEmotes>().0, Some(vec![emote]));
     assert_eq!(world.resource::<ToldGauges>().0, Some(gauges(2_000)));
-    assert_eq!(world.resource::<Died>().0.as_deref(), Some("ns.death"));
+    let died = world.resource::<Died>();
+    assert_eq!(died.words.as_deref(), Some("ns.death"));
+    assert_eq!(died.lines, [line]);
 }

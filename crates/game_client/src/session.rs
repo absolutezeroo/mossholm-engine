@@ -19,7 +19,7 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use game_content::gauges::GaugeBounds;
 use game_content::screens::{ScreenDefs, ValueKind};
-use game_protocol::{GaugesNow, ScreenValue};
+use game_protocol::{DeathLine, GaugesNow, ScreenValue};
 use game_sim::{Blocks, Flow, Items, Recipes, Skies, Tick, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
@@ -115,10 +115,14 @@ impl ModNotices {
     }
 }
 
-/// The key of what the server says of this player's death (`WorldToClient::Died`), until the player is
-/// back.
+/// What the server says of this player's death (`WorldToClient::Died`), until the player is back.
 #[derive(Resource, Default, Debug)]
-pub struct Died(pub Option<String>);
+pub struct Died {
+    /// The key of what it died of.
+    pub words: Option<String>,
+    /// What led to it, the last first.
+    pub lines: Vec<DeathLine>,
+}
 
 /// What the server last told of the player's gauges.
 #[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]

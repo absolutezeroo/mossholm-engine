@@ -148,6 +148,9 @@ come by `/give` alone until drops and recipes exist (step I5).
   do not feel it, the others no longer see it. The commands still answer. The inventory is kept.
 - Coming back: at the spawn point, placed as a new player is, each gauge at its start but those
   that say `after_death: keep`. One who leaves dead dies again as it enters, without the words.
+- What led to it is told too, 5 lines at most, the last first: each kind of harm with all it took, and the protections that
+  had ended. From the gauge that killed alone, and nothing of one its player may not see. As far back as `death_lines_s` of
+  `server.ron` says (30 seconds; 0 for the words alone). A pack names its harms by `pack.harm.name` in its language files.
 - The client asks; the screen waits half a second before its buttons act, and gives way to the
   pause and the console.
 

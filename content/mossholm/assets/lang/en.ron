@@ -168,7 +168,11 @@
         // The screens while a world opens and closes.
         "mossholm.death.title": "You died",
         "mossholm.death.no_words": "You are dead.",
-        "mossholm.death.come_back": "Come back",
+        "mossholm.death.come_back": "Respawn",
+        "mossholm.death.main_menu": "Main menu",
+        "mossholm.death.just_now": "just now",
+        "mossholm.death.ago": "{0} s ago",
+        "mossholm.death.ended": "ended",
 
         "mossholm.loading.preparing": "Preparing the world...",
         "mossholm.loading.connecting": "Connecting...",

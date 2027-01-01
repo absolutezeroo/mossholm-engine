@@ -162,7 +162,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     then go. Their pictures are the agent's (`life`, `breath`).
 11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
-    bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
+    bubble. The death screen: its red, its words, what led to it (hold your breath too long while poisoned, then fall: three lines,
+    the last first, do they add up?), Respawn, Main menu, in the window then in a small one, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
     Is each as hard as you want it (`rules/harms/`, `rules/gauges/life.ron`, the blocks)? In creative, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
