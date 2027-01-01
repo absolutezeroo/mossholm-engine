@@ -95,6 +95,8 @@ const fn kind(of: Kind) -> &'static str {
         Kind::ItemKind => "item-kind",
         Kind::LabelLine => "label-line",
         Kind::Recipe => "recipe",
+        Kind::LootEntry => "loot-entry",
+        Kind::LootDrawn => "loot-drawn",
         Kind::GroundStack => "ground-stack",
         Kind::Creature => "creature",
         Kind::BlockBox => "block-box",
@@ -204,6 +206,24 @@ pub(super) fn write() -> String {
          /// The kinds of places players make it in.\n        at: list<string>,\n        \
          takes: list<ingredient>,\n        gives: list<given>,\n        \
          group: option<string>,\n    }}\n\
+         \x20   /// One of the things of which an entry of a loot table gives one.\n\
+         \x20   record loot-choice {{\n        /// The item it gives: this, a table or the block itself, one of the three.\n        \
+         item: option<item-name>,\n        table: option<string>,\n        itself: bool,\n        \
+         /// How many, from the least to the most.\n        least: u32,\n        most: u32,\n        \
+         /// How often it is the one, beside the others.\n        weight: u32,\n        \
+         /// Whether something must be so for it to be drawn.\n        conditional: bool,\n    }}\n\
+         \x20   /// An entry of a loot table, as it is once packs changed it.\n\
+         \x20   record loot-entry {{\n        /// What packs call it by, for one that they may change.\n        name: option<string>,\n        \
+         /// The item it gives: this, a table, the block itself or one of the choices.\n        \
+         item: option<item-name>,\n        table: option<string>,\n        itself: bool,\n        \
+         choices: list<loot-choice>,\n        \
+         /// How many, from the least to the most.\n        least: u32,\n        most: u32,\n        \
+         /// Out of 1000 times, how many it gives.\n        chance: u32,\n        \
+         /// Whether something must be so for it to give.\n        conditional: bool,\n        \
+         /// Whether what improves the tool has it give more.\n        improved: bool,\n        \
+         /// Whether those after it are not read once it gives.\n        last: bool,\n    }}\n\
+         \x20   /// What came out of a loot table.\n\
+         \x20   record loot-drawn {{\n        item: item-name,\n        count: u32,\n    }}\n\
          \x20   /// A stack that lies in the world.\n\
          \x20   record ground-stack {{\n        /// Good while it lies there.\n        id: u32,\n        \
          /// The cell its middle is in.\n        at: pos,\n        item: item-name,\n        \

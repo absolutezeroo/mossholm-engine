@@ -827,6 +827,22 @@ script's word is the stronger. Cases, each settled:
 - **With the rest of a transaction**: said with what moves the stack, or not at all.
 - **Players and creatures** do as ever: `ground.on_picking_up` is for the first.
 
+### What a loot table gives
+
+Written 2027-01-01, neither compiled nor tested; API 0.37.0 (hole MS-16 of `docs/MODDING_SURFACE.md`). `loot.draw(table, at,
+tool)` tells what comes out of a table this time; `loot.all`, `loot.in_group` and `loot.entries` read the tables as they are once the
+packs changed them (`content/examples/scripts/treasure.luau`). Cases, each settled:
+
+- **Nothing is made**: what is drawn is a list, and the script gives it with the commands there are, in a transaction if it is to be
+  whole. Drawing and not giving costs nobody anything; two draws are two chances.
+- **Without a block**: `itself` gives nothing, what asks for a state or for a way other than `changed` does not hold. `at` is for the
+  biomes alone, and its cell need not be loaded; without it, or without `tool`, what asks for them does not hold.
+- **While something is decided** it answers too: in `items.on_block_gives`, a table may say what `items.give_more` adds.
+- **Chance**: the server's own, which no client knows. `cargo xtask mod-test` draws the same at each run, in no biome: an example
+  that wants certain things has entries that always give.
+- **Cost**: `entries` and `draw` count as 8 questions each; 64 entries or names a page.
+- **A group** is a file of `tags/loot/`: a script that draws from each table of its own gives other packs a place to add theirs.
+
 ### What a block gives
 
 Written 2026-12-30, its tests passed on 2026-12-31; API 0.26.0 (hole MS-01 of `docs/MODDING_SURFACE.md`, promised by ADR

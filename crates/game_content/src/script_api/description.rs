@@ -68,6 +68,11 @@ const TIMES: Field = field("times", Kind::Count, "How many times, from 1 to 1024
 const CRAFT: &str = "Takes what the recipe takes anywhere in it and puts there what it gives: all of \
      it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The \
      kind of place the recipe is made at is not asked for.";
+const TABLE: Field = field(
+    "table",
+    Kind::Text,
+    "The table, a file of `crafting/loot/`, `pack:name`.",
+);
 const AFTER_NAME: Field = Field {
     name: "after",
     of: Type::Optional(Kind::Text),
@@ -1332,6 +1337,72 @@ pub const API: &[Module] = &[
                     AFTER_NAME,
                 ],
                 gives: Type::List(Kind::Text),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "loot",
+        doc: "The tables of what is given at random (`crafting/loot/<name>.ron`), as they are once the packs \
+              changed them. What the file of a block says in its own `drops` is none of them.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "all",
+                doc: "Every table there is, 64 at most, in name order.",
+                takes: &[AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "in_group",
+                doc: "The tables of a group, 64 at most, in name order: none for a name that is no group.",
+                takes: &[
+                    field(
+                        "group",
+                        Kind::Text,
+                        "The group, a file of `tags/loot/`, `pack:name`, without a `#`.",
+                    ),
+                    AFTER_NAME,
+                ],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "entries",
+                doc: "What a table says, 64 entries at most, in the order they are read: nothing for a name that is no \
+                      table, an empty list for one that gives nothing or past its end. Counts as 8 questions.",
+                takes: &[
+                    TABLE,
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Count),
+                        doc: "Those after this many: 64 for the second page.",
+                    },
+                ],
+                gives: Type::OptionalList(Kind::LootEntry),
+            },
+            Read {
+                name: "draw",
+                doc: "What comes out of a table this time, each item once: nothing for a name that is no table, an \
+                      empty list when nothing came. It is only drawn: nobody is given anything until the script gives it, \
+                      and two draws are two chances. No block goes and nobody breaks one: what an entry asks \
+                      of a block's state is not so, the block `itself` is nothing, and the way it goes is `changed`. \
+                      Counts as 8 questions.",
+                takes: &[
+                    TABLE,
+                    Field {
+                        name: "at",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "The cell whose biomes the entries ask about, loaded or not; without it, those that \
+                              ask for a biome do not give.",
+                    },
+                    Field {
+                        name: "tool",
+                        of: Type::Optional(Kind::Item),
+                        doc: "The tool that the entries ask about, as if in hand; without it, none is.",
+                    },
+                ],
+                gives: Type::OptionalList(Kind::LootDrawn),
             },
         ],
         commands: &[],

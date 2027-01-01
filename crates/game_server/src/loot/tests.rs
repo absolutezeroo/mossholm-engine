@@ -46,6 +46,11 @@ fn rules(loaded: &LoadedPacks, loot: &PackLoot) -> LootRules {
     LootRules::new(loot, &loaded.registry, &loaded.items, &land(loaded))
 }
 
+/// What `loot` says, on the shipped blocks and items.
+pub(crate) fn rules_of(loot: &PackLoot) -> LootRules {
+    rules(&shipped(), loot)
+}
+
 /// What the shipped packs say.
 pub(crate) fn shipped_rules() -> LootRules {
     let (loaded, loot) = packs();
@@ -103,7 +108,7 @@ pub(crate) fn rules_with_table(name: &str, one: &str, tool: &str) -> LootRules {
 }
 
 /// An item that is always given, once.
-pub(super) fn item(name: &str) -> LootEntry {
+pub(crate) fn item(name: &str) -> LootEntry {
     LootEntry {
         item: Some(name.to_owned()),
         chance: ALWAYS,

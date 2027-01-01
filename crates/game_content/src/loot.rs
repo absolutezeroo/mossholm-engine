@@ -639,7 +639,8 @@ fn most_items(
         let each = match gives.table {
             // One that is not there is told where it is named.
             Some(table) if !tables.contains_key(table) => 0,
-            Some(table) => *most.get(table)?,
+            // Reading one that gives nothing is work all the same: as if it gave one.
+            Some(table) => (*most.get(table)?).max(1),
             None => 1,
         };
         Some(each.saturating_mul(u32::from(gives.count.most)))

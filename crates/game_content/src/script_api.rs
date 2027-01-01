@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.36.0";
+pub const VERSION: &str = "0.37.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -94,6 +94,10 @@ pub enum Kind {
     Amount,
     /// A recipe: what it takes and gives, and where players make it.
     Recipe,
+    /// An entry of a loot table: what it gives, how many and how often.
+    LootEntry,
+    /// What came out of a loot table: an item, and how many.
+    LootDrawn,
     /// A stack that lies in the world.
     GroundStack,
     /// A creature of the world.

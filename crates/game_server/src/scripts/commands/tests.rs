@@ -309,6 +309,8 @@ fn empty_world() -> Looked {
         remains: BTreeMap::new(),
         creature_kinds: Arc::default(),
         recipes: Arc::default(),
+        loot: Arc::default(),
+        generator: None,
         modes: Arc::default(),
     }
 }

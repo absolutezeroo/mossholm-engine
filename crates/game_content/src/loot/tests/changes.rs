@@ -328,6 +328,28 @@ const HERD: Mod<'static> = Mod {
 };
 
 /// A change of a group is one of each of its tables, those of a pack that its own knows nothing of too, and of no other.
+/// A table that gives nothing is read as often as one that does: how often is bounded too.
+#[test]
+fn a_table_that_was_emptied_is_not_read_without_end() {
+    let b = ("b.ron", r#"(entries: [(table: "base:c", count: 1000)])"#);
+    let c = ("c.ron", r#"(entries: [(item: "base:gem")])"#);
+    let empties = [("x.ron", r#"(replaces: ["base:c"])"#)];
+    let one = changing("one", &["base"], &empties);
+    let base = Mod {
+        blocks: &[],
+        loot: &[b, c],
+        ..BASE
+    };
+    assert!(load_mods(&[base, one]).is_ok());
+    let a = ("a.ron", r#"(entries: [(table: "base:b", count: 1000)])"#);
+    let base = Mod {
+        loot: &[a, b, c],
+        ..base
+    };
+    let error = load_mods(&[base, one]).unwrap_err();
+    assert!(error.contains("it may give 1000000 items"), "{error}");
+}
+
 #[test]
 fn a_change_of_a_group_reaches_every_table_in_it() {
     let tooth = r##"(changes: ["#herd:beasts", "herd:ox"], entries: [(name: "tooth", item: "one:gem", chance: 5)])"##;

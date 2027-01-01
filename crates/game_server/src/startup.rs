@@ -789,6 +789,8 @@ pub fn insert_loot(
         (Some(blocks), Some(items)) => LootRules::new(loot, blocks, items, worldgen),
         _ => return,
     };
+    let tables = crate::scripts::known::LootTables::new(loot, rules.clone());
+    world.insert_resource(crate::scripts::known::WorldTables(Arc::new(tables)));
     world.insert_resource(rules);
 }
 

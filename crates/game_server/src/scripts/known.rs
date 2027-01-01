@@ -1,10 +1,15 @@
-//! What scripts read of the packs' items and of what improves them, the same for every world and at any time: read by the
-//! server and by the tests of mods (`examples/mod_test.rs`).
+//! What scripts read of the packs' items, of what improves them and of the loot tables, the same for every world and at any
+//! time: read by the server and by the tests of mods (`examples/mod_test.rs`).
 
 use game_content::improvements::Improvement;
 use game_content::items::ItemRegistry;
 use game_script::{ItemKind, ItemTool};
 use game_voxel::SUB_BLOCK_UNITS;
+
+mod tables;
+
+pub use tables::LootTables;
+pub(crate) use tables::WorldTables;
 
 /// The names one answer gives, as of recipes: those after the last are asked for with it.
 const PAGE: usize = 64;

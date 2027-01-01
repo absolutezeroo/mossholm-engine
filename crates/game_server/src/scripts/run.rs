@@ -31,6 +31,7 @@ use super::creatures::{Ground, ScriptCreatures};
 use super::flights::ScriptFlights;
 use super::items::{self, Hands, Written};
 use super::judge::Judged;
+use super::known::WorldTables;
 use super::lists;
 use super::log::{Missed, Trouble, say_stopped};
 use super::screens::{self, Shown};
@@ -50,7 +51,7 @@ use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{Displays, Lists, OnScreen, PackScreens, ScreenSession};
 use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
-use crate::world::{LoadedChunks, WorldClock, WorldLimits};
+use crate::world::{ChunkGenerator, LoadedChunks, WorldClock, WorldLimits};
 
 mod displays;
 mod together;
@@ -340,6 +341,8 @@ pub(super) fn run_scripts(
         mut recipe_index,
         recipes,
         worn,
+        tables,
+        generator,
     ): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
@@ -348,6 +351,8 @@ pub(super) fn run_scripts(
         Local<'_, Option<Arc<RecipeIndex>>>,
         Option<Res<'_, Recipes>>,
         Option<Res<'_, WornItems>>,
+        Option<Res<'_, WorldTables>>,
+        Option<Res<'_, ChunkGenerator>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
@@ -451,6 +456,8 @@ pub(super) fn run_scripts(
             creature_kinds: creatures.kinds(),
             remains: creatures.remains(),
             recipes: recipe_index.clone().unwrap_or_default(),
+            loot: (tables.as_ref()).map_or_else(Arc::default, |tables| Arc::clone(&tables.0)),
+            generator: generator.as_deref().cloned(),
             modes: Arc::clone(mode_table.get_or_insert_with(|| {
                 Arc::new(asked_of.4.p1().modes().cloned().unwrap_or_default())
             })),
