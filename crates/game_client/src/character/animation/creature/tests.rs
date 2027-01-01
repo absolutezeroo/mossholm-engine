@@ -28,7 +28,7 @@ fn looks() -> CreatureLooks {
 
 /// What it plays when it is told to, without what it does by itself: an ear that flicks is not an act that is seen.
 fn animator(looks: &CreatureLooks, name: &str) -> CreatureAnimator {
-    let mut look = looks[name].clone();
+    let mut look = CreatureLook::clone(&looks[name]);
     look.fidgets.clear();
     with_fidgets(&look, name)
 }
