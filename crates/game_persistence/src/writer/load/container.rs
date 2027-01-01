@@ -8,7 +8,7 @@ use sqlx::sqlite::SqliteConnection;
 
 use super::{ChunkLoads, LoadRequest, TryLoadError};
 use crate::DbError;
-use crate::item::{MAX_CONTAINER_STACKS, StoredStack, cell_id, stacks_of};
+use crate::item::{MAX_CONTAINER_STACKS, StoredStack, main_cell_id, stacks_of};
 
 /// The answer to one container load: its stacks in slot order. [`DbError::Corrupt`]: rows this
 /// build cannot read, the container then stays closed and is never taken for empty.
@@ -57,5 +57,5 @@ pub(super) async fn load(connection: &mut SqliteConnection, cell: BlockPos) -> C
             "a container outside the world".to_owned(),
         ));
     }
-    stacks_of(connection, (1, cell_id(cell)), MAX_CONTAINER_STACKS).await
+    stacks_of(connection, (1, main_cell_id(cell)), MAX_CONTAINER_STACKS).await
 }

@@ -237,7 +237,7 @@ fn what_is_missing_is_kept_with_the_world() {
     let rows = creatures.kept.lacks.take_changed();
     let row = LandLack {
         spawn: "mossholm_survival:some".to_owned(),
-        region: ColumnKey::of(0, 0).unwrap(),
+        region: ColumnKey::main(0, 0).unwrap(),
         lack: 2000,
         gone: 2,
         since: 1000,

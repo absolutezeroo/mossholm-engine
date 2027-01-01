@@ -45,7 +45,7 @@ const REWRITES: u32 = 8;
 const DEADLINE: Duration = Duration::from_secs(60);
 
 fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, 1, -x)).unwrap()
+    ChunkKey::main(ChunkPos::new(x, 1, -x)).unwrap()
 }
 
 fn uniform(chunk: ChunkKey, revision: u32, block: u16) -> Checkpoint {

@@ -1,7 +1,7 @@
 # Realms: what exists, what is missing, and the steps
 
 The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
-**Nothing here is built.** "Reserved" means: the format or the type allows it, no code is written for it before its step.
+**R1 is written** (`game_persistence::RealmId`, the keys, the migration `20270102120000_realms`); nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
 
 ## Before the first step (gate G0)
 
@@ -154,13 +154,29 @@ So:
 - **One pool, one queue**: `generation_max_tasks` stays the server's. Keys become (realm, chunk). The queue already merges players by distance; since every arrival is near, a storm of openings would pass before those who explore, so openings take at most a quarter of the places.
 - `realms_open_most`, `realms_opening_at_once` and `realms_made_per_hour`, for the server and for each pack.
 
+## What must change before a row of another realm is written
+
+Found by the review of R1. Each is harmless while every row is the main realm's, and loses or mixes things the day one is not.
+
+| Where | What would happen | Before |
+|---|---|---|
+| The first change that writes such a row | An older build would read it as damage: it ships a migration, even an empty one, so that the older build refuses the world | R3 |
+| `ChunkKey::from_db` and `main_from_raw`, `ColumnKey::from_db` | They refuse other realms on purpose: each reader says which realm it asks for, or hands the key on whole, then they go | R3 |
+| `ItemOwner::Block` and `Lying`, `LoadRequest::Container`, `main_cell_id` | They carry no realm: a chest of a realm would show the stacks of the main realm's at the same cell | R3 |
+| `PlayerSnapshot`, the save and the insert of `database/players.rs` | They write `x`, `y`, `z` without their realm, so a save would pair the place of one with the number of another: the snapshot takes the realm in the change that lifts the refusal of the load | R3 |
+| `opening/missing_content/removal.rs`, `world/save/batch.rs` (`chunk_data_at(key.pos())`, `checkpoint_from`) | The taking out of a pack would write the cleaned chunk of a realm **over the one of the main realm** | R3 |
+| `opening/check.rs` | `world-check` names a place without its realm | R3 |
+| `probe/stacks.rs` | One stack of another realm makes the whole listing `Corrupt` | R3 |
+| `database/rename.rs` | `realm.name` holds a name of a pack: it needs its line, and a rule for two living realms that a rename makes one (`realm_living`) | R4 |
+| `creature_land`, `creature_lack` | No index begins with the column: the end of a realm would read them whole | R7 |
+
 ## Steps
 
 R2 in detail; the others are in the ADR.
 
 **R2 rules.** A domain at a time, from the lowest of `domain_order.txt` up. For each:
 1. Before: the domain's tests pass, and a test of its visible results exists; if not, it is written first, on the code as it is.
-2. The type changes from `Resource` to `Component`; `Single<..>` takes the place of `Res<..>`. No other change in the same commit, no value, no order of systems.
+2. The type changes from `Resource` to `Component`, on the main realm's entity, and a parameter of ours takes the place of `Res<..>`. Not Bevy's `Single<..>`: a system whose `Single` finds nothing, or finds two, is skipped without a word (`SystemParamValidationError::skipped`, bevy_ecs 0.20.1), where a missing `Res` stops the program. A system that no longer runs would pass for a step without a visible change. No other change in the same commit, no value, no order of systems.
 3. After: the same tests, unchanged. No golden, no snapshot, no protocol byte moves: one that does is a fault of the step.
 4. The commit is pushed alone; the next waits for its green run.
 5. Every fourth domain: `perf gate`, and the load test of 100 bots against `crowd-100` (tick p99 9.7 ms on 2026-12-25).

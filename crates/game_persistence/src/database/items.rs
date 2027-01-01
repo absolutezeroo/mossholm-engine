@@ -141,7 +141,7 @@ pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError>
         let whole = named == name.is_some() && carries == data.is_some();
         let row: OwedRow = (local, name, quantity, data);
         let give = OwedGive::from_row(row).filter(|_| whole);
-        let (Some(chunk), Some(give)) = (ChunkKey::from_raw(chunk), give) else {
+        let (Some(chunk), Some(give)) = (ChunkKey::main_from_raw(chunk), give) else {
             unreadable += 1;
             continue;
         };
@@ -169,7 +169,10 @@ pub(super) async fn lying_chunks(writer: &SqlitePool) -> Result<Vec<ChunkKey>, D
             .bind(LYING)
             .fetch_all(writer)
             .await?;
-    Ok(keys.into_iter().filter_map(ChunkKey::from_raw).collect())
+    Ok(keys
+        .into_iter()
+        .filter_map(ChunkKey::main_from_raw)
+        .collect())
 }
 
 async fn apply(

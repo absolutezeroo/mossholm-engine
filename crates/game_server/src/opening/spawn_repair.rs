@@ -178,7 +178,7 @@ pub(crate) fn repair_spawn(
     let forgotten = record
         .unreadable
         .iter()
-        .filter_map(|&pos| ChunkKey::of(pos))
+        .filter_map(|&pos| ChunkKey::main(pos))
         .collect();
     let repaired = Repairs {
         repairs: record.repairs.saturating_add(1),

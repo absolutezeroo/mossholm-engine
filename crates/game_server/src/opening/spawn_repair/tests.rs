@@ -120,7 +120,7 @@ fn unreadable_spawn_chunks_are_generated_again_with_their_token_after_a_backup()
     assert!(backups(&worlds).is_empty());
     with_world(&worlds, |world| {
         for &pos in damaged {
-            let saved = world.loads.0.load_blocking(ChunkKey::of(pos).unwrap());
+            let saved = world.loads.0.load_blocking(ChunkKey::main(pos).unwrap());
             assert!(saved.unwrap().is_some(), "{pos:?} is still there");
         }
     });

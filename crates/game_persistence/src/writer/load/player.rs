@@ -21,10 +21,13 @@ use crate::player::{
     MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, ModeRow,
     StoredAside, StoredCooldown, StoredGauge, StoredMode, StoredStatus, player_id_from_db,
 };
-use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
+use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot, RealmId};
 
 #[cfg(test)]
 mod tests;
+
+/// A row of `player_state`: its session, `x`, `y`, `z`, `yaw`, `flying`, `noclip` and realm.
+type StateRow = (i64, i64, i64, i64, i64, i64, i64, i64);
 
 /// A player as the database holds it: who the identity is, the session its last join
 /// started (the next join moves from it, [`crate::PlayerJoin::new`]), what its last save
@@ -157,8 +160,8 @@ pub(super) async fn load_player_with(
         return Ok(PlayerLookup::Absent);
     };
     between().await;
-    let state: Option<(i64, i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
-        "SELECT session, x, y, z, yaw, flying, noclip FROM player_state WHERE player = ?1",
+    let state: Option<StateRow> = sqlx::query_as(
+        "SELECT session, x, y, z, yaw, flying, noclip, realm FROM player_state WHERE player = ?1",
     )
     .bind(player)
     .fetch_optional(&mut *tx)
@@ -207,12 +210,22 @@ pub(super) async fn load_player_with(
     let mode = mode_of(&mut tx, player).await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
-    let Some((session, x, y, z, yaw, flying, noclip)) = state else {
+    let Some((session, x, y, z, yaw, flying, noclip, realm)) = state else {
         return Err(DbError::corrupt(
             "player_state",
             format!("player {} has an identity but no state", player.get()),
         ));
     };
+    // Its place is of that realm: put in the main one, the player would be anywhere.
+    if realm != i64::from(RealmId::MAIN.get()) {
+        return Err(DbError::corrupt(
+            "player_state",
+            format!(
+                "player {} is in realm {realm}, that no build writes yet",
+                player.get()
+            ),
+        ));
+    }
     if capabilities.len() > MAX_GRANTS {
         return Err(DbError::corrupt(
             "player_capability",

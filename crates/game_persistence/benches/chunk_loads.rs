@@ -61,7 +61,7 @@ fn fill(db: &mut WorldDb) {
             checkpoints: tick
                 .iter()
                 .map(|&pos| Checkpoint {
-                    chunk: ChunkKey::of(pos).expect("in the world"),
+                    chunk: ChunkKey::main(pos).expect("in the world"),
                     revision: ChunkRevision(1),
                     blob: blob.clone(),
                     parts: None,
@@ -89,7 +89,7 @@ fn percentiles(samples: Vec<Duration>) -> String {
 fn one_at_a_time(loads: &ChunkLoads, keys: impl Iterator<Item = ChunkPos>) -> String {
     let mut samples = Vec::with_capacity(SINGLE);
     for pos in keys {
-        let key = ChunkKey::of(pos).expect("in the world");
+        let key = ChunkKey::main(pos).expect("in the world");
         let started = Instant::now();
         let answer = loads.load_blocking(key);
         samples.push(started.elapsed());
@@ -123,7 +123,7 @@ fn throughput(loads: &ChunkLoads, key: impl Fn(i32) -> ChunkPos) -> f64 {
             let pos = key(i32::try_from(sent).expect("small") % CHUNKS);
             let loads = loads.clone();
             in_flight
-                .spawn(async move { loads.load(ChunkKey::of(pos).expect("in the world")).await });
+                .spawn(async move { loads.load(ChunkKey::main(pos).expect("in the world")).await });
         }
         while let Some(answer) = in_flight.join_next().await {
             let answer = answer.expect("joined");
@@ -219,7 +219,7 @@ fn while_writing(path: &std::path::Path) {
                     edits: Vec::new(),
                     checkpoints: (0..PER_TICK)
                         .map(|i| Checkpoint {
-                            chunk: ChunkKey::of(saved(
+                            chunk: ChunkKey::main(saved(
                                 i32::try_from((first + i) % CHUNKS as usize).expect("small"),
                             ))
                             .expect("in the world"),

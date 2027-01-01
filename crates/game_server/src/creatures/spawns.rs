@@ -373,7 +373,7 @@ impl Creatures {
     ) -> Gave {
         let most = limits.most;
         let mut gave = Gave::All;
-        let Some(key) = ColumnKey::of(x * PIECE, z * PIECE) else {
+        let Some(key) = ColumnKey::main(x * PIECE, z * PIECE) else {
             return gave;
         };
         for rule in &spawns.rules {

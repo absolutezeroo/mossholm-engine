@@ -236,7 +236,10 @@ pub(super) async fn index(writer: &SqlitePool) -> Result<CreatureIndex, DbError>
     .fetch_all(writer)
     .await?;
     Ok(CreatureIndex {
-        chunks: chunks.into_iter().filter_map(ChunkKey::from_raw).collect(),
+        chunks: chunks
+            .into_iter()
+            .filter_map(ChunkKey::main_from_raw)
+            .collect(),
         last: last.max(0),
         given: (given.into_iter())
             .map(|(spawn, piece)| LandGiven::from_db(spawn, piece))

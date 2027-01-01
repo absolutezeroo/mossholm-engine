@@ -82,7 +82,7 @@ fn chunk(x: i32) -> ChunkPos {
 }
 
 fn key(pos: ChunkPos) -> ChunkKey {
-    ChunkKey::of(pos).unwrap()
+    ChunkKey::main(pos).unwrap()
 }
 
 /// The cells edits touch.

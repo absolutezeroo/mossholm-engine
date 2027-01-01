@@ -22,7 +22,7 @@ fn in_world() -> impl Strategy<Value = ChunkPos> {
 proptest! {
     #[test]
     fn every_chunk_of_the_world_has_a_non_negative_key_that_round_trips(pos in in_world()) {
-        let key = ChunkKey::of(pos).unwrap();
+        let key = ChunkKey::main(pos).unwrap();
         prop_assert!(key.get() >= 0);
         prop_assert_eq!(key.pos(), pos);
         prop_assert_eq!(ChunkKey::from_db("chunk", key.get()).unwrap(), key);
@@ -47,11 +47,11 @@ proptest! {
     /// A chunk column's key round trips, and is its chunks' keys without their `y` field.
     #[test]
     fn every_chunk_column_of_the_world_has_a_key_that_round_trips(pos in in_world()) {
-        let column = ColumnKey::of(pos.x, pos.z).unwrap();
+        let column = ColumnKey::main(pos.x, pos.z).unwrap();
         prop_assert!(column.get() >= 0);
         prop_assert_eq!((column.x(), column.z()), (pos.x, pos.z));
         prop_assert_eq!(ColumnKey::from_db("column_surface", column.get()).unwrap(), column);
-        prop_assert_eq!(ColumnKey::of_chunk(ChunkKey::of(pos).unwrap()), column);
+        prop_assert_eq!(ColumnKey::of_chunk(ChunkKey::main(pos).unwrap()), column);
     }
 
     #[test]
@@ -59,7 +59,7 @@ proptest! {
         match ColumnKey::from_db("column_surface", raw) {
             Ok(column) => {
                 prop_assert_eq!(column.get(), raw);
-                prop_assert_eq!(ColumnKey::of(column.x(), column.z()), Some(column));
+                prop_assert_eq!(ColumnKey::of(column.realm(), column.x(), column.z()), Some(column));
             }
             Err(error) => {
                 let corrupt = matches!(error, DbError::Corrupt { table: "column_surface", .. });
@@ -80,12 +80,12 @@ fn a_row_of_chunk_columns_along_z_has_consecutive_keys() {
         (0, -H - 1),
         (i32::MIN, i32::MAX),
     ] {
-        assert_eq!(ColumnKey::of(x, z), None, "({x}, {z})");
+        assert_eq!(ColumnKey::main(x, z), None, "({x}, {z})");
     }
-    let key = |z| ColumnKey::of(-5, z).unwrap().get();
+    let key = |z| ColumnKey::main(-5, z).unwrap().get();
     assert_eq!(key(1), key(0) + 1);
     assert_eq!(key(0), key(-1) + 1);
-    assert!(ColumnKey::of(-4, -H).unwrap().get() > key(H - 1));
+    assert!(ColumnKey::main(-4, -H).unwrap().get() > key(H - 1));
     assert!(ColumnKey::from_db("column_surface", -1).is_err());
 }
 
@@ -98,13 +98,13 @@ fn chunks_outside_the_world_have_no_key() {
         ChunkPos::new(0, Y_MIN - 1, 0),
         ChunkPos::new(i32::MIN, i32::MAX, 0),
     ] {
-        assert_eq!(ChunkKey::of(pos), None, "{pos:?}");
+        assert_eq!(ChunkKey::main(pos), None, "{pos:?}");
     }
 }
 
 #[test]
 fn a_column_of_chunks_has_consecutive_keys() {
-    let key = |y| ChunkKey::of(ChunkPos::new(-5, y, 7)).unwrap().get();
+    let key = |y| ChunkKey::main(ChunkPos::new(-5, y, 7)).unwrap().get();
     assert_eq!(key(1), key(0) + 1);
     assert_eq!(key(0), key(-1) + 1);
     assert!(ChunkKey::from_db("chunk", -1).is_err());
@@ -191,7 +191,7 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         let db = open(&temp).await;
         let chunk = "INSERT INTO chunk (key, format, codec, dict_id, revision, data) \
                      VALUES (?1, ?2, ?3, ?4, ?5, zeroblob(?6))";
-        let key = ChunkKey::of(ChunkPos::new(-3, 1, 4)).unwrap().get();
+        let key = ChunkKey::main(ChunkPos::new(-3, 1, 4)).unwrap().get();
         let oversized = i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap();
         // A dictionary id is set exactly for the dictionary codec.
         assert!(

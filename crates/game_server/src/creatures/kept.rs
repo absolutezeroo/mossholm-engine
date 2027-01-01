@@ -224,7 +224,7 @@ impl Creatures {
         }
         self.kept.dropped.push(CreatureWrite {
             key: row.key,
-            from: row.chunk.and_then(ChunkKey::of).into_iter().collect(),
+            from: row.chunk.and_then(ChunkKey::main).into_iter().collect(),
             now: None,
         });
     }
@@ -277,8 +277,8 @@ impl Creatures {
         let from = row.chunk.replace(chunk);
         Some(CreatureWrite {
             key: row.key,
-            from: from.and_then(ChunkKey::of).into_iter().collect(),
-            now: Some((ChunkKey::of(chunk)?, record)),
+            from: from.and_then(ChunkKey::main).into_iter().collect(),
+            now: Some((ChunkKey::main(chunk)?, record)),
         })
     }
 
@@ -521,7 +521,7 @@ pub(super) fn keep_creatures(
                 }
                 Ok(Err(_)) => Some(again),
             },
-            None | Some(Reading::Again(_)) => match (loads.as_deref(), ChunkKey::of(chunk)) {
+            None | Some(Reading::Again(_)) => match (loads.as_deref(), ChunkKey::main(chunk)) {
                 (Some(loads), Some(key)) => {
                     let pending = loads.0.try_load_creatures(key);
                     Some(pending.map_or(again, Reading::Waits))

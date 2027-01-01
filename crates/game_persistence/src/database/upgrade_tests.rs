@@ -58,11 +58,12 @@ const CREATURE_STATUSES: i64 = 20_261_231_120_000;
 const CREATURE_TRAITS: i64 = 20_261_231_180_000;
 const CREATURE_LACK: i64 = 20_261_231_210_000;
 const LYING_GATHERED: i64 = 20_270_101_120_000;
+const REALMS: i64 = 20_270_102_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 34] = [
+const MIGRATIONS: [(i64, &str); 35] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -199,11 +200,15 @@ const MIGRATIONS: [(i64, &str); 34] = [
         LYING_GATHERED,
         "3aa4d882c99b64070589c7e6d98c55e7903142d1c86c17c4defcea432dcb0c917536c7244e55cd492d2acd0927085dc8",
     ),
+    (
+        REALMS,
+        "27ff381fec162178fe732cb498a809b5605b46407487434d6b89a8dbf7799bd0500eb3bda010e0b5fb9e2ae8d52de031",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 27] = [
+const ROWS: [(i64, &[&str]); 28] = [
     (
         WORLD,
         &[
@@ -380,6 +385,16 @@ const ROWS: [(i64, &[&str]); 27] = [
     (
         LYING_GATHERED,
         &["UPDATE lying SET gathered = 0 WHERE item_id = 3"],
+    ),
+    (
+        REALMS,
+        &[
+            "INSERT INTO realm_land (id, hash, format, data) VALUES (1, zeroblob(32), 1, X'0A')",
+            "INSERT INTO realm (name, key, seed, land, generator, state, made) \
+             VALUES ('ns:deep', 'player/1', -5, 1, 3, 0, 40)",
+            "INSERT INTO player_way (player, depth, realm, x, y, z, yaw) \
+             VALUES (1, 0, 0, -4096, 8192, 12288, 300)",
+        ],
     ),
 ];
 
@@ -585,7 +600,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             height: 40,
             block: BlockId(1),
         };
-        let column = ColumnKey::of(1, -1).unwrap();
+        let column = ColumnKey::main(1, -1).unwrap();
         surface.push((column, vec![SurfaceEntry { index: 5, top }]));
     }
     assert_eq!(
@@ -659,11 +674,11 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             last: 7,
             given: vec![LandGiven {
                 spawn: "ns:walkers".to_owned(),
-                piece: ColumnKey::of(1, -1).unwrap(),
+                piece: ColumnKey::main(1, -1).unwrap(),
             }],
             lacks: (has(CREATURE_LACK).then(|| LandLack {
                 spawn: "ns:walkers".to_owned(),
-                region: ColumnKey::of(1, -1).unwrap(),
+                region: ColumnKey::main(1, -1).unwrap(),
                 lack: 2500,
                 gone: 4,
                 since: 35,
@@ -754,6 +769,49 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         "{what}"
     );
     probe.close().unwrap();
+    check_realms(path, has(REALMS), what);
+}
+
+/// The realms of the closed world at `path`: those that [`old_world`] made if it knew of them, and nobody in any.
+fn check_realms(path: &Path, made: bool, what: &str) {
+    type Land = (i64, Vec<u8>, i64, Vec<u8>);
+    type Realm = (i64, String, String, i64, i64, i64, i64, i64);
+    type Way = (i64, i64, i64, i64, i64, i64, i64);
+    block_on(async {
+        let options = writer_options(path, &DbSettings::default());
+        let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+        let lands: Vec<Land> = sqlx::query_as("SELECT id, hash, format, data FROM realm_land")
+            .fetch_all(&mut connection)
+            .await
+            .unwrap();
+        let realms: Vec<Realm> =
+            sqlx::query_as("SELECT id, name, key, seed, land, generator, state, made FROM realm")
+                .fetch_all(&mut connection)
+                .await
+                .unwrap();
+        let ways: Vec<Way> =
+            sqlx::query_as("SELECT player, depth, realm, x, y, z, yaw FROM player_way")
+                .fetch_all(&mut connection)
+                .await
+                .unwrap();
+        let away: i64 = sqlx::query_scalar("SELECT count(*) FROM player_state WHERE realm <> 0")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+        connection.close().await.unwrap();
+        if made {
+            let realm = ("ns:deep".to_owned(), "player/1".to_owned());
+            assert_eq!(lands, [(1, vec![0; 32], 1, vec![10])], "{what}");
+            assert_eq!(realms, [(1, realm.0, realm.1, -5, 1, 3, 0, 40)], "{what}");
+            assert_eq!(ways, [(1, 0, 0, -4096, 8192, 12288, 300)], "{what}");
+        } else {
+            assert!(
+                lands.is_empty() && realms.is_empty() && ways.is_empty(),
+                "{what}"
+            );
+        }
+        assert_eq!(away, 0, "{what}");
+    });
 }
 
 /// The versions of the migrations, oldest first.

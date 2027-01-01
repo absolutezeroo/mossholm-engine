@@ -104,7 +104,7 @@ pub(crate) fn row(id: u16, name: &str) -> BlockNameRow {
 
 /// The key of chunk `(x, 0, -x)`, inside the world for any `x` a test uses.
 pub(crate) fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, 0, -x)).unwrap()
+    ChunkKey::main(ChunkPos::new(x, 0, -x)).unwrap()
 }
 
 /// A journal row: cell `index` of `chunk` set to `block`, bringing it to `revision`.

@@ -151,14 +151,14 @@ impl TickRows {
             edits,
             sky: (sky.into_iter())
                 .filter_map(|(pos, row)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(SkyWrite { chunk, row })
                 })
                 .collect(),
             surface: surface.into_values().collect(),
             timed: (timed.into_iter())
                 .filter_map(|((pos, local), record)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(TimedWrite {
                         chunk,
                         local,
@@ -168,37 +168,37 @@ impl TickRows {
                 .collect(),
             released: (released.into_iter())
                 .filter_map(|(pos, at)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(TimedRelease { chunk, at })
                 })
                 .collect(),
             data: (data.into_iter())
                 .filter_map(|((pos, local), data)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(CellWrite { chunk, local, data })
                 })
                 .collect(),
             work: (work.into_iter())
                 .filter_map(|((pos, local), work)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(WorkWrite { chunk, local, work })
                 })
                 .collect(),
             fluids: (fluids.into_iter())
                 .filter_map(|((pos, local), held)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(FluidWrite { chunk, local, held })
                 })
                 .collect(),
             lying: (lying.into_iter())
                 .filter_map(|(item, (pos, place))| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(LyingWrite { chunk, item, place })
                 })
                 .collect(),
             owed: (owed.into_iter())
                 .filter_map(|(pos, list)| {
-                    let chunk = ChunkKey::of(pos)?;
+                    let chunk = ChunkKey::main(pos)?;
                     Some(OwedChunk { chunk, list })
                 })
                 .collect(),

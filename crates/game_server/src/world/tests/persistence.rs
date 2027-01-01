@@ -383,7 +383,7 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
     let mut updates = app.world_mut().resource_mut::<BlockUpdates>();
     updates.follow(&rules, false);
     let stored = |_: &App| {
-        let key = game_persistence::ChunkKey::of(centre).unwrap();
+        let key = game_persistence::ChunkKey::main(centre).unwrap();
         loads.load_blocking(key).unwrap().unwrap()
     };
     let followed = |app: &App| app.world().resource::<BlockUpdates>().timed.len();

@@ -257,7 +257,7 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
     drop(app);
     lock.release();
     let saved = |x| {
-        let chunk = ChunkKey::of(chunk_x(x)).unwrap();
+        let chunk = ChunkKey::main(chunk_x(x)).unwrap();
         loads.load_blocking(chunk).unwrap().is_some()
     };
     wait_until(WAIT, || saved(0));
@@ -307,7 +307,7 @@ fn the_final_save_uses_its_time_left_for_explored_chunks() {
     drop(app);
     // Handed to the writer, which commits what is queued before it closes.
     let saved = |x| {
-        let chunk = ChunkKey::of(chunk_x(x)).unwrap();
+        let chunk = ChunkKey::main(chunk_x(x)).unwrap();
         loads.load_blocking(chunk).unwrap().is_some()
     };
     wait_until(WAIT, || (0..chunks).all(saved));

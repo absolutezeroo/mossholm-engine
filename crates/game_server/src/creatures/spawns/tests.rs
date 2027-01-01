@@ -199,7 +199,7 @@ fn the_land_has_its_creatures_once() {
         given: (given.iter())
             .map(|&(x, z)| LandGiven {
                 spawn: "mossholm_survival:some".to_owned(),
-                piece: ColumnKey::of(x, z).unwrap(),
+                piece: ColumnKey::main(x, z).unwrap(),
             })
             .collect(),
         ..CreatureIndex::default()
@@ -304,7 +304,7 @@ fn a_piece_without_a_fit_place_is_given_none() {
         assert_eq!(creatures.land_came, BTreeSet::new());
         let piece = LandGiven {
             spawn: "mossholm_survival:some".to_owned(),
-            piece: ColumnKey::of(0, 0).unwrap(),
+            piece: ColumnKey::main(0, 0).unwrap(),
         };
         assert!(creatures.was_given(&piece), "{says}");
     }

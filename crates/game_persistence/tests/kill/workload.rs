@@ -23,7 +23,7 @@ use super::{
 };
 
 pub(super) fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, 0, 0)).unwrap()
+    ChunkKey::main(ChunkPos::new(x, 0, 0)).unwrap()
 }
 
 pub(super) fn local(index: u64) -> LocalPos {

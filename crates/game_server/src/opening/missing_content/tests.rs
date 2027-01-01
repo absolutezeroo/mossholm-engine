@@ -70,7 +70,7 @@ pub(crate) fn pos(x: i32) -> ChunkPos {
 }
 
 pub(crate) fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(pos(x)).unwrap()
+    ChunkKey::main(pos(x)).unwrap()
 }
 
 pub(crate) fn local(index: u16) -> LocalPos {

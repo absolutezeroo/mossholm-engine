@@ -353,7 +353,7 @@ impl ChunkSaves {
         } in edits
         {
             let (chunk, local) = pos.split();
-            let Some(key) = ChunkKey::of(chunk) else {
+            let Some(key) = ChunkKey::main(chunk) else {
                 // Never: an accepted edit is always in the world (`check_and_apply`). Applied
                 // and not journaled, it lives in memory only: halt, so its chunk (modified)
                 // is never unloaded behind older bytes, as for an unjournaled edit.

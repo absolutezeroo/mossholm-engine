@@ -404,7 +404,7 @@ fn container(cell: BlockPos) -> OwedGive {
 
 /// The world opens again with this list for the chunk of the tests.
 fn opened_with(app: &mut App, list: Vec<OwedGive>) {
-    let chunk = ChunkKey::of(HERE).unwrap();
+    let chunk = ChunkKey::main(HERE).unwrap();
     let stored = vec![OwedChunk { chunk, list }];
     app.insert_resource(OwedGives::stored_in(stored, &ITEMS));
 }

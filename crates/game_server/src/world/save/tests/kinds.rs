@@ -36,7 +36,7 @@ fn here() -> ChunkPos {
 }
 
 fn key() -> ChunkKey {
-    ChunkKey::of(here()).unwrap()
+    ChunkKey::main(here()).unwrap()
 }
 
 fn cell() -> LocalPos {
@@ -83,7 +83,7 @@ fn of_chunks() -> Vec<Kind> {
         Kind {
             name: "surface",
             record: |saves| {
-                let column = ColumnKey::of(0, 0).unwrap();
+                let column = ColumnKey::main(0, 0).unwrap();
                 saves.record_surface([SurfaceWrite::new(column, Vec::new()).unwrap()]);
             },
             rows: |batch| batch.surface.len(),
@@ -185,7 +185,7 @@ fn of_chunks() -> Vec<Kind> {
             record: |saves| {
                 saves.record_land_given([LandGiven {
                     spawn: "a:b".to_owned(),
-                    piece: ColumnKey::of(0, 0).unwrap(),
+                    piece: ColumnKey::main(0, 0).unwrap(),
                 }]);
             },
             rows: |batch| batch.land_given.len(),
@@ -196,7 +196,7 @@ fn of_chunks() -> Vec<Kind> {
             record: |saves| {
                 saves.record_land_lacks([LandLack {
                     spawn: "a:b".to_owned(),
-                    region: ColumnKey::of(0, 0).unwrap(),
+                    region: ColumnKey::main(0, 0).unwrap(),
                     lack: 1,
                     gone: 0,
                     since: 0,

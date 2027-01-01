@@ -460,7 +460,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
     let StoredChunk {
         revision, edits, ..
     } = loads
-        .load_blocking(ChunkKey::of(pos).unwrap())
+        .load_blocking(ChunkKey::main(pos).unwrap())
         .unwrap()
         .unwrap();
     assert_eq!(revision, ChunkRevision(2));

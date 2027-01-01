@@ -14,9 +14,10 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MIN_Y};
+use game_voxel::{BlockPos, ChunkPos, LocalPos};
 
-use crate::{ChunkKey, DbError};
+use crate::chunk::{PACKED_BITS, packed, unpacked};
+use crate::{ChunkKey, DbError, RealmId};
 
 pub use batch::ItemOp;
 pub(crate) use load::stacks_of;
@@ -75,11 +76,11 @@ impl ItemOwner {
     pub(crate) fn columns(self) -> (i64, i64) {
         match self {
             Self::Player(player) => (0, i64::from(player.get())),
-            Self::Block(cell) => (1, cell_id(cell)),
+            Self::Block(cell) => (1, main_cell_id(cell)),
             // An id past the column's is refused by it: no owner is numbered 0.
             Self::Item(item) => (2, i64::try_from(item.get()).unwrap_or(0)),
             // Nor a chunk outside the world, which has no key.
-            Self::Lying(chunk) => (LYING, ChunkKey::of(chunk).map_or(0, ChunkKey::get)),
+            Self::Lying(chunk) => (LYING, ChunkKey::main(chunk).map_or(0, ChunkKey::get)),
             Self::Aside(player, number) => aside_columns(player, number),
         }
     }
@@ -89,9 +90,11 @@ impl ItemOwner {
 pub(crate) fn owner_from_db(kind: i64, id: i64) -> Result<ItemOwner, DbError> {
     let owner = match kind {
         0 => (u32::try_from(id).ok().and_then(PlayerId::new)).map(ItemOwner::Player),
-        1 => cell_from_id(id).map(ItemOwner::Block),
+        // One of another realm is held by no owner this build knows.
+        1 => (cell_from_id(id).filter(|(realm, _)| realm.is_main()))
+            .map(|(_, cell)| ItemOwner::Block(cell)),
         2 => Some(ItemOwner::Item(item_id_from_db("item", id)?)),
-        LYING => ChunkKey::from_raw(id).map(|chunk| ItemOwner::Lying(chunk.pos())),
+        LYING => ChunkKey::main_from_raw(id).map(|chunk| ItemOwner::Lying(chunk.pos())),
         4 => aside_from_id(id),
         _ => None,
     };
@@ -105,35 +108,31 @@ fn aside_from_id(id: i64) -> Option<ItemOwner> {
     Some(ItemOwner::Aside(player, number))
 }
 
+/// The bits of a cell of the world in [`cell_id`]: its chunk, then its place there.
+const CELL_BITS: u32 = PACKED_BITS + LOCAL_BITS;
+const LOCAL_BITS: u32 = 15;
+
 /// [`cell_id`] read back.
-fn cell_from_id(id: i64) -> Option<BlockPos> {
+pub(crate) fn cell_from_id(id: i64) -> Option<(RealmId, BlockPos)> {
     let packed = id.checked_sub(1).filter(|packed| *packed >= 0)?;
-    let half = WORLD_HALF_EXTENT / CHUNK_SIZE;
-    let field = |shift: u32, mask: i64| i32::try_from((packed >> shift) & mask).ok();
-    let chunk = ChunkPos::new(
-        i32::try_from(packed >> 31).ok()?.checked_sub(half)?,
-        field(15, 0x1f)?.checked_add(WORLD_MIN_Y / CHUNK_SIZE)?,
-        field(20, 0x7ff)?.checked_sub(half)?,
-    );
+    let realm = RealmId::new(u32::try_from(packed >> CELL_BITS).ok()?)?;
     let local = LocalPos::from_index(u16::try_from(packed & 0x7fff).ok()?)?;
-    // One that is not exactly what the cell is written as names no cell.
-    chunk
-        .is_in_world()
-        .then(|| chunk.block(local))
-        .filter(|cell| cell_id(*cell) == id)
+    Some((realm, unpacked(packed >> LOCAL_BITS).block(local)))
 }
 
-/// The `owner_id` of the container in `cell`, a cell of the world: its chunk (11 bits of `x`, 11
-/// of `z`, 5 of `y`, each counted from the world's edge), then its place in the chunk (15 bits),
-/// plus one. A chunk's containers are one range of the `(owner_kind, owner_id, slot)` index.
-pub(crate) fn cell_id(cell: BlockPos) -> i64 {
+/// The `owner_id` of the container in `cell`, a cell of the world, in `realm`: the realm's number, the cell's
+/// chunk (11 bits of `x`, 11 of `z`, 5 of `y`, each counted from the world's edge), then its place in the chunk
+/// (15 bits), plus one. The containers of a chunk, and those of a realm, are one range of the
+/// `(owner_kind, owner_id, slot)` index. The main realm's are as they were before there were others.
+pub(crate) fn cell_id(realm: RealmId, cell: BlockPos) -> i64 {
     let (chunk, local) = cell.split();
-    let half = WORLD_HALF_EXTENT / CHUNK_SIZE;
-    let x = i64::from(chunk.x.saturating_add(half));
-    let z = i64::from(chunk.z.saturating_add(half));
-    let y = i64::from(chunk.y.saturating_sub(WORLD_MIN_Y / CHUNK_SIZE));
     let local = i64::try_from(local.index()).unwrap_or_default();
-    1 + ((x << 31) | (z << 20) | (y << 15) | local)
+    1 + ((i64::from(realm.get()) << CELL_BITS) | (packed(chunk) << LOCAL_BITS) | local)
+}
+
+/// [`cell_id`] in the main realm: for whoever knows of no other, as [`ChunkKey::main`].
+pub(crate) fn main_cell_id(cell: BlockPos) -> i64 {
+    cell_id(RealmId::MAIN, cell)
 }
 
 /// One place for a stack. An owner holds at most one stack in each.

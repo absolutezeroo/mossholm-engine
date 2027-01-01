@@ -496,7 +496,7 @@ async fn load_surface_with(connection: &mut SqliteConnection, rect: SurfaceRect)
     let mut rows: Vec<(i64, Option<Vec<u8>>)> = Vec::new();
     for x in x_first..=x_last {
         // Inside the world: `SurfaceRect` clamped the sides.
-        let (Some(first), Some(last)) = (ColumnKey::of(x, z_first), ColumnKey::of(x, z_last))
+        let (Some(first), Some(last)) = (ColumnKey::main(x, z_first), ColumnKey::main(x, z_last))
         else {
             continue;
         };
