@@ -9,7 +9,7 @@ A new command, or a new option, is told here; `AGENTS.md` gets its name when an 
 | Goal | Command |
 |---|---|
 | Fast loop (one crate) | `cargo check -p game_voxel` |
-| **After a change, all at once**: format, lint, every generated file written again (families, programs, skills, configuration examples, code map, pack reference, script API, protocol pins), the checks, every test, the content report, the quality report. It goes on after a step that fails, sums up at the end and names the files to commit; what the compiler and the tests said is in `target/all.log`, which an agent reads rather than have it pasted | `cargo xtask all` |
+| **After a change, all at once**: format, lint, every generated file written again (families, programs, skills, configuration examples, code map, pack reference, script API, protocol pins), the checks, every test, the content report, the quality report. It goes on after a step that fails, sums up at the end and names the files to commit; what was said, why a step failed and the summary are in `target/all.log`, which an agent reads rather than have it pasted | `cargo xtask all` |
 | Check everything quickly | `cargo xtask check` |
 | Format | `cargo fmt --all` (check: `cargo fmt --all --check`) |
 | Lint (blocking in CI) | `cargo clippy --workspace --all-targets --locked -- -D warnings` |

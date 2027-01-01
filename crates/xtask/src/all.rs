@@ -1,7 +1,8 @@
 //! `cargo xtask all`: what follows a change, in one command: the lint, every generated file written again,
 //! the checks that read text, the tests and the content report. A step that fails does not hide the next ones: all of
-//! them are told together at the end, with the files that changed. What the compiler and the tests say is kept in
-//! [`LOG`] too, without its colours, for who reads it later.
+//! them are told together at the end, with the files that changed. What the compiler, the tests and the programs of
+//! `game_content` say is kept in [`LOG`] too, without its colours, with why a step failed and the summary, for who reads
+//! it later.
 //!
 //! The quality report comes last (`target/quality/diff.json`), which fails nothing.
 //!
@@ -18,33 +19,48 @@ use crate::config_template::config_template;
 use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
-    Result, cargo, codemap, content_report, engine_names, env_check, families, grow,
-    modding_surface, output, pack_reference, perf, protocol_check, quality, script_api,
-    workspace_root,
+    Result, cargo, codemap, engine_names, env_check, modding_surface, output, pack_reference, perf,
+    protocol_check, quality, workspace_root,
 };
 
-pub const USAGE: &str = "all\n  what follows a change: format, lint, every generated file written again (skills, families,\n  programs, configuration examples, code map, pack reference, script API, the pins of a new\n  protocol), the checks, the tests, the content report and the quality report. Goes on after a\n  step that fails, and sums up at the end; what the compiler and the tests said is in target/all.log";
+pub const USAGE: &str = "all\n  what follows a change: format, lint, every generated file written again (skills, families,\n  programs, configuration examples, code map, pack reference, script API, the pins of a new\n  protocol), the checks, the tests, the content report and the quality report. Goes on after a\n  step that fails, and sums up at the end; what was said, why a step failed and the\n  summary are in target/all.log too";
 
 /// Where the output of the long steps is kept, from the root of the repository.
 const LOG: &str = "target/all.log";
 
-/// What became of the steps, in order.
-#[derive(Default)]
-struct Steps(Vec<(&'static str, Result<()>)>);
+/// What became of the steps, in order, and the log that is told of them.
+struct Steps<'log> {
+    done: Vec<(&'static str, Result<()>)>,
+    log: &'log Mutex<File>,
+}
 
-impl Steps {
+impl<'log> Steps<'log> {
+    fn new(log: &'log Mutex<File>) -> Self {
+        let done = Vec::new();
+        Self { done, log }
+    }
+
     fn step(&mut self, name: &'static str, does: impl FnOnce() -> Result<()>) {
         println!("\nxtask: {name}");
+        write_log(self.log, &format!("\nxtask: {name}\n"));
         let done = does();
         if let Err(error) = &done {
             eprintln!("xtask: {name}: {error}");
+            write_log(self.log, &format!("xtask: {name}: {error}\n"));
         }
-        self.0.push((name, done));
+        self.done.push((name, done));
+    }
+
+    /// A step that is a program of `game_content` (this crate is std only), as its own command runs it.
+    fn program(&mut self, name: &'static str, example: &str) {
+        let log = self.log;
+        let args = format!("run --quiet -p game_content --example {example} --");
+        self.step(name, || kept(&args, log)?.0);
     }
 
     /// A line a step, and whether none failed.
     fn summary(&self) -> (String, bool) {
-        let lines = self.0.iter().map(|(name, done)| match done {
+        let lines = self.done.iter().map(|(name, done)| match done {
             Ok(()) => format!("  ok      {name}\n"),
             // Its first line: the whole is above.
             Err(error) => format!(
@@ -52,7 +68,10 @@ impl Steps {
                 error.lines().next().unwrap_or_default()
             ),
         });
-        (lines.collect(), self.0.iter().all(|(_, done)| done.is_ok()))
+        (
+            lines.collect(),
+            self.done.iter().all(|(_, done)| done.is_ok()),
+        )
     }
 }
 
@@ -66,7 +85,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let log = Mutex::new(log);
     let before = changed_files()?;
 
-    let mut steps = Steps::default();
+    let mut steps = Steps::new(&log);
     steps.step("format", || cargo(&["fmt", "--all"]));
     let mut builds = true;
     steps.step("lint", || {
@@ -80,12 +99,13 @@ pub fn run(args: &[String]) -> Result<()> {
         write_generated(&mut steps);
         check(&mut steps);
         test(&mut steps, &log);
-        steps.step("content report", || content_report::run(&[]));
+        steps.program("content report", "content_report");
         report_quality();
     }
 
     let (summary, all_well) = steps.summary();
     println!("\nxtask: summary\n{summary}");
+    write_log(&log, &format!("\nxtask: summary\n{summary}"));
     if !builds {
         println!("It does not compile: nothing else was run.\n");
     }
@@ -101,27 +121,25 @@ pub fn run(args: &[String]) -> Result<()> {
         println!("xtask: all well");
         Ok(())
     } else {
-        Err(format!(
-            "something failed; the compiler and the tests are in {LOG}"
-        ))
+        Err(format!("something failed; why is above and in {LOG}"))
     }
 }
 
 /// Every file that a command writes from others. Those of the packs first, which the others may read.
-fn write_generated(steps: &mut Steps) {
-    steps.step("block families", || families::run(&[]));
-    steps.step("grown programs", || grow::run(&[]));
+fn write_generated(steps: &mut Steps<'_>) {
+    steps.program("block families", "families");
+    steps.program("grown programs", "grow_programs");
     steps.step("skills", || sync_skills(false));
     steps.step("configuration examples", || config_template(false));
     steps.step("code map", || codemap::run(false));
     steps.step("pack reference", || pack_reference::run(false));
-    steps.step("script API", || script_api::run(false));
+    steps.program("script API", "script_api");
     // Refused when bytes changed at the same version.
     steps.step("protocol pins", || protocol_check::pins::run(true));
 }
 
 /// The checks that read text, in seconds.
-fn check(steps: &mut Steps) {
+fn check(steps: &mut Steps<'_>) {
     steps.step("layers", deps_check);
     steps.step("environment", env_check::run);
     steps.step("names of the engine", engine_names::run);
@@ -129,7 +147,7 @@ fn check(steps: &mut Steps) {
     steps.step("performance budgets", perf::check_budgets);
 }
 
-fn test(steps: &mut Steps, log: &Mutex<File>) {
+fn test(steps: &mut Steps<'_>, log: &Mutex<File>) {
     steps.step("tests", || {
         let tests = if has_cargo_subcommand("nextest") {
             "nextest run --workspace --locked --no-fail-fast"
@@ -254,9 +272,12 @@ mod tests {
         assert!(!has_compile_error(lint));
     }
 
+    /// Nor is it hidden from who reads the log alone: whole there, where the summary has its first line.
     #[test]
     fn a_step_that_fails_hides_none() {
-        let mut steps = Steps::default();
+        let path = std::env::temp_dir().join(format!("xtask-all-{}.log", std::process::id()));
+        let log = Mutex::new(File::create(&path).unwrap());
+        let mut steps = Steps::new(&log);
         steps.step("one", || Ok(()));
         steps.step("two", || Err("no\nmore".to_owned()));
         steps.step("three", || Ok(()));
@@ -266,6 +287,12 @@ mod tests {
             "  ok      one\n  FAILED  two: no\n  ok      three\n"
         );
         assert!(!all_well);
+        let kept = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(
+            kept,
+            "\nxtask: one\n\nxtask: two\nxtask: two: no\nmore\n\nxtask: three\n"
+        );
     }
 
     #[test]

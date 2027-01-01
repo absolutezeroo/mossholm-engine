@@ -268,7 +268,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `all`, `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `modding_surface`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
   - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 45 more
 - **`all`** `crates/xtask/src/all.rs`: `cargo xtask all`: what follows a change, in one command: the lint, every generated file written again, the checks that read text, the tests and the content report.
-  - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `engine_names`, `env_check`, `families`, `grow`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `quality`, `script_api`, `sync_skills`
+  - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `deps_check`, `engine_names`, `env_check`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `quality`, `sync_skills`
   - used by: `(crate root)`
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
@@ -295,7 +295,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`, `all`, `ci`
 - **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a content folder, off-game (D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps, per block type and per state, with each type's file, what changed since a report written earlier, the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a failed one exits non-zero) and warnings (components that do nothing on their block).
   - uses: `(crate root)`
-  - used by: `(crate root)`, `all`, `bench_world`, `creature_lab`, `families`, `loot`, `mod_new`, `mod_test`, `world_check`, `world_report`
+  - used by: `(crate root)`, `bench_world`, `creature_lab`, `families`, `loot`, `mod_new`, `mod_test`, `world_check`, `world_report`
 - **`creature_lab`** `crates/xtask/src/creature_lab.rs`: `cargo xtask creature-lab <kind>=count ...` (ADR 0097): creatures of the content's packs lived in on a flat field, without the game, and what they did of their days.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`
@@ -327,7 +327,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`, `all`, `ci`, `engine_names`, `long_tests`, `pack_reference`, `protocol_check::pins`
 - **`families`** `crates/xtask/src/families.rs`: `cargo xtask families --pack DIR --check`: writes the block and appearance files of the pack's families (`<pack>/families/*.ron`) or checks them, through `game_content`'s `families` example (this crate is std only, it cannot expand nor load a pack), as `content-report` does.
   - uses: `(crate root)`, `content_report`
-  - used by: `(crate root)`, `all`, `ci`
+  - used by: `(crate root)`, `ci`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
   - uses: `(crate root)`, `bench_world`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::others`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
   - used by: `(crate root)`, `fly_bench::game`, `fly_bench::options`, `fly_bench::ready`, `menu_check`
@@ -356,7 +356,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `fly_bench`, `fly_bench::place`, `fly_bench::ready`, `menu_check`
 - **`grow`** `crates/xtask/src/grow.rs`: `cargo xtask grow --check` (ADR 0015 amendment of 2026-12-21): grows the program libraries `tools/grower/*.ron` describe into their packs, or checks them, through `game_content`'s `grow_programs` example (this crate is std only), as `families` does.
   - uses: `(crate root)`
-  - used by: `(crate root)`, `all`, `ci`
+  - used by: `(crate root)`, `ci`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
   - used by: `codemap`, `codemap::model`, `deps_check`, `dist`, `dist::notices`, `fly_bench`, `fly_bench::analysis`, `fly_bench::place`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `load_test::analysis` and 11 more
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
@@ -469,7 +469,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `quality`
 - **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).
   - uses: `(crate root)`
-  - used by: `(crate root)`, `all`, `ci`
+  - used by: `(crate root)`, `ci`
 - **`script_guest`** `crates/xtask/src/script_guest.rs`: `cargo xtask script-guest`: builds the script runtime's guest again, after a change of its C++ sources, of `wit/mossholm.wit` or of the Luau release (`tools/script_guest`).
   - uses: `(crate root)`
   - used by: `(crate root)`
