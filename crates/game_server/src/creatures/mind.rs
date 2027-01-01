@@ -230,7 +230,7 @@ pub(super) struct Mind {
     /// What it asks of the blocks against it, each as it saw it.
     works: Option<(Vec<(BlockPos, BlockId)>, WorksOn)>,
     /// The number of what it asked for last, and what came of it.
-    asked: u32,
+    awaits: u32,
     answer: Option<bool>,
     sought: Option<LyingId>,
 }
@@ -404,7 +404,7 @@ impl Mind {
             breeds: None,
             eats: None,
             works: None,
-            asked: 0,
+            awaits: 0,
             answer: None,
             sought: None,
         }
@@ -721,12 +721,12 @@ impl Mind {
     /// The number of what it asked for and waits for: one of a stack beside it, or something of a block.
     pub fn waits_for_answer(&self) -> Option<u32> {
         let waits = self.doing.is_some_and(|doing| doing.act == Act::Asks);
-        (waits && self.answer.is_none()).then_some(self.asked)
+        (waits && self.answer.is_none()).then_some(self.awaits)
     }
 
     /// It asks for something more, and has no answer yet.
     fn asks_again(&mut self) {
-        self.asked = self.asked.wrapping_add(1);
+        self.awaits = self.awaits.wrapping_add(1);
         self.answer = None;
     }
 
