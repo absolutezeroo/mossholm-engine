@@ -3,8 +3,9 @@
     python tools/pixel_art/studio.py list
     python tools/pixel_art/studio.py sheet NAME...        draws, measures, writes target/pixel_art/NAME.png to look at
     python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind item|block|face|plant     the same of any picture
+    python tools/pixel_art/studio.py together NAME...     blocks of one family on one sheet, with one code: their drawings compared
     python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
-    python tools/pixel_art/studio.py install NAME --seen CODE --notes "what was seen, what was mended"
+    python tools/pixel_art/studio.py install NAME... --seen CODE --notes "what was seen, what was mended"
     python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, was seen, and is clean
     python tools/pixel_art/studio.py report [--pack] [--json FILE]     the state of each picture; `--pack`: of each texture of the pack
     python tools/pixel_art/studio.py rules                what is measured, how grave it is, and why
@@ -102,6 +103,34 @@ def draw_sheets(names):
         write_sheet(name, image, picture.kind, held, picture.beside, picture.top() if picture.top else None, picture.excused)
 
 
+def group_code(pictures_):
+    """The code of a sheet of several: of each picture, of its name, of how it is shown."""
+    return code(Image.new("RGBA", (1, 1)), hashlib.sha256("".join(f"{name}{digest(image)}{shown(name, kind)}" for name, image, kind in pictures_).encode()).hexdigest())
+
+
+def held_by(picture):
+    path = REPO / picture.path if picture.path else None
+    return Image.open(path).convert("RGBA") if path and path.exists() else None
+
+
+def draw_together(names):
+    all_ = []
+    for name in names:
+        picture = chosen(name)
+        if picture.kind not in ("block", "face"):
+            raise SystemExit(f"{name} is no block: `sheet` is its command")
+        image, before = picture.draw(), held_by(picture)
+        ROUNDS.add(name, image, digest(image))
+        blocks, warns, _ = judge(measured(name, image, picture.kind), picture.excused)
+        all_.append((name, image, picture.kind, blocks + warns, None if before and digest(before) == digest(image) else before, [Path(p).stem for p in picture.beside][:2]))
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{names[0]}_and_more.png"
+    block_sheet.together(all_, group_code([one[:3] for one in all_])).save(path)
+    print(path)
+    for name, _, _, told, *_ in all_:
+        print(f"  {name}: " + ("; ".join(f"{fault.gravity} {fault.rule}: {fault}" for fault in told) or "no fault measured"))
+
+
 def draw_rounds(name):
     picture = chosen(name)
     drawn = [(path.stem.split("-")[0], Image.open(path).convert("RGBA")) for path in ROUNDS.all(name)]
@@ -114,12 +143,22 @@ def draw_rounds(name):
     print(path)
 
 
-def install(name, seen, notes, once=None):
+def install_all(names, seen, notes, once=None):
+    """All of a sheet of several, or none."""
+    if seen != group_code([(name, chosen(name).draw(), chosen(name).kind) for name in names]):
+        raise SystemExit("this is not the code of their sheet. Draw it again with the same names, look at it, read its code.")
+    for really in (False, True):
+        for name in names:
+            install(name, None, notes, once, really)
+
+
+def install(name, seen, notes, once=None, really=True):
+    """`seen` is None when the sheet of several it is on was checked already; not `really`: only whether it may be."""
     picture = chosen(name)
     if not picture.path:
         raise SystemExit(f"{name} is a study: it goes in no pack")
     image, kept = picture.draw(), reviews()
-    if seen != code(image, name, shown(name, picture.kind)):
+    if seen is not None and seen != code(image, name, shown(name, picture.kind)):
         raise SystemExit(f"{name}: this is not the code of its sheet. Draw the sheet again, look at it, read its code.")
     if len(notes.split()) < 5:
         raise SystemExit("say what you saw on the sheet, and what you mended since the first one")
@@ -133,6 +172,8 @@ def install(name, seen, notes, once=None):
     rounds = len(ROUNDS.since(name, kept.get(name, {}).get("picture")))
     if name not in kept and rounds < 2 and not once:
         raise SystemExit(f"{name}: a new picture is drawn twice at least. If the first was right, say why: --once \"...\"")
+    if not really:
+        return
     path = REPO / picture.path
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, optimize=True)
@@ -217,8 +258,9 @@ def main():
     one = commands.add_parser("report")
     one.add_argument("--pack", action="store_true")
     one.add_argument("--json", type=Path)
+    commands.add_parser("together").add_argument("names", nargs="+")
     one = commands.add_parser("install")
-    one.add_argument("name")
+    one.add_argument("names", nargs="+")
     one.add_argument("--seen", required=True)
     one.add_argument("--notes", required=True)
     one.add_argument("--once", help="why the first drawing of a new picture was right")
@@ -234,7 +276,12 @@ def main():
     elif asked.command == "rounds":
         draw_rounds(asked.name)
     elif asked.command == "install":
-        install(asked.name, asked.seen, asked.notes, asked.once)
+        if len(asked.names) == 1:
+            install(asked.names[0], asked.seen, asked.notes, asked.once)
+        else:
+            install_all(asked.names, asked.seen, asked.notes, asked.once)
+    elif asked.command == "together":
+        draw_together(asked.names)
     elif asked.file:
         if not asked.kind:
             parser.error("--file needs --kind")

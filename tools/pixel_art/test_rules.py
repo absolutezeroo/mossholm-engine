@@ -106,6 +106,21 @@ class Alike(unittest.TestCase):
         self.assertGreater(alike.alike(made, alike.pattern(moved)), 0.99)
         self.assertLess(alike.alike(made, alike.pattern(stone.strata(GREY[:4], 6).image())), 0.5)
 
+    def test_the_woods_are_eight_drawings(self):
+        """They were one in eight colours."""
+        from art.woods import PICTURES
+        made = {name: alike.pattern(picture.draw(), name) for name, picture in PICTURES.items()}
+        names = list(made)
+        close = [(one, other) for k, one in enumerate(names) for other in names[k + 1:] if alike.alike(made[one], made[other]) >= alike.SAME]
+        self.assertEqual(close, [])
+
+    def test_two_faces_of_one_frame_are_not_one_drawing(self):
+        y, x = np.mgrid[:32, :32]
+        edge = (x < 4) | (x > 27) | (y < 4) | (y > 27)
+        level, upright = (face(np.where(edge, 20, np.where(way // 3 % 2, 110, 140))) for way in (y, x))
+        self.assertGreater(alike.alike(alike.pattern(level), alike.pattern(upright)), 0.8)
+        self.assertLess(alike.alike(alike.pattern(level, "a_log_top"), alike.pattern(upright, "a_log_top")), 0.4)
+
     def test_a_lamp_lit_is_the_lamp_and_a_plain_face_has_no_drawing(self):
         self.assertEqual(alike.root("redstone_lamp_on"), alike.root("redstone_lamp"))
         self.assertIsNone(alike.pattern(face(np.full((32, 32), 90))))
@@ -187,6 +202,13 @@ class Kept(unittest.TestCase):
             self.assertEqual(len(rounds.all("bow")), 3)
             self.assertEqual(len(rounds.since("bow", "b" * 64)), 1)
             self.assertEqual(len(rounds.since("bow")), 3)
+
+    def test_several_go_in_together_with_their_own_code_or_not_at_all(self):
+        names = ["oak_planks", "birch_planks"]
+        held = [studio.digest(studio.held_by(studio.pictures()[name])) for name in names]
+        for code in ("AAAA", "TPRN"):
+            self.assertRaises(SystemExit, studio.install_all, names, code, "one two three four five six")
+        self.assertEqual(held, [studio.digest(studio.held_by(studio.pictures()[name])) for name in names])
 
     def test_a_state_is_worked_out(self):
         picture, name = studio.pictures()["bow"], "bow"

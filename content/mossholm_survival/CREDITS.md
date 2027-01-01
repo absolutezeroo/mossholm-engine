@@ -23,16 +23,12 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/block/`):
 
 - `acacia_leaves.png`
-- `acacia_log_top.png`
-- `acacia_planks.png`
 - `amethyst_block.png`
 - `barrel_bottom.png`
 - `barrel_side.png`
 - `barrel_top.png`
 - `bedrock.png`
 - `birch_leaves.png`
-- `birch_log_top.png`
-- `birch_planks.png`
 - `blue_ice.png`
 - `brain_coral.png`
 - `brain_coral_block.png`
@@ -41,8 +37,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `bubble_coral_block.png`
 - `bubble_coral_fan.png`
 - `cherry_leaves.png`
-- `cherry_log_top.png`
-- `cherry_planks.png`
 - `clay.png`
 - `coal_block.png`
 - `coal_ore.png`
@@ -57,8 +51,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `crafting_table_top.png`
 - `crying_obsidian.png`
 - `dark_oak_leaves.png`
-- `dark_oak_log_top.png`
-- `dark_oak_planks.png`
 - `dirt.png`
 - `dripstone_block.png`
 - `dropper_front.png`
@@ -82,17 +74,11 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `iron_block.png`
 - `iron_ore.png`
 - `jungle_leaves.png`
-- `jungle_log_top.png`
-- `jungle_planks.png`
 - `lever.png`
 - `mangrove_leaves.png`
-- `mangrove_log_top.png`
-- `mangrove_planks.png`
 - `moss_block.png`
 - `mossy_cobblestone.png`
 - `oak_leaves.png`
-- `oak_log_top.png`
-- `oak_planks.png`
 - `observer_back.png`
 - `observer_back_on.png`
 - `observer_front.png`
@@ -116,8 +102,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `smooth_stone.png`
 - `snow.png`
 - `spruce_leaves.png`
-- `spruce_log_top.png`
-- `spruce_planks.png`
 - `stone.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
@@ -162,18 +146,6 @@ Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png
 
 Modified: `venison.png` and `cooked_venison.png` are Faithful's `beef.png` and `cooked_beef.png` tinted by us
 (`tools/item_pictures/consumed.py`).
-
-Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
-`<wood>_log_side.png`):
-
-- `acacia_log_side.png` (Faithful `acacia_log.png`)
-- `birch_log_side.png` (Faithful `birch_log.png`)
-- `cherry_log_side.png` (Faithful `cherry_log.png`)
-- `dark_oak_log_side.png` (Faithful `dark_oak_log.png`)
-- `jungle_log_side.png` (Faithful `jungle_log.png`)
-- `mangrove_log_side.png` (Faithful `mangrove_log.png`)
-- `oak_log_side.png` (Faithful `oak_log.png`)
-- `spruce_log_side.png` (Faithful `spruce_log.png`)
 
 Used unmodified under another name: `wool.png` (Faithful `white_wool.png`).
 
@@ -309,6 +281,11 @@ models of `tools/plants/flora.py`:
 `plants_13.png`, `plants_14.png`, `plants_15.png`, `plants_16.png`, `plants_17.png`, `plants_18.png`,
 `plants_19.png`, `plants_20.png`, `plants_21.png`, `plants_22.png`, `plants_23.png`, `plants_24.png`,
 `plants_25.png`, `plants_26.png`, `plants_27.png`, `plants_28.png`, `plants_29.png`, `plants_30.png`.
+
+## Blocks
+
+Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`: `<wood>_planks.png`, `<wood>_log_side.png`
+and `<wood>_log_top.png` of the eight woods.
 
 ## Creatures
 

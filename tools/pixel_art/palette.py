@@ -63,6 +63,16 @@ def ramp(base, darker=3, lighter=3, step=0.1, turn=10.0):
     return tuple(base if k == 0 else tone(k) for k in range(-darker, lighter + 1))
 
 
+def timber(base, darker=3, lighter=3, step=0.035, joint=None):
+    """The tones of a wood or of its bark: it stays warm. The shadows turn to red and keep their colour, the lights to yellow without
+    going pale; what the steps of a ramp do to a brown is grey and green. `joint`: how far under the darkest one more tone lies."""
+    light, chroma, hue = to_oklch(base)
+    hue_of = lambda k: hue + (1.5 if k > 0 else 2.0) * k * (1 if 20 < hue < 110 else 0)
+    tone = lambda k, by=0.0: from_oklch(max(0.08, light + k * step - by), chroma * (1 - (0.03 if k < 0 else 0.04) * abs(k)), hue_of(k))
+    tones = tuple(base if k == 0 else tone(k) for k in range(-darker, lighter + 1))
+    return tones if joint is None else (tone(-darker, joint), *tones)
+
+
 def coat(base, darker=4, lighter=3, step=0.05, turn=2.5):
     """The tones of what covers an animal: close to one another, the base fifth of eight. Near black and near white the
     steps are shorter, so that no two tones are alike; a yellow darkens towards orange, never towards green."""

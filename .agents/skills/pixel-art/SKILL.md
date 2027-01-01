@@ -21,6 +21,7 @@ pixel was computed, and nobody had looked at the result.
    `studio.py rounds NAME` shows them side by side: is the last one better?
 5. `studio.py install NAME --seen CODE --notes "..."`: the code is drawn on the sheet only, and changes with any pixel.
    The notes say what you saw and mended, and answer each warning by its name. Never read the code another way than by opening the sheet.
+   A family is looked at together: `studio.py together NAME...` has one code for all, and shows what the pack had; `install NAME...` takes it.
 6. `studio.py check`, then show the owner a before and after: the last word is theirs.
 
 ## What to ask of the sheet
@@ -62,7 +63,10 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   **Broken rock, lava** (`stone.plates`): plates a tone apart, next to no open crack (one all round each plate makes a pavement), strokes that break their edges.
 - **Crystal block** (`crystal.bed`): points seen from above, large ones then small ones, four facets and two pale ridges.
 - **Moss, litter** (`organic.clumps`): no bare ground, 2 to 6 pixels a clump, tones that alternate a warm and a cold hue.
-- **Planks, logs**: strokes along the grain, twice as long as high; a joint is broken and has a pale line under it.
+- **Planks** (`wood.planks`): a wood is known by the width of its boards, how its grain bends, its knots and where boards end, before its colour. The end of a board is
+  thinner than a joint (else it is a wall of bricks), lines step one after the other (else a chequer), no board is paler than the others (else a stripe a block).
+- **Bark** (`wood.furrows`, `wood.bands`), **the end of a log** (`wood.rings`): few dark marks, none twice as large as the others. Tones of `palette.timber`: a brown made by
+  `ramp` has grey lights.
 
 When in doubt, look before drawing: `studio.py sheet --file` on two or three of Faithful's pictures of the same matter
 (the game pack holds many; the owner has the whole packs). Learn how they are made, then draw ours from nothing.
@@ -105,7 +109,7 @@ of the place where it grows. So borders fall in locks by themselves:
 
 `studio.py rules` lists the rules: what *blocks* keeps a picture out, what *warns* is answered in the notes. A warning sets a face against those of its matter
 (`matters.py`, known by the name of the texture): it may be right. What is meant is an `Excuse` of the `Picture`: one rule, why, and how far (`most`).
-`studio.py report --pack` measures every block texture of the pack, and names those that are one drawing in other tones: the eight planks are one today. A new matter
+`studio.py report --pack` measures every block texture of the pack, and names those that are one drawing in other tones: the eight planks were one. A new matter
 differs by its drawing first, by its colour after. `kind`: `block` goes on from block to block, `face` has a frame or a drawing (a machine, a log's end), `plant` has an outline.
 How the tools are made, what is missing and how to add a rule: `docs/specs/art-pipeline.md`.
 

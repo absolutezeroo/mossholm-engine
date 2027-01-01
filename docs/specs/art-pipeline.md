@@ -14,7 +14,7 @@ Measured on the repository by `studio.py report --pack`, `alike.py` and by readi
 |---|---|
 | Where the block textures come from | of 218, **138 are Faithful 32x's to the pixel** (its licence and credits are in the pack), most others are made from them or by seven scripts of their own (`terrain_textures`, `plants`, `obsidian_texture`, `speleothem_textures`, `glow_textures`, `piston_textures`, `connected_textures`) |
 | What was looked at | 38 pictures by `studio.py` (items and slots, no block), 88 animals by `gallery.py` and `stage.py`. No block texture went through a review |
-| One drawing in other tones | **the 8 planks are one plank** (0.93 to 1.00 alike), 5 log ends one end, 4 barks one bark, the coal ore of 5 stones one ore: what tells two woods apart is their colour alone |
+| One drawing in other tones | before the woods were drawn again, **the 8 planks were one plank** (0.93 to 1.00 alike), 5 log ends one end, 4 barks one bark, the coal ore of 5 stones one ore: what tells two woods apart is their colour alone |
 | Worn by nothing | 26 textures: five stones, clay, and the twenty ores of the stones |
 | The rules | the same numbers for every face: 85 of 218 told to have a stain, nearly all of them machines, plants and leaves. Excuses were pieces of sentences, without an end; `studio.py check` did not measure again |
 | The sheet of a block | a mosaic without the turns the game gives, the tint, what is laid over, neighbours, light, nor distance |
@@ -27,7 +27,8 @@ rules' names, the excuses, the reviews' file, the code on the sheet, and nothing
 
 - **A fault knows its rule** (`rules.py`: name, gravity, reason). What blocks keeps a picture out; what warns lets it in once the notes answer it by its
   name. An excuse names one rule, says why, and how far it goes; one that nothing needs any more is told.
-- **Limits belong to a matter** (`matters.py`, `ranges.json`): numbers measured on 416 faces of 13 matters. No picture of theirs is kept. Out of the range is
+- **Limits belong to a matter** (`matters.py`, `ranges.json`): numbers measured on the faces of 11 matters, a drawing counted once whatever its colours: the fourteen planks
+  that were measured first were one plank, and accused any other. A matter with fewer than six drawings has no limits. No picture of theirs is kept. Out of the range is
   a warning, never a fault: our plain stone is quieter than most rocks, and it is meant.
 - **States are worked out, not written**: `draft`, `technical_failed`, `review_required`, `regression_detected`, `installed`. So are colours, sizes, faults and
   paths: `report --json` says them all. `reviews.json` holds what nothing else knows: which picture was seen, what was seen in it, under which rules, after how many
@@ -52,7 +53,7 @@ State: *written* (the code is there), *tested* (its tests pass), *seen* (its pic
 | ART-04 | Matters and their ranges, one drawing found under other tones, the same matter shown on the sheet | tested, seen |
 | ART-05 | The sheet of a block: as its block wears it, turned as in the game, a small place with its neighbours, 8 to 64 blocks away | tested, seen. Left: box models, connected and animated textures, glows, light of a cave |
 | ART-06 | Coats: notes of one animal inside a group, one coat looked at alone, adults beside their young, a coat in the poses of its motions | not begun |
-| ART-07 | Twenty matters of our own, in a pack of their own, compared with those they would replace | waits for the owner's first choice |
+| ART-07 | Our own textures in the place of Faithful's, a matter at a time, compared on one sheet (`studio.py together`) before they go in. Not in a pack of their own: no pack may change a block of another (`MS-07`) | the eight woods (24 textures): tested, seen in Python, in the pack; neither in the game nor by the owner yet. Then ores, stone, soil |
 | ART-08 | Scenes: `art/scenes/*.ron`, read by the `Scene` there is; matters, woods, ores, steps, a house, a cave, a shore | not begun; compiled by the owner |
 | ART-09 | Captures: `cargo xtask art-shots GAME [SCENE]`, on what `fly-bench` is made of; the interface hidden, textures, creatures and sky held still | not begun; compiled by the owner |
 | ART-10 | Two sets of captures compared: where, how much (OKLab), silhouettes; Python, in `target/` | not begun |
@@ -67,8 +68,8 @@ faint level line from near. It is a study, in no pack, not seen in the game.
 
 ## For the owner to choose
 
-1. **Faithful's textures.** Keep them for good, or replace them one matter at a time by ours? Proposed: replace, beginning with what shows most that it is borrowed or repeated: the
-   eight planks and the barks, then ores, then stone and soil. The credits lose a line with each.
+1. **Faithful's textures**: replaced one matter at a time by ours (the owner, 2027-01-01), beginning with what shows most that it is borrowed or repeated: the woods, then ores, then
+   stone and soil. The credits lose a line with each.
 2. **Running the game already built.** Captures need no compiling once the owner has built `game` with `debug_remote`. May an agent start it, without a window, to look at its own work?
    Proposed: yes, one at a time, for a few minutes, never while another session measures.
 3. **Where references live.** Captures differ from one graphics card to another. Proposed: none in git; two builds or two packs are captured on the same machine and compared,

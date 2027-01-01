@@ -5,7 +5,7 @@ A fault is its text, so it prints as it is, and knows its rule and what was meas
 from dataclasses import dataclass
 
 # Goes up when a limit or a rule changes: a review says under which rules it was made. `check` measures again all the same.
-VERSION = 2
+VERSION = 3
 
 BLOCKS = "blocks"   # the picture enters no pack
 WARNS = "warns"     # to be looked at, and answered in the notes: it may be right

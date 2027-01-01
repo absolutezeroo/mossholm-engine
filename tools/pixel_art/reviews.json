@@ -1,6 +1,27 @@
 {
   "format": 2,
   "pictures": {
+    "acacia_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "d6b686ed315fa8f5f1c3d5a6d5d87684bc0d902f5345df1cf90464f0caacb2c6",
+      "rounds": 1,
+      "rules": 3
+    },
+    "acacia_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "24854e58da39ed72d81fce01a2ec3aee08890605c4237a6c348af73c29b374f6",
+      "rounds": 3,
+      "rules": 3
+    },
+    "acacia_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "82fa58d8eaf7bc47871ad2fc778e4c255d8fe6d02b023dcad3c935ff1266a08a",
+      "rounds": 2,
+      "rules": 3
+    },
     "antler": {
       "notes": "Five tines with worn pale points, a rose at the root, light along the beam; the old one was thin and flat.",
       "picture": "e532a7d9cbeb4fed75941140ff309e234cbbcc546417e733f842cfb56e707970"
@@ -33,6 +54,27 @@
       "notes": "The same drawing in two brighter ramps; told from the plain one at slot size.",
       "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
     },
+    "birch_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "67b5a8072a49373ea71b778908e17133b6b2e94a2b9d5adc89e18b65ea734b65",
+      "rounds": 1,
+      "rules": 3
+    },
+    "birch_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "36d6bf08e18bcac0e2437403acacc90264c45d28463bc419d1d4671dcf705a01",
+      "rounds": 2,
+      "rules": 3
+    },
+    "birch_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "f894735ee754abed64695d9ba99a589637357359e604da0f1cc16b587a9ca545",
+      "rounds": 2,
+      "rules": 3
+    },
     "bouncer": {
       "notes": "Was two flat tones and a grey bar: a round light, a seam that bends with the ball.",
       "picture": "235800355b0816a107c569e2ce1eb96ad556b6f9102fdfd9ac82bd4e76a923b4"
@@ -57,6 +99,27 @@
       "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
       "picture": "4c21d188384def5c327969f650134d76cd83ee91c9c64eecac5029364f1426ee"
     },
+    "cherry_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "35ec72d470bf935d9d46040473cc130cb68c4ad68b7157b1a558635a7af6434a",
+      "rounds": 1,
+      "rules": 3
+    },
+    "cherry_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "53d195d810292def13532a8e59d4510ad3d67fad12ac44c3880907b8c84e6de6",
+      "rounds": 2,
+      "rules": 3
+    },
+    "cherry_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "594ed83d09d48aad5ac7746e802c0a5d11d67c32cca1bd9833574a8d30207e9d",
+      "rounds": 1,
+      "rules": 3
+    },
     "cooked_salmon": {
       "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
       "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
@@ -69,6 +132,27 @@
       "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
       "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
     },
+    "dark_oak_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "63f6a16d24f726955474ac1ca98be153aceaa69078756f18fbf41f34302aee17",
+      "rounds": 1,
+      "rules": 3
+    },
+    "dark_oak_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "b4c4c53a9532635d6323c4a615a82f8a7025cb6595d6f6af1113af20eeb394c0",
+      "rounds": 2,
+      "rules": 3
+    },
+    "dark_oak_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "e77e2c153ee469156e72843fa5766fbb594a8555360c0f36da1718591b051fb7",
+      "rounds": 1,
+      "rules": 3
+    },
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
       "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
@@ -77,9 +161,72 @@
       "notes": "The point was a flat lump: two planes and a white ridge. A cord where it is held, the shaft of the other tools.",
       "picture": "1fab002eea364b1c92cd48cf49bbe6a7288d3f74a5ab82130d0f6f748641cc4f"
     },
+    "jungle_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "2c46230a6eedffec06392f12ca0df4b9824caddb20d8509b1cc9ed87e133d5de",
+      "rounds": 1,
+      "rules": 3
+    },
+    "jungle_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "ee49e9c9285654dae873fef55abfc6b2a09b84a9f8eff6c573790e926e2e0570",
+      "rounds": 2,
+      "rules": 3
+    },
+    "jungle_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "f160cbb11b9eef7f62bb351ac1e30e8edf56a0e326ed1ef25ef73fc35dca182b",
+      "rounds": 1,
+      "rules": 3
+    },
     "key": {
       "notes": "Thin and dull before: the gold of the ingot, a light along the stem, two thick teeth.",
       "picture": "25e540199c1419d220737e460d1065ffd1d3a9d31812a105b6b7787b71bc03fd"
+    },
+    "mangrove_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "daf4dc49a3fdf179c1e5bf62647eed69d511d6c1ed34f58af7a86b7f9c31b55c",
+      "rounds": 1,
+      "rules": 3
+    },
+    "mangrove_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "0d788abfb6e5d6d1c8a00563814a4b29eb8b3f45081de3e1a72d9e22f794f3a7",
+      "rounds": 2,
+      "rules": 3
+    },
+    "mangrove_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "7dbb76dd80fb1b11879ceb0ff749de513482b3c6ccfc33693a2f11dad0344aec",
+      "rounds": 1,
+      "rules": 3
+    },
+    "oak_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "fbd39a534d022b2942c02f7c99813a104b9f7722c64089b0538645135d8d987d",
+      "rounds": 2,
+      "rules": 3
+    },
+    "oak_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "2623984db47b461794b1e402f9c5fee0244a2295bab335d067dd21fa6f19c86a",
+      "rounds": 3,
+      "rules": 3
+    },
+    "oak_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "1eb13f95280d45cb3928570f3d0ffde5e9b4c8c577a9c2db2c19ba3d3cb44383",
+      "rounds": 1,
+      "rules": 3
     },
     "pack_saddle": {
       "notes": "The wicker was a grid of bricks: slanted weave, a rim. The blanket bends, with its fringe.",
@@ -132,6 +279,27 @@
     "snare_wand": {
       "notes": "Thread wound two ways in place of regular stripes, and one end that hangs, so that it is no ball.",
       "picture": "db82d9b54eb0cbc792eaf04b6ecafa25695068665a6834e19fe9ddbe8a02dcd8"
+    },
+    "spruce_log_side": {
+      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "7f143327f10a13069b13b7f28280b15bffc5b08d64a834a74684897e2af8e3f5",
+      "rounds": 1,
+      "rules": 3
+    },
+    "spruce_log_top": {
+      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "3fdc74e6ed39b1516e3c1b3f16894cb0d12c47353e36f021d0b726da8fa29f59",
+      "rounds": 2,
+      "rules": 3
+    },
+    "spruce_planks": {
+      "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
+      "once": "three rounds were looked at on a contact sheet before this command had one",
+      "picture": "348c8e6ee9a6b4e0e95e4f2c184f9c3d21b890b9cf4fc8413a4a6d8b5b609a84",
+      "rounds": 2,
+      "rules": 3
     },
     "stake": {
       "notes": "First one was speckled and its point straight on one side: longer grain, a point that tapers on both, pale where cut.",

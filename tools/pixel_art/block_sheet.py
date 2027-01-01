@@ -22,14 +22,15 @@ def texture(name):
     return frame(Image.open(REPO / PACK / "assets/textures/blocks" / f"{name}.png").convert("RGBA"))
 
 
-def faces(name, image=None, top=None):
-    """(the six faces of a block that wears the texture, those that turn, what the pack says of it), `image` in the place of the
-    one it holds; of a plain cube of it when no whole block does."""
+def faces(name, drawn=None, top=None):
+    """(the six faces of a block that wears the texture, those that turn, what the pack says of it), the pictures of `drawn` in the
+    place of those it holds; of a plain cube of it when no whole block does."""
+    drawn = drawn or {}
     look = next((look for look in uses(name) if look.cube), None)
     if look is None:
-        plain = image or texture(name)
+        plain = drawn.get(name) or texture(name)
         return {**dict.fromkeys(voxels.NAMES, plain), **(dict(up=top, down=top) if top else {})}, (), "no whole block wears it yet: a plain cube"
-    held = lambda of: image if image is not None and of == name else texture(of)
+    held = lambda of: drawn.get(of) or texture(of)
     made = {}
     for face in voxels.NAMES:
         over, tint = look.over.get(face), look.tint.get(face)
@@ -64,7 +65,7 @@ def sheet(name, image, kind, faults, before=None, beside=(), top=None):
         out.alpha_composite(what.convert("RGBA"), at)
 
     one = frame(image.convert("RGBA"))
-    worn, turned, said = faces(name, one, frame(top) if top else None)
+    worn, turned, said = faces(name, {name: one}, frame(top) if top else None)
     matter, _ = matters.matter(name) or ("no matter known by this name", kind)
     main = next((face for face in ("south", "up", "down") if name in _names(name, face)), "south")
     pen.text((16, 8), f"{name} ({kind}, {matter})", fill="white", font=_font(22))
@@ -122,3 +123,38 @@ def matters_of(matter):
     """The textures of the pack of that matter, those of whole blocks."""
     names = {n for look in looks().values() if look.cube for n in look.faces.values()}
     return sorted(n for n in names if (matters.matter(n) or ("",))[0] == matter)
+
+
+def together(all_, letters):
+    """Several blocks of one family, two a line: each as it is, as it lies, as the pack had it, from afar, and in a small place.
+    `all_`: (name, picture, kind, what was measured, what the pack holds, its neighbours)."""
+    cell, high = WIDE // 2, 590
+    out = Image.new("RGBA", (WIDE, 50 + high * ((len(all_) + 1) // 2)), BACK)
+    pen = ImageDraw.Draw(out)
+    pen.text((16, 6), f"code {letters}", fill=(255, 220, 90), font=_font(30))
+    pen.text((230, 14), "does each have a drawing of its own? what does one count? Drawn in Python: the game is looked at afterwards.", fill="white", font=_font(14))
+    drawn = {name: frame(image.convert("RGBA")) for name, image, *_ in all_}
+    for k, (name, image, kind, faults, before, beside) in enumerate(all_):
+        x, y = 16 + cell * (k % 2), 50 + high * (k // 2)
+
+        def put(what, at, title):
+            pen.text((x + at[0], y + at[1] - 17), title, fill="white", font=_font(13))
+            out.alpha_composite(what.convert("RGBA"), (x + at[0], y + at[1]))
+
+        # Beside what the same sheet shows, when it does: a wood is judged with its own bark.
+        worn, turned, _ = faces(name, drawn)
+        main = next((face for face in ("south", "up", "down") if name in _names(name, face)), "south")
+        pen.text((x, y), name, fill="white", font=_font(18))
+        put(enlarge(drawn[name], 8), (0, 42), "")
+        put(laid(worn[main], main in turned), (264, 42), "8 x 8")
+        if before is not None:
+            put(laid(voxels.worn(frame(before), *_tint(name, main)), main in turned), (528, 42), "before")
+        far = voxels.Scene(voxels.wall(), [(worn, turned)])
+        put(far.look((20.3, 12.2, 17), (20, 12, 1), (176, 256), voxels.TALL), (792, 42), "at 16 blocks")
+        scene = voxels.Scene(voxels.room(len(beside)), [(worn, turned), *(faces(near, drawn)[:2] for near in beside)])
+        put(scene.look((8.2, 2.5, 12.5), (6.2, 1.9, 2), (480, 250), fov=58), (0, 320), f"beside {', '.join(beside)}")
+        for j, fault in enumerate(faults or ["no fault measured"]):
+            colour = (150, 230, 150) if not faults else (255, 150, 120) if fault.gravity == "blocks" else (255, 220, 120)
+            for i, part in enumerate(textwrap.wrap(f"{fault.rule}: {fault}" if faults else fault, 62)):
+                pen.text((x + 492, y + 322 + 42 * j + 16 * i), part, fill=colour, font=_font(13))
+    return out.convert("RGB")

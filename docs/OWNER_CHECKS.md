@@ -510,6 +510,10 @@ person: are they of the same family? Does the bow bend without a jump between it
 game yet. A bear, a wolf, a fox, a cow, a sheep, a pig, an eagle, by day, at dusk and by torchlight: is it hair, wool, feathers? Too quiet or too
 busy from ten blocks away? A herd of cows or horses in all its coats. Young ones beside their mothers.
 
+**The eight woods are ours** (`tools/pixel_art/art/woods.py`): planks, barks and ends of logs, in the place of Faithful's; looked at in Python only. Before and after:
+`target/pixel_art/woods_before_after.png`, where it was made. In the game: build a wall, a floor, stairs, slabs and a fence of each, and stand under a tree of each, for the branches wear the bark on
+thin boxes. Is each wood known without reading its name? Is one too loud (acacia, dark oak)? At dusk, at 30 blocks: a stripe, a grid? To go back: revert the commit "Draw the eight woods".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

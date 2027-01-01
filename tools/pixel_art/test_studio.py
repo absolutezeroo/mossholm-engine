@@ -8,6 +8,7 @@ import items
 import organic
 import stone
 import studio
+import wood
 from clusters import doubled_corners, lone_pixels
 from palette import WOOD, from_oklch, ramp, to_oklch
 from preview import code, sheet
@@ -70,6 +71,8 @@ class Materials(unittest.TestCase):
         for made in (lambda: stone.strata(grey[:4], 9), lambda: organic.clumps(grey[:6], 9),
                      lambda: stone.cobbles(grey[:6], [(8, 8, 8, 7, 10), (24, 8, 8, 7, -10), (0, 24, 8, 7, 5), (16, 24, 8, 8, 0)]),
                      lambda: stone.plates(grey, [(6, 6, 0), (22, 8, 1), (12, 24, 1), (28, 25, 0)], [(0, 1)], pits=[(30, 31, ("oo",))], flows=20),
+                     lambda: wood.planks((grey[0], *grey), [(16, (3,), 0, "43544", ((20, 7, 2),)), (16, (), 1, "4453", ())], 2),
+                     lambda: wood.furrows(grey, [(3, 1, 0.2), (14, 2, 0), (25, 1, 0.4)], 2), lambda: wood.bands(grey, 2, [(4, 4, 6, 1)], [(9, 20, 8)]),
                      lambda: crystal.bed(grey, [(0, 0, 9, 9, 9, 9), (16, 16, 9, 9, 9, 9), (31, 31, 4, 4, 4, 4, 2)])):
             self.assertEqual(made().cells, made().cells)
             self.assertFalse([fault for fault in faults(made().image(), "block") if "seam" in fault])

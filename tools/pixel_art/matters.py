@@ -1,6 +1,6 @@
 """What a block's face is made of, and how the faces of that matter measure: a rock, a flower and an ore are not asked the same.
 
-`RANGES` holds, for each matter, between what and what eight faces out of ten of it lie, in our packs and in Faithful's (numbers
+`RANGES` holds, for each matter, between what and what eight drawings out of ten of it lie, in our packs and in Faithful's (numbers
 alone: no picture is kept). Out of them is a warning, never a fault: it may be right, and the notes say why. They are written again
 by `python tools/pixel_art/matters.py FOLDER...`, over folders of block textures."""
 import json
@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import alike
 from clusters import clusters
 from tiling import lightness
 
@@ -38,6 +39,8 @@ MATTERS = [
 # The measure, and the rule that says it is too low, and too high.
 JUDGED = {"contrast": ("insufficient_contrast", "excessive_contrast"), "marks": ("inconsistent_density", "inconsistent_density"),
           "way": ("directional_bias", "directional_bias")}
+# Fewer drawings than this say nothing of a matter: fourteen planks that are one plank in fourteen colours are one.
+ENOUGH = 6
 # Past a bound by this share of it, a warning: a bound is not an edge one falls from.
 SLACK = 0.15
 
@@ -84,13 +87,18 @@ def write(folders):
         image = Image.open(path).convert("RGBA")
         if not known or known[1] != "block" or image.width != 32 or image.height != 32:
             continue
-        held.setdefault(known[0], {}).setdefault(image.tobytes(), measures(image))
-    kept = {name: {"faces": len(of), **{key: [round(float(v), 3) for v in np.quantile([m[key] for m in of.values()], (0.1, 0.5, 0.9))]
-                                        for key in next(iter(of.values()))}} for name, of in sorted(held.items())}
+        drawing, others = alike.pattern(image), held.setdefault(known[0], [])
+        # Those that are plain are one drawing too.
+        same = (lambda other: other is None) if drawing is None else (lambda other: other is not None and alike.alike(drawing, other) >= alike.SAME)
+        if not any(same(other) for other, _ in others):
+            others.append((drawing, measures(image)))
+    held = {name: [m for _, m in of] for name, of in held.items() if len(of) >= ENOUGH}
+    kept = {name: {"drawings": len(of), **{key: [round(float(v), 3) for v in np.quantile([m[key] for m in of], (0.1, 0.5, 0.9))]
+                                        for key in of[0]}} for name, of in sorted(held.items())}
     KEPT.write_text(json.dumps(kept, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return kept
 
 
 if __name__ == "__main__":
     for name, says in write(sys.argv[1:]).items():
-        print(f"{name:10} {says.pop('faces'):4} faces  " + "  ".join(f"{key} {low:.2f} {middle:.2f} {high:.2f}" for key, (low, middle, high) in says.items()))
+        print(f"{name:10} {says.pop('drawings'):4} drawings  " + "  ".join(f"{key} {low:.2f} {middle:.2f} {high:.2f}" for key, (low, middle, high) in says.items()))
