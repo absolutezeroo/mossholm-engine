@@ -65,7 +65,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   They mend with `items.mend` and `containers.mend`. None reads what an item's file says, its tools and where it is placed (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
-- **Joined**: two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each
+  Two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each
   keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots.
@@ -102,8 +102,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`). Nothing
   changes an improvement of another pack, and a block whose `drops` do not say `improved` gives no more.
 - **Scripts**: read with `items.improvements` and `containers.improvements`, asked with `items.improve` and `containers.improve`, made with what the
-  same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (`improves`, `level`), asked before with
-  `items.on_crafting` and heard with `items.on_crafted`; what a script or `/improve` improves is asked and told to no other (`MS-30`). What the list of changes cannot say, a
+  same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (what improves it, to which level), asked before with
+  `items.on_crafting` and heard with `items.on_crafted`; what a script or the command improves is asked and told to no other (`MS-30`). What the list of changes cannot say, a
   script does as it hears of a blow or of a use, by the level it reads. None lists the improvements there are (`MS-29`).
 - **Shown**: its name is `<pack>.improvement.<name>` of the language files; its line on a tooltip is where `tip_facts` says (`Improvements`); the picture
   `improved` of an item's look, in slots and in hands. Not on the ground, in the air, nor on the body of who wears it (`MS-28`).

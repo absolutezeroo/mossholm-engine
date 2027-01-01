@@ -213,7 +213,7 @@ mod tests {
     use game_content::blocks::{LoadedPacks, PackSource, load_packs};
     use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
     use game_persistence::{ItemOp, ItemSlot, Stack, TickBatch};
-    use game_protocol::{ItemId, PlayerId};
+    use game_protocol::ItemId;
     use game_voxel::BlockPos;
     use std::num::{NonZeroU16, NonZeroU32};
 

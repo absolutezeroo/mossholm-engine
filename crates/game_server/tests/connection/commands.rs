@@ -56,7 +56,10 @@ fn a_players_commands_are_answered_in_order_with_its_rights() {
         [
             (
                 1,
-                CommandOutcome::Done(ReplyText::new("mossholm.help.list", &["help, whoami"]))
+                CommandOutcome::Done(ReplyText::new(
+                    "mossholm.help.list",
+                    &["apart, help, whoami"]
+                ))
             ),
             (
                 2,
