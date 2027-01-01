@@ -1,5 +1,5 @@
-//! Reads the player characters again while the game runs, for who draws them: F3+A
-//! ([`DebugAction::Characters`]) takes the character's file, its skins, its model and the clips
+//! Reads the player characters again while the game runs, for who draws them: F3+R
+//! ([`DebugAction::ReadAgain`]) takes the character's file, its skins, its model and the clips
 //! of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on
 //! the disk now. On a task; when a file does not
 //! hold, everything stays as it was and the log says why.
@@ -23,7 +23,7 @@ use crate::content::{
 use crate::debug_options::DebugAction;
 use crate::net::ServerPacks;
 
-/// What a task reads: the character of a world, and with F3+A those of every game too.
+/// What a task reads: the character of a world, and with F3+R those of every game too.
 struct Read {
     character: PlayerCharacter,
     all: Option<PlayerCharacters>,
@@ -90,11 +90,7 @@ fn ask_again(
     world: Option<Res<'_, ServerPacks>>,
     mut reading: ResMut<'_, Reading>,
 ) {
-    let asked = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Characters)
-        .count()
-        > 0;
+    let asked = DebugAction::wants_files(&mut actions);
     let Some(content) = content.filter(|_| asked && reading.task.is_none()) else {
         return;
     };
@@ -160,7 +156,7 @@ mod tests {
             .init_resource::<Reading>()
             .add_message::<DebugAction>()
             .add_systems(Update, (ask_again, take_again).chain());
-        app.world_mut().write_message(DebugAction::Characters);
+        app.world_mut().write_message(DebugAction::ReadAgain);
         app.update();
         let started = Instant::now();
         while app.world().resource::<Reading>().is_reading() {

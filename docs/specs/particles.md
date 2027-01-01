@@ -1,6 +1,6 @@
 # Particles: how a pack makes them
 
-Decision: ADR 0083 (Proposed). Every field, its bounds and its default: [`docs/pack-reference/particles.md`](../pack-reference/particles.md). In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log.
+Decision: ADR 0083 (Proposed). Every field, its bounds and its default: [`docs/pack-reference/particles.md`](../pack-reference/particles.md). In game, F3+R reads every file below again; a wrong one keeps the last good set and is told in the log.
 
 ## An effect
 
@@ -77,8 +77,8 @@ A client whose packs lack the effect shows nothing.
 
 ## Seeing what an effect does
 
-- F3+E lists every effect that was to start in this world: how many of its particles there are, how many come a second and a start, the microseconds they take to move in a frame, and what did not come, with why (too far, one just beside it, no room left, too many at once, no picture...).
-- F3+O keeps only the effect under the crosshair, with what its particles start; again, all of them.
+- The panel "Particles" of F3 (F3+F6) lists every effect that was to start in this world: how many of its particles there are, how many come a second and a start, the microseconds they take to move in a frame, and what did not come, with why (too far, one just beside it, no room left, too many at once, no picture...).
+- "One effect alone", on the same page, keeps only the first effect under the crosshair, with what its particles start.
 - `game/particles` (the debug channel) answers the same, and keeps one effect by its name or what starts around a point.
 
 ## Known limits

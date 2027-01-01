@@ -90,11 +90,11 @@ fn the_key_reads_the_files_of_the_content_folder() {
         .insert_resource(ContentDir(default_content_dir()))
         .init_resource::<Menus>();
     plugin(&mut app);
-    app.world_mut().write_message(DebugAction::Languages);
+    app.world_mut().write_message(DebugAction::Help);
     app.update();
     assert!(app.world().resource::<Reading>().0.is_none(), "another key");
-    app.world_mut().write_message(DebugAction::Menus);
-    app.world_mut().write_message(DebugAction::Menus);
+    app.world_mut().write_message(DebugAction::ReadAgain);
+    app.world_mut().write_message(DebugAction::ReadAgain);
     app.update();
     wait(&mut app);
     assert!(app.world().contains_resource::<UiTheme>());
@@ -111,7 +111,7 @@ fn a_read_asked_again_takes_the_place_of_the_one_that_goes_on() {
     // One that never ends.
     let endless = IoTaskPool::get().spawn(std::future::pending::<Read>());
     app.world_mut().resource_mut::<Reading>().0 = Some(endless);
-    app.world_mut().write_message(DebugAction::Menus);
+    app.world_mut().write_message(DebugAction::ReadAgain);
     app.update();
     wait(&mut app);
     assert!(app.world().contains_resource::<UiTheme>());

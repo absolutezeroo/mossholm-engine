@@ -21,7 +21,7 @@
     // A far one fills the graphics card's memory (the video memory limit lowers it).
     // Range: 2 to 32.
     // view_distance: 8,
-    // Debug tools (F3 overlay and chords, graphs, gizmo views).
+    // Debug tools (the F3 overlay, its graphs, panels and views): how each is drawn.
     debug: (
         // Samples kept per graphed diagnostic, one per frame (read at start-up).
         // Range: 16 to 4096.
@@ -32,7 +32,7 @@
         // Font size of the F3 text overlay, in logical pixels (read at start-up).
         // Range: 4 to 64.
         // overlay_font_size: 14.0,
-        // Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
+        // Chunks whose borders are drawn around the player's chunk (1 = the 26 neighbours).
         // Range: 0 to 8.
         // chunk_border_radius: 1,
         // GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
@@ -44,30 +44,99 @@
         // Frames over which the chunks in view are counted (a slice of them per frame).
         // Range: 1 to 240.
         // visible_chunks_frames: 8,
-        // Frames over which the triangles in view are added up for F3+T (a slice of the chunks
-        // per frame).
+        // Frames over which the triangles in view are added up for their panel (a slice of the
+        // chunks per frame).
         // Range: 1 to 240.
         // triangle_frames: 30,
-        // Chunks counted block by block at the same time while F3+T is shown, each meshed once
-        // more on a background thread.
+        // Chunks counted block by block at the same time while the panel of the triangles is shown,
+        // each meshed once more on a background thread.
         // Range: 1 to 64.
         // triangle_counts: 4,
-        // Blocks listed by F3+T, those that draw the most triangles.
+        // Blocks listed by the panel of the triangles, those that draw the most.
         // Range: 1 to 64.
         // triangle_blocks: 12,
-        // Triangles from which a chunk is red on the heat map (F3+Y).
+        // Triangles from which a chunk is red on the heat map.
         // Range: 100 to 1000000.
         // triangle_heat: 30000,
-        // Sounds listed by F3+S at most, of those heard and of those that are not.
+        // Sounds listed by their panel at most, of those heard and of those that are not.
         // Range: 1 to 64.
         // sound_lines: 14,
-        // Particle effects listed by F3+E at most, those with the most particles.
+        // Particle effects listed by their panel at most, those with the most particles.
         // Range: 1 to 64.
         // particle_lines: 14,
         // The local player's last edits the block inspector keeps, shown by the F3 overlay
         // (read at start-up); 0 turns the edit trace off.
         // Range: 0 to 256.
         // edit_trace: 16,
+    ),
+    // What F3 shows, each element apart: "never", "with_f3" or "always" (the Debug page of the options, F3+F6).
+    debug_screen: (
+        // Where you are, to the hundredth of a block, and the free camera.
+        // coordinates: "with_f3",
+        // The block you are in, its chunk, and where it is in the chunk.
+        // block_and_chunk: "never",
+        // The side you look toward, and the angle.
+        // facing: "with_f3",
+        // How fast you move along each axis.
+        // velocity: "never",
+        // What the simulation knows of your movement: on the ground, flying, jumping.
+        // movement: "never",
+        // The speed chosen with the wheel while flying, where the server lets you fly.
+        // fly_speed: "never",
+        // The name of the block or the item you hold.
+        // holding: "never",
+        // What the server last told of your inventory, slot by slot.
+        // inventory: "never",
+        // Where the block under the crosshair is, its face and its name.
+        // target: "with_f3",
+        // All that is known of the block aimed at, why it changed, and your last edits.
+        // inspector: "never",
+        // The biome you are in, in single player.
+        // biome: "with_f3",
+        // The biome of the cave you are in, in single player.
+        // cave_biome: "with_f3",
+        // The hour, the day and the clock of the world.
+        // hour: "with_f3",
+        // The weather where you are.
+        // weather: "with_f3",
+        // How many frames are drawn in a second, and the time of one.
+        // fps: "with_f3",
+        // The card in use, and how the game speaks to it.
+        // renderer: "never",
+        // How many chunks are loaded, and how many of them are drawn.
+        // chunks: "with_f3",
+        // What the server grants, and what was asked when it is more.
+        // view_distance: "never",
+        // How far the far view goes, and the size of what it draws.
+        // far_view: "never",
+        // The chunks that wait to be made ready for the graphics card.
+        // mesh_queue: "never",
+        // The number of the simulation's tick, and the version of the protocol.
+        // tick: "never",
+        // Whether the server answers, and how long its answer takes.
+        // connection: "with_f3",
+        // How long a tick of the server takes, and its chunks, in single player.
+        // server: "never",
+        // The time of each of the last frames.
+        // frame_graph: "never",
+        // The time of each of the server's last ticks, in single player.
+        // server_graph: "never",
+        // The chunks that wait to be drawn, and those sent to the graphics card in each frame.
+        // mesh_graph: "never",
+        // Where the triangles go: by distance, by pass and by block, and what merging saves.
+        // triangles: "never",
+        // What is heard, what is not, and why.
+        // sounds: "never",
+        // What each effect of the packs gives, costs and is refused.
+        // particles: "never",
+        // The edges of the chunk you are in, and of those around it. F3+G shows and hides them too.
+        // chunk_borders: "never",
+        // The box of every body, as the simulation has it. F3+B shows and hides them too.
+        // collision_boxes: "never",
+        // Each chunk coloured by how many triangles it draws, blue to red.
+        // triangle_heat: "never",
+        // Only the particle effect you look at, the others set aside.
+        // particle_alone: "never",
     ),
     // The F4 free camera.
     free_camera: (

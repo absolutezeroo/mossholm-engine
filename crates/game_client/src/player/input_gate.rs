@@ -39,7 +39,7 @@ pub enum Pause {
     Running,
     /// The pause menu is open: gameplay input is off.
     Paused,
-    /// The options, opened from the pause menu (`menu::options`): still paused.
+    /// The options, opened from the pause menu or by F3+F6 (`menu::options`): still paused.
     Options,
     /// What is over the game being arranged, from the pause menu (`menu::displays`): still paused.
     Arranging,

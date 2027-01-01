@@ -3,7 +3,7 @@
 //! shows it ([`super::inspector`]).
 //!
 //! Two mailboxes of one place each, made with each session by the `game` binary
-//! ([`block_reports_feed`]): the client names the block aimed at while the F3 overlay is shown, the
+//! ([`block_reports_feed`]): the client names the block aimed at while the inspector's lines are seen, the
 //! server's thread answers a few times a second and keeps nothing once none is named. Neither ever
 //! waits for the other (`try_lock`): what finds the place taken is written at the next turn. Against a
 //! remote server there are none, and nothing is asked: `/why` answers whoever has the right.
@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use bevy::prelude::*;
 use game_voxel::BlockPos;
 
-use super::overlay::OverlayState;
+use super::seen::Seen;
+use crate::debug_options::shown::Entry;
 use crate::player::aim::TargetedBlock;
 
 /// What the server says of a block, a sentence a line.
@@ -133,13 +134,13 @@ pub fn plugin(app: &mut App) {
     );
 }
 
-/// Asks about the block aimed at while the overlay shows it.
+/// Asks about the block aimed at while the inspector shows it.
 pub fn ask_about_the_target(
     mut reports: ResMut<'_, BlockReports>,
     targeted: Option<Res<'_, TargetedBlock>>,
-    overlay: Option<Res<'_, OverlayState>>,
+    seen: Seen<'_>,
 ) {
-    let is_shown = overlay.is_some_and(|overlay| overlay.shown);
+    let is_shown = seen.has(Entry::Inspector);
     let target = targeted.filter(|_| is_shown).and_then(|target| target.0);
     reports.exchange(target.map(|hit| hit.block));
 }

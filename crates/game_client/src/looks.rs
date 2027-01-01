@@ -26,6 +26,7 @@ use game_content::{
 use crate::content;
 use crate::previews::PreviewKey;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
+use crate::search::MAX_SEARCH_CHARS;
 use crate::texts::Texts;
 use crate::ui::appear;
 use crate::ui::breathing::Breathes;
@@ -40,6 +41,7 @@ use crate::ui::recall::{self, Before};
 use crate::ui::responsive::Responsive;
 use crate::ui::scale::{LeastRoom, text_size};
 use crate::ui::scroll::{RowOf, spawn_list, spawn_scroll};
+use crate::ui::search;
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
 use crate::ui::tabs::spawn_tabs;
@@ -439,6 +441,17 @@ pub(crate) enum Widget {
         tabs: Vec<(String, String)>,
         selected: usize,
     },
+}
+
+impl Widget {
+    /// The search of a menu that has one list, in its field `entity`, where `typed` is typed already.
+    pub(crate) fn search(entity: &mut EntityCommands<'_>, typed: &str) -> Self {
+        search::searches(entity, search::ONLY, typed);
+        Self::TextField {
+            initial: typed.to_owned(),
+            max: MAX_SEARCH_CHARS,
+        }
+    }
 }
 
 impl Facts<'static> {

@@ -63,7 +63,7 @@ pub struct StatusJson {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits, newest first.
     pub inspector: InspectorJson,
-    /// Where the triangles go: absent until F3+T is shown.
+    /// Where the triangles go: absent until their panel is shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triangles: Option<TriangleReport>,
 }

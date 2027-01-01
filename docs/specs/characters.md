@@ -69,7 +69,7 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 - **An item that is worn** names layers and parts of these files in its look, `worn: (layers: [...], parts: [...], hides: [...])`
   (`assets/items/<name>.ron`, ADR 0100): they are drawn over the look of its wearer, each in the place of the look's own
   in that category or slot. A look is still never needed for that: `content/examples_worn` is an example.
-- `cargo xtask content-report` reads these files as a server does; F3+A in the game reads them again.
+- `cargo xtask content-report` reads these files as a server does; F3+R in the game reads them again.
 - **A category** the character lacks: `categories: {"gloves": (over: "torso")}`, drawn right over `torso` (over everything without `over`). Its layers say `category: "mymod:gloves"`, and a look wears one: `layers: {"mymod:gloves": "mymod:gloves/neon"}`. A look has 8 layers at most, the character's own kept first.
 - **A colour of its own**: `channels: {"glow": [[8 colours, dark to light], ...]}`. A layer paints with it through `codes`, what each channel code of its image names from 0: `codes: ["cloth_a", "mymod:glow"]` makes code 0 the character's `cloth_a` and code 1 the pack's `glow`. Prefer `codes` everywhere: an image without them breaks if the game adds a colour. A look picks an entry: `colors: {"mymod:glow": 1}`; left out, it is the first.
 - **More choices for a colour of the character**: `palettes: {"hair": [[8 colours], ...]}`. A look picks one by the pack, `colors: {"mymod:hair": 0}`, over its own `hair`, which is seen again without the pack: the numbers of two packs never mix.

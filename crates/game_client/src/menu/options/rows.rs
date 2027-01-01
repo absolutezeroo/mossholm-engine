@@ -331,7 +331,10 @@ fn explanation(meta: &FieldMeta, default: Option<&FieldValue>, texts: &Texts) ->
 /// What the choice `name` of a setting is called.
 fn choice_label(meta: &FieldMeta, name: &str, texts: &Texts) -> String {
     match meta.kind {
-        FieldKind::Choice { .. } => texts.get(&format!("{}.choice.{name}", meta.key.text_key())),
+        FieldKind::Choice { .. } => {
+            let [own, shared] = meta.key.choice_keys(name);
+            texts.find(&shared).unwrap_or_else(|| texts.get(&own))
+        }
         // `1920x1080` is `1920 x 1080`.
         FieldKind::ScreenSize => match name.split_once('x') {
             Some((width, height)) => format!("{width} x {height}"),

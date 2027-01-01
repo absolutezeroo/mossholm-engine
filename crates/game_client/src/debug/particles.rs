@@ -1,6 +1,6 @@
-//! What each effect of the packs comes to (F3+E): a panel, bottom right, of how many of its particles there
-//! are, how many come, how long they take to move, and how many did not come and why. F3+O keeps only the effect
-//! under the crosshair, and all of them again. For whoever writes the particles of a pack.
+//! What each effect of the packs comes to: a panel, bottom right, of how many of its particles there are, how many
+//! come, how long they take to move, and how many did not come and why. One may be kept alone: the first under
+//! the crosshair once the player asks for it. For whoever writes the particles of a pack.
 //!
 //! The pool counts all of it anyway; only the time is taken for the panel.
 
@@ -11,7 +11,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 
-use crate::debug_options::{DebugAction, DebugSettings};
+use super::seen::{Seen, visibility};
+use crate::debug_options::DebugSettings;
+use crate::debug_options::shown::Entry;
 use crate::particle_options::ParticleSettings;
 use crate::particles::pool::{Only, Pool};
 
@@ -33,14 +35,14 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                toggle,
+                follow,
                 tell.run_if(|panel: Res<'_, ParticlePanel>| panel.0),
             )
                 .chain()
                 .in_set(crate::schedule::ClientSet::Debug)
                 .after(crate::sounds::subtitles::follow)
                 // The sounds' panel, then the others, show and write texts of their own.
-                .before(super::sounds::toggle),
+                .before(super::sounds::follow),
         );
 }
 
@@ -66,36 +68,31 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
     ));
 }
 
-fn toggle(
-    mut actions: MessageReader<'_, '_, DebugAction>,
+/// The panel is there while the player wants it, and while an effect is alone: it says that the others are set aside.
+fn follow(
+    seen: Seen<'_>,
     mut panel: ResMut<'_, ParticlePanel>,
     pool: Option<ResMut<'_, Pool>>,
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
     mut panels: Query<'_, '_, &mut Visibility, With<Panel>>,
+    mut was_alone: Local<'_, bool>,
 ) {
-    let (mut shown, mut alone) = (panel.0, false);
-    for action in actions.read() {
-        match action {
-            DebugAction::Particles => shown = !shown,
-            DebugAction::ParticleAlone => alone = !alone,
-            _ => {}
-        }
-    }
+    let alone = seen.has(Entry::ParticleAlone);
+    let is_seen = alone || seen.has(Entry::Particles);
     if let Some(mut pool) = pool {
-        if alone {
+        if alone && pool.only().is_none() {
             let looked_at = cameras.iter().next().and_then(|camera| {
                 let camera = camera.compute_transform();
                 pool.looked_at(camera.translation, *camera.forward())
             });
-            let only = (pool.only().is_none())
-                .then_some(looked_at)
-                .flatten()
-                .map(Only::effect);
-            pool.keep_only(only);
-            // It says that the others are set aside.
-            shown = true;
+            // None there: the next frame looks again.
+            if let Some(effect) = looked_at {
+                pool.keep_only(Some(Only::effect(effect)));
+            }
+        } else if *was_alone && !alone {
+            pool.keep_only(None);
         }
-        if shown {
+        if is_seen {
             // Again after a session is left, whose pool is gone.
             if !pool.tally.timed {
                 pool.tally.timed = true;
@@ -104,16 +101,11 @@ fn toggle(
             pool.tally.timed = false;
         }
     }
-    if panel.0 == shown {
-        return;
-    }
-    panel.0 = shown;
-    for mut visibility in &mut panels {
-        *visibility = if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    *was_alone = alone;
+    if panel.set_if_neq(ParticlePanel(is_seen)) {
+        for mut shown in &mut panels {
+            *shown = visibility(is_seen);
+        }
     }
 }
 

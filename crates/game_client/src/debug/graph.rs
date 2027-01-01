@@ -1,10 +1,9 @@
 //! Debug graphs: a bar graph of any `DiagnosticPath` history, with a fixed vertical scale,
-//! horizontal budget lines and a min/avg/p99 label. F3+1 shows the frame time, F3+2 the
-//! integrated server's tick time (single player: one bar per sample read, the slowest tick
-//! since the previous one; "no data" against a remote server), F3+4 the mesh pipeline (queue
-//! length, uploads per frame). F3+3 (network) is a later step. Graphs sit in the top-right
-//! corner and stay toggled while the overlay is closed; hidden graphs cost a visibility check
-//! each.
+//! horizontal budget lines and a min/avg/p99 label: the frame time, the integrated server's tick
+//! time (single player: one bar per sample read, the slowest tick since the previous one; "no data"
+//! against a remote server), the mesh pipeline (queue length, uploads per frame). The network's is a
+//! later step. Graphs sit in the top-right corner, each when the player wants it ([`Seen`]); hidden ones
+//! cost a visibility check each.
 //!
 //! The widget is adapted from Bevy 0.20.1's frame-time graph
 //! (`bevy_dev_tools/src/frame_time_graph/mod.rs`, Copyright (c) Bevy contributors, MIT OR
@@ -25,21 +24,23 @@ use bevy::{
 
 use super::diagnostics::{MESH_QUEUE, MESH_UPLOADS};
 use super::refresh::Refresh;
+use super::seen::{Seen, visibility};
 use super::server_metrics::TICK_MS;
-use crate::debug_options::{DebugAction, DebugSettings, GraphScale};
+use crate::debug_options::shown::Entry;
+use crate::debug_options::{DebugSettings, GraphScale};
 use crate::terrain::meshing::MeshingSettings;
 
 /// `graph.wesl`, embedded in the binary like the terrain shader.
 const SHADER: &str = "embedded://game_client/debug/graph.wesl";
 
-/// One graph: plots `path`, shown or hidden by the `toggle` chord.
+/// One graph: plots `path`, seen when `entry` is.
 #[derive(Component)]
 pub struct Graph {
     title: &'static str,
     path: DiagnosticPath,
     unit: &'static str,
     top: f32,
-    toggle: DebugAction,
+    entry: Entry,
     material: Handle<GraphMaterial>,
     label: Entity,
 }
@@ -96,7 +97,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(Startup, spawn_graphs)
         .add_systems(
             Update,
-            (toggle_graphs, update_graphs)
+            (show_graphs, update_graphs)
                 .chain()
                 .in_set(crate::schedule::ClientSet::Debug),
         );
@@ -143,31 +144,31 @@ fn spawn_graphs(
             FrameTimeDiagnosticsPlugin::FRAME_TIME,
             " ms",
             &settings.frame_graph,
-            DebugAction::FrameGraph,
+            Entry::FrameGraph,
         ),
         (
             "Server tick",
             TICK_MS,
             " ms",
             &settings.server_tick_graph,
-            DebugAction::ServerGraph,
+            Entry::ServerGraph,
         ),
         (
             "Mesh queue",
             MESH_QUEUE,
             "",
             &settings.mesh_queue_graph,
-            DebugAction::MeshGraph,
+            Entry::MeshGraph,
         ),
         (
             "Mesh uploads/frame",
             MESH_UPLOADS,
             "",
             &uploads,
-            DebugAction::MeshGraph,
+            Entry::MeshGraph,
         ),
     ];
-    for (title, path, unit, scale, toggle) in graphs {
+    for (title, path, unit, scale, entry) in graphs {
         let material = materials.add(GraphMaterial {
             values: buffers.add(ShaderBuffer::from(vec![0.0_f32])),
             config: GraphUniform::new(scale, &settings),
@@ -199,7 +200,7 @@ fn spawn_graphs(
                     path,
                     unit,
                     top: scale.max,
-                    toggle,
+                    entry,
                     material,
                     label,
                 },
@@ -216,20 +217,9 @@ fn spawn_graphs(
     }
 }
 
-pub(super) fn toggle_graphs(
-    mut actions: MessageReader<'_, '_, DebugAction>,
-    mut graphs: Query<'_, '_, (&Graph, &mut Visibility)>,
-) {
-    for &action in actions.read() {
-        for (graph, mut visibility) in &mut graphs {
-            if graph.toggle == action {
-                *visibility = if *visibility == Visibility::Hidden {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
-            }
-        }
+pub(super) fn show_graphs(seen: Seen<'_>, mut graphs: Query<'_, '_, (&Graph, &mut Visibility)>) {
+    for (graph, mut shown) in &mut graphs {
+        shown.set_if_neq(visibility(seen.has(graph.entry)));
     }
 }
 

@@ -14,74 +14,140 @@ use crate::debug::status::{
 };
 use crate::debug_options::chord::key_label;
 use crate::debug_options::free_camera::TOGGLE;
+use crate::debug_options::shown::Entry;
 use crate::debug_options::{DebugAction, DebugSettings};
 use crate::skies::hour::Moment;
 use crate::units::{blocks_per_second, to_blocks, top_speed};
 
-/// The overlay text for `status`, one entry per line (blank entries separate the groups).
-pub fn status_lines(status: &DebugStatus) -> Vec<String> {
-    let mut lines = vec![fps_line(status.fps, status.frame_time_ms)];
-    if let Some(renderer) = &status.renderer {
+/// The overlay text for `status`, one entry per line, of the elements `is_seen` (blank lines separate the groups).
+pub fn status_lines(status: &DebugStatus, is_seen: &dyn Fn(Entry) -> bool) -> Vec<String> {
+    let groups = [
+        frame_lines(status, is_seen),
+        player_lines(status, is_seen),
+        world_lines(status, is_seen),
+    ];
+    let mut lines = Vec::new();
+    for group in groups {
+        if !lines.is_empty() && !group.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(group);
+    }
+    lines
+}
+
+fn frame_lines(status: &DebugStatus, is_seen: &dyn Fn(Entry) -> bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    if is_seen(Entry::Fps) {
+        lines.push(fps_line(status.fps, status.frame_time_ms));
+    }
+    if let Some(renderer) = status
+        .renderer
+        .as_ref()
+        .filter(|_| is_seen(Entry::Renderer))
+    {
         lines.push(format!("Renderer: {renderer}"));
     }
-    lines.push(String::new());
+    lines
+}
 
+/// The player, what it looks at and what it holds.
+fn player_lines(status: &DebugStatus, is_seen: &dyn Fn(Entry) -> bool) -> Vec<String> {
+    let mut lines = Vec::new();
     match &status.player {
         Some(player) => {
-            lines.extend(position_lines(player.position));
-            lines.push(velocity_line(player.velocity));
-            lines.push(movement_line(&player.movement, player.flying));
-            if player.can_fly {
+            let [exact, block] = position_lines(player.position);
+            if is_seen(Entry::Coordinates) {
+                lines.push(exact);
+            }
+            if is_seen(Entry::BlockAndChunk) {
+                lines.push(block);
+            }
+            if is_seen(Entry::Velocity) {
+                lines.push(velocity_line(player.velocity));
+            }
+            if is_seen(Entry::Movement) {
+                lines.push(movement_line(&player.movement, player.flying));
+            }
+            if player.can_fly && is_seen(Entry::FlySpeed) {
                 lines.push(fly_speed_line(player));
             }
         }
-        None => lines.push("Player: none".to_owned()),
+        None if is_seen(Entry::Coordinates) => lines.push("Player: none".to_owned()),
+        None => {}
     }
-    if let Some(yaw) = status.facing_yaw {
+    if let Some(yaw) = status.facing_yaw.filter(|_| is_seen(Entry::Facing)) {
         lines.push(facing_line(yaw));
     }
-    if let Some(camera) = &status.free_camera {
+    if let Some(camera) = &status.free_camera
+        && is_seen(Entry::Coordinates)
+    {
         lines.push(free_camera::overlay_line(camera.position));
     }
+    if is_seen(Entry::Target) {
+        lines.push(target_line(status.target, status.target_name.as_deref()));
+    }
+    if is_seen(Entry::Holding) {
+        lines.push(format!(
+            "Block: {}",
+            status.holding.as_deref().unwrap_or("none")
+        ));
+    }
+    if is_seen(Entry::Inventory) {
+        lines.extend(inventory_lines(&status.inventory));
+    }
+    if is_seen(Entry::Inspector) {
+        // The block aimed at, the last edits.
+        lines.extend(crate::debug::inspector::overlay_lines(&status.inspector));
+    }
+    lines
+}
 
-    lines.push(target_line(status.target, status.target_name.as_deref()));
-    lines.push(format!(
-        "Block: {}",
-        status.holding.as_deref().unwrap_or("none")
-    ));
-    lines.extend(inventory_lines(&status.inventory));
-    // The block inspector: the block aimed at, the last edits.
-    lines.extend(crate::debug::inspector::overlay_lines(&status.inspector));
-    lines.push(String::new());
-
-    let queue = status.mesh_queue;
-    lines.push(format!(
-        "Chunks: {} loaded, {} meshed",
-        status.chunks_loaded, status.chunks_meshed
-    ));
-    lines.push(view_distance_line(status.view_distance));
-    lines.push(far_view_line(status.far_view));
-    lines.push(format!(
-        "Mesh queue: {} waiting for neighbours, {} pending, {} in flight, {} finished",
-        queue.waiting, queue.pending, queue.in_flight, queue.finished
-    ));
-    lines.push(format!(
-        "Tick: {}  Protocol: v{PROTOCOL_VERSION}",
-        status.tick
-    ));
-    if let Some(sky) = &status.sky {
+/// The chunks, the world here, the connection and the server.
+fn world_lines(status: &DebugStatus, is_seen: &dyn Fn(Entry) -> bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    if is_seen(Entry::Chunks) {
+        lines.push(format!(
+            "Chunks: {} loaded, {} meshed",
+            status.chunks_loaded, status.chunks_meshed
+        ));
+    }
+    if is_seen(Entry::ViewDistance) {
+        lines.push(view_distance_line(status.view_distance));
+    }
+    if is_seen(Entry::FarView) {
+        lines.push(far_view_line(status.far_view));
+    }
+    if is_seen(Entry::MeshQueue) {
+        let queue = status.mesh_queue;
+        lines.push(format!(
+            "Mesh queue: {} waiting for neighbours, {} pending, {} in flight, {} finished",
+            queue.waiting, queue.pending, queue.in_flight, queue.finished
+        ));
+    }
+    if is_seen(Entry::Tick) {
+        lines.push(format!(
+            "Tick: {}  Protocol: v{PROTOCOL_VERSION}",
+            status.tick
+        ));
+    }
+    if let Some(sky) = status.sky.as_ref().filter(|_| is_seen(Entry::Hour)) {
         lines.push(hour_line(sky));
     }
-    if let Some(weather) = &status.weather {
+    if let Some(weather) = status.weather.as_ref().filter(|_| is_seen(Entry::Weather)) {
         lines.push(format!("Weather: {weather}"));
     }
-    lines.push(connection_line(status.connection, status.rtt));
+    if is_seen(Entry::Connection) {
+        lines.push(connection_line(status.connection, status.rtt));
+    }
     if let Some(server) = &status.server {
-        lines.extend(server_lines(server));
-        if let Some(biome) = &server.biome {
+        if is_seen(Entry::Server) {
+            lines.extend(server_lines(server));
+        }
+        if let Some(biome) = server.biome.as_ref().filter(|_| is_seen(Entry::Biome)) {
             lines.push(format!("Biome: {biome}"));
         }
-        if let Some(biome) = &server.cave_biome {
+        if let Some(biome) = (server.cave_biome.as_ref()).filter(|_| is_seen(Entry::CaveBiome)) {
             lines.push(format!("Cave biome: {biome}"));
         }
     }
@@ -131,16 +197,6 @@ pub fn server_lines(server: &ServerMetricsSample) -> [String; 2] {
             server.clients
         ),
     ]
-}
-
-/// `/tp x y z` in blocks, precise enough to land on the same spot.
-pub fn tp_command(pos: SubBlockPos) -> String {
-    format!(
-        "/tp {:.3} {:.3} {:.3}",
-        to_blocks(pos.x),
-        to_blocks(pos.y),
-        to_blocks(pos.z)
-    )
 }
 
 /// F3+H: the tap, each chord with what it does, then the free camera key and the fly toggle

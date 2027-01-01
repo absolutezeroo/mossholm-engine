@@ -1,10 +1,10 @@
 //! The integrated server's metrics (single player, step D4 of `reports/Debug tooling.md`): the
 //! `game` binary's server thread publishes one [`ServerMetricsSample`] per server tick into a
 //! latest-wins mailbox ([`server_metrics_feed`]), and the client reads it once per frame into
-//! Bevy diagnostics under `server/...` (F3+2 graphs `server/tick/ms`; the agent channel's
+//! Bevy diagnostics under `server/...` (a graph of F3 draws `server/tick/ms`; the agent channel's
 //! telemetry records them all) and into [`LatestServerMetrics`] (F3 overlay, `game/status`).
 //! Against a remote server nothing is published: no diagnostic is registered, the overlay and
-//! `game/status` have no server part and the F3+2 graph says "no data".
+//! `game/status` have no server part and the graph says "no data".
 //!
 //! The mailbox never blocks either thread (`try_lock` on both sides) and holds one sample.
 //! An unread sample is folded into the next ([`ServerMetricsSample::absorb`]): the counters
@@ -22,8 +22,8 @@ use bevy::prelude::*;
 
 use crate::debug_options::DebugSettings;
 
-/// The slowest server tick since the previous sample the client read, in ms (graphed by
-/// F3+2).
+/// The slowest server tick since the previous sample the client read, in ms (a graph of
+/// F3).
 pub const TICK_MS: DiagnosticPath = DiagnosticPath::const_new("server/tick/ms");
 /// That tick's period (from the previous tick's start) and phases, in ms.
 pub const TICK_PERIOD_MS: DiagnosticPath = DiagnosticPath::const_new("server/tick/period_ms");

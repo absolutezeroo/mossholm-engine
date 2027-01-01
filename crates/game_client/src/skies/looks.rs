@@ -1,5 +1,5 @@
 //! What the skies look like ([`SkyLooks`], `assets/skies/` of the packs, ADR 0080): read before the
-//! first frame, then on a task when asked ([`ReadAgain`], F3+A) and when a world is entered, from its
+//! first frame, then on a task when asked ([`ReadAgain`], F3+R) and when a world is entered, from its
 //! packs alone ([`WorldPacks`]): what an installed pack adds to a sky is not seen in a world without
 //! it. When a file does not hold, every sky stays as it was and the log says why.
 

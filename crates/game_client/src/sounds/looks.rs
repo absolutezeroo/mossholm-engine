@@ -1,5 +1,5 @@
 //! What the packs say of their sounds ([`Looks`]) and their recordings ([`Files`]): read before the first
-//! frame, then on a task when asked (F3+A, [`ReadAgain`]) and when a world is entered, from its packs alone
+//! frame, then on a task when asked (F3+R, [`ReadAgain`]) and when a world is entered, from its packs alone
 //! ([`WorldPacks`]), all of them again once it is left. When a file does not hold, everything stays as it was and the log says why.
 
 use std::path::Path;

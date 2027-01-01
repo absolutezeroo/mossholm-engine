@@ -277,6 +277,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::debug_options::shown::Entry;
     use crate::debug_options::{DebugAction, DebugSettings, chord};
 
     #[test]
@@ -509,7 +510,7 @@ mod tests {
         // The chord fires, and its release is not an overlay tap.
         assert_eq!(
             app.world().resource::<Fired>().0,
-            [DebugAction::ChunkBorders]
+            [DebugAction::Toggle(Entry::ChunkBorders)]
         );
         let keys = app.world().resource::<ButtonInput<KeyCode>>();
         assert!(!keys.pressed(KeyCode::F3) && !keys.pressed(KeyCode::KeyG));

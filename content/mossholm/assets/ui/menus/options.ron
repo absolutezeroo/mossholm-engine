@@ -2,7 +2,9 @@
 // `assets/ui/menus/options.ron`. Lengths are pixels.
 //
 // "page" is the strip of pages: the game's, and one per pack that declares settings. "level" is
-// the choice of how much the Advanced page shows (condition: advanced). "save-notice" says why
+// the choice of how much the Advanced page shows (condition: advanced). The Debug page (condition: debug), what F3
+// shows, has the actions debug-default and debug-performance, which choose for all of it. Both are searched
+// (condition: searched) by the TextField "filter", outside the Scroll; it may be left out. "save-notice" says why
 // changes are not saved. The rows are inside the one Scroll, one Template for each kind, which
 // the game fills and orders:
 //   "section": a pack's name, or a section's (value section).
@@ -32,11 +34,31 @@
                 children: [
                     (
                         kind: Panel,
-                        visible_if: "advanced",
+                        visible_if: "searched",
                         layout: (gap: 14, center: true),
                         children: [
-                            (kind: Text(text: "mossholm.options.show", size: 20)),
-                            (kind: Cycler(of: "level")),
+                            (
+                                kind: Panel,
+                                visible_if: "advanced",
+                                layout: (gap: 14, center: true),
+                                children: [
+                                    (kind: Text(text: "mossholm.options.show", size: 20)),
+                                    (kind: Cycler(of: "level")),
+                                ],
+                            ),
+                            (kind: TextField(of: "filter", hint: "mossholm.options.filter", size: 20), layout: (width: Px(300))),
+                            (
+                                kind: Button(on_click: [Do("debug-default")]),
+                                visible_if: "debug",
+                                layout: (width: Px(180), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.options.debug.default", size: 20))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("debug-performance")]),
+                                visible_if: "debug",
+                                layout: (width: Px(180), height: Px(38)),
+                                children: [(kind: Text(text: "mossholm.options.debug.performance", size: 20))],
+                            ),
                         ],
                     ),
                     (

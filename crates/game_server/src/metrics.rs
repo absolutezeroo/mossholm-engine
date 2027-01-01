@@ -4,7 +4,7 @@
 //! 0030), summarised when the server stops, and the dedicated server may write them to a
 //! JSON Lines file (`file.rs`, `metrics_file`). Both binaries get them through `ServerPlugin`: the dedicated
 //! server only logs; the `game` binary also hands each snapshot to its client app
-//! ([`publish_metrics`]), which graphs it (F3+2) and shows it in the F3 overlay and the agent
+//! ([`publish_metrics`]), which graphs it and shows it in the F3 overlay and the agent
 //! channel's `game/status`.
 //!
 //! **What a tick is.** The server runs one `App::update` per tick (`shutdown::run`, one per

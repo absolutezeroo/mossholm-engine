@@ -6,7 +6,7 @@
 ## Why
 
 - **A change of a menu needs the game closed and opened again**: `looks::install` reads the menus once, at the start. The screens of mods have F3+U, the
-  languages F3+L, the characters F3+A.
+  languages F3+L, the characters F3+A (one key since 2027-01-02: F3+R reads all of them).
 - **Nothing says where what is seen comes from.** A button's colour may be of the theme, of a style, of the style it is based on, of a component, of
   another pack's change, or of the element. Today one reads five files to know.
 - **A button cut off or under another is found by eye.**

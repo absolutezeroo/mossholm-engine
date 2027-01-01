@@ -1,6 +1,6 @@
-//! Where the triangles go: F3+T shows a panel of what is drawn, by distance, by pass and by block,
-//! what merging saves and what shading keeps from merging; F3+Y colours each chunk by how much it
-//! draws, blue to red. What makes a forest or a block heavy is then seen at once.
+//! Where the triangles go: a panel of what is drawn, by distance, by pass and by block, what merging
+//! saves and what shading keeps from merging; and a heat map that colours each chunk by how much it
+//! draws, blue to red. Each is there when the player wants it ([`Seen`]). What makes a forest or a block heavy is then seen at once.
 //!
 //! The sizes of the meshes are known (`ChunkEntities`); which block draws what is counted apart, on
 //! background threads, by meshing the chunks in view once more ([`ChunkCounter`]). No frame walks
@@ -27,8 +27,10 @@ use bevy::tasks::{Task, futures::check_ready};
 use game_sim::Blocks;
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
+use super::seen::{Seen, visibility};
 use crate::coords::chunk_origin;
-use crate::debug_options::{DebugAction, DebugSettings};
+use crate::debug_options::DebugSettings;
+use crate::debug_options::shown::Entry;
 use crate::terrain::chunks::{
     ChunkCounter, ChunkEntities, ChunkMaterial, Counted, CutoutMaterial, MeshSize, TerrainChunk,
     TranslucentMaterial,
@@ -115,7 +117,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                toggle,
+                follow,
                 paint,
                 walk.run_if(|triangles: Res<'_, Triangles>| triangles.shown || triangles.heat),
                 tell.run_if(|triangles: Res<'_, Triangles>| triangles.shown),
@@ -124,7 +126,7 @@ pub fn plugin(app: &mut App) {
                 .in_set(crate::schedule::ClientSet::Debug)
                 // The graphs, the overlay and the capture's line, in that order, show and write
                 // texts of their own.
-                .before(super::graph::toggle_graphs),
+                .before(super::graph::show_graphs),
         );
     crate::session::reset_on_leave::<Triangles>(app);
 }
@@ -151,38 +153,28 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
     ));
 }
 
-/// F3+T and F3+Y. The panel follows [`Triangles::shown`], which leaving a session resets.
-pub(super) fn toggle(
-    mut actions: MessageReader<'_, '_, DebugAction>,
+/// What the player wants of them, again after a session is left, which forgets it all.
+pub(super) fn follow(
+    seen: Seen<'_>,
     settings: Res<'_, DebugSettings>,
     mut triangles: ResMut<'_, Triangles>,
     mut panels: Query<'_, '_, (&mut Visibility, &mut Text), With<Panel>>,
 ) {
-    for action in actions.read() {
-        match action {
-            DebugAction::Triangles => {
-                triangles.shown = !triangles.shown;
-                triangles.forget();
-            }
-            DebugAction::TriangleHeat => {
-                triangles.heat = !triangles.heat;
-                info!(
-                    "triangle heat map {}: red from {} triangles in a chunk",
-                    if triangles.heat { "on" } else { "off" },
-                    settings.triangle_heat
-                );
-            }
-            _ => {}
-        }
+    let (shown, heat) = (seen.has(Entry::Triangles), seen.has(Entry::TriangleHeat));
+    if triangles.shown != shown {
+        triangles.shown = shown;
+        triangles.forget();
     }
-    let wanted = if triangles.shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
-    for (mut visibility, mut text) in &mut panels {
-        if *visibility != wanted {
-            *visibility = wanted;
+    if triangles.heat != heat {
+        triangles.heat = heat;
+        info!(
+            "triangle heat map {}: red from {} triangles in a chunk",
+            if heat { "on" } else { "off" },
+            settings.triangle_heat
+        );
+    }
+    for (mut panel, mut text) in &mut panels {
+        if panel.set_if_neq(visibility(shown)) {
             "Triangles: counting".clone_into(&mut text.0);
         }
     }

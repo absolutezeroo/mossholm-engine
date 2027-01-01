@@ -48,7 +48,7 @@ pub(crate) fn report_lines(report: &ParticleReport, most: usize) -> Vec<String> 
         (1.0 - report.kept_for_warnings) * 100.0,
     ));
     if let Some(only) = &report.only {
-        lines.push(format!("  ONLY {only} (F3+O: all again)"));
+        lines.push(format!("  ONLY {only} (the others are set aside)"));
     }
     lines.push("  now   a s  a start    us  matters  effect".to_owned());
     for one in there.iter().take(most) {
@@ -115,7 +115,7 @@ mod tests {
         let expected = [
             "Particles: 5 of 4096 at most, 3 emitters at work, moved in 0 us a frame",
             "  decor fills 60% of them, events 90%, warnings all",
-            "  ONLY t:dust (F3+O: all again)",
+            "  ONLY t:dust (the others are set aside)",
             "  now   a s  a start    us  matters  effect",
             "    4    10      2.5     0  decor    t:dust",
             "        not: started too far 2, no room left 7",

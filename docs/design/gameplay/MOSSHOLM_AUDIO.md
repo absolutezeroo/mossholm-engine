@@ -4,7 +4,7 @@
 
 ## Current behavior
 
-`warns` reserves room for warnings, `says` supplies a subtitle key, `at_once` controls concurrency and `replaces` targets an existing sound. Inspect the mix with F3+S. Give the temple door a single source for the latch and play it on the confirmed transition.
+`warns` reserves room for warnings, `says` supplies a subtitle key, `at_once` controls concurrency and `replaces` targets an existing sound. Inspect the mix with the panel "Sounds" of F3 (F3+F6). Give the temple door a single source for the latch and play it on the confirmed transition.
 
 ## Existing work and plans
 
@@ -28,7 +28,7 @@ For audible machines, try one loop per area with timbre driven by load. Preserve
 
 Use fixed positions, camera angles and gain. Compare foreground audio alone with rain and machines. For ten alerts, count how many listeners notice, understand and locate. Repeat with subtitles alone. Keep spatial information within the recipient’s permitted range.
 
-1. Reload a test pack with F3+A. Insert an invalid reference and check that the last valid set survives.
+1. Reload a test pack with F3+R. Insert an invalid reference and check that the last valid set survives.
 2. Listen to the same door in the open, behind a wall and through a side opening. Compare direction and level.
 3. Walk from forest to cave in rain. Check fading, water and birds.
 4. Trigger 100 mechanisms together. Count active voices and missed warnings. Repeat muted and without an audio device.

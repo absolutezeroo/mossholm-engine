@@ -561,12 +561,20 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-36 | A pack whose id changes (`former_ids`) leaves behind what its scripts keep, in the world and on stacks, blocks and creatures: it is kept by the id of the pack. What a player waits for by a group of items, and how far a block is in a recipe that was renamed, are lost too, which is a few seconds. Nor does what a script keeps follow the name that a thing of another pack gave up (an id of an item written in `storage`): no script reads the former names | Open |
 | MS-37 | Ambiences, particles and skies name biomes one by one: the client reads them, and it does not know the groups biomes are in (`tags` of `worldgen.ron`, which stays on the server). Their tags would travel in the content snapshot (protocol). Until then a pack that adds a biome writes it in each of these files. Biomes of the caves have no `tags` at all: creatures and loot of the caves name them one by one (`world/spawns/salamander.ron`), and the caves of another pack have none of them | Open |
 | MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
+| MS-39 | No script adds a line of its own to F3 (the state of a machine, a quest, a claim), and no rule of a server or of a mode leaves the coordinates out of it, as some games want: a comfort of the game, never a protection, since the client knows where it is | Open |
 
 ## The art pipeline
 
 How pictures, coats and motions are made, measured and looked at; its steps ART-01 to ART-12, their state and what the owner is asked: `docs/specs/art-pipeline.md`.
 
+## Debug tools
+
+| Step | Content | State |
+|---|---|---|
+| DBG-01 | What F3 shows, chosen element by element on a page of the options (F3+F6), and 8 chords instead of 20: `crates/game_client/DESIGN.md`, "What F3 shows" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15n |
+| DBG-02 | What greedy meshing merges and what it does not, asked by the owner on 2027-01-02: the outline of each quad drawn on the land, coloured by why its neighbour is not of it (another block or state, occlusion, light, a turned texture, the edge of the chunk), the count of each reason for the chunk looked at, and the same told to an agent by the debug channel. Built on `game_voxel::mesher::census`, which already tells occlusion from light | Open, next |
+
 ## Later (measured need first)
 
 8-byte vertices (P6 step 2), shadow cascade
-tuning, animation LOD, skinned character bodies (characters step 2), network graph (F3+3).
+tuning, animation LOD, skinned character bodies (characters step 2), network graph (an element of F3).

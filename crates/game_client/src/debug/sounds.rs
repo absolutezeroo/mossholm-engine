@@ -1,4 +1,4 @@
-//! What is heard, and what is not (F3+S): a panel, bottom left, of each sound with what makes it as loud as
+//! What is heard, and what is not: a panel, bottom left, of each sound with what makes it as loud as
 //! it is, and of those that were to start and did not, with why. For whoever writes the sounds of a pack.
 //!
 //! All of it is what [`Voices`] already knows: hidden, the panel costs nothing.
@@ -10,7 +10,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 
-use crate::debug_options::{DebugAction, DebugSettings};
+use super::seen::{Seen, visibility};
+use crate::debug_options::DebugSettings;
+use crate::debug_options::shown::Entry;
 use crate::sounds::options::SoundSettings;
 use crate::sounds::places::Surroundings;
 use crate::sounds::speaker::Speaker;
@@ -34,7 +36,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                toggle,
+                follow,
                 tell.run_if(|panel: Res<'_, SoundPanel>| panel.0),
             )
                 .chain()
@@ -43,7 +45,7 @@ pub fn plugin(app: &mut App) {
                 .after(crate::sounds::subtitles::follow)
                 // The triangles' panel, then the graphs, the overlay and the capture's line show and write
                 // texts of their own.
-                .before(super::triangles::toggle),
+                .before(super::triangles::follow),
         );
 }
 
@@ -69,24 +71,17 @@ fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>)
     ));
 }
 
-pub(super) fn toggle(
-    mut actions: MessageReader<'_, '_, DebugAction>,
+/// The panel is there while the player wants it.
+pub(super) fn follow(
+    seen: Seen<'_>,
     mut panel: ResMut<'_, SoundPanel>,
     mut panels: Query<'_, '_, &mut Visibility, With<Panel>>,
 ) {
-    let presses = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Sounds);
-    if presses.count() % 2 == 0 {
-        return;
-    }
-    panel.0 = !panel.0;
-    for mut visibility in &mut panels {
-        *visibility = if panel.0 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    let is_seen = seen.has(Entry::Sounds);
+    if panel.set_if_neq(SoundPanel(is_seen)) {
+        for mut shown in &mut panels {
+            *shown = visibility(is_seen);
+        }
     }
 }
 

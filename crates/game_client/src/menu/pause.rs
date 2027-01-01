@@ -99,6 +99,14 @@ pub fn plugin(app: &mut App) {
             },
             picture_the_world,
         )
+        // F3+F6 goes to the options without the pause menu.
+        .add_systems(
+            OnTransition {
+                exited: Pause::Running,
+                entered: Pause::Options,
+            },
+            (crate::player::camera::release_cursor, forget_target),
+        )
         .add_systems(DrawAgain, open_pause.run_if(in_state(Pause::Paused)))
         .add_observer(on_activate)
         .add_systems(

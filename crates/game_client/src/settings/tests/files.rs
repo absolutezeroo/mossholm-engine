@@ -210,7 +210,7 @@ fn a_read_only_file_is_respected() {
     assert_eq!(loaded.settings.sections.debug.chunk_border_radius, 2);
 }
 
-/// Starts a game on `path` as the binaries do, changes the view distance as the debug chords
+/// Starts a game on `path` as the binaries do, changes the view distance as the options
 /// do, exits, and returns what the file then holds.
 fn play_and_change_the_view(path: &std::path::Path, env: EnvLookup<'_>) -> String {
     let loaded = load_standalone(env).unwrap();
@@ -218,7 +218,9 @@ fn play_and_change_the_view(path: &std::path::Path, env: EnvLookup<'_>) -> Strin
     loaded.settings.insert_into(&mut app);
     app.add_plugins(crate::settings::plugin);
     app.update();
-    *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(20);
+    let key = SettingKey::new("", "view_distance");
+    // Refused where the environment forces it.
+    let _ = change_setting(app.world_mut(), key, Some(FieldValue::Int(20)), Save::Now);
     app.world_mut().write_message(AppExit::Success);
     app.update();
     std::fs::read_to_string(path).unwrap()

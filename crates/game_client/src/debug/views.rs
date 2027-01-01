@@ -1,7 +1,7 @@
-//! Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start):
-//! - F3+G chunk borders: the player's 32³ chunk and its neighbours within
+//! Gizmo debug views, each in its own `GizmoConfigGroup`, drawn while the player wants it ([`Seen`]):
+//! - chunk borders (F3+G too): the player's 32³ chunk and its neighbours within
 //!   `DebugSettings::chunk_border_radius`;
-//! - F3+B collision boxes: the simulation box (its body's, ADR 0055) of every entity
+//! - collision boxes (F3+B too): the simulation box (its body's, ADR 0055) of every entity
 //!   with a `SimPos`. Drawn at `SimPos`, the position the simulation collides with: on the
 //!   local player it steps at the tick rate while the model is interpolated between ticks; on
 //!   another player it is ahead of the model, drawn a little in the past
@@ -9,20 +9,16 @@
 //!
 //! Immediate mode: at the default radius that is 27 boxes (324 segments) per frame, which
 //! Bevy's docs put on the side where `Gizmos` beats a retained `GizmoAsset`.
-//!
-//! F3+F and F3+N step the view distance one chunk farther or nearer
-//! (`settings::ViewDistance`, sent to the server, which answers with what it grants),
-//! until the options menu exists.
 
 use bevy::prelude::*;
-use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use game_sim::{Bodies, BodyState, SimPos};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
+use super::seen::Seen;
 use crate::coords::{chunk_origin, sub_block_to_vec3};
-use crate::debug_options::{DebugAction, DebugSettings};
+use crate::debug_options::DebugSettings;
+use crate::debug_options::shown::Entry;
 use crate::local_player::LocalPlayer;
-use crate::video_options::view_distance::ViewDistance;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
 pub struct ChunkBorderGizmos;
@@ -31,68 +27,16 @@ pub struct ChunkBorderGizmos;
 pub struct CollisionBoxGizmos;
 
 pub fn plugin(app: &mut App) {
-    let off = || GizmoConfig {
-        enabled: false,
-        ..default()
-    };
-    app.insert_gizmo_config(ChunkBorderGizmos, off())
-        .insert_gizmo_config(CollisionBoxGizmos, off())
+    app.init_gizmo_group::<ChunkBorderGizmos>()
+        .init_gizmo_group::<CollisionBoxGizmos>()
         .add_systems(
             Update,
             (
-                (toggle_views, step_view_distance).in_set(crate::schedule::ClientSet::Controls),
-                (
-                    draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
-                    draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
-                )
-                    .in_set(crate::schedule::ClientSet::Debug),
-            ),
+                draw_chunk_borders.run_if(|seen: Seen<'_>| seen.has(Entry::ChunkBorders)),
+                draw_collision_boxes.run_if(|seen: Seen<'_>| seen.has(Entry::CollisionBoxes)),
+            )
+                .in_set(crate::schedule::ClientSet::Debug),
         );
-}
-
-fn enabled<T: GizmoConfigGroup>(store: Res<'_, GizmoConfigStore>) -> bool {
-    store.config::<T>().0.enabled
-}
-
-fn toggle_views(
-    mut actions: MessageReader<'_, '_, DebugAction>,
-    mut store: ResMut<'_, GizmoConfigStore>,
-) {
-    for action in actions.read() {
-        let config = match action {
-            DebugAction::ChunkBorders => store.config_mut::<ChunkBorderGizmos>().0,
-            DebugAction::CollisionBoxes => store.config_mut::<CollisionBoxGizmos>().0,
-            _ => continue,
-        };
-        config.enabled = !config.enabled;
-    }
-}
-
-/// F3+F and F3+N: one chunk farther or nearer, within the protocol's range (the server caps
-/// it further). The resource changes only when the value does, so a step at a bound sends
-/// nothing. No view distance (an app without the network): nothing to change.
-fn step_view_distance(
-    mut actions: MessageReader<'_, '_, DebugAction>,
-    view: Option<ResMut<'_, ViewDistance>>,
-) {
-    let Some(mut view) = view else {
-        actions.clear();
-        return;
-    };
-    for action in actions.read() {
-        let delta = match action {
-            DebugAction::ViewFarther => 1,
-            DebugAction::ViewNearer => -1,
-            _ => continue,
-        };
-        let chunks = view
-            .clamped()
-            .saturating_add_signed(delta)
-            .clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX);
-        if view.set_if_neq(ViewDistance::from_clamped(chunks)) {
-            info!("view distance {chunks} chunks requested");
-        }
-    }
 }
 
 fn draw_chunk_borders(
@@ -149,47 +93,5 @@ mod tests {
         let t = chunk_box(ChunkPos::new(-1, 2, 0));
         assert_eq!(t.translation, Vec3::new(-16.0, 80.0, 16.0));
         assert_eq!(t.scale, Vec3::splat(32.0));
-    }
-
-    /// F3+F and F3+N step the request one chunk, never past the protocol's range, and leave
-    /// the resource unchanged (nothing sent) at a bound.
-    #[test]
-    fn view_distance_chords_step_within_the_range() {
-        let mut app = App::new();
-        app.add_message::<DebugAction>()
-            .init_resource::<ViewDistance>()
-            .add_systems(Update, step_view_distance);
-        // (value, whether the step changed the resource), from its change tick: `is_changed`
-        // outside a system compares with the end of the last update.
-        let send = |app: &mut App, action: DebugAction| {
-            let before = app.world().resource_ref::<ViewDistance>().last_changed();
-            app.world_mut().write_message(action);
-            app.update();
-            let view = app.world().resource_ref::<ViewDistance>();
-            (view.clamped(), view.last_changed() != before)
-        };
-        app.update();
-        assert_eq!(send(&mut app, DebugAction::ViewFarther), (9, true));
-        assert_eq!(send(&mut app, DebugAction::ViewNearer), (8, true));
-        *app.world_mut().resource_mut::<ViewDistance>() =
-            ViewDistance::from_clamped(VIEW_DISTANCE_MAX);
-        app.update();
-        assert_eq!(
-            send(&mut app, DebugAction::ViewFarther),
-            (VIEW_DISTANCE_MAX, false)
-        );
-        *app.world_mut().resource_mut::<ViewDistance>() =
-            ViewDistance::from_clamped(VIEW_DISTANCE_MIN);
-        app.update();
-        assert_eq!(
-            send(&mut app, DebugAction::ViewNearer),
-            (VIEW_DISTANCE_MIN, false)
-        );
-        // Out of range (a bad setting): the step starts from the clamped value.
-        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(200);
-        assert_eq!(
-            send(&mut app, DebugAction::ViewNearer),
-            (VIEW_DISTANCE_MAX - 1, true)
-        );
     }
 }

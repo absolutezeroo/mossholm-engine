@@ -415,12 +415,14 @@ pub const MENUS: [MenuSpec; 23] = [
     },
     MenuSpec {
         name: "options",
-        actions: &["done", "undo-changes"],
+        // The last two choose for every element of the Debug page at once.
+        actions: &["done", "undo-changes", "debug-default", "debug-performance"],
         required: &["done", "tabs:page", "value:save-notice"],
         answers: &[("advanced", "cycler:level")],
         values: &["save-notice"],
-        widgets: &["tabs:page", "cycler:level"],
-        anywhere: &["advanced", "save-notice"],
+        // "filter" searches the long pages: a look without it is as it was.
+        widgets: &["tabs:page", "cycler:level", "field:filter"],
+        anywhere: &["advanced", "debug", "searched", "save-notice"],
         lists: &[
             ListSpec {
                 name: "setting",
@@ -473,8 +475,8 @@ pub const MENUS: [MenuSpec; 23] = [
             },
         ],
         scrolls: true,
-        conditions: &["advanced"],
-        cases: &[&[], &["advanced"]],
+        conditions: &["advanced", "debug", "searched"],
+        cases: &[&[], &["advanced", "searched"], &["debug", "searched"]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/options.ron"),
     },

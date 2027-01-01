@@ -5,7 +5,7 @@ A pack describes its sky, the server owns the hour and the weather, the client d
 ## In short
 
 - **Rules** (`world/skies/<name>.ron`, hashed): the parts of the day, the biomes that vary, which weather may follow which.
-- **Looks** (`assets/skies/<name>.ron`, the client's alone, read again with F3+A): colours and light by hour, fog, discs, stars, clouds, what falls.
+- **Looks** (`assets/skies/<name>.ron`, the client's alone, read again with F3+R): colours and light by hour, fog, discs, stars, clouds, what falls.
 - **On the server**: one saved anchor over the world clock, and a sequence of dated spells. Two short messages, sent when something changes.
 - **On the client**: one buffer written each frame, one multiplication in `shade_lit`, one triangle for the sky, one colour function for the sky and the fog. No mesh is built or lit again when night falls.
 
@@ -22,7 +22,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 4 | `world/skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | Written 2026-12-26, neither built nor tested |
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | Written 2026-12-26, neither built nor tested |
 | 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | Written 2026-12-26, neither built nor tested; the day is seen to turn from step 7, whose files hold its colours |
-| 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | Written 2026-12-26, neither built nor tested. Each later step adds its own fields to the file: until then they are refused as unknown |
+| 7 | `assets/skies/*.ron`, with F3+R | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | Written 2026-12-26, neither built nor tested. Each later step adds its own fields to the file: until then they are refused as unknown |
 | 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | Written 2026-12-26, neither built nor tested. The stars are drawn in the sky's shader, not as quads of their own: each pixel takes the share of it a star covers, so they do not shimmer, and there is nothing to sort against fluids |
 | 9 | Clouds: off, flat, boxes | The same clouds for two clients; `fly-bench`. **Owner looks** from below, above and inside | A jump where the pattern wraps; precision after months | Written 2026-12-26, neither built nor tested nor measured. One mesh of 128 by 128 cells, repeated around the camera; no flat layer beyond the boxes, which fade in the sky at 1,000 blocks |
 | 10 | A biome index per column in `ChunkData` (ADR 0019) | Goldens; a generated chunk and a saved one carry the same map; time per chunk | A hostile palette; cost for saved chunks | Written 2026-12-26, neither built nor tested nor measured. Runs instead of a palette; read for a saved chunk from the columns the sky of the server already asks the generator for |

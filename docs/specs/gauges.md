@@ -200,7 +200,7 @@ come by `/give` alone until drops and recipes exist (step I5).
 | A status over before the server says so | Gone from its own player's list and view at that very tick |
 | More statuses than the screen holds | The list goes on past its bottom: a pack may show it otherwise |
 | A look, an effect or a sound that is not there | Said once in the log; the rest shows |
-| A pack's looks edited while the game runs | F3+A reads them again; one that does not hold changes nothing |
+| A pack's looks edited while the game runs | F3+R reads them again; one that does not hold changes nothing |
 | A look file that does not hold as the game starts | No look at all, and the log says why |
 
 ## What G4b decides: what is consumed

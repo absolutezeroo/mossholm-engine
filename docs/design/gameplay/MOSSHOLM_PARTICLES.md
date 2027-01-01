@@ -4,7 +4,7 @@
 
 ## Current behavior
 
-Classify effects with `matters` as `decor`, `event` or `warning`. `apart` limits nearby repetitions over time. A dependent pack can substitute an effect through `replaces`. Check F3+E for emissions, refusals and saturation. Damage decisions belong to the server.
+Classify effects with `matters` as `decor`, `event` or `warning`. `apart` limits nearby repetitions over time. A dependent pack can substitute an effect through `replaces`. Check the panel "Particles" of F3 (F3+F6) for emissions, refusals and saturation. Damage decisions belong to the server.
 
 ## Existing work and plans
 
