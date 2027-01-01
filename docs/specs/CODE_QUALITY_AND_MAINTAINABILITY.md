@@ -10,8 +10,8 @@
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
 | CQ-15 | Written and kept by the owner on 2027-01-01, after two readings of the five (end of section 10) |
 | CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
-| CQ-17 | `too_many_arguments` on in twelve crates, the seven functions past seven each with its reason. `type_complexity` stays off (section 12). Waits for a run of Clippy |
-| CQ-18 | Written: `quality/compare/copies.rs`, runs of 45 words and not 60. Its tests wait for a run; what it was tried on is in `quality-report.md` |
+| CQ-17 | `too_many_arguments` on in twelve crates, the seven functions past seven each with its reason. `type_complexity` stays off (section 12). Clippy is clean |
+| CQ-18 | Done: `quality/compare/copies.rs`, runs of 45 words and not 60. Its tests pass; what it was tried on is in `quality-report.md` |
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | Others | Not begun |
 

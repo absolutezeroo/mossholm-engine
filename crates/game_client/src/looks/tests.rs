@@ -144,14 +144,18 @@ fn dressed(menus: &Menus) -> Vec<Dressed> {
 }
 
 /// The buttons of the shipped menus have the style of what they are for, whole: its texture, its slice, and the colour of the
-/// words in it. Which colour is the pack's affair, the same on every button of a style.
+/// words in it. Which colour is the pack's affair, the same on every button of a style. Those of the title have styles of their
+/// own: the way in, the others, and the way out.
 #[test]
 fn the_shipped_buttons_wear_the_style_of_what_they_are_for() {
     let (menus, _, errors) = load(&content::default_content_dir());
     assert_eq!(errors, Vec::<String>::new());
     let found: Vec<Dressed> = dressed(&menus)
         .into_iter()
-        .filter(|(_, _, normal, ..)| normal.starts_with("mossholm_survival:mh_"))
+        .filter(|(_, _, normal, ..)| {
+            let name = normal.strip_prefix("mossholm_survival:");
+            name.is_some_and(|name| name.starts_with("mh_") || name.starts_with("lm_"))
+        })
         // Never written by hand: it came after the styles.
         .filter(|(menu, ..)| menu != game_content::screens::CHOICES)
         .collect();
@@ -161,17 +165,19 @@ fn the_shipped_buttons_wear_the_style_of_what_they_are_for() {
             .find(|(of, what, ..)| of == menu && what == does);
         button.and_then(|(.., colors)| colors.first().cloned().flatten())
     };
-    let action = ink("solo", "play");
+    let (action, way_in) = (ink("solo", "play"), ink("title", "solo"));
     assert!(
-        action.is_some(),
-        "the words on the bright button have a colour of their own"
+        action.is_some() && way_in.is_some(),
+        "the words on the bright buttons have a colour of their own"
     );
+    let others = ink("title", "options");
     let soft: Option<String> = None;
     let (quit, delete) = (ink("title", "quit"), ink("solo", "delete"));
     assert!(
         quit.is_some() && delete.is_some(),
         "what cannot be undone is told apart"
     );
+    assert_ne!(quit, others, "the way out is told from the others");
     let expected: [(&str, &str, &str, Option<String>); 28] = [
         ("create", "cancel", "soft", soft.clone()),
         ("create", "create", "action", action.clone()),
@@ -197,22 +203,30 @@ fn the_shipped_buttons_wear_the_style_of_what_they_are_for() {
         ("solo", "copy", "soft", soft.clone()),
         ("solo", "show-folder", "soft", soft.clone()),
         ("solo", "delete", "soft", delete),
-        ("title", "solo", "action", action.clone()),
-        ("title", "multiplayer", "soft", soft.clone()),
-        ("title", "options", "soft", soft.clone()),
-        ("title", "quit", "soft", quit),
+        ("title", "solo", "jade", way_in),
+        ("title", "multiplayer", "slate", others.clone()),
+        ("title", "options", "slate", others),
+        ("title", "quit", "exit", quit),
     ];
     for (menu, does, style, color) in expected {
+        let (drawn, slice) = if menu == "title" {
+            ("lm", 6)
+        } else {
+            ("mh", 4)
+        };
         let button = (
             menu.to_owned(),
             does.to_owned(),
-            format!("mossholm_survival:mh_{style}"),
-            Some(4),
+            format!("mossholm_survival:{drawn}_{style}"),
+            Some(slice),
             vec![color],
         );
         assert!(found.contains(&button), "no {button:?} in {found:#?}");
     }
-    assert!(found.iter().all(|(_, _, _, slice, _)| *slice == Some(4)));
+    for (menu, does, normal, slice, _) in &found {
+        let of_style = if normal.contains(":lm_") { 6 } else { 4 };
+        assert_eq!(*slice, Some(of_style), "{menu} {does}");
+    }
 }
 
 /// A folder and what is in it, copied.
@@ -262,7 +276,8 @@ fn with_a_change(name: &str) -> PathBuf {
 }
 
 /// A pack that holds one style file and no menu gives Solo's Play, the creation form's Create and the
-/// pause's Resume another texture, and leaves the other buttons alone.
+/// pause's Resume another texture, and leaves the other buttons alone: the title's Solo, which begins with that style, has
+/// textures of its own.
 #[test]
 fn one_change_of_a_style_reaches_every_menu() {
     let dir = with_a_change("styles");
@@ -287,7 +302,7 @@ fn one_change_of_a_style_reaches_every_menu() {
         assert_eq!(was, is);
     }
     // The choice made too, in a list that opens and among radio buttons.
-    assert_eq!(changed.len(), 12, "{changed:?}");
+    assert_eq!(changed.len(), 11, "{changed:?}");
     for button in [
         "solo play",
         "create create",
