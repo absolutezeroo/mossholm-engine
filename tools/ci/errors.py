@@ -8,7 +8,8 @@
     python tools/ci/errors.py --job clippy    the errors of the jobs whose name holds that word alone
 
 The owner's machine cannot compile for every agent: GitHub does it at each push. `gh run view --log-failed` says
-nothing before the slowest job is over; here the errors of a job are read as soon as that one is.
+nothing before the slowest job is over; here the errors of a job are read as soon as that one is. An error that the last
+run before it had too, in the same job, is marked as such: the others came with this push, or since that run.
 
 Ends with 0 when every job asked about passed, 1 when one failed, 2 when it cannot be told, 3 when none failed but some
 are not over. Needs `gh`, signed in.
@@ -56,6 +57,12 @@ def asked(path):
     return json.loads(output_of("gh", "api", f"{ACTIONS}/{path}"))
 
 
+def is_in(commit, later):
+    """Whether `later` holds `commit`."""
+    held = subprocess.run(["git", "merge-base", "--is-ancestor", commit, later], capture_output=True)
+    return held.returncode == 0
+
+
 def run_of(commit):
     """The run of `commit`, or of the first push that holds it: several commits are often pushed together."""
     runs = asked(f"workflows/ci.yml/runs?per_page={RUNS_LOOKED_AT}")["workflow_runs"]
@@ -69,8 +76,7 @@ def run_of(commit):
     for run in runs:
         if run["head_sha"] == sha:
             return run
-        held = subprocess.run(["git", "merge-base", "--is-ancestor", sha, run["head_sha"]], capture_output=True)
-        if held.returncode == 0:
+        if is_in(sha, run["head_sha"]):
             holds = run
     if holds is None:
         raise CannotTell(f"no push among the last {RUNS_LOOKED_AT} holds {sha[:9]}: it is not pushed yet, or too old")
@@ -114,6 +120,42 @@ def log_of(job):
         return f"error: its log cannot be read: {problem}"
 
 
+def key_of(error):
+    """What stays of an error from one run to the next: not its lines, its threads, nor the system's `\\`."""
+    return re.sub(r" \(\d+\)|(?<=\.rs)(:\d+)+", "", error.replace("\\", "/"))
+
+
+def was_known(error, known):
+    return key_of(error) in known
+
+
+def new_among(errors, known):
+    """Those that were not there. What a test says as it panics is no error of its own: the line of the test is before it."""
+    return [error for error in errors if not was_known(error, known) and not error.lstrip().startswith("thread '")]
+
+
+def errors_before(run, names):
+    """The commit of the last run over before `run` on its branch, and the errors it had by job, for the jobs `names`.
+    A job that does not say what it had is left out."""
+    runs = asked(f"workflows/ci.yml/runs?per_page={RUNS_LOOKED_AT}")["workflow_runs"]
+    before = next((
+        other for other in runs
+        if other["id"] < run["id"] and other["status"] == "completed" and is_in(other["head_sha"], run["head_sha"])
+    ), None)
+    if before is None:
+        return None, {}
+    jobs = [job for job in jobs_of(before) if job["name"] in names]
+    known = {job["name"]: set() for job in jobs if job["conclusion"] == "success"}
+    failed = [job for job in jobs if job["conclusion"] in BAD]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        logs = pool.map(log_of, failed)
+    for job, log in zip(failed, logs):
+        found = errors_in(log)
+        if found:
+            known[job["name"]] = {key_of(error) for error in found}
+    return before["head_sha"], known
+
+
 def wait_for(run, word):
     """The jobs of `run`, once those whose name holds `word` are over."""
     while True:
@@ -147,20 +189,29 @@ def main():
     failed = [job for job in asked_about if job["conclusion"] in BAD]
     with ThreadPoolExecutor(max_workers=8) as pool:
         logs = list(pool.map(log_of, failed))
+    before, known = errors_before(run, {job["name"] for job in failed}) if failed else (None, {})
     # The same error stops several jobs: told once, under the first.
     seen = {}
+    new = 0
     for job, log in zip(failed, logs):
         errors = errors_in(log)
         print(f"\n=== {job['name']}" + ("" if errors else f": no error known in its log, read {job['html_url']}"))
+        if job["name"] not in known:
+            print("(what the run before had here cannot be told)")
+        else:
+            new += len(new_among(errors, known[job["name"]]))
         for error in errors[:MOST_ERRORS]:
+            mark = f"(since {before[:9]} or earlier) " if was_known(error, known.get(job["name"], ())) else ""
             if error in seen:
-                print(f"(as in {seen[error]}) {error.splitlines()[0]}")
+                print(f"{mark}(as in {seen[error]}) {error.splitlines()[0]}")
             else:
                 seen[error] = job["name"]
-                print(error)
+                print(mark + error)
         if len(errors) > MOST_ERRORS:
             print(f"... and {len(errors) - MOST_ERRORS} more: {job['html_url']}")
     if failed:
+        if known:
+            print(f"\n{new or 'none'} of these errors not in the run before, of {before[:9]}")
         return 1
     passed = all(job["conclusion"] in ("success", "skipped") for job in asked_about)
     print("\nall that was asked about passed" if passed else "\nnone failed so far, but they are not all over: this says nothing of those")
