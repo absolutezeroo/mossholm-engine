@@ -22,6 +22,41 @@
       "rounds": 2,
       "rules": 3
     },
+    "andesite": {
+      "notes": "Andesite, a fine grey paste with pale laths strewn every way: not stone in another tone. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "4413634ebb29039b0cab3a4d299415a60e6dc2c815c2d74a74bf6b3755ec591a",
+      "rounds": 1,
+      "rules": 3
+    },
+    "andesite_coal_ore": {
+      "notes": "Andesite, a fine grey paste with pale laths strewn every way: not stone in another tone. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "48b21f21996d0f2710e430f762e8d09ffbfffcb7c6686238c59fc16c3ee89d60",
+      "rounds": 1,
+      "rules": 3
+    },
+    "andesite_copper_ore": {
+      "notes": "Andesite, a fine grey paste with pale laths strewn every way: not stone in another tone. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "de548d872cbb843df5acf18417fe2b7aac85c5000b80e3a5cbbd1774faec6ff5",
+      "rounds": 2,
+      "rules": 3
+    },
+    "andesite_gold_ore": {
+      "notes": "Andesite, a fine grey paste with pale laths strewn every way: not stone in another tone. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "409516e106249c86b54e36db397546cebd0d7e0e886d98aca9f9eb0debffc45d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "andesite_iron_ore": {
+      "notes": "Andesite, a fine grey paste with pale laths strewn every way: not stone in another tone. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "0b72889474a0a26bb8e159b50bfa6aff27325f0c7ec78aeb50e21e894fb879ea",
+      "rounds": 1,
+      "rules": 3
+    },
     "antler": {
       "notes": "Five tines with worn pale points, a rose at the root, light along the beam; the old one was thin and flat.",
       "picture": "e532a7d9cbeb4fed75941140ff309e234cbbcc546417e733f842cfb56e707970"
@@ -99,6 +134,41 @@
       "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
       "picture": "4c21d188384def5c327969f650134d76cd83ee91c9c64eecac5029364f1426ee"
     },
+    "calcite": {
+      "notes": "Calcite parts along slanting planes, nearly white and smooth. directional_bias, meant: its planes lie so. The copper veins looked like a row of small men: one now goes up and one down. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "7f738523d19f4ff630af0172193b97bb811b2654455fb31c3bc45059b506a5e4",
+      "rounds": 1,
+      "rules": 3
+    },
+    "calcite_coal_ore": {
+      "notes": "Calcite parts along slanting planes, nearly white and smooth. directional_bias, meant: its planes lie so. The copper veins looked like a row of small men: one now goes up and one down. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "c868590632bfe69625fad6ebe6ff26589f55775a0e6d8b8262982fb7fc7a981d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "calcite_copper_ore": {
+      "notes": "Calcite parts along slanting planes, nearly white and smooth. directional_bias, meant: its planes lie so. The copper veins looked like a row of small men: one now goes up and one down. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "e5f59dfc7fbdc43ed3928c158171d71d9871352ade70cda388f039b4a8ac453b",
+      "rounds": 3,
+      "rules": 3
+    },
+    "calcite_gold_ore": {
+      "notes": "Calcite parts along slanting planes, nearly white and smooth. directional_bias, meant: its planes lie so. The copper veins looked like a row of small men: one now goes up and one down. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "744a3994e65e8b1b6d7a5a8c8fb3ba6e7e6058de3da06aeafbb60d8ba656840d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "calcite_iron_ore": {
+      "notes": "Calcite parts along slanting planes, nearly white and smooth. directional_bias, meant: its planes lie so. The copper veins looked like a row of small men: one now goes up and one down. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "49a572888dd5a1b61ec2ec448a77c88de27a7fbcb66d525a486c5bf2e8633445",
+      "rounds": 1,
+      "rules": 3
+    },
     "cherry_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
       "once": "three rounds were looked at on a contact sheet before this command had one",
@@ -120,6 +190,12 @@
       "rounds": 1,
       "rules": 3
     },
+    "coal_ore": {
+      "notes": "Stone in level beds, its tones set a little farther apart after the first round was flat. directional_bias, meant: beds lie level. Calm on purpose, for it is what one sees most. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "875c4ff017e27538cc33269c8ece91ad10085586809f1f1fb76eeb90aa665568",
+      "rounds": 2,
+      "rules": 3
+    },
     "cooked_salmon": {
       "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
       "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
@@ -131,6 +207,12 @@
     "cooked_trout": {
       "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
       "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+    },
+    "copper_ore": {
+      "notes": "Stone in level beds, its tones set a little farther apart after the first round was flat. directional_bias, meant: beds lie level. Calm on purpose, for it is what one sees most. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "8a83afb6302300b9bf06bf334732706230faa69709cada11234034cb48d42557",
+      "rounds": 2,
+      "rules": 3
     },
     "dark_oak_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
@@ -153,9 +235,91 @@
       "rounds": 1,
       "rules": 3
     },
+    "diorite": {
+      "notes": "Diorite, pale crystals one against the other with grey ones between. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "369f8692765edf84af4eb0d000e0ad3b6682026197e24e11cfdb3a11ebabff58",
+      "rounds": 1,
+      "rules": 3
+    },
+    "diorite_coal_ore": {
+      "notes": "Diorite, pale crystals one against the other with grey ones between. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "8b666ee07ffb942004c69f7d5f242969eb85bc8df70d02efe11a7f791f96b916",
+      "rounds": 1,
+      "rules": 3
+    },
+    "diorite_copper_ore": {
+      "notes": "Diorite, pale crystals one against the other with grey ones between. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "aa62848d09127081993c5899803b67151111ac5834bba3b01f0b4e7a8d6648f6",
+      "rounds": 2,
+      "rules": 3
+    },
+    "diorite_gold_ore": {
+      "notes": "Diorite, pale crystals one against the other with grey ones between. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "aaa9552fb5b56f5913b5822b3bfa1dd5fdf53e5ae76addc4e0d9d40a51681f01",
+      "rounds": 1,
+      "rules": 3
+    },
+    "diorite_iron_ore": {
+      "notes": "Diorite, pale crystals one against the other with grey ones between. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "3b8047b9546b60d4aa05b5719c142052fcea355983e71f19049b18003c68e044",
+      "rounds": 1,
+      "rules": 3
+    },
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
       "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
+    },
+    "gold_ore": {
+      "notes": "Stone in level beds, its tones set a little farther apart after the first round was flat. directional_bias, meant: beds lie level. Calm on purpose, for it is what one sees most. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "c7b614538ce8abae265240b243948843805803f52f4103f5b3949ab55c0dc674",
+      "rounds": 2,
+      "rules": 3
+    },
+    "granite": {
+      "notes": "Granite, crystals of three colours leaning one way; rust and copper have tones of their own there, or they are lost in red. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "1e047f22d7bf63d5cfce48de40908e6a1064bde18735c6c678c58b81deae2ac5",
+      "rounds": 1,
+      "rules": 3
+    },
+    "granite_coal_ore": {
+      "notes": "Granite, crystals of three colours leaning one way; rust and copper have tones of their own there, or they are lost in red. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "7e96f7d26b76a9f5c7a5e9127c475a2172afea4a27b2a5bd5a44d72372a122b0",
+      "rounds": 1,
+      "rules": 3
+    },
+    "granite_copper_ore": {
+      "notes": "Granite, crystals of three colours leaning one way; rust and copper have tones of their own there, or they are lost in red. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "0553163846666bf8141eff2239d99af0f9f4e80d22015033be85396369809821",
+      "rounds": 2,
+      "rules": 3
+    },
+    "granite_gold_ore": {
+      "notes": "Granite, crystals of three colours leaning one way; rust and copper have tones of their own there, or they are lost in red. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "968ffc87d9e40ea9915c164c4b30b61f55893ec86262dbe00aa28f96ca146cf6",
+      "rounds": 1,
+      "rules": 3
+    },
+    "granite_iron_ore": {
+      "notes": "Granite, crystals of three colours leaning one way; rust and copper have tones of their own there, or they are lost in red. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "once": "its rounds were on one sheet of all thirty rocks and ores, redrawn and looked at six times",
+      "picture": "dc3b51d59b7b9ce16694eb27a1317a7b8d8ec66dbb5f24b585bf3eb50128b07e",
+      "rounds": 1,
+      "rules": 3
+    },
+    "iron_ore": {
+      "notes": "Stone in level beds, its tones set a little farther apart after the first round was flat. directional_bias, meant: beds lie level. Calm on purpose, for it is what one sees most. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "d0b2fd313bc8271ea38668b3b0803282419d31cc27c15167ff28df366f9fa841",
+      "rounds": 2,
+      "rules": 3
     },
     "javelin": {
       "notes": "The point was a flat lump: two planes and a white ridge. A cord where it is held, the shaft of the other tools.",
@@ -305,6 +469,12 @@
       "notes": "First one was speckled and its point straight on one side: longer grain, a point that tapers on both, pale where cut.",
       "picture": "e2b652ca671d3ff9947be5509a9f8c745e99bc0ef8c836f5a742482a6a3faf1f"
     },
+    "stone": {
+      "notes": "Stone in level beds, its tones set a little farther apart after the first round was flat. directional_bias, meant: beds lie level. Calm on purpose, for it is what one sees most. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "58f8d44c805b3c5ba2fc8ac1502dc9faa4b087c82532d7543ebeb2ff5de82505",
+      "rounds": 2,
+      "rules": 3
+    },
     "straw_hat": {
       "notes": "Was 16 pixels wide. Short strokes of straw, the shade of the band on the brim.",
       "picture": "0d033393c9653ea34e95a92669ba652bf38da451195c4264cda359f7ed8d0458"
@@ -312,6 +482,36 @@
     "trout": {
       "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
       "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+    },
+    "tuff": {
+      "notes": "Tuff, ash with what fell in it, light on top and dark under; the gold made chevrons and was strewn again. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "37d9a4461a5de02f1d4d7aa7fa06a37464aed5e11700ed35cb30b79b19142ee7",
+      "rounds": 2,
+      "rules": 3
+    },
+    "tuff_coal_ore": {
+      "notes": "Tuff, ash with what fell in it, light on top and dark under; the gold made chevrons and was strewn again. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "b2470a5664f164823584c8e5f326ae73758bea31db3b6a667f9c644da1355461",
+      "rounds": 2,
+      "rules": 3
+    },
+    "tuff_copper_ore": {
+      "notes": "Tuff, ash with what fell in it, light on top and dark under; the gold made chevrons and was strewn again. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "4898fbe8ca0f868f4a1b5c924baf66e896126854a4581b20929c0c3026b12da3",
+      "rounds": 2,
+      "rules": 3
+    },
+    "tuff_gold_ore": {
+      "notes": "Tuff, ash with what fell in it, light on top and dark under; the gold made chevrons and was strewn again. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "3f013139f835f1832f39f57c3e95c230b39b7b477a65ff9edb85e575af390e10",
+      "rounds": 2,
+      "rules": 3
+    },
+    "tuff_iron_ore": {
+      "notes": "Tuff, ash with what fell in it, light on top and dark under; the gold made chevrons and was strewn again. Ores before looked like balls and stars laid on the rock: redrawn flat, coal in seams, iron in slipped bands, copper in veins that run on, gold in torn leaves and wires. inconsistent_density, meant: lumps are whole, with calm rock between, where the older ores were sown with dots. lost_at_distance, meant: rust and copper are as light as grey rock, their colour tells them at 16 blocks, seen on the sheet. insufficient_contrast, meant: thin veins, told by colour. excessive_contrast, meant: coal is black and the rock pale.",
+      "picture": "d0cb0d17d03e361eb512ee4d186d5cac1145cdfd8964ad25aa45f4f0d63f928a",
+      "rounds": 2,
+      "rules": 3
     },
     "wings": {
       "notes": "Was 16 pixels wide and cut. Rows of feathers that bend, the right wing in the shade.",

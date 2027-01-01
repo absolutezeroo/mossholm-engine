@@ -61,6 +61,11 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 - **Raw stone** (`stone.strata`): 4 tones, level strokes of 3 to 9 pixels. **Cobbles** (`stone.cobbles`): the shade runs
   into the joint (a joint drawn as a line makes marbles), shoulders, pits two pixels long; never a chequer.
   **Broken rock, lava** (`stone.plates`): plates a tone apart, next to no open crack (one all round each plate makes a pavement), strokes that break their edges.
+- **A rock among others** is known by how it was made, not by its tone: laths in a paste (`stone.laths`), crystals one against the other
+  (`stone.crystals`), slanting planes (`stone.cleaved`), ash and what fell in it (`stone.ash`).
+- **Ore** (`ore.set_in`, `ore.vein`): flat, a part of the face, never shaded as a ball laid on it. Each mineral has its form: coal in seams, iron in slipped bands (an
+  edge all round is a potato or an eye), copper in veins that run on through the next block, gold in torn leaves and wires (arms all round are stars). Places differ in
+  each rock, half of them mirrored (`~`). In a rock of its own hue a mineral gets tones of its own.
 - **Crystal block** (`crystal.bed`): points seen from above, large ones then small ones, four facets and two pale ridges.
 - **Moss, litter** (`organic.clumps`): no bare ground, 2 to 6 pixels a clump, tones that alternate a warm and a cold hue.
 - **Planks** (`wood.planks`): a wood is known by the width of its boards, how its grain bends, its knots and where boards end, before its colour. The end of a board is

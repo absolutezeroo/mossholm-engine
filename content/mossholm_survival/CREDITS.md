@@ -39,13 +39,11 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `cherry_leaves.png`
 - `clay.png`
 - `coal_block.png`
-- `coal_ore.png`
 - `coarse_dirt.png`
 - `cobblestone.png`
 - `comparator.png`
 - `comparator_on.png`
 - `copper_block.png`
-- `copper_ore.png`
 - `crafting_table_front.png`
 - `crafting_table_side.png`
 - `crafting_table_top.png`
@@ -62,7 +60,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `furnace_side.png`
 - `furnace_top.png`
 - `gold_block.png`
-- `gold_ore.png`
 - `grass_block_side_overlay.png`
 - `grass_block_top.png`
 - `gravel.png`
@@ -72,7 +69,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `horn_coral_fan.png`
 - `ice.png`
 - `iron_block.png`
-- `iron_ore.png`
 - `jungle_leaves.png`
 - `lever.png`
 - `mangrove_leaves.png`
@@ -102,26 +98,10 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `smooth_stone.png`
 - `snow.png`
 - `spruce_leaves.png`
-- `stone.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
 - `torch.png`
-
-From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack for mods
-(<https://github.com/Faithful-Resource-Pack/Faithful-32x-Mods>, `universal_ores`; compared on
-2026-12-24):
-
-- `andesite.png`, `andesite_coal_ore.png`, `andesite_copper_ore.png`,
-  `andesite_gold_ore.png`, `andesite_iron_ore.png`
-- `calcite.png`, `calcite_coal_ore.png`, `calcite_copper_ore.png`,
-  `calcite_gold_ore.png`, `calcite_iron_ore.png`
-- `diorite.png`, `diorite_coal_ore.png`, `diorite_copper_ore.png`,
-  `diorite_gold_ore.png`, `diorite_iron_ore.png`
-- `granite.png`, `granite_coal_ore.png`, `granite_copper_ore.png`,
-  `granite_gold_ore.png`, `granite_iron_ore.png`
-- `tuff.png`, `tuff_coal_ore.png`, `tuff_copper_ore.png`,
-  `tuff_gold_ore.png`, `tuff_iron_ore.png`
 
 Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/item/`): `wooden_axe.png`, `wooden_hoe.png`, `wooden_pickaxe.png`,
@@ -161,7 +141,7 @@ Used unmodified (animation strips; their `.mossmeta` files are ours):
 Modified (built by `tools/speleothem_textures/build.py` from Faithful 32x's
 `pointed_dripstone_up_base.png`, `pointed_dripstone_up_middle.png` and
 `pointed_dripstone_up_tip.png`: each row's span stretched over the speleothem's boxes, opaque;
-the `stone_spike_*` ones also recoloured with the values of `stone.png`):
+the `stone_spike_*` ones also recoloured with the values of Faithful's `stone.png`):
 
 - `dripstone_spike_base.png`
 - `dripstone_spike_middle.png`
@@ -285,7 +265,8 @@ models of `tools/plants/flora.py`:
 ## Blocks
 
 Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`: `<wood>_planks.png`, `<wood>_log_side.png`
-and `<wood>_log_top.png` of the eight woods.
+and `<wood>_log_top.png` of the eight woods; by `art/rocks.py`: `stone.png`, `andesite.png`, `diorite.png`, `granite.png`, `calcite.png`
+and `tuff.png`, and the coal, iron, copper and gold ore of each.
 
 ## Creatures
 

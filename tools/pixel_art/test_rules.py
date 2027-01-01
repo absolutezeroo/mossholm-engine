@@ -114,6 +114,22 @@ class Alike(unittest.TestCase):
         close = [(one, other) for k, one in enumerate(names) for other in names[k + 1:] if alike.alike(made[one], made[other]) >= alike.SAME]
         self.assertEqual(close, [])
 
+    def test_an_ore_has_a_drawing_of_its_own_in_each_rock(self):
+        """Each was one in six colours."""
+        from art.rocks import PICTURES
+        made = {name: alike.pattern(picture.draw(), name) for name, picture in PICTURES.items()}
+        names = list(made)
+        close = [(one, other) for k, one in enumerate(names) for other in names[k + 1:] if alike.alike(made[one], made[other]) >= alike.SAME]
+        self.assertEqual(close, [])
+
+    def test_a_vein_runs_on_through_the_next_block(self):
+        from art.rocks import VEINS
+        for rock, veins in VEINS.items():
+            ends = [path[k][:2] for path in veins for k in (0, -1)]
+            left, right = (sorted(y for x, y in ends if x == side) for side in (0, 32))
+            top, under = (sorted(x for x, y in ends if y == side) for side in (0, 32))
+            self.assertTrue(left == right and top == under and left + top, rock)
+
     def test_two_faces_of_one_frame_are_not_one_drawing(self):
         y, x = np.mgrid[:32, :32]
         edge = (x < 4) | (x > 27) | (y < 4) | (y > 27)

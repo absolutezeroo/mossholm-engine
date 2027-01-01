@@ -105,3 +105,85 @@ def plates(tones, seeds, open_=(), minor=(), pits=(), flows=0, seed=1):
                     if j + 1 == len(rows) or rows[j + 1][i:i + 1] != "o":
                         tile.put(x + i, y + j + 1, tile.get(x + i, y + j + 1) + 1)
     return tile
+
+
+def crystals(tones, kinds, across, seed, lean=0.0):
+    """Rock made of crystals one against the other, no line between them. `kinds`: (tone, how many of a hundred, its lit tone or
+    None); `across`: how many lie side by side. Two that touch are seldom of one kind, so that no patch of one tone is counted."""
+    tile, rng = Tile(tones), random.Random(seed)
+    size = 32 / across
+    seeds = []
+    for j in range(across):
+        for i in range(across):
+            seeds.append(((i + 0.5 + 0.5 * (j % 2) + rng.uniform(-0.38, 0.38)) * size, (j + 0.5 + rng.uniform(-0.38, 0.38)) * size))
+    held = []
+    for k, (sx, sy) in enumerate(seeds):
+        beside = {held[n][0] for n in range(k) if sum(v * v for v in tile.near(sx, sy, *seeds[n])) < (1.5 * size) ** 2}
+        open_ = [kind for kind in kinds if kind[0] not in beside] or list(kinds)
+        pool = open_ if rng.random() < 0.7 else kinds
+        held.append(rng.choices(pool, [kind[1] for kind in pool])[0])
+    for y in range(32):
+        for x in range(32):
+            far = []
+            for k, (sx, sy) in enumerate(seeds):
+                dx, dy = tile.near(x, y, sx, sy)
+                # Between a round and a lozenge: crystals have corners.
+                far.append((abs(dx + lean * dy) + abs(dy) + 0.6 * math.hypot(dx, dy), k, dx, dy))
+            _, k, dx, dy = min(far)
+            tone, _, lit = held[k]
+            tile.put(x, y, lit if lit is not None and dx + dy < -0.18 * size else tone)
+    return tile
+
+
+def laths(tile, count, seed, pale, dark=None, share=0.25):
+    """Small long crystals strewn in a finer rock, two to four pixels, lying this way and that; `share` of them `dark`."""
+    rng = random.Random(seed)
+    taken = []
+    while len(taken) < count:
+        x, y = rng.randrange(32), rng.randrange(32)
+        if any(sum(v * v for v in tile.near(x, y, *other)) < 15 for other in taken):
+            continue
+        taken.append((x, y))
+        way, tone = rng.choice(((1, 0), (1, 0), (1, 1), (1, -1), (0, 1))), dark if dark is not None and rng.random() < share else pale
+        for i in range(rng.randint(2, 3)):
+            tile.put(x + i * way[0], y + i * way[1], tone)
+            if way == (1, 0) and i < 2 and rng.random() < 0.5:
+                tile.put(x + i, y + 1, tone - 1 if tone == pale else tone)
+    return tile
+
+
+def cleaved(tones, planes, lines, seed):
+    """A pale rock that parts along slanting planes: large facets a tone apart, their edges straight, a few thin lines that follow them.
+    `planes`: (x, y, half width, half height, tone); `lines`: (x, y, long, down by every how many, tone)."""
+    tile, rng = Tile(tones, fill=3), random.Random(seed)
+    for cx, cy, wide, high, tone in planes:
+        for y in range(32):
+            for x in range(32):
+                dx, dy = tile.near(x, y, cx, cy)
+                # A lozenge lying on its side: cleavage.
+                if abs(dy) < high and abs(dx + 0.9 * dy) < wide + rng.choice((-0.6, 0, 0, 0.6)):
+                    tile.put(x, y, tone)
+    for x, y, long, every, tone in lines:
+        for i in range(long):
+            tile.put(x + i, y - i // every, tone)
+    return tile
+
+
+def ash(tones, seed, clasts, strokes=110):
+    """Ash that fell and was pressed: soft slanting beds, with what fell in it, (x, y, rows, tone) each, rows of `o`, lit above and in a
+    shadow under."""
+    tile, rng = Tile(tones, fill=2), random.Random(seed)
+    for _ in range(strokes):
+        x, y, size, tone = rng.randrange(32), rng.randrange(32), rng.randint(4, 9), rng.choices((1, 2, 3), (4, 3, 3))[0]
+        for i in range(size):
+            tile.put(x + i, y - i // 3, tone)
+            if rng.random() < 0.6:
+                tile.put(x + i, y + 1 - i // 3, tone)
+    for x, y, rows, tone in clasts:
+        for j, row in enumerate(rows):
+            for i, letter in enumerate(row):
+                if letter == "o":
+                    tile.put(x + i, y + j, tone + (j == 0) - (j == len(rows) - 1 and len(rows) > 2))
+                    if j + 1 == len(rows) or rows[j + 1][i:i + 1] != "o":
+                        tile.put(x + i, y + j + 1, 0)
+    return tile
