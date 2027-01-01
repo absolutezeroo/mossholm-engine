@@ -193,6 +193,14 @@ climate itself may not read it.
 | `name` | text | refused | The biome's full name. |
 | `fade` | number | refused | 0.01 to 4, in climate units. |
 
+### `course`
+
+Written `course(…)`, with [CourseValue](#coursevalue).
+
+What the nearest fluid is like: a course, a hollow that fills up or a pool, as far as
+`courses.near`. Nothing that decides where the fluid goes may read it: not the climate, the
+shape nor the fields of `courses`.
+
 ### `mix`
 
 `from` where `by` is 0 or less, `to` where it is 1 or more, in between in proportion.
@@ -239,6 +247,19 @@ One point a spline passes through.
 |---|---|---|
 | `x` | number | refused |
 | `y` | number | refused |
+
+## CourseValue
+
+What a field may ask of the nearest fluid. Known on a grid of 64 blocks and straight between: for
+places and valleys; a surface rule has the exact distance to a course (`course`). All but the
+distance jump half way from one course to another: what reads them comes to nothing before.
+
+| Written | What it is |
+|---|---|
+| `distance` | Blocks to its edge, 0 over it, give or take half a square of the grid; `courses.near` where there is none. |
+| `level` | The height it stands at; the sea level where there is none. |
+| `width` | How wide that course is there, in blocks; 0 for a hollow, a pool, and where there is none. |
+| `mouth` | Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and where there is none. |
 
 ## ClimateFields
 
@@ -402,6 +423,7 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `ramp` | whole number, 0 or more | `7` | The longest a step of one block is drawn out into sloping fluid, 1 to 7 cells, as far as the fluid's own `drop_off` goes. 1 keeps every step short. |
 | `fall_from` | whole number, 0 or more | `4` | Where the land drops at least so many blocks over 8, the course falls at once, 2 to 64; below, a block at a time. |
 | `shown_from` | number | `6.0` | Seen from afar, where one block column in many is drawn, courses at least this wide show as wide as what is drawn, 1 to 64 blocks; narrower ones may be missed. |
+| `near` | whole number, 0 or more | `DEFAULT_NEAR` | How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as what it makes of the land may reach. |
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
 

@@ -10,45 +10,12 @@
 //! Only `+ − × ÷`, `sqrt` and comparisons (ADR 0007), and the noise library's own. The smallest and
 //! largest of two values are written as comparisons: `f32::min` leaves the sign of a zero open.
 
-use game_content::{
-    ContentError,
-    worldgen::{FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES, WorldgenSettings},
+use game_content::worldgen::{
+    CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES,
 };
 
 use crate::noise::Noise2d;
 use crate::spline::Spline;
-
-/// One named field of a pack, read alone: what the tools draw.
-pub struct FieldSampler {
-    program: Program<1>,
-    bounds: (f32, f32),
-}
-
-impl FieldSampler {
-    /// The field `name` of `settings` in the world `seed`; `None` when no field has that name.
-    pub fn new(
-        seed: u64,
-        settings: &WorldgenSettings,
-        name: &str,
-    ) -> Result<Option<Self>, Vec<ContentError>> {
-        let graph = settings.field_graph()?;
-        Ok(graph.field(name).map(|node| Self {
-            program: Program::new(seed, &graph, [node]),
-            bounds: graph.bounds(node).unwrap_or_default(),
-        }))
-    }
-
-    /// Its value in the block column `(x, z)`.
-    pub fn at(&self, x: i32, z: i32) -> f32 {
-        let [value] = self.program.at(x, z);
-        value
-    }
-
-    /// The values it stays between, both included.
-    pub fn bounds(&self) -> (f32, f32) {
-        self.bounds
-    }
-}
 
 /// Registers a program of few operations runs on, and one of more: clearing them all costs, for a single
 /// column above all.
@@ -87,6 +54,8 @@ enum Operation {
     Spline(usize, Spline),
     Mix(usize, usize, usize),
     Near(Box<Near>),
+    /// A value of the fluid near, given to whoever runs the program.
+    Given(CourseValue),
 }
 
 /// [`GraphNode::Near`] on registers.
@@ -258,6 +227,7 @@ impl<const OUT: usize> Program<OUT> {
                         spread: *spread,
                         fade: *fade,
                     })),
+                    GraphNode::Course { value, .. } => Operation::Given(*value),
                 };
                 Step { operation, gate }
             })
@@ -268,12 +238,29 @@ impl<const OUT: usize> Program<OUT> {
         }
     }
 
-    /// The outputs in each of the block columns `(xs[i], zs[i])`.
+    /// Whether it reads what fluid is near: it then runs by [`Self::run_near`].
+    pub(crate) fn reads_fluid(&self) -> bool {
+        let mut steps = self.steps.iter();
+        steps.any(|step| matches!(step.operation, Operation::Given(_)))
+    }
+
+    /// The outputs in each of the block columns `(xs[i], zs[i])`, of a program that reads no fluid.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
+        self.run_near(xs, zs, &[[0.0; N]; 4])
+    }
+
+    /// The outputs in each of the block columns `(xs[i], zs[i])`, where the fluid near is `near`, in the
+    /// order of [`CourseValue::ALL`].
+    pub(crate) fn run_near<const N: usize>(
+        &self,
+        xs: &[i32; N],
+        zs: &[i32; N],
+        near: &[[f32; N]; 4],
+    ) -> [[f32; N]; OUT] {
         match self.steps.len() {
-            count if count <= FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs),
-            count if count <= MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs),
-            _ => self.run_on::<N, MAX_FIELD_NODES>(xs, zs),
+            count if count <= FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs, near),
+            count if count <= MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs, near),
+            _ => self.run_on::<N, MAX_FIELD_NODES>(xs, zs, near),
         }
     }
 
@@ -282,6 +269,7 @@ impl<const OUT: usize> Program<OUT> {
         &self,
         xs: &[i32; N],
         zs: &[i32; N],
+        near: &[[f32; N]; 4],
     ) -> [[f32; N]; OUT] {
         // Exact in `f32`: below 2^24.
         let limit = |v: i32| v.clamp(-FIELD_COORDINATE_LIMIT, FIELD_COORDINATE_LIMIT) as f32;
@@ -303,7 +291,7 @@ impl<const OUT: usize> Program<OUT> {
                     continue;
                 }
             }
-            step.operation.run(&xs, &zs, known, out);
+            step.operation.run(&xs, &zs, near, known, out);
         }
         self.outputs.map(|register| registers[register])
     }
@@ -319,10 +307,12 @@ impl Operation {
         &self,
         xs: &[f32; N],
         zs: &[f32; N],
+        near: &[[f32; N]; 4],
         known: &[[f32; N]],
         out: &mut [f32; N],
     ) {
         match self {
+            Self::Given(value) => *out = near[*value as usize],
             Self::Const(value) => *out = [*value; N],
             Self::X => *out = *xs,
             Self::Z => *out = *zs,

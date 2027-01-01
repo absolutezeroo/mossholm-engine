@@ -9,7 +9,8 @@
 //! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
 //! land in the hollows left to fill.
 //!
-//! Where a course begins, `heads` puts what it springs from.
+//! Where a course begins, `heads` puts what it springs from. What fluid is near any place, for the
+//! fields that ask, is `near`'s.
 //!
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
 //! depends on a float.
@@ -18,14 +19,15 @@ mod basins;
 mod channel;
 mod flood;
 mod heads;
+mod near;
 mod settle;
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
 use game_content::worldgen::{
-    CourseHead, CourseSettings, CourseShore, FieldGraph, SplinePoint, WorldgenSettings,
-    course_heads,
+    CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR, FieldGraph, SplinePoint,
+    WorldgenSettings, course_heads,
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
@@ -37,9 +39,11 @@ use basins::Basins;
 use channel::{Channels, Profile};
 use flood::{Flood, Outlets};
 use heads::Heads;
+use near::Near;
 
 pub(crate) use channel::Local;
 pub use heads::Pool;
+use near::far_from_all;
 
 pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 
@@ -149,11 +153,25 @@ impl Courses {
     }
 }
 
+/// What the fields read of the fluid where there is none at all.
+pub(crate) fn dry_land(settings: &WorldgenSettings) -> [f32; 4] {
+    let courses = settings.courses.as_ref();
+    let near = courses.map_or(DEFAULT_NEAR, |courses| courses.near);
+    far_from_all(near, settings.sea_level)
+}
+
 /// The courses of a world as its block columns need them: the pass runs once, when a column first
 /// asks (less than a second), never when no one does.
 pub(crate) struct CourseLand {
     plan: CoursePlan,
-    channels: OnceLock<Channels>,
+    found: OnceLock<Found>,
+}
+
+/// What the pass leaves for the block columns.
+struct Found {
+    channels: Channels,
+    /// `None` when no field reads it.
+    near: Option<Near>,
 }
 
 impl CourseLand {
@@ -161,7 +179,7 @@ impl CourseLand {
     pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Option<Self> {
         Some(Self {
             plan: CoursePlan::new(seed, settings, graph)?,
-            channels: OnceLock::new(),
+            found: OnceLock::new(),
         })
     }
 
@@ -180,14 +198,33 @@ impl CourseLand {
         self.channels().may_reach(from, to)
     }
 
+    /// What fluid is near block column `(x, z)`, in the order of
+    /// `game_content::worldgen::CourseValue::ALL`.
+    pub(crate) fn near(&self, x: i32, z: i32) -> [f32; 4] {
+        match &self.found().near {
+            Some(near) => near.at(x, z),
+            None => far_from_all(self.plan.near, self.plan.sea_level),
+        }
+    }
+
     fn channels(&self) -> &Channels {
-        self.channels.get_or_init(|| {
-            Channels::new(
-                self.plan.run(),
+        &self.found().channels
+    }
+
+    fn found(&self) -> &Found {
+        self.found.get_or_init(|| {
+            let courses = self.plan.run();
+            let near = self
+                .plan
+                .is_read
+                .then(|| Near::new(&courses, self.plan.near, self.plan.sea_level));
+            let channels = Channels::new(
+                courses,
                 self.plan.profile.clone(),
                 |area| self.plan.depth.sample(area),
                 |places| self.plan.heights(places),
-            )
+            );
+            Found { channels, near }
         })
     }
 }
@@ -220,6 +257,9 @@ pub(crate) struct CoursePlan {
     /// By which the shores of the hollows stray ([`Basins`]).
     sway: Noise2d,
     profile: Profile,
+    /// How far the fields feel the fluid, and whether one reads it.
+    near: u32,
+    is_read: bool,
 }
 
 /// What each node is, before anything runs.
@@ -294,6 +334,8 @@ impl CoursePlan {
                 banks: shares(&courses.banks),
                 shown_from: courses.shown_from,
             },
+            near: courses.near,
+            is_read: graph.reads_fluid(),
         })
     }
 

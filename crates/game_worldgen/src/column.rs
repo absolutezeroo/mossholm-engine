@@ -11,7 +11,7 @@ use game_voxel::CHUNK_SIZE;
 
 use crate::biome::{Biome, Biomes};
 use crate::climate::Climate;
-use crate::courses::{CourseLand, DRY, Local, MARGIN, Settled, Spread, Wet, settle};
+use crate::courses::{CourseLand, DRY, Local, MARGIN, Settled, Spread, Wet, dry_land, settle};
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
 use crate::fields::Program;
 use crate::sea::Beside;
@@ -160,6 +160,8 @@ pub(crate) struct ColumnSampler {
     biomes: Biomes,
     sea_level: i32,
     courses: Option<Arc<CourseLand>>,
+    /// What the fields read of the fluid without courses.
+    dry: [f32; 4],
     /// What lies in the courses; `None` for dry beds.
     held: Option<Held>,
 }
@@ -215,6 +217,7 @@ impl ColumnSampler {
             biomes: Biomes::new(&settings.biomes, settings.sea.is_some()),
             sea_level: settings.sea_level,
             courses: CourseLand::new(seed, settings, graph).map(Arc::new),
+            dry: dry_land(settings),
             held,
         }
     }
@@ -227,6 +230,36 @@ impl ColumnSampler {
     /// Reads the courses `courses` found, those of the same seed and settings.
     pub(crate) fn share_courses(&mut self, courses: Arc<CourseLand>) {
         self.courses = Some(courses);
+    }
+
+    /// What `program` is worth in the block columns `(xs[i], zs[i])`, by the fluid near them where it
+    /// asks for it.
+    fn read<const OUT: usize, const N: usize>(
+        &self,
+        program: &Program<OUT>,
+        xs: &[i32; N],
+        zs: &[i32; N],
+    ) -> [[f32; N]; OUT] {
+        if !program.reads_fluid() {
+            return program.run(xs, zs);
+        }
+        let mut near = [[0.0; N]; 4];
+        for i in 0..N {
+            let own = match &self.courses {
+                Some(courses) => courses.near(xs[i], zs[i]),
+                None => self.dry,
+            };
+            for (values, own) in near.iter_mut().zip(own) {
+                values[i] = own;
+            }
+        }
+        program.run_near(xs, zs, &near)
+    }
+
+    /// [`Self::read`] of one value in one block column.
+    fn value(&self, program: &Program<1>, x: i32, z: i32) -> f32 {
+        let [[value]] = self.read(program, &[x], &[z]);
+        value
     }
 
     /// The courses that shape the columns of chunk column `(cx, cz)` or decide what fills them.
@@ -331,7 +364,8 @@ impl ColumnSampler {
         } else {
             edge
         };
-        let rule = self.rules.pick((x, z), height, edge, biome, || {
+        let value = |field: &Program<1>| self.value(field, x, z);
+        let rule = self.rules.pick(value, height, edge, biome, || {
             // Saturating: the fields read any column, far outside the world too.
             let xs = [x.saturating_sub(1), x.saturating_add(1), x, x];
             let zs = [z, z, z.saturating_sub(1), z.saturating_add(1)];
@@ -559,7 +593,8 @@ impl ColumnSampler {
                 let height = top_block(&shape, |y| noise.sample(y));
                 let wet = courses.as_ref().and_then(|filled| *filled.get(i)?);
                 let edge = edges.get(i).copied().unwrap_or(f32::INFINITY);
-                let rule = self.rules.pick((x, z), height, edge, biome, || {
+                let value = |field: &Program<1>| self.value(field, x, z);
+                let rule = self.rules.pick(value, height, edge, biome, || {
                     // Around the chunk column: only once a rule asks a slope in it.
                     let margin = margin.get_or_insert_with(|| self.margin(x0, z0, local.as_ref()));
                     rise(margin.beside(&heights, (x - x0) as usize, (z - z0) as usize))

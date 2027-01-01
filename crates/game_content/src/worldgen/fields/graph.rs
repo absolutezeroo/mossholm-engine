@@ -8,9 +8,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::registry::is_valid_name;
 
 use super::shape::ShapeSettings;
-use super::{ClimateFields, FieldNode, Fractal, MAX_FIELD_OCTAVES, NoiseBasis};
+use super::{ClimateFields, CourseValue, FieldNode, Fractal, MAX_FIELD_OCTAVES, NoiseBasis};
 use crate::ContentError;
-use crate::worldgen::{BiomeSettings, NoiseSettings, SplinePoint};
+use crate::worldgen::{BiomeSettings, CourseSettings, NoiseSettings, SplinePoint};
+
+/// The farthest a course is said to be from where it ends ([`CourseValue::Mouth`]), in blocks.
+pub const MOUTH_FAR: f32 = 65_535.0;
+
+/// What the fields need to know of the fluid they may read.
+#[derive(Clone, Copy, Default)]
+pub struct KnownCourses<'a> {
+    /// `None`: there is none anywhere, and a field reads what there is far from all.
+    pub courses: Option<&'a CourseSettings>,
+    pub sea_level: i32,
+}
 
 /// A resolved node: it reads nodes of smaller index only.
 #[derive(Clone, PartialEq, Debug)]
@@ -56,13 +67,21 @@ pub enum GraphNode {
         spread: [f32; 3],
         fade: f32,
     },
+    /// What the nearest fluid is like, between the two bounds.
+    Course {
+        value: CourseValue,
+        low: f32,
+        high: f32,
+    },
 }
 
 impl GraphNode {
     /// The nodes this one reads.
     pub fn inputs(&self) -> Vec<usize> {
         match self {
-            Self::Const(_) | Self::X | Self::Z | Self::Distance { .. } => Vec::new(),
+            Self::Const(_) | Self::X | Self::Z | Self::Distance { .. } | Self::Course { .. } => {
+                Vec::new()
+            }
             Self::Noise { warp, .. } => warp.iter().flat_map(|&(x, z)| [x, z]).collect(),
             Self::Sum(of) | Self::Product(of) | Self::Min(of) | Self::Max(of) => of.clone(),
             Self::Abs(of) | Self::Clamp { of, .. } | Self::Spline { of, .. } => vec![*of],
@@ -90,22 +109,26 @@ pub struct FieldGraph {
     nodes: Vec<GraphNode>,
     /// Of each node, whatever the column.
     bounds: Vec<(f32, f32)>,
+    /// Of each node ([`Self::rank`]).
+    ranks: Vec<u8>,
     names: BTreeMap<String, usize>,
     slots: Slots,
 }
 
 impl FieldGraph {
     /// Resolves `fields` and the slots, or every rule they break. `biomes` are those a field may
-    /// name.
+    /// name, `fluid` what it may read of the courses.
     pub fn new(
         fields: &BTreeMap<String, FieldNode>,
         climate: &ClimateFields,
         shape: &ShapeSettings,
         biomes: &[BiomeSettings],
+        fluid: KnownCourses<'_>,
     ) -> Result<Self, Vec<ContentError>> {
         let mut builder = Builder {
             fields,
             biomes,
+            fluid,
             climate: None,
             nodes: Vec::new(),
             bounds: Vec::new(),
@@ -142,9 +165,34 @@ impl FieldGraph {
         ) else {
             return Err(builder.errors);
         };
+        let mut ranks: Vec<u8> = Vec::with_capacity(builder.nodes.len());
+        for node in &builder.nodes {
+            let own = match node {
+                GraphNode::Near { .. } => 1,
+                GraphNode::Course { .. } => 2,
+                _ => 0,
+            };
+            let read = node.inputs().into_iter().filter_map(|i| ranks.get(i));
+            let rank = read.copied().fold(own, u8::max);
+            ranks.push(rank);
+        }
+        // The fluid runs over the land that the shape gives.
+        let wet = |slot: usize| ranks.get(slot).is_some_and(|&rank| rank > 1);
+        let refused: Vec<ContentError> = [("height", height), ("amplitude", amplitude)]
+            .into_iter()
+            .filter(|&(_, slot)| wet(slot))
+            .map(|(name, _)| ContentError::OutOfRange {
+                at: format!("shape.{name}.value"),
+                expected: "no `course` behind the shape: the fluid runs over it",
+            })
+            .collect();
+        if !refused.is_empty() {
+            return Err(refused);
+        }
         let graph = Self {
             nodes: builder.nodes,
             bounds: builder.bounds,
+            ranks,
             names: builder.names,
             slots: Slots {
                 temperature,
@@ -175,6 +223,17 @@ impl FieldGraph {
     /// The node of the field `name`.
     pub fn field(&self, name: &str) -> Option<usize> {
         self.names.get(name).copied()
+    }
+
+    /// What node `i` reads at the highest: 0 the place alone, 1 a biome, 2 the fluid. What decides where
+    /// the fluid goes reads none: it would wait for itself.
+    pub fn rank(&self, i: usize) -> u8 {
+        self.ranks.get(i).copied().unwrap_or(0)
+    }
+
+    /// Whether a field reads the fluid.
+    pub fn reads_fluid(&self) -> bool {
+        self.ranks.contains(&2)
     }
 
     /// The values node `i` stays between, both included, in every column.
@@ -219,6 +278,7 @@ impl FieldGraph {
 struct Builder<'a> {
     fields: &'a BTreeMap<String, FieldNode>,
     biomes: &'a [BiomeSettings],
+    fluid: KnownCourses<'a>,
     /// `None` while the climate itself is resolved, then its axes (`None` for a refused one).
     climate: Option<[Option<usize>; 3]>,
     nodes: Vec<GraphNode>,

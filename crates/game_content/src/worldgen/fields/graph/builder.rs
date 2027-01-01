@@ -1,15 +1,15 @@
 //! From named fields to the nodes of a [`FieldGraph`](super::FieldGraph): names followed, limits
 //! checked, equal nodes merged, each node's bounds computed.
 
-use super::{Builder, GraphNode};
+use super::{Builder, GraphNode, MOUTH_FAR};
 use crate::ContentError;
 use crate::worldgen::fields::shape::ShapeSlot;
 use crate::worldgen::fields::{
-    FIELD_COORDINATE_LIMIT, FieldNode, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_VALUE,
-    MAX_SPLINE_POINTS,
+    CourseValue, FIELD_COORDINATE_LIMIT, FieldNode, MAX_FIELD_DEPTH, MAX_FIELD_NODES,
+    MAX_FIELD_VALUE, MAX_SPLINE_POINTS,
 };
 use crate::worldgen::validate::check_noise;
-use crate::worldgen::{NoiseSettings, SplinePoint};
+use crate::worldgen::{DEFAULT_NEAR, MAX_COURSE_WIDTH, NoiseSettings, SplinePoint};
 
 impl<'a> Builder<'a> {
     fn refuse(&mut self, at: String, expected: &'static str) {
@@ -70,6 +70,31 @@ impl<'a> Builder<'a> {
             }
         }
         resolved
+    }
+
+    /// The values that what the nearest fluid is like stays between.
+    fn fluid_bounds(&mut self, value: CourseValue, at: &str, depth: usize) -> Option<(f32, f32)> {
+        let sea_level = self.fluid.sea_level as f32;
+        let courses = self.fluid.courses;
+        Some(match value {
+            CourseValue::Distance => {
+                let near = courses.map_or(DEFAULT_NEAR, |courses| courses.near);
+                (0.0, near as f32)
+            }
+            CourseValue::Width => (0.0, MAX_COURSE_WIDTH),
+            CourseValue::Mouth => (0.0, MOUTH_FAR),
+            CourseValue::Level => {
+                let Some(courses) = courses else {
+                    return Some((sea_level, sea_level));
+                };
+                // Resolved first: a level that reads the fluid is a cycle, told as one.
+                let level = self.named(&courses.level, at, depth)?;
+                let (low, high) = self.bounds.get(level).copied()?;
+                // A course cuts under it, a pool lies a block under it.
+                let low = low - courses.max_cut.max(1.0);
+                (low.min(sea_level), high.max(sea_level))
+            }
+        })
     }
 
     /// The node `written` at `at`; `whole` names the field it is the whole of.
@@ -210,6 +235,21 @@ impl<'a> Builder<'a> {
                     fade: *fade,
                 }
             }
+            FieldNode::Course(value) => {
+                if self.climate.is_none() {
+                    self.refuse(
+                        at.to_owned(),
+                        "no `course` behind the climate: where the fluid goes depends on it",
+                    );
+                    return None;
+                }
+                let (low, high) = self.fluid_bounds(*value, at, inner)?;
+                GraphNode::Course {
+                    value: *value,
+                    low,
+                    high,
+                }
+            }
             FieldNode::Mix { from, to, by } => {
                 let from = self.node(from, &format!("{at}.from"), None, inner);
                 let to = self.node(to, &format!("{at}.to"), None, inner);
@@ -302,6 +342,7 @@ fn node_bounds(node: &GraphNode, known: &[(f32, f32)]) -> (f32, f32) {
         }
         GraphNode::Noise { .. } => (-1.0, 1.0),
         GraphNode::Near { .. } => (0.0, 1.0),
+        GraphNode::Course { low, high, .. } => (*low, *high),
         GraphNode::Sum(list) => fold(list, |a, b| (a.0 + b.0, a.1 + b.1)),
         GraphNode::Product(list) => fold(list, |a, b| {
             let corners = [a.0 * b.0, a.0 * b.1, a.1 * b.0, a.1 * b.1];

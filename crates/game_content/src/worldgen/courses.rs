@@ -20,6 +20,9 @@ pub const MAX_COURSE_WIDTH: f32 = 64.0;
 /// Deepest course, in blocks.
 pub const MAX_COURSE_DEPTH: f32 = 16.0;
 
+/// How far the fluid is felt by the fields that read it, where the courses say nothing.
+pub const DEFAULT_NEAR: u32 = 512;
+
 /// Widest pool a course may spring from, in blocks from its middle to its edge.
 pub const MAX_HEAD_RADIUS: f32 = 64.0;
 /// Kinds of pools at most.
@@ -107,6 +110,10 @@ pub struct CourseSettings {
     /// wide as what is drawn, 1 to 64 blocks; narrower ones may be missed.
     #[serde(default = "default_shown_from")]
     pub shown_from: f32,
+    /// How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as
+    /// what it makes of the land may reach.
+    #[serde(default = "default_near")]
+    pub near: u32,
     /// The shores of the hollows that fill up.
     #[serde(default)]
     pub shore: CourseShore,
@@ -259,6 +266,10 @@ pub(super) fn default_shown_from() -> f32 {
     6.0
 }
 
+pub(super) fn default_near() -> u32 {
+    DEFAULT_NEAR
+}
+
 pub(super) fn default_grid() -> u32 {
     64
 }
@@ -340,6 +351,9 @@ pub(super) fn validate(
     if !(0.0..=1.0).contains(&courses.scatter) {
         refuse("scatter", "0 to 1");
     }
+    if !(64..=1024).contains(&courses.near) {
+        refuse("near", "64 to 1024 blocks");
+    }
     if !(1.0..=MAX_COURSE_WIDTH).contains(&courses.shown_from) {
         refuse("shown_from", "1 to 64 blocks");
     }
@@ -370,7 +384,15 @@ pub(super) fn validate(
             continue;
         };
         match graph.field(field) {
-            Some(node) => read.push(node),
+            Some(node) => {
+                read.push(node);
+                if graph.rank(node) > 1 {
+                    errors.push(ContentError::OutOfRange {
+                        at: format!("courses.{what}"),
+                        expected: "a field without `course`: it says where the fluid goes",
+                    });
+                }
+            }
             None => errors.push(ContentError::UnknownName {
                 at: format!("courses.{what}"),
                 kind: "field",

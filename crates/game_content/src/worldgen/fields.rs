@@ -22,7 +22,7 @@ use serde::de::{Deserializer, Error, MapAccess, Visitor};
 
 use super::SplinePoint;
 
-pub use graph::{FieldGraph, GraphNode, Slots};
+pub use graph::{FieldGraph, GraphNode, KnownCourses, MOUTH_FAR, Slots};
 pub(super) use shape::apply_changes;
 pub use shape::{
     OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
@@ -124,12 +124,39 @@ pub enum FieldNode {
         /// 0.01 to 4, in climate units.
         fade: f32,
     },
+    /// What the nearest fluid is like: a course, a hollow that fills up or a pool, as far as
+    /// `courses.near`. Nothing that decides where the fluid goes may read it: not the climate, the
+    /// shape nor the fields of `courses`.
+    Course(CourseValue),
     /// `from` where `by` is 0 or less, `to` where it is 1 or more, in between in proportion.
     Mix {
         from: Box<FieldNode>,
         to: Box<FieldNode>,
         by: Box<FieldNode>,
     },
+}
+
+/// What a field may ask of the nearest fluid. Known on a grid of 64 blocks and straight between: for
+/// places and valleys; a surface rule has the exact distance to a course (`course`). All but the
+/// distance jump half way from one course to another: what reads them comes to nothing before.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CourseValue {
+    /// Blocks to its edge, 0 over it, give or take half a square of the grid; `courses.near` where there
+    /// is none.
+    Distance,
+    /// The height it stands at; the sea level where there is none.
+    Level,
+    /// How wide that course is there, in blocks; 0 for a hollow, a pool, and where there is none.
+    Width,
+    /// Blocks along that course to where it ends, at most 65,535: what there is for a hollow, a pool, and
+    /// where there is none.
+    Mouth,
+}
+
+impl CourseValue {
+    /// Every one, in the order the generator keeps them.
+    pub const ALL: [Self; 4] = [Self::Distance, Self::Level, Self::Width, Self::Mouth];
 }
 
 /// How a noise's octaves are folded together.
@@ -251,7 +278,8 @@ pub(super) fn written_salts<'a>(
         | FieldNode::X
         | FieldNode::Z
         | FieldNode::Distance { .. }
-        | FieldNode::Biome { .. } => {}
+        | FieldNode::Biome { .. }
+        | FieldNode::Course(_) => {}
         FieldNode::Noise { salt, warp, .. } => {
             if let Some(salt) = salt {
                 found.push((format!("{at}.salt"), salt));
