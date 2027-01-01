@@ -1,5 +1,6 @@
 """The ground one walks on: blades of grass, grains, pebbles. It is seen more than all the rest together, so it has volume
 (`relief.py`) and stays quiet, and nothing in it is counted from block to block: each was picked among sixty by how even it is."""
+import math
 import random
 
 import numpy as np
@@ -86,3 +87,50 @@ def pebbles(kinds, shares, seed, across=(8, 9), which=(0, 1, 0, 2, 0, 1)):
     of = owner[R.FINE // 2:: R.FINE, R.FINE // 2:: R.FINE]
     rock = [which[(k % across[0] + k // across[0] * 2) % len(which)] for k in range(len(points))]
     return of_tones(at, lambda x, y: kinds[rock[of[y, x]]])
+
+
+def turned(mark, rng):
+    """A mark as it is drawn or seen in a mirror, never upside down: its light stays above."""
+    return tuple(row[::-1] for row in mark) if rng.random() < 0.5 else mark
+
+
+def strewn(tones, clods, marks, stones, seed, across=(4, 5)):
+    """Earth: a ground, clods over it, and small marks between them that keep their distance from those of their kind. Every form is rows of
+    letters drawn by hand, each letter a key of `tones`, "." the ground; "#" is shade, which falls on the ground alone. `clods`: their forms;
+    `marks`: [(forms, how many)], the first laid first; `stones`: the same, one pair, laid on the clods. A picture."""
+    rng, at = random.Random(seed), {(x, y): "." for y in range(SIDE) for x in range(SIDE)}
+
+    def cells(mark, x, y):
+        return [((x + i) % SIDE, (y + j) % SIDE, letter) for j, row in enumerate(mark) for i, letter in enumerate(row) if letter != "."]
+
+    def free(x, y):
+        return at[x % SIDE, y % SIDE] == "."
+
+    for x, y in R.seeds(seed, *across, 0.3):
+        for i, j, letter in cells(turned(rng.choice(clods), rng), int(x), int(y)):
+            if letter != "#" or free(i, j):
+                at[i, j] = letter
+    for x, y in R.seeds(seed + 900, 2, 3, 0.35)[:stones[1]]:
+        at.update({(i, j): letter for i, j, letter in cells(turned(rng.choice(stones[0]), rng), int(x), int(y))})
+    for forms, many in marks:
+        laid = []
+        for _ in range(many):
+            best = None
+            for _ in range(30):
+                mark = turned(rng.choice(forms), rng)
+                x, y = rng.randrange(SIDE), rng.randrange(SIDE)
+                here = cells(mark, x, y)
+                if not all(free(i, j) for i, j, _ in here):
+                    continue
+                touching = sum(not free(i + dx, j + dy) for i, j, _ in here for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0)))
+                away = min((math.hypot((x - p + 16) % SIDE - 16, (y - q + 16) % SIDE - 16) for p, q in laid), default=SIDE / 2)
+                good = min(away, 7) - 0.3 * touching + rng.random()
+                if best is None or good > best[0]:
+                    best = (good, x, y, here)
+            if best is not None:
+                laid.append(best[1:3])
+                at.update({(i, j): letter for i, j, letter in best[3]})
+    out = Image.new("RGBA", (SIDE, SIDE))
+    for place, letter in at.items():
+        out.putpixel(place, rgba(tones[letter]))
+    return out

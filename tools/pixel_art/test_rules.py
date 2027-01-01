@@ -146,9 +146,18 @@ class Alike(unittest.TestCase):
     def test_the_ground_keeps_the_colour_of_what_lies_beside_it(self):
         """The tint of the biomes was made for the grass that was there before."""
         from art.soils import PICTURES
-        for name, was in {"grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
+        for name, was in {"dirt": (132, 95, 66), "grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
             mean = np.asarray(PICTURES[name].draw())[..., :3].reshape(-1, 3).mean(axis=0)
             self.assertLess(np.abs(mean - was).max(), 6, name)
+
+    def test_earth_is_always_the_same_and_its_shade_never_covers_a_clod(self):
+        import soil
+        tones = {"#": "#000000", ".": "#808080", "o": "#ffffff"}
+        clods, none = (("oo", "oo", "##"),), ((("o",),), 0)
+        one, again = (np.asarray(soil.strewn(tones, clods, (((("##",),), 9),), none, 3)) for _ in range(2))
+        self.assertTrue((one == again).all())
+        bare = np.asarray(soil.strewn(tones, (("oo", "oo"),), (), none, 3))
+        self.assertTrue((one[bare[..., 0] == 255][:, 0] == 255).all())
 
     def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
         import film

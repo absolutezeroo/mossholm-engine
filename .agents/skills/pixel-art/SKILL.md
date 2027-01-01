@@ -70,8 +70,9 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 - **Ore** (`ore.set_in`, `ore.vein`): its form by hand, its light from a relief: facets, never the one shade of a ball; the rock is in its shadow at the lower right. Coal in
   seams, iron in slipped bands (whole round lumps are potatoes), copper in veins that run on through the next block, gold in torn leaves and wires (arms all round are
   stars). Places differ in each rock, half of them mirrored (`~`). In a rock of its own hue a mineral gets tones of its own.
-- **The ground** (`soil.py`), seen more than all the rest: **earth is Faithful's and stays so**: two of ours were refused by the owner (2027-01-01);
-  do not draw it again unless asked; **grass** is blades one before the
+- **The ground** (`soil.py`), seen more than all the rest: **earth** (`soil.strewn`) is a plain ground with marks drawn by hand on
+  it: clods of 5 to 7 pixels lit at the upper left, flecks of shade of 2 to 4, crumbs, five pebbles, four browns. Six others were refused by the owner (reliefs, strokes, clods
+  like paving): show them any new one before it goes in. **Grass** is blades one before the
   other, dark at the foot, strokes of two pixels at least, tones close (its tint is the biome's); **sand** is grain, its ridges hardly seen; **gravel** is pebbles of three greys
   close to one another. Draw sixty seeds, keep the evenest by what is left of it once blurred, then choose by eye among three.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
