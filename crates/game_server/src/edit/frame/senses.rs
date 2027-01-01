@@ -159,12 +159,11 @@ impl FrameEdits {
         if senses.rules.is_empty() {
             return;
         }
-        let since = || self.records.iter().skip(self.sensed);
-        for record in since() {
+        let new = self.sensed.rest_of(&self.records);
+        for record in new {
             senses.settled(record.pos, alone(world, record.pos));
         }
-        senses.wrote(since().map(|record| record.pos));
-        self.sensed = self.records.len();
+        senses.wrote(new.iter().map(|record| record.pos));
     }
 }
 

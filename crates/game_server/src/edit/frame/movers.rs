@@ -14,9 +14,8 @@ impl FrameEdits {
         if movers.rules.is_empty() {
             return;
         }
-        for record in self.records.iter().skip(self.moved) {
+        for record in self.moved.rest_of(&self.records) {
             movers.settled(record.pos, alone(world, record.pos));
         }
-        self.moved = self.records.len();
     }
 }

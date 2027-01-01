@@ -71,6 +71,7 @@ mod limiter;
 mod means;
 mod mining;
 mod outcome;
+mod read_so_far;
 mod requests;
 mod settle;
 mod stock;
@@ -89,6 +90,7 @@ pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
 pub(crate) use holds::EditHolds;
 pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 pub(crate) use means::Unmet;
+use read_so_far::ReadSoFar;
 
 use crate::mechanisms::EditRecord;
 use crate::world::{BlockData, BlockFluids, BlockWork, ChunkSaves, DataGone};
@@ -168,8 +170,8 @@ pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` and the
     /// `BlockChanged` messages, built when sent ([`block_changed`](outcome::block_changed)).
     records: Vec<EditRecord>,
-    /// How many of `records` the data of the blocks has been told of.
-    data_followed: usize,
+    /// How far in `records` the data of the blocks went.
+    data_followed: ReadSoFar,
     /// What blocks that went or changed type kept, for what they give.
     data_gone: Vec<DataGone>,
     /// The chunks the frame changed: their cached bytes are old from now on
@@ -218,15 +220,15 @@ pub(crate) struct FrameEdits {
     signalled: Signalled,
     /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
-    /// How many of the records what is kept of the blocks that count follows.
-    sensed: usize,
-    /// How many of the records what is kept of the structures players build follows.
-    matched: usize,
+    /// How far in them what is kept of the blocks that count went.
+    sensed: ReadSoFar,
+    /// The same for the structures players build.
+    matched: ReadSoFar,
     /// The same for the blocks that move stacks.
-    moved: usize,
+    moved: ReadSoFar,
     /// The same for those that keep a fluid, and for what they hold.
-    kept: usize,
-    fluids_followed: usize,
+    kept: ReadSoFar,
+    fluids_followed: ReadSoFar,
     /// How many of the last records are fluids that blocks took or made, for the flow to tell.
     poured: usize,
     /// The effects of particles its rules started, in order.
@@ -521,9 +523,8 @@ impl FrameEdits {
         registry: &BlockRegistry,
         saves: &mut ChunkSaves,
     ) {
-        let new = self.records.get(self.data_followed..).unwrap_or_default();
+        let new = self.data_followed.rest_of(&self.records);
         self.data_gone.extend(data.follow(new, registry, saves));
-        self.data_followed = self.records.len();
     }
 
     /// Takes from `work` what the blocks the frame changed were at, when their type changed: once, before
@@ -545,9 +546,8 @@ impl FrameEdits {
         registry: &BlockRegistry,
         saves: &mut ChunkSaves,
     ) {
-        let new = self.records.get(self.fluids_followed..).unwrap_or_default();
+        let new = self.fluids_followed.rest_of(&self.records);
         fluids.follow(new, registry, saves);
-        self.fluids_followed = self.records.len();
     }
 
     /// Whether the frame changed the world, or may have, and never reached the journal: the

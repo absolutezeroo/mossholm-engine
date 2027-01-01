@@ -99,10 +99,9 @@ impl FrameEdits {
         if matches.rules.is_empty() {
             return;
         }
-        for record in self.records.iter().skip(self.matched) {
+        for record in self.matched.rest_of(&self.records) {
             matches.settled(record.pos, alone(world, record.pos));
             matches.changed(world, record.pos);
         }
-        self.matched = self.records.len();
     }
 }

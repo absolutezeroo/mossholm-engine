@@ -16,6 +16,7 @@
 | CQ-20 | Written: `commands/own.rs`, for 19 commands and those of mods, where the plan counted thirteen files: `/particle`, `/sound` and `/creature` asked through `/pour`'s `feet`. Its tests pass (the owner's run of `game_server`) |
 | CQ-21 | Written: `ReadPack` in `blocks/packs.rs`, one list of the packs in load order. Its tests pass (the owner's run of `game_content`) |
 | CQ-22 | Written, and not as planned: the registry has the first id of each state already (`states`, its canonical ids), so the tables are gone rather than shared. `BlockRegistry::state_at` reads it. `responses.rs` had a fourth, in other words. Waits for a run |
+| CQ-23 | Written: `edit/read_so_far.rs`, the place of a reader, which gives what is new and moves on in one call. The six readers use it; `poured` counts the last records and stays. Waits for a run. `bench-world` was not played: one look-up for another, no allocation |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
