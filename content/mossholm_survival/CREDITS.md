@@ -95,25 +95,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `tube_coral_fan.png`
 - `torch.png`
 
-Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
-`assets/minecraft/textures/item/`): `bucket.png`, `milk_bucket.png`, `shears.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `honey_bottle.png`, `stick.png`,
-`leather.png`, `feather.png`.
-
-Ours, no third-party pixels: the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `wooden_`, `stone_`, `copper_`, `iron_` and
-`golden_` (`tools/pixel_art/art/tools.py`), `wooden_hammer.png` (`tools/pixel_art/art/hammer.py`),
-`raw_copper.png`, `raw_iron.png`, `raw_gold.png`, `coal.png`, `charcoal.png`, `copper_ingot.png`, `iron_ingot.png`, `gold_ingot.png` (`tools/pixel_art/art/metals.py`),
-`apple.png`, `golden_apple.png`, `bread.png`, `egg.png`, `bowl.png`, `mushroom_stew.png`, `dried_kelp.png`, and `beef.png`, `pork.png`, `mutton.png`, `chicken.png`,
-`rabbit_meat.png`, `venison.png` and their `cooked_` ones (`tools/pixel_art/art/food.py`), the bow and its pulled pictures and
-`arrow.png` (`tools/pixel_art/art/bow.py`), `quill.png` (`tools/pixel_art/art/quill.py`), `antler.png` and the bow of
-antler (`tools/pixel_art/art/antler.py`), `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones
-(`tools/pixel_art/art/fish.py`).
-
 Modified: `hopper_top_filled.png` is Faithful's `hopper_top.png` over its `hopper_inside.png`.
-
-Modified: each `potion_of_*.png` is Faithful's `potion.png` over its `potion_overlay.png` tinted by us
-(`tools/item_pictures/consumed.py`).
-
-Used unmodified under another name: `hay.png` (Faithful `wheat.png`), `seeds.png` (Faithful `wheat_seeds.png`).
 
 Used unmodified under another name: `wool.png` (Faithful `white_wool.png`).
 
@@ -249,6 +231,19 @@ models of `tools/plants/flora.py`:
 `plants_13.png`, `plants_14.png`, `plants_15.png`, `plants_16.png`, `plants_17.png`, `plants_18.png`,
 `plants_19.png`, `plants_20.png`, `plants_21.png`, `plants_22.png`, `plants_23.png`, `plants_24.png`,
 `plants_25.png`, `plants_26.png`, `plants_27.png`, `plants_28.png`, `plants_29.png`, `plants_30.png`.
+
+## Items
+
+Our own, no third-party pixels, in `assets/textures/items/`, all of them: the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `wooden_`, `stone_`, `copper_`, `iron_` and
+`golden_` (`tools/pixel_art/art/tools.py`), `wooden_hammer.png` (`tools/pixel_art/art/hammer.py`),
+`raw_copper.png`, `raw_iron.png`, `raw_gold.png`, `coal.png`, `charcoal.png`, `copper_ingot.png`, `iron_ingot.png`, `gold_ingot.png` (`tools/pixel_art/art/metals.py`),
+`apple.png`, `golden_apple.png`, `bread.png`, `egg.png`, `bowl.png`, `mushroom_stew.png`, `dried_kelp.png`, and `beef.png`, `pork.png`, `mutton.png`, `chicken.png`,
+`rabbit_meat.png`, `venison.png` and their `cooked_` ones (`tools/pixel_art/art/food.py`),
+`bucket.png`, `water_bucket.png`, `lava_bucket.png`, `milk_bucket.png`, `glass_bottle.png`, `honey_bottle.png`, each `potion_of_*.png`, `stick.png`, `leather.png`,
+`feather.png`, `shears.png`, `hay.png`, `seeds.png` (`tools/pixel_art/art/supplies.py`), the bow and its pulled pictures and
+`arrow.png` (`tools/pixel_art/art/bow.py`), `quill.png` (`tools/pixel_art/art/quill.py`), `antler.png` and the bow of
+antler (`tools/pixel_art/art/antler.py`), `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones
+(`tools/pixel_art/art/fish.py`).
 
 ## Blocks
 

@@ -60,6 +60,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   them. One round body is a ball, a smooth one a potato, flat facets a gem. Too little contrast is what the owner sees first in an item.
 - **Food** (`art/food.py`): a cut of its own for each meat, known in white (chop, drumstick, roast in string), never one slice in other tones; fat pale and in a rim; cooked, the
   same cut in browns with the marks of the grill. Ask what else it looks like: a ball with its laces, trousers, a bean were all drawn here.
+- **Vessel** (`art/supplies.py`): one drawing whatever is in it, the hue of what fills it far from that of the vessel and of the others; glass is its outline and two glints,
+  empty inside.
 - **Metal item**: two planes, pale and dark, and a white ridge between them; the outline is its own grey.
 - **Round thing** (fruit, ball): one patch of light of 3 to 6 pixels up on the left, never on the edge; 4 or 5 tones that
   bend with the form; at times a faint light low on the right.
