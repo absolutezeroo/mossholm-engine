@@ -1,0 +1,8 @@
+// Loot table `mossholm_survival:stonehide` (ADR 0092): what it gnawed out of the rock (`gives` of its file in `creatures/`).
+(
+    entries: [
+        (name: "iron", item: "mossholm_survival:raw_iron", count: (1, 2), chance: 600),
+        (name: "copper", item: "mossholm_survival:raw_copper", count: (1, 3), chance: 600),
+        (name: "coal", item: "mossholm_survival:coal", count: (1, 2), chance: 400),
+    ],
+)

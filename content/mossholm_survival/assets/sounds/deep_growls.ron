@@ -1,0 +1,10 @@
+// What is blind in the deep, and heard someone.
+(
+    files: ["wild_bellows_1", "wild_bellows_2"],
+    volume: (0.42, 0.50),
+    pitch: (0.58, 0.68),
+    heard_from: 40,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.deep_growls",
+)

@@ -228,7 +228,7 @@ def stonehide():
     for k, x in enumerate((3.6, 5.2, 6.8)):
         a.pair(f"claw{k}", "front_low_r", (x - 0.5, x + 0.5, 0.1, 1.6, -12.4, -9.4), lambda t: ("claw", 0.4 + 0.1 * t.front if side(t) else 0.55), tilt=(0, 0, 0))
     a.leg("hind", 4.8, 7, 7, 3.5, paws("fur", "skin", 0.3, "claw"), w=4.5, d=5, back=True)
-    a.gait = dict(walk=20, run=30, bob=0.4)
+    a.gait = dict(walk=20, run=30, bob=0.4, digs=True)
     return a
 
 
@@ -337,7 +337,7 @@ def elder():
 
 
 # Drawn, and not in the game yet: written beside the sheets, never into the pack.
-WAITING = {"thornback", "stonehide", "elder"}
+WAITING = {"thornback", "elder"}
 
 
 def all_monsters():

@@ -370,8 +370,10 @@ def acts(beast, joint):
     for name, top, _, back in beast.legs:
         for side, sign in (("r", 1), ("l", -1)):
             legs[f"{name}_{side}"] = {"rotation": still((86, 0, 0 if bird else sign * 12))}
-            legs[f"{name}_low_{side}"] = {"rotation": still((-164, 0, 0))}
-            legs[f"{name}_bend_{side}"] = {"rotation": still((-82, 0, 0))}
+            # One that digs has its front claws before it, on the ground.
+            fold = -88 if beast.gait.get("digs") and not back else -164
+            legs[f"{name}_low_{side}"] = {"rotation": still((fold, 0, 0))}
+            legs[f"{name}_bend_{side}"] = {"rotation": still((fold / 2, 0, 0))}
     breath = lambda deep: {"position": wave(4.0, lambda a: (0, -low + deep * math.sin(a), 0))}
     lies = {"body": breath(0.10), **legs}
     if nod in names:

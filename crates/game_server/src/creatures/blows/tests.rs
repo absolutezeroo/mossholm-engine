@@ -561,3 +561,20 @@ fn a_night_hound_that_is_nearly_dead_bites_nobody() {
     fight.lives(15);
     assert_eq!(fight.struck, []);
 }
+
+/// What is blind finds who is heard: one that walks near it is struck, one that makes no noise is not.
+#[test]
+fn what_is_blind_strikes_who_it_hears() {
+    // In the shorter time it cannot come so near by chance that it smells who stands there.
+    let struck = |loud: f32, s: u32| {
+        let mut fight = Fight::among(shipped());
+        fight.put("stonehide", 0, 0);
+        let mut met = player(feet(12, 0, 0));
+        met.loud = loud;
+        fight.players = vec![met];
+        fight.lives(s);
+        fight.struck.len()
+    };
+    assert!(struck(8.0, 25) > 0);
+    assert_eq!(struck(0.0, 8), 0);
+}
