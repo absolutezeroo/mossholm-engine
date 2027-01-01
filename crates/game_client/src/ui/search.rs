@@ -20,6 +20,9 @@ use crate::ui::escape::EscapePresses;
 use crate::ui::recall::Arranges;
 use crate::ui::text_field::replace;
 
+/// The number of the list of a menu that has one.
+pub(crate) const ONLY: u8 = 0;
+
 /// The field of a search.
 #[derive(Component)]
 pub(crate) struct SearchField {

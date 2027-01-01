@@ -8,6 +8,7 @@ use super::lines::*;
 use super::*;
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{DebugStatus, FarViewStatus, PlayerStatus, ViewDistanceStatus};
+use crate::debug_options::shown::Entry;
 
 #[test]
 fn cardinal_follows_minus_z_is_north() {
@@ -174,36 +175,26 @@ fn far_view_line_shows_the_grant_and_the_tiles() {
 }
 
 #[test]
-fn tp_command_and_help_are_formatted() {
-    assert_eq!(
-        tp_command(SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1)),
-        "/tp -0.500 65.000 40.000"
-    );
-    let help = help_lines(&DebugSettings::default());
+fn the_help_lists_every_chord() {
+    let settings = DebugSettings::default();
+    let help = help_lines(&settings);
     assert_eq!(help[0], "F3 (tap): text overlay");
-    assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
-    assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
     assert!(help.contains(&"F3+G: chunk borders".to_owned()));
-    assert!(help.contains(&"F3+T: where the triangles go".to_owned()));
-    assert!(help.contains(&"F3+O: only the particle effect looked at, or all again".to_owned()));
-    assert!(
-        !help.iter().any(|line| line.contains("outline")),
-        "no outline chord (ADR 0044)"
-    );
-    assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));
-    assert!(help.contains(&"F3+N: view distance -1 chunk".to_owned()));
+    let choose = "F3+F6: choose what is shown: lines, graphs, panels and views";
+    assert!(help.contains(&choose.to_owned()));
     assert!(help.contains(&"F4: free camera".to_owned()));
+    // The tap first, the free camera and the flight last.
+    assert_eq!(help.len(), settings.chords.len() + 3);
     assert_eq!(
         help.last().map(String::as_str),
         Some("Space (double tap): fly, if the server allows it; wheel while flying: speed")
     );
 }
 
-#[test]
-fn status_lines_follow_the_overlay_layout() {
+fn status() -> DebugStatus {
     use crate::debug::status::MeshQueueStatus;
 
-    let status = DebugStatus {
+    DebugStatus {
         fps: Some(60.0),
         frame_time_ms: Some(16.67),
         renderer: Some("Vulkan, a card".to_owned()),
@@ -251,9 +242,14 @@ fn status_lines_follow_the_overlay_layout() {
         server: None,
         inspector: crate::debug::inspector::InspectorStatus::default(),
         triangles: None,
-    };
+    }
+}
+
+#[test]
+fn status_lines_follow_the_overlay_layout() {
+    let status = status();
     assert_eq!(
-        status_lines(&status),
+        status_lines(&status, &|_| true),
         [
             "FPS: 60 (16.67 ms)".to_owned(),
             "Renderer: Vulkan, a card".to_owned(),
@@ -278,7 +274,7 @@ fn status_lines_follow_the_overlay_layout() {
     // Single player: the integrated server's lines, then the host's biome when known.
     let mut status = status;
     status.server = Some(ServerMetricsSample::default());
-    let lines = status_lines(&status);
+    let lines = status_lines(&status, &|_| true);
     assert!(
         lines
             .last()
@@ -288,7 +284,7 @@ fn status_lines_follow_the_overlay_layout() {
         biome: Some("ns:biome".to_owned()),
         ..ServerMetricsSample::default()
     });
-    let with_biome = status_lines(&status);
+    let with_biome = status_lines(&status, &|_| true);
     assert_eq!(with_biome.len(), lines.len() + 1);
     assert_eq!(
         with_biome.last().map(String::as_str),
@@ -298,7 +294,7 @@ fn status_lines_follow_the_overlay_layout() {
     if let Some(server) = &mut status.server {
         server.cave_biome = Some("ns:cave".to_owned());
     }
-    let in_a_cave = status_lines(&status);
+    let in_a_cave = status_lines(&status, &|_| true);
     assert_eq!(
         in_a_cave.strip_prefix(with_biome.as_slice()),
         Some(["Cave biome: ns:cave".to_owned()].as_slice())
@@ -343,33 +339,66 @@ fn server_lines_show_the_slowest_tick_and_the_counters() {
     assert!(server_lines(&one)[0].starts_with("Server tick: 12.3 ms  recv"));
 }
 
+/// A line asked for alone is alone, and a group without any leaves no blank line.
 #[test]
-fn overlay_and_help_actions_toggle_the_panel() {
+fn only_the_lines_asked_for_are_written() {
+    let only = |wanted: &[Entry]| status_lines(&status(), &|entry| wanted.contains(&entry));
+    assert_eq!(only(&[]), Vec::<String>::new());
+    assert_eq!(only(&[Entry::Weather]), ["Weather: a:rain"]);
+    assert_eq!(
+        only(&[Entry::Fps, Entry::Tick]),
+        [
+            "FPS: 60 (16.67 ms)".to_owned(),
+            String::new(),
+            format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
+        ]
+    );
+}
+
+#[test]
+fn a_tap_opens_f3_and_the_help_opens_it_too() {
     let mut app = App::new();
     app.add_message::<DebugAction>()
         .init_resource::<OverlayState>()
-        .init_resource::<DebugSettings>()
-        .add_systems(Startup, spawn_panel)
         .add_systems(Update, toggle);
-    app.update();
-    let visibility = |app: &mut App| {
-        *app.world_mut()
-            .query_filtered::<&Visibility, With<OverlayPanel>>()
-            .single(app.world())
-            .unwrap()
-    };
-    assert_eq!(visibility(&mut app), Visibility::Hidden);
-
-    for (action, expected) in [
-        (DebugAction::Overlay, Visibility::Inherited),
-        (DebugAction::Overlay, Visibility::Hidden),
-        // Help opens the overlay with it.
-        (DebugAction::Help, Visibility::Inherited),
+    for (action, shown, help) in [
+        (DebugAction::Overlay, true, false),
+        (DebugAction::Overlay, false, false),
+        (DebugAction::Help, true, true),
+        (DebugAction::Help, true, false),
     ] {
         app.world_mut().write_message(action);
         app.update();
-        assert_eq!(visibility(&mut app), expected);
+        let state = app.world().resource::<OverlayState>();
+        assert_eq!((state.shown, state.help), (shown, help), "{action:?}");
     }
-    let state = app.world().resource::<OverlayState>();
-    assert!(state.shown && state.help);
+}
+
+/// What the player always wants is written with F3 closed; else the closed F3 writes nothing.
+#[test]
+fn the_text_is_there_for_what_is_seen() {
+    use crate::debug_options::shown::{Shown, When};
+
+    #[derive(Resource, Default)]
+    struct HasText(bool);
+
+    let mut app = App::new();
+    app.init_resource::<OverlayState>()
+        .init_resource::<Shown>()
+        .init_resource::<HasText>()
+        .add_systems(Update, |seen: Seen<'_>, mut has: ResMut<'_, HasText>| {
+            has.0 = seen.has_text()
+        });
+    let has_text = |app: &mut App| {
+        app.update();
+        app.world().resource::<HasText>().0
+    };
+    assert!(!has_text(&mut app));
+    app.world_mut().resource_mut::<OverlayState>().shown = true;
+    assert!(has_text(&mut app));
+    app.world_mut().resource_mut::<OverlayState>().shown = false;
+    app.world_mut().resource_mut::<Shown>().frame_graph = When::Always;
+    assert!(!has_text(&mut app), "a graph is no text");
+    app.world_mut().resource_mut::<Shown>().fps = When::Always;
+    assert!(has_text(&mut app));
 }

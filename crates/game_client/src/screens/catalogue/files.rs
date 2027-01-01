@@ -1,4 +1,4 @@
-//! The tabs of the packs ([`CatalogueTabs`], ADR 0099): read before the first frame, then on a task when asked (F3+A,
+//! The tabs of the packs ([`CatalogueTabs`], ADR 0099): read before the first frame, then on a task when asked (F3+R,
 //! [`ReadAgain`]) and when a world is entered, from its packs alone ([`WorldPacks`]). When a file does not hold,
 //! everything stays as it was and the log says why; without any tab, all the items are in one.
 

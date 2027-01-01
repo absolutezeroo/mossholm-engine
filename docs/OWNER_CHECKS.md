@@ -36,15 +36,15 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    in the options (Meshing). Beyond the full chunks too: the far leaves are a little darker than before.
    The trees more than 8 chunks away keep their trunks and every branch that shows: only those inside
    whole leaves are gone. Then "See-through blocks" off (options, Video): leaves whole up to the player,
-   no hole between chunks, trees still right when one is cut or dug into; F3+T before and after.
+   no hole between chunks, trees still right when one is cut or dug into; the panel "Triangles" (F3+F6) before and after.
    Trunks, branches, slabs, stairs and fences look as before from near and far: their faces now merge.
 
 6c. **Hidden land skipped.** At view distance 32, walk between hills and turn fast, dig out of a cave, fly low
    over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still
    there. Compare with "Skip what is hidden" off in the options (Video).
 
-6d. **Where the triangles go.** F3+T: the panel fits at the bottom right and its numbers are plausible; F3+Y: the
-   chunks are coloured, a forest warmer than a plain, and the colours go when it is pressed again.
+6d. **Where the triangles go.** F3+F6, "Triangles": the panel fits at the bottom right and its numbers are plausible;
+   "Heat map of the triangles": the chunks are coloured, a forest warmer than a plain, and the colours go with it.
 
 6e. **Sides turned away.** At view distance 32, walk and fly through a forest and a cave, go over chunk borders
    slowly, look straight down and up, break and place blocks beside you: no side ever missing, no flicker as you
@@ -57,7 +57,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    the old light nor seam between two, water, slopes and a felled tree too; then on, as before. "Brightness" from 0 to 1
    in a cave and at night: the dark is lifted, the day does not change, no seam where the full chunks end. "Interface
    size" at 50 %, 150 % and more: menus, inventory, a mod's screen and the gauges, the pointer on the right slot; F3.
-   F3+T before and after "Smooth lighting": how many triangles go.
+   The panel "Triangles" (F3+F6) before and after "Smooth lighting": how many triangles go.
 6h. **Land still loading, at 32 chunks.** Enter a world, then fly fast: what stands in for chunks not there yet is coarser
    than before (4 blocks a sample, was 2). Past the chunks nothing changes. At 12 chunks nothing changes at all.
 6i. **Lighter faces where no lamp shines.** The picture is the same as before everywhere: textures, tints, leaves, slabs,
@@ -113,7 +113,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     The colour under water does not darken at night: is that a trouble?
 
 11g. **A day, hour by hour** (ADR 0080, step 7 of `docs/specs/sky.md`). Neither built nor tested yet. This one
-    is to tune: every colour is in `content/mossholm_survival/assets/skies/day.ron`, and F3+A shows a change
+    is to tune: every colour is in `content/mossholm_survival/assets/skies/day.ron`, and F3+R shows a change
     without leaving the game. Join a world as its admin; `/time set day`, `dusk`, `night`, `dawn` or an hour
     (`/time set 18:20`) goes to a moment, `/time freeze` stops there, `/time rate 20` runs a day in a minute
     and a half. Are the day's own colours right (a darker blue high up, a pale horizon, where it was one blue)?
@@ -135,13 +135,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 11j. **A sky for each biome** (ADR 0080, step 11). Neither built nor tested yet. Walk then fly from the plains into a
     jungle, a desert and a snowy forest, at noon and at night: does the sky change without a step one can see,
-    neither too late nor too early (24 blocks around, 1.5 seconds: `blend` in the look's file, F3+A)? Are the
+    neither too late nor too early (24 blocks around, 1.5 seconds: `blend` in the look's file, F3+R)? Are the
     three skies right: greener and hazy, dusty with few clouds, paler and grey? Teleport from one to another:
     the change must take its second and a half. Along a jagged border nothing may flicker.
 11k. **The weathers** (ADR 0081, steps 12 and 13). Neither built nor tested yet. In a world with cheats, `/weather set
     overcast`, `rain`, `storm`, `clear`, each at noon, at dusk and at night (`/time set`), then `/weather free`: is
     each told from the others at a glance, is the storm dark enough without hiding the way, does each come at
-    a good pace (30 to 90 seconds: `comes_s` in the rules, `comes` in the look, F3+A for the look)? Ask for another
+    a good pace (30 to 90 seconds: `comes_s` in the rules, `comes` in the look, F3+R for the look)? Ask for another
     while one comes: nothing may jump. Cross a jungle and a desert in the rain. Then leave the game to itself for
     an hour: does each last long enough, does it rain too often?
 11l. **What falls** (ADR 0081, step 14). Neither built, tested nor measured yet. `/weather set rain` then `storm`, in a
@@ -162,7 +162,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and splash where it falls? The same under lava. Then the signal torch lit and not, lava, magma in the air and
     under water, sand over a hole, a glow crystal, crying obsidian. At night in the grass, fireflies; by day in
     a desert, sand; in caves and in water, dust. The emote `cheer`, its confetti (new: keep it?). Options, Video, Particles:
-    off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+A.
+    off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+R.
     `/particle mossholm_survival:lava_ember`. The pictures come from `tools/particle_textures/build.py`.
 11o. **Sounds** (ADR 0084), by ear, the agent having heard none: only their waves were looked at. Break, place and mine
     blocks of every kind, walk, run and sneak on them, jump, fall from high; open a door and a gate, press a button, move
@@ -170,7 +170,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the echo. Have someone, or a fluid, behind a wall, then open a door in it: it comes from the door. A forest by day and
     by night, a beach, high up, deep down, under water, rain in the open and under a roof, a storm's thunder. The menus.
     Options, Audio: each volume, Echoes, Walls muffle sounds, Silent in the background. Change a number of
-    `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`.
+    `assets/sounds/` and press F3+R. `/sound mossholm_survival:thunder`.
 11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
     block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
     then go. Their pictures are the agent's (`life`, `breath`).
@@ -190,7 +190,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and over what it holds, the particles, the sound as it begins. Fall from high, step in lava, stay under water:
     the flash, the colour over the view, the lean, the sound: too much, too little? The same seen on another player.
     Settings, Video: "Colours over the view" and "Shaking when struck" at 0. All of it is in
-    `content/mossholm_survival/assets/statuses/` and `assets/harms/`, read again with F3+A.
+    `content/mossholm_survival/assets/statuses/` and `assets/harms/`, read again with F3+R.
 11t. **Food and potions** (ADR 0086), neither built nor tested yet. Where blocks are paid for: `/gauge hunger
     10`, `/give bread`, hold the right button on nothing: hand to the mouth, crumbs, bites, then one less and
     hunger up. Again with `apple`, `dried_kelp` (twice as fast), `mushroom_stew` (leaves a bowl),
@@ -360,20 +360,20 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     from within; pour it against a wall, on a ladder, on a cobweb, beside lava; the same with lava. A stack of several:
     each full one goes in a slot of its own, and with the bag full only the last can be filled. Nothing flickers? Lava in
     hand lights around you: too much? Burnt in a furnace, it leaves its bucket. Are the splashes right?
-11zv. **What is heard, and what is not**, neither built nor tested yet: F3+S. Is the panel readable at the bottom left, and are
+11zv. **What is heard, and what is not**, neither built nor tested yet: F3+F6, "Sounds". Is the panel readable at the bottom left, and are
     its numbers those you hear, behind a wall, from afar, with a volume turned down? A sound you miss: does it say why?
 11zw. **Subtitles**, neither built nor tested yet. Options, Audio: Subtitles on. At the bottom right, are they easy to read
     and out of the way of the bar? Turn: do the arrows follow? Everything at 0: are they still written? Are the words
     right (`mossholm.heard.*` and `mossholm_survival.heard.*` in the `en.ron` files), and are there too many in a forest?
-11zx. **Particles, told and shared out**, neither built nor tested yet. F3+E: is the panel readable, and does it say why
-    what you miss does not come? Look at a torch and press F3+O: only its sparks and smoke? In a forest full of leaves, does
+11zx. **Particles, told and shared out**, neither built nor tested yet. F3+F6, "Particles": is the panel readable, and does it say why
+    what you miss does not come? Look at a torch and choose "One effect alone": only its sparks and smoke? In a forest full of leaves, does
     a broken block still give all its pieces? Options, Video, Shining particles: is "steady" calm, and still clear?
     Then, in a copy of the game pack, have the lamp's `responds` give an effect as it is lit (`do: [particles(effect: ..)]`), switch a hundred at once in
-    the world `lamps`, and again with `apart: (blocks: 4, seconds: 0.25)` in the effect: does it look as well, and what does F3+E say
+    the world `lamps`, and again with `apart: (blocks: 4, seconds: 0.25)` in the effect: does it look as well, and what does the panel say
     of both? None of the shipped effects says `apart`: which should?
 11zy. **What your gauges do**, neither built nor tested yet: `/vitals`, then `/vitals life`, poisoned, under water, hungry,
     after a fall with and without a resistance. Does it tell what you need to balance a pack, and is it short enough to read?
-11zz. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, F3+S
+11zz. **Warnings among many sounds**, neither built nor tested yet: some hundred pistons and doors at work around you, the panel "Sounds"
     open, then be struck, burn, and stand under a roof that cracks. Are these heard through the noise, and does
     `Warnings lost for want of room` stay away?
 11zza. **More hearts for a while**, neither built nor tested yet: in a copy of the game pack, a file `rules/statuses/hearty.ron` with
@@ -684,7 +684,7 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     walks, falls and flies, without a jolt between two. A colour of hair a pack adds is there with the pack,
     and the game's own without it. A body shape of a pack beside the game's: each has its skin, and walks,
     mines and waves without its limbs coming apart.
-    F3+A in the game after a change in `assets/animations/`: the player is drawn anew. Try `poise`:
+    F3+R in the game after a change in `assets/animations/`: the player is drawn anew. Try `poise`:
     with `head_most: 10` and `lean: 0` the neck is stiff and the body stays straight.
     **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
     and "Keep this display mode?" are a red book with a cream page, the other menus, the wheel and
@@ -814,6 +814,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 
 15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
     gives by chance: do the odds read well? The death screen is 11q.
+15n. **What F3 shows**, not built yet. F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
+    search and the two presets easy to find, in a small window too? Put "Graph of the frames" on "Always", close F3: it stays; start the game again: it is still there.
+    F3+G twice. F3+R after a change in a language file, a menu and a creature's look: all three are read.
 
 ## Stopping (5 minutes)
 

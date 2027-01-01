@@ -5,7 +5,7 @@
 //! Swallowing: every key pressed while F3 is held is removed from `ButtonInput<KeyCode>`
 //! (`reset`) until it is released, even after F3 is let go. The system runs in `PreUpdate`
 //! right after Bevy's keyboard input system, before any gameplay system reads keys, so
-//! gameplay needs no change: F3+1 never selects block slot 1, F3+W never walks. A key that
+//! gameplay needs no change: F3+1 never picks the first place of the bar, F3+W never walks. A key that
 //! In a text field a chord types nothing: its key press loses its letter before the focused widget is given it. A key that
 //! was already held before F3 (walking while opening a chord) is left alone.
 //!
@@ -117,6 +117,7 @@ mod tests {
     use bevy::input::keyboard::keyboard_input_system;
 
     use super::*;
+    use crate::debug_options::shown::Entry;
 
     #[derive(Resource, Default)]
     struct Fired(Vec<DebugAction>);
@@ -225,7 +226,7 @@ mod tests {
         let mut app = app();
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::KeyG);
-        assert_eq!(fired(&mut app), [DebugAction::ChunkBorders]);
+        assert_eq!(fired(&mut app), [DebugAction::Toggle(Entry::ChunkBorders)]);
         release(&mut app, KeyCode::KeyG);
         release(&mut app, KeyCode::F3);
         assert_eq!(
@@ -238,9 +239,14 @@ mod tests {
     #[test]
     fn a_chord_key_never_reaches_gameplay() {
         let mut app = app();
+        let bound = (KeyCode::Digit1, DebugAction::Capture);
+        app.world_mut()
+            .resource_mut::<DebugSettings>()
+            .chords
+            .push(bound);
         press(&mut app, KeyCode::F3);
         press(&mut app, KeyCode::Digit1);
-        assert_eq!(fired(&mut app), [DebugAction::FrameGraph]);
+        assert_eq!(fired(&mut app), [DebugAction::Capture]);
         assert!(!keys(&app).just_pressed(KeyCode::Digit1));
         assert!(!keys(&app).pressed(KeyCode::Digit1));
 
@@ -288,7 +294,10 @@ mod tests {
         press(&mut app, KeyCode::KeyB);
         send(&mut app, KeyCode::KeyB, ButtonState::Pressed, true);
         send(&mut app, KeyCode::KeyB, ButtonState::Pressed, true);
-        assert_eq!(fired(&mut app), [DebugAction::CollisionBoxes]);
+        assert_eq!(
+            fired(&mut app),
+            [DebugAction::Toggle(Entry::CollisionBoxes)]
+        );
         assert!(!keys(&app).pressed(KeyCode::KeyB), "repeats stay swallowed");
     }
 

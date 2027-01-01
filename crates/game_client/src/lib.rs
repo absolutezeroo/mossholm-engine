@@ -270,7 +270,7 @@ pub fn build_app(
     // is an error in the log, with its name, each time it does, and the game goes on; Bevy's own
     // handler closes it. In the renderer's world too. Not in `assemble`: a test must fail.
     app.set_error_handler(bevy::ecs::error::error);
-    // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
+    // The words of the packs (ADR 0073), before anything is told below; read once more on F3+R.
     texts::install(&mut app, content_dir);
     ui::theme::install(&mut app, content_dir);
     skies::looks::install(&mut app, content_dir);

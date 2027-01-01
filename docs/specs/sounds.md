@@ -2,7 +2,7 @@
 
 Decision: ADR 0084 (Proposed). The owner's references are two mods for another game: Sound Physics Remastered (echo, walls, openings) and AmbientSounds (the ambience of a place). Their ideas are taken from what their public sources do; no code and no recording of theirs is.
 
-In game, F3+A reads every file below again; a wrong one keeps the last good set and is told in the log. F3+S shows each
+In game, F3+R reads every file below again; a wrong one keeps the last good set and is told in the log. The panel "Sounds" of F3 (F3+F6) shows each
 sound that is heard, its recording, how far it carries and what its file, the distance, the walls and the player's
 settings make of it; those that were to start and are not heard, with why; and how many the server told of that the
 client had started by itself, which is a rule to take away.
@@ -133,7 +133,7 @@ A hostile pack or server may ask for anything: the client keeps to these.
 - 48 sounds at once at most (a setting), the faintest given up first; the same sound twice in 40 ms is one.
 - A tenth of them (`kept_for_warnings`, a setting) is kept for the sounds that say `warns: true`: a hall of machines does not
   cover the crack of what is about to fall. Past it, one that warns takes the place of the faintest that does not; it
-  gives way only to a louder one that warns. F3+S counts the warnings lost for want of room: none is what to aim for,
+  gives way only to a louder one that warns. That panel counts the warnings lost for want of room: none is what to aim for,
   before `most` is raised. Few sounds should warn: when all do, none does.
 - 256 of what the server asks for in a frame, each only as far as it is heard. The server itself tells a player the 16 nearest of a tick, at most 5 chunks away.
 - A recording: 1 MiB, 120 seconds, 8 to 48 kHz, one or two channels. Its file is judged before the decoder sees it (`recordings/judge.rs`): one stream of whole pages, headers that ask for no more than a real recording does. Four are read at once at most. Up to 10 seconds it is decoded once and kept, 64 MiB of them; past that, as it is heard. One its decoder fails on is silent from there on.

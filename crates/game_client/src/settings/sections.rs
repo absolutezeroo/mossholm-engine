@@ -18,6 +18,7 @@ use crate::creatures::CreatureSettings;
 use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
+use crate::debug_options::shown::{Shown, When};
 use crate::fields::read::{Any, Reader, Section, doc, section};
 use crate::fields::{
     Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
@@ -47,7 +48,7 @@ use crate::video_options::{
 use game_protocol::FAR_VIEW_MAX;
 
 section! {
-    /// Debug tools (F3 overlay and chords, graphs, gizmo views).
+    /// Debug tools (the F3 overlay, its graphs, panels and views): how each is drawn.
     "debug": DebugLayer => DebugSettings {
         /// Samples kept per graphed diagnostic, one per frame (read at start-up).
         graph_history: usize = 16..=4096 => {
@@ -61,7 +62,7 @@ section! {
         overlay_font_size: f32 = 4.0..=64.0 => {
             apply: Apply::Restart,
         },
-        /// Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
+        /// Chunks whose borders are drawn around the player's chunk (1 = the 26 neighbours).
         chunk_border_radius: i32 = 0..=8,
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         /// in builds with the debug_remote feature, off otherwise.
@@ -73,26 +74,197 @@ section! {
         profiler: bool = Any,
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
-        /// Frames over which the triangles in view are added up for F3+T (a slice of the chunks
-        /// per frame).
+        /// Frames over which the triangles in view are added up for their panel (a slice of the
+        /// chunks per frame).
         triangle_frames: u32 = 1..=240,
-        /// Chunks counted block by block at the same time while F3+T is shown, each meshed once
-        /// more on a background thread.
+        /// Chunks counted block by block at the same time while the panel of the triangles is shown,
+        /// each meshed once more on a background thread.
         triangle_counts: usize = 1..=64,
-        /// Blocks listed by F3+T, those that draw the most triangles.
+        /// Blocks listed by the panel of the triangles, those that draw the most.
         triangle_blocks: usize = 1..=64,
-        /// Triangles from which a chunk is red on the heat map (F3+Y).
+        /// Triangles from which a chunk is red on the heat map.
         triangle_heat: u64 = 100..=1000000 => {
             scale: Scale::Exponential,
         },
-        /// Sounds listed by F3+S at most, of those heard and of those that are not.
+        /// Sounds listed by their panel at most, of those heard and of those that are not.
         sound_lines: usize = 1..=64,
-        /// Particle effects listed by F3+E at most, those with the most particles.
+        /// Particle effects listed by their panel at most, those with the most particles.
         particle_lines: usize = 1..=64,
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
         edit_trace: usize = 0..=256 => {
             apply: Apply::Restart,
+        },
+    }
+}
+
+section! {
+    /// What F3 shows, each element apart: "never", "with_f3" or "always" (the Debug page of the options, F3+F6).
+    "debug_screen": DebugScreenLayer => Shown {
+        /// Where you are, to the hundredth of a block, and the free camera.
+        coordinates: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The block you are in, its chunk, and where it is in the chunk.
+        block_and_chunk: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The side you look toward, and the angle.
+        facing: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// How fast you move along each axis.
+        velocity: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// What the simulation knows of your movement: on the ground, flying, jumping.
+        movement: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The speed chosen with the wheel while flying, where the server lets you fly.
+        fly_speed: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The name of the block or the item you hold.
+        holding: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// What the server last told of your inventory, slot by slot.
+        inventory: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Where the block under the crosshair is, its face and its name.
+        target: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// All that is known of the block aimed at, why it changed, and your last edits.
+        inspector: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The biome you are in, in single player.
+        biome: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The biome of the cave you are in, in single player.
+        cave_biome: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The hour, the day and the clock of the world.
+        hour: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The weather where you are.
+        weather: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// How many frames are drawn in a second, and the time of one.
+        fps: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The card in use, and how the game speaks to it.
+        renderer: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// How many chunks are loaded, and how many of them are drawn.
+        chunks: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// What the server grants, and what was asked when it is more.
+        view_distance: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// How far the far view goes, and the size of what it draws.
+        far_view: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The chunks that wait to be made ready for the graphics card.
+        mesh_queue: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The number of the simulation's tick, and the version of the protocol.
+        tick: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Whether the server answers, and how long its answer takes.
+        connection: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// How long a tick of the server takes, and its chunks, in single player.
+        server: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The time of each of the last frames.
+        frame_graph: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The time of each of the server's last ticks, in single player.
+        server_graph: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The chunks that wait to be drawn, and those sent to the graphics card in each frame.
+        mesh_graph: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Where the triangles go: by distance, by pass and by block, and what merging saves.
+        triangles: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// What is heard, what is not, and why.
+        sounds: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// What each effect of the packs gives, costs and is refused.
+        particles: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The edges of the chunk you are in, and of those around it. F3+G shows and hides them too.
+        chunk_borders: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The box of every body, as the simulation has it. F3+B shows and hides them too.
+        collision_boxes: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Each chunk coloured by how many triangles it draws, blue to red.
+        triangle_heat: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Only the particle effect you look at, the others set aside.
+        particle_alone: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
         },
     }
 }

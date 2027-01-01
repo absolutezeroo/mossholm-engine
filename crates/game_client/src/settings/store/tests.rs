@@ -4,7 +4,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::super::disk::write_file_atomically;
+use super::super::edit::change_setting;
+use super::super::top_level;
 use super::*;
+use crate::video_options::view_distance::ViewDistance;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("game_client_store_{name}_{}", std::process::id()));
@@ -45,9 +48,15 @@ fn real_disk() -> WriteFn {
     Arc::new(write_file_atomically)
 }
 
-fn set_view(app: &mut App, chunks: u8) {
-    *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(chunks);
+fn set_view(app: &mut App, chunks: i64) {
+    ask_view(app, chunks);
     app.update();
+}
+
+/// As the options do; refused for a value the environment forces.
+fn ask_view(app: &mut App, chunks: i64) {
+    let value = Some(FieldValue::Int(chunks));
+    let _ = change_setting(app.world_mut(), top_level::VIEW_DISTANCE, value, Save::Now);
 }
 
 fn flush(app: &mut App) -> SaveStatus {
@@ -134,7 +143,7 @@ fn the_last_change_is_written_when_the_game_exits() {
         write_file_atomically(path, text, backup)
     });
     let mut app = app(&path, false, false, None, slow);
-    *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(20);
+    ask_view(&mut app, 20);
     app.world_mut().write_message(AppExit::Success);
     app.update();
     let text = fs::read_to_string(&path).unwrap();

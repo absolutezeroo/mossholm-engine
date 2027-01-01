@@ -183,3 +183,19 @@ fn a_setting_is_named_in_the_file_and_in_the_language_files() {
         names("mods.my_mod.glow", "my_mod.setting.glow")
     );
 }
+
+/// The Debug page is the list of `debug_options::shown`: its titles hold only if the two have one order.
+#[test]
+fn every_element_of_f3_is_a_setting_in_the_same_order() {
+    use crate::debug_options::shown::{Entry, SECTION};
+    let fields = setting_fields();
+    let settings: Vec<SettingKey> = (fields.iter())
+        .filter(|field| field.key.section == SECTION)
+        .map(|field| {
+            assert_eq!(field.page, Page::Debug, "{}", field.key);
+            field.key
+        })
+        .collect();
+    let entries: Vec<SettingKey> = Entry::ALL.iter().map(|entry| entry.key()).collect();
+    assert_eq!(settings, entries);
+}

@@ -68,7 +68,7 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 )
 ```
 
-3. **Look.** F3+A in the game, in a world that plays with your pack, reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
+3. **Look.** F3+R in the game, in a world that plays with your pack, reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
 
 | Field | What it takes |
 |---|---|
@@ -178,7 +178,7 @@ A file per item, `assets/items/<item>.ron`, for an item of your pack. Without on
 )
 ```
 
-F3+A reads these again too. The other players see the item once the server knows of it: it never leaves the choice of a file to a player.
+F3+R reads these again too. The other players see the item once the server knows of it: it never leaves the choice of a file to a player.
 
 ## What posing costs
 

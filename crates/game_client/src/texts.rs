@@ -4,8 +4,8 @@
 //! What is said before it can be worded (a reason carried to the title) is a [`Said`]. The logs,
 //! the F3 tools and the comments of `client.ron` stay in English, written where they are used.
 //!
-//! The files are read once, when the app is built, and again on F3+L
-//! ([`DebugAction::Languages`]), on a task: a file that no longer holds keeps every word as it
+//! The files are read once, when the app is built, and again on F3+R
+//! ([`DebugAction::ReadAgain`]), on a task: a file that no longer holds keeps every word as it
 //! was. Whoever draws texts that stay on the screen follows a change of [`Texts`].
 
 use std::fmt::Display;
@@ -288,11 +288,7 @@ fn ask_again(
     content: Option<Res<'_, ContentDir>>,
     mut reading: ResMut<'_, Reading>,
 ) {
-    let asked = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Languages)
-        .count()
-        > 0;
+    let asked = DebugAction::wants_files(&mut actions);
     let Some(content) = content.filter(|_| asked && reading.0.is_none()) else {
         return;
     };

@@ -11,6 +11,7 @@ use super::rows::OfRow;
 use super::*;
 use crate::ClientPhase;
 use crate::app_state::AppState;
+use crate::debug_options::shown::When;
 use crate::settings::{PackOptions, WrittenFiles, setting_fields, store_for_tests};
 use crate::shading::fog::FogSettings;
 use crate::ui::button::UiButton;
@@ -179,8 +180,8 @@ fn the_title_opens_it_and_escape_or_done_goes_back_to_the_title() {
     }
 }
 
-#[test]
-fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
+/// A player in the game, with no menu over it.
+fn in_game() -> App {
     let (mut app, _) = app(Vec::new());
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
@@ -192,6 +193,138 @@ fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
     // The loading screen goes: Escape is no longer its Cancel.
     app.world_mut().spawn(crate::local_player::LocalPlayer);
     app.update();
+    app
+}
+
+fn choose_what_f3_shows(app: &mut App) {
+    app.world_mut().write_message(DebugAction::Choose);
+    app.update();
+    app.update();
+}
+
+/// What F3 shows, in the order of its page.
+fn debug_rows(wanted: impl Fn(Entry) -> bool) -> Vec<String> {
+    let mut keys: Vec<String> = (Entry::ALL.iter())
+        .filter(|&&entry| wanted(entry))
+        .map(|entry| entry.key().to_string())
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// F3+F6 goes straight to the Debug page and back to the game; from the pause too, and Escape is as ever.
+#[test]
+fn a_chord_opens_the_debug_page_over_the_game_and_closes_it() {
+    let mut app = in_game();
+    choose_what_f3_shows(&mut app);
+    assert_eq!(pause(&app), Pause::Options);
+    assert_eq!(shown(&mut app), debug_rows(|_| true));
+    choose_what_f3_shows(&mut app);
+    assert_eq!(pause(&app), Pause::Running);
+    assert!(!is_open(&app));
+
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Pause::Paused);
+    choose_what_f3_shows(&mut app);
+    assert_eq!(pause(&app), Pause::Options);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Pause::Paused);
+}
+
+/// Behind a screen that has the keys, and while the displays are arranged, the chord does nothing.
+#[test]
+fn the_chord_of_the_debug_page_waits_for_the_keys() {
+    let mut app = in_game();
+    let over = app
+        .world_mut()
+        .spawn(crate::player::input_gate::KeysTaken)
+        .id();
+    choose_what_f3_shows(&mut app);
+    assert_eq!(pause(&app), Pause::Running);
+    app.world_mut().despawn(over);
+    app.world_mut()
+        .resource_mut::<NextState<Pause>>()
+        .set(Pause::Arranging);
+    app.update();
+    choose_what_f3_shows(&mut app);
+    assert_eq!(pause(&app), Pause::Arranging);
+}
+
+/// The Debug page says each element under the title of its group, with the words its choices share.
+#[test]
+fn every_element_of_f3_is_chosen_on_its_page() {
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:debug");
+    let said = texts(&mut app);
+    for words in ["Player", "Graphs", "Drawn in the world", "With F3", "Never"] {
+        assert!(said.contains(&words.to_owned()), "{words}: {said:?}");
+    }
+    let fps = Entry::Fps.key();
+    press(&mut app, &format!("{fps}:next"));
+    let always = When::Always.to_value();
+    assert_eq!(value(&app, fps), Some(always));
+}
+
+/// A preset changes every element, and the changes are undone as any other.
+#[test]
+fn a_preset_chooses_for_every_element_and_is_undone() {
+    let (mut app, _) = app(Vec::new());
+    let (fps, biome) = (Entry::Fps.key(), Entry::Biome.key());
+    press(&mut app, "options");
+    press(&mut app, "tab:debug");
+    press(&mut app, &format!("{biome}:next"));
+    let chosen = value(&app, biome);
+    assert!(chosen.is_some());
+    press(&mut app, "debug-performance");
+    assert_eq!(value(&app, fps), Some(When::Always.to_value()));
+    assert_eq!(value(&app, biome), None);
+    press(&mut app, "debug-default");
+    assert_eq!(value(&app, fps), None);
+    press(&mut app, "undo-changes");
+    assert_eq!((value(&app, fps), value(&app, biome)), (None, None));
+}
+
+fn search(app: &mut App, typed: &str) {
+    let world = app.world_mut();
+    let mut fields = world.query_filtered::<&mut EditableText, With<SearchField>>();
+    let mut field = fields.single_mut(world).expect("one search");
+    crate::ui::text_field::replace(&mut field, typed);
+    for _ in 0..3 {
+        app.update();
+    }
+}
+
+/// Each word is looked for in the label, the explanation and the title of a setting; another page is whole.
+#[test]
+fn a_long_page_is_searched() {
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:debug");
+    search(&mut app, "BIOME");
+    let of_biomes = |entry| matches!(entry, Entry::Biome | Entry::CaveBiome);
+    assert_eq!(shown(&mut app), debug_rows(of_biomes));
+    search(&mut app, "graphs");
+    let graphs = |entry: Entry| entry.group() == Entry::FrameGraph.group();
+    assert_eq!(shown(&mut app), debug_rows(graphs));
+    search(&mut app, "nothing like it");
+    assert_eq!(shown(&mut app), Vec::<String>::new());
+    let nothing = "No setting has these words.".to_owned();
+    assert!(texts(&mut app).contains(&nothing));
+    search(&mut app, "");
+    assert_eq!(shown(&mut app), debug_rows(|_| true));
+
+    search(&mut app, "biome");
+    press(&mut app, "tab:advanced");
+    assert!(shown(&mut app).contains(&FOG_END.to_string()));
+    search(&mut app, "fog");
+    assert!(shown(&mut app).contains(&FOG_END.to_string()));
+    assert!(!shown(&mut app).contains(&Entry::Fps.key().to_string()));
+}
+
+#[test]
+fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
+    let mut app = in_game();
     tap(&mut app, KeyCode::Escape);
     assert_eq!(pause(&app), Pause::Paused);
     press(&mut app, "options");
@@ -705,7 +838,7 @@ fn everything_of_the_shipped_options_can_be_used() {
     wear_shipped(&mut app);
     add_layout(&mut app, UVec2::new(1280, 720));
     press(&mut app, "options");
-    for page in ["tab:video", "tab:keys", "tab:advanced"] {
+    for page in ["tab:video", "tab:keys", "tab:debug", "tab:advanced"] {
         press(&mut app, page);
         for (factor, largest) in [(0.5, false), (1.0, false), (1.5, false), (1.0, true)] {
             with_largest_words(&mut app, largest);

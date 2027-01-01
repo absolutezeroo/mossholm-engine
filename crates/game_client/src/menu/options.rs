@@ -3,9 +3,10 @@
 //! into [`OptionsOpen`], which spawns and despawns it. Escape and Done go back to the menu it
 //! came from, never into the game.
 //!
-//! Pages: Video and Controls hold the players' settings, Keys the actions' keys (`keys`), then
+//! Pages: Video and Controls hold the players' settings, Keys the actions' keys (`keys`), Debug what
+//! F3 shows, element by element (`debug_options::shown`; F3+F6 opens it from the game), then
 //! one per pack that declares settings, and Advanced every setting, section by section, or
-//! those up to a chosen level. The rows are made from the
+//! those up to a chosen level. The two long ones, Debug and Advanced, are searched. The rows are made from the
 //! settings' metadata (`rows`), so a new setting has its row without a line here.
 //!
 //! Where each piece is and how a row looks is `assets/ui/menus/options.ron` (ADR 0079).
@@ -29,19 +30,23 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
 use super::MenuScreen;
-use crate::fields::{FieldValue, Level, Page, SettingKey};
+use crate::debug_options::DebugAction;
+use crate::debug_options::shown::{Entry, Preset};
+use crate::fields::{FieldMeta, FieldType as _, FieldValue, Level, Page, SettingKey};
 use crate::input::Keymap;
 use crate::input::action::ActionList;
 use crate::input::label::KeyLabels;
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use crate::player::input_gate::{Pause, PlayerControls};
 use crate::schedule::ClientSet;
+use crate::search::{Words, folded};
 use crate::settings::{Save, SettingError, SettingsStore, change_setting};
 use crate::texts::Texts;
 use crate::ui::choice;
 use crate::ui::focus::RowNavigation;
 use crate::ui::popup;
 use crate::ui::recall::Step;
+use crate::ui::search::SearchField;
 use crate::ui::tabs::UiTab;
 use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
@@ -49,7 +54,7 @@ use crate::video::screens::Screens;
 
 /// The game's own pages, in the tab strip's order: button name, key of the label. The packs' come
 /// before the last one.
-const PAGES: [(Page, &str, &str); 6] = [
+const PAGES: [(Page, &str, &str); 7] = [
     (Page::Video, "tab:video", "mossholm.options.page.video"),
     (Page::Audio, "tab:audio", "mossholm.options.page.audio"),
     (
@@ -59,6 +64,7 @@ const PAGES: [(Page, &str, &str); 6] = [
     ),
     (Page::Keys, "tab:keys", "mossholm.options.page.keys"),
     (Page::Pad, "tab:pad", "mossholm.options.page.pad"),
+    (Page::Debug, "tab:debug", "mossholm.options.page.debug"),
     (
         Page::Advanced,
         "tab:advanced",
@@ -128,6 +134,8 @@ struct OptionsScreen {
     /// Places in `tabs` and [`LEVELS`].
     page: usize,
     level: usize,
+    /// What is looked for on a searched page, forgotten with it.
+    filter: String,
     /// Each setting changed since the screen opened, in order, with what the file said of it.
     before: Vec<(SettingKey, Option<FieldValue>)>,
     /// A held slider's setting: applied, not saved yet.
@@ -141,6 +149,7 @@ impl Default for OptionsScreen {
             page: 0,
             // Everything: the owner's choice is an Advanced page that hides nothing.
             level: LEVELS.len() - 1,
+            filter: String::new(),
             before: Vec::new(),
             held: None,
         }
@@ -152,6 +161,11 @@ impl OptionsScreen {
         self.tabs
             .get(self.page)
             .map_or(Page::Advanced, |tab| tab.page)
+    }
+
+    /// A page too long to be read whole is searched.
+    fn is_searched(&self) -> bool {
+        matches!(self.page(), Page::Advanced | Page::Debug)
     }
 
     /// The section of the pack whose page is shown.
@@ -181,6 +195,8 @@ struct SaveNotice(String);
 enum OptionsAction {
     Undo,
     Done,
+    /// Every element of F3 at once.
+    Debug(Preset),
 }
 
 pub fn plugin(app: &mut App) {
@@ -201,6 +217,16 @@ pub fn plugin(app: &mut App) {
                 .before(InputFocusSystems::Dispatch),
         )
         .add_systems(
+            PreUpdate,
+            open_debug_page
+                // Only in game, as the pause.
+                .run_if(state_exists::<Pause>)
+                .after(crate::debug_options::chord::read_chords)
+                // An Escape of the same frame had its say.
+                .after(super::pause::toggle_pause)
+                .before(InputFocusSystems::Dispatch),
+        )
+        .add_systems(
             Update,
             (follow_saves, follow_undo)
                 .run_if(in_state(OptionsOpen))
@@ -218,6 +244,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_observer(choose_page)
         .add_observer(choose_level)
+        .add_observer(on_filter)
         .add_plugins((rows::plugin, keys::plugin));
 }
 
@@ -225,6 +252,7 @@ pub fn plugin(app: &mut App) {
 fn start(mut screen: ResMut<'_, OptionsScreen>) {
     screen.before.clear();
     screen.held = None;
+    screen.filter.clear();
 }
 
 fn spawn_screen(
@@ -243,9 +271,17 @@ fn spawn_screen(
         texts: &texts,
         server: server.as_deref(),
     };
-    let advanced = screen.page() == Page::Advanced;
+    let (advanced, debug) = (
+        screen.page() == Page::Advanced,
+        screen.page() == Page::Debug,
+    );
     let nothing_to_undo = screen.before.is_empty();
-    let holds = |condition: &str| condition == "advanced" && advanced;
+    let holds = |condition: &str| match condition {
+        "advanced" => advanced,
+        "debug" => debug,
+        "searched" => screen.is_searched(),
+        _ => false,
+    };
     let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
             "done" => button.insert(OptionsAction::Done),
@@ -255,6 +291,8 @@ fn spawn_screen(
                 }
                 button.insert(OptionsAction::Undo)
             }
+            "debug-default" => button.insert(OptionsAction::Debug(Preset::Default)),
+            "debug-performance" => button.insert(OptionsAction::Debug(Preset::Performance)),
             _ => return false,
         };
         true
@@ -277,6 +315,7 @@ fn spawn_screen(
                 selected: screen.level,
             })
         }
+        "filter" => Some(Widget::search(entity, &screen.filter)),
         _ => None,
     };
     let facts = Facts {
@@ -327,7 +366,7 @@ fn fill_rows(
     spawn_rows(&mut commands, *list, &screen, &sources);
 }
 
-/// Replaces the rows of Advanced after a change of level.
+/// Replaces the rows after a change of level, or of what is looked for.
 fn refill_rows(
     mut commands: Commands<'_, '_>,
     screen: Res<'_, OptionsScreen>,
@@ -377,41 +416,68 @@ fn spawn_settings(
     };
     let texts = &sources.texts;
     let level = screen.level();
-    let advanced = page == Page::Advanced;
-    let mut section = None;
+    let wanted = Words::of(&screen.filter);
+    let mut last = None;
+    let mut is_empty = true;
     for meta in store.fields() {
         let is_here = match page {
             Page::Advanced => meta.level <= level,
             Page::Pack => meta.key.section == screen.section(),
             page => meta.page == page,
         };
-        if !is_here {
+        let title = title_of(&meta, page, texts);
+        if !is_here || !is_found(&meta, title.as_deref(), &wanted, texts) {
             continue;
         }
-        if advanced && section != Some(meta.key.section) {
-            section = Some(meta.key.section);
-            let title = if meta.pack.is_empty() {
-                texts.get(&rows::section_key(meta.key.section))
-            } else {
-                meta.pack.to_owned()
-            };
-            let item = Item {
-                values: vec![("section", title)],
-                ..Item::default()
-            };
-            let facts = Facts::quiet(sources.theme.backdrop);
-            looks::row(
-                commands,
-                list,
-                ("options", "section"),
-                &item,
-                sources.parts(),
-                facts,
-            );
+        is_empty = false;
+        let under = title.map(|title| (meta.key.section, title));
+        if let Some((_, title)) = under.as_ref().filter(|_| under != last) {
+            spawn_title(commands, list, title.clone(), sources);
         }
+        last = under;
         let screens = sources.screens.as_deref();
         rows::spawn_row(commands, list, meta, store, screens, sources.parts());
     }
+    if is_empty && !wanted.is_empty() {
+        let nothing = texts.get("mossholm.options.no_match");
+        spawn_title(commands, list, nothing, sources);
+    }
+}
+
+/// The title that `meta` is under on a page that has some: its section or its pack, its group among what F3 shows.
+fn title_of(meta: &FieldMeta, page: Page, texts: &Texts) -> Option<String> {
+    match page {
+        Page::Advanced if !meta.pack.is_empty() => Some(meta.pack.to_owned()),
+        Page::Advanced => Some(texts.get(&rows::section_key(meta.key.section))),
+        Page::Debug => Entry::of(meta.key).map(|entry| texts.get(entry.group())),
+        _ => None,
+    }
+}
+
+/// Whether what is looked for is in what the player reads of a setting, its title included.
+fn is_found(meta: &FieldMeta, title: Option<&str>, wanted: &Words, texts: &Texts) -> bool {
+    if wanted.is_empty() {
+        return true;
+    }
+    let key = meta.key.text_key();
+    let doc = texts.find(&format!("{key}.doc")).unwrap_or_default();
+    let title = title.unwrap_or_default();
+    wanted.are_in(&folded(&format!("{title} {} {doc}", texts.get(&key))))
+}
+
+fn spawn_title(
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    title: String,
+    sources: &RowSources<'_>,
+) {
+    let item = Item {
+        values: vec![("section", title)],
+        ..Item::default()
+    };
+    let facts = Facts::quiet(sources.theme.backdrop);
+    let look = ("options", "section");
+    looks::row(commands, list, look, &item, sources.parts(), facts);
 }
 
 /// Runs `system` now, from an exclusive context.
@@ -542,7 +608,9 @@ fn choose_page(
             return;
         }
         finish_edits(world);
-        world.resource_mut::<OptionsScreen>().page = page;
+        let mut screen = world.resource_mut::<OptionsScreen>();
+        screen.page = page;
+        screen.filter.clear();
         // The whole screen: the chosen tab takes the focus again.
         despawn_screen(world);
         run(world, spawn_screen);
@@ -566,6 +634,63 @@ fn choose_level(
     });
 }
 
+/// Each letter typed in the search of the page, whose rows are found again.
+fn on_filter(
+    typed: On<'_, '_, ValueChange<String>>,
+    fields: Query<'_, '_, (), With<SearchField>>,
+    open: Option<Res<'_, State<OptionsOpen>>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if open.is_none() || !fields.contains(typed.source) {
+        return;
+    }
+    let filter = typed.value.clone();
+    commands.queue(move |world: &mut World| {
+        // The end of the edit tells it once more: the row just clicked stays.
+        if world.resource::<OptionsScreen>().filter == filter {
+            return;
+        }
+        finish_edits(world);
+        world.resource_mut::<OptionsScreen>().filter = filter;
+        run(world, refill_rows);
+    });
+}
+
+/// Chooses for every element of F3 at once; "Undo changes" takes it back.
+fn apply_preset(world: &mut World, preset: Preset) {
+    finish_edits(world);
+    for &entry in Entry::ALL {
+        let when = preset.when(entry).map(|when| when.to_value());
+        if let Err(error) = change(world, entry.key(), when, Save::Now) {
+            warn!("the debug screen does not change: {error}");
+        }
+    }
+}
+
+/// F3+F6 opens the Debug page from the game or from its pause, and goes back to the game from the options.
+/// Nothing over another screen, which has the keys, nor while what is over the game is arranged.
+fn open_debug_page(
+    mut actions: MessageReader<'_, '_, DebugAction>,
+    controls: PlayerControls<'_, '_>,
+    pause: Res<'_, State<Pause>>,
+    mut next: ResMut<'_, NextState<Pause>>,
+    mut screen: ResMut<'_, OptionsScreen>,
+) {
+    let presses = (actions.read()).filter(|&&action| action == DebugAction::Choose);
+    if presses.count() == 0 || controls.keys_taken() || controls.console_open() {
+        return;
+    }
+    match pause.get() {
+        Pause::Options => next.set_if_different(Pause::Running),
+        Pause::Arranging => {}
+        Pause::Running | Pause::Paused => {
+            let page = PAGES.iter().position(|(page, ..)| *page == Page::Debug);
+            screen.page = page.unwrap_or_default();
+            next.set_if_different(Pause::Options);
+        }
+    }
+}
+
 fn on_activate(
     activate: On<'_, '_, Activate>,
     actions: Query<'_, '_, (&OptionsAction, Has<InteractionDisabled>)>,
@@ -582,6 +707,10 @@ fn on_activate(
     }
     match action {
         OptionsAction::Undo => commands.queue(undo_changes),
+        OptionsAction::Debug(preset) => {
+            let preset = *preset;
+            commands.queue(move |world: &mut World| apply_preset(world, preset));
+        }
         // Back to the menu it came from: only one of the two states exists.
         OptionsAction::Done => {
             if on_title.is_some() {

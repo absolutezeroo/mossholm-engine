@@ -85,7 +85,7 @@ pub struct DebugStatus {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits.
     pub inspector: InspectorStatus,
-    /// Where the triangles go, while F3+T is shown and once a report is made.
+    /// Where the triangles go, while their panel is shown and once a report is made.
     pub triangles: Option<TriangleReport>,
 }
 

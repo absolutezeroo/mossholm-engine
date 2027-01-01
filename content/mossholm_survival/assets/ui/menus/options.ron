@@ -42,9 +42,31 @@
                         children: [
                             (
                                 kind: Panel,
-                                visible_if: "advanced",
+                                visible_if: "searched",
                                 layout: (gap: 14, center: true),
-                                children: [(kind: Text(text: "mossholm.options.show", size: 20)), (kind: Cycler(of: "level"))],
+                                children: [
+                                    (
+                                        kind: Panel,
+                                        visible_if: "advanced",
+                                        layout: (gap: 14, center: true),
+                                        children: [(kind: Text(text: "mossholm.options.show", size: 20)), (kind: Cycler(of: "level"))],
+                                    ),
+                                    (kind: TextField(of: "filter", hint: "mossholm.options.filter", size: 16), layout: (width: Px(240))),
+                                    (
+                                        kind: Button(on_click: [Do("debug-default")]),
+                                        visible_if: "debug",
+                                        layout: (width: Px(180), height: Px(40)),
+                                        children: [(kind: Text(text: "mossholm.options.debug.default", size: 17))],
+                                        style: "soft",
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("debug-performance")]),
+                                        visible_if: "debug",
+                                        layout: (width: Px(180), height: Px(40)),
+                                        children: [(kind: Text(text: "mossholm.options.debug.performance", size: 17))],
+                                        style: "soft",
+                                    ),
+                                ],
                             ),
                             (
                                 kind: Scroll,

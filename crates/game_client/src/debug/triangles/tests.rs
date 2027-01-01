@@ -5,6 +5,8 @@ use bevy::camera::CameraProjection;
 use bevy::diagnostic::DiagnosticsPlugin;
 
 use super::*;
+use crate::debug::overlay::OverlayState;
+use crate::debug_options::shown::{Shown, When};
 use crate::shading::ShadingLook;
 use crate::terrain::chunks::{Appearances, Bucket};
 use crate::terrain::fall::columns::Drops;
@@ -27,7 +29,8 @@ fn app() -> App {
             triangle_heat: HOTTEST,
             ..DebugSettings::default()
         })
-        .add_message::<DebugAction>()
+        .init_resource::<Shown>()
+        .init_resource::<OverlayState>()
         .init_resource::<Assets<TerrainMaterial>>()
         .init_resource::<ChunkEntities>()
         .init_resource::<VoxelWorld>()
@@ -43,7 +46,7 @@ fn app() -> App {
         .add_systems(
             Update,
             (
-                toggle,
+                follow,
                 paint,
                 walk.run_if(|triangles: Res<'_, Triangles>| triangles.shown || triangles.heat),
                 tell.run_if(|triangles: Res<'_, Triangles>| triangles.shown),
@@ -78,8 +81,8 @@ fn spawn(
     entity
 }
 
-fn press(app: &mut App, action: DebugAction) {
-    app.world_mut().write_message(action);
+fn ask(app: &mut App, entry: Entry, when: When) {
+    app.world_mut().resource_mut::<Shown>().set(entry, when);
     for _ in 0..FRAMES {
         app.update();
     }
@@ -105,7 +108,7 @@ fn the_panel_tells_of_the_chunks_in_view() {
     }
     assert!(app.world().resource::<Triangles>().report().is_none());
 
-    press(&mut app, DebugAction::Triangles);
+    ask(&mut app, Entry::Triangles, When::Always);
     let triangles = app.world().resource::<Triangles>();
     let report = triangles.report().expect("every slice was taken");
     assert_eq!(report.loaded, 156);
@@ -127,7 +130,7 @@ fn the_panel_tells_of_the_chunks_in_view() {
     let triangles = app.world().resource::<Triangles>();
     assert_eq!(triangles.report().unwrap().in_view.triangles, 140);
 
-    press(&mut app, DebugAction::Triangles);
+    ask(&mut app, Entry::Triangles, When::Never);
     assert!(app.world().resource::<Triangles>().report().is_none());
     let world = app.world_mut();
     let (_, visibility) = panels.single(world).unwrap();
@@ -172,7 +175,7 @@ fn the_heat_map_colours_every_chunk_by_all_it_draws() {
     assert!(!is_hot(&app));
     assert!(heat(&app, cubes).is_none());
 
-    press(&mut app, DebugAction::TriangleHeat);
+    ask(&mut app, Entry::TriangleHeat, When::Always);
     assert!(is_hot(&app));
     let tag = |level| Some(MeshTag::new(level));
     assert_eq!(heat(&app, cubes), tag(255));
@@ -180,7 +183,7 @@ fn the_heat_map_colours_every_chunk_by_all_it_draws() {
     assert_eq!(heat(&app, behind), tag(1));
     assert!(app.world().resource::<Triangles>().report().is_none());
 
-    press(&mut app, DebugAction::TriangleHeat);
+    ask(&mut app, Entry::TriangleHeat, When::Never);
     assert!(!is_hot(&app));
 }
 

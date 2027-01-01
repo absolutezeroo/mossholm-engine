@@ -169,23 +169,27 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
     named.extend(Trigger::of_pads().map(pad_key));
     named.insert("mossholm.section.general".to_owned());
+    let worded: BTreeSet<String> = ENGINE_ENGLISH
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix('"')?.split_once("\": "))
+        .map(|(key, _)| key.to_owned())
+        .collect();
     for meta in setting_fields() {
         let key = meta.key.text_key();
         if !meta.key.section.is_empty() {
             named.insert(format!("mossholm.section.{}", meta.key.section));
         }
         if let FieldKind::Choice { options } = meta.kind {
-            named.extend(options.iter().map(|name| format!("{key}.choice.{name}")));
+            for name in options {
+                let [own, shared] = meta.key.choice_keys(name);
+                let is_shared = worded.contains(&shared);
+                named.insert(if is_shared { shared } else { own });
+            }
         }
         optional.insert(format!("{key}.unit"));
         named.insert(format!("{key}.doc"));
         named.insert(key);
     }
-    let worded: BTreeSet<String> = ENGINE_ENGLISH
-        .lines()
-        .filter_map(|line| line.trim_start().strip_prefix('"')?.split_once("\": "))
-        .map(|(key, _)| key.to_owned())
-        .collect();
     let without_words: Vec<&String> = named.difference(&worded).collect();
     assert!(without_words.is_empty(), "no words for {without_words:#?}");
     let unused: Vec<&String> = worded

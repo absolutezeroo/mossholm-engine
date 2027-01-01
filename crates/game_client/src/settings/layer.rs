@@ -12,10 +12,11 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::packs::{ModValues, read_mods};
 use super::sections::{
-    AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, DisplaysLayer,
-    FallLayer, FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer,
-    LyingLayer, MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, PadLayer, ParticlesLayer,
-    RemoteLayer, SkyLayer, SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer, WindowLayer,
+    AnimationLayer, AppearanceLayer, ConnectionLayer, CreaturesLayer, DebugLayer, DebugScreenLayer,
+    DisplaysLayer, FallLayer, FarViewLayer, FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer,
+    KeysLayer, LyingLayer, MeshingLayer, OrbitCameraLayer, OtherPlayersLayer, PadLayer,
+    ParticlesLayer, RemoteLayer, SkyLayer, SoundsLayer, StatusesLayer, SubtitlesLayer, VideoLayer,
+    WindowLayer,
 };
 use super::top_level;
 use crate::character::AnimationSettings;
@@ -24,6 +25,7 @@ use crate::creatures::CreatureSettings;
 use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
+use crate::debug_options::shown::Shown;
 use crate::fields::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use crate::fields::{FieldMeta, FieldValue, MODS, SettingKey};
 use crate::input::KeyBindings;
@@ -213,6 +215,7 @@ macro_rules! sections {
 // `section!` in `sections.rs`.
 sections! {
     debug: DebugLayer => DebugSettings;
+    debug_screen: DebugScreenLayer => Shown;
     free_camera: FreeCameraLayer => FreeCameraSettings;
     meshing: MeshingLayer => MeshingSettings;
     fly: FlyLayer => FlyControls;

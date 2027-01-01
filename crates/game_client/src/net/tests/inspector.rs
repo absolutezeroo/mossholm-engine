@@ -155,6 +155,7 @@ fn the_host_learns_why_the_server_refused_and_others_do_not() {
 #[test]
 fn the_host_sees_why_the_block_it_aims_at_changed() {
     use crate::debug::overlay::OverlayState;
+    use crate::debug_options::shown::{Shown, When};
     use crate::player::aim::TargetedBlock;
 
     let mut game = single_player_game();
@@ -185,6 +186,10 @@ fn the_host_sees_why_the_block_it_aims_at_changed() {
         distance: 1.0,
     })));
     client.insert_resource(OverlayState::default());
+    client.insert_resource(Shown {
+        inspector: When::WithF3,
+        ..Shown::default()
+    });
     for _ in 0..30 {
         game.step();
     }

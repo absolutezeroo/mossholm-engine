@@ -32,29 +32,16 @@ use crate::looks::{
 };
 use crate::messages::{PlayerMessage, Tell};
 use crate::previews::{self, PreviewKey, PreviewStamp, RefusedPreviews};
-use crate::search::MAX_SEARCH_CHARS;
 use crate::settings::{Save, SettingsStore, change_setting};
 use crate::texts::{InterfaceSettings, Said, Texts, WorldOrder};
 use crate::ui::escape::EscapePresses;
 use crate::ui::long::{KnownHeights, LongList, LongLists, RowKey};
 use crate::ui::recall::{Arranges, SafeAnswer, Step};
 use crate::ui::scroll;
-use crate::ui::search::{self, SearchField};
+use crate::ui::search::{self, ONLY, SearchField};
 use crate::ui::theme::UiTheme;
 
 mod view;
-
-/// The number of the list of a menu, which has one.
-const ONLY: u8 = 0;
-
-/// Makes `entity`, a field of a menu's look, its search, where `typed` is typed already.
-fn search_field(entity: &mut EntityCommands<'_>, typed: &str) -> Widget {
-    search::searches(entity, ONLY, typed);
-    Widget::TextField {
-        initial: typed.to_owned(),
-        max: MAX_SEARCH_CHARS,
-    }
-}
 
 /// A world as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -928,7 +915,7 @@ fn draw(commands: &mut Commands<'_, '_>, what: Draws<'_>, shown: &Shown<'_>, par
         _ => None,
     };
     let widget = |entity: &mut EntityCommands<'_>, of: &str, _: Option<&Item>| match of {
-        "search" => Some(search_field(entity, typed)),
+        "search" => Some(Widget::search(entity, typed)),
         "new-name" => {
             let renaming = state.rename.as_ref()?;
             entity.insert((NewName::default(), SafeAnswer, SelectAllOnFocus));

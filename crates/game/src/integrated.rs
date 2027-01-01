@@ -24,7 +24,7 @@
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
 //! into the client's `ServerMetricsSample` and puts it in a latest-wins mailbox that never
-//! blocks; the client app reads it once per frame (`game_client::server_metrics`: F3+2,
+//! blocks; the client app reads it once per frame (`game_client::server_metrics`: its graph,
 //! overlay, `game/status`, telemetry).
 
 #[cfg(test)]

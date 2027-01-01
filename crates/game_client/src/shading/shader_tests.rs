@@ -24,6 +24,7 @@ use game_voxel::Face;
 
 use crate::character::material::{CharacterExtension, CharacterMaterial};
 use crate::debug_options::DebugAction;
+use crate::debug_options::shown::Entry;
 use crate::net::players::Character;
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
@@ -138,7 +139,7 @@ fn draw_everything(app: &mut App) {
     }
 
     world.spawn((Character, Transform::default(), Visibility::default()));
-    world.write_message(DebugAction::FrameGraph);
+    world.write_message(DebugAction::Toggle(Entry::FrameGraph));
 }
 
 /// The shader defs that make a variant of a shader: each one has code no other pipeline compiles.

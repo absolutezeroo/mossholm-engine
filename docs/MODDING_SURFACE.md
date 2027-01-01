@@ -395,7 +395,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: in the player's own `client.ron`, whatever the world.
 - **Server**: none yet: it is told nothing of them.
 - **Example**: none: no example has a key of its own
-- **Holes**: `MS-09`, `MS-11`
+- **What F3 shows** is the player's choice, kept in `client.ron`; its page is laid out by the look `options` of a pack, in the words of the language files.
+- **Holes**: `MS-09`, `MS-11`, `MS-39` (F3)
 
 ### Words
 

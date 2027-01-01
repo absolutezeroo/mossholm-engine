@@ -1,8 +1,8 @@
 //! `game/particles`: what each effect of the packs came to since the world was entered. Every parameter is
 //! optional; without any, only answers.
 //!
-//! - `timed`: whether the time they take to move is taken, one reading of the clock a particle (F3+E, while its
-//!   panel is shown, has it taken anyway);
+//! - `timed`: whether the time they take to move is taken, one reading of the clock a particle (the panel of F3,
+//!   while it is shown, has it taken anyway);
 //! - `only` (`"pack:effect"`): keeps that effect alone, and what its particles start; those there are go away;
 //! - `at` (`[x, y, z]`) and `within` (blocks, 1 when left out): keeps only what starts there, of `only` if given;
 //! - `all: true`: every effect again.

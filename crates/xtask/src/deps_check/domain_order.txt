@@ -69,8 +69,8 @@ crate game_client
 
 domain coords
 domain local_player
-domain debug_options
 domain fields
+domain debug_options
 domain video_options
 domain block_textures
 domain app_state

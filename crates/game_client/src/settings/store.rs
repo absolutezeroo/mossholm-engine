@@ -10,9 +10,8 @@
 //! with its last change saved: [`flush_on_exit`] waits for the writer (at most
 //! [`EXIT_FLUSH_TIMEOUT`]), and dropping the writer writes what is pending.
 //!
-//! Changed by the options menu's setter (`edit.rs`, every setting) and by the F3+F/N chords
-//! (the view distance); never a value an environment variable forces ([`Forced`]). A change that
-//! must be confirmed ([`FieldMeta::confirm`]) stays out of every save until
+//! Changed by the options menu's setter alone (`edit.rs`, every setting, which a few debug chords use
+//! too); never a value an environment variable forces ([`Forced`]). A change that must be confirmed ([`FieldMeta::confirm`]) stays out of every save until
 //! [`SettingsStore::confirm`]: the file keeps what it said before, so a game killed or crashed
 //! meanwhile starts with that.
 
@@ -25,12 +24,10 @@ use bevy::prelude::*;
 use super::edit::{Save, SettingError};
 use super::layer::{ClientSettingsLayer, write_file};
 use super::packs::PackSetting;
-use super::top_level;
 use super::writer::{SettingsWriter, WriteFn};
-use crate::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
+use crate::fields::{FieldMeta, FieldValue, SettingKey};
 use crate::messages::{PlayerMessage, Tell};
 use crate::schedule::ClientSet;
-use crate::video_options::view_distance::ViewDistance;
 
 /// How long the last frame waits for the settings to be written when the game exits. Not a
 /// player setting: a write lasts milliseconds; past it the writer's drop still finishes it.
@@ -281,19 +278,6 @@ impl SettingsStore {
         Ok(())
     }
 
-    /// Records a view distance changed by the debug chords and saves it; nothing when the
-    /// environment forces it or it is already the store's (the options menu's own change).
-    fn follow_view_distance(&mut self, view: ViewDistance) {
-        let value = view.chunks().to_value();
-        let key = top_level::VIEW_DISTANCE;
-        if self.forced_by(key).is_some() || self.value(key).as_ref() == Some(&value) {
-            return;
-        }
-        if let Err(error) = self.change(key, Some(value), Save::Now) {
-            warn!("the view distance is not saved: {error}");
-        }
-    }
-
     /// Whether the file lacks something of the layer: a change left for later, or a failed save.
     fn is_owed(&self) -> bool {
         self.unsaved || self.status.error.is_some()
@@ -396,7 +380,7 @@ pub(crate) fn plugin(app: &mut App) {
     )
     .add_systems(
         Update,
-        (save_view_distance, collect_outcomes, tell_failure)
+        (collect_outcomes, tell_failure)
             .chain()
             .in_set(ClientSet::Send)
             .run_if(resource_exists::<SettingsStore>),
@@ -413,14 +397,6 @@ pub(crate) fn plugin(app: &mut App) {
 fn warn_of_faulty(mut store: ResMut<'_, SettingsStore>) {
     for warning in std::mem::take(&mut store.bypass_change_detection().faulty) {
         warn!("client settings: {warning}");
-    }
-}
-
-/// A view distance changed by the F3+F/N chords is saved; the
-/// value inserted at start-up (`is_added`) is not a change.
-fn save_view_distance(view: Res<'_, ViewDistance>, mut store: ResMut<'_, SettingsStore>) {
-    if view.is_changed() && !view.is_added() {
-        store.follow_view_distance(*view);
     }
 }
 

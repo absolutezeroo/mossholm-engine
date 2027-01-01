@@ -1,5 +1,5 @@
 //! Reads what the interface is drawn from again while the game runs, for who draws it: F3+R
-//! ([`DebugAction::Menus`]) takes the menus, the displays over the game, the styles, the components and the theme
+//! ([`DebugAction::ReadAgain`]) takes the menus, the displays over the game, the styles, the components and the theme
 //! of the packs as they are on the disk now, and the pictures of the interface. On a task; when a file does not
 //! hold, everything stays as it was and the log says why. The player is told which it was.
 //!
@@ -62,11 +62,7 @@ fn ask_again(
     content: Option<Res<'_, ContentDir>>,
     mut reading: ResMut<'_, Reading>,
 ) {
-    let asked = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Menus)
-        .count()
-        > 0;
+    let asked = DebugAction::wants_files(&mut actions);
     let Some(content) = content.filter(|_| asked) else {
         return;
     };

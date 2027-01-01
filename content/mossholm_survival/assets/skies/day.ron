@@ -1,4 +1,4 @@
-// What the sky of `world/skies/day.ron` looks like (ADR 0080): only the client reads it, and F3+A reads it
+// What the sky of `world/skies/day.ron` looks like (ADR 0080): only the client reads it, and F3+R reads it
 // again while the game runs. Hours are the clock's, 0 to 24; what is shown goes evenly from one to the
 // next. Another pack adds to it with a file of its own: `(extends: "mossholm_survival:day", ...)`.
 (

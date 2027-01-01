@@ -43,7 +43,7 @@ A success is `{"jsonrpc":"2.0","id":1,"result":...}`; a failure is `{"jsonrpc":"
 rpc game/status
 ```
 
-Fields: `protocol_version`, `fps`, `frame_time_ms`, `renderer` (graphics API and card), `tick`, `connection` (`connecting`/`connected`/`disconnected`), `rtt_ms`, `jitter_ms`, `player` (`position` in blocks, exact `position_units` in 1/4096 block, `block`, `chunk`, `velocity` in blocks/s, `on_ground`, `coyote_ticks`, `jump_buffer_ticks`, `flying` and `can_fly` (fly mode, ADR 0026), `fly_speed_level`, `fly_speed_requested`, `max_fly_speed`, `fly_speed_scale` and `fly_top_speed` in blocks/s (fly speed level, mouse wheel while flying, ADR 0026 amendment)), `facing` (`cardinal`, `yaw_deg`, `yaw_units`), `free_camera` (`enabled`, `position`, `yaw_deg`, `pitch_deg`), `target` (`block`, `face`, `name`, `distance`), `holding` (the block a right click places: the block bar's selection, or `null`), `inventory` (`revision`, `null` before the server told anything, and `stacks`: `slot`, `name`, `count`, `wear`), `chunks` (`loaded`, `meshed`), `view_distance` (`requested`, `granted` by the server or `null` until it answers, `effective`: what the fog follows), `mesh_queue` (`pending`, `in_flight`, `finished`), and in single player only `server`, the integrated server's last sample (absent against a remote server): `tick`, `ticks` (server ticks folded into this sample), the slowest of them in ms (`tick_ms`, `period_ms`, `receive_ms`, `simulation_ms`, `update_ms`, `send_ms`), `fixed_steps`, `slow_ticks` (over `slow_tick_ms` since the start), `clients`, `chunks` (`loaded`, `generating`, `generated`, `read` (from the world database), `load_failures`, `quarantined` (both should stay 0), `in_flight`, `sent`, `sent_bytes`), `edits` (`accepted`, `rejected`), `acquire` (running totals per bucket: `lookup_waits` by database wait under 1 ms, 1 to 5, 5 to 33, 33 and over; `updates` by server updates from an acquire's start to its integration, 1, 2, 3 and more: the share in 1 is the "no update added" check). Telemetry lines carry the same `status`, so a server stall shows next to the client's frame times; F3+2 draws `server/tick/ms`. Absent parts are `null`. North is -Z, east +X.
+Fields: `protocol_version`, `fps`, `frame_time_ms`, `renderer` (graphics API and card), `tick`, `connection` (`connecting`/`connected`/`disconnected`), `rtt_ms`, `jitter_ms`, `player` (`position` in blocks, exact `position_units` in 1/4096 block, `block`, `chunk`, `velocity` in blocks/s, `on_ground`, `coyote_ticks`, `jump_buffer_ticks`, `flying` and `can_fly` (fly mode, ADR 0026), `fly_speed_level`, `fly_speed_requested`, `max_fly_speed`, `fly_speed_scale` and `fly_top_speed` in blocks/s (fly speed level, mouse wheel while flying, ADR 0026 amendment)), `facing` (`cardinal`, `yaw_deg`, `yaw_units`), `free_camera` (`enabled`, `position`, `yaw_deg`, `pitch_deg`), `target` (`block`, `face`, `name`, `distance`), `holding` (the block a right click places: the block bar's selection, or `null`), `inventory` (`revision`, `null` before the server told anything, and `stacks`: `slot`, `name`, `count`, `wear`), `chunks` (`loaded`, `meshed`), `view_distance` (`requested`, `granted` by the server or `null` until it answers, `effective`: what the fog follows), `mesh_queue` (`pending`, `in_flight`, `finished`), and in single player only `server`, the integrated server's last sample (absent against a remote server): `tick`, `ticks` (server ticks folded into this sample), the slowest of them in ms (`tick_ms`, `period_ms`, `receive_ms`, `simulation_ms`, `update_ms`, `send_ms`), `fixed_steps`, `slow_ticks` (over `slow_tick_ms` since the start), `clients`, `chunks` (`loaded`, `generating`, `generated`, `read` (from the world database), `load_failures`, `quarantined` (both should stay 0), `in_flight`, `sent`, `sent_bytes`), `edits` (`accepted`, `rejected`), `acquire` (running totals per bucket: `lookup_waits` by database wait under 1 ms, 1 to 5, 5 to 33, 33 and over; `updates` by server updates from an acquire's start to its integration, 1, 2, 3 and more: the share in 1 is the "no update added" check). Telemetry lines carry the same `status`, so a server stall shows next to the client's frame times; the element `server_graph` of F3 draws `server/tick/ms`. Absent parts are `null`. North is -Z, east +X.
 
 ### `game/screenshot`: a PNG of the window
 
@@ -72,7 +72,7 @@ Switches the F4 free camera on if needed. Positions in blocks; `yaw`/`pitch` in 
 rpc game/key '{"keys":["F3","KeyG"]}'             # chord F3+G (chunk borders)
 rpc game/key '{"key":"KeyW","frames":60}'         # walk forward ~1 s at 60 FPS
 rpc game/key '{"key":"Space"}'                    # jump
-rpc game/key '{"keys":["F3","Digit1"]}'           # frame-time graph
+rpc game/key '{"keys":["F3","F6"]}'               # what F3 shows, opened then closed (below)
 rpc game/key '{"keys":["ShiftLeft","KeyW"],"duration_ms":5000}'   # sprint forward 5 s of real time
 ```
 
@@ -157,7 +157,19 @@ rpc game/memory
 
 ### Triangles: which block makes the land heavy
 
-**F3+T** shows the panel, **F3+Y** colours each chunk by what it draws (blue to red, red from `debug.triangle_heat`). From a shell, press the chord with `game/key`, then read `triangles` in `game/status`: the chunks in view by bucket and by distance (`rings`), what the card counted of each pass (`passes`: `sent`, `on_screen`), and block by block what is drawn, what it would be unmerged, and what occlusion and light keep from merging (`by_occlusion`, `by_light`). Wait until `counted.chunks` reaches `in_view.chunks` before comparing blocks. Counting meshes chunks again in the background: never during a measure of frame times.
+The panel `triangles` of F3, and `triangle_heat`, which colours each chunk by what it draws (blue to red, red from `debug.triangle_heat`). From a shell, show the panel as [below](#what-f3-shows-from-a-shell), then read `triangles` in `game/status`: the chunks in view by bucket and by distance (`rings`), what the card counted of each pass (`passes`: `sent`, `on_screen`), and block by block what is drawn, what it would be unmerged, and what occlusion and light keep from merging (`by_occlusion`, `by_light`). Wait until `counted.chunks` reaches `in_view.chunks` before comparing blocks. Counting meshes chunks again in the background: never during a measure of frame times.
+
+### What F3 shows, from a shell
+
+Lines, graphs, panels and views have no chord but F3+G (chunk borders) and F3+B (collision boxes): each is a row of the Debug page of the options, `debug_screen.<element>`, worth `never`, `with_f3` or `always` (the elements: `crates/game_client/src/debug_options/shown.rs`). In game:
+
+```sh
+rpc game/key '{"keys":["F3","F6"]}'                                              # the page opens
+rpc game/menu '{"set":{"setting":"debug_screen.triangles","value":"always"}}'
+rpc game/key '{"keys":["F3","F6"]}'                                              # back to the game
+```
+
+It is written to `client.ron`: set it back to `never` once done, or press `{"activate":"debug-default"}` on that page.
 
 ### `game/capture`: where the time goes (ADR 0077)
 

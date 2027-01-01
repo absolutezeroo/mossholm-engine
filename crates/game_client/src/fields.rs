@@ -37,7 +37,7 @@ impl SettingKey {
     }
 
     /// The key of its label in the language files. With `.doc` it is the explanation, with `.unit`
-    /// what follows the value, with `.choice.<name>` one of its choices.
+    /// what follows the value.
     pub fn text_key(&self) -> String {
         let field = self.field;
         let pack = self.section.strip_prefix(MODS);
@@ -46,6 +46,16 @@ impl SettingKey {
             ("", None) => format!("{ENGINE_PACK_ID}.setting.{field}"),
             (section, None) => format!("{ENGINE_PACK_ID}.setting.{section}.{field}"),
         }
+    }
+
+    /// The keys under which its choice `name` may have its words: its own, then the one that all the settings of
+    /// its section share.
+    pub fn choice_keys(&self, name: &str) -> [String; 2] {
+        let section = self.section;
+        [
+            format!("{}.choice.{name}", self.text_key()),
+            format!("{ENGINE_PACK_ID}.section.{section}.choice.{name}"),
+        ]
     }
 }
 
@@ -109,6 +119,8 @@ pub enum Page {
     Keys,
     /// The settings of a controller, then the actions' buttons.
     Pad,
+    /// What F3 shows, element by element.
+    Debug,
     /// The page of the pack that declares it.
     Pack,
 }
