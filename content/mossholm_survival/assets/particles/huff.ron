@@ -2,17 +2,17 @@
 // Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
 (
     emitters: [(
-        count: (3, 5),
+        count: (5, 8),
         from: ball(radius: 0.08),
         look: picture(texture: "smoke", frames: 8, plays: over_life),
-        color: ["#c9c4bc", "#aaa49b"],
+        color: ["#f4f1ec", "#d8d3cb"],
         drawn: soft,
         toward: (0, 1, 0),
         spread_degrees: 60,
-        speed: (0.15, 0.4),
+        speed: (0.25, 0.6),
         drag: 1.5,
         life_s: (0.5, 0.9),
-        size: (0.12, 0.2),
+        size: (0.2, 0.32),
         at_blocks: through,
     )],
 )

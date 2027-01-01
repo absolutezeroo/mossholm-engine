@@ -14,10 +14,10 @@
     acts: {
         "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:buzzes", every_s: 1.15)]),
         // From a hand.
-        "nibble": (clip: "nibble", sounds: [(sound: "mossholm_survival:buzzes", every_s: 1.15)], particles: [(effect: "mossholm_survival:crumbs", from: "head", offset: (0, 0.01, -0.19), at_s: 0.2, every_s: 0.35)]),
+        "nibble": (clip: "nibble", sounds: [(sound: "mossholm_survival:buzzes", every_s: 1.15)], particles: [(effect: "mossholm_survival:mouthful", from: "head", offset: (0, 0.01, -0.19), at_s: 0.2, every_s: 0.35)]),
         // What it thinks of what was done to it: glad, ready to have young, or none of it.
-        "fond": (clip: "fond", particles: [(effect: "mossholm_survival:fond_hearts", from: "head", offset: (0, 0.2, -0.09), every_s: 0.5)]),
-        "love": (clip: "fond", particles: [(effect: "mossholm_survival:love_hearts", from: "head", offset: (0, 0.2, -0.09), every_s: 0.6)]),
+        "fond": (clip: "fond", particles: [(effect: "mossholm_survival:small_hearts", from: "head", offset: (0, 0.2, -0.09), every_s: 0.5)]),
+        "love": (clip: "fond", particles: [(effect: "mossholm_survival:small_hearts", from: "head", offset: (0, 0.2, -0.09), every_s: 0.6)]),
         "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, 0.01, -0.19), at_s: 0.2)]),
         "preen": (clip: "preen"),
         // Over its flight too: it strikes on the wing.

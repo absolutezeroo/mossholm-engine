@@ -1,0 +1,20 @@
+// Over a small animal that is glad, or ready to have young.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        count: (1, 3),
+        from: ball(radius: 0.2),
+        look: picture(texture: "heart"),
+        colored_by: itself,
+        glow: 0.4,
+        toward: (0, 1, 0),
+        spread_degrees: 20,
+        speed: (0.2, 0.4),
+        drag: 0.8,
+        sway: (blocks: 0.03, every_s: 1.2),
+        life_s: (1, 1.5),
+        size: (0.08, 0.12),
+        size_over_life: [(0, 0.3), (0.2, 1), (0.8, 1), (1, 0)],
+        at_blocks: through,
+    )],
+)

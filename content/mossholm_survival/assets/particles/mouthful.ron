@@ -1,0 +1,16 @@
+// What falls from the mouth of an animal that eats from a hand.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        count: (4, 7),
+        from: ball(radius: 0.1),
+        color: ["#d9b25c", "#a9863a", "#efd58c"],
+        toward: (0, 1, 0),
+        spread_degrees: 70,
+        speed: (0.4, 1.1),
+        gravity: 9,
+        life_s: (0.4, 0.7),
+        size: (0.045, 0.08),
+        size_over_life: [(0, 1), (0.7, 1), (1, 0)],
+    )],
+)

@@ -13,7 +13,7 @@
         "ram": (clip: "ram", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:boar_grunt", from: "head")]),
         "graze": (clip: "graze"),
         // From a hand.
-        "nibble": (clip: "nibble", particles: [(effect: "mossholm_survival:crumbs", from: "head", offset: (0, -0.22, -0.69), at_s: 0.2, every_s: 0.35)]),
+        "nibble": (clip: "nibble", particles: [(effect: "mossholm_survival:mouthful", from: "head", offset: (0, -0.22, -0.69), at_s: 0.2, every_s: 0.35)]),
         // What it thinks of what was done to it: glad, ready to have young, or none of it.
         "fond": (clip: "fond", particles: [(effect: "mossholm_survival:fond_hearts", from: "head", offset: (0, 0.31, -0.34), every_s: 0.5)]),
         "love": (clip: "fond", particles: [(effect: "mossholm_survival:love_hearts", from: "head", offset: (0, 0.31, -0.34), every_s: 0.6)]),
