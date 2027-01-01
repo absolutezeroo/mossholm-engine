@@ -51,6 +51,9 @@ pub struct LoadedWorld {
     pub meta: WorldMeta,
     /// The settings it generates with (its snapshot).
     pub worldgen: WorldgenSettings,
+    /// Those, its biomes in the groups today's packs put them in: for what names biomes from outside the land
+    /// (creatures, loot). Nothing that generates reads it.
+    pub biomes_today: WorldgenSettings,
     /// `world.ron` was written by this start.
     pub created: bool,
     /// The world's blocks, by the ids of its name table: the registry of the server **and**
@@ -288,6 +291,7 @@ pub fn open_world_database(
         dir,
         meta,
         worldgen,
+        biomes_today,
         created,
         lock,
         rules,
@@ -416,6 +420,7 @@ pub fn open_world_database(
             dir,
             meta,
             worldgen,
+            biomes_today,
             created,
             content_rules: Arc::new(content_rules),
             content: carried,

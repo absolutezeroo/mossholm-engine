@@ -185,7 +185,8 @@ pub struct LootWhen {
     /// How the block went, one of them; left out, any way.
     #[serde(default)]
     pub by: Vec<Way>,
-    /// The biomes of the place, by name, one of them: the land's or a cave's.
+    /// The biomes of the place, by name, one of them: the land's or a cave's; or all those of the land in a group,
+    /// `"#ns:tag"`.
     #[serde(default)]
     pub biomes: Vec<String>,
     /// What must not be so, written the same way.

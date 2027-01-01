@@ -69,7 +69,7 @@ pub(super) fn shown(placements: &[Placement], kinds: &[Kind], biomes: usize) -> 
             placements
                 .iter()
                 .enumerate()
-                .filter(|(_, placement)| usize::from(placement.biome.0) == biome)
+                .filter(|(_, placement)| placement.biomes.get(biome) == Some(&true))
                 .filter(|(_, placement)| shows(placement))
                 // At most 64 (validated).
                 .filter_map(|(i, _)| u16::try_from(i).ok())

@@ -440,6 +440,52 @@ impl Surface for Coast {
     }
 }
 
+/// A placement by a tag grows what it grows by name, in every biome of the tag.
+#[test]
+fn a_tag_plants_what_its_names_plant() {
+    let plant = |biome: &str, tagged: &[usize]| {
+        let mut settings = settings_with(&dense_section(), 0.0);
+        for &i in tagged {
+            settings.biomes[i].tags = vec!["t:open".to_owned()];
+        }
+        settings.features.placements.truncate(1);
+        settings.features.placements[0].biome = biome.to_owned();
+        // Any ground, any slope: the biome alone decides.
+        settings.features.placements[0].max_slope = 16;
+        settings.features.placements[0].ground = ["grass_block", "stone", "sand"]
+            .map(|block| format!("mossholm_survival:{block}"))
+            .into();
+        let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
+        let features = generator.features.as_ref().unwrap();
+        let mut found = Vec::new();
+        for (cx, cz) in (-4..4).flat_map(|cz| (-4..4).map(move |cx| (cx * 5, cz * 5))) {
+            for anchor in features.anchors(SEED, cx, cz, &generator).iter() {
+                let biome = generator.column(anchor.x, anchor.z).biome;
+                found.push((anchor.x, anchor.y, anchor.z, biome.0));
+            }
+        }
+        found
+    };
+    let names: Vec<String> = settings_with("", 0.0)
+        .biomes
+        .iter()
+        .map(|biome| biome.name.clone())
+        .collect();
+    let alone: Vec<Vec<_>> = names.iter().map(|name| plant(name, &[])).collect();
+    assert!(
+        alone.iter().filter(|found| !found.is_empty()).count() >= 2,
+        "too few biomes around: the test proves nothing"
+    );
+    for (i, found) in alone.iter().enumerate() {
+        assert_eq!(&plant("#t:open", &[i]), found, "{}", names[i]);
+    }
+    let mut all = alone.concat();
+    let mut together = plant("#t:open", &(0..names.len()).collect::<Vec<_>>());
+    all.sort_unstable();
+    together.sort_unstable();
+    assert_eq!(together, all);
+}
+
 /// Under the sea, only what a biome of the sea places grows, and only there: the land's climate
 /// goes on under it, not its features. Dithered, neither crosses the shore.
 #[test]

@@ -35,7 +35,7 @@ pub struct FeatureScatter {
     /// Name hashed into the world seed for its draws: renaming it moves everything it strews.
     /// Unique among every salt of the file.
     pub salt: String,
-    /// The biomes it covers, by name.
+    /// The biomes it covers, by name or by tag (`"#ns:tag"`).
     pub biomes: Vec<String>,
     /// The blocks it may lie on or over (the column's top block), by full state key; left out,
     /// any.
@@ -162,7 +162,7 @@ pub(super) fn validate_scatters(
         let mut named = BTreeSet::new();
         for (j, name) in scatter.biomes.iter().enumerate() {
             let at = at(&format!("biomes[{j}]"));
-            if !biomes.iter().any(|biome| &biome.name == name) {
+            if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {
                     at,
                     kind: "biome",

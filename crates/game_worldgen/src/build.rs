@@ -113,7 +113,7 @@ impl WorldGenerator {
             seed,
             &settings.veins,
             blocks.default_block,
-            &biome_names,
+            &settings.biomes,
             registry,
         )?;
         Ok(Self {

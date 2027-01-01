@@ -25,7 +25,7 @@ pub struct SurfaceRule {
     /// -1000 to 1000; the highest rule that applies wins.
     #[serde(default)]
     pub priority: i32,
-    /// The biomes it covers, by name; every one when empty.
+    /// The biomes it covers, by name or by tag (`"#ns:tag"`); every one when empty.
     #[serde(default)]
     pub biomes: Vec<String>,
     /// Lowest and highest top block of the column.
@@ -125,7 +125,7 @@ pub(super) fn validate(
             refuse("course", "two distances from -32 to 64, the lowest first");
         }
         for (j, name) in rule.biomes.iter().enumerate() {
-            if !biomes.iter().any(|biome| biome.name == *name) {
+            if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {
                     at: at(&format!("biomes[{j}]")),
                     kind: "biome",

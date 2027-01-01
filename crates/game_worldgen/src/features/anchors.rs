@@ -102,7 +102,7 @@ impl Features {
         } else {
             surface.land_biome(bx, bz)
         };
-        if biome != placement.biome {
+        if placement.biomes.get(usize::from(biome.0)) != Some(&true) {
             return None;
         }
         let roll = splitmix(jitter);

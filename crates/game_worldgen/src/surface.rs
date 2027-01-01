@@ -35,7 +35,7 @@ impl SurfaceRules {
                     settings
                         .biomes
                         .iter()
-                        .map(|biome| rule.biomes.contains(&biome.name))
+                        .map(|biome| rule.biomes.iter().any(|name| biome.is_named(name)))
                         .collect()
                 }),
                 height: rule.height,
