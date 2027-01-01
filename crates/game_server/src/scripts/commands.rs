@@ -336,6 +336,11 @@ impl<'a> About<'a> {
             Command::CreaturesTakeStatus(take) => {
                 Self::new("creatures.take_status").named(&take.status)
             }
+            Command::ProjectilesLaunch(launch) => Self {
+                player: launch.by,
+                at: launch.at,
+                ..Self::new("projectiles.launch").named(&launch.projectile)
+            },
             Command::EmotesPlay(play) => Self::new("emotes.play")
                 .player(play.player)
                 .named(&play.emote),

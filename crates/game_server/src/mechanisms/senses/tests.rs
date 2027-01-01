@@ -135,6 +135,7 @@ fn packs() -> LoadedPacks {
         block_files: &BLOCKS,
         tag_files: &[],
         item_files: &[("gem.ron", "()"), ("ore.ron", "()")],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],
@@ -184,6 +185,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
         thrower: None,
         source: None,
         within: SUB_BLOCK_UNITS,
+        stuck: None,
     };
     game.lying.put(lies, true).unwrap()
 }

@@ -8,6 +8,7 @@ mod ambiguity;
 mod appearance;
 mod day;
 mod edit;
+mod flight;
 mod gauges;
 mod mining;
 mod modes;
@@ -34,6 +35,7 @@ pub use edit::{
     selection_in, standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
     worked_by, writes_obstruct,
 };
+pub use flight::{FlightBody, FlightMet, FlightTurn, flown_into, step_flight};
 pub use game_protocol::PlaceAim;
 pub use gauges::{
     Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
@@ -51,7 +53,7 @@ pub use physics::collision::{
     rising_cells, shape_meets, step_up,
 };
 pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
-pub use physics::lying::{LyingBody, step_lying};
+pub use physics::lying::{LYING_HALF, LyingBody, step_lying};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
     FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities, MoveState, PlayerState,

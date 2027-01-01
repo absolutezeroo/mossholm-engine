@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use serde::Deserialize;
 
-use super::WornRules;
+use super::{DrawnRules, WornRules};
 use crate::gauges::may_name;
 use crate::pack::PackManifest;
 
@@ -55,6 +55,7 @@ impl HeldRules {
 pub struct HeldItems {
     pub(super) held: BTreeMap<String, HeldRules>,
     pub(super) worn: BTreeMap<String, WornRules>,
+    pub(super) drawn: BTreeMap<String, DrawnRules>,
     /// The numbers of the slots each of those is worn in, once every pack is read (`crate::worn::settle`).
     pub(crate) places: BTreeMap<String, Range<u16>>,
 }
@@ -68,6 +69,13 @@ impl HeldItems {
     /// Those worn, each with the name of its item, sorted by it.
     pub fn worn(&self) -> impl ExactSizeIterator<Item = (&str, &WornRules)> {
         self.worn.iter().map(|(name, rules)| (name.as_str(), rules))
+    }
+
+    /// Those drawn, each with the name of its item, sorted by it.
+    pub fn drawn(&self) -> impl ExactSizeIterator<Item = (&str, &DrawnRules)> {
+        self.drawn
+            .iter()
+            .map(|(name, rules)| (name.as_str(), rules))
     }
 
     /// The numbers of the slots the item `name` is worn in.
@@ -88,9 +96,14 @@ impl HeldItems {
         self.worn.get(name).is_some_and(|rules| rules.by_use)
     }
 
-    /// Each status an item gives, with the first item by name that does: in hand before worn.
+    /// Each status an item gives, with the first item by name that does: in hand before drawn, and that before worn.
     pub(crate) fn statuses(&self) -> BTreeMap<&str, &str> {
         let mut found = self.in_hand();
+        for (item, rules) in self.drawn() {
+            for status in &rules.gives {
+                found.entry(status.as_str()).or_insert(item);
+            }
+        }
         for (item, rules) in self.worn() {
             for status in &rules.gives {
                 found.entry(status.as_str()).or_insert(item);

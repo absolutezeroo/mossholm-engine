@@ -1,0 +1,252 @@
+//! What flies (ADR 0106): thrown by players as they let go of an item ([`shoot`]), or launched by a script. A flight is an
+//! entry of [`Flights`], moved each tick by the function its watchers draw it with ([`way`]), until it meets
+//! something; what it does then is a pack's ([`rules`]). Clients are told of its two ends alone ([`tell`]).
+//!
+//! The stack that may be picked up again is the item system's (`inventory::Aloft`): moved as it leaves and as it lands,
+//! each time in the batch of the tick (INV-23). A flight kept in memory alone, lost with the server, loses no stack.
+//!
+//! The cost follows the flights (INV-30): with none, nothing is looked at.
+
+mod rules;
+mod shoot;
+mod tell;
+#[cfg(test)]
+mod tests;
+mod way;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
+
+use bevy::prelude::*;
+use game_protocol::{CreatureId, FlightEnd, FlightId, Flying, PlayerId};
+use game_sim::FlightBody;
+use game_voxel::{BlockPos, ChunkPos, Face, ItemTypeId, SubBlockPos};
+
+use crate::creatures::harmed::{Attacker, Dies};
+use crate::drawing::DrawsAndLetsGo;
+use crate::gauges::GaugeStep;
+use crate::inventory::Aloft;
+use crate::item_use::Uses;
+use crate::lying::LyingTurn;
+use crate::schedule::{ServerSet, Step};
+use crate::striking::{Met, Strikes};
+
+pub(crate) use rules::FlightRules;
+pub(crate) use shoot::ItemReleased;
+
+/// Default and range of `projectiles_per_player`.
+pub(crate) const DEFAULT_PROJECTILES_PER_PLAYER: u32 = 32;
+pub(crate) const PROJECTILES_PER_PLAYER_RANGE: RangeInclusive<u32> = 0..=1024;
+/// Default and range of `projectiles_moved_per_tick`.
+pub(crate) const DEFAULT_PROJECTILES_MOVED_PER_TICK: u32 = 1024;
+pub(crate) const PROJECTILES_MOVED_PER_TICK_RANGE: RangeInclusive<u32> = 16..=16_384;
+
+/// The limits of what flies (`server.ron`).
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FlightLimits {
+    /// How many of one player fly at once at most: one more is not thrown.
+    pub per_player: usize,
+    /// How many are moved in one tick at most, and may fly at once: one more is not thrown.
+    pub moved_per_tick: usize,
+}
+
+impl Default for FlightLimits {
+    fn default() -> Self {
+        Self::of(
+            DEFAULT_PROJECTILES_PER_PLAYER,
+            DEFAULT_PROJECTILES_MOVED_PER_TICK,
+        )
+    }
+}
+
+impl FlightLimits {
+    pub(crate) fn of(per_player: u32, moved_per_tick: u32) -> Self {
+        Self {
+            per_player: per_player as usize,
+            moved_per_tick: moved_per_tick as usize,
+        }
+    }
+}
+
+/// One that is to fly.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Launch {
+    /// The number of its projectile.
+    pub projectile: u16,
+    /// What it is, or is drawn as.
+    pub item: Option<ItemTypeId>,
+    pub body: FlightBody,
+    /// Who answers for what it does; `None`: nobody.
+    pub by: Option<Attacker>,
+    /// What it takes from who it strikes, in percent of what its file says.
+    pub strength: u32,
+    /// The stack that it is, if that one may lie somewhere again.
+    pub aloft: Option<Aloft>,
+}
+
+/// One that flies.
+#[derive(Clone, Debug)]
+struct Flies {
+    launch: Launch,
+    body: FlightBody,
+    /// In ticks.
+    age: u32,
+    /// Those it went through.
+    through: BTreeSet<Met>,
+    /// The links told of it.
+    told: BTreeSet<Entity>,
+    /// It left, or came into another chunk, since the links were last looked at.
+    moved_chunk: bool,
+    /// No link was looked at yet.
+    new: bool,
+}
+
+/// One that ended since the links were told.
+#[derive(Clone, Debug)]
+struct Over {
+    id: FlightId,
+    flies: Flies,
+    at: SubBlockPos,
+    how: FlightEnd,
+}
+
+/// Why nothing more flies.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+pub(crate) enum NotLaunched {
+    #[error("as much flies as may")]
+    TooMany,
+    #[error("its player has as many in the air as they may")]
+    TooManyOfPlayer,
+}
+
+/// What flies.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Flights {
+    flying: BTreeMap<FlightId, Flies>,
+    /// The number the last one was given.
+    named: u32,
+    over: Vec<Over>,
+    /// Counts the times the links were looked at.
+    looked: u32,
+}
+
+impl Flights {
+    /// How many fly.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.flying.len()
+    }
+
+    /// Whether one more may fly, thrown by `player` if someone throws it.
+    pub(crate) fn has_room(
+        &self,
+        player: Option<PlayerId>,
+        limits: &FlightLimits,
+    ) -> Result<(), NotLaunched> {
+        if self.flying.len() >= limits.moved_per_tick || self.named == u32::MAX {
+            return Err(NotLaunched::TooMany);
+        }
+        let Some(player) = player else {
+            return Ok(());
+        };
+        let its = |flies: &&Flies| flies.launch.by.is_some_and(|by| by.player == player);
+        if self.flying.values().filter(its).count() >= limits.per_player {
+            return Err(NotLaunched::TooManyOfPlayer);
+        }
+        Ok(())
+    }
+
+    /// `launch` flies from now on. Whether there was room for it is asked before (`has_room`).
+    pub(crate) fn launch(&mut self, launch: Launch) -> FlightId {
+        self.named = self.named.saturating_add(1);
+        let id = FlightId(self.named);
+        let flies = Flies {
+            launch,
+            body: launch.body,
+            age: 0,
+            through: BTreeSet::new(),
+            told: BTreeSet::new(),
+            moved_chunk: true,
+            new: true,
+        };
+        self.flying.insert(id, flies);
+        id
+    }
+}
+
+impl Flies {
+    fn chunk(&self) -> ChunkPos {
+        self.body.at.block().chunk()
+    }
+
+    /// As a client is told of it, at `body`.
+    fn seen(&self, id: FlightId, body: FlightBody) -> Flying {
+        Flying {
+            id,
+            projectile: self.launch.projectile,
+            item: self.launch.item,
+            at: body.at,
+            vel: body.vel,
+            bounced: body.bounced,
+        }
+    }
+}
+
+/// What a flight met, or that its time is over: for the scripts, once what it does is done.
+#[derive(Event, Clone, Debug)]
+pub(crate) struct FlightMetSomething {
+    /// The number of its projectile.
+    pub projectile: u16,
+    pub item: Option<ItemTypeId>,
+    pub by: Option<PlayerId>,
+    pub at: SubBlockPos,
+    pub what: Hits,
+    /// It flies no further.
+    pub ends: bool,
+}
+
+/// What a flight met.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Hits {
+    Block(BlockPos, Face),
+    Player(Entity),
+    Creature(CreatureId),
+    /// Its time was over, or it came to the edge of what is loaded.
+    Nothing,
+}
+
+/// The step in which things are thrown and fly.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct FliesStep;
+
+pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<FlightLimits>()
+        .init_resource::<FlightRules>()
+        .init_resource::<Flights>()
+        .add_systems(
+            FixedPostUpdate,
+            // Every tick, those simulated together in a late frame included. What flew before what is thrown now, which
+            // so leaves the eyes of its player as the tick left them.
+            (way::fly, shoot::shoot)
+                .chain()
+                .in_set(FliesStep)
+                .after(DrawsAndLetsGo)
+                .after(Strikes)
+                .after(Uses)
+                .after(crate::emotes::play_emotes)
+                .before(Dies)
+                .before(GaugeStep::Told)
+                .before(LyingTurn)
+                .run_if(crate::schedule::running),
+        )
+        .add_systems(
+            Update,
+            // One after the other with the senders of this channel.
+            tell::tell_flights
+                .in_set(ServerSet::Send)
+                .after(crate::lying::tell_lying)
+                .after(crate::creatures::tell_creatures)
+                .before(Step::SendChunks)
+                .run_if(crate::schedule::running),
+        );
+}

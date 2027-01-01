@@ -13,6 +13,8 @@ SIDE = 32
 WOOD = ("#3f2a18", "#7a5230", "#9c6d42")
 STEEL = ("#2b3138", "#7f8b96", "#b9c4cc")
 BRASS = ("#5c4312", "#b98a2e", "#ecca74")
+RUBBER = ("#5a1f1f", "#a83a34", "#d9695c")
+THREAD = ("#6f7280", "#c9ccd6", "#f2f3f7")
 
 
 def color(h):
@@ -47,7 +49,48 @@ def stake(x, y):
     return None
 
 
-ITEMS = {"auger": auger, "stake": stake}
+def javelin(x, y):
+    """A long shaft with a band where it is held, and a narrow point."""
+    far, side = along(x, y)
+    if 23 <= far <= 30 and abs(side) <= min(3, (30.5 - far) * 1.2):
+        return STEEL, -side
+    if 1 <= far < 23 and abs(side) <= 1.5:
+        return (BRASS if 6 <= far <= 9 else WOOD), 2 if side < 0 else 0
+    return None
+
+
+def bouncer(x, y):
+    """A ball with a seam."""
+    across, up = x - 15.5, 15.5 - y
+    if across * across + up * up > 100:
+        return None
+    seam = abs(across - up * 0.5) <= 1.2
+    return (STEEL if seam else RUBBER), 2 if up - across > 4 else 0
+
+
+def buckler(x, y):
+    """A round shield of planks, its rim and its boss."""
+    across, up = x - 15.5, 15.5 - y
+    far = across * across + up * up
+    if far > 182:
+        return None
+    if far > 135 or far < 14:
+        return STEEL, 2 if up - across > 3 else 0
+    return WOOD, 2 if int(x) % 6 == 1 else 0
+
+
+def snare_wand(x, y):
+    """A stick with a coil of thread at its head."""
+    far, side = along(x, y)
+    if 21 <= far <= 28 and abs(side) <= 7 - abs(far - 24.5):
+        return THREAD, 2 if int(far) % 2 else 0
+    if 3 <= far < 24 and abs(side) <= 1.5:
+        return WOOD, 2 if side < 0 else 0
+    return None
+
+
+ITEMS = {"auger": auger, "stake": stake, "javelin": javelin, "bouncer": bouncer, "buckler": buckler,
+         "snare_wand": snare_wand}
 
 
 def picture(of):

@@ -47,12 +47,14 @@ domain creatures
 domain opening
 domain metrics
 domain consuming
+domain drawing
 domain mode_switch
 domain commands
 domain lan
 domain item_use
 domain emotes
 domain striking
+domain flights
 domain intents
 domain scripts
 domain shutdown
@@ -90,6 +92,7 @@ domain skies
 domain cooldowns
 domain net
 domain lying
+domain flying
 domain creatures
 domain player
 domain screens
@@ -155,6 +158,7 @@ domain client_options
 domain emotes
 domain families
 domain gauges
+domain block_names
 domain lang
 domain listing
 domain lying_looks
@@ -165,6 +169,7 @@ domain worn_looks
 domain harms
 domain modes
 domain statuses
+domain projectiles
 domain items
 domain screens
 domain blocks

@@ -1,0 +1,9 @@
+// Heavy and slow: it stays in a block, and falls at the feet of who it strikes.
+(
+    gravity: 120,
+    size: 0.15,
+    strikes: (harm: "mossholm_survival:shot", amount: 8, push: 6),
+    on_block: stays,
+    on_body: falls,
+    at_block: (sound: "mossholm_survival:wood_land"),
+)

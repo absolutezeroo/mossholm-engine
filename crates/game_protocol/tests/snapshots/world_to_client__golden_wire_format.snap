@@ -28,7 +28,8 @@ one emote offered: 14 01 07 6e 73 3a 77 61 76 65
 gauges at tick 90, one at 20 of 24 and one at 7.5 of 15 that falls by 1 a second: 15 5a 02 00 c0 b8 02 00 80 f7 02 01 98 75 cf 0f b0 ea 01
 died, in the words of a.b: 16 01 03 61 2e 62
 died, in no words: 16 00
-12 of the item 3 lie at 1.5 2 0, named 7: 17 01 00 07 03 0c 80 60 80 80 01 00 00 00 00
-8 comes, 7 moves, 8 rests, 7 is 5, is taken but 2, 8 is destroyed: 17 06 01 08 ac 02 01 00 ff 3f 80 40 00 a2 04 e5 0c 02 07 80 60 80 80 01 00 00 fb 01 00 03 08 00 00 00 04 07 05 05 07 00 80 40 00 02 06 08 03
+12 of the item 3 lie at 1.5 2 0, named 7: 17 01 00 07 03 0c 80 60 80 80 01 00 00 00 00 01 ac 02 fb
+8 comes, 7 moves, 8 rests, 7 is 5, is taken but 2, 8 is destroyed: 17 06 01 08 ac 02 01 00 ff 3f 80 40 00 a2 04 e5 0c 00 02 07 80 60 80 80 01 00 00 fb 01 00 03 08 00 00 00 04 07 05 05 07 00 80 40 00 02 06 08 03
 the item 3 breaks at 1.5 2 0: 18 03 80 60 80 80 01 00
 players may harm one another: 19 01
+the projectile 2 leaves as the item 300, another is there, a third ended: 1a 03 00 ac 02 02 01 ac 02 80 60 80 80 01 00 00 a2 04 e5 0c 00 01 07 ac 02 00 00 00 00 00 00 00 03 02 01 02 04 06 01

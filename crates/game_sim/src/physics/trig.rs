@@ -55,6 +55,21 @@ pub fn cos_q16(yaw: u16) -> i32 {
     sin_q16(yaw.wrapping_add(1 << 14))
 }
 
+/// Which way a body looks, one block being `Q16_ONE`: `yaw` and `pitch` as in `MoveInput`, `astray` angles added to them, in
+/// 1/65536 of a turn.
+pub(crate) fn looking(yaw: u16, pitch: i8, astray: (i32, i32)) -> [i64; 3] {
+    let turned = |angle: i32| u16::try_from(angle.rem_euclid(65_536)).unwrap_or(0);
+    // A quarter of a turn is 16,384, and -128 counts as -127 (`MoveInput::pitch`).
+    let up = turned(i32::from(pitch.max(-127)) * 16_384 / 127 + astray.1);
+    let yaw = turned(i32::from(yaw) + astray.0);
+    let (level, one) = (i64::from(cos_q16(up)), i64::from(Q16_ONE));
+    [
+        -level * i64::from(sin_q16(yaw)) / one,
+        i64::from(sin_q16(up)),
+        -level * i64::from(cos_q16(yaw)) / one,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

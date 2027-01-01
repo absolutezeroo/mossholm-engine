@@ -35,7 +35,8 @@
 //! (ADR 0071) the lists of each screen, last of it, and the inputs that are a row of one; version 40
 //! what of each list is searched and what orders it, last of the list; version 41 (ADR 0097) whether a body holds
 //! on to solid blocks, last of what it can, and how, last of the body; version 42 (ADR 0023 and 0091) what
-//! each item asks to place its block, all the tools it is, and how its stacks move. Aliases are never hashed nor sent (a registry and its
+//! each item asks to place its block, all the tools it is, and how its stacks move; version 43 (ADR 0106) what is
+//! drawn, thrown and flies. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -63,7 +64,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 42;
+pub const CONTENT_HASH_VERSION: u8 = 43;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -244,9 +245,11 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
 /// of the uses it takes, one of the name of the block it places, what it asks for that (version 42), its tools, one for each class (a list since
 /// version 42), an option of how it is consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
-/// spares blocks (version 31), an option of how it strikes (ADR 0101, version 37) and how its stacks move (ADR 0091,
-/// version 42). After them all, an
-/// option of how a bare hand strikes (version 38).
+/// spares blocks (version 31), an option of how it strikes (ADR 0101, version 37), how its stacks move (ADR 0091,
+/// version 42), then options of how it is drawn, of what it throws and of the number of what it flies as (ADR 0106, version
+/// 43). After them all, an
+/// option of how a bare hand strikes (version 38), then the projectiles in name order (version 43), each its name then its
+/// fields as postcard lays [`Flight`](crate::projectiles::Flight) out.
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -293,8 +296,16 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
         out.push(u8::from(item.spares_blocks));
         encode_strikes(item.strikes.as_ref(), out);
         encode_motion(&item.lies, out);
+        // Numbers and lists of them: nothing postcard may refuse.
+        let thrown = (item.drawn, &item.throws, item.projectile);
+        out.extend(postcard::to_stdvec(&thrown).unwrap_or_default());
     }
     encode_strikes(items.hand(), out);
+    varint(items.flights().iter().len(), out);
+    for (name, flight) in items.flights().iter() {
+        string(name, out);
+        out.extend(postcard::to_stdvec(flight).unwrap_or_default());
+    }
 }
 
 /// What an item asks to place its block: how many go, an option of how far, the blocks it goes on.
@@ -818,7 +829,9 @@ mod tests {
         bool,
         Option<crate::items::Strikes>,
         (u16, Option<u8>, u8, u16),
+        ThrownTuple,
     );
+    type ThrownTuple = (Option<(u32, u32)>, Option<(Vec<u16>, u32)>, Option<u16>);
 
     #[test]
     fn the_items_encoding_is_postcards() {
@@ -837,10 +850,37 @@ mod tests {
                 lands_ms: 150,
             }],
         });
+        types[0].projectile = Some(1);
+        types[1].drawn = Some(crate::items::Drawn {
+            least_ms: 200,
+            full_ms: 1000,
+        });
+        types[1].throws = Some(crate::items::Throws {
+            takes: vec![game_voxel::ItemTypeId(0)],
+            speed: 40_000,
+        });
+        let flight = |shows: Option<&str>| crate::projectiles::Flight {
+            gravity: 300,
+            drag: 1,
+            size: 409,
+            lasts_ms: 60_000,
+            bounces: Some(crate::projectiles::Bounces {
+                percent: 60,
+                times: 3,
+            }),
+            through: vec!["a:reed".to_owned()],
+            shows: shows.map(str::to_owned),
+        };
+        let flights = vec![
+            ("a:dart".to_owned(), flight(None)),
+            ("a:spark".to_owned(), flight(Some("a:shard"))),
+        ];
+        let table = crate::projectiles::FlightTable::new(flights.clone()).unwrap();
         let hand = shipped.items.hand().cloned();
         assert!(hand.is_some());
         let items = ItemRegistry::new(types, &shipped.registry).unwrap();
-        shipped.items = items.with_hand(hand.clone()).unwrap();
+        let items = items.with_hand(hand.clone()).unwrap();
+        shipped.items = items.with_flights(table).unwrap();
         let mut ours = Vec::new();
         encode_items(&shipped.items, &mut ours);
         assert!(
@@ -868,6 +908,9 @@ mod tests {
                         spares_blocks,
                         strikes,
                         lies,
+                        drawn,
+                        throws,
+                        projectile,
                     },
                 )| {
                     let tools: Vec<_> = (tools.iter())
@@ -882,6 +925,11 @@ mod tests {
                         .map(|cooldown| (cooldown.lasts_ms, cooldown.group.clone()));
                     let strikes = strikes.clone();
                     let lies = (lies.gravity, lies.floats, lies.bounce, lies.slides);
+                    let drawn = drawn.map(|drawn| (drawn.least_ms, drawn.full_ms));
+                    let throws = (throws.as_ref()).map(|throws| {
+                        let takes = throws.takes.iter().map(|item| item.0).collect();
+                        (takes, throws.speed)
+                    });
                     (
                         first,
                         tools,
@@ -890,11 +938,12 @@ mod tests {
                         *spares_blocks,
                         strikes,
                         lies,
+                        (drawn, throws, *projectile),
                     )
                 },
             )
             .collect();
-        assert_eq!(ours, postcard::to_stdvec(&(mirror, hand)).unwrap());
+        assert_eq!(ours, postcard::to_stdvec(&(mirror, hand, flights)).unwrap());
     }
 
     /// Which one players have included: a `u16` postcard writes as our varint.

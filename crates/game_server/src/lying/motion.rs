@@ -6,9 +6,9 @@ use std::ops::Bound;
 
 use game_content::items::ItemRegistry;
 use game_protocol::LyingId;
-use game_sim::{LyingBody, VoxelWorld, step_lying};
+use game_sim::{LyingBody, VoxelWorld, collision_in, step_lying};
 use game_voxel::motion::LyingMotion;
-use game_voxel::{BlockRegistry, ChunkPos};
+use game_voxel::{BlockPos, BlockRegistry, ChunkPos};
 
 use super::Lying;
 
@@ -62,6 +62,17 @@ pub(crate) fn step(
             continue;
         }
         let was = lies.body;
+        let mut freed = false;
+        if let Some(stuck) = lies.stuck {
+            if holds(world, blocks, stuck.cell) {
+                if lying.rest(id) {
+                    done.rested.push(id);
+                }
+                continue;
+            }
+            lies.stuck = None;
+            freed = true;
+        }
         let kind = lies.kind.and_then(|kind| items.get(kind));
         let motion = kind.map_or(LyingMotion::DEFAULT, |kind| kind.lies);
         // Beside a chunk that is not loaded.
@@ -70,6 +81,11 @@ pub(crate) fn step(
         };
         done.stepped.push(id);
         if now == was {
+            if freed {
+                // Told all the same: it no longer points the way it flew.
+                let lies = *lies;
+                lying.moves(id, &lies);
+            }
             if lying.rest(id) {
                 done.rested.push(id);
             }
@@ -78,6 +94,10 @@ pub(crate) fn step(
         // Only found to be on something, as one that was read: it has not moved.
         if (now.at, now.vel) == (was.at, was.vel) {
             lies.body = now;
+            if freed {
+                let lies = *lies;
+                lying.moves(id, &lies);
+            }
             continue;
         }
         let (cell, to) = (was.cell(), now.cell());
@@ -100,6 +120,19 @@ pub(crate) fn step(
         lying.moves(id, &lies);
     }
     done
+}
+
+/// Whether the block in `cell` stops anything, so holds what is stuck in it; one whose chunk is not loaded does until
+/// it is.
+fn holds(world: &VoxelWorld, blocks: &BlockRegistry, cell: BlockPos) -> bool {
+    let Some(block) = world.block(cell) else {
+        return true;
+    };
+    let mut parts = std::iter::once(block).chain(world.second(cell));
+    parts.any(|part| {
+        let shape = collision_in(world, blocks, part, cell);
+        shape.ramp().is_some() || !shape.boxes().is_empty()
+    })
 }
 
 /// Those parked in the chunks some client holds by now move again.

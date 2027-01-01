@@ -270,7 +270,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Answers what players asked and ends what is over. Beside it only [`Emoting::play`] writes
 /// `PlayerEmote`: what changes nothing is not sent.
-fn play_emotes(
+pub(crate) fn play_emotes(
     tick: Res<'_, Tick>,
     rules: Res<'_, EmoteRules>,
     limits: Res<'_, EmoteLimits>,

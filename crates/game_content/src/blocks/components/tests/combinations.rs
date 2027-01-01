@@ -186,6 +186,7 @@ fn a_block_opens_one_screen_when_used() {
         block_files: &[("air.ron", AIR), ("lost.ron", lost)],
         tag_files: &[],
         item_files: &[],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

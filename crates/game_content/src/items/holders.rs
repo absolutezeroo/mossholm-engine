@@ -1,5 +1,5 @@
 //! What goes into an item that holds stacks, and the screen that shows it: `holds`' `accepts`, `rejects`,
-//! `collects` and `screen`
+//! `collects`, `supplies` and `screen`
 //! (`docs/specs/item-components.md`): read by the server alone, and neither hashed nor sent. Its items and
 //! tags are looked up once the packs' tags of items are read
 //! ([`load_holders`](crate::pack_rules::load_holders)).
@@ -20,6 +20,7 @@ pub(crate) struct HolderRules {
     /// Those that do not, whatever `accepts` says.
     pub(crate) rejects: Vec<String>,
     pub(super) collects: bool,
+    pub(super) supplies: bool,
     /// The screen that its use opens on what is inside, `pack:name`.
     pub(super) screen: Option<String>,
 }
@@ -27,7 +28,11 @@ pub(crate) struct HolderRules {
 impl HolderRules {
     /// Whether it says more than how much it holds.
     pub(super) fn says_something(&self) -> bool {
-        self.collects || self.screen.is_some() || self.accepts.is_some() || !self.rejects.is_empty()
+        self.collects
+            || self.supplies
+            || self.screen.is_some()
+            || self.accepts.is_some()
+            || !self.rejects.is_empty()
     }
 
     /// What its lists say that cannot be, their names aside.
@@ -82,6 +87,12 @@ impl HolderItems {
     #[must_use]
     pub fn collects(&self, holder: &str) -> bool {
         (self.written.get(holder)).is_some_and(|rules| rules.collects)
+    }
+
+    /// Whether what is inside one `holder` is taken for what its player throws.
+    #[must_use]
+    pub fn supplies(&self, holder: &str) -> bool {
+        (self.written.get(holder)).is_some_and(|rules| rules.supplies)
     }
 
     /// The name of the screen that the use of one `holder` opens on what is inside.

@@ -11,7 +11,7 @@ use game_voxel::{Aabb, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 use crate::physics::collision::overlaps_solid;
 use crate::physics::player::boosted;
 use crate::physics::surface::per_tick;
-use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
+use crate::physics::trig::{Q16_ONE, cos_q16, looking, sin_q16};
 use crate::{PlayerState, Tick, VoxelWorld};
 
 /// How far apart the places are at which the way to a body is looked at: a thirty-second of a block, half of the
@@ -82,16 +82,7 @@ impl Blow {
 
     /// Which way it goes, one block being `Q16_ONE`.
     fn view(&self) -> [i64; 3] {
-        // A quarter of a turn is 16,384, and -128 counts as -127 (`MoveInput::pitch`).
-        let up = i32::from(self.pitch.max(-127)) * 16_384 / 127;
-        let up = u16::try_from(up.rem_euclid(65_536)).unwrap_or(0);
-        let level = i64::from(cos_q16(up));
-        let one = i64::from(Q16_ONE);
-        [
-            -level * i64::from(sin_q16(self.yaw)) / one,
-            i64::from(sin_q16(up)),
-            -level * i64::from(cos_q16(self.yaw)) / one,
-        ]
+        looking(self.yaw, self.pitch, (0, 0))
     }
 
     /// The place `far` along the view.
@@ -220,7 +211,7 @@ pub fn push_away(body: &mut PlayerState, (from, yaw): (SubBlockPos, u16), speed:
 }
 
 /// How far along `view` from `eyes` the box begins, 0 from inside it; `None` when the line passes beside.
-fn meets(eyes: SubBlockPos, view: [i64; 3], body: Aabb) -> Option<i64> {
+pub(crate) fn meets(eyes: SubBlockPos, view: [i64; 3], body: Aabb) -> Option<i64> {
     let (low, high) = (from_to(eyes, body.min), from_to(eyes, body.max));
     let (mut enters, mut leaves) = (0_i64, i64::MAX);
     for ((low, high), along) in low.into_iter().zip(high).zip(view) {
@@ -255,7 +246,7 @@ fn in_sight(
     })
 }
 
-fn from_to(from: SubBlockPos, to: SubBlockPos) -> [i64; 3] {
+pub(crate) fn from_to(from: SubBlockPos, to: SubBlockPos) -> [i64; 3] {
     [(from.x, to.x), (from.y, to.y), (from.z, to.z)]
         .map(|(from, to)| i64::from(to) - i64::from(from))
 }
@@ -284,7 +275,7 @@ fn length(along: [i64; 3]) -> i64 {
     }
 }
 
-fn narrow(value: i64) -> i32 {
+pub(crate) fn narrow(value: i64) -> i32 {
     i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
 }
 

@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 55] = [
+const KINDS: [Kind; 56] = [
     kind(
         "pack",
         "pack.ron",
@@ -71,6 +71,12 @@ const KINDS: [Kind; 55] = [
         "Block files written from one description (`cargo xtask families`).",
     ),
     kind("items", "items/<name>.ron", "ItemFile", "An item."),
+    kind(
+        "projectiles",
+        "projectiles/<name>.ron",
+        "ProjectileRules",
+        "What an item, or what a script launches, is while it flies: its way, what it does and where it ends.",
+    ),
     kind(
         "worn-slots",
         "player/worn_slots/<name>.ron",

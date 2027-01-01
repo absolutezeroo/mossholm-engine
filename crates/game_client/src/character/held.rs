@@ -7,7 +7,8 @@
 //! ([`shape::of_picture`]), else the block it places ([`shape::of_block`]). Each is built once, when
 //! first held, and shared by every hand ([`Drawn`]); what the packs' files or the world's content
 //! change builds them all again. In first person its own player sees an arm raised before the eyes, not
-//! one that hangs: the same item is held another way there ([`Places`]). Lit as the character is
+//! one that hangs: the same item is held another way there ([`Places`]). One that is drawn before it is let go
+//! (ADR 0106) goes through the pictures its pack gives for its power ([`Stage`]). Lit as the character is
 //! (`super::material`, `super::light`).
 
 mod icons;
@@ -20,7 +21,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use game_content::item_looks::{HandPlace, ItemDrawn, ItemLook};
-use game_sim::{Blocks, Items};
+use game_sim::{Blocks, Items, Tick};
 use game_voxel::ItemTypeId;
 use game_voxel::light::Emission;
 
@@ -33,6 +34,7 @@ use crate::local_player::{LocalHand, LocalPlayer};
 use crate::net::BreaksTold;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::player::camera::OrbitCamera;
+use crate::player::control::{Consuming, power_after};
 use crate::terrain::chunks::Appearances;
 use shape::Shape;
 
@@ -43,10 +45,15 @@ const EMPTIED_FRAMES: u8 = 2;
 #[derive(Resource, Clone, Default, Debug)]
 pub(crate) struct ItemLooks(pub ItemsInHand);
 
+/// The place, in its look, of the picture an item is shown as while it gathers power (`ItemLook::by_power`); `None`: it is
+/// as it always is.
+type Stage = Option<usize>;
+
 /// The item a character's model holds, or none: what was last put in its hand.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct InModel {
     item: Option<ItemTypeId>,
+    stage: Stage,
     /// What draws it, a child of [`KeyBones::hand`].
     drawn: Option<Entity>,
     /// It is held as its own player sees it in first person.
@@ -102,7 +109,7 @@ enum Look {
 #[derive(Resource, Default, Debug)]
 struct Drawn {
     /// `None`: one that cannot be drawn, told once.
-    items: HashMap<ItemTypeId, Option<(Look, Places)>>,
+    items: HashMap<(ItemTypeId, Stage), Option<(Look, Places)>>,
     /// The materials the models among them came with, once spawned.
     imported: HashSet<AssetId<StandardMaterial>>,
     /// The frames hands stay empty: until the asset server let go of what was drawn, it would give
@@ -138,6 +145,7 @@ pub(super) fn plugin(app: &mut App) {
                 forget_items,
                 lying::draw_lying
                     .after(crate::lying::follow)
+                    .after(crate::flying::follow)
                     // Never the same entities, which their queries cannot say.
                     .after(super::PosesCharacters),
                 hold_items,
@@ -225,10 +233,23 @@ struct Workshop<'w> {
 }
 
 impl Workshop<'_> {
-    /// `item` as any hand holds it; `None` when it has no look and places no block.
-    fn build(&mut self, item: ItemTypeId) -> Option<(Look, Places)> {
+    /// Which picture `item` is shown as once drawn for `ticks` ticks.
+    fn stage(&self, item: ItemTypeId, ticks: u32) -> Stage {
+        let item = self.items.as_ref()?.0.get(item)?;
+        let power = power_after(item.drawn?, ticks).unwrap_or(0);
+        self.looks.0.looks.get(&item.name)?.at_power(power)
+    }
+
+    /// `item` as any hand holds it at `stage`; `None` when it has no look and places no block.
+    fn build(&mut self, item: ItemTypeId, stage: Stage) -> Option<(Look, Places)> {
         let item = self.items.as_ref()?.0.get(item)?;
         let look = self.looks.0.looks.get(&item.name);
+        if let Some(stage) = stage {
+            let (_, picture) = look?.by_power.get(stage)?;
+            let shape = shape::of_picture(self.looks.0.pictures.get(picture)?);
+            let places = Places::new(look, UPRIGHT);
+            return Some((self.mesh(shape), places));
+        }
         let shape = match look.map(|look| &look.drawn) {
             Some(ItemDrawn::Model(model)) => {
                 let scene = GltfAssetLabel::Scene(0).from_asset(model.clone());
@@ -322,7 +343,11 @@ fn hold_items(
         With<CharacterModel>,
     >,
     characters: Query<'_, '_, (Option<&OtherPlayer>, Has<LocalPlayer>)>,
-    hand: Option<Res<'_, LocalHand>>,
+    (hand, consuming, tick): (
+        Option<Res<'_, LocalHand>>,
+        Option<Res<'_, Consuming>>,
+        Option<Res<'_, Tick>>,
+    ),
     cameras: Query<'_, '_, &OrbitCamera>,
     mut drawn: ResMut<'_, Drawn>,
     mut workshop: Workshop<'_>,
@@ -334,19 +359,29 @@ fn hold_items(
     let from_eyes = cameras.iter().any(|camera| camera.eyes().is_some());
     for (model, parent, bones, in_model) in &mut models {
         let character = parent.parent();
-        let (item, first_person) = match characters.get(character) {
-            Ok((Some(other), _)) => (other.item(), false),
-            Ok((None, true)) => (hand.as_ref().and_then(|hand| hand.item), from_eyes),
-            _ => (None, false),
+        // With each, for how many ticks it has been drawn.
+        let (item, drawn_for, first_person) = match characters.get(character) {
+            Ok((Some(other), _)) => {
+                let drawn_for = other.consuming().map(|act| act.elapsed as u32);
+                (other.item(), drawn_for, false)
+            }
+            Ok((None, true)) => {
+                let own = consuming.as_ref().zip(tick.as_deref());
+                let own = own.and_then(|(consuming, tick)| consuming.under_way(*tick));
+                let item = hand.as_ref().and_then(|hand| hand.item);
+                (item, own.map(|own| own.spent), from_eyes)
+            }
+            _ => (None, None, false),
         };
+        let stage = (item.zip(drawn_for)).and_then(|(item, ticks)| workshop.stage(item, ticks));
         let before = in_model.as_deref().copied().unwrap_or_default();
-        if before.item == item {
+        if (before.item, before.stage) == (item, stage) {
             // The same item, seen from elsewhere.
             if before.first_person != first_person
                 && let Some(mut in_model) = in_model
             {
                 in_model.first_person = first_person;
-                let built = item.and_then(|item| drawn.items.get(&item)?.as_ref());
+                let built = item.and_then(|item| drawn.items.get(&(item, stage))?.as_ref());
                 if let (Some((_, places)), Some(child)) = (built, before.drawn) {
                     commands.entity(child).try_insert(places.seen(first_person));
                 }
@@ -361,8 +396,8 @@ fn hold_items(
             continue;
         }
         let look = item.and_then(|item| {
-            let built = drawn.items.entry(item).or_insert_with(|| {
-                let built = workshop.build(item);
+            let built = drawn.items.entry((item, stage)).or_insert_with(|| {
+                let built = workshop.build(item, stage);
                 if built.is_none() {
                     debug!("{item:?} has no look: an empty hand is drawn");
                 }
@@ -376,6 +411,7 @@ fn hold_items(
         });
         let now = InModel {
             item,
+            stage,
             drawn: child,
             first_person,
         };

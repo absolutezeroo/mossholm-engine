@@ -49,6 +49,7 @@ actions! {
     "emote" = ClientIntent::Emote { .. },
     "come back" = ClientIntent::ComeBack,
     "consume" = ClientIntent::Consume { .. },
+    "let go" = ClientIntent::LetGo { .. },
     "use item" = ClientIntent::UseItem { .. },
     "use on" = ClientIntent::UseOn { .. },
     "strike" = ClientIntent::Strike { .. },
@@ -114,6 +115,10 @@ const EXCUSED: &[(&str, &str)] = &[
         "a dead player's, once: the load test's server has no gauge that kills",
     ),
     ("consume", "a bot holds nothing but blocks"),
+    (
+        "let go",
+        "a bot holds nothing but blocks, which are not drawn",
+    ),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

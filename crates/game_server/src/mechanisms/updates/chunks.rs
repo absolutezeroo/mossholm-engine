@@ -82,6 +82,8 @@ impl BlockUpdates {
             held: _,
             holders: _,
             striking: _,
+            projectiles: _,
+            thrown: _,
             lying: _,
             noises: _,
             daylight: _,

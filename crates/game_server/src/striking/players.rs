@@ -4,6 +4,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_protocol::PlayerId;
 use game_sim::{
     Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerMode, SimPos, SimVel, Statuses,
     Tick, hands_of,
@@ -21,6 +22,7 @@ use crate::trail::PlayerTrail;
 use crate::world::WorldClock;
 
 type Body = (
+    Entity,
     &'static SessionPlayer,
     (
         &'static SimPos,
@@ -32,9 +34,23 @@ type Body = (
     (&'static mut SimVel, &'static mut MoveState),
 );
 
+/// What strikes a player, whoever deals it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Hit {
+    /// The kind of harm, by its number.
+    pub harm: u16,
+    /// In thousandths.
+    pub amount: i32,
+    pub source: Source,
+    /// Where it comes from and which way that looks: it pushes away from there.
+    pub from: (SubBlockPos, u16),
+    /// In thousandths of a block a second.
+    pub push: u16,
+}
+
 /// The players in the world, alive, as blows find them.
 #[derive(SystemParam)]
-pub(super) struct Struck<'w, 's> {
+pub(crate) struct Struck<'w, 's> {
     harm_each_other: Res<'w, PlayersHarmPlayers>,
     interest: Res<'w, PlayerInterest>,
     modes: PlayModes<'w>,
@@ -46,7 +62,7 @@ pub(super) struct Struck<'w, 's> {
 impl Struck<'_, '_> {
     /// The box of each player that `landing` may strike, where its attacker saw it. A blow goes through one whose
     /// mode spares it.
-    pub fn boxes_back(&self, landing: &Landing, bodies: &Bodies) -> Vec<(Met, Aabb)> {
+    pub(super) fn boxes_back(&self, landing: &Landing, bodies: &Bodies) -> Vec<(Met, Aabb)> {
         if !self.harm_each_other.0 {
             return Vec::new();
         }
@@ -54,7 +70,7 @@ impl Struck<'_, '_> {
         (self.interest.seen_by(landing.player))
             .filter(|&other| other != landing.player)
             .filter_map(|other| {
-                let (session, (feet, state, trail), mode, ..) = self.bodies.get(other).ok()?;
+                let (_, session, (feet, state, trail), mode, ..) = self.bodies.get(other).ok()?;
                 if !self.modes.rules(mode).harmed {
                     return None;
                 }
@@ -77,22 +93,57 @@ impl Struck<'_, '_> {
 
     /// Where the feet of `player` are.
     pub fn feet(&self, player: Entity) -> Option<SubBlockPos> {
-        let (_, (feet, ..), ..) = self.bodies.get(player).ok()?;
+        let (_, _, (feet, ..), ..) = self.bodies.get(player).ok()?;
         Some(feet.0)
     }
 
-    /// Does to `player` what `landing` does: whether that took anything from it.
-    pub fn strike(
+    /// The box of each player that harm may find, with who it is: those whose mode spares them are not there. Whoever
+    /// throws something at them is asked about apart (`harm_each_other`).
+    pub fn all(&self, bodies: &Bodies) -> Vec<(PlayerId, Entity, Aabb)> {
+        (self.bodies.iter())
+            .filter_map(|(player, session, (feet, state, _), mode, ..)| {
+                let spared = !self.modes.rules(mode).harmed;
+                (!spared).then(|| (session.player, player, bodies.of(state).aabb(feet.0)))
+            })
+            .collect()
+    }
+
+    /// Whether players may harm one another in this world.
+    pub fn harm_each_other(&self) -> bool {
+        self.harm_each_other.0
+    }
+
+    /// Gives `player` the statuses `gives`, each for so many ticks or as long as its file says.
+    pub fn give(
         &mut self,
         player: Entity,
-        landing: &Landing,
+        gives: &[(u16, Option<u32>)],
         harms: &BodyRules,
         now: Tick,
-    ) -> bool {
+    ) {
+        let (Some(rules), Ok((.., (mut gauges, mut statuses), _))) =
+            (&self.rules, self.bodies.get_mut(player))
+        else {
+            return;
+        };
+        let mut lasting = Lasting {
+            bodies: harms,
+            rules,
+            gauges: gauges.bypass_change_detection(),
+            statuses: &mut statuses,
+            at: Moment::after(now, *self.clock),
+        };
+        for &(status, lasts) in gives {
+            lasting.give(status, lasts);
+        }
+    }
+
+    /// Does to `player` what `hit` does: whether that took anything from it.
+    pub fn strike(&mut self, player: Entity, hit: &Hit, harms: &BodyRules, now: Tick) -> bool {
         let Some(rules) = &self.rules else {
             return false;
         };
-        let Ok((_, (feet, ..), _, (mut gauges, mut statuses), (mut vel, mut movement))) =
+        let Ok((_, _, (feet, ..), _, (mut gauges, mut statuses), (mut vel, mut movement))) =
             self.bodies.get_mut(player)
         else {
             return false;
@@ -104,18 +155,13 @@ impl Struck<'_, '_> {
             statuses: &mut statuses,
             at: Moment::after(now, *self.clock),
         };
-        let source = Source::Player {
-            by: landing.by.player,
-            with: landing.by.with,
-        };
-        if !lasting.deal(landing.harm, landing.deals.amount, source) {
+        if !lasting.deal(hit.harm, hit.amount, hit.source) {
             return false;
         }
         // One that dies of it falls where it is.
         if !gauges.emptied(rules, self.clock.ticks()) {
-            let from = (landing.by.feet, landing.blow.yaw);
-            let push = gauges.fights().feels(landing.deals.push);
-            push_player(feet.0, (&mut vel, &mut movement), from, push);
+            let push = gauges.fights().feels(hit.push);
+            push_player(feet.0, (&mut vel, &mut movement), hit.from, push);
         }
         true
     }

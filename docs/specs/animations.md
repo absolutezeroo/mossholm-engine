@@ -81,9 +81,10 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 | `strike` | As `mine`, for a blow at others. `blow`: its place in the chain, 1 to 8; without it, any. What is in hand counts before the place. Without an entry, the arm strikes as it mines |
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
 | `consume` | While an item is consumed (`with`: which, as for `hold`): a loop over the bones it keys, `first_person` its own view's. `particles` and `sounds` while it lasts, `end_particles` and `end_sounds` as one is gone |
+| `draw` | While an item that is `drawn` gathers its power (`with`: which): played once, fitted to that time, and held at its end. No `end_particles` nor `end_sounds`: what is thrown says its own (`flies` of its look) |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `status` | By the status's name (`docs/specs/gauges.md`), a clip that goes round as long as the player has it, **added** to what the body does as `hold` is; several add up. Not drawn while it swims. `particles` and `sounds` on its beat |
-| `first_person` | For `mine`, `strike`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
+| `first_person` | For `mine`, `strike`, `use`, `hold`, `consume` and `draw`: the clip the player itself sees ("What the player sees of itself" below) |
 | `poise` | How the character holds itself whatever plays, a number each ("How it holds itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
 

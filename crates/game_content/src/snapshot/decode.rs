@@ -23,10 +23,11 @@ use crate::blocks::MAX_WORKED_RULES;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{
-    Consumed, Cooldown, Durability, ItemRegistry, ItemType, MAX_BLOWS, MAX_CONSUMED_ENTRIES,
-    MAX_ITEM_TYPES, Placing, StrikeBlow, Strikes,
+    Consumed, Cooldown, Durability, ItemError, ItemRegistry, ItemType, MAX_BLOWS,
+    MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES, Placing, StrikeBlow, Strikes, Throws,
 };
 use crate::modes::{MAX_MODES, ModeRules, ModeTable};
+use crate::projectiles::{Bounces, Flight, FlightTable, MAX_PROJECTILES, MAX_THROUGH_BLOCKS};
 use crate::recipes::{
     Ingredient, MAX_GIVEN, MAX_INGREDIENTS, MAX_POURED_FLUIDS, MAX_RECIPE_KINDS, MAX_RECIPES,
     MAX_WASHED_BLOCKS, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, PouredFluid, PoursTable, Recipe,
@@ -74,6 +75,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let tags = decode_tags(&mut reader, ids, &types)?;
     let items = decode_items(&mut reader)?;
     let hand = reader.option(decode_strikes)?;
+    let flights = decode_flights(&mut reader)?;
     let body_count = reader.len("bodies", MAX_BODIES)?;
     // Not reserved ahead, as the items.
     let mut bodies = Vec::new();
@@ -96,7 +98,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     } else {
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
-    let items = ItemRegistry::new(items, &registry)?.with_hand(hand)?;
+    let items = (ItemRegistry::new(items, &registry)?.with_hand(hand)?).with_flights(flights)?;
     let worked = WorkedTable::new(worked, &registry, &items).map_err(RecipeTableError::Worked)?;
     let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
     let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));
@@ -165,9 +167,53 @@ fn decode_items(reader: &mut Reader<'_>) -> Result<Vec<ItemType>, SnapshotError>
                 bounce: reader.take()?,
                 slides: reader.take()?,
             },
+            drawn: reader.take()?,
+            throws: reader.option(|reader| {
+                let mut takes = Vec::new();
+                for _ in 0..reader.len("items that another throws", MAX_ITEM_TYPES)? {
+                    takes.push(reader.take()?);
+                }
+                Ok(Throws {
+                    takes,
+                    speed: reader.take()?,
+                })
+            })?,
+            projectile: reader.take()?,
         });
     }
     Ok(items)
+}
+
+/// What flies, each list's length checked before it is allocated; [`FlightTable::new`] holds them to the loader's rules.
+fn decode_flights(reader: &mut Reader<'_>) -> Result<FlightTable, SnapshotError> {
+    let mut flights = Vec::new();
+    for _ in 0..reader.len("projectiles", MAX_PROJECTILES)? {
+        let name = reader.text()?;
+        let (gravity, drag) = (reader.take()?, reader.take()?);
+        let (size, lasts_ms) = (reader.take()?, reader.take()?);
+        let bounces = reader.option(|reader| {
+            Ok(Bounces {
+                percent: reader.take()?,
+                times: reader.take()?,
+            })
+        })?;
+        let mut through = Vec::new();
+        for _ in 0..reader.len("blocks a projectile goes through", MAX_THROUGH_BLOCKS)? {
+            through.push(reader.text()?);
+        }
+        let flight = Flight {
+            gravity,
+            drag,
+            size,
+            lasts_ms,
+            bounces,
+            through,
+            shows: reader.option(Reader::text)?,
+        };
+        flights.push((name, flight));
+    }
+    FlightTable::new(flights)
+        .map_err(|problem| SnapshotError::InvalidItems(ItemError::BadFlights(problem)))
 }
 
 /// What an item asks to place its block, the names it goes on counted before they are read.

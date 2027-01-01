@@ -78,6 +78,9 @@ pub static GAME_CRITTER_FILES: Files = LazyLock::new(|| read("mossholm_survival/
 /// `content/mossholm_survival/world/spawns/` (ADR 0096).
 pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/world/spawns"));
 
+/// `content/mossholm_survival/projectiles/` (ADR 0106).
+pub static GAME_PROJECTILE_FILES: Files = LazyLock::new(|| read("mossholm_survival/projectiles"));
+
 /// `content/mossholm_survival/screens/` (ADR 0071).
 pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/screens"));
 
@@ -190,6 +193,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
             screen_files: &[],
@@ -205,6 +209,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            projectile_files: &GAME_PROJECTILE_FILES,
             body_files: &GAME_BODY_FILES,
             body_change_files: &[],
             screen_files: &GAME_SCREEN_FILES,
@@ -325,6 +330,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &engine,
             tag_files: &[],
             item_files: &[],
+            projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
             screen_files: &[],
@@ -340,6 +346,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &game,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            projectile_files: &GAME_PROJECTILE_FILES,
             body_files: &GAME_BODY_FILES,
             body_change_files: &[],
             screen_files: &GAME_SCREEN_FILES,

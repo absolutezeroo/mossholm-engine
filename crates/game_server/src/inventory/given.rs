@@ -7,6 +7,10 @@ use game_sim::Items;
 use super::{Inventory, SelectedSlot, WornItems, given_by};
 use crate::gauges::{BodyRules, ItemsGive};
 
+/// On a player: the slot of the item it draws (`crate::drawing`), if it draws one, which gives what it does then.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Draws(pub Option<u16>);
+
 /// Says what the items of each player whose inventory or hand changed give it.
 pub(super) fn count_given(
     items: Option<Res<'_, Items>>,
@@ -15,16 +19,22 @@ pub(super) fn count_given(
     mut players: Query<
         '_,
         '_,
-        (&Inventory, &SelectedSlot, &mut ItemsGive),
-        Or<(Changed<Inventory>, Changed<SelectedSlot>)>,
+        (&Inventory, &SelectedSlot, &Draws, &mut ItemsGive),
+        Or<(Changed<Inventory>, Changed<SelectedSlot>, Changed<Draws>)>,
     >,
 ) {
     let (Some(items), Some(bodies)) = (items, bodies) else {
         return;
     };
-    for (inventory, selected, mut gives) in &mut players {
+    for (inventory, selected, draws, mut gives) in &mut players {
         let held = (inventory, Some(*selected));
-        gives.set_if_neq(given_by(held, &items, (&bodies.given, worn.as_deref())));
+        let all = given_by(held, &items, (&bodies.given, worn.as_deref()));
+        let drawn = (draws.0.and_then(|slot| inventory.get(slot))).filter(|held| {
+            let kind = items.id_of(&held.name).and_then(|id| items.get(id));
+            kind.is_some_and(|kind| !kind.is_worn_out(held.wear))
+        });
+        let drawn = drawn.map_or(&[][..], |held| bodies.given.drawn(&held.name));
+        gives.set_if_neq(all.and(drawn));
     }
 }
 
@@ -45,7 +55,8 @@ mod tests {
     fn the_item_in_hand_gives_until_it_is_worn_out() {
         let mut app = App::new();
         let mut bodies = BodyRules::default();
-        bodies.given = GivenKinds::of_tests(&[(PICK, &[4, 7]), (STICK, &[1])]);
+        bodies.given =
+            GivenKinds::of_tests(&[(PICK, &[4, 7]), (STICK, &[1])]).and_drawn(STICK, &[1, 9]);
         app.insert_resource(Items(shipped().items))
             .insert_resource(bodies)
             .add_systems(Update, count_given);
@@ -73,6 +84,24 @@ mod tests {
             app.update();
             let gives = app.world().get::<ItemsGive>(player).unwrap();
             assert_eq!(*gives, ItemsGive::of(expected.iter().copied()), "{slot}");
+        }
+        // Drawn, it gives more, whatever is in the hand a moment later; let go, no longer.
+        for (slot, draws, expected) in [
+            (1, Some(1), &[1, 1, 9][..]),
+            (0, Some(1), &[4, 7, 1, 9]),
+            (0, Some(0), &[4, 7]),
+            (1, None, &[1]),
+        ] {
+            app.world_mut()
+                .entity_mut(player)
+                .insert((SelectedSlot(slot), Draws(draws)));
+            app.update();
+            let gives = app.world().get::<ItemsGive>(player).unwrap();
+            assert_eq!(
+                *gives,
+                ItemsGive::of(expected.iter().copied()),
+                "{slot} {draws:?}"
+            );
         }
     }
 }

@@ -1,0 +1,7 @@
+// Thrown at once, one a press, and no more than one every half second.
+(
+    stack: (max: 16),
+    projectile: "examples_hands:bouncer",
+    throws: (speed: 18, spread: 2),
+    cooldown: (lasts_s: 0.5),
+)

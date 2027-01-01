@@ -22,7 +22,7 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 use game_persistence::{DbClient, DbError};
-use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId};
+use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId, Points};
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
 
@@ -148,6 +148,16 @@ pub(crate) struct Lies {
     pub source: Option<LyingSource>,
     /// How far around the box of a player they pick it up, in units; half as much above and below.
     pub within: i32,
+    /// What it is stuck in, if it is (ADR 0106). Not saved.
+    pub stuck: Option<Stuck>,
+}
+
+/// What a stack that flew is stuck in: it stays while that block stops anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Stuck {
+    pub cell: BlockPos,
+    /// The way it points.
+    pub points: Points,
 }
 
 impl Lies {
@@ -195,6 +205,8 @@ enum Happened {
 pub struct Lying {
     stacks: BTreeMap<LyingId, Lies>,
     chunks: BTreeMap<ChunkPos, BTreeMap<u16, LyingId>>,
+    /// The stacks that fly, by the place that is theirs in the chunk they left (ADR 0106): nothing finds them there.
+    flying: BTreeMap<LyingSlot, ItemId>,
     /// By the cell of each one's middle.
     cells: BTreeSet<(BlockPos, LyingId)>,
     /// Those that move; `true` once clients were told that they do.
@@ -355,7 +367,26 @@ impl Lying {
         }
         let most = u16::try_from(most).unwrap_or(u16::MAX);
         let taken = self.chunks.get(&chunk);
-        (0..most).find(|slot| taken.is_none_or(|taken| !taken.contains_key(slot)))
+        (0..most).find(|&slot| {
+            taken.is_none_or(|taken| !taken.contains_key(&slot))
+                && !self.flying.contains_key(&(chunk, slot))
+        })
+    }
+
+    /// The stack `item` that an operation has just put in `at` flies: it lies nowhere until [`Self::landed`].
+    pub(crate) fn flies(&mut self, at: LyingSlot, item: ItemId) {
+        self.flying.insert(at, item);
+    }
+
+    /// Whether `item` still flies from `at`: its chunk stayed.
+    pub(crate) fn is_flying(&self, at: LyingSlot, item: ItemId) -> bool {
+        self.flying.get(&at) == Some(&item)
+    }
+
+    /// What flew from `at` does no more.
+    pub(crate) fn landed(&mut self, at: LyingSlot) {
+        self.flying.remove(&at);
+        self.wake_refused(at.0);
     }
 
     /// `lies` is there from now on, thrown or given in this tick when `comes`, else as it was left. `None`,
@@ -644,7 +675,13 @@ impl Lying {
         self.wanted.remove(&chunk);
         self.came_or_went.insert(chunk);
         let ids: Vec<_> = self.in_chunk(chunk).map(|(_, id)| id).collect();
-        if !ids.is_empty() {
+        // What flies from there is read with the rest where it was thrown from.
+        let from = (chunk, 0)..=(chunk, u16::MAX);
+        let flying: Vec<_> = self.flying.range(from).map(|(&at, _)| at).collect();
+        for at in &flying {
+            self.flying.remove(at);
+        }
+        if !ids.is_empty() || !flying.is_empty() {
             self.stored.insert(chunk);
             self.left.push(chunk);
         }
@@ -747,5 +784,6 @@ fn told(id: LyingId, lies: &Lies) -> Option<LyingStack> {
         count: lies.count,
         at: lies.body.at,
         vel: lies.body.vel,
+        points: lies.stuck.map(|stuck| stuck.points),
     })
 }

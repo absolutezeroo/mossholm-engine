@@ -367,7 +367,7 @@ impl ItemSystem<'_, '_> {
             }
             let body = LyingBody::tossed(pile.cell, draw(u32::MAX));
             let place = (chunk, at.slot);
-            floor.comes(place, (body, lifetime), (source, None), items, saves);
+            floor.comes(place, (body, None, lifetime), (source, None), items, saves);
             pile.count -= count;
             *room -= 1;
         }

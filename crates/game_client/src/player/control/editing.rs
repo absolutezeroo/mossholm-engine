@@ -342,13 +342,14 @@ pub(crate) fn edit_from_mouse(
     }
 }
 
-/// The item a press of use tells the server is used: one in hand that places no block and is not
-/// consumed.
+/// The item a press of use tells the server is used: one in hand that places no block and that the button is not held
+/// on (`consuming`): consumed, drawn or thrown.
 fn used_item(held: HotbarSlot, items: Option<&Items>) -> Option<ItemTypeId> {
     let item = held.item.filter(|_| held.block.is_none())?;
-    let consumed =
-        (items.and_then(|items| items.get(item))).is_some_and(|it| it.consumed.is_some());
-    (!consumed).then_some(item)
+    let kind = items.and_then(|items| items.get(item));
+    let held_on =
+        kind.is_some_and(|it| it.consumed.is_some() || it.drawn.is_some() || it.throws.is_some());
+    (!held_on).then_some(item)
 }
 
 /// Tells the server, once a press, that what is in hand was used on the block `at`, or on none

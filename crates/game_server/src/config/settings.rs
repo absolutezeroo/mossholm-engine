@@ -65,6 +65,10 @@ use crate::far::{
     FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
+use crate::flights::{
+    DEFAULT_PROJECTILES_MOVED_PER_TICK, DEFAULT_PROJECTILES_PER_PLAYER,
+    PROJECTILES_MOVED_PER_TICK_RANGE, PROJECTILES_PER_PLAYER_RANGE,
+};
 use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
@@ -1701,6 +1705,23 @@ server_settings! {
                  Range: {} to {}.",
                 STRIKE_REWIND_MS_RANGE.start(),
                 STRIKE_REWIND_MS_RANGE.end()
+            );
+        /// How many of one player fly at once (`flights.rs`, ADR 0106).
+        projectiles_per_player: u32 = DEFAULT_PROJECTILES_PER_PLAYER, range(PROJECTILES_PER_PLAYER_RANGE),
+            format!(
+                "The most projectiles of one player in the air: one more is not thrown, and nothing is\n\
+                 taken from them. 0: nobody throws any. Range: {} to {}.",
+                PROJECTILES_PER_PLAYER_RANGE.start(),
+                PROJECTILES_PER_PLAYER_RANGE.end()
+            );
+        /// How many fly at once, all of them moved at each tick (`flights.rs`).
+        projectiles_moved_per_tick: u32 = DEFAULT_PROJECTILES_MOVED_PER_TICK,
+            range(PROJECTILES_MOVED_PER_TICK_RANGE),
+            format!(
+                "The most projectiles in the air of the whole world, moved at each tick: one more is\n\
+                 not thrown. Range: {} to {}.",
+                PROJECTILES_MOVED_PER_TICK_RANGE.start(),
+                PROJECTILES_MOVED_PER_TICK_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

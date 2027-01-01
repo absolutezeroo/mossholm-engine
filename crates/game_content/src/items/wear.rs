@@ -100,6 +100,12 @@ pub struct UseCosts {
     pub work: u16,
     /// A blow of what `strikes` struck someone, however many at once: 1 without this.
     pub strike: u16,
+    /// It threw something, itself or what it `takes`, or was `drawn` and let go: 1 without this. Thrown itself, it is
+    /// worn before it leaves.
+    pub throw: u16,
+    /// A harm took something from its player while it was `drawn`: 0 without this. What resists all of a harm so wears
+    /// by none.
+    pub guard: u16,
     /// Worn, a harm took something from its player: by harm, `pack:name`, the nearest counting for the kinds of
     /// it, `{"mymod:blow": 1}`. Nothing for a harm it does not say.
     pub harmed: BTreeMap<String, u16>,
@@ -112,6 +118,8 @@ impl Default for UseCosts {
             told: 0,
             work: 1,
             strike: 1,
+            throw: 1,
+            guard: 0,
             harmed: BTreeMap::new(),
         }
     }

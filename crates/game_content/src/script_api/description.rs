@@ -697,6 +697,25 @@ pub const API: &[Module] = &[
                     PLACE_SLOT,
                 ],
             },
+            Event {
+                name: "released",
+                doc: "A player lets go of an item that is drawn (`drawn` in its file) after long enough \
+                      for it to do something. Heard once what it throws has left; not heard when nothing \
+                      could be thrown, nor for an item thrown without being drawn.",
+                fields: &[
+                    PLAYER,
+                    Field {
+                        name: "item",
+                        of: Type::One(Kind::Item),
+                        doc: "The item.",
+                    },
+                    Field {
+                        name: "power",
+                        of: Type::One(Kind::Count),
+                        doc: "How much of its power it had gathered, in percent, 1 to 100.",
+                    },
+                ],
+            },
         ],
         reads: &[
             Read {
@@ -2828,5 +2847,104 @@ pub const API: &[Module] = &[
                 ],
             },
         ],
+    },
+    Module {
+        name: "projectiles",
+        doc: "What flies: what items throw, and what a script launches. What one is, how it goes \
+              and what it does where it ends is a file of `projectiles/`.",
+        experimental: false,
+        events: &[Event {
+            name: "met",
+            doc: "Something that flew met a block or a body, or its time was over: heard once what its \
+                      file says of that is done, whoever threw it. One that is thrown back, or goes \
+                      through bodies, is heard each time. Many at once may leave some unheard.",
+            fields: &[
+                Field {
+                    name: "projectile",
+                    of: Type::One(Kind::Text),
+                    doc: "What flew, `pack:name`, a file of `projectiles/`.",
+                },
+                Field {
+                    name: "item",
+                    of: Type::Optional(Kind::Item),
+                    doc: "The item it was, or was drawn as, if one.",
+                },
+                Field {
+                    name: "by",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it is the blow of, when it is one's.",
+                },
+                Field {
+                    name: "at",
+                    of: Type::One(Kind::Pos),
+                    doc: "The cell it was in: in front of the block it met.",
+                },
+                Field {
+                    name: "block",
+                    of: Type::Optional(Kind::Pos),
+                    doc: "The cell of the block it met.",
+                },
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it met.",
+                },
+                Field {
+                    name: "creature",
+                    of: Type::Optional(Kind::Count),
+                    doc: "The id of the creature it met.",
+                },
+                Field {
+                    name: "ends",
+                    of: Type::One(Kind::Flag),
+                    doc: "Whether it flies no further.",
+                },
+            ],
+        }],
+        reads: &[],
+        commands: &[Command {
+            name: "launch",
+            doc: "Makes something fly, as its file says it does: nothing is taken from anyone, and \
+                      nothing is left to pick up. Refused past what the server lets fly, and where the \
+                      world is not loaded.",
+            takes: &[
+                Field {
+                    name: "projectile",
+                    of: Type::One(Kind::Text),
+                    doc: "What flies, `pack:name`, a file of `projectiles/`.",
+                },
+                Field {
+                    name: "yaw",
+                    of: Type::One(Kind::Amount),
+                    doc: "Which way, in degrees, as `players.yaw` gives it.",
+                },
+                Field {
+                    name: "pitch",
+                    of: Type::One(Kind::Amount),
+                    doc: "How far up, in degrees, as `players.pitch` gives it.",
+                },
+                Field {
+                    name: "speed",
+                    of: Type::One(Kind::Amount),
+                    doc: "In blocks a second, from 1 to 100.",
+                },
+                Field {
+                    name: "at",
+                    of: Type::Optional(Kind::Pos),
+                    doc: "From the middle of this cell; from the eyes of `by` when left out.",
+                },
+                Field {
+                    name: "by",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it is the blow of, whom it does not strike as it leaves; nobody's when \
+                              left out.",
+                },
+                Field {
+                    name: "item",
+                    of: Type::Optional(Kind::Item),
+                    doc: "What it is drawn as; as its file says when left out.",
+                },
+            ],
+        }],
     },
 ];

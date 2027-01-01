@@ -1,0 +1,7 @@
+// Drawn and thrown itself: the very stack flies, stays where it strikes and is picked up again, worn by one use.
+(
+    durability: (max: 120, costs: (throw: 1)),
+    projectile: "examples_hands:javelin",
+    drawn: (least_s: 0.3, full_s: 0.8),
+    throws: (speed: 28),
+)

@@ -58,6 +58,7 @@ struct Slots {
     uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
     consume: BTreeMap<InHand, Entry<super::ConsumeClip>>,
+    draw: BTreeMap<InHand, Entry<super::ConsumeClip>>,
     emote: BTreeMap<String, Entry<super::EmoteClip>>,
     status: BTreeMap<String, Entry<super::StatusClip>>,
     poise: BTreeMap<Poise, Entry<f32>>,
@@ -202,33 +203,18 @@ impl Load<'_> {
             let with = clip.with.clone();
             fill(&mut slots.hold, with, clip, &at, source, &mut self.errors);
         }
-        for mut clip in read.consume {
-            let at = format!("{}: consume with {}", source.file, clip.with);
-            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
-            self.clip_name(&at, clip.first_person.as_deref());
-            self.fade(&at, clip.fade_ms);
-            for particles in [&clip.particles, &clip.end_particles] {
-                self.particles(&at, particles);
-            }
-            for sounds in [&clip.sounds, &clip.end_sounds] {
-                self.sounds(&at, sounds);
-            }
-            let particles = (clip.end_particles.iter()).map(|one| (one.at_s, one.every_s));
-            let sounds = (clip.end_sounds.iter()).map(|one| (one.at_s, one.every_s));
-            if (particles.chain(sounds)).any(|(at_s, every_s)| at_s > 0.0 || every_s.is_some()) {
-                let message = "what comes at its end has no `at_s` nor `every_s`".to_owned();
+        for clip in read.consume {
+            self.held_in_use(("consume", source), clip, &mut slots.consume);
+        }
+        for clip in read.draw {
+            if !(clip.end_particles.is_empty() && clip.end_sounds.is_empty()) {
+                let at = format!("{}: draw with {}", source.file, clip.with);
+                let message = "`end_particles` and `end_sounds` are of what is consumed: what is let go says its own \
+                               as it flies"
+                    .to_owned();
                 self.error(&at, message);
             }
-            self.in_hand(&at, source, &clip.with);
-            let with = clip.with.clone();
-            fill(
-                &mut slots.consume,
-                with,
-                clip,
-                &at,
-                source,
-                &mut self.errors,
-            );
+            self.held_in_use(("draw", source), clip, &mut slots.draw);
         }
         for (name, mut clip) in read.emote {
             let at = format!("{}: emote `{name}`", source.file);
@@ -289,6 +275,34 @@ impl Load<'_> {
     }
 
     /// The item or the class an entry is for.
+    /// `clip`, an entry of the list `what`, plays while the item in hand is held in use: it goes in `slots`.
+    fn held_in_use(
+        &mut self,
+        (what, source): (&str, Source<'_>),
+        mut clip: super::ConsumeClip,
+        slots: &mut BTreeMap<InHand, Entry<super::ConsumeClip>>,
+    ) {
+        let at = format!("{}: {what} with {}", source.file, clip.with);
+        self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+        self.clip_name(&at, clip.first_person.as_deref());
+        self.fade(&at, clip.fade_ms);
+        for particles in [&clip.particles, &clip.end_particles] {
+            self.particles(&at, particles);
+        }
+        for sounds in [&clip.sounds, &clip.end_sounds] {
+            self.sounds(&at, sounds);
+        }
+        let particles = (clip.end_particles.iter()).map(|one| (one.at_s, one.every_s));
+        let sounds = (clip.end_sounds.iter()).map(|one| (one.at_s, one.every_s));
+        if (particles.chain(sounds)).any(|(at_s, every_s)| at_s > 0.0 || every_s.is_some()) {
+            let message = "what comes at its end has no `at_s` nor `every_s`".to_owned();
+            self.error(&at, message);
+        }
+        self.in_hand(&at, source, &clip.with);
+        let with = clip.with.clone();
+        fill(slots, with, clip, &at, source, &mut self.errors);
+    }
+
     fn in_hand(&mut self, at: &str, source: Source<'_>, with: &InHand) {
         if let InHand::Class(name) | InHand::Item(name) = with {
             self.named(at, source, name);
@@ -357,6 +371,7 @@ impl Load<'_> {
                 ("use", slots.uses.len(), MAX_HAND_CLIPS),
                 ("hold", slots.hold.len(), MAX_HAND_CLIPS),
                 ("consume", slots.consume.len(), MAX_HAND_CLIPS),
+                ("draw", slots.draw.len(), MAX_HAND_CLIPS),
                 ("emote", slots.emote.len(), MAX_EMOTES),
                 ("status", slots.status.len(), MAX_STATUS_CLIPS),
             ] {
@@ -372,6 +387,7 @@ impl Load<'_> {
                 uses: filled(slots.uses),
                 hold: filled(slots.hold),
                 consume: filled(slots.consume),
+                draw: filled(slots.draw),
                 emote: filled(slots.emote),
                 status: filled(slots.status),
                 poise: filled(slots.poise),

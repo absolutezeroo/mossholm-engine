@@ -1,0 +1,6 @@
+// Drawn, and what comes of it is a script's: `scripts/snare.luau`.
+(
+    durability: (max: 60, costs: (throw: 1)),
+    drawn: (least_s: 0.4, full_s: 1.5),
+    cooldown: (lasts_s: 1),
+)

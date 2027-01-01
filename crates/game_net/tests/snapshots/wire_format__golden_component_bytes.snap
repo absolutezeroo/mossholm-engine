@@ -40,6 +40,7 @@ PlayerAction { act: Nothing, broken: 0, used: 0, consumed: 0, struck: 0 } -> 00 
 PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200, used: 130, consumed: 7, struck: 9 } -> 01 ac 02 2d c8 82 07 09
 PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255, used: 255, consumed: 255, struck: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff ff ff ff
 PlayerAction { act: Consuming { since: 300, needed: 48 }, broken: 1, used: 2, consumed: 3, struck: 4 } -> 02 ac 02 30 01 02 03 04
+PlayerAction { act: Drawing { since: 300, needed: 30 }, broken: 1, used: 2, consumed: 3, struck: 4 } -> 03 ac 02 1e 01 02 03 04
 PlayerHand { item: None } -> 00
 PlayerHand { item: Some(ItemTypeId(300)) } -> 01 ac 02
 PlayerWorn [] -> 00

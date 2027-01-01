@@ -53,14 +53,15 @@ pub(crate) use containers::{ContainerBlocks, Containers};
 pub(crate) use containers::{follow_content, serve_containers};
 pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
+pub(crate) use given::Draws;
 pub use ids::ItemIds;
 pub(crate) use inside::Holders;
 #[cfg(test)]
 pub(crate) use lying::LyingStacks;
 pub use lying::OwedGives;
 pub(crate) use lying::{
-    Carrying, ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed, GroundView, Handled,
-    Lain, RestedStacks,
+    Aloft, Ammunition, Carrying, ChangesGives, DropsOnDeath, GivesJudge, Giving, GroundUsed,
+    GroundView, Handled, Lain, RestedStacks,
 };
 pub use movers::MoversLimits;
 pub(crate) use movers::{DEFAULT_MOVES_PER_TICK, MOVES_PER_TICK_RANGE};
@@ -208,6 +209,7 @@ fn held_stack(stored: StoredStack) -> (u16, HeldStack) {
     RoomStock,
     OwedUses,
     lying::Footing,
+    given::Draws,
     crate::gauges::ItemsGive,
     worn::WornToShow
 )]

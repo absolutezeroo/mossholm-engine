@@ -1,7 +1,8 @@
 //! The stacks that lie in the world, drawn and heard ([`crate::lying`], ADR 0091): each item as the hand
 //! holds it, by the same meshes ([`Drawn`]), upright, turning and going up and down over the ground, in as many
 //! copies as its stack is large. What the packs say of all that is a [`LyingLook`]: `assets/ui/lying.ron`, and
-//! `ground` in an item's own look.
+//! `ground` in an item's own look. What flies ([`crate::flying`], ADR 0106) is drawn the same way, its head where it goes,
+//! and so is a stack stuck in a block.
 //!
 //! An entity for each stack drawn, the nearest first ([`LyingSettings`]), its copies under it.
 
@@ -9,14 +10,15 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::item_looks::ItemDrawn;
 use game_content::lying_looks::LyingLook;
-use game_protocol::LyingId;
-use game_sim::Items;
-use game_voxel::ItemTypeId;
+use game_protocol::{FlightId, LyingId};
+use game_sim::{Items, LYING_HALF};
+use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS};
 
 use super::super::light::ItemInWorld;
 use super::moments::Moments;
 use super::shape::PICTURE_MIDDLE;
 use super::{Drawn, ItemLooks, Workshop, place, put};
+use crate::flying::Flights;
 use crate::lying::{Lying, LyingDid, LyingSettings};
 
 /// Where each copy is from the first, times how far apart they are.
@@ -40,6 +42,7 @@ const TAKEN_SIZE: f32 = 0.35;
 enum Of {
     Lies(LyingId),
     Flies(u32),
+    Flight(FlightId),
 }
 
 /// One stack as it was last drawn.
@@ -48,6 +51,8 @@ struct Shown {
     root: Entity,
     kind: ItemTypeId,
     copies: usize,
+    /// It points somewhere: drawn by itself, its head ahead.
+    points: bool,
 }
 
 /// The stacks drawn, and what each kind looks like on the ground.
@@ -100,12 +105,44 @@ impl OnTheGround {
             size: self.size(),
         };
         let mut at = place(game_content::item_looks::HandPlace::default(), own);
-        let middle = match self.drawn {
+        at.translation += Vec3::from(beside) * apart - at.rotation * (self.middle() * at.scale);
+        at
+    }
+
+    /// The one copy that is drawn of what points somewhere, in the space of its middle.
+    fn pointed(&self) -> Transform {
+        let flies = &self.look.flies;
+        let own = super::Held {
+            turn: flies.turn.unwrap_or_default(),
+            offset: [0.0; 3],
+            size: flies.size.unwrap_or(self.size()),
+        };
+        let mut at = place(game_content::item_looks::HandPlace::default(), own);
+        at.translation = -(at.rotation * (self.middle() * at.scale));
+        at
+    }
+
+    /// What flies at `at`, the way `ahead`, since `since_s` seconds; or what is stuck there, without them.
+    fn pointing(&self, at: Vec3, ahead: Vec3, since_s: Option<f32>) -> Transform {
+        let flies = &self.look.flies;
+        let size = flies.size.unwrap_or(self.size());
+        let back = ahead * (flies.back.unwrap_or(0.0) * size);
+        // Its right side stays level: it never rolls as its way bends.
+        let level = Vec3::Y.cross(-ahead).normalize_or(Vec3::X);
+        let over = Quat::from_mat3(&Mat3::from_cols(level, ahead, level.cross(ahead)));
+        let every_s = flies.turn_s.filter(|every_s| *every_s > 0.0);
+        let turned = since_s.zip(every_s).map_or(0.0, |(since_s, every_s)| {
+            (since_s / every_s).fract() * std::f32::consts::TAU
+        });
+        Transform::from_translation(at - back).with_rotation(over * Quat::from_rotation_x(-turned))
+    }
+
+    /// The middle of what it is drawn from.
+    fn middle(&self) -> Vec3 {
+        match self.drawn {
             DrawnAs::Upright => PICTURE_MIDDLE,
             DrawnAs::Block => Vec3::ZERO,
-        };
-        at.translation += Vec3::from(beside) * apart - at.rotation * (middle * at.scale);
-        at
+        }
     }
 
     /// The stack on the ground at `feet`, `at_s` seconds after the start; `phase`: a share of a turn that
@@ -130,9 +167,19 @@ struct Wanted {
     of: Of,
     kind: ItemTypeId,
     count: u16,
-    feet: Vec3,
+    /// The middle of its bottom; of what points somewhere, its middle.
+    at: Vec3,
+    way: Way,
+}
+
+/// How a stack is where it is.
+#[derive(Clone, Copy)]
+enum Way {
+    Lies,
     /// How far it is on its way to who takes it, 0 to 1, and where that is.
-    flies: Option<(f32, Vec3)>,
+    Taken(f32, Vec3),
+    /// Where it points, and for how many seconds it has flown; `None`: it is stuck.
+    Points(Vec3, Option<f32>),
 }
 
 /// Draws the nearest stacks: makes and removes their entities, and places them.
@@ -143,8 +190,9 @@ pub(super) fn draw_lying(
         Option<Res<'_, Items>>,
     ),
     cameras: Query<'_, '_, &GlobalTransform, With<Camera3d>>,
-    (mut lying, mut shown, mut drawn): (
+    (mut lying, flights, mut shown, mut drawn): (
         ResMut<'_, Lying>,
+        Res<'_, Flights>,
         ResMut<'_, ShownLying>,
         ResMut<'_, Drawn>,
     ),
@@ -165,6 +213,7 @@ pub(super) fn draw_lying(
     let looks = &mut shown.looks;
     let kinds = lying.drawn().map(|(_, lies, _)| lies.kind);
     let kinds = kinds.chain(lying.flying().map(|(_, flies)| flies.kind));
+    let kinds = kinds.chain(flights.drawn().map(|(_, flies)| flies.kind));
     for kind in kinds {
         if !looks.contains_key(&kind)
             && let Some(found) = OnTheGround::new(kind, &items, &workshop.looks)
@@ -177,27 +226,36 @@ pub(super) fn draw_lying(
         look.and_then(|one| one.look.taken_s).unwrap_or(0.0)
     };
     lying.arrive(taken_s);
+    let half = LYING_HALF as f32 / SUB_BLOCK_UNITS as f32;
     let mut wanted: Vec<Wanted> = lying
         .drawn()
         .map(|(id, lies, feet)| Wanted {
             of: Of::Lies(id),
             kind: lies.kind,
             count: lies.count,
-            feet,
-            flies: None,
+            // Its box is beside the block it is stuck in, whose side it reaches.
+            at: feet + (lies.points).map_or(Vec3::ZERO, |points| (Vec3::Y + points) * half),
+            way: (lies.points).map_or(Way::Lies, |points| Way::Points(points, None)),
         })
         .chain(lying.flying().map(|(number, flies)| Wanted {
             of: Of::Flies(number),
             kind: flies.kind,
             count: flies.count,
-            feet: flies.from,
+            at: flies.from,
             // Not there yet, so it takes some time.
-            flies: Some((flies.since_s / taken_s(flies.kind), flies.to)),
+            way: Way::Taken(flies.since_s / taken_s(flies.kind), flies.to),
         }))
-        .filter(|one| one.feet.distance_squared(eye) <= settings.distance * settings.distance)
+        .chain(flights.drawn().map(|(id, flies)| Wanted {
+            of: Of::Flight(id),
+            kind: flies.kind,
+            count: 1,
+            at: flies.at,
+            way: Way::Points(flies.ahead, Some(flies.since_s)),
+        }))
+        .filter(|one| one.at.distance_squared(eye) <= settings.distance * settings.distance)
         .collect();
     if wanted.len() > settings.most {
-        let far = |one: &Wanted| one.feet.distance_squared(eye);
+        let far = |one: &Wanted| one.at.distance_squared(eye);
         wanted.select_nth_unstable_by(settings.most, |one, other| far(one).total_cmp(&far(other)));
         wanted.truncate(settings.most);
     }
@@ -208,16 +266,27 @@ pub(super) fn draw_lying(
         let Some(ground) = looks.get(&one.kind) else {
             continue;
         };
-        let copies = ground.look.copies_of(one.count);
-        let mut root = ground.root(one.feet, time.elapsed_secs(), phase(one.of));
-        if let Some((gone, to)) = one.flies {
-            // Slowly at first.
-            root.translation = root.translation.lerp(to, gone * gone);
-            root.scale = Vec3::splat(1.0 + (TAKEN_SIZE - 1.0) * gone);
-        }
+        let points = matches!(one.way, Way::Points(..));
+        let copies = if points {
+            1
+        } else {
+            ground.look.copies_of(one.count)
+        };
+        let lies = || ground.root(one.at, time.elapsed_secs(), phase(one.of));
+        let root = match one.way {
+            Way::Lies => lies(),
+            Way::Taken(gone, to) => {
+                let mut root = lies();
+                // Slowly at first.
+                root.translation = root.translation.lerp(to, gone * gone);
+                root.scale = Vec3::splat(1.0 + (TAKEN_SIZE - 1.0) * gone);
+                root
+            }
+            Way::Points(ahead, since_s) => ground.pointing(one.at, ahead, since_s),
+        };
         let before = shown.stacks.remove(&one.of);
         if let Some(before) = before {
-            if before.kind == one.kind && before.copies == copies {
+            if (before.kind, before.copies, before.points) == (one.kind, copies, points) {
                 // Not there yet in the frame after it is made.
                 if let Ok(mut place) = places.get_mut(before.root) {
                     *place = root;
@@ -230,8 +299,8 @@ pub(super) fn draw_lying(
         if made == IN_A_FRAME {
             continue;
         }
-        let built = drawn.items.entry(one.kind).or_insert_with(|| {
-            let built = workshop.build(one.kind);
+        let built = drawn.items.entry((one.kind, None)).or_insert_with(|| {
+            let built = workshop.build(one.kind, None);
             if built.is_none() {
                 debug!("{:?} has no look: nothing is drawn of it", one.kind);
             }
@@ -245,18 +314,18 @@ pub(super) fn draw_lying(
             .spawn((root, Visibility::default(), ItemInWorld))
             .id();
         for number in 0..copies {
-            put(
-                &mut commands,
-                entity,
-                entity,
-                look.clone(),
-                ground.copy(number),
-            );
+            let place = if points {
+                ground.pointed()
+            } else {
+                ground.copy(number)
+            };
+            put(&mut commands, entity, entity, look.clone(), place);
         }
         let now = Shown {
             root: entity,
             kind: one.kind,
             copies,
+            points,
         };
         still.insert(one.of, now);
     }
@@ -267,14 +336,24 @@ pub(super) fn draw_lying(
 
 /// A share of a turn for `of`: stacks side by side do not turn together.
 fn phase(of: Of) -> f32 {
-    let (Of::Lies(LyingId(number)) | Of::Flies(number)) = of;
+    let (Of::Lies(LyingId(number)) | Of::Flies(number) | Of::Flight(FlightId(number))) = of;
     // Its bits spread by the golden ratio, then one of 65,536 shares.
     let spread = number.wrapping_mul(0x9E37_79B9) >> 16;
     spread as f32 / 65_536.0
 }
 
-/// Starts the sounds and the particles of what happened to stacks.
-pub(super) fn give(lying: Res<'_, Lying>, shown: Res<'_, ShownLying>, mut moments: Moments<'_>) {
+/// Starts the sounds and the particles of what happened to stacks, and of what leaves to fly.
+pub(super) fn give(
+    (lying, flights): (Res<'_, Lying>, Res<'_, Flights>),
+    shown: Res<'_, ShownLying>,
+    mut moments: Moments<'_>,
+) {
+    for (kind, at) in &flights.left {
+        let look = shown.looks.get(kind).map(|ground| &ground.look);
+        if let Some(moment) = look.and_then(|look| look.flies.leaves.as_ref()) {
+            moments.start(moment, *at);
+        }
+    }
     for one in &lying.happened {
         let Some(ground) = shown.looks.get(&one.kind) else {
             continue;
@@ -331,6 +410,54 @@ mod tests {
         let half = std::f32::consts::FRAC_1_SQRT_2;
         let up = copy.rotation * Vec3::new(0.0, half, -half);
         assert!((up - Vec3::Y).length() < 1e-5, "{up}");
+    }
+
+    /// Its head goes where it does, whatever the way: a picture's corner is just ahead of the place where it is.
+    #[test]
+    fn what_flies_has_its_head_ahead() {
+        let look = LyingLook {
+            size: Some(0.5),
+            flies: game_content::lying_looks::FliesLook {
+                back: Some(0.5),
+                ..Default::default()
+            },
+            ..LyingLook::default()
+        };
+        let one = ground(DrawnAs::Upright, look);
+        let at = Vec3::new(3.0, 4.0, 5.0);
+        for ahead in [
+            Vec3::X,
+            Vec3::Y,
+            Vec3::NEG_Y,
+            Vec3::NEG_Z,
+            Vec3::new(1.0, -2.0, 0.5).normalize(),
+        ] {
+            let root = one.pointing(at, ahead, Some(1.0));
+            assert!(root.is_finite() && (root.rotation * Vec3::Y - ahead).length() < 1e-5);
+            let head = PICTURE_MIDDLE + Vec3::Y * 0.5;
+            let head = (root * one.pointed()).transform_point(head);
+            assert!((head - at).length() < 1e-5, "{ahead}: {head}");
+        }
+    }
+
+    /// Turning over, it does so about its own middle.
+    #[test]
+    fn what_turns_over_does_so_about_its_middle() {
+        let look = LyingLook {
+            flies: game_content::lying_looks::FliesLook {
+                turn_s: Some(1.0),
+                ..Default::default()
+            },
+            ..LyingLook::default()
+        };
+        let one = ground(DrawnAs::Upright, look);
+        let [first, later] =
+            [0.0, 0.25].map(|since_s| one.pointing(Vec3::ONE, Vec3::X, Some(since_s)));
+        for root in [first, later] {
+            let middle = (root * one.pointed()).transform_point(PICTURE_MIDDLE);
+            assert!((middle - Vec3::ONE).length() < 1e-5, "{middle}");
+        }
+        assert!((later.rotation * Vec3::Y).dot(Vec3::X).abs() < 1e-5);
     }
 
     /// It never goes into the ground, and goes no higher than what the packs say.

@@ -1,0 +1,5 @@
+// A shield: held in use, it takes most of what blows and arrows do, and is worn by one use for each harm it eased.
+(
+    durability: (max: 200, costs: (guard: 1, throw: 0)),
+    drawn: (least_s: 0, full_s: 0.3, gives: ["examples_hands:guarded"]),
+)

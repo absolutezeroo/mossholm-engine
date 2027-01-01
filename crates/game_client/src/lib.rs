@@ -19,6 +19,7 @@ mod debug;
 mod debug_options;
 mod emotes;
 mod fields;
+mod flying;
 mod happened;
 mod hud;
 mod input;
@@ -349,6 +350,7 @@ fn assemble(
     ))
     .add_plugins((
         sounds::plugin,
+        flying::plugin,
         creatures::plugin,
         player::plugin,
         debug::plugin,

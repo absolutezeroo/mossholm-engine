@@ -1,5 +1,6 @@
-// What a hand does with an item, each thing shown by one that a second pack brings: a tool of two classes, and an item
-// that says how it places its block. An add-on, loaded beside the game only when `packs` of server.ron, or of a world,
+// What a hand does with an item, each thing shown by one that a second pack brings: a tool of two classes, an item that
+// says how it places its block; a javelin drawn and thrown itself, a ball that bounces, a shield, and a wand whose
+// release a script makes something of (`cargo xtask mod-test examples_hands`). An add-on, loaded beside the game only when `packs` of server.ron, or of a world,
 // names it.
 (
     id: "examples_hands",

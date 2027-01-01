@@ -228,6 +228,12 @@ pub enum WorldToClient {
     /// striking a player it aims at or mining what is behind; the server judges each blow by its own rule. Decoding
     /// refuses what is neither.
     PlayersHarmPlayers(bool),
+    /// What flies in the chunks the client holds (ADR 0106, protocol v82): each one as it leaves or as it comes into one of
+    /// them, then its end, to whoever was told of it. Decoding checks the count of events: the client ignores the end of
+    /// one it was not told of, one whose projectile its registry has not, and bounds how many it keeps.
+    Flights {
+        events: BoundedList<crate::FlightEvent, { crate::MAX_FLIGHT_EVENTS }>,
+    },
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.

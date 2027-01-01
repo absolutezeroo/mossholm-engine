@@ -508,7 +508,7 @@ impl Floor<'_> {
             match change {
                 LyingChange::Came { at, body, lifetime } => {
                     let source = Some(LyingSource::Script);
-                    self.comes(at, (body, lifetime), (source, None), items, saves);
+                    self.comes(at, (body, None, lifetime), (source, None), items, saves);
                 }
                 LyingChange::Left {
                     id,

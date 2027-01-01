@@ -1,0 +1,15 @@
+// The recipe `mossholm_survival:bow` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        " SL",
+        "S L",
+        " SL",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:stick"),
+        "L": (item: "mossholm_survival:leather"),
+    },
+    gives: [(item: "mossholm_survival:bow")],
+    group: "tools",
+)

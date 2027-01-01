@@ -246,7 +246,7 @@ fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
 }
 
 /// Tells every client what happened near its player since the last tick.
-pub(super) fn tell_creatures(
+pub(crate) fn tell_creatures(
     (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
     (sessions, interest): (Res<'_, Sessions>, Res<'_, PlayerInterest>),
     mut creatures: ResMut<'_, Creatures>,

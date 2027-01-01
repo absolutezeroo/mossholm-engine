@@ -280,6 +280,7 @@ fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
         ("use", r#"clip: "a", contact: 0.1"#),
         ("hold", r#"clip: "a""#),
         ("consume", r#"clip: "a""#),
+        ("draw", r#"clip: "a""#),
     ] {
         let mut one = base();
         let file = format!(r#"(character: "base:player", {what}: [({entry}), ({entry})])"#);
@@ -337,6 +338,10 @@ fn each_rule_of_a_file_is_told() {
         (
             hand(r#"consume: [(clip: "a", end_sounds: [(sound: "base:a", at_s: 1.0)])]"#),
             "has no `at_s`",
+        ),
+        (
+            hand(r#"draw: [(clip: "a", end_sounds: [(sound: "base:a")])]"#),
+            "as it flies",
         ),
         (
             hand(r#"consume: [(clip: "a", end_particles: [(effect: "base:a", every_s: 1.0)])]"#),

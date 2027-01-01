@@ -698,6 +698,21 @@ As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures
 
 ## C7: thrown and drawn
 
+**Written 2026-12-31, ADR 0106** (protocol 82, content hash 43, script API 0.32.0; `content/examples_hands`, the quiver of `content/examples_worn`, the bow
+of the game). As written, it says this, which the plan left open or had otherwise:
+
+- What cannot throw for want of ammunition is refused by the server, which tells the client nothing: its own player sees it drawn for a second
+  at most, then lowered. The others never do. The client knows what its player carries, not what is in the bags that supply.
+- What the first bow finds beside the hand comes first, then the other slots in their order, then the worn holders that say `supplies`.
+- `goes_through` of blocks is `through`, a list of names and tags of the projectile, whatever `on_block` says. A block goes nowhere by data: a script puts one
+  where a flight met something (`projectiles.on_met`, `examples_hands/scripts/snare.luau`).
+- "Struck by a harm that says so" lets go of nothing yet: no harm says it.
+- A harm that takes something while an item is drawn wears it by `costs.guard`, 0 without it. Let go, an item without `throws` costs
+  `costs.throw`, as one that throws.
+- What only `throws` goes once for each press of the button, held or not.
+- A player is asked of no script before it draws or throws, nor before a flight strikes (`MS-27`).
+- Two flights do not meet, and one does not meet what lies.
+
 ```ron
 // items/bow.ron
 (

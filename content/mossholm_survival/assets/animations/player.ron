@@ -40,6 +40,10 @@
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_slowness")),
         (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_swiftness")),
     ],
+    draw: [
+        (clip: "aim", first_person: "aim_fp", fade_ms: 120),
+        (clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120, with: item("mossholm_survival:bow")),
+    ],
     emote: {
         "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true, particles: [(effect: "mossholm_survival:confetti", from: "hand_r", at_s: 0.4), (effect: "mossholm_survival:confetti", from: "hand_l", at_s: 0.4)]),
         "mossholm_survival:dance": (clip: "dance", fade_ms: 250),

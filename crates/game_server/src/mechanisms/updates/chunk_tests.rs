@@ -120,6 +120,8 @@ fn every_rule_goes_where_it_is_read() {
         held: _,
         holders: _,
         striking: _,
+        projectiles: _,
+        thrown: _,
         lying: _,
         noises: _,
         daylight: _,

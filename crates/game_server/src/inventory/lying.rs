@@ -12,6 +12,7 @@ mod gives;
 mod moved;
 mod owed;
 mod scripted;
+mod shot;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU8, NonZeroU16};
@@ -39,7 +40,7 @@ use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, LyingRules, LyingSource, Taking, step};
+use crate::lying::{Lies, Lying, LyingLimits, LyingRules, LyingSource, Stuck, Taking, step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
@@ -53,6 +54,7 @@ pub(super) use moved::{Lifted, casting};
 pub use owed::OwedGives;
 pub(super) use scripted::LyingChange;
 pub(crate) use scripted::{GroundView, Lain};
+pub(crate) use shot::{Aloft, Ammunition};
 
 /// How many whose time is over go in one tick.
 const ENDED_PER_TICK: usize = 64;
@@ -233,7 +235,7 @@ impl Floor<'_> {
             left = true;
             let (body, lifetime) = lies(self, &held);
             let at = (chunk, to.slot);
-            self.comes(at, (body, lifetime), (source, None), items, saves);
+            self.comes(at, (body, None, lifetime), (source, None), items, saves);
         }
         if left {
             inventory.revision = inventory.revision.wrapping_add(1);
@@ -266,7 +268,7 @@ impl Floor<'_> {
         let lifetime = self.lifetime(&item, self.limits.lifetime);
         let source = Some(LyingSource::Player);
         let from = (source, Some(thrower));
-        let id = self.comes((chunk, slot), (body, lifetime), from, items, saves)?;
+        let id = self.comes((chunk, slot), (body, None, lifetime), from, items, saves)?;
         let cell = body.cell();
         Some(Handled {
             id,
@@ -287,7 +289,7 @@ impl Floor<'_> {
     fn comes(
         &mut self,
         (chunk, slot): (ChunkPos, u16),
-        (body, lifetime): (LyingBody, Option<u64>),
+        (body, stuck, lifetime): (LyingBody, Option<Stuck>, Option<u64>),
         (source, thrower): (Option<LyingSource>, Option<PlayerId>),
         items: &ItemRegistry,
         saves: &mut ChunkSaves,
@@ -308,6 +310,7 @@ impl Floor<'_> {
             thrower: thrower.map(|thrower| (thrower, now.saturating_add(taking.thrower_after))),
             within: taking.within,
             source,
+            stuck,
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -427,7 +430,9 @@ impl Floor<'_> {
                 continue;
             };
             record_place(saves, &lies, self.now);
-            let within = (self.held(id)).and_then(|(_, held)| self.joins_within(&held.name));
+            // One that is stuck stays by itself.
+            let within = (self.held(id).filter(|_| lies.stuck.is_none()))
+                .and_then(|(_, held)| self.joins_within(&held.name));
             let around = grown(lies.body.aabb(), within.unwrap_or(0), 0);
             let others = within.map(|_| {
                 let (low, high) = (around.min.block(), around.max.block());
@@ -590,6 +595,7 @@ impl Floor<'_> {
                 within: self.taking(&stack.name).within,
                 // Not written with it.
                 source: None,
+                stuck: None,
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {

@@ -138,6 +138,13 @@ pub enum Act {
         /// Ticks it takes.
         needed: u16,
     },
+    /// What it holds, an item that is drawn (ADR 0106), for as long as it likes.
+    Drawing {
+        /// The server's tick it was started at: another one is another start.
+        since: u32,
+        /// Ticks until it has all its power.
+        needed: u16,
+    },
 }
 
 impl Act {
@@ -150,6 +157,7 @@ impl Act {
     pub fn shows_at(self, tick: Tick) -> bool {
         match self {
             Self::Nothing => false,
+            Self::Drawing { .. } => true,
             Self::Mining { since, needed } | Self::Consuming { since, needed } => {
                 let most = u32::from(needed).saturating_add(Self::MINING_KEPT_TICKS);
                 tick.0.saturating_sub(since) <= most
@@ -165,6 +173,14 @@ impl Act {
                 since: now.0,
                 needed,
             },
+        }
+    }
+
+    /// Drawing since `now` what takes `needed` ticks to its full power.
+    pub fn drawing(now: Tick, needed: u32) -> Self {
+        Self::Drawing {
+            since: now.0,
+            needed: u16::try_from(needed).unwrap_or(u16::MAX),
         }
     }
 

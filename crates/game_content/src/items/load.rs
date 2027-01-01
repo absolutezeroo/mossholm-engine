@@ -10,12 +10,13 @@ use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use super::{
-    AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, Durability, FuelItems,
-    FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
+    AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, DrawnRules, Durability,
+    FuelItems, FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
     LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, Placing,
-    PouringItems, PoursRules, StrikesRules, StrikingItems, TaggedBlocks, UseCosts, WornRules,
-    check, holders::HolderRules, places::PlacesSection,
+    PouringItems, PoursRules, StrikesRules, StrikingItems, ThrownItems, ThrowsRules, UseCosts,
+    WornRules, check, holders::HolderRules, places::PlacesSection,
 };
+use crate::block_names::TaggedBlocks;
 use crate::gauges::may_name;
 use crate::{ContentError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -68,6 +69,15 @@ struct ItemFile {
     /// How its player strikes others with it, by the button that breaks: a weapon. Without this, as with a bare hand.
     #[serde(default)]
     strikes: Option<StrikesRules>,
+    /// Its use is held to gather power and does something as it is let go: `throws`, or what scripts make of it.
+    #[serde(default)]
+    drawn: Option<DrawnRules>,
+    /// What flies from the hand by its use.
+    #[serde(default)]
+    throws: Option<ThrowsRules>,
+    /// What it is while it flies, `pack:name`, a file of `projectiles/`: thrown itself, or taken by what `throws`.
+    #[serde(default)]
+    projectile: Option<String>,
     /// The stacks one of it holds, as a container does, and what goes in. It stacks to 1.
     #[serde(default)]
     holds: Option<HoldsSection>,
@@ -115,6 +125,9 @@ struct HoldsSection {
     /// carries or wears it. What does not fit goes where it would without it.
     #[serde(default)]
     collects: bool,
+    /// Whether what `throws` takes what is inside, after what its player carries: while it is worn in its slot.
+    #[serde(default)]
+    supplies: bool,
     /// The screen, `pack:name` (files of `screens/`), that its use in hand opens on what is inside: its groups
     /// `from: Held` show the first stacks, no more than `slots`. No script is told of that use. Not for an item
     /// that is `consumed`, `places` a block, `pours` or is worn `by_use`. Without this, only scripts take out what
@@ -198,6 +211,7 @@ pub(crate) struct ItemRules {
     pub pouring: PouringItems,
     pub held: HeldItems,
     pub holders: HolderItems,
+    pub thrown: ThrownItems,
     /// Without the bare hand, which is no item ([`load_hand`]).
     pub striking: StrikingItems,
 }
@@ -233,6 +247,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut held = HeldItems::default();
     let mut holders = HolderItems::default();
     let mut striking: BTreeMap<String, StrikesRules> = BTreeMap::new();
+    let mut thrown = ThrownItems::default();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -275,6 +290,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     accepts: holds.accepts.take(),
                     rejects: std::mem::take(&mut holds.rejects),
                     collects: holds.collects,
+                    supplies: holds.supplies,
                     screen: holds.screen.take(),
                 };
                 let mut wrong = rules.problems();
@@ -344,6 +360,47 @@ pub(crate) fn load_items<S: AsRef<str>>(
                     });
                 }
                 striking.insert(name.clone(), rules.clone());
+            }
+            let used = [
+                (rules_of_use.is_some(), "is `consumed`"),
+                (pouring.contains_key(&name), "`pours`"),
+                (read.places.is_some(), "`places` a block"),
+                (items.contains_key(&name), "places the block of its name"),
+                (held.worn_by_use(&name), "is worn `by_use`"),
+                (holders.screen(&name).is_some(), "opens a `screen`"),
+            ];
+            let mut wrong = thrown_problems(&name, &read, pack.manifest);
+            if read.drawn.is_some() || read.throws.is_some() {
+                let section = if read.drawn.is_some() {
+                    "drawn"
+                } else {
+                    "throws"
+                };
+                wrong.extend(
+                    (used.iter().filter(|(does, _)| *does))
+                        .map(|(_, what)| (section, format!("it {what}: one use for one item"))),
+                );
+            }
+            errors.extend(
+                wrong
+                    .into_iter()
+                    .map(|(section, problem)| ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadThrown {
+                            name: name.clone(),
+                            section,
+                            problem,
+                        },
+                    }),
+            );
+            if let Some(rules) = &read.drawn {
+                held.drawn.insert(name.clone(), rules.clone());
+            }
+            if let Some(rules) = &read.throws {
+                thrown.throws.insert(name.clone(), rules.clone());
+            }
+            if let Some(projectile) = read.projectile.take() {
+                thrown.projectile.insert(name.clone(), projectile);
             }
             let harmed = (read.durability.iter()).flat_map(|wears| wears.costs.harmed.keys());
             for harm in harmed {
@@ -460,6 +517,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
             pouring: PouringItems(pouring),
             held,
             holders,
+            thrown,
             striking: StrikingItems {
                 items: striking,
                 hand: None,
@@ -467,6 +525,33 @@ pub(crate) fn load_items<S: AsRef<str>>(
         },
         joins,
     }
+}
+
+/// What the item `name` of `pack` says of what it throws that cannot be, each with the section that does.
+fn thrown_problems(
+    name: &str,
+    read: &ItemFile,
+    pack: &PackManifest,
+) -> Vec<(&'static str, String)> {
+    let mut found = Vec::new();
+    let drawn = read.drawn.iter().flat_map(|rules| rules.problems(pack));
+    found.extend(drawn.map(|problem| ("drawn", problem)));
+    if let Some(rules) = &read.throws {
+        found.extend((rules.problems(pack).into_iter()).map(|problem| ("throws", problem)));
+        if rules.takes.is_none() && read.projectile.is_none() {
+            let problem = "it is thrown itself, and has no `projectile` to fly as";
+            found.push(("throws", problem.to_owned()));
+        }
+        // It would leave with what is inside, which nothing destroys.
+        if rules.takes.is_none() && read.holds.is_some() {
+            found.push(("throws", format!("`{name}` holds stacks: it is not thrown")));
+        }
+    }
+    if let Some(projectile) = &read.projectile {
+        let problem = may_name(pack, "projectile", projectile).err();
+        found.extend(problem.map(|problem| ("projectile", problem)));
+    }
+    found
 }
 
 /// How a bare hand strikes, by the `hand.ron` of the pack in `dir`: `files` holds it alone, or nothing. A game's
@@ -518,6 +603,8 @@ fn wear_problems(
         told,
         work,
         strike,
+        throw,
+        guard,
         harmed,
     } = &durability.costs;
     let at_end = durability.at_end();
@@ -526,6 +613,8 @@ fn wear_problems(
         (told, "use"),
         (work, "work"),
         (strike, "strike"),
+        (throw, "throw"),
+        (guard, "guard"),
     ];
     let harms = harmed.iter().map(|(harm, cost)| (cost, harm.as_str()));
     for (cost, of) in costs.into_iter().chain(harms) {
@@ -538,6 +627,14 @@ fn wear_problems(
     }
     if item.strikes.is_none() && *strike != UseCosts::default().strike {
         problems.push("`strike` is the cost of what `strikes`, which it does not".to_owned());
+    }
+    let let_go = item.throws.is_some() || item.drawn.is_some();
+    if !let_go && *throw != UseCosts::default().throw {
+        let message = "`throw` is the cost of what `throws` or is `drawn`, which it does not";
+        problems.push(message.to_owned());
+    }
+    if item.drawn.is_none() && *guard != UseCosts::default().guard {
+        problems.push("`guard` is the cost of what is `drawn`, which it is not".to_owned());
     }
     if item.consumed.is_some() && *at_end != AtEnd::Gone {
         problems.push("one that is `consumed` is `gone` at its end: see its `leaves`".to_owned());
@@ -619,6 +716,10 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
         consumed: None,
         cooldown,
         strikes: file.strikes.map(|rules| rules.told()),
+        drawn: file.drawn.map(|rules| rules.told()),
+        throws: file.throws.map(|rules| rules.told()),
+        // Known once the projectiles are read.
+        projectile: None,
         holds: file.holds.map(|holds| Holds {
             slots: holds.slots,
             per_slot: holds.per_slot,

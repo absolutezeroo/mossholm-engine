@@ -67,7 +67,7 @@ use super::assets::CharacterKit;
 use super::spawn::CharacterModel;
 use super::statuses::held;
 use crate::local_player::{LocalHand, LocalPlayer};
-use crate::net::players::smoothing::{Body, OtherPlayer};
+use crate::net::players::smoothing::{Body, DrawnAct, OtherPlayer};
 use crate::player::camera::{OrbitCamera, Steps};
 use crate::player::control::{Consuming, Mining, Striking, UnderWay};
 use crate::terrain::fall::Falls;
@@ -559,7 +559,7 @@ struct Arm {
     swing: Option<usize>,
     /// The clip it carries its item with, for [`Clips::hold`].
     hold: Option<usize>,
-    /// The clip it consumes its item with, for [`Clips::consume`].
+    /// The clip it consumes or draws its item with, for [`Clips::consume`].
     consumes: Option<Playing>,
 }
 
@@ -613,17 +613,21 @@ impl Arm {
         }
     }
 
-    /// This, consuming `item` for `elapsed` seconds since the start `since`.
-    fn consuming(
-        self,
-        consumed: Option<(u32, f32)>,
-        item: Option<&ItemType>,
-        clips: &Clips,
-    ) -> Self {
-        let consumes = consumed.and_then(|(since, elapsed)| {
+    /// This, consuming or drawing `item` as `held` says. What is drawn goes from the start of its clip to its end in the
+    /// time it takes to have all its power, and stays there.
+    fn consuming(self, held: Option<Mined>, item: Option<&ItemType>, clips: &Clips) -> Self {
+        let consumes = held.and_then(|held| {
+            let item = item?;
+            let place = clips.consume_with(item)?;
+            let elapsed = if item.drawn.is_some() {
+                let share = (held.elapsed / held.needed.max(1.0 / TICK_HZ as f32)).min(1.0);
+                share * clips.consume(place)?.clip.length()
+            } else {
+                held.elapsed
+            };
             Some(Playing {
-                place: clips.consume_with(item?)?,
-                since,
+                place,
+                since: held.start,
                 elapsed,
                 ended: false,
             })
@@ -669,11 +673,7 @@ impl LocalArm<'_, '_> {
         let items = self.items.as_deref();
         let of = |item: Option<ItemTypeId>| items?.0.get(item?);
         let consuming = self.consuming.as_deref();
-        let consumed = consuming.and_then(|consuming| {
-            let under_way = consuming.under_way(**tick)?;
-            let ticks = under_way.spent as f32 + self.fixed.overstep_fraction();
-            Some((under_way.start, ticks / second))
-        });
+        let consumed = consuming.and_then(|consuming| consuming.under_way(**tick));
         let arm = Arm::new(mined, struck, of(mining.item()), of(hand.item), clips);
         let arm = arm.striking(
             blow.map(fits),
@@ -684,7 +684,11 @@ impl LocalArm<'_, '_> {
             of(hand.item),
             clips,
         );
-        arm.consuming(consumed, of(consuming.and_then(Consuming::item)), clips)
+        arm.consuming(
+            consumed.map(fits),
+            of(consuming.and_then(Consuming::item)),
+            clips,
+        )
     }
 
     /// The emote this client's player plays, whose body is in `state`: as the server says, but for a
@@ -702,22 +706,17 @@ impl LocalArm<'_, '_> {
     /// What the arm of `other` does, as [`Self::read`].
     fn of_other(&self, other: &OtherPlayer, clips: &Clips) -> Arm {
         let second = TICK_HZ as f32;
-        let mined = other.mining().map(|mining| Mined {
-            start: mining.start,
-            elapsed: mining.elapsed as f32 / second,
-            needed: f32::from(mining.needed) / second,
-        });
+        let fits = |act: DrawnAct| Mined {
+            start: act.start,
+            elapsed: act.elapsed as f32 / second,
+            needed: f32::from(act.needed) / second,
+        };
+        let mined = other.mining().map(fits);
         let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
-        let consumed =
-            (other.consuming()).map(|consumed| (consumed.start, consumed.elapsed as f32 / second));
-        let blow = other.striking().map(|blow| Mined {
-            start: blow.start,
-            elapsed: blow.elapsed as f32 / second,
-            needed: f32::from(blow.needed) / second,
-        });
+        let blow = other.striking().map(fits);
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
             .striking(blow, (other.landed(), other.blow_number()), item, clips)
-            .consuming(consumed, item, clips)
+            .consuming(other.consuming().map(fits), item, clips)
     }
 }
 

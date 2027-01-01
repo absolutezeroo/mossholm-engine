@@ -262,7 +262,7 @@ fn a_block_put_beside_it_only_moves_its_edge() {
     }
     let across = SubBlockPos::new(U - 100, 0, U / 2);
     let (body, _) = settle(&world, LyingBody::still(across));
-    assert_eq!(body.at, SubBlockPos::new(U - HALF_WIDTH, 0, U / 2));
+    assert_eq!(body.at, SubBlockPos::new(U - LYING_HALF, 0, U / 2));
 }
 
 #[test]

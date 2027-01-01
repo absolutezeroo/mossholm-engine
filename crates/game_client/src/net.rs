@@ -33,7 +33,7 @@ pub(crate) use server_files::{ServerFiles, SessionFolder};
 
 pub use world_sync::ChunkRevisions;
 pub use world_sync::WorldInbox;
-pub(crate) use world_sync::{BreaksTold, LyingTold, ParticlesTold, SoundsTold};
+pub(crate) use world_sync::{BreaksTold, FlightsTold, LyingTold, ParticlesTold, SoundsTold};
 
 #[cfg(test)]
 mod tests;

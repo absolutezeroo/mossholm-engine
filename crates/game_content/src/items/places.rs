@@ -1,7 +1,7 @@
 //! The `places` section of an item file (ADR 0023): the block it puts down, and what the item asks for that,
 //! whatever the block asks for itself. Both sides read it: the client aims and predicts with it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::RangeInclusive;
 
@@ -11,17 +11,14 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use super::MAX_STACK;
+use crate::block_names::{TaggedBlocks, blocks_named};
 use crate::bodies::units::blocks;
-use crate::gauges::may_name;
 use crate::pack::PackManifest;
 
 /// How far from the eyes an item may place, in 1/4096 of a block.
 pub const PLACES_WITHIN: RangeInclusive<i32> = SUB_BLOCK_UNITS..=8 * SUB_BLOCK_UNITS;
 /// The most names an `on` lists.
 pub const MAX_PLACED_ON: usize = 64;
-
-/// The blocks of each tag, by its name.
-pub(crate) type TaggedBlocks<'a> = BTreeMap<&'a str, &'a BTreeSet<String>>;
 
 /// What an item asks to place its block. An item that asks for anything places it from the hand alone.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -140,25 +137,8 @@ impl PlacesRules {
         if self.on.is_some() && !(1..=MAX_PLACED_ON).contains(&named.len()) {
             problems.push(format!("`on` takes 1 to {MAX_PLACED_ON} names"));
         }
-        let mut on = BTreeSet::new();
-        for name in named.iter().take(MAX_PLACED_ON) {
-            let found = match name.strip_prefix('#') {
-                Some(tag) => may_name(pack, "tag", tag).and_then(|()| {
-                    let tag = tags.get(tag);
-                    let members = tag.map(|members| on.extend(members.iter().cloned()));
-                    members.ok_or_else(|| format!("`{name}` is no tag of blocks"))
-                }),
-                None => may_name(pack, "block", name).and_then(|()| {
-                    let block = known.contains(name.as_str());
-                    let block = block.then(|| on.insert(name.clone())).map(|_| ());
-                    block.ok_or_else(|| format!("`{name}` is no block"))
-                }),
-            };
-            problems.extend(found.err().map(|problem| format!("`on`: {problem}")));
-        }
-        if self.on.is_some() && on.is_empty() && problems.is_empty() {
-            problems.push("`on` names tags that no block is in".to_owned());
-        }
+        let named = named.get(..MAX_PLACED_ON).unwrap_or(named);
+        let on = blocks_named(pack, ("on", named), (known, tags), problems);
         Placing {
             consumes: self.consumes.unwrap_or(1),
             range: self.range,

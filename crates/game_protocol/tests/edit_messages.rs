@@ -209,6 +209,15 @@ proptest! {
     }
 
     #[test]
+    fn let_go_roundtrip(tick in any::<u32>()) {
+        let msg = ClientIntent::LetGo { tick };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+        prop_assert!(postcard::from_bytes::<ClientIntent>(&bytes[..bytes.len() - 1]).is_err());
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -623,6 +632,7 @@ fn golden_wire_format() {
                 creatures_behind: 200,
             },
         ),
+        ("let go", ClientIntent::LetGo { tick: 1000 }),
     ];
     let world = [
         (

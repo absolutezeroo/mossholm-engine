@@ -113,6 +113,28 @@ fn a_hand_holds_what_it_says_and_nothing_else() {
     assert_eq!(in_hand(&app, bone), None);
 }
 
+/// Drawn, it goes through its pictures; let go, it is as it was.
+#[test]
+fn an_item_that_is_drawn_changes_with_its_power() {
+    let (mut app, bone) = world();
+    let bow = item(&app, |item| item.name == "mossholm_survival:bow");
+    app.insert_resource(Tick(1000));
+    hold(&mut app, Some(bow));
+    let still = in_hand(&app, bone).unwrap();
+    let mut drawn = Vec::new();
+    for ticks in [0, 20, 60] {
+        app.insert_resource(Consuming::drawing(bow, Tick(1000 - ticks)));
+        app.update();
+        drawn.push(in_hand(&app, bone).unwrap());
+    }
+    drawn.push(still.clone());
+    let different: HashSet<_> = drawn.iter().map(Handle::id).collect();
+    assert_eq!(different.len(), 4, "{drawn:?}");
+    app.insert_resource(Consuming::default());
+    app.update();
+    assert_eq!(in_hand(&app, bone), Some(still));
+}
+
 /// Two hands with one item share its mesh and its material.
 #[test]
 fn an_item_is_built_once_for_every_hand() {
@@ -261,6 +283,7 @@ fn an_item_is_held_another_way_in_first_person() {
 fn the_first_person_falls_back_on_the_hand() {
     let look = ItemLook {
         drawn: game_content::item_looks::ItemDrawn::Block,
+        by_power: Vec::new(),
         hand: HandPlace {
             offset: Some([0.0, 1.0, 0.0]),
             size: Some(2.0),

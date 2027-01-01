@@ -1,0 +1,10 @@
+// A ball that jumps off walls and floors, shaking who stands near each time, then lies there.
+(
+    size: 0.3,
+    on_block: bounces(percent: 60, times: 4),
+    on_body: falls,
+    at_block: (
+        sound: "mossholm_survival:slime_land",
+        around: (within: 2, strikes: (harm: "mossholm_survival:blow", amount: 1, push: 5)),
+    ),
+)

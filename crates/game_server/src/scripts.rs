@@ -9,6 +9,7 @@ mod block_data;
 mod commands;
 mod containers;
 mod creatures;
+mod flights;
 mod hear;
 mod items;
 mod judge;
@@ -329,6 +330,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(creatures::creature_harmed)
         .add_observer(creatures::creature_deed)
         .add_observer(consumed)
+        .add_observer(flights::released)
+        .add_observer(flights::met)
         .add_observer(used_item)
         .add_observer(worn_otherwise)
         .add_systems(

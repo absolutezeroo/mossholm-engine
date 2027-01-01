@@ -2936,6 +2936,71 @@ fn a_script_hears_an_item_consumed_and_opens_a_harmless_area() {
     );
 }
 
+/// What is let go launches something, and what that meets is told with only what there is of it.
+#[test]
+fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
+    let mut host = loaded(
+        r#"items.on_released(function(e)
+            print(e.player, e.item, e.power)
+            projectiles.launch("ns:bolt", 90, -45.5, e.power / 10, nil, e.player, "ns:item")
+            projectiles.launch("ns:bolt", 0, 0, 5, { x = 1, y = 2, z = 3 })
+        end)
+        projectiles.on_met(function(e)
+            print(e.projectile, e.item, e.by, e.at.x, e.block and e.block.y, e.player, e.creature, e.ends)
+        end)"#,
+    );
+    host.push(Event::ItemsReleased(ItemsReleasedEvent {
+        player: 7,
+        item: "ns:item".to_owned(),
+        power: 60,
+    }));
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let met = ProjectilesMetEvent {
+        projectile: "ns:bolt".to_owned(),
+        item: None,
+        by: None,
+        at,
+        block: Some(Pos { x: 1, y: 1, z: 3 }),
+        player: None,
+        creature: None,
+        ends: false,
+    };
+    host.push(Event::ProjectilesMet(met.clone()));
+    host.push(Event::ProjectilesMet(ProjectilesMetEvent {
+        item: Some("ns:item".to_owned()),
+        by: Some(7),
+        block: None,
+        creature: Some(9),
+        ends: true,
+        ..met
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "7\tns:item\t60",
+            "ns:bolt\tnil\tnil\t1\t1\tnil\tnil\tfalse",
+            "ns:bolt\tns:item\t7\t1\tnil\tnil\t9\ttrue",
+        ]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    let [
+        Command::ProjectilesLaunch(first),
+        Command::ProjectilesLaunch(second),
+    ] = asked[..]
+    else {
+        panic!("{asked:?}");
+    };
+    assert_eq!((first.yaw, first.pitch, first.speed), (90.0, -45.5, 6.0));
+    assert_eq!(
+        (first.by, first.item.as_deref()),
+        (Some(7), Some("ns:item"))
+    );
+    assert!(first.at.is_none() && second.at.is_some() && second.by.is_none());
+    assert!(second.item.is_none());
+}
+
 #[test]
 fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
     let mut host = loaded(

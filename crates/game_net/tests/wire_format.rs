@@ -262,6 +262,17 @@ fn golden_component_bytes() {
             consumed: 3,
             struck: 4,
         },
+        // v82 (ADR 0106).
+        PlayerAction {
+            act: Act::Drawing {
+                since: 300,
+                needed: 30,
+            },
+            broken: 1,
+            used: 2,
+            consumed: 3,
+            struck: 4,
+        },
     ];
     for action in actions {
         dump += &format!("{action:?} -> {}\n", hex(&action));

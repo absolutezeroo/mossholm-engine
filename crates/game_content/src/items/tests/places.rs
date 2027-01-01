@@ -13,6 +13,7 @@ fn read(section: &str) -> Result<ItemType, String> {
         ],
         tag_files: &[("ground.ron", r#"(description: "What is under one's feet")"#)],
         item_files: &[("thing.ron", section)],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

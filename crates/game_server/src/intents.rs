@@ -14,6 +14,7 @@ use crate::appearance::AppearanceRequest;
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
 use crate::consuming::Consuming;
 use crate::creatures::TouchesCreature;
+use crate::drawing::Drawing;
 use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
@@ -111,6 +112,7 @@ pub(crate) fn read_intents(
         mut hands,
         mut emotes,
         mut consuming,
+        mut drawing,
         mut using,
         mut touching,
         mut striking,
@@ -120,6 +122,7 @@ pub(crate) fn read_intents(
         Query<'_, '_, &mut SaidHand>,
         Query<'_, '_, &mut AskedEmote>,
         Query<'_, '_, &mut Consuming>,
+        Query<'_, '_, &mut Drawing>,
         Query<'_, '_, &mut UsingItem>,
         Query<'_, '_, &mut TouchesCreature>,
         Query<'_, '_, &mut Striking>,
@@ -288,11 +291,26 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "an emote without a player ignored"),
                     }
                 }
-                // As an emote: `consuming::consume` answers the last one of a tick.
+                // As an emote: `consuming::consume` answers the last one of a tick, and so does `drawing::draw`,
+                // each of the items that are its own.
                 ClientIntent::Consume { tick, item } => {
-                    match own_player().and_then(|player| consuming.get_mut(player).ok()) {
-                        Some(mut consuming) => consuming.ask(game_sim::Tick(tick), item),
+                    let tick = game_sim::Tick(tick);
+                    let both = own_player().and_then(|player| {
+                        let both = (consuming.get_mut(player).ok(), drawing.get_mut(player).ok());
+                        both.0.zip(both.1)
+                    });
+                    match both {
+                        Some((mut consuming, mut drawing)) => {
+                            consuming.ask(tick, item);
+                            drawing.ask(tick, item);
+                        }
                         None => debug!(?link, "an item consumed without a player ignored"),
+                    }
+                }
+                ClientIntent::LetGo { tick } => {
+                    match own_player().and_then(|player| drawing.get_mut(player).ok()) {
+                        Some(mut drawing) => drawing.let_go(game_sim::Tick(tick)),
+                        None => debug!(?link, "an item let go without a player ignored"),
                     }
                 }
                 // As an emote: `item_use::answer_uses` answers the last one of a tick.
@@ -435,6 +453,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::UseItem { .. }
                 | ClientIntent::UseOn { .. }
                 | ClientIntent::Strike { .. }
+                | ClientIntent::LetGo { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

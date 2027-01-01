@@ -544,6 +544,22 @@ change, like what they resist): how much the blows of one take, and how much of 
 the last had landed. Test over two clients:
 `game_client`'s `net::tests::edits::strikes`.
 
+### What is drawn, thrown and flies
+
+ADR 0106. `src/drawing.rs`: `ClientIntent::Consume` begins to draw an item with `drawn`, as it begins to consume another, and
+`ClientIntent::LetGo` ends it to some effect; the time between, hence the power, is counted here. `Drawing`, on each player, keeps the
+last thing asked and what is under way; the others see `Act::Drawing`. What was let go of in the tick is in `Releases`. While it is drawn `Draws` is true: its
+statuses are given (`gauges/given.rs`) and a harm wears it (`inventory/worn.rs`, `costs.guard`); no blow begins.
+
+`src/flights/shoot.rs` answers the releases: ammunition found (`ItemSystem::ammunition`), its stack moved (`Aloft`), the uses taken, then the flight, all
+in the tick's batch; nothing is taken when it is refused. `Flights` holds what flies, `flights/way.rs` moves each by `game_sim::step_flight`, looks
+for bodies on the segment of the tick (`flown_into`), and does what `FlightRules` says where it ends. Harms go the way blows go: the
+same areas, the same modes, the same push. `flights/tell.rs` tells a flight as it leaves and as it ends, to who holds its chunk.
+
+`inventory/lying/shot.rs`: the stack thrown lies in the chunk it was thrown from, marked as flying (`Lying::flies`): in no list, told to nobody, found by nothing. Where it
+ends, a second commit moves it. Killed in between, the world has it where it was thrown from. `Lies::stuck` is the cell that
+holds one and the way it points: looked at when a cell near it changes, never saved. Tests `flights/tests.rs`.
+
 ### Using what is in hand
 
 `src/item_use.rs`. `ClientIntent::UseItem` waits on its player (`UsingItem`, the latest in place of the
@@ -555,7 +571,7 @@ the mods' scripts are told (`ItemUsed`). What it costs is told under **Wear**. T
 ### Cooldowns
 
 ADR 0023, `src/session/cooldowns.rs`. `Cooldowns`, on each player, keeps where the wait of each group of items
-starts and ends, in ticks. `item_use` starts one when a use is answered and `consuming` when one is consumed; both
+starts and ends, in ticks. `item_use` starts one when a use is answered, `consuming` when one is consumed and `flights` when one is let go; all
 refuse an item whose group has more left than `mining_tolerance_ticks`, and what was left is added to the next.
 Saved in the tick's batch at each start, with the item that went, then as the statuses are while some are left
 (`joining/saves.rs`); a player who enters goes on with the ticks it had left. `tell_cooldowns` (stage `Send`) tells

@@ -12,3 +12,7 @@ No third-party work. Made for this pack, under the repository's licence, by `too
 By `tools/item_pictures/satchel.py`:
 
 - `assets/textures/items/satchel.png`
+
+By `tools/item_pictures/quiver.py`:
+
+- `assets/textures/items/quiver.png`

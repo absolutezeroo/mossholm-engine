@@ -2483,6 +2483,27 @@ int creatures_spawn(lua_State* L) {
     return 0;
 }
 
+int projectiles_launch(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PROJECTILES_LAUNCH);
+    auto& asked_of = out.val.projectiles_launch;
+    asked_of.yaw = amount(L, 2);
+    asked_of.pitch = amount(L, 3);
+    asked_of.speed = amount(L, 4);
+    asked_of.at.is_some = !lua_isnoneornil(L, 5);
+    if (asked_of.at.is_some)
+        asked_of.at.val = position(L, 5);
+    asked_of.by.is_some = !lua_isnoneornil(L, 6);
+    if (asked_of.by.is_some)
+        asked_of.by.val = player(L, 6);
+    asked_of.item.is_some = !lua_isnoneornil(L, 7);
+    // The names last: an error of the others would leave them behind.
+    asked_of.projectile = name(L, 1);
+    if (asked_of.item.is_some)
+        asked_of.item.val = name(L, 7);
+    asked.push_back(out);
+    return 0;
+}
+
 int creatures_remove(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CREATURES_REMOVE);
     out.val.creatures_remove.id = creature_id(L, 1);
@@ -2724,7 +2745,8 @@ const std::vector<Module>& modules() {
           {"on_wearing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WEARING},
           {"on_taking_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKING_OFF},
           {"on_worn", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_WORN},
-          {"on_taken_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKEN_OFF}},
+          {"on_taken_off", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_TAKEN_OFF},
+          {"on_released", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_RELEASED}},
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
@@ -2915,6 +2937,9 @@ const std::vector<Module>& modules() {
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
+        {"projectiles",
+         {{"on_met", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PROJECTILES_MET}},
+         {{"launch", projectiles_launch}}},
     };
     return all;
 }
@@ -3445,6 +3470,43 @@ extern "C" bool exports_mod_items_consumed(mod_items_consumed_event_t* e,
     word("item", e->item);
     mossholm_script_api_types_items_consumed_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED, ret, err);
+}
+
+extern "C" bool exports_mod_items_released(mod_items_released_event_t* e,
+                                           mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    lua_pushnumber(script, e->power);
+    lua_setfield(script, -2, "power");
+    mossholm_script_api_types_items_released_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_RELEASED, ret, err);
+}
+
+extern "C" bool exports_mod_projectiles_met(mod_projectiles_met_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    word("projectile", e->projectile);
+    if (e->item.is_some)
+        word("item", e->item.val);
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    if (e->block.is_some) {
+        push_position(script, e->block.val);
+        lua_setfield(script, -2, "block");
+    }
+    auto number = [](const char* field, const auto& value) {
+        if (value.is_some) {
+            lua_pushnumber(script, static_cast<double>(value.val));
+            lua_setfield(script, -2, field);
+        }
+    };
+    number("by", e->by);
+    number("player", e->player);
+    number("creature", e->creature);
+    lua_pushboolean(script, e->ends);
+    lua_setfield(script, -2, "ends");
+    mossholm_script_api_types_projectiles_met_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PROJECTILES_MET, ret, err);
 }
 
 extern "C" bool exports_mod_items_crafted(mod_items_crafted_event_t* e, mod_list_command_t* ret,

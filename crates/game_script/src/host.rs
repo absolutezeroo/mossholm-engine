@@ -1367,10 +1367,13 @@ impl<W: ScriptWorld> ScriptHost<W> {
     pub fn push(&mut self, event: Event) {
         let hook = event.hook();
         let event = Arc::new(event);
-        // Many creatures leave room for what a script cannot miss.
+        // Many creatures, and what flies, leave room for what a script cannot miss.
         let room = if matches!(
             hook,
-            Hook::CreaturesDeed | Hook::CreaturesHarmed | Hook::CreaturesCame
+            Hook::CreaturesDeed
+                | Hook::CreaturesHarmed
+                | Hook::CreaturesCame
+                | Hook::ProjectilesMet
         ) {
             self.limits.waiting / 2
         } else {

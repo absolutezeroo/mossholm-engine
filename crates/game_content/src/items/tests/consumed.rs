@@ -15,6 +15,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
         screen_files: &[],

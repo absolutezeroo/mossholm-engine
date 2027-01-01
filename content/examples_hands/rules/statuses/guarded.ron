@@ -1,0 +1,7 @@
+// Behind a raised shield (`items/buckler.ron`), which gives it for as long as it is up.
+(
+    resists: {"mossholm_survival:blow": 80, "mossholm_survival:shot": 90},
+    resists_push: 70,
+    body: (walk: -40),
+    cannot: [sprint],
+)

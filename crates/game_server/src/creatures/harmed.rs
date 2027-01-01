@@ -198,7 +198,7 @@ impl Creatures {
     }
 
     /// The same by whoever stands at `from`.
-    pub(super) fn push_from(
+    pub(crate) fn push_from(
         &mut self,
         id: CreatureId,
         (from, yaw): (SubBlockPos, u16),

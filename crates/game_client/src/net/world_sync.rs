@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_profiler::{Measure, now};
 use game_protocol::{
-    ClientIntent, ItemBroke, LyingEvent, ParticlesStarted, SoundStarted, WorldToClient,
+    ClientIntent, FlightEvent, ItemBroke, LyingEvent, ParticlesStarted, SoundStarted, WorldToClient,
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
@@ -96,6 +96,11 @@ impl<T: Send + Sync + 'static> Told<T> {
 /// the messages a frame applies.
 #[derive(Resource, Default, Debug)]
 pub struct LyingTold(pub Vec<LyingEvent>);
+
+/// What the server told of what flies, in order (`WorldToClient::Flights`). As [`LyingTold`], taken by
+/// `crate::flying`.
+#[derive(Resource, Default, Debug)]
+pub struct FlightsTold(pub Vec<FlightEvent>);
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -471,6 +476,11 @@ pub(crate) fn apply_world_messages(
             }
             WorldToClient::Lying { events } => {
                 news.tell(move |told: &mut LyingTold| told.0.extend_from_slice(events.as_slice()));
+            }
+            WorldToClient::Flights { events } => {
+                news.tell(move |told: &mut FlightsTold| {
+                    told.0.extend_from_slice(events.as_slice());
+                });
             }
             WorldToClient::SavesStopped => news.saves_stopped(),
             // Shown by the console, matched to its request by id (`crate::console`).

@@ -732,15 +732,17 @@ fn load_items_in_hand(
     let mut pictures = BTreeMap::new();
     let mut left_out = Vec::new();
     for (item, look) in &looks {
-        let used = match &look.drawn {
+        let model = match &look.drawn {
             ItemDrawn::Model(model) => check_model(&content_dir.join(model), MAX_ITEM_MODEL_BYTES),
-            ItemDrawn::Picture(picture) => {
-                decode_item_picture(&content_dir.join(picture)).map(|decoded| {
-                    pictures.insert(picture.clone(), decoded);
-                })
-            }
-            ItemDrawn::Block => Ok(()),
+            ItemDrawn::Picture(_) | ItemDrawn::Block => Ok(()),
         };
+        let used = model.and_then(|()| {
+            look.pictures().try_for_each(|picture| {
+                let decoded = decode_item_picture(&content_dir.join(picture))?;
+                pictures.insert(picture.to_owned(), decoded);
+                Ok(())
+            })
+        });
         if let Err(error) = used.with_context(|| look.file.clone()) {
             if unusable == Unusable::Refuses {
                 return Err(error);

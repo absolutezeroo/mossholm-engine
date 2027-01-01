@@ -1,0 +1,3 @@
+// What the item `mossholm_survival:arrow` looks like in the hand (ADR 0023). Its picture is ours
+// (tools/item_pictures/bow.py).
+(picture: "assets/textures/items/arrow.png")
