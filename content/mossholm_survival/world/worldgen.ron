@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 29,
+    version: 30,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -417,28 +417,29 @@
                 spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.05, y: 0.0), (x: 0.1, y: 1.0)]),
             ]),
         ]),
-        // The same within the woods it is a place of, and a little inside them: where its pools lie. Of all the regions the
-        // nearest in climate is the one there.
-        "mossholm_survival:is_bog_wood": product([
-            field("mossholm_survival:is_bog"),
-            sum([
-                const(-0.01),
-                max([biome(name: "core:taiga", fade: 1.0), biome(name: "core:dark_forest", fade: 1.0)]),
-                product([const(-1.0), max([
-                    biome(name: "core:plains", fade: 1.0),
-                    biome(name: "core:forest", fade: 1.0),
-                    biome(name: "core:birch_forest", fade: 1.0),
-                    biome(name: "core:snowy_taiga", fade: 1.0),
-                    biome(name: "core:jungle", fade: 1.0),
-                    biome(name: "core:savanna", fade: 1.0),
-                    biome(name: "core:desert", fade: 1.0),
-                    biome(name: "core:cherry_grove", fade: 1.0),
-                    biome(name: "core:mountains", fade: 1.0),
-                    biome(name: "mossholm_survival:foothills", fade: 1.0),
-                    biome(name: "mossholm_survival:alpine_forest", fade: 1.0),
-                    biome(name: "mossholm_survival:alpine_meadow", fade: 1.0),
-                    biome(name: "mossholm_survival:snowy_peaks", fade: 1.0),
-                ])]),
+        // Above 0 well inside a bog, in the climates of the two woods it is a place of: where its pools lie. By the climate and
+        // not by `biome`: a pack may so take any region away.
+        "mossholm_survival:is_deep_bog": sum([
+            const(-0.5),
+            product([
+                field("mossholm_survival:is_bog"),
+                // Not at the foot of the heights.
+                spline(of: field("mossholm_survival:erosion"), points: [(x: -0.5, y: 0.0), (x: -0.4, y: 1.0)]),
+                max([
+                    // The cold wood, between the snow and the temperate lands.
+                    spline(
+                        of: field("mossholm_survival:air_temperature"),
+                        points: [(x: -0.72, y: 0.0), (x: -0.67, y: 1.0), (x: -0.38, y: 1.0), (x: -0.33, y: 0.0)],
+                    ),
+                    // The wettest of the temperate ones.
+                    product([
+                        spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.4, y: 0.0), (x: 0.45, y: 1.0)]),
+                        spline(
+                            of: field("mossholm_survival:air_temperature"),
+                            points: [(x: -0.35, y: 0.0), (x: -0.3, y: 1.0), (x: 0.19, y: 1.0), (x: 0.24, y: 0.0)],
+                        ),
+                    ]),
+                ]),
             ]),
         ]),
         // High and cold enough for the snow never to go: where rivers begin in the ice.
@@ -626,7 +627,7 @@
                 name: "mossholm_survival:bog_pool",
                 cell: 128,
                 chance: 0.6,
-                where: Some("mossholm_survival:is_bog_wood"),
+                where: Some("mossholm_survival:is_deep_bog"),
                 radius: (4.0, 9.0),
                 depth: 2.0,
                 uneven: 3.0,
@@ -991,7 +992,7 @@
             place: Some((
                 within: ["core:plains", "core:forest", "core:birch_forest", "core:dark_forest"],
                 where: "mossholm_survival:is_marsh",
-                priority: 3,
+                priority: 2,
             )),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:mud",
@@ -1006,7 +1007,8 @@
             place: Some((
                 within: ["core:taiga", "core:dark_forest"],
                 where: "mossholm_survival:is_bog",
-                priority: 2,
+                // Before the marsh: its own pools are water too, and would have one around them.
+                priority: 3,
             )),
             top: "mossholm_survival:moss_block",
             filler: "mossholm_survival:peat",
