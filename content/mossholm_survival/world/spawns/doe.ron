@@ -14,6 +14,7 @@
             "core:birch_forest",
             "core:dark_forest",
             "#mossholm_survival:conifers",
+            "mossholm_survival:flood_plain",
         ],
         on: ["#pasture"],
     ),

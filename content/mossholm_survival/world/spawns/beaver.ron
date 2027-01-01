@@ -12,6 +12,7 @@
             "core:birch_forest",
             "core:dark_forest",
             "core:taiga",
+            "#mossholm_survival:wet",
         ],
         under_sky: true,
     ),

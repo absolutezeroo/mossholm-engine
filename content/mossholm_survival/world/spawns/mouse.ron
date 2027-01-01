@@ -14,6 +14,8 @@
             "core:taiga",
             "core:savanna",
             "core:cherry_grove",
+            "mossholm_survival:flood_plain",
+            "mossholm_survival:marsh",
         ],
         on: ["#pasture"],
     ),

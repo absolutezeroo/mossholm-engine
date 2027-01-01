@@ -1,0 +1,255 @@
+//! What the water makes of the shipped land (`docs/specs/geography-2-journey-of-the-river.md`): rivers run in
+//! valleys without a step, the places that follow them are on the map and where they should be, and what runs
+//! through them stands still.
+
+use std::collections::BTreeMap;
+
+use game_content::worldgen::{CourseValue, FieldNode, WorldgenSettings};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, LocalPos};
+use game_worldgen::{FieldSampler, LEVEL_PARTS, Reach, WorldGenerator};
+
+#[path = "support/still.rs"]
+mod still;
+
+use still::Cells;
+
+const SEED: u64 = 42;
+/// The map read, from the middle to each side, one block column every `STEP`.
+const EDGE: i32 = 20_000;
+const STEP: i32 = 200;
+
+struct World {
+    registry: BlockRegistry,
+    settings: WorldgenSettings,
+    generator: WorldGenerator,
+}
+
+/// The shipped world, `change` having moved its settings first.
+#[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
+fn world_with(change: impl FnOnce(&mut WorldgenSettings)) -> World {
+    let registry = game_content::test_support::shipped_registry();
+    let mut settings = game_content::worldgen::load_worldgen(
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    change(&mut settings);
+    let fluids = game_content::test_support::shipped_fluids();
+    let generator = WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).unwrap();
+    World {
+        registry,
+        settings,
+        generator,
+    }
+}
+
+impl World {
+    /// The place that holds a block column of the land, or its region.
+    fn biome(&self, x: i32, z: i32) -> &str {
+        let at = self.generator.estimate(x, z);
+        &self.settings.biomes[usize::from(at.biome.0)].name
+    }
+
+    /// Reaches `width` blocks wide or more, no two of them within `apart` blocks.
+    #[expect(clippy::unwrap_used, reason = "test helper: the shipped land has some")]
+    fn reaches(&self, width: f32, apart: i32, most: usize) -> Vec<Reach> {
+        let mut chosen: Vec<Reach> = Vec::new();
+        for &reach in self.generator.courses().unwrap().reaches() {
+            let near = |other: &Reach| {
+                (other.from.x - reach.from.x).abs() < apart
+                    && (other.from.z - reach.from.z).abs() < apart
+            };
+            if chosen.len() < most
+                && reach.from.width >= width
+                && !reach.to.outlet
+                && !chosen.iter().any(near)
+            {
+                chosen.push(reach);
+            }
+        }
+        chosen
+    }
+}
+
+/// The land as it is, and as it would be if the water made nothing of it.
+fn both() -> (World, World) {
+    (
+        world_with(|_| ()),
+        world_with(|settings| {
+            assert!(!settings.course_relief.is_empty());
+            settings.course_relief.clear();
+        }),
+    )
+}
+
+/// The middle of a reach, and the way across it, one block long.
+fn across(reach: &Reach) -> ((f32, f32), (f32, f32)) {
+    let (from, to) = (&reach.from, &reach.to);
+    let along = ((to.x - from.x) as f32, (to.z - from.z) as f32);
+    let length = along.0.hypot(along.1).max(1.0);
+    let middle = ((from.x + to.x) as f32 / 2.0, (from.z + to.z) as f32 / 2.0);
+    (middle, (-along.1 / length, along.0 / length))
+}
+
+/// From river to river over what parts them, no step that the land did not have: half way the nearest water
+/// changes, and with it its height and its width.
+#[test]
+fn a_valley_has_no_step() {
+    /// Blocks walked to each side of a river, and the highest step a slope has.
+    const WALK: i32 = 700;
+    const RISE: i32 = 6;
+    let (made, plain) = both();
+    let mut steps = Vec::new();
+    let reaches = made.reaches(6.0, 900, 100);
+    assert!(reaches.len() > 60, "{} rivers", reaches.len());
+    for reach in &reaches {
+        let ((x, z), (by_x, by_z)) = across(reach);
+        let at = |away: i32| {
+            let away = away as f32;
+            ((x + by_x * away) as i32, (z + by_z * away) as i32)
+        };
+        let mut before = None;
+        for away in -WALK..=WALK {
+            let (x, z) = at(away);
+            let (new, old) = (
+                made.generator.estimate(x, z),
+                plain.generator.estimate(x, z),
+            );
+            let here = (new.surface, old.surface);
+            // The beds of the courses are their own.
+            let bed = new.course_level.is_some() || old.course_level.is_some();
+            if let Some((new, old)) = before
+                && !bed
+            {
+                let (rise, was): (i32, i32) = (here.0 - new, here.1 - old);
+                if rise.abs() > RISE.max(was.abs()) {
+                    steps.push((x, z, rise, was));
+                }
+            }
+            before = (!bed).then_some(here);
+        }
+    }
+    assert!(steps.is_empty(), "{} steps: {steps:?}", steps.len());
+}
+
+/// Where a river went through high land by a cut, it has a floor now.
+#[test]
+fn a_river_has_its_valley() {
+    /// Blocks from its middle: past its bank, on its floor.
+    const ASIDE: [f32; 2] = [-60.0, 60.0];
+    let (made, plain) = both();
+    let (mut high, mut lowered, mut raised) = (0, 0, 0);
+    for reach in made.reaches(9.0, 600, 200) {
+        let ((x, z), (by_x, by_z)) = across(&reach);
+        let level = (reach.from.level + reach.to.level) / 2 / LEVEL_PARTS;
+        for away in ASIDE {
+            let (x, z) = ((x + by_x * away) as i32, (z + by_z * away) as i32);
+            let (new, old) = (
+                made.generator.estimate(x, z).surface,
+                plain.generator.estimate(x, z).surface,
+            );
+            raised += usize::from(new > old);
+            if old > level + 25 {
+                high += 1;
+                lowered += usize::from(new <= level + 15);
+            }
+        }
+    }
+    assert!(high >= 10, "{high} sides of a river are high");
+    assert!(lowered * 10 >= high * 9, "{lowered} of {high}");
+    assert_eq!(raised, 0, "a valley only takes away");
+}
+
+/// Each takes its share of the land, none takes it over.
+#[test]
+fn each_place_of_the_water_is_on_the_map() {
+    let world = world_with(|_| ());
+    let (mut found, mut land) = (BTreeMap::<&str, usize>::new(), 0);
+    for z in (-EDGE..=EDGE).step_by(STEP as usize) {
+        for x in (-EDGE..=EDGE).step_by(STEP as usize) {
+            if world.generator.estimate(x, z).surface > world.settings.sea_level {
+                land += 1;
+                *found.entry(world.biome(x, z)).or_default() += 1;
+            }
+        }
+    }
+    for place in ["flood_plain", "marsh", "bog"] {
+        let name = format!("mossholm_survival:{place}");
+        let of = found.get(name.as_str()).copied().unwrap_or(0);
+        let share = of as f32 / land as f32;
+        assert!(
+            (0.005..0.10).contains(&share),
+            "{place}: {of} of {land}, {found:?}"
+        );
+    }
+}
+
+/// What the climate alone would not do: a marsh lies low, and beside the water.
+#[test]
+fn a_marsh_is_low_and_near_water() {
+    let world = world_with(|settings| {
+        for (name, value) in [
+            ("test:distance", CourseValue::Distance),
+            ("test:level", CourseValue::Level),
+        ] {
+            let fields = &mut settings.fields;
+            fields.insert(name.to_owned(), FieldNode::Course(value));
+        }
+    });
+    let field = |name: &str| FieldSampler::new(SEED, &world.settings, name).unwrap();
+    let (distance, level) = (
+        field("test:distance").unwrap(),
+        field("test:level").unwrap(),
+    );
+    let mut marshes = 0;
+    for z in (-EDGE..=EDGE).step_by(STEP as usize) {
+        for x in (-EDGE..=EDGE).step_by(STEP as usize) {
+            if world.biome(x, z) != "mossholm_survival:marsh" {
+                continue;
+            }
+            marshes += 1;
+            let over = world.generator.estimate(x, z).surface as f32 - level.at(x, z);
+            assert!(distance.at(x, z) < 220.0, "{x}, {z}: {}", distance.at(x, z));
+            assert!(over < 6.0, "{x}, {z}: {over} over the water");
+        }
+    }
+    assert!(marshes > 50, "{marshes}");
+}
+
+/// In the places of the water too: no source of a course has a dry cell beside or under it, and all that grows
+/// there, the reeds first, stands on what holds it.
+#[test]
+fn nothing_flows_by_the_water() {
+    /// Rivers looked at in each place.
+    const RIVERS: usize = 8;
+    let world = world_with(|_| ());
+    let reeds = |name: &str| name.contains(":reeds");
+    let reaches = world.reaches(4.0, 300, usize::MAX);
+    let (mut wet, mut grown) = (0, 0);
+    for place in ["mossholm_survival:flood_plain", "mossholm_survival:marsh"] {
+        let of_place: Vec<&Reach> = reaches
+            .iter()
+            .filter(|reach| {
+                let ((x, z), _) = across(reach);
+                world.biome(x as i32, z as i32) == place
+            })
+            .take(RIVERS)
+            .collect();
+        assert!(of_place.len() >= RIVERS / 2, "{place}: {}", of_place.len());
+        for reach in of_place {
+            let mut cells = Cells::of(&world.generator, &world.registry);
+            let ((x, z), _) = across(reach);
+            let level = ((reach.from.level + reach.to.level) / 2).div_euclid(LEVEL_PARTS);
+            let centre = BlockPos::new(x as i32, level, z as i32).chunk();
+            for pos in (-1..=1).map(|up| centre.offset(0, up, 0)) {
+                for local in LocalPos::all() {
+                    let (block, fluid) = cells.at_rest(pos.block(local), place);
+                    wet += usize::from(fluid != BlockId::AIR);
+                    grown += usize::from(world.registry.name(block).is_some_and(reeds));
+                }
+            }
+        }
+    }
+    assert!(wet > 2_000, "{wet} cells of water");
+    assert!(grown > 100, "{grown} cells of reeds");
+}

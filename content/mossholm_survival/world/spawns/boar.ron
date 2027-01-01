@@ -13,6 +13,7 @@
             "core:forest",
             "core:dark_forest",
             "core:taiga",
+            "mossholm_survival:marsh",
         ],
         on: ["#pasture"],
     ),

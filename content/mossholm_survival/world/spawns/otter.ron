@@ -12,6 +12,7 @@
             "core:dark_forest",
             "core:taiga",
             "mossholm_survival:cold_sea",
+            "#mossholm_survival:wet",
         ],
         under_sky: true,
     ),

@@ -10,6 +10,7 @@
             "core:taiga",
             "core:snowy_taiga",
             "core:birch_forest",
+            "#mossholm_survival:wet",
         ],
         on: ["#pasture", "snow_block"],
     ),

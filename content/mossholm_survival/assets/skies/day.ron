@@ -82,6 +82,12 @@
             light: (times: 0.95),
             fog: (start: 0.40),
         ),
+        // Mist over the mud and the reeds.
+        "mossholm_survival:marsh": (
+            sky: tint("#e6eee8"),
+            light: (times: 0.97),
+            fog: (start: 0.40),
+        ),
         // Dust in the air.
         "core:desert": (
             sky: tint("#fff2d8"),
