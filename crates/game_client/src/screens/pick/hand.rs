@@ -103,7 +103,7 @@ pub(in crate::screens) fn draw(
     let shown = Shown {
         name: item.map_or("?", |item| item.name.as_str()),
         count: shows.stack.count.get(),
-        icon: icons.0.get(&shows.stack.kind).and_then(Option::as_ref),
+        icon: icons.of(shows.stack.kind, mirror.is_improved(shows.stack.mark)),
         left: left(item.and_then(ItemType::uses), shows.stack.wear),
         cooldown: item.and_then(|item| item.cooldown.as_ref()),
     };

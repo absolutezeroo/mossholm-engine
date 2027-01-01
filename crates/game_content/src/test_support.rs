@@ -223,6 +223,31 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
     .expect("the shipped packs load")
 }
 
+/// `loaded`, whose stacks may be improved by these files of `rules/improvements/` of the game pack (ADR 0107), which name
+/// their items one by one.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): a file a test writes wrong is to be seen at once"
+)]
+pub fn improving(
+    mut loaded: crate::blocks::LoadedPacks,
+    files: &[(&str, &str)],
+) -> crate::blocks::LoadedPacks {
+    let source = crate::improvements::ImprovementSource {
+        dir: GAME_DIR,
+        manifest: loaded
+            .manifest(GAME_PACK_ID)
+            .expect("the game pack is loaded"),
+        files,
+    };
+    let read = crate::improvements::read_improvements(&[source]);
+    loaded.rules.improvements = read.expect("the improvements are sound");
+    let tags = crate::items::ItemTags::default();
+    crate::pack_rules::settle_improvements(&mut loaded, &tags).expect("they are on items");
+    loaded
+}
+
 /// The tags of the items of the shipped packs, which are `loaded`.
 #[must_use]
 #[expect(

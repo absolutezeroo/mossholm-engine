@@ -397,8 +397,8 @@ impl ContentReport {
             1 + varint_len(registry.len()) + varint_len(defs.len()) + varint_len(rows_listed);
         let shape_table_bytes = shape_table_len(tables);
         let tag_table_bytes = tag_table_len(registry);
-        // No item type, and a hand that strikes nobody (`add_items`).
-        let item_table_bytes = varint_len(0) + 1;
+        // No item type, a hand that strikes nobody, no projectile and no improvement (`add_items`).
+        let item_table_bytes = 3 * varint_len(0) + 1;
         // No body either, nor one players have.
         let body_table_bytes = varint_len(0) + 1;
         // No screen: the list's length alone (`add_screens`).

@@ -277,8 +277,13 @@ fn golden_component_bytes() {
     for action in actions {
         dump += &format!("{action:?} -> {}\n", hex(&action));
     }
-    for item in [None, Some(ItemTypeId(300))] {
-        let hand = PlayerHand { item };
+    // v83 (ADR 0107): whether it is improved, one raw byte.
+    for (item, improved) in [
+        (None, false),
+        (Some(ItemTypeId(300)), false),
+        (Some(ItemTypeId(300)), true),
+    ] {
+        let hand = PlayerHand { item, improved };
         dump += &format!("{hand:?} -> {}\n", hex(&hand));
     }
     // v64 (ADR 0100): what a player wears, a count and the items' numbers.

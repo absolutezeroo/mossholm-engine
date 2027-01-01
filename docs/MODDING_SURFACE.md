@@ -89,6 +89,28 @@ What is written here was read in the two references and in the code on 2026-12-3
   `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_worn/items/quiver.ron`
 - **Holes**: `MS-07`, `MS-27`
 
+### What improves a stack
+
+- **Files**: `improvements`
+- **Data**: the items it is on, its levels, what it is never beside (`excludes`, `group`), and what it changes: blows, wear, drops, how many are
+  thrown, statuses to who holds or wears it and to who is struck. Mining, reach and the pace of blows are the status's. In the code: 16 on one stack, 95
+  percent of the uses spared, ten times more of what a block gives and 8 more thrown, for all a stack carries together; 45 degrees between two thrown;
+  a level never goes down by improving; the uses that consuming or a recipe takes are not spared.
+- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`). Nothing
+  changes an improvement of another pack, and a block whose `drops` do not say `improved` gives no more.
+- **Scripts**: read with `items.improvements` and `containers.improvements`, asked with `items.improve` and `containers.improve`, made with what the
+  same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (`improves`, `level`), asked before with
+  `items.on_crafting` and heard with `items.on_crafted`; what a script or `/improve` improves is asked and told to no other (`MS-30`). What the list of changes cannot say, a
+  script does as it hears of a blow or of a use, by the level it reads. None lists the improvements there are (`MS-29`).
+- **Shown**: its name is `<pack>.improvement.<name>` of the language files; its line on a tooltip is where `tip_facts` says (`Improvements`); the picture
+  `improved` of an item's look, in slots and in hands. Not on the ground, in the air, nor on the body of who wears it (`MS-28`).
+- **Kept**: by name, among the stack's data: one whose pack is gone stays, does nothing and is told as such; one whose `levels` were lowered
+  counts as the highest there is. A renamed one is another.
+- **Server**: `stack_data_bytes` bounds what scripts and `/improve` put there, not what a recipe does (16 names at most); `/improve` is a cheat.
+- **Example**: `content/examples_hands/rules/improvements/honed.ron`, `content/examples_hands/crafting/recipes/honed_sword.ron`,
+  `content/examples_hands/scripts/lasting.luau`, `content/examples_hands/tests/lasting.ron`
+- **Holes**: `MS-07`, `MS-28`, `MS-29`, `MS-30`
+
 ### What is worn
 
 - **Files**: `worn-slots`, `worn-slot-looks`

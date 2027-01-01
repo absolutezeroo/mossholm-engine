@@ -122,10 +122,11 @@ pub(crate) fn give_blocks(
         if went.by.is_some() && !modes.rules(mode).drops {
             continue;
         }
-        let tool = went.by.and_then(|by| {
+        let worked = went.by.and_then(|by| {
             let slot = selected.map_or(0, |selected| selected.0);
             system.tool_of(by, slot, blocks.mining(went.block))
         });
+        let tool = worked.map(|(tool, _)| tool);
         // The wrong tool gives nothing: asked of who breaks a block, never of one that falls.
         if went.by.is_some() {
             let items = system.items.as_deref();
@@ -147,6 +148,7 @@ pub(crate) fn give_blocks(
             block: went.block,
             way: went.way,
             tool,
+            more: worked.map_or(0, |(_, more)| more),
             biomes: &biomes,
         };
         let mut drawn = Drawn::new();
@@ -247,27 +249,32 @@ pub(crate) fn stop_if_cut_short(owed: Res<'_, OwedGives>, mut saves: ResMut<'_, 
 
 impl ItemSystem<'_, '_> {
     /// The tool a block of these `mining` rules was broken with: the one that did the work, if the player still
-    /// has one. A block that goes at once has none at work: it is what the slot `selected` holds.
-    fn tool_of(&self, by: Breaker, selected: u16, mining: Option<&Mining>) -> Option<ItemTypeId> {
+    /// has one, the one in its hand first, as it is the one worn by it. A block that goes at once has none at work: it is
+    /// what the slot `selected` holds. And how much more what that stack carries has blocks give.
+    fn tool_of(
+        &self,
+        by: Breaker,
+        selected: u16,
+        mining: Option<&Mining>,
+    ) -> Option<(ItemTypeId, u32)> {
         let (_, inventory) = self.players.get(by.player).ok()?;
         let items = self.items.as_deref()?;
-        let holds = |kind: ItemTypeId| {
-            let serves = |kind: &ItemType| {
-                (inventory.iter())
-                    .any(|(_, held)| held.name == kind.name && !kind.is_worn_out(held.wear))
-            };
-            items.get(kind).is_some_and(serves)
-        };
-        if let Some(kind) = by.tool {
-            return Some(kind).filter(|&kind| holds(kind));
+        let in_hand = inventory.get(selected);
+        if let Some(id) = by.tool {
+            let kind = items.get(id)?;
+            let carried = inventory.iter().map(|(_, held)| held);
+            let held = (in_hand.into_iter().chain(carried))
+                .find(|held| held.name == kind.name && !kind.is_worn_out(held.wear))?;
+            return Some((id, self.betters(held).given));
         }
-        let held = inventory.get(selected)?;
+        let held = in_hand?;
         let kind = items.id_of(&held.name)?;
         // One worn out is a hand.
         let item = items
             .get(kind)
             .filter(|item| !item.is_worn_out(held.wear))?;
-        (by.at_once || mining_outcome(mining, &item.tools).ticks == 0).then_some(kind)
+        (by.at_once || mining_outcome(mining, &item.tools).ticks == 0)
+            .then(|| (kind, self.betters(held).given))
     }
 
     /// The stacks of `inventory`, the container that was in `cell`, lie there from now on; whether all do.

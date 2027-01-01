@@ -220,6 +220,7 @@ fn a_worn_out_tool_is_no_tool() {
         leaves: None,
         keeps_data: false,
         mends: 0,
+        improves: None,
     }];
     let lacks = |stack: Option<u16>| {
         let mirror = stack.map(|wear| {

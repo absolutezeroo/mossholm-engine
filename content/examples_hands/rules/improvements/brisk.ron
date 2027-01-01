@@ -1,0 +1,6 @@
+// Gives a status to who holds it, once for each level: what the hands do is the status's to say.
+(
+    on: ["examples_hands:auger"],
+    levels: 3,
+    changes: [gives("examples_hands:brisk")],
+)

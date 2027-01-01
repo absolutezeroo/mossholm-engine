@@ -12,6 +12,7 @@ mod containers;
 mod data;
 mod given;
 mod ids;
+mod improved;
 mod inside;
 mod lying;
 mod movers;
@@ -55,6 +56,9 @@ pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
 pub(crate) use given::Draws;
 pub use ids::ItemIds;
+#[cfg(test)]
+pub(crate) use improved::tests::{improve, improving};
+pub(crate) use improved::{Betters, Improves, kept};
 pub(crate) use inside::Holders;
 #[cfg(test)]
 pub(crate) use lying::LyingStacks;
@@ -74,7 +78,8 @@ pub(crate) use requests::{
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{
-    Changes, ContainerSlots, ItemSystem, NotMended, Refused, count_stocks, take_placed, wear_tools,
+    Changes, ContainerSlots, ItemSystem, NotBettered, NotMended, Refused, count_stocks,
+    take_placed, wear_tools,
 };
 pub(crate) use takes::Takes;
 pub use works::WorksLimits;
@@ -443,7 +448,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedPostUpdate,
             // Once the dead left what they had. Every tick: none skips a player's turn.
-            worn::show_worn.after(crate::lying::LyingTurn),
+            (
+                worn::show_worn,
+                improved::show_improved.before(crate::gaze::ShowsHands),
+            )
+                .after(crate::lying::LyingTurn),
         )
         .add_systems(
             Update,

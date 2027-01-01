@@ -94,7 +94,11 @@ impl StackData {
         }
         lines.truncate(MAX_LABEL_LINES);
         let lines = BoundedList::new(lines)?;
-        let label = Label { lines, bar };
+        let label = Label {
+            lines,
+            bar,
+            ..Label::default()
+        };
         (label != Label::default()).then_some(label)
     }
 
@@ -203,6 +207,7 @@ fn read_label(bytes: &[u8]) -> Option<Label> {
     Some(Label {
         lines: BoundedList::new(lines)?,
         bar,
+        ..Label::default()
     })
 }
 
@@ -248,6 +253,7 @@ mod tests {
         Label {
             lines: BoundedList::new(lines.collect()).unwrap(),
             bar,
+            ..Label::default()
         }
     }
 

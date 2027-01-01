@@ -506,6 +506,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     turning over. `/give examples_hands:buckler`: up, a blow takes a fifth (`/harm`, a wolf), and it is worn; is it well before you, or too much in the way?
     `/give examples_hands:snare_wand`: a web grows where it goes. The recipes: a bow of three sticks and three pieces of leather, four arrows of a cobblestone, a stick and a feather.
     The pictures are drawn by us: do they please beside Faithful's?
+11zzzz. **What improves an item** (ADR 0107), neither built nor tested yet: a world with the pack `examples_hands` and cheats, in survival.
+    `/give mossholm_survival:iron_sword`, then `/improve examples_hands:honed`: its tooltip has a green line, "Honed 1"; again, 2, then 3, then it is refused.
+    `/improve examples_hands:searing` is refused beside it; `/improve examples_hands:honed 0` takes it away. In a grid, a sword and a copper ingot: the same sword,
+    its wear kept, one level more, told on the tooltip before it is taken; at level 3 the grid shows nothing: is that clear enough? A blow on a cow takes that much more.
+    `/give examples_hands:auger`, `/improve examples_hands:bountiful 2`: twice the coal of an ore; its picture turns blue, in the slot, in the hand and for a second player.
+    `/improve examples_hands:brisk 3` on another auger: it mines faster, once the server has said so (a moment after it is in hand). `/improve examples_hands:forked` on a bow: two
+    more arrows, one on each side, that cannot be picked up. `/lasting` with ingots: the item lasts longer. Are the colours and the words of the lines right?
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

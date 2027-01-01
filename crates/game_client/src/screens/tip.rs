@@ -183,7 +183,7 @@ pub(super) fn name_hovered(
             let (kind, wear, label) = if let Some(node) = node {
                 let mirror = mirror.as_ref()?;
                 let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
-                (stack.kind, stack.wear, mirror.label(stack.mark))
+                (stack.kind, stack.wear, mirror.label(stack.mark).cloned())
             } else if catalogue.is_part(entity) {
                 (catalogue.item_of(entity)?, 0, None)
             } else if let Some((_, (item, _))) = given {
@@ -191,9 +191,14 @@ pub(super) fn name_hovered(
                 (item, 0, None)
             } else {
                 let made = made.0?;
-                (made.item, made.wear, None)
+                let label = mirror.as_ref().and_then(|mirror| made.label(mirror));
+                (made.item, made.wear, label)
             };
-            let mut content = shown(&texts, item_name(&texts, &items.get(kind)?.name), label);
+            let mut content = shown(
+                &texts,
+                item_name(&texts, &items.get(kind)?.name),
+                label.as_ref(),
+            );
             let own = words.0.get(&kind);
             // Without the text, its key is read: whoever wrote the file sees what is missing.
             let text = own.and_then(|own| Some(texts.rich(own.words.as_ref()?, &[])));
@@ -204,7 +209,10 @@ pub(super) fn name_hovered(
                 recipes: recipes.as_ref().map(|recipes| &recipes.0),
             };
             let wanted = style.0.tip_facts.as_deref().unwrap_or(&TipFact::ALL);
-            lines.extend(known.lines(wanted, kind, wear));
+            let improved = label
+                .as_ref()
+                .map_or(&[][..], |label| label.improved.as_slice());
+            lines.extend(known.lines(wanted, (kind, wear), improved));
             lines.append(&mut content.lines);
             content.lines = lines;
             content.color = own.and_then(|own| own.name_color.clone());

@@ -415,7 +415,11 @@ impl JoinContext<'_> {
         if let Some((items, bodies)) = self.items.as_ref().zip(self.body_rules.as_ref())
             && !dead
         {
-            let worn = (&bodies.given, self.worn.as_deref());
+            let worn = (
+                &bodies.given,
+                self.worn.as_deref(),
+                self.improves.as_deref(),
+            );
             held = with_given(kinds, &held, &given_by((&inventory, None), items, worn));
         }
         // Asked of its body too, and of what lasts on it in the first tick it moves in: a status may let it

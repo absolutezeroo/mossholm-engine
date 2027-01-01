@@ -170,6 +170,7 @@ domain harms
 domain modes
 domain statuses
 domain projectiles
+domain improvements
 domain items
 domain screens
 domain blocks

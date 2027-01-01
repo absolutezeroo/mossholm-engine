@@ -121,6 +121,9 @@ impl<'a> About<'a> {
                 .player(take.player)
                 .count(take.count),
             Command::ItemsSetData(set) => Self::stacks("items.set_data").player(set.player),
+            Command::ItemsImprove(improve) => Self::stacks("items.improve")
+                .player(improve.player)
+                .named(&improve.name),
             Command::ItemsSetLabel(set) => Self::stacks("items.set_label").player(set.player),
             // A craft reads all that is held.
             Command::ItemsCraft(craft) => Self::stacks("items.craft")
@@ -158,6 +161,9 @@ impl<'a> About<'a> {
                 .at(take.at)
                 .count(take.count),
             Command::ContainersSetData(set) => Self::stacks("containers.set_data").at(set.at),
+            Command::ContainersImprove(improve) => Self::stacks("containers.improve")
+                .at(improve.at)
+                .named(&improve.name),
             Command::ContainersSetLabel(set) => Self::stacks("containers.set_label").at(set.at),
             Command::ContainersCraft(craft) => Self::stacks("containers.craft")
                 .at(craft.at)

@@ -144,6 +144,7 @@ fn given(
         block,
         way: asks.way,
         tool: asks.tool.map(|name| loaded.items.id_of(name).unwrap()),
+        more: 0,
         biomes: &|| asks.biomes,
     };
     let mut draws = draws.iter();
@@ -158,6 +159,45 @@ fn given(
         .into_iter()
         .map(|(item, count)| (loaded.items.get(item).unwrap().name.clone(), count))
         .collect()
+}
+
+/// Only what says so, and never the item that the block itself is: placed and broken again it would come out of nothing.
+/// Less than one whole thing more comes that often.
+#[test]
+fn what_says_so_is_given_more_of_for_an_improved_tool() {
+    let loaded = shipped();
+    let block = loaded.registry.id_of(GEM).unwrap();
+    let count = |name: &str, improved, more, draw: u32| {
+        let entry = LootEntry {
+            count: LootCount { least: 2, most: 2 },
+            improved,
+            ..item(name)
+        };
+        let loot = PackLoot {
+            blocks: BTreeMap::from([(GEM.to_owned(), Drops::Entries(vec![entry]))]),
+            ..PackLoot::default()
+        };
+        let asked = Asked {
+            registry: &loaded.registry,
+            block,
+            way: Way::Broken,
+            tool: None,
+            more,
+            biomes: &BlockBiomes::default,
+        };
+        let mut drawn = Drawn::new();
+        let mut draw = |_| draw;
+        rules(&loaded, &loot).draw(&asked, None, &mut draw, &mut drawn);
+        drawn.into_values().sum::<u32>()
+    };
+    assert_eq!(count(LAMP, true, 0, 0), 2);
+    assert_eq!(count(LAMP, true, WHOLE, 0), 4);
+    assert_eq!(count(LAMP, false, WHOLE, 0), 2);
+    assert_eq!(count(GEM, true, WHOLE, 0), 2, "its own item");
+    // A quarter of two is a half.
+    let quarter = WHOLE / 4;
+    assert_eq!(count(LAMP, true, quarter, WHOLE / 2 - 1), 3);
+    assert_eq!(count(LAMP, true, quarter, WHOLE / 2), 2);
 }
 
 fn one(name: &str) -> Vec<(String, u32)> {
@@ -496,6 +536,7 @@ fn an_entry_asks_for_a_biome() {
         block: loaded.registry.id_of(GEM).unwrap(),
         way: Way::Broken,
         tool: None,
+        more: 0,
         biomes: &biomes,
     };
     rules.draw(&asked_of, None, &mut |_| 0, &mut Drawn::new());
@@ -511,6 +552,7 @@ fn a_table_asked_for_replaces_what_the_block_says() {
         block: loaded.registry.id_of(GEM).unwrap(),
         way: Way::Changed,
         tool: None,
+        more: 0,
         biomes: &BlockBiomes::default,
     };
     for (table, gives) in [("ns:shared", Some(LAMP)), ("ns:gone", None)] {

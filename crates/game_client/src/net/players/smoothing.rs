@@ -365,6 +365,11 @@ impl OtherPlayer {
         self.hand.item
     }
 
+    /// Whether it is drawn improved (ADR 0107).
+    pub fn improved(&self) -> bool {
+        self.hand.improved
+    }
+
     /// The emote it is drawn playing, and the ticks since it started.
     pub fn emote(&self) -> Option<(&EmotePlayed, f64)> {
         self.emote

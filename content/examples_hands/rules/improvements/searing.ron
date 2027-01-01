@@ -1,0 +1,7 @@
+// The other edge, which a blade has instead of `honed`: who is struck burns for some seconds.
+(
+    on: ["#mossholm_survival:swords"],
+    levels: 2,
+    group: "examples_hands:edge",
+    changes: [gives_struck(status: "mossholm_survival:burning", first: 2, each: 2)],
+)

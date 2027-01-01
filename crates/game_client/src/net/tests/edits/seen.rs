@@ -260,6 +260,7 @@ fn the_others_see_what_a_player_holds() {
     for item in [Some(3), Some(count - 1), None, Some(0)] {
         game.clients[0].0.insert_resource(LocalHand {
             item: item.map(ItemTypeId),
+            improved: false,
             used: 0,
         });
         held(&mut game, item);

@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v83 — 2027-01-01
+
+- What stacks are improved by (ADR 0107; `docs/specs/item-components.md`, C8). `UiToClient::Label` says it after the bar: a count, 16 at most, then for each an option of a varint of 16 bits, the place of the improvement in the registry snapshot, none for one that no pack of the world has, and its level, one raw byte.
+- `PlayerHand` ends with one raw byte, 0 or 1: whether what is held is improved, and nothing of by what.
+- In the registry snapshot, after the projectiles, a count of improvements, in name order, each its name, its highest level, the numbers of the items it may be on, and the places of those it is never beside. `CONTENT_HASH_VERSION` 44.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (a byte more on the label, and a line added), `wire_format__golden_component_bytes` (a byte more on each hand, and a line added), `the_preimage_layout_is_pinned` (the version byte `2c`, and a count of 0); `PROTOCOL_VERSION` 83: the LAN token request's and announcement's version byte becomes `53` (`tests/lan_golden.rs`).
+
 ## v82 — 2026-12-31
 
 - What is drawn, thrown and flies (ADR 0106; `docs/specs/item-components.md`, C7). `ClientIntent::LetGo { tick }`, last, on the edits' channel: the use that `Consume` holds is let go, for the item to do what it does then. `Consume` with no item still ends it for nothing.

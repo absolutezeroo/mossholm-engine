@@ -13,7 +13,7 @@ wasmtime::component::bindgen!({
 // one command of its own, a line to a player, and says itself what is given with data.
 pub use mossholm_script::api::types::{
     BlockBox, BlocksSetCommand, BlocksSetDataCommand, Creature, FluidsMoveCommand,
-    FluidsPutCommand, FluidsTakeCommand, Given, GroundStack, Ingredient, InnerStack,
+    FluidsPutCommand, FluidsTakeCommand, Given, GroundStack, Improvement, Ingredient, InnerStack,
     ItemsGiveMoreCommand, LabelLine, ListsAllowCommand, ListsCreateCommand, ListsDropCommand,
     ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModsSendCommand, PlayersTellCommand,
     Pos, ProjectilesLaunchCommand, Recipe, ScreensShowListCommand, Stack, TransactionsOpenCommand,

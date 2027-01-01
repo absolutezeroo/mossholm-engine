@@ -27,10 +27,21 @@ const LABEL_SIZE: u16 = 4;
 /// The most characters of an item's name a slot shows, where the look says none.
 const LABEL_CHARS: u16 = 7;
 
-/// The pictures of the items, by type: `None` for one that has none. Drawn by who knows the
-/// items' looks (`crate::character`).
+/// The pictures of the items, by type: `None` for one that has none; then those of the improved ones, for the items that
+/// have another picture then. Drawn by who knows the items' looks (`crate::character`).
 #[derive(Resource, Default, Debug)]
-pub(crate) struct ItemIcons(pub HashMap<ItemTypeId, Option<Handle<Image>>>);
+pub(crate) struct ItemIcons(
+    pub HashMap<ItemTypeId, Option<Handle<Image>>>,
+    pub HashMap<ItemTypeId, Handle<Image>>,
+);
+
+impl ItemIcons {
+    /// The picture of an item of type `kind`, `improved` (ADR 0107) or not.
+    pub(crate) fn of(&self, kind: ItemTypeId, improved: bool) -> Option<&Handle<Image>> {
+        let own = self.1.get(&kind).filter(|_| improved);
+        own.or_else(|| self.0.get(&kind)?.as_ref())
+    }
+}
 
 /// What the packs write of the items, by type, for those that say something. Filled as [`ItemIcons`] are.
 #[derive(Resource, Default, Debug)]
@@ -248,7 +259,7 @@ pub(super) fn fill_slots(
         let shown = Shown {
             name: item.map_or("?", |item| item.name.as_str()),
             count: stack.count.get(),
-            icon: icons.0.get(&stack.kind).and_then(Option::as_ref),
+            icon: icons.of(stack.kind, mirror.is_improved(stack.mark)),
             left: left(item.and_then(ItemType::uses), stack.wear),
             cooldown: item.and_then(|item| item.cooldown.as_ref()),
         };

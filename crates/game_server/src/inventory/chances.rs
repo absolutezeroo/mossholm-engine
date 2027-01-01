@@ -27,6 +27,12 @@ impl Drawn {
     /// Everything is given, whatever its chance: what room is judged with.
     pub(super) const ALL: Self = Self(None);
 
+    /// A number under `most`, which is above 0.
+    pub(super) fn under(self, most: u32) -> u32 {
+        let drawn = self.0.unwrap_or(0) % u64::from(most.max(1));
+        u32::try_from(drawn).unwrap_or(0)
+    }
+
     /// Of `times`, how often what is given with this `chance`, the recipe's thing numbered `which`, is.
     pub(super) fn times(self, which: usize, chance: u16, times: u16) -> u16 {
         let Some(seed) = self.0.filter(|_| chance < ALWAYS) else {

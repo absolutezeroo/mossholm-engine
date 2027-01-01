@@ -447,7 +447,7 @@ pub(super) fn send_containers(
             |told| differences(&told.slots, &now),
         );
         let container = Container::Screen { session: number };
-        let mut labels = labels(inventory);
+        let mut labels = labels(inventory, &items);
         let held = told.as_deref().filter(|told| told.session == number);
         leave_out(&mut labels, held.map(|told| &told.slots));
         for message in messages((container, revision), whole, &changes, &labels) {

@@ -1,0 +1,11 @@
+// Hones a blade: what goes in comes out the same, with its wear and all it carries, and one level more. In a grid where
+// that cannot be (the last level, another edge), nothing is made. Not an ingot of the sword's own metal: that one mends it.
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [
+        (item: "mossholm_survival:iron_sword", keeps_data: true, improves: (with: "examples_hands:honed")),
+        (item: "mossholm_survival:copper_ingot"),
+    ],
+    gives: [(item: "mossholm_survival:iron_sword")],
+    group: "tools",
+)

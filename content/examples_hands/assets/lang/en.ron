@@ -1,6 +1,12 @@
 // The words of this pack in English (ADR 0073).
 (
     texts: {
+        "examples_hands.improvement.bountiful": "Bountiful",
+        "examples_hands.improvement.brisk": "Brisk",
+        "examples_hands.improvement.forked": "Forked",
+        "examples_hands.improvement.honed": "Honed",
+        "examples_hands.improvement.lasting": "Lasting",
+        "examples_hands.improvement.searing": "Searing",
         "examples_hands.item.auger": "Auger",
         "examples_hands.item.bouncer": "Bouncer",
         "examples_hands.item.buckler": "Buckler",

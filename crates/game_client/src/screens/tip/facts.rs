@@ -7,6 +7,7 @@ use game_content::items::ItemRegistry;
 use game_content::lang::Span;
 use game_content::recipes::{Recipe, RecipeTable};
 use game_content::screens::TipFact;
+use game_protocol::Improved;
 use game_voxel::ItemTypeId;
 
 use super::item_name;
@@ -24,14 +25,20 @@ pub(super) struct Known<'a> {
 }
 
 impl Known<'_> {
-    /// The lines of `wanted` that say something of `kind`, worn by `wear`.
-    pub(super) fn lines(self, wanted: &[TipFact], kind: ItemTypeId, wear: u16) -> Vec<Vec<Span>> {
+    /// The lines of `wanted` that say something of `kind`, worn by `wear` and `improved` so.
+    pub(super) fn lines(
+        self,
+        wanted: &[TipFact],
+        (kind, wear): (ItemTypeId, u16),
+        improved: &[Improved],
+    ) -> Vec<Vec<Span>> {
         let mut lines = Vec::new();
         let Some(item) = self.items.get(kind) else {
             return lines;
         };
         for fact in wanted {
             match fact {
+                TipFact::Improvements => lines.extend(self.improvements(improved)),
                 TipFact::Uses => lines.extend(item.uses().map(|uses| {
                     let left = uses.saturating_sub(wear);
                     if left == 0 {
@@ -49,6 +56,31 @@ impl Known<'_> {
                     self.texts.rich("mossholm.tip.cooldown", &[wait])
                 })),
             }
+        }
+        lines
+    }
+
+    /// What improves it, a line each: its level where there are several. Those of packs that are gone are counted.
+    fn improvements(self, improved: &[Improved]) -> Vec<Vec<Span>> {
+        let table = self.items.improvements();
+        let mut gone = 0;
+        let mut lines = Vec::new();
+        for one in improved {
+            let Some(known) = one.number.and_then(|number| table.get(number)) else {
+                gone += 1;
+                continue;
+            };
+            let name = self.texts.name("improvement", &known.name);
+            lines.push(if known.levels > 1 {
+                let args = [name, one.level.min(known.levels).to_string()];
+                self.texts.rich("mossholm.tip.improved_to", &args)
+            } else {
+                self.texts.rich("mossholm.tip.improved", &[name])
+            });
+        }
+        if gone > 0 {
+            let args = [gone.to_string()];
+            lines.push(self.texts.rich("mossholm.tip.improvements_gone", &args));
         }
         lines
     }
@@ -146,7 +178,7 @@ mod tests {
             items: &items(),
             recipes: None,
         };
-        let lines = known.lines(wanted, kind, wear);
+        let lines = known.lines(wanted, (kind, wear), &[]);
         lines.iter().map(|line| plain(line)).collect()
     }
 
@@ -161,6 +193,38 @@ mod tests {
         assert!(lines(&TipFact::ALL, ItemTypeId(9), 0).is_empty());
     }
 
+    /// Each with its level where there are several, a level past the highest as the highest; those that no pack has, or whose
+    /// number is none, counted.
+    #[test]
+    fn what_improves_it_is_said_line_by_line() {
+        let files = [
+            (
+                "keen.ron",
+                r#"(on: ["mossholm_survival:stone_sword"], levels: 3)"#,
+            ),
+            ("lasting.ron", r#"(on: ["mossholm_survival:stone_sword"])"#),
+        ];
+        let items = game_content::test_support::improving(shipped(), &files).items;
+        let known = Known {
+            texts: &Texts::default(),
+            items: &items,
+            recipes: None,
+        };
+        let sword = items.id_of("mossholm_survival:stone_sword").unwrap();
+        let one = |number, level| Improved { number, level };
+        let improved = [
+            one(Some(0), 2),
+            one(Some(1), 1),
+            one(Some(0), 9),
+            one(None, 1),
+            one(Some(700), 1),
+        ];
+        let lines = known.lines(&[TipFact::Improvements], (sword, 0), &improved);
+        let lines: Vec<String> = lines.iter().map(|line| plain(line)).collect();
+        let gone = "Improvements of packs that are gone: 2";
+        assert_eq!(lines, ["Keen 2", "Lasting", "Keen 3", gone]);
+    }
+
     #[test]
     fn what_mends_is_the_other_thing_of_its_recipe() {
         let one = |items: Vec<ItemTypeId>, mends| Ingredient {
@@ -170,6 +234,7 @@ mod tests {
             leaves: None,
             keeps_data: mends > 0,
             mends,
+            improves: None,
         };
         let recipe = |mends| Recipe {
             name: "a:mending".to_owned(),

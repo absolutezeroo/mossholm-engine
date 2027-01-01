@@ -12,8 +12,8 @@ use crate::bindings::mossholm_script::api::{
     players, recipes, screens, statuses, storage, time, timers, types, weather,
 };
 use crate::bindings::{
-    BlockBox, Command, Creature, GroundStack, Hook, InnerStack, LabelLine, Mod, ModImports, ModPre,
-    Pos, Recipe, Stack, WornStack,
+    BlockBox, Command, Creature, GroundStack, Hook, Improvement, InnerStack, LabelLine, Mod,
+    ModImports, ModPre, Pos, Recipe, Stack, WornStack,
 };
 use crate::block_box::{self, box_of};
 use crate::event::Event;
@@ -85,6 +85,14 @@ pub trait ScriptWorld: 'static {
     fn stack_data(&self, pack: &str, player: u32, slot: u32) -> Option<Vec<u8>>;
     /// The same of the container of a cell.
     fn container_data(&self, pack: &str, at: (i32, i32, i32), slot: u32) -> Option<Vec<u8>>;
+    /// What the stack of slot `slot`, from 1, of a player's inventory is improved by.
+    fn improvements(&self, _player: u32, _slot: u32) -> Vec<Improvement> {
+        Vec::new()
+    }
+    /// The same of the container of a cell.
+    fn container_improvements(&self, _at: (i32, i32, i32), _slot: u32) -> Vec<Improvement> {
+        Vec::new()
+    }
     /// What the pack `pack` keeps on the block of a cell, as the guest wrote it.
     fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>>;
     /// What a player has of the gauge `pack:name`, in the units its file writes; `None` for one
@@ -421,6 +429,8 @@ fn bounded(command: &Command) -> bool {
         Command::ItemsSetData(set) => value(&set.value),
         Command::ContainersSetData(set) => value(&set.value),
         Command::BlocksSetData(set) => value(&set.value),
+        Command::ItemsImprove(improve) => name(&improve.name),
+        Command::ContainersImprove(improve) => name(&improve.name),
         Command::ContainersTake(take) => name(&take.item),
         Command::ContainersDeposit(moved) => name(&moved.item),
         Command::ContainersWithdraw(moved) => name(&moved.item),
@@ -491,6 +501,8 @@ pub fn made_together(command: &Command) -> bool {
         Command::ItemsSetData(_) | Command::ContainersSetData(_) | Command::BlocksSetData(_) => {
             true
         }
+        // What improves a stack is kept with the data: what is taken for it goes with it.
+        Command::ItemsImprove(_) | Command::ContainersImprove(_) => true,
         // A tooltip is kept with the data.
         Command::ItemsSetLabel(_) | Command::ContainersSetLabel(_) | Command::BlocksSetLabel(_) => {
             true
@@ -650,6 +662,10 @@ impl<W: ScriptWorld> items::Host for State<W> {
         Ok(world.stack_data(pack, player, slot))
     }
 
+    fn improvements(&mut self, player: u32, slot: u32) -> wasmtime::Result<Vec<Improvement>> {
+        Ok(self.read()?.improvements(player, slot))
+    }
+
     fn all(&mut self, player: u32) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.items(player))
     }
@@ -711,6 +727,12 @@ impl<W: ScriptWorld> containers::Host for State<W> {
     fn data(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Vec<u8>>> {
         let (world, pack) = self.read_as_pack()?;
         Ok(world.container_data(pack, (at.x, at.y, at.z), slot))
+    }
+
+    fn improvements(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Vec<Improvement>> {
+        Ok(self
+            .read()?
+            .container_improvements((at.x, at.y, at.z), slot))
     }
 
     fn slot(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Stack>> {

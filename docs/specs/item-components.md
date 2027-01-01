@@ -766,25 +766,38 @@ of the game). As written, it says this, which the plan left open or had otherwis
 
 ## C8: improvements
 
-A file of a pack, neutral in name: an enchantment, a gem or a rune are the same thing.
+**Written 2027-01-01, ADR 0107** (protocol 83, content hash 44, script API 0.33.0; `content/examples_hands`). As written, it says this, which the
+plan left open or had otherwise:
+
+- The files are in `rules/improvements/`. What is never beside another names it, or both name one `group`: a tag of improvements would be a
+  second kind of tag for one use.
+- **`mine`, `reach` and `recover` are left out.** They are fields of a status (rule 2), which both sides already count for every player seen: an
+  improvement `gives` a status, once more for each level. What a struck player is given is `gives_struck`, a change of its own.
+- `amount_given` counts only for the entries of `drops` that say `improved: true`, never for the block's own item: placed and broken again, it
+  would come out of nothing. The ores of the game say it.
+- What `throws_more` sends beside the first is made of nothing and gone where it ends, whatever it flies as: no stack is copied.
+- A level is never lowered by improving: a lower one asked is refused, and 0 takes the improvement away.
+- A recipe that would be refused is not shown in the grid, which does not say why. The book says what a recipe improves.
+- Lying or flying, an improved stack looks as any other; in a slot, in the hand and seen by the others it has the picture `improved`.
+- A creature's blows, and what it yields, know no improvement (`MS-28`); nothing reads which packs' improvements there are (`MS-29`).
 
 ```ron
-// improvements/sharpness.ron
+// rules/improvements/sharpness.ron
 (
-    on: ["#mossholm_survival:blades"],
+    on: ["#mossholm_survival:swords"],
     levels: 5,
-    excludes: ["#mossholm_survival:blade_bonus"],
-    changes: [strike(first: 1, each: 0.5)],
+    group: "mossholm_survival:edge",
+    changes: [strike(first: 1, each: 0.5), gives("mossholm_survival:quick_hands")],
 )
 ```
 
-- `changes`, a closed list, each with a value for the first level and one for each more: `strike`, `mine`, `reach`,
-  `recover`, `wear` (percent of uses spared), `amount_given` (drops), `gives` (a status while held or worn, or to who is
-  struck), `throws_more`. What the list cannot say, a script does: it reads the level.
+- `changes`, a closed list, each with a value for the first level and one for each more: `strike`, `wear` (percent of uses spared),
+  `amount_given` (drops), `throws_more`, `gives` (a status while held or worn) and `gives_struck` (one to who is struck). What the list cannot
+  say, a script does: it reads the level.
 - **On the stack**: names and levels, at most 16, in the compartment of the engine's own pack. Splitting, merging
   and saving are those of data, with no migration.
-- **Sent to its client** with the slot, since mining and reach are predicted with it, and the hover box shows it. To
-  the others, only that there is some, for a look (`improved` in `assets/items/`).
+- **Sent to its client** with the label of its data, for the hover box and for what a grid makes. To the others, only that there is some,
+  for a look (`improved` in `assets/items/`).
 - **How it is had is not the engine's**: a recipe `improves` its ingredient (L3), a script does
   (`items.improve(player, slot, name, level)`), `/improve` for admins. A table with books, levels and chances is a screen
   and a script of a mod. The survival pack's own is decided then.
@@ -796,7 +809,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 | The pack lowers `levels` | the stack keeps its number, the highest allowed counts |
 | The improvement is of no pack any more | kept on the stack, does nothing, listed as unknown |
 | `wear` that would spare every use | at most 95 percent |
-| Two of the same | the higher level; adding levels is a recipe's |
+| Two of the same | one alone is kept; a recipe or a script that names no level adds one |
 | Broken | none of its improvements act |
 | In a pile | an improved stack merges only with one improved alike |
 
@@ -814,7 +827,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 | `held`, `worn` | the slot; the slots' files | what they give: it comes as statuses |
 | `strikes` | `every_s`, `reach` | the rest |
 | `drawn`, `projectiles` | what the way and the clip need | what it does at its end |
-| `improvements` | `mine`, `reach`, `recover`, names | the rest |
+| `improvements` | name, `levels`, `on`, `excludes` | `changes`: what they do to a body comes as statuses |
 
 ## Hostile clients
 

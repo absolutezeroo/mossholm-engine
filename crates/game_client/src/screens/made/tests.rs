@@ -130,6 +130,85 @@ fn a_worn_tool_is_shown_mended() {
     assert_eq!(now(&app), None);
 }
 
+/// What a recipe puts on the thing is told with what it has, and nothing is shown that the server would refuse.
+#[test]
+fn what_a_recipe_improves_is_shown_as_it_will_be() {
+    use game_content::recipes::{Ingredient, Recipe, RecipeTable};
+    use game_protocol::UiToClient;
+
+    let files = [
+        (
+            "keen.ron",
+            r#"(on: ["mossholm_survival:wooden_pickaxe"], levels: 2)"#,
+        ),
+        ("tough.ron", r#"(on: ["mossholm_survival:wooden_pickaxe"])"#),
+    ];
+    let loaded = game_content::test_support::improving(shipped(), &files);
+    let pick = kind("wooden_pickaxe");
+    let shipped = shipped_recipes();
+    let one = |item| Ingredient {
+        items: vec![item],
+        count: 1,
+        wears: 0,
+        leaves: None,
+        keeps_data: false,
+        mends: 0,
+        improves: None,
+    };
+    let keener = Ingredient {
+        keeps_data: true,
+        improves: Some((0, None)),
+        ..one(pick)
+    };
+    let recipe = Recipe {
+        name: "t:keener".to_owned(),
+        at: vec![shipped.kind("mossholm_survival:crafting").unwrap()],
+        ingredients: vec![keener, one(kind("amethyst_block"))],
+        shape: None,
+        gives: vec![(pick, 1)],
+        group: None,
+        takes_ms: None,
+        chances: Vec::new(),
+    };
+    let recipes = RecipeTable::new(shipped.kinds().to_vec(), vec![recipe], &loaded.items);
+    let laid = |improved: &[Improved]| {
+        let whole = holding(&[("wooden_pickaxe", 1), ("amethyst_block", 1)]);
+        let stacks = whole.iter().map(|(slot, stack)| {
+            let mark = if stack.kind == pick { 7 } else { 0 };
+            (slot, WireStack { mark, ..*stack })
+        });
+        let mut mirror = InventoryMirror::with(1, stacks.collect::<Vec<_>>());
+        let improved = BoundedList::new(improved.to_vec()).unwrap();
+        let label = Label {
+            improved,
+            ..Label::default()
+        };
+        mirror.apply(UiToClient::Label { mark: 7, label });
+        mirror
+    };
+    let on = |number, level| Improved { number, level };
+    let mut app = app("mossholm_survival:inventory", laid(&[]));
+    app.insert_resource(Items(loaded.items))
+        .insert_resource(Recipes(recipes.unwrap()));
+    for (has, then) in [
+        (vec![], Some(vec![on(Some(0), 1)])),
+        (
+            vec![on(Some(0), 1), on(Some(1), 1), on(None, 3)],
+            Some(vec![on(Some(0), 2), on(Some(1), 1), on(None, 3)]),
+        ),
+        (vec![on(Some(0), 2)], None),
+        (vec![on(None, 1); 16], None),
+    ] {
+        app.insert_resource(laid(&has));
+        app.update();
+        let made = app.world().resource::<MadeNow>().0;
+        let mirror = app.world().resource::<InventoryMirror>();
+        let told = made.and_then(|made| made.label(mirror));
+        let told = told.map(|label| label.improved.as_slice().to_vec());
+        assert_eq!(told, then, "{has:?}");
+    }
+}
+
 #[test]
 fn a_grids_slots_are_the_players_past_its_inventory() {
     let screen = screen("mossholm_survival:workbench");

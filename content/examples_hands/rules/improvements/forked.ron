@@ -1,0 +1,5 @@
+// Lets go of two more at once, one to each side. They take nothing from the player and are gone where they end.
+(
+    on: ["mossholm_survival:bow"],
+    changes: [throws_more(first: 2, apart: 6)],
+)

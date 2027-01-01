@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use game_content::items::{Durability, ItemRegistry};
 use game_content::recipes::{RecipeKind, RecipeShape, RecipeTable};
 use game_content::screens::SlotHolder;
+use game_content::test_support::shipped;
 use game_persistence::StoredStack;
 use game_protocol::{Container, PlayerId, SlotAction};
 
@@ -16,6 +17,7 @@ const BLOCK: &str = "mossholm_survival:amethyst_block";
 const LAMP: &str = "mossholm_survival:amber_lamp";
 const PICK: &str = "mossholm_survival:wooden_pickaxe";
 const BOTTLE: &str = "mossholm_survival:glass_bottle";
+const KEEN: &str = "mossholm_survival:keen";
 const SLOTS: u16 = 4;
 const GROUPS: [(SlotHolder, u16); 2] = [(SlotHolder::Player, SLOTS), (SlotHolder::Grid, 4)];
 const G: u16 = FIRST_GRID_SLOT;
@@ -46,6 +48,7 @@ static RECIPES: LazyLock<RecipeTable> = LazyLock::new(|| {
         leaves: None,
         keeps_data: false,
         mends: 0,
+        improves: None,
     };
     let recipe = |name: &str, ingredients, gives| Recipe {
         name: name.to_owned(),
@@ -172,14 +175,23 @@ fn act_and_tell(
     action: &SlotAction,
     grid: Option<&OpenGrid>,
 ) -> Result<(Vec<ItemOp>, Option<Made>), Rejected> {
+    act_with(inventory, action, grid, (&ITEMS, &RECIPES))
+}
+
+fn act_with(
+    inventory: &mut Inventory,
+    action: &SlotAction,
+    grid: Option<&OpenGrid>,
+    (items, recipes): (&ItemRegistry, &RecipeTable),
+) -> Result<(Vec<ItemOp>, Option<Made>), Rejected> {
     let rules = Rules {
-        items: &ITEMS,
+        items,
         slots: SLOTS,
         groups: &GROUPS,
         shown: &[],
         worn: None,
         grid,
-        recipes: Some(&RECIPES),
+        recipes: Some(recipes),
         catalogue: false,
         drawn: Drawn::ALL,
         owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
@@ -429,6 +441,153 @@ fn a_worn_thing_is_mended_and_keeps_what_it_carries() {
     assert_eq!(mended(uses), Ok(uses - uses.div_ceil(2)), "worn out");
     assert_eq!(mended(1), Ok(0));
     assert_eq!(mended(0), Err(Rejected::Stale), "nothing to mend");
+}
+
+/// The items of which the pick may be `keen` up to 2 and never with `blunt`, and the recipe that makes one keener with a
+/// lamp.
+fn improving() -> (ItemRegistry, RecipeTable) {
+    let files = [
+        (
+            "blunt.ron",
+            r#"(on: ["mossholm_survival:wooden_pickaxe"], excludes: ["mossholm_survival:keen"])"#,
+        ),
+        (
+            "keen.ron",
+            r#"(on: ["mossholm_survival:wooden_pickaxe"], levels: 2)"#,
+        ),
+    ];
+    let loaded = game_content::test_support::improving(shipped(), &files);
+    let items = loaded.items;
+    let number = items.improvements().number(KEEN).unwrap();
+    let one = |name| Ingredient {
+        items: vec![id(name)],
+        count: 1,
+        wears: 0,
+        leaves: None,
+        keeps_data: false,
+        mends: 0,
+        improves: None,
+    };
+    let keener = Ingredient {
+        keeps_data: true,
+        improves: Some((number, None)),
+        ..one(PICK)
+    };
+    let recipe = Recipe {
+        name: "t:keener".to_owned(),
+        at: vec![1],
+        ingredients: vec![keener, one(LAMP)],
+        shape: None,
+        gives: vec![(id(PICK), 1)],
+        group: None,
+        takes_ms: None,
+        chances: Vec::new(),
+    };
+    let kinds = ["t:away", "t:here"].map(|name| RecipeKind {
+        name: name.to_owned(),
+        icon: None,
+    });
+    let recipes = RecipeTable::new(kinds.to_vec(), vec![recipe], &items).unwrap();
+    (items, recipes)
+}
+
+/// A worn pick that carries `all`, over what a mod keeps on it.
+fn carrying(slot: u16, all: &[(&str, u8)], items: &ItemRegistry) -> StoredStack {
+    let mut data = StackData::with(None, "m", Some(&b"kept"[..]));
+    for &(name, level) in all {
+        let number = items.improvements().number(name).unwrap();
+        let on = (items.improvements(), id(PICK));
+        (data, _) = improved(data.as_ref(), on, (number, Some(level))).unwrap();
+    }
+    StoredStack {
+        data: data.map(|data| data.bytes().into()),
+        ..stored(slot, PICK, 1, 3)
+    }
+}
+
+fn keenness(inventory: &Inventory, slot: u16) -> Option<u8> {
+    let stack = inventory.get(slot)?;
+    let data = stack.data.as_ref();
+    assert_eq!(data?.compartment("m"), Some(&b"kept"[..]));
+    let all = crate::inventory::kept(data);
+    all.into_iter()
+        .find_map(|(name, level)| (name == KEEN).then_some(level))
+}
+
+/// What is made has what the thing it is made of carried, its wear, and one level more; past the last level, or beside what
+/// excludes it, nothing is made nor taken.
+#[test]
+fn a_recipe_improves_what_it_hands_on() {
+    let (items, recipes) = improving();
+    let grid = OpenGrid {
+        columns: 2,
+        count: 4,
+        kinds: vec![1],
+    };
+    let (keen, blunt) = ((KEEN, 1), ("mossholm_survival:blunt", 1));
+    for (carried, comes_to) in [
+        (&[][..], Some(1)),
+        (&[keen], Some(2)),
+        (&[(KEEN, 2)], None),
+        (&[blunt], None),
+    ] {
+        let stacks = vec![carrying(G, carried, &items), stored(G + 1, LAMP, 1, 0)];
+        let mut mine = Inventory::from_stored(stacks);
+        let before = held_as(&mine);
+        let done = act_with(&mut mine, &craft(0, 1), Some(&grid), (&items, &recipes));
+        match comes_to {
+            Some(level) => {
+                done.unwrap();
+                assert_eq!(keenness(&mine, 0), Some(level), "{carried:?}");
+                assert_eq!(mine.get(0).unwrap().wear, 3);
+                assert_eq!(held(&mine), [(0, PICK, 1)]);
+            }
+            None => {
+                assert!(matches!(done, Err(Rejected::Refused)), "{carried:?}");
+                assert_eq!(held_as(&mine), before);
+            }
+        }
+    }
+}
+
+/// Made by a block or a script, from wherever it lies: the one that may be improved is taken, not the first.
+#[test]
+fn what_is_made_anywhere_improves_one_that_may_be() {
+    let (items, recipes) = improving();
+    let recipe = recipes.named("t:keener").unwrap();
+    let anywhere = Anywhere {
+        items: &items,
+        owner: ItemOwner::Player(PlayerId::new(1).unwrap()),
+        from: u16::MAX,
+        merge_below: SLOTS,
+        free_below: SLOTS,
+        takes: &|_, _| true,
+    };
+    let mut next = 100_000;
+    let mut new_id = || {
+        next += 1;
+        ItemId::new(next)
+    };
+    let stacks = vec![
+        carrying(0, &[(KEEN, 2)], &items),
+        carrying(1, &[(KEEN, 1)], &items),
+        stored(2, LAMP, 2, 0),
+    ];
+    let mine = Inventory::from_stored(stacks);
+    let (_, mine) = anywhere
+        .make(&mine, (recipe, 1), Drawn::ALL, &mut new_id)
+        .unwrap();
+    let mut all: Vec<_> = (0..SLOTS)
+        .filter_map(|slot| {
+            let stack = mine.get(slot)?;
+            (stack.name == PICK).then(|| keenness(&mine, slot))
+        })
+        .collect();
+    all.sort();
+    assert_eq!(all, [Some(2), Some(2)]);
+    // None is left that may be.
+    let again = anywhere.make(&mine, (recipe, 1), Drawn::ALL, &mut new_id);
+    assert!(again.is_err());
 }
 
 #[test]

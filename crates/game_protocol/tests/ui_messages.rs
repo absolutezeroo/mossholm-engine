@@ -8,12 +8,12 @@ mod wire;
 use std::num::NonZeroU16;
 
 use game_protocol::{
-    BoundedList, BoundedText, ClientIntent, Container, InputAnswer, InputValue, ItemId,
-    LABEL_BAR_FULL, Label, LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_LABEL_ARG_BYTES,
-    MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES, MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES,
-    MAX_ROWS_BYTES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, RecipeStop,
-    RowNumber, RowSays, RowsBytes, RowsUnreadable, ScreenValue, Seen, SlotAction, SlotChange,
-    SlotRef, UiToClient, WireStack,
+    BoundedList, BoundedText, ClientIntent, Container, Improved, InputAnswer, InputValue, ItemId,
+    LABEL_BAR_FULL, Label, LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_IMPROVED,
+    MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES,
+    MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES, MAX_ROWS_BYTES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES,
+    MAX_SPLIT_SLOTS, RecipeStop, RowNumber, RowSays, RowsBytes, RowsUnreadable, ScreenValue, Seen,
+    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 use game_voxel::ItemTypeId;
 use proptest::prelude::*;
@@ -149,9 +149,14 @@ fn label() -> impl Strategy<Value = Label> {
             .unwrap_or_default(),
     });
     let lines = proptest::collection::vec(line, 0..=MAX_LABEL_LINES);
-    (lines, proptest::option::of(any::<u16>())).prop_map(|(lines, bar)| Label {
+    let one = (proptest::option::of(any::<u16>()), any::<u8>())
+        .prop_map(|(number, level)| Improved { number, level });
+    let improved = proptest::collection::vec(one, 0..=MAX_IMPROVED);
+    let bar = proptest::option::of(any::<u16>());
+    (lines, bar, improved).prop_map(|(lines, bar, improved)| Label {
         lines: BoundedList::new(lines).unwrap_or_default(),
         bar,
+        improved: BoundedList::new(improved).unwrap_or_default(),
     })
 }
 
@@ -437,6 +442,14 @@ fn largest_messages_hit_the_max_size() {
         label: Label {
             lines: BoundedList::new(vec![widest; MAX_LABEL_LINES]).unwrap(),
             bar: Some(u16::MAX),
+            improved: BoundedList::new(vec![
+                Improved {
+                    number: Some(u16::MAX),
+                    level: u8::MAX,
+                };
+                MAX_IMPROVED
+            ])
+            .unwrap(),
         },
     };
     assert!(encode(&label).len() <= MAX_UI_SIZE);
@@ -802,6 +815,27 @@ fn golden_wire_format() {
                     }])
                     .unwrap(),
                     bar: Some(LABEL_BAR_FULL / 2),
+                    improved: BoundedList::default(),
+                },
+            },
+        ),
+        (
+            "stacks of mark 10 have improvement 300 at level 2, and one of no pack at level 1",
+            UiToClient::Label {
+                mark: 10,
+                label: Label {
+                    improved: BoundedList::new(vec![
+                        Improved {
+                            number: Some(300),
+                            level: 2,
+                        },
+                        Improved {
+                            number: None,
+                            level: 1,
+                        },
+                    ])
+                    .unwrap(),
+                    ..Label::default()
                 },
             },
         ),

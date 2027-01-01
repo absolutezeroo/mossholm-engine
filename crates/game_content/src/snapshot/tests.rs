@@ -14,8 +14,10 @@ use proptest::prelude::*;
 use super::*;
 use crate::bodies::Body;
 use crate::content_hash::content_hash;
+use crate::improvements::{Improvement, ImprovementTable};
+use crate::items::ItemError;
 use crate::modes::ModeRules;
-use game_voxel::BlockFlags;
+use game_voxel::{BlockFlags, ItemTypeId};
 
 fn core() -> BlockRegistry {
     crate::test_support::shipped_registry()
@@ -224,9 +226,9 @@ fn the_preimage_layout_is_pinned() {
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
         // No block tag (ADR 0040), no item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), nothing that flies
-        // (ADR 0106), no body nor one players have (ADR 0055),
+        // (ADR 0106), nothing that stacks may carry (ADR 0107), no body nor one players have (ADR 0055),
         // no screen (ADR 0071), no sky nor one worlds have (ADR 0080).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
@@ -235,7 +237,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 43);
+    assert_eq!(CONTENT_HASH_VERSION, 44);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -296,10 +298,10 @@ fn the_preimage_layout_is_pinned() {
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023), a bare hand
-        // that strikes nobody (ADR 0101), nothing that flies (ADR 0106),
+        // that strikes nobody (ADR 0101), nothing that flies (ADR 0106), nothing that stacks may carry (ADR 0107),
         // no body nor one players have (ADR 0055), no screen (ADR 0071), no sky nor one
         // worlds have (ADR 0080).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
         &[0],
         // No kind of place, no recipe, no block that something works (ADR 0092), no fluid poured (ADR 0047).
@@ -500,11 +502,12 @@ fn the_typed_encoding_is_postcards() {
     let expected = [
         vec![CONTENT_HASH_VERSION],
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
-        // No item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), no body nor one players have (ADR 0055), no screen (ADR
+        // No item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), nothing that flies (ADR 0106), nothing that
+        // stacks may carry (ADR 0107), no body nor one players have (ADR 0055), no screen (ADR
         // 0071), no sky nor one worlds have (ADR 0080), no gauge
         // (ADR 0086), no kind of place nor recipe (ADR 0092), no block worked (ADR 0041), no
         // fluid poured (ADR 0047), no mode nor one that worlds propose (ADR 0099).
-        vec![0; 14],
+        vec![0; 16],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
@@ -683,6 +686,47 @@ fn gauges_go_through_the_snapshot_and_hostile_ones_are_refused() {
     }
 }
 
+/// What stacks may carry travels with its items, and a server's is held to what a pack could say (ADR 0107).
+#[test]
+fn improvements_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    let shipped = crate::test_support::shipped();
+    let improvement = |name: &str, on: u16, excludes: &[u16]| Improvement {
+        name: name.to_owned(),
+        levels: 3,
+        on: vec![ItemTypeId(on)],
+        excludes: excludes.to_vec(),
+    };
+    let encoded = |items: &ItemRegistry| {
+        encode_preimage(
+            &shipped.registry,
+            items,
+            &PackBodies::default(),
+            &ScreenDefs::default(),
+            &PackSkies::default(),
+            &GaugeTable::default(),
+            &RecipeTable::default(),
+            &crate::modes::ModeTable::default(),
+        )
+    };
+    let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let mut items = shipped.items.clone();
+    let count = items.len();
+    let two = vec![improvement("a:a", 0, &[1]), improvement("a:b", 1, &[0])];
+    items.set_improvements(ImprovementTable::new(two, count).unwrap());
+    let canonical = encoded(&items);
+    let verified = read(&canonical).unwrap();
+    assert_eq!(verified.items().improvements(), items.improvements());
+
+    // One for an item there is none of: sound among more items.
+    let past = u16::try_from(count).unwrap();
+    let past = vec![improvement("a:a", past, &[])];
+    items.set_improvements(ImprovementTable::new(past, count + 1).unwrap());
+    assert!(matches!(
+        read(&encoded(&items)),
+        Err(SnapshotError::InvalidItems(ItemError::BadImprovements(_)))
+    ));
+}
+
 /// The recipes travel resolved, and a server's are held to what a pack could say (ADR 0092).
 #[test]
 fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
@@ -712,7 +756,7 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let kind = [3, b'a', b':', b'k', 0];
     let whole = |rest: &[u8]| [&[1][..], &kind, &[1, 3, b'a', b':', b'r'], rest].concat();
     // Made at the kind 0 of one item 0, in any order, giving one item 0, in no group.
-    let good = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0];
+    let good = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0];
     assert!(hostile(&whole(&good)).is_ok());
     let count = [0xff, 0xff, 0x03];
     for (bytes, list) in [
@@ -728,11 +772,11 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
             "items of an ingredient",
         ),
         (
-            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1][..], &count].concat()),
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1][..], &count].concat()),
             "places of a shape",
         ),
         (
-            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0][..], &count].concat()),
+            whole(&[&[1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0][..], &count].concat()),
             "stacks a recipe gives",
         ),
     ] {
@@ -742,7 +786,7 @@ fn recipes_go_through_the_snapshot_and_hostile_ones_are_refused() {
         }
     }
     // A kind that is not there; an ingredient of no item; none of it taken; none given.
-    for (at, byte) in [(1, 1), (4, 0xff), (5, 0), (13, 0)] {
+    for (at, byte) in [(1, 1), (4, 0xff), (5, 0), (14, 0)] {
         let mut bytes = good;
         *bytes.get_mut(at).unwrap() = byte;
         assert!(hostile(&whole(&bytes)).is_err(), "{at}");

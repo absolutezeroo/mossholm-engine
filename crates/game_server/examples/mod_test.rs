@@ -34,10 +34,10 @@ use game_script::{
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
     ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, InnerStack, ItemsBlockGivesEvent,
-    ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsReleasedEvent,
-    ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits,
-    ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack,
+    ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
+    ItemsReleasedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent,
+    Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent,
     ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
     StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows,
     read_scalar, stored_value,
@@ -215,6 +215,9 @@ enum Step {
         item: String,
         #[serde(default = "one")]
         count: u32,
+        /// What they are improved by, and at which level.
+        #[serde(default)]
+        improved: Vec<(String, u32)>,
     },
     /// A player gives what it holds to another, who holds it in the same slot.
     Hands {
@@ -415,6 +418,7 @@ struct Carried {
     item: String,
     count: u32,
     data: BTreeMap<String, Vec<u8>>,
+    improved: Vec<(String, u32)>,
 }
 
 /// The screen a player has open.
@@ -946,6 +950,16 @@ impl ScriptWorld for Played {
         self.carried(player, slot)?.data.get(pack).cloned()
     }
 
+    fn improvements(&self, player: u32, slot: u32) -> Vec<Improvement> {
+        let improved = self.carried(player, slot).map(|stack| &stack.improved);
+        (improved.into_iter().flatten())
+            .map(|(name, level)| Improvement {
+                name: name.clone(),
+                level: *level,
+            })
+            .collect()
+    }
+
     fn ground_stack(&self, id: u32) -> Option<GroundStack> {
         let &((x, y, z), ref stack) = self.lying.get(&id)?;
         Some(GroundStack {
@@ -1106,6 +1120,8 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsSetData(_) => "items.set_data",
         Command::ContainersTakeSlot(_) => "containers.take_slot",
         Command::ContainersSetData(_) => "containers.set_data",
+        Command::ItemsImprove(_) => "items.improve",
+        Command::ContainersImprove(_) => "containers.improve",
         Command::BlocksSetData(_) => "blocks.set_data",
         Command::BlocksSetLabel(_) => "blocks.set_label",
         Command::ItemsSetLabel(_) => "items.set_label",
@@ -1504,11 +1520,12 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
             } => {
                 world.players.insert(player);
                 let lain = from_slot.and_then(|from| world.stacks.remove(&(player, from)));
-                let data = lain.map_or_else(BTreeMap::new, |lain| lain.data);
+                let Carried { data, improved, .. } = lain.unwrap_or_default();
                 let stack = Carried {
                     item: item.clone(),
                     count: 1,
                     data,
+                    improved,
                 };
                 world.stacks.insert((player, slot), stack);
                 world.places.insert((player, slot), place.clone());
@@ -1545,13 +1562,19 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 slot,
                 item,
                 count,
+                mut improved,
             } => {
                 world.players.insert(player);
                 world.hands.insert(player, slot);
                 world.stacks.remove(&(player, slot));
                 if !item.is_empty() {
-                    let data = BTreeMap::new();
-                    let stack = Carried { item, count, data };
+                    improved.sort();
+                    let stack = Carried {
+                        item,
+                        count,
+                        data: BTreeMap::new(),
+                        improved,
+                    };
                     world.stacks.insert((player, slot), stack);
                 }
             }
@@ -1789,10 +1812,12 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
             } => {
                 world.players.insert(player);
                 let left = from_slot.and_then(|from| world.stacks.remove(&(player, from)));
+                let Carried { data, improved, .. } = left.unwrap_or_default();
                 let stack = Carried {
                     item: item.clone(),
                     count,
-                    data: left.map_or_else(BTreeMap::new, |left| left.data),
+                    data,
+                    improved,
                 };
                 world.lying.insert(id, (cell, stack));
                 host.push(Event::GroundThrown(GroundThrownEvent {

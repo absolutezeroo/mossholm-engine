@@ -747,6 +747,12 @@ impl BookNames<'_, '_> {
             told.push_str(&texts.say("mossholm.recipes.elsewhere", &[place]));
             return Some(told);
         }
+        let improves = recipe.ingredients.iter().find_map(|one| one.improves);
+        if let Some(one) = improves.and_then(|(number, _)| items.improvements().get(number)) {
+            let name = texts.name("improvement", &one.name);
+            told.push('\n');
+            told.push_str(&texts.say("mossholm.recipes.improves", &[&name]));
+        }
         let picks = Held::of(mirror, items).picks(recipe, size(grid));
         for (item, count, lacks) in lines(&picks).into_iter().take(MAX_LINES) {
             let name = item_name(texts, &items.get(item)?.name);

@@ -183,6 +183,11 @@ of an item, and the files `projectiles/<name>.ron` (`ProjectileRules`). Both sid
 (`ServerRules::thrown`, `projectiles`). `pack_rules/thrown.rs` settles them once the tags of items are read: what `takes` names, that each of it flies, the harms and statuses.
 The names of blocks, tags written out, are read by `src/block_names.rs`, for `places` too.
 
+**What improves a stack** (`src/improvements.rs`, ADR 0107): `rules/improvements/<name>.ron` is an `ImprovementRules`. What both sides know, name, levels, items and exclusions, is the `ImprovementTable` of the
+`ItemRegistry`, hashed and in the snapshot after the flights (version 44); what it changes stays the server's (`ServerRules::improvements`). The files are read before the statuses, which are held to
+the rules of `held` where an improvement gives them, and settled (`pack_rules/improved.rs`) once the tags of items are read: exclusions and groups are written both ways there. `ImprovementTable::raised` is the one answer
+to whether an improvement goes on a stack and at which level: the server asks it to do it, the client to show what a grid makes.
+
 **How an item strikes** (`src/items/strikes.rs`, ADR 0101): the `strikes` section (`StrikesRules`), a chain of 1 to 8 blows. Both sides
 know the reach, the arcs and the times (`Strikes`, hashed and in the snapshot); the harm, how much, how many and the push are the
 server's alone (`ServerRules::striking`). Its harm is looked for once the harms are read (`pack_rules/harms.rs`). A game pack's `hand.ron`, written

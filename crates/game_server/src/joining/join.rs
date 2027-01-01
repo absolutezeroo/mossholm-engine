@@ -40,7 +40,7 @@ use super::modes::{KeptMode, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
 use crate::edit::EditLimits;
 use crate::gauges::{BodyRules, GaugeRules};
-use crate::inventory::{Inventory, InventoryLimits, WornItems};
+use crate::inventory::{Improves, Inventory, InventoryLimits, WornItems};
 use crate::rights::ServerRights;
 use crate::session::{JoinLimits, JoinRefusal, PlayerIds, SessionPlayer, Sessions};
 use crate::streaming::StreamingLimits;
@@ -170,6 +170,7 @@ pub(crate) struct JoinContext<'w> {
     items: Option<Res<'w, Items>>,
     inventory_limits: Option<Res<'w, InventoryLimits>>,
     worn: Option<Res<'w, WornItems>>,
+    improves: Option<Res<'w, Improves>>,
     clock: Res<'w, WorldClock>,
     modes: PlayModes<'w>,
     /// The mode of who has none kept.

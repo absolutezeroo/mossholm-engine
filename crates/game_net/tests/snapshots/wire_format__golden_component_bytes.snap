@@ -41,8 +41,9 @@ PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200, used: 130, c
 PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255, used: 255, consumed: 255, struck: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff ff ff ff
 PlayerAction { act: Consuming { since: 300, needed: 48 }, broken: 1, used: 2, consumed: 3, struck: 4 } -> 02 ac 02 30 01 02 03 04
 PlayerAction { act: Drawing { since: 300, needed: 30 }, broken: 1, used: 2, consumed: 3, struck: 4 } -> 03 ac 02 1e 01 02 03 04
-PlayerHand { item: None } -> 00
-PlayerHand { item: Some(ItemTypeId(300)) } -> 01 ac 02
+PlayerHand { item: None, improved: false } -> 00 00
+PlayerHand { item: Some(ItemTypeId(300)), improved: false } -> 01 ac 02 00
+PlayerHand { item: Some(ItemTypeId(300)), improved: true } -> 01 ac 02 01
 PlayerWorn [] -> 00
 PlayerWorn [2, 300] -> 02 02 ac 02
 PlayerEmote { played: None } -> 00

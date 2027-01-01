@@ -306,6 +306,12 @@ const KINDS: [Kind; 56] = [
         "What lasts on a player: the gauges it moves, how it changes the way the body moves.",
     ),
     kind(
+        "improvements",
+        "rules/improvements/<name>.ron",
+        "ImprovementRules",
+        "What a stack may carry besides its type, with a level: what it changes, and on which items.",
+    ),
+    kind(
         "structures",
         "world/structures/<name>.ron",
         "StructureFile",

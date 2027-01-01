@@ -19,7 +19,7 @@ use crate::between_players::PlayersHarmPlayers;
 use crate::creatures::LetsTouch;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and, went};
 use crate::gauges::{GaugeRules, Lasting, Moment, PlayerGauges};
-use crate::inventory::{Inventory, InventoryLimits, ItemIds};
+use crate::inventory::{Inventory, InventoryLimits, ItemIds, improve, improving};
 use crate::mechanisms::FlowRules;
 use crate::player_interest::PlayerInterest;
 use crate::protected::{Area, AreaRules};
@@ -405,6 +405,43 @@ fn a_blow_is_lost_with_what_was_in_the_hand() {
     assert_eq!(game.done().0, 1);
     game.ticks(20);
     assert_eq!((game.done().0, game.took()), (2, vec![4]));
+}
+
+/// What the weapon carries adds to each of its blows, whatever they take; nothing once it is another that strikes.
+#[test]
+fn an_improved_weapon_takes_more_and_leaves_a_status() {
+    let files = [(
+        "keen.ron",
+        r#"(on: ["mossholm_survival:stone_sword"], levels: 3, changes: [
+            strike(first: 2, each: 1), gives_struck(status: "mossholm_survival:slowness", first: 2)])"#,
+    )];
+    let keen = ("mossholm_survival:keen", Some(2));
+    let mut game = Game::new(&[NEAR]);
+    improving(game.app.world_mut(), &files);
+    improve(game.app.world_mut(), game.player, 0, keen).unwrap();
+    game.press(0);
+    game.ticks(5);
+    assert_eq!(game.took(), [7]);
+    game.holds(2);
+    game.ticks(60);
+    game.press(0);
+    game.ticks(5);
+    assert_eq!(game.took(), [7 + 4], "the other sword is plain");
+
+    let (mut game, other) = Game::against();
+    improving(game.app.world_mut(), &files);
+    improve(game.app.world_mut(), game.player, 0, keen).unwrap();
+    let slowed = |game: &Game| {
+        let statuses = game.app.world().get::<Statuses>(other).unwrap();
+        let mut all = statuses.0.as_slice().iter();
+        all.any(|status| status.name.as_str() == "mossholm_survival:slowness")
+    };
+    let before = game.life(other);
+    game.press(0);
+    assert!(!slowed(&game));
+    game.ticks(5);
+    assert!(slowed(&game));
+    assert_eq!(before - game.life(other), 7);
 }
 
 #[test]

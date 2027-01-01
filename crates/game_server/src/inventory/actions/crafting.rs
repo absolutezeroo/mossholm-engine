@@ -8,11 +8,12 @@ use std::ops::Range;
 
 use game_content::items::{ItemRegistry, ItemType, MAX_STACK};
 use game_content::recipes::{Fit, Grid, Ingredient, Laid, Recipe};
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, MAX_STACK_DATA_LEN, Stack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, RecipeStop, SlotRef};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::super::chances::Drawn;
+use super::super::improved::improved;
 use super::super::system::{Refused, Room, fill};
 use super::super::{HeldStack, Inventory, StackData};
 use super::{Judge, Made, OpenGrid, Rejected, Side, apply, used};
@@ -422,7 +423,7 @@ impl Anywhere<'_> {
             if wanted.keeps_data && times > 1 {
                 return Err(Rejected::Invalid);
             }
-            self.take(&mut making, wanted, times, &mut kept)?;
+            self.take(&mut making, (recipe, wanted), times, &mut kept)?;
             if let Some(leaves) = wanted.leaves {
                 left.push((leaves, u32::from(wanted.count) * u32::from(times)));
             }
@@ -456,7 +457,7 @@ impl Anywhere<'_> {
     fn take(
         &self,
         making: &mut Making,
-        wanted: &Ingredient,
+        (recipe, wanted): (&Recipe, &Ingredient),
         times: u16,
         kept: &mut Kept,
     ) -> Result<(), Rejected> {
@@ -472,6 +473,8 @@ impl Anywhere<'_> {
                 *slot < self.from
                     && !held.holds_stacks()
                     && (held.data.is_none() || wanted.keeps_data)
+                    && (wanted.improves.is_none()
+                        || handed_on(self.items, (recipe, wanted), held).is_ok())
                     && named(self.items, &held.name).is_some_and(|(item, kind)| {
                         wanted.items.binary_search(&item).is_ok()
                             && (wanted.mends == 0 || held.wear > 0)
@@ -496,10 +499,7 @@ impl Anywhere<'_> {
             };
             let kind = named(self.items, &held.name).map(|(_, kind)| kind);
             if wanted.keeps_data && kept.is_nothing() {
-                *kept = Kept {
-                    data: held.data.clone(),
-                    wear: wanted.hands_on(held.wear, kind.and_then(ItemType::uses)),
-                };
+                *kept = handed_on(self.items, (recipe, wanted), held)?;
             }
             let op = if wanted.wears > 0 {
                 let durability = kind.and_then(|kind| kind.durability.as_ref());
@@ -681,11 +681,7 @@ impl Making {
             let slot = slot_of(place).ok_or(Rejected::Invalid)?;
             let (from, stack) = self.stack(slot).ok_or(Rejected::Stale)?;
             if wanted.keeps_data {
-                let uses = named(items, &stack.name).and_then(|(_, kind)| kind.uses());
-                kept = Kept {
-                    data: stack.data.clone(),
-                    wear: wanted.hands_on(stack.wear, uses),
-                };
+                kept = handed_on(items, (recipe, wanted), stack)?;
             }
             let op = match NonZeroU16::new(wanted.wears.saturating_mul(times)) {
                 // Stacked before its type had uses: they are not one tool, and wear is of one.
@@ -786,6 +782,35 @@ impl Kept {
     fn is_nothing(&self) -> bool {
         self.data.is_none() && self.wear == 0
     }
+}
+
+/// What `wanted` of `recipe` hands on of `stack` to the first thing given: its data, with what the recipe improves, and its
+/// wear. Refused when what it is or carries does not let it be improved so.
+fn handed_on(
+    items: &ItemRegistry,
+    (recipe, wanted): (&Recipe, &Ingredient),
+    stack: &HeldStack,
+) -> Result<Kept, Rejected> {
+    let uses = named(items, &stack.name).and_then(|(_, kind)| kind.uses());
+    let data = match wanted.improves {
+        None => stack.data.clone(),
+        Some(improves) => {
+            let &(item, _) = recipe.gives.first().ok_or(Rejected::Invalid)?;
+            let table = items.improvements();
+            let better = improved(stack.data.as_ref(), (table, item), improves);
+            let (data, _) = better.map_err(|_| Rejected::Refused)?;
+            data
+        }
+    };
+    // A recipe is not held to `stack_data_bytes`, a limit for what scripts write: what it adds is short, and 16 at most are
+    // on a stack. Never past what a load reads back.
+    if (data.as_ref()).is_some_and(|data| data.bytes().len() > MAX_STACK_DATA_LEN) {
+        return Err(Rejected::Refused);
+    }
+    Ok(Kept {
+        data,
+        wear: wanted.hands_on(stack.wear, uses),
+    })
 }
 
 /// An id for what is worked out and not done.

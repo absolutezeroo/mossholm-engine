@@ -124,6 +124,22 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let kept = (pack, set.value.as_deref());
                 (self.inventories.set_data(changes, player, slot, kept)).map_err(str::to_owned)
             }
+            Command::ItemsImprove(improve) => {
+                let player = (self.present.entity(improve.player)).ok_or("the player left")?;
+                let slot = from_one(improve.slot)?;
+                let asked = (improve.name.as_str(), level(improve.level)?);
+                (self.inventories.improve(changes, player, slot, asked)).map_err(str::to_owned)
+            }
+            Command::ContainersImprove(improve) => {
+                let slot = from_one(improve.slot)?;
+                let asked = (improve.name.as_str(), level(improve.level)?);
+                let inventories = &*self.inventories;
+                (self.containers)
+                    .with(cell(improve.at), self.world, changes, |in_, changes| {
+                        inventories.improve_in(changes, in_, slot, asked)
+                    })
+                    .map_err(str::to_owned)
+            }
             Command::ContainersGive(give) => {
                 let kind = self.kind(&give.item)?;
                 let label = label_bytes(&give.lines, give.bar)?;
@@ -338,7 +354,11 @@ pub(super) fn label_bytes(
     let lines = BoundedList::new(lines.collect()).unwrap_or_default();
     // From 0 to the whole bar, so it fits.
     let bar = bar.map(|bar| (bar.clamp(0.0, 1.0) * f64::from(LABEL_BAR_FULL)).round() as u16);
-    let label = Label { lines, bar };
+    let label = Label {
+        lines,
+        bar,
+        ..Label::default()
+    };
     Ok((label != Label::default()).then(|| write_label(&label)))
 }
 
@@ -347,6 +367,13 @@ fn from_one(slot: u32) -> Result<u16, String> {
     (slot.checked_sub(1))
         .and_then(|slot| u16::try_from(slot).ok())
         .ok_or_else(|| "no such slot".to_owned())
+}
+
+/// The level a script asks of an improvement: `None` for one more.
+fn level(asked: Option<u32>) -> Result<Option<u8>, String> {
+    asked
+        .map(|level| u8::try_from(level).map_err(|_| "no such level".to_owned()))
+        .transpose()
 }
 
 fn cell(at: game_script::Pos) -> BlockPos {
@@ -376,7 +403,11 @@ mod tests {
             let args = BoundedList::new(args).unwrap();
             let lines = vec![LabelLine { text, args }; MAX_LABEL_LINES];
             let lines = BoundedList::new(lines).unwrap();
-            write_label(&Label { lines, bar })
+            write_label(&Label {
+                lines,
+                bar,
+                ..Label::default()
+            })
         };
         assert_eq!(
             label_bytes(&many, Some(7.0)),

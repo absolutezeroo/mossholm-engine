@@ -1,0 +1,10 @@
+// One level more of what has ores give more, each time.
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [
+        (item: "examples_hands:auger", keeps_data: true, improves: (with: "examples_hands:bountiful")),
+        (item: "mossholm_survival:gold_ingot"),
+    ],
+    gives: [(item: "examples_hands:auger")],
+    group: "tools",
+)

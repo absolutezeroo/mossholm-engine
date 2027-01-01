@@ -113,6 +113,38 @@ fn a_hand_holds_what_it_says_and_nothing_else() {
     assert_eq!(in_hand(&app, bone), None);
 }
 
+/// One that is improved has its own picture when its look says one; a look that says none is as before.
+#[test]
+fn an_improved_item_is_held_as_its_look_says() {
+    let (mut app, bone) = world();
+    let tool = item(&app, |item| !item.tools.is_empty());
+    let name = app.world().resource::<Items>().get(tool).unwrap();
+    let name = name.name.clone();
+    hold(&mut app, Some(tool));
+    let plain = in_hand(&app, bone).unwrap();
+    let improve = |app: &mut App, improved| {
+        app.world_mut().resource_mut::<LocalHand>().improved = improved;
+        app.update();
+    };
+    improve(&mut app, true);
+    assert_eq!(in_hand(&app, bone), Some(plain));
+
+    let other = {
+        let looks = &app.world().resource::<ItemLooks>().0;
+        let own = looks.looks[&name].pictures().next().unwrap().to_owned();
+        looks.pictures.keys().find(|path| **path != own).cloned()
+    };
+    let mut looks = app.world_mut().resource_mut::<ItemLooks>();
+    looks.0.looks.get_mut(&name).unwrap().improved = other;
+    settle(&mut app);
+    let improved = in_hand(&app, bone).unwrap();
+    improve(&mut app, false);
+    let plain = in_hand(&app, bone).unwrap();
+    assert_ne!(improved, plain);
+    improve(&mut app, true);
+    assert_eq!(in_hand(&app, bone), Some(improved));
+}
+
 /// Drawn, it goes through its pictures; let go, it is as it was.
 #[test]
 fn an_item_that_is_drawn_changes_with_its_power() {
@@ -284,6 +316,7 @@ fn the_first_person_falls_back_on_the_hand() {
     let look = ItemLook {
         drawn: game_content::item_looks::ItemDrawn::Block,
         by_power: Vec::new(),
+        improved: None,
         hand: HandPlace {
             offset: Some([0.0, 1.0, 0.0]),
             size: Some(2.0),

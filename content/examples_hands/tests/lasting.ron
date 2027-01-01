@@ -1,0 +1,17 @@
+// `cargo xtask mod-test examples_hands`: what is asked of the server when a player has an item last longer.
+[
+    Joined(1),
+    Typed(player: 1, name: "lasting"),
+    Asks(["players.tell"]),
+    Holds(player: 1, slot: 2, item: "mossholm_survival:iron_ingot", count: 2),
+    Holds(player: 1, slot: 1, item: "examples_hands:auger"),
+    Typed(player: 1, name: "lasting"),
+    Asks(["items.take", "items.improve"]),
+    // At the next level it takes two, which the player has, then three.
+    Holds(player: 1, slot: 1, item: "examples_hands:auger", improved: [("examples_hands:lasting", 1)]),
+    Typed(player: 1, name: "lasting"),
+    Asks(["items.take", "items.improve"]),
+    Holds(player: 1, slot: 1, item: "examples_hands:auger", improved: [("examples_hands:lasting", 2)]),
+    Typed(player: 1, name: "lasting"),
+    Asks(["players.tell"]),
+]

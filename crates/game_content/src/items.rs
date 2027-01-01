@@ -30,6 +30,7 @@ use game_voxel::{
     registry::{MAX_BLOCK_NAME_LEN, is_valid_name},
 };
 
+use crate::improvements::ImprovementTable;
 use crate::projectiles::FlightTable;
 
 pub use consumed::{
@@ -174,6 +175,8 @@ pub struct ItemRegistry {
     hand: Option<Strikes>,
     /// What flies, and how (ADR 0106).
     flights: FlightTable,
+    /// What its stacks may carry besides their type (ADR 0107).
+    improvements: ImprovementTable,
 }
 
 /// What a player holds, for what it strikes with.
@@ -243,6 +246,8 @@ pub enum ItemError {
     },
     #[error("{0}")]
     BadFlights(String),
+    #[error("{0}")]
+    BadImprovements(String),
     #[error("item `{name}`: `{section}` leaves `{leaves}`, which is no item")]
     LeavesNothing {
         name: String,
@@ -404,6 +409,17 @@ impl ItemRegistry {
     #[must_use]
     pub fn flights(&self) -> &FlightTable {
         &self.flights
+    }
+
+    /// What their stacks may carry (ADR 0107): none until the packs' tags of items are read.
+    #[must_use]
+    pub fn improvements(&self) -> &ImprovementTable {
+        &self.improvements
+    }
+
+    /// These, and what their stacks may carry: a table made for as many items.
+    pub(crate) fn set_improvements(&mut self, improvements: ImprovementTable) {
+        self.improvements = improvements;
     }
 
     /// The items that `item` takes one of to throw, once the packs' tags are read. The problem when it cannot.

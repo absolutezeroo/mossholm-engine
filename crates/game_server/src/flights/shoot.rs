@@ -5,6 +5,7 @@ use std::hash::{BuildHasher, RandomState};
 
 use bevy::prelude::*;
 use game_net::PlayerAction;
+use game_protocol::MoveInput;
 use game_sim::{
     Bodies, BodyState, FlightBody, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
 };
@@ -54,7 +55,7 @@ struct Throwing<'a, 'w, 's> {
 struct Hand {
     by: Attacker,
     eyes: SubBlockPos,
-    input: game_protocol::MoveInput,
+    input: MoveInput,
     /// Nothing is taken from them.
     free: bool,
     /// What their blows take, in percent.
@@ -144,6 +145,21 @@ pub(super) fn shoot(
     }
 }
 
+/// `input` turned to the side for the one numbered `beside`, from 1: one to the left, one to the right, then further, each
+/// `apart` thousandths of a degree from the next.
+pub(super) fn beside_of(input: MoveInput, beside: u32, apart: i32) -> MoveInput {
+    let steps = i64::from(beside.div_ceil(2));
+    let turned = steps * i64::from(apart) * 65_536 / 360_000;
+    // Under half a turn: eight of 45 degrees at most, half of them a side.
+    let turned = u16::try_from(turned % 65_536).unwrap_or(0);
+    let yaw = if beside.is_multiple_of(2) {
+        input.yaw.wrapping_sub(turned)
+    } else {
+        input.yaw.wrapping_add(turned)
+    };
+    MoveInput { yaw, ..input }
+}
+
 impl Throwing<'_, '_, '_> {
     /// What `one` throws leaves `from`. Why not, in words, having taken nothing.
     fn throw(&mut self, one: &Released, from: &Hand, draw: u32) -> Result<(), &'static str> {
@@ -172,6 +188,9 @@ impl Throwing<'_, '_, '_> {
         let projectile = flies.ok_or("it does not fly")?;
         let does = self.rules.does(projectile).ok_or("no such projectile")?;
 
+        // Read before it goes, or wears out.
+        let (more, apart) = (self.items.held(one.player, slot))
+            .map_or((0, 0), |held| self.items.betters(held).thrown);
         let costs = (item.durability.as_ref()).map_or(0, |wears| wears.costs.throw);
         let aloft = match found.filter(|_| !from.free) {
             Some(found) => self.leaves(
@@ -185,14 +204,25 @@ impl Throwing<'_, '_, '_> {
         };
         let speed = (throws.speed / 100 * u32::from(one.power)).max(SLOWEST);
         let spread = self.rules.spread(&item.name);
-        self.flights.launch(Launch {
+        let strength = from.strength * u32::from(one.power) / 100;
+        let leaves = |input, aloft| Launch {
             projectile,
             item: Some(kind),
-            body: FlightBody::thrown(from.eyes, from.input, speed, (spread, draw)),
+            body: FlightBody::thrown(from.eyes, input, speed, (spread, draw)),
             by: Some(from.by),
-            strength: from.strength * u32::from(one.power) / 100,
+            strength,
             aloft,
-        });
+        };
+        self.flights.launch(leaves(from.input, aloft));
+        // The others are out of nothing, so gone where they end; as many as may fly.
+        for beside in 1..=more {
+            let room = self.flights.has_room(Some(from.by.player), self.limits);
+            if room.is_err() {
+                break;
+            }
+            let input = beside_of(from.input, beside, apart);
+            self.flights.launch(leaves(input, None));
+        }
         Ok(())
     }
 

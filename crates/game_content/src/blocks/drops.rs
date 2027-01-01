@@ -104,6 +104,10 @@ pub struct LootEntry {
     /// What must be so for it to give; nothing is asked without it.
     #[serde(default)]
     pub when: Option<LootWhen>,
+    /// Whether the improvements of the tool that broke the block (`amount_given`) have it give more (false). Only for an
+    /// `item`, never the block's own: placed and broken again, that one would be made out of nothing.
+    #[serde(default)]
+    pub improved: bool,
     /// Once it gives, the entries after it are not read.
     #[serde(default)]
     pub last: bool,
@@ -445,6 +449,9 @@ impl LootEntry {
             );
         }
         gives.problems(&mut found);
+        if self.improved && self.item.is_none() {
+            found.push("`improved` is for an `item`".to_owned());
+        }
         if !(1..=ALWAYS).contains(&self.chance) {
             let chance = self.chance;
             found.push(format!(

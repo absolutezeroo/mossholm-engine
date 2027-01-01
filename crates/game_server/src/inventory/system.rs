@@ -7,7 +7,8 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::items::{ItemType, Placing, mended};
+use game_content::improvements::NotImproved;
+use game_content::items::{ItemRegistry, ItemType, Placing, mended};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
@@ -17,19 +18,21 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
 use super::actions::{self, Anywhere, Made, OpenScreen, Other, Planned, Rejected, Rules, Sides};
 use super::broken::ItemsBroken;
 use super::chances::{Chances, Drawn};
+use super::improved::{improved, why_not, without};
 use super::inside::{self, Of};
 use super::lying::{Ground, Handled, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::opened;
 use super::worn::{WornChange, worn_changes};
 use super::{
-    HeldStack, Holders, Inventory, InventoryLimits, ItemIds, SelectedSlot, StackData, Takes,
-    WornItems,
+    Betters, HeldStack, Holders, Improves, Inventory, InventoryLimits, ItemIds, SelectedSlot,
+    StackData, Takes, WornItems,
 };
 use crate::edit::{
     AskingHand, AskingStack, BlockStock, Carried, FrameEdits, Gives, HandStock, InUse, OwedUses,
     RoomStock, ToolStock, UseStock, WorkCost, Worked,
 };
+use crate::loot::WHOLE;
 use crate::mechanisms::BlocksKeeping;
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -60,6 +63,37 @@ pub(crate) enum NotMended {
     NeverWears,
     /// It has all its uses.
     Whole,
+}
+
+/// Why a stack was not improved.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum NotBettered {
+    /// The world saves nothing now (halted, or its database behind).
+    NotSaving,
+    /// The entity holds no inventory: not a player, or gone (INV-27).
+    NoInventory,
+    /// The slot is empty.
+    Nothing,
+    /// It carries as many bytes of data as a stack may.
+    TooLarge,
+    /// It has none of this improvement to take away.
+    HasNot,
+    /// The packs do not let it.
+    Not(NotImproved),
+}
+
+impl NotBettered {
+    /// In words, for a script.
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::NotSaving => "the world saves nothing now",
+            Self::NoInventory => "the player is gone",
+            Self::Nothing => "the slot is empty",
+            Self::TooLarge => "more data than a stack carries",
+            Self::HasNot => "it has no such improvement",
+            Self::Not(why) => why_not(why),
+        }
+    }
 }
 
 /// What an action did.
@@ -218,6 +252,8 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) ground: Ground<'w>,
     /// The items whose last use is taken.
     broken: Option<ResMut<'w, ItemsBroken>>,
+    /// What stacks carry besides their types.
+    pub(super) improves: Option<Res<'w, Improves>>,
     pub(super) chances: Local<'s, Chances>,
 }
 
@@ -529,8 +565,82 @@ impl ItemSystem<'_, '_> {
         Ok((name, max.saturating_sub(left)))
     }
 
-    /// `by` uses more of the stack `item` in `slot` of `player`, one item that wears: the last bring it
-    /// to its end. Nothing for another stack, one worn out, or none to take. Whether they served.
+    /// What `held` carries comes to.
+    pub(crate) fn betters(&self, held: &HeldStack) -> Betters {
+        let known = self.improves.as_ref().zip(self.items.as_ref());
+        known.map_or_else(Betters::default, |(improves, items)| {
+            improves.of(held, items)
+        })
+    }
+
+    /// The improvement `name` on what is in `slot` of `player`, at `level` or one more than it has, 0 taking it away: the
+    /// level it has then.
+    pub(crate) fn improve_now(
+        &mut self,
+        player: Entity,
+        slot: u16,
+        asked: (&str, Option<u8>),
+    ) -> Result<u8, NotBettered> {
+        if !self.saves.accepts_edits() {
+            return Err(NotBettered::NotSaving);
+        }
+        let items = self.items.as_ref().ok_or(NotBettered::Nothing)?;
+        let (session, mut inventory) =
+            (self.players.get_mut(player)).map_err(|_| NotBettered::NoInventory)?;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(session.player),
+            slot,
+        };
+        let (op, level) = betters_at(&inventory, at, items, (asked, self.limits.data_bytes))?;
+        if !self.saves.record_item_op(op.clone()) {
+            return Err(NotBettered::NotSaving);
+        }
+        actions::apply(&mut inventory, &op);
+        inventory.revision = inventory.revision.wrapping_add(1);
+        Ok(level)
+    }
+
+    /// The same with what else `changes` does, all of it or nothing.
+    pub(crate) fn improve(
+        &self,
+        changes: &mut Changes,
+        player: Entity,
+        slot: u16,
+        asked: (&str, Option<u8>),
+    ) -> Result<(), &'static str> {
+        let most = self.limits.data_bytes;
+        let (owner, inventory) = self.copy(changes, player)?;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(owner),
+            slot,
+        };
+        let items = self.items.as_ref().ok_or("the server has no items")?;
+        let (op, _) = betters_at(inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
+        actions::apply(inventory, &op);
+        changes.ops.push(op);
+        Ok(())
+    }
+
+    /// The same of the stack of a container in `slot`, as [`Self::set_data_in`].
+    pub(crate) fn improve_in(
+        &self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        slot: u16,
+        asked: (&str, Option<u8>),
+    ) -> Result<(), &'static str> {
+        let at = container_slot(&in_, slot)?;
+        let items = self.items.as_ref().ok_or("the server has no items")?;
+        let most = self.limits.data_bytes;
+        let (op, _) =
+            betters_at(in_.inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
+        actions::apply(in_.inventory, &op);
+        changes.ops.push(op);
+        Ok(())
+    }
+
+    /// `by` uses more of the stack `item` in `slot` of `player`, one item that wears, less what its improvements spare:
+    /// the last bring it to its end. Nothing for another stack, one worn out, or none to take. Whether they served.
     pub(crate) fn take_uses(
         &mut self,
         player: Entity,
@@ -557,6 +667,19 @@ impl ItemSystem<'_, '_> {
             .and_then(|kind| kind.durability.as_ref());
         let Some((kind, durability)) = kind.zip(durability) else {
             return false;
+        };
+        let by = match self.improves.as_ref().filter(|_| held.data.is_some()) {
+            Some(improves) => {
+                let drawn = self.chances.next().under(WHOLE);
+                let by = improves.of(held, items).worn_by(by.get(), drawn);
+                let Some(by) = NonZeroU16::new(by) else {
+                    // It served, and lost nothing: what counted on the loss counts anew.
+                    inventory.set_changed();
+                    return true;
+                };
+                by
+            }
+            None => by,
         };
         let ends = by.get() >= durability.max.saturating_sub(held.wear);
         let from = SavedStack {
@@ -1404,6 +1527,35 @@ fn write_data(
     };
     actions::apply(inventory, &op);
     Ok(Some(op))
+}
+
+/// What gives the stack at `at` the improvement `name` at a level, one more than it has for none, 0 taking it away, within
+/// `most` bytes of data; and the level it has then.
+fn betters_at(
+    inventory: &Inventory,
+    at: ItemSlot,
+    items: &ItemRegistry,
+    ((name, level), most): ((&str, Option<u8>), usize),
+) -> Result<(ItemOp, u8), NotBettered> {
+    let from = stack_at(inventory, at).map_err(|_| NotBettered::Nothing)?;
+    let held = inventory.get(at.slot).ok_or(NotBettered::Nothing)?;
+    let before = held.data.as_ref();
+    let no = NotBettered::Not;
+    let (data, level) = if level == Some(0) {
+        let data = without(before, name).ok_or(NotBettered::HasNot)?;
+        (data, 0)
+    } else {
+        let table = items.improvements();
+        let item = (items.id_of(&held.name)).ok_or(no(NotImproved::NotForIt))?;
+        let number = table.number(name).ok_or(no(NotImproved::Unknown))?;
+        improved(before, (table, item), (number, level)).map_err(no)?
+    };
+    let bytes = |data: Option<&StackData>| data.map_or(0, |data| data.bytes().len());
+    if bytes(data.as_ref()) > most.max(bytes(before)) {
+        return Err(NotBettered::TooLarge);
+    }
+    let data = data.map(|data| data.bytes().into());
+    Ok((ItemOp::SetData { from, data }, level))
 }
 
 /// Where new items may go.

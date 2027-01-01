@@ -1,0 +1,6 @@
+// Spares a part of the uses, put on by a script (`scripts/lasting.luau`).
+(
+    on: ["examples_hands:auger", "examples_hands:javelin", "#mossholm_survival:swords"],
+    levels: 3,
+    changes: [wear(first: 25, each: 15)],
+)

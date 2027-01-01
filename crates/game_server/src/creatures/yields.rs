@@ -89,6 +89,7 @@ impl Tables<'_, '_> {
             block: BlockId::AIR,
             way,
             tool,
+            more: 0,
             biomes: &biomes,
         };
         rules.draw(&asked, Some(table), &mut draw, &mut drawn);

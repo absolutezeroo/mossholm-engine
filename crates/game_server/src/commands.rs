@@ -29,6 +29,7 @@ mod fluid;
 mod gauge;
 mod give;
 mod harm;
+mod improve;
 mod limiter;
 mod mode;
 pub(crate) mod names;
@@ -237,6 +238,7 @@ pub(crate) fn plugin(app: &mut App) {
     status::register(app);
     give::register(app);
     repair::register(app);
+    improve::register(app);
     creature::register(app);
     time::register(app);
     weather::register(app);
