@@ -22,20 +22,17 @@ Block textures from the **Faithful 32x** resource pack by the Faithful Resource 
 Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/block/`):
 
-- `acacia_leaves.png`
 - `amethyst_block.png`
 - `barrel_bottom.png`
 - `barrel_side.png`
 - `barrel_top.png`
 - `bedrock.png`
-- `birch_leaves.png`
 - `brain_coral.png`
 - `brain_coral_block.png`
 - `brain_coral_fan.png`
 - `bubble_coral.png`
 - `bubble_coral_block.png`
 - `bubble_coral_fan.png`
-- `cherry_leaves.png`
 - `coal_block.png`
 - `cobblestone.png`
 - `comparator.png`
@@ -45,7 +42,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `crafting_table_side.png`
 - `crafting_table_top.png`
 - `crying_obsidian.png`
-- `dark_oak_leaves.png`
 - `dripstone_block.png`
 - `dropper_front.png`
 - `fire_coral.png`
@@ -61,12 +57,8 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
 - `iron_block.png`
-- `jungle_leaves.png`
 - `lever.png`
-- `mangrove_leaves.png`
-- `moss_block.png`
 - `mossy_cobblestone.png`
-- `oak_leaves.png`
 - `observer_back.png`
 - `observer_back_on.png`
 - `observer_front.png`
@@ -84,7 +76,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `repeater.png`
 - `repeater_on.png`
 - `smooth_stone.png`
-- `spruce_leaves.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
@@ -265,6 +256,9 @@ And by `tools/pixel_art/art/soils.py`:
 
 And by `tools/pixel_art/art/cold.py`:
 - `snow.png`, `clay.png`, `mud.png`, `ice.png`, `packed_ice.png`, `blue_ice.png`
+
+And by `tools/pixel_art/art/leaves.py`:
+- `oak_leaves.png`, `dark_oak_leaves.png`, `birch_leaves.png`, `acacia_leaves.png`, `jungle_leaves.png`, `mangrove_leaves.png`, `spruce_leaves.png`, `cherry_leaves.png`, `moss_block.png`
 
 ## Creatures
 

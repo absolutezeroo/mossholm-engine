@@ -546,6 +546,10 @@ To go back: revert "Draw buckets, potions and the last items".
 calm, or rows? A bank of clay, a wall of it: do its level strokes make stripes? Ice over water: does one see through it as before? The crystals and the sensors wear the picture of snow under
 a tint (`glow_crystal`, `pull_crystal`, `crystal_bud`, the three sensors): are they still right? To go back: revert "Draw snow, clay, mud and ice".
 
+**The leaves of the eight trees and moss are ours** (`tools/pixel_art/art/leaves.py`), chosen by the owner on trees drawn in Python (`target/pixel_art/trees_1.png`, `trees_2.png`). In the
+game: a forest at noon and at dusk, does it glitter as one walks? The crowns far away, where their holes are closed: still of the same green as near? Under a jungle and under dark oaks, is it
+too dark or too closed? To go back: revert "Draw the leaves of the trees and moss".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

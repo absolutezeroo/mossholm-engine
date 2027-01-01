@@ -166,6 +166,27 @@ class Alike(unittest.TestCase):
         self.assertTrue((side[:5] == top[:5]).all())
         self.assertTrue((side[12:] == earth[12:]).all())
 
+    def test_a_crown_has_holes_and_its_leaves_are_parted_by_the_dark(self):
+        from art.leaves import CROWNS, PICTURES
+        for tree in CROWNS:
+            picture = np.asarray(PICTURES[f"{tree}_leaves"].draw())
+            full = picture[..., 3] > 0
+            self.assertTrue(0.05 < 1 - full.mean() < 0.45, tree)
+            self.assertEqual(set(np.unique(picture[..., 3])), {0, 255})
+            self.assertTrue((picture[full][:, 0] == picture[full][:, 1]).all(), "grey, for the block tints it")
+            # None of its edges is bare: laid again and again it would be a grid.
+            self.assertTrue(all(line.any() for line in (full[0], full[-1], full[:, 0], full[:, -1])), tree)
+
+    def test_a_tree_grows_as_its_program_says(self):
+        import trees
+        self.assertEqual([cell for cell, _ in trees.cells_of("u[e]u")], [(0, 0, 0), (0, 1, 0), (1, 1, 0), (0, 2, 0)])
+        kind = {"taper": 1, "limb_radius": 7, "cover": {"around": 1, "radius": 1, "height": 0, "skip": 0.0}}
+        wood, leaves = trees.grown(kind, "u[e]u")
+        self.assertEqual(wood, {(0, 0, 0): 2, (0, 1, 0): 2, (1, 1, 0): 1, (0, 2, 0): 1})
+        self.assertIn((2, 1, 0), leaves)
+        self.assertNotIn((0, 1, 0), leaves)
+        self.assertNotIn((0, 3, 0), leaves)
+
     def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
         import film
         from art.rocks import GLEAMS, PICTURES, ROCKS

@@ -1,6 +1,13 @@
 {
   "format": 2,
   "pictures": {
+    "acacia_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "23c65b2f665e2c786f67e6c6189fbbffcb327b8858c51118fd76cc6cfa3a2bad",
+      "rounds": 1,
+      "rules": 3
+    },
     "acacia_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
       "once": "three rounds were looked at on a contact sheet before this command had one",
@@ -95,6 +102,13 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "16f026b9ee9ce051c8c67f6bfee077d4b056b2c466e676642ab7a59a1b343752",
+      "rounds": 1,
+      "rules": 3
+    },
+    "birch_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "e5c100c3fcb1c478054ed8373113db4b3670378e65c916d53bb554de86dc93d4",
       "rounds": 1,
       "rules": 3
     },
@@ -205,6 +219,13 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
       "picture": "07d075d7cd1bed2056249b303678763790a8d5ba8437faaa97eea356f8c4c4b3",
+      "rounds": 1,
+      "rules": 3
+    },
+    "cherry_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "7112a4f3fb1ee169403dbc3d53855a9a7afb2feaed58e0d3e5e4bb406f4462b0",
       "rounds": 1,
       "rules": 3
     },
@@ -362,6 +383,13 @@
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "ddf0bbdf6e903dcfce305e95bdbf8580b3b3b4923506965cd7af64693822cd22",
+      "rounds": 1,
+      "rules": 3
+    },
+    "dark_oak_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "4cec80d29f950bffa6738598431b1312d4ee86156b244eb82cf905f257eeae2a",
       "rounds": 1,
       "rules": 3
     },
@@ -634,6 +662,13 @@
       "notes": "The point was a flat lump: two planes and a white ridge. A cord where it is held, the shaft of the other tools.",
       "picture": "1fab002eea364b1c92cd48cf49bbe6a7288d3f74a5ab82130d0f6f748641cc4f"
     },
+    "jungle_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "a93a54869648e0323c28753e16d383071564cd3764181ef6d4059219e50b4ae2",
+      "rounds": 1,
+      "rules": 3
+    },
     "jungle_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
       "once": "three rounds were looked at on a contact sheet before this command had one",
@@ -673,6 +708,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "mangrove_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "e52d51878aa71fdcac7c05ce929de7263d1874d24ff8a4d8c09f39632dfb3c54",
+      "rounds": 1,
+      "rules": 3
+    },
     "mangrove_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
       "once": "three rounds were looked at on a contact sheet before this command had one",
@@ -701,6 +743,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "moss_block": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "359723ba16a3e9caaa9290aede0f5a931f0c5abd02e83f86d01cf3cb8f2e1983",
+      "rounds": 1,
+      "rules": 3
+    },
     "mud": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
@@ -720,6 +769,13 @@
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "159a5cad38b729d7bc6b5429ac6f8d20a3f0236145bf8a53ea8a1cef23d0e5e9",
       "rounds": 2,
+      "rules": 3
+    },
+    "oak_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "efd2b55a4dcbb725b0eddc64e4b3d357883f2a5075c6a39130ae2655496d7fb5",
+      "rounds": 1,
       "rules": 3
     },
     "oak_log_side": {
@@ -925,6 +981,13 @@
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
       "picture": "350ac339c9ded1cbee5080eec40d07d6aeb17f8815ba9a12b1082fb85d212d6f",
+      "rounds": 1,
+      "rules": 3
+    },
+    "spruce_leaves": {
+      "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
+      "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
+      "picture": "855a39b45a1eb16f7bd0cbb3280dfaba4a0ef7bdf6e0c6c1538f380f8293734a",
       "rounds": 1,
       "rules": 3
     },

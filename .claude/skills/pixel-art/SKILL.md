@@ -86,6 +86,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   close to one another. Draw sixty seeds, keep the evenest by what is left of it once blurred, then choose by eye among three.
 - **Snow, clay, mud, ice** (`art/cold.py`): they cover whole lands, so they are calm: tones half as far apart as those of a rock, long soft marks, no joints (packed ice was
   a paved floor), no light one counts. What is seen through keeps its alpha: look at that of the picture it takes the place of.
+- **Leaves** (`foliage.py`): a leaf of its own for each tree, turned freely (by quarters they make a tartan), those behind dark and plain, those before with two sides and a rib,
+  a dark line between; grey tones closer than they look right flat, or the crown glitters. Judge them on a tree: `python tools/pixel_art/trees.py KIND...`, and show the owner that.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
   goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
   place; a `_glow` shines in the dark too, and would tell of an ore from afar.
