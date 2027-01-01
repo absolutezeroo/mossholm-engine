@@ -377,7 +377,10 @@ pub fn ensure_keymap(app: &mut App) {
         )
         .add_systems(
             Last,
-            rebind.run_if(resource_changed::<KeyBindings>.or(resource_changed::<PadSettings>)),
+            // Eager: a condition that is skipped keeps its change for the next frame.
+            rebind.run_if(
+                resource_changed::<KeyBindings>.or_eager(resource_changed::<PadSettings>),
+            ),
         );
 }
 
