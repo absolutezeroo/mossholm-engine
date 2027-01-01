@@ -1,17 +1,19 @@
 //! What is printed, and what is written.
 
-use super::super::compare::Signal;
+use super::super::compare::{Level, Signal};
 use super::*;
 
 fn measured(id: &str, test: bool) -> Measured {
     Measured {
         id: id.to_owned(),
+        within: id.to_owned(),
         file: "crates/one/src/a.rs".to_owned(),
         line: 3,
         view: if test { View::Tests } else { View::Shipped },
         test,
         lines: 210,
         branches: 4,
+        depth: 2,
     }
 }
 
@@ -39,6 +41,8 @@ fn report() -> Report {
             ],
             signals: vec![Signal {
                 kind: "long function",
+                level: Level::Review,
+                of: "one::a::f".to_owned(),
                 at: "crates/one/src/a.rs:3".to_owned(),
                 what: "`one::a::f` is new, and 210 lines".to_owned(),
                 sure: true,
@@ -71,7 +75,7 @@ fn what_is_found_is_printed_and_what_is_not_is_left_out() {
         "the working tree against main, from 0123456789ab",
         "  shipped functions: 1 new, 0 gone",
         "  tests and tools:   0 new, 1 gone",
-        "  crates/one/src/a.rs:3: long function: `one::a::f` is new, and 210 lines\n",
+        "  REVIEW    crates/one/src/a.rs:3: long function: `one::a::f` is new, and 210 lines\n",
         "  one: new: a, b, c; c -> a -> b -> c\n",
         "Tests gone (1)\n  one::a::tests::case\n",
         "Unknown, not counted as nothing (1)\n",
