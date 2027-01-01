@@ -11,17 +11,17 @@ use super::{
     BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, Breeds, CIRCLE_HIGH_RANGE,
     CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
     CREATURE_THROW_RANGE, Clings, Creature, CreatureCall, CreatureFile, CreatureGroup,
-    CreatureHome, CreatureSenses, CreatureSource, CreatureStrike, CreatureTagFile, CreatureTest,
-    CreatureThrows, CreatureTrait, CreatureWays, DEED_S_RANGE, DEEP_RANGE, DROPS_RANGE, Deed,
-    FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE, Grows,
-    HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
-    MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES, MAX_CREATURE_NAMES,
-    MAX_CREATURE_RESISTS, MAX_CREATURE_SHOTS, MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS,
-    MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS, MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS,
-    MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES, MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace,
-    PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE, SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step,
-    TRAIT_RANGE, Takes, TakesGauge, TraitMoves, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE,
-    WhenStruck, Who, Worth,
+    CreatureHome, CreatureSenses, CreatureSource, CreatureStatus, CreatureStrike, CreatureTagFile,
+    CreatureTest, CreatureThrows, CreatureTrait, CreatureWays, DEED_S_RANGE, DEEP_RANGE,
+    DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE,
+    Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
+    MAX_CREATURE_BREAKS, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
+    MAX_CREATURE_NAMES, MAX_CREATURE_RESISTS, MAX_CREATURE_SHOTS, MAX_CREATURE_STATUSES,
+    MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS,
+    MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES,
+    MAX_TRAITS, MAX_TRUST, MAX_WORTHS, Pace, PackCreatures, REMEMBERS_S_RANGE, SEEKS_RANGE,
+    SENSES_EVERY_S_RANGE, SENSES_RANGE, Shows, Step, StruckBack, TRAIT_RANGE, Takes, TakesGauge,
+    TraitMoves, VOICE_EVERY_S_RANGE, Voice, WITHIN_RANGE, WhenStruck, Who, Worth,
 };
 use crate::between::Between;
 use crate::blocks::LoadedPacks;
@@ -351,6 +351,15 @@ impl Checks<'_> {
         self.all_takes(&mut takes, (&does, name), known, &mut own);
         let mut shows = file.shows;
         self.shows(&mut shows, known, &mut own);
+        let mut statuses = file.statuses;
+        self.count("statuses", statuses.len(), 0..=MAX_CREATURE_STATUSES);
+        for (at, CreatureStatus { status, when }) in statuses.iter_mut().enumerate() {
+            let at = format!("statuses[{at}]");
+            if let Some(whole) = self.name(&format!("{at}.status"), status) {
+                *status = whole;
+            }
+            self.creature_test(&format!("{at}.when"), when, 1, known, &mut own);
+        }
         let mut breeds = file.breeds;
         if let Some(breeds) = &mut breeds {
             self.breeds(breeds, name, known, &mut own);
@@ -453,6 +462,7 @@ impl Checks<'_> {
             ways,
             strikes,
             struck,
+            statuses,
             home,
             grows,
             breeds,
@@ -559,13 +569,41 @@ impl Checks<'_> {
         }
     }
 
+    fn light(&mut self, at: &str, least: u8, most: u8) {
+        if least > most || most > MAX_LIGHT_LEVEL {
+            self.refuse(format!(
+                "`{at}`: a light from {least} to {most}, expected 0 to {MAX_LIGHT_LEVEL}, the least first"
+            ));
+        }
+    }
+
     fn struck(&mut self, struck: &mut WhenStruck, own: &Own) {
-        let WhenStruck { trust, gauges } = struck;
+        let WhenStruck {
+            trust,
+            gauges,
+            back,
+        } = struck;
         if trust.unsigned_abs() > MAX_TRUST.unsigned_abs() {
             self.refuse("`struck.trust`: expected -100 to 100".to_owned());
         }
-        if *trust == 0 && gauges.is_empty() {
-            self.refuse("`struck`: it changes nothing: give it `trust` or `gauges`".to_owned());
+        if *trust == 0 && gauges.is_empty() && back.is_none() {
+            self.refuse(
+                "`struck`: it changes nothing: give it `trust`, `gauges` or `back`".to_owned(),
+            );
+        }
+        if let Some(StruckBack {
+            harm,
+            amount,
+            within,
+        }) = back
+        {
+            if let Some(whole) = self.name("struck.back.harm", harm) {
+                *harm = whole;
+            }
+            if !(1..=MAX_CREATURE_BLOW).contains(amount) {
+                self.refuse("`struck.back.amount`: expected above 0, to 1000".to_owned());
+            }
+            self.within("struck.back.within", *within, CREATURE_REACH_RANGE);
         }
         self.gauges_moved("struck", gauges, own);
     }
@@ -1321,11 +1359,14 @@ impl Checks<'_> {
                     self.refuse(format!("`{at}`: from {from} to {to} is no time at all"));
                 }
             }
-            CreatureTest::Knows { who, within } => {
+            CreatureTest::Knows { who, within, lit } => {
                 self.who(&format!("{at}.who"), who, known, own);
                 if let Some(within) = within {
                     let range = 1.0..=*SENSES_RANGE.end();
                     self.within(&format!("{at}.within"), *within, range);
+                }
+                if let Some((least, most)) = *lit {
+                    self.light(&format!("{at}.lit"), least, most);
                 }
             }
             CreatureTest::On(blocks) => self.blocks_of(at, blocks, known),
@@ -1348,13 +1389,7 @@ impl Checks<'_> {
                     ));
                 }
             }
-            CreatureTest::Lit { least, most } => {
-                if least > most || *most > MAX_LIGHT_LEVEL {
-                    self.refuse(format!(
-                        "`{at}`: a light from {least} to {most}, expected 0 to {MAX_LIGHT_LEVEL}, the least first"
-                    ));
-                }
-            }
+            CreatureTest::Lit { least, most } => self.light(at, *least, *most),
             CreatureTest::Weather(names) => {
                 self.count(at, names.len(), 1..=MAX_CREATURE_NAMES);
                 for name in names.iter_mut() {
@@ -1577,6 +1612,15 @@ impl Checks<'_> {
                 self.whole(at, table);
             }
             Step::Breed => self.has_mates(at, own),
+            Step::Breaks { blocks, most } => {
+                self.blocks_of(&format!("{at}.blocks"), blocks, known);
+                if !(1..=MAX_CREATURE_BREAKS).contains(most) {
+                    self.refuse(format!(
+                        "`{at}.most` is {most}, expected 1 to {MAX_CREATURE_BREAKS}"
+                    ));
+                }
+            }
+            Step::Opens { blocks } => self.blocks_of(&format!("{at}.blocks"), blocks, known),
             Step::EatItem {
                 items,
                 within,

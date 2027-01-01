@@ -226,7 +226,7 @@ pub enum Way {
     Washed,
     /// It fell where it cannot stay.
     Landed,
-    /// A block that pushes crushed it, or one that fell on it.
+    /// A block that pushes crushed it, one that fell on it, or a creature that broke it.
     Crushed,
     /// Time or a rule turned it into another, and said that it gives.
     Changed,

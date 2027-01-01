@@ -1,0 +1,5 @@
+// It sees too much light: what creatures have by `creature_changes/dazzled.ron`. What each field is: `docs/pack-reference/statuses.md`.
+(
+    lasts_s: 3,
+    body: (walk: -45),
+)

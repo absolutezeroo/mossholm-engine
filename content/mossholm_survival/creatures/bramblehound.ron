@@ -1,5 +1,5 @@
 // A hound of the night, in packs of two or three, which hunts players: it keeps round them, calls the others, and one runs in, bites and goes back
-// among them. What holds it off: a fence, a wall behind one's back, raw meat on the ground, the morning. It goes as the night does.
+// among them. What holds it off: a fence, a wall behind one's back, the light of a torch, raw meat on the ground, the morning. It goes as the night does.
 // What each field is: `docs/pack-reference/creatures.md`.
 (
     body: "mossholm_survival:bramblehound",
@@ -53,8 +53,9 @@
             act(name: "graze", s: (4, 7)),
             adds(gauge: "hunger", amount: 30),
         ], again_s: (1, 3)),
-        // In, one bite, and out of reach again: then it is the turn of another.
-        (name: "run_in", rank: 20, when: all([gauge(name: "eager", at_least: 60), gauge(name: "life", at_least: 5), knows(who: cause("eager"), within: 18)]),
+        // In, one bite, and out of reach again: then it is the turn of another. Not to who stands by a torch: it waits round its light.
+        (name: "run_in", rank: 20, when: all([gauge(name: "eager", at_least: 60), gauge(name: "life", at_least: 5), knows(who: cause("eager"), within: 18, lit: (0, 9))]),
+            while: knows(who: cause("eager"), lit: (0, 9)),
             do: attack(who: cause("eager"), by: "bite", s: (4, 7), blows: 1), then: [
             flee(from: cause("eager"), to: 8),
         ], again_s: (2, 6)),

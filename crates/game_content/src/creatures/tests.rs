@@ -824,6 +824,44 @@ fn each_rule_of_a_file_is_told() {
         ),
         (
             "a.ron",
+            does(r#"breaks(blocks: ["hay"], most: 9)"#),
+            "most` is 9, expected 1 to 8",
+        ),
+        (
+            "a.ron",
+            does(r#"opens(blocks: ["nothing_there"])"#),
+            "nothing_there",
+        ),
+        (
+            "a.ron",
+            when("knows(who: player, lit: (9, 2))"),
+            "a light from 9 to 2",
+        ),
+        (
+            "a.ron",
+            with("struck: (trust: 0)"),
+            "`struck`: it changes nothing",
+        ),
+        (
+            "a.ron",
+            with(r#"struck: (back: (harm: "bite", amount: 0))"#),
+            "`struck.back.amount`",
+        ),
+        (
+            "a.ron",
+            with(r#"struck: (back: (harm: "bite", amount: 1, within: 7))"#),
+            "`struck.back.within` is 7",
+        ),
+        (
+            "a.ron",
+            with(&format!(
+                "statuses: [{}]",
+                r#"(status: "glow", when: in_fluid),"#.repeat(MAX_CREATURE_STATUSES + 1)
+            )),
+            "`statuses`",
+        ),
+        (
+            "a.ron",
             strikes("reach: 2"),
             "`strikes.bite`: give it `harm` and `amount`, or `throws`",
         ),
@@ -1022,6 +1060,40 @@ fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
         said.iter()
             .any(|said| said.contains("mymod:mild") && said.contains("mymod:bite"))
     );
+}
+
+/// By whole names, over the one it is based on; each is a status of some pack that lasts from one thought to the next.
+#[test]
+fn what_one_has_by_itself_is_a_status() {
+    let creatures = load(&[
+        (
+            "old.ron",
+            r#"(body: "walker", statuses: [(status: "glow", when: lit(most: 4))], struck: (back: (harm: "spine", amount: 1)))"#,
+        ),
+        ("a.ron", r#"(based_on: "old")"#),
+        ("bare.ron", r#"(based_on: "old", without: ["statuses", "struck"])"#),
+    ])
+    .unwrap();
+    let has = |name: &str| creatures.get(name).unwrap().statuses.len();
+    assert_eq!(["mymod:old", "mymod:a", "mymod:bare"].map(has), [1, 1, 0]);
+    let harms = unknown_harms(&creatures, &PackHarms::default());
+    assert_eq!(harms.len(), 2, "{harms:?}");
+    assert!(harms[0].to_string().contains("`struck.back.harm`"));
+
+    let told = |status: Option<&str>| {
+        let rules = status.map(|says| {
+            let says = format!("#![enable(implicit_some)]\n{says}");
+            ("mymod:glow".to_owned(), ron::from_str(&says).unwrap())
+        });
+        let statuses = PackStatuses(rules.into_iter().collect());
+        let wrong = unknown_statuses(&creatures, &statuses);
+        wrong.iter().map(ToString::to_string).collect::<String>()
+    };
+    assert_eq!(told(Some("(lasts_s: 3)")), "");
+    assert!(told(None).contains("no loaded pack has the status `mymod:glow`"));
+    for short in ["(lasts_s: 1)", "()"] {
+        assert!(told(Some(short)).contains("its `lasts_s` is 2 at least"));
+    }
 }
 
 /// What is thrown is named whole, has no harm of its own, and is a projectile of some pack.

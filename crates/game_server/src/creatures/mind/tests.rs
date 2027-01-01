@@ -47,6 +47,87 @@ fn begun(does: &str, times: u64) -> Vec<usize> {
     counts
 }
 
+/// What it breaks is against it and ahead of it, the lowest first; what it opens keeps it from going on besides.
+#[test]
+fn it_works_on_what_stands_against_it() {
+    let shipped = one(r#"(name: "wait", do: stand(s: 1))"#);
+    let named = |name: &str| shipped.blocks.id_of(name).unwrap();
+    let mut world = field();
+    let (wall, plant) = (
+        named("mossholm_survival:stone"),
+        named("mossholm_survival:dandelion"),
+    );
+    // To the east, and behind it.
+    for at in [(1, 0, 0), (1, 1, 0), (1, 2, 0), (2, 0, 0), (-1, 0, 0)] {
+        world.set_block(BlockPos::new(at.0, at.1, at.2), wall);
+    }
+    world.set_block(BlockPos::new(0, 0, 0), plant);
+    let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+    let mut against = |block: BlockId, in_way: bool| {
+        let kinds = BTreeSet::from([shipped.blocks.block_type(block).unwrap()]);
+        let east = super::super::way::yaw_to(U, 0);
+        let found = game.asked(|_, ask| (ask.around).against(feet(0, 0, 0), east, &kinds, in_way));
+        assert!(found.iter().all(|(_, there)| *there == block));
+        found.into_iter().map(|(at, _)| at).collect::<Vec<_>>()
+    };
+    let ahead = [BlockPos::new(1, 0, 0), BlockPos::new(1, 1, 0)];
+    assert_eq!(against(wall, false), ahead, "as high as it is");
+    assert_eq!(against(wall, true), ahead);
+    assert_eq!(against(plant, false), [BlockPos::new(0, 0, 0)]);
+    assert_eq!(against(plant, true), [], "it stops nothing");
+}
+
+/// A door is in the way while it is shut, whichever side its leaf is on, and no longer once it is open.
+#[test]
+fn a_door_is_in_the_way_from_both_sides() {
+    let file = r#"(body: "raccoon", does: [(name: "wait", do: stand(s: 1))])"#;
+    let shipped = shipped_and(&[("one.ron", file)]);
+    let east = super::super::way::yaw_to(U, 0);
+    for facing in ["east", "west"] {
+        for open in [false, true] {
+            let name = format!("mossholm_survival:oak_door[facing={facing},open={open}]");
+            let door = shipped.blocks.id_of(&name).unwrap();
+            let mut world = field();
+            for part in [0, 1] {
+                let there = shipped.blocks.as_part(door, part).unwrap();
+                world.set_block(BlockPos::new(1, part.into(), 0), there);
+            }
+            let mut game = Game::new(&shipped, world, feet(0, 0, 0));
+            let kinds = BTreeSet::from([shipped.blocks.block_type(door).unwrap()]);
+            let found =
+                game.asked(|_, ask| (ask.around).against(feet(0, 0, 0), east, &kinds, true));
+            assert_eq!(found.is_empty(), open, "{name}");
+        }
+    }
+}
+
+/// What strikes it, or what another tells it of, is in the light it was last seen in.
+#[test]
+fn the_light_on_another_is_kept_until_the_next_look() {
+    let shipped = with(
+        "senses: (sees: (range: 16)),",
+        r#"(name: "wait", do: stand(s: 1000))"#,
+    );
+    let mut game = Game::new(&shipped, field(), feet(0, 0, 0));
+    let there = player(feet(0, 0, -3));
+    game.near = vec![Met {
+        lit: Some(3),
+        ..there
+    }];
+    game.think();
+    let lit = |game: &Game<'_>| {
+        let inner = &game.mind.inner;
+        inner
+            .knows(there.who)
+            .and_then(|known| inner.light_on(known))
+    };
+    assert_eq!(lit(&game), Some(3));
+    game.mind.inner.struck(Some(there), game.now + 1);
+    assert_eq!(lit(&game), Some(3));
+    game.mind.inner.learn(there, game.now + 1000);
+    assert_eq!(lit(&game), Some(3));
+}
+
 /// One body with its mind, stepped as the server does.
 struct Game<'a> {
     shipped: &'a Shipped,

@@ -277,6 +277,12 @@ fn live(
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);
+        // What they do to blocks is done, and the field stays as it is.
+        let mut works = Vec::new();
+        creatures.take_works(&mut works);
+        for work in works {
+            creatures.has_worked(&work, true);
+        }
         // One that others kill leaves. None does by itself: how one lives is what is looked at.
         creatures
             .dying

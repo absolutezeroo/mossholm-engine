@@ -1,0 +1,14 @@
+// The game's boars dig the flowers up as they root: a step that breaks blocks, for what it is turned to or stands in. Nothing of it in an area that
+// mods protect, nor where `creatures_change_blocks` of server.ron is off. What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:boar"],
+    changes: (
+        does: [
+            (name: "dig_up", weight: 2, do: go_to(blocks: ["#mossholm_survival:flowers"], within: 8), then: [
+                act(name: "graze", s: (2, 4)),
+                breaks(blocks: ["#mossholm_survival:flowers"]),
+                adds(gauge: "mossholm_survival:hunger", amount: 4),
+            ], again_s: (40, 120)),
+        ],
+    ),
+)

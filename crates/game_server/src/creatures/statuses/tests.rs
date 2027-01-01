@@ -13,7 +13,7 @@ const LIFE: &str = "mossholm_survival:life";
 pub(in crate::creatures) const SECOND: u32 = TICK_HZ;
 
 /// Statuses of the test's own, one for each thing tried.
-const STATUSES: [(&str, &str); 6] = [
+const STATUSES: [(&str, &str); 7] = [
     (
         "big.ron",
         r#"(gauges: [(gauge: "mossholm_survival:life", max: 5)])"#,
@@ -31,6 +31,7 @@ const STATUSES: [(&str, &str); 6] = [
         "rot.ron",
         r#"(lasts_s: 10, gauges: [(gauge: "mossholm_survival:life", once: -1, each_s: -1)])"#,
     ),
+    ("brief.ron", "(lasts_s: 2, body: (walk: 20))"),
     ("ward.ron", r#"(resists: {"mossholm_survival:burn": 100})"#),
 ];
 
@@ -147,6 +148,40 @@ fn a_status_moves_a_gauge_at_once_and_as_time_passes() {
     ticks(&mut creatures, (&there, &bodies), 2 * SECOND);
     let after = life(&creatures);
     assert!((6_900..=7_100).contains(&after), "{after}");
+}
+
+/// For as long as its file says that it has it, given again in place of once more; then it goes as its time is over.
+#[test]
+fn one_has_a_status_while_something_is_so() {
+    has_it_while_it_is_so("quick", "");
+}
+
+/// One that lasts little does not end between two looks of one that looks about seldom.
+#[test]
+fn a_brief_status_lasts_on_one_that_looks_seldom() {
+    has_it_while_it_is_so("brief", "senses: (sees: (range: 8), every_s: 5),");
+}
+
+fn has_it_while_it_is_so(status: &str, senses: &str) {
+    let file = format!(
+        r#"(body: "cow", {senses} gauges: {{"life": (max: 10, at_min: die)}},
+            statuses: [(status: "{status}", when: gauge(name: "life", under: 5))],
+            does: [(name: "idle", do: stand(s: 1000))])"#
+    );
+    let there = shipped_and(&[("one.ron", &file[..])]);
+    let bodies = bodies();
+    let mut creatures = Creatures::default();
+    let id = there.put(&mut creatures, &field(), "one", 0, 0);
+    ticks(&mut creatures, (&there, &bodies), 2 * SECOND);
+    assert_eq!(walk(&creatures, id), 0);
+    (creatures.add_to_gauge(id, (LIFE, -6000), &there.kinds)).unwrap();
+    for _ in 0..15 {
+        ticks(&mut creatures, (&there, &bodies), 2 * SECOND);
+        assert_eq!(walk(&creatures, id), 20, "once, not more and more");
+    }
+    (creatures.add_to_gauge(id, (LIFE, 6000), &there.kinds)).unwrap();
+    ticks(&mut creatures, (&there, &bodies), 12 * SECOND);
+    assert_eq!(walk(&creatures, id), 0);
 }
 
 #[test]

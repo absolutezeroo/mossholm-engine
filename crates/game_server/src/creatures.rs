@@ -72,6 +72,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::danger::{WorldDanger, part};
+use crate::edit::Work;
 use crate::gauges::{BodyRules, Dead, StruckPlayers};
 use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
@@ -187,6 +188,8 @@ pub struct CreatureLimits {
     pub way_threads: usize,
     /// Whether their blows strike players.
     pub strike_players: bool,
+    /// Whether they break and open blocks.
+    pub change_blocks: bool,
     /// How often one that lives is saved, in ticks, besides when it goes somewhere else.
     pub save_interval: u64,
 }
@@ -206,7 +209,7 @@ impl Default for CreatureLimits {
                 DEFAULT_CREATURE_WAY_THREADS,
             ),
             DEFAULT_CREATURE_SAVE_INTERVAL,
-            true,
+            (true, true),
         )
     }
 }
@@ -218,7 +221,7 @@ impl CreatureLimits {
         (told, alive): (u32, u32),
         (ways, places, threads): (u32, u32, u32),
         save_interval: u32,
-        strike_players: bool,
+        (strike_players, change_blocks): (bool, bool),
     ) -> Self {
         let chunks = |radius: u32| i32::try_from(radius).unwrap_or(i32::MAX);
         Self {
@@ -231,6 +234,7 @@ impl CreatureLimits {
             way_places: places as usize,
             way_threads: threads as usize,
             strike_players,
+            change_blocks,
             save_interval: save_interval.into(),
         }
     }
@@ -412,12 +416,18 @@ pub struct Creatures {
     yields: Vec<Yield>,
     /// Those that ask for one of a stack that lies beside them.
     eats: Vec<(CreatureId, LyingId)>,
+    /// What they ask of the blocks, until the edits take it.
+    works: Vec<Work>,
     /// Those whose body was stepped in the tick: where each was before, or that it came to rest.
     went: Vec<(CreatureId, Option<SubBlockPos>)>,
     /// When each of those that something there harms is looked at again.
     burns: BTreeSet<(u64, CreatureId)>,
     /// The statuses that the harms and the fluids of the tick give.
     harm_gives: Vec<(CreatureId, Box<str>)>,
+    /// The statuses that those which thought in the tick have by themselves.
+    renews: Vec<(CreatureId, Box<str>)>,
+    /// Who struck one that does something back, until the next blows land.
+    struck_by: Vec<(CreatureId, Other)>,
 }
 
 /// What the bodies of creatures are moved in.
@@ -914,11 +924,13 @@ impl Creatures {
                 .at(land, over, SubBlockPos { y, ..feet }.block(), now)
         };
         // Nearer than the dark leaves of its sight, one is seen in any light, and past the whole of it in none.
-        if let (Some(about), Some(sight)) = (&mut about, rules.senses.and_then(|by| by.sees)) {
-            for (far, met) in &mut about.near {
-                if (sight.range * sight.dark..=sight.range).contains(&*far) {
-                    met.lit = Some(light(met.feet, met.eyes));
-                }
+        let sight = rules.senses.and_then(|by| by.sees);
+        let in_doubt = |far: f32| {
+            sight.is_some_and(|sight| (sight.range * sight.dark..=sight.range).contains(&far))
+        };
+        for (far, met) in about.iter_mut().flat_map(|about| &mut about.near) {
+            if rules.lit_others || in_doubt(*far) {
+                met.lit = Some(light(met.feet, met.eyes));
             }
         }
         (about, rules.lit.then(|| light(feet, body.eyes)))
@@ -1101,13 +1113,17 @@ impl Creatures {
             gives,
             breeds,
             eats,
+            works,
         } = creature.mind.think(&ask, creature.input, moves, about);
+        let from = creature.state.pos;
         let mark = Mark::Is(creature.mind.mark(&ask));
         if mark != creature.mark {
             creature.mark = mark;
             self.marked.insert(id);
         }
         creature.ready = creature.is_ready(&ask);
+        let has = creature.mind.has(&ask).map(|status| (id, status.into()));
+        self.renews.extend(has);
         for news in told {
             let cell = creature.state.pos.block();
             let deed = CreatureDeed::of(news, (id, cell), kind);
@@ -1146,6 +1162,16 @@ impl Creatures {
         }
         if let Some(stack) = eats {
             self.asks_to_eat(id, stack);
+        }
+        if let Some((cells, does)) = works {
+            let number = self.all.get(&id)?.mind.waits_for_answer()?;
+            self.asks_to_work(Work {
+                by: id,
+                number,
+                from,
+                cells,
+                does,
+            });
         }
         Some(Made { call, blow, breeds })
     }

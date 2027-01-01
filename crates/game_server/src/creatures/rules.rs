@@ -18,6 +18,7 @@ use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType
 use super::senses::reach;
 use super::way::Ground;
 use super::{KindId, Perils};
+use crate::edit::WorksOn;
 
 /// What one that sleeps plays, and one that hides.
 const SLEEPS: &str = "sleep";
@@ -129,6 +130,18 @@ pub(super) struct WhenStruck {
     pub trust: i32,
     /// Each with what it moves by.
     pub gauges: Vec<(usize, i32)>,
+    pub back: Option<StruckBack>,
+}
+
+/// What it does to who struck it from near.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct StruckBack {
+    /// The kind of harm.
+    pub harm: Box<str>,
+    /// In thousandths.
+    pub amount: i32,
+    /// From one body to the other, in blocks.
+    pub within: f32,
 }
 
 /// Those a kind keeps to.
@@ -197,6 +210,8 @@ pub(super) enum Test {
     Knows {
         who: Whom,
         within: Option<f32>,
+        /// The least and the most light where that one is.
+        lit: Option<(u8, u8)>,
     },
     On(BTreeSet<BlockType>),
     InFluid,
@@ -312,6 +327,12 @@ pub(super) enum Step {
     /// From this table.
     Gives(Box<str>),
     Breed,
+    /// Does this to a block of these that stands against it, to so many at most.
+    Works {
+        blocks: BTreeSet<BlockType>,
+        most: usize,
+        does: WorksOn,
+    },
     /// To the nearest that lies of these, beside it: `eat_item` is this, then the next.
     ToItem {
         items: BTreeSet<ItemTypeId>,
@@ -357,6 +378,14 @@ impl Step {
             Self::Attack { .. } => "attack",
             Self::Gives(_) => "gives",
             Self::Breed => "breed",
+            Self::Works {
+                does: WorksOn::Breaks,
+                ..
+            } => "breaks",
+            Self::Works {
+                does: WorksOn::Opens,
+                ..
+            } => "opens",
             Self::ToItem { .. } | Self::EatItem { .. } => "eat_item",
         }
     }
@@ -382,6 +411,7 @@ impl Step {
             | Self::Adds { .. }
             | Self::Gives(_)
             | Self::Breed
+            | Self::Works { .. }
             | Self::EatItem { .. }
             | Self::Call(_) => None,
         }
@@ -444,6 +474,8 @@ pub(super) struct Rules {
     pub takes: Vec<Takes>,
     /// What may be seen of it besides what it does: the first that holds is.
     pub shows: Vec<(ActName, Test)>,
+    /// The statuses it has for as long as each holds.
+    pub statuses: Vec<(Box<str>, Test)>,
     pub matters: Matters,
     /// Shared with the searches of its ways.
     pub ground: Arc<Ground>,
@@ -451,6 +483,8 @@ pub(super) struct Rules {
     pub asks: bool,
     /// Whether anything it does asks how much light there is where it is: that takes work.
     pub lit: bool,
+    /// The same where those are that it senses.
+    pub lit_others: bool,
     /// The table it gives from as it dies.
     pub gives: Option<Box<str>>,
     /// How much of a push it does not feel, in percent.
@@ -596,7 +630,15 @@ impl Rules {
             gauges: (struck.gauges.iter())
                 .filter_map(|moved| maker.moved(moved))
                 .collect(),
+            back: struck.back.as_ref().map(|back| StruckBack {
+                harm: back.harm.as_str().into(),
+                amount: back.amount,
+                within: back.within,
+            }),
         });
+        let statuses: Vec<(Box<str>, Test)> = (creature.statuses.iter())
+            .filter_map(|has| Some((has.status.as_str().into(), maker.test(&has.when)?)))
+            .collect();
         let home = creature.home.as_ref().map(|home| Home {
             on: (!home.on.is_empty()).then(|| maker.blocks(&home.on)),
         });
@@ -612,6 +654,7 @@ impl Rules {
             .collect();
         let asks = !voice.is_empty()
             || !shows.is_empty()
+            || !statuses.is_empty()
             || breeds.is_some()
             || does.iter().any(|deed| {
                 deed.when.is_some()
@@ -640,6 +683,7 @@ impl Rules {
             does,
             takes,
             shows,
+            statuses,
             asks,
             gives: creature.gives.as_deref().map(Into::into),
             resists_push: creature.resists_push,
@@ -658,8 +702,13 @@ impl Rules {
             ..Self::default()
         };
         // Bound first: what goes through its tests borrows it to the end of the statement.
-        let lit = rules.tests().any(Test::asks_light);
-        rules.lit = lit;
+        let own = |test: &Test| matches!(test, Test::Lit { .. });
+        let others = |test: &Test| matches!(test, Test::Knows { lit: Some(_), .. });
+        let lit = [
+            rules.tests().any(|test| test.has(&own)),
+            rules.tests().any(|test| test.has(&others)),
+        ];
+        [rules.lit, rules.lit_others] = lit;
         rules.matters = matters(&rules);
         rules
     }
@@ -679,29 +728,32 @@ impl Rules {
             .chain(self.heeds.iter().flat_map(|heeds| &heeds.when))
             .chain(self.takes.iter().flat_map(|takes| &takes.when))
             .chain(self.shows.iter().map(|(_, when)| when))
+            .chain(self.statuses.iter().map(|(_, when)| when))
             .chain(self.breeds.iter().flat_map(|breeds| &breeds.when))
             .chain(deeds)
     }
 }
 
 impl Test {
-    fn asks_light(&self) -> bool {
-        match self {
-            Self::Lit { .. } => true,
-            Self::All(tests) | Self::Any(tests) => tests.iter().any(Self::asks_light),
-            Self::Not(test) => test.asks_light(),
-            Self::Gauge { .. }
-            | Self::Hours { .. }
-            | Self::Knows { .. }
-            | Self::On(_)
-            | Self::InFluid
-            | Self::HoldsOn
-            | Self::GroupOf(_)
-            | Self::HarmedWithin(_)
-            | Self::HomeWithin(_)
-            | Self::UnderSky
-            | Self::Weather(_) => false,
-        }
+    /// Whether `is` holds of it, or of one inside it.
+    fn has(&self, is: &impl Fn(&Self) -> bool) -> bool {
+        is(self)
+            || match self {
+                Self::All(tests) | Self::Any(tests) => tests.iter().any(|test| test.has(is)),
+                Self::Not(test) => test.has(is),
+                Self::Lit { .. }
+                | Self::Gauge { .. }
+                | Self::Hours { .. }
+                | Self::Knows { .. }
+                | Self::On(_)
+                | Self::InFluid
+                | Self::HoldsOn
+                | Self::GroupOf(_)
+                | Self::HarmedWithin(_)
+                | Self::HomeWithin(_)
+                | Self::UnderSky
+                | Self::Weather(_) => false,
+            }
     }
 }
 
@@ -933,9 +985,10 @@ impl Maker<'_> {
                 from: hours(*from),
                 to: hours(*to),
             },
-            CreatureTest::Knows { who, within } => Test::Knows {
+            CreatureTest::Knows { who, within, lit } => Test::Knows {
                 who: self.whom(who)?,
                 within: *within,
+                lit: *lit,
             },
             CreatureTest::On(names) => Test::On(self.blocks(names)),
             CreatureTest::InFluid => Test::InFluid,
@@ -1119,6 +1172,16 @@ impl Maker<'_> {
             files::Step::Call(call) => Step::Call(self.call_of(call)?),
             files::Step::Gives(table) => Step::Gives(table.as_str().into()),
             files::Step::Breed => Step::Breed,
+            files::Step::Breaks { blocks, most } => Step::Works {
+                blocks: self.blocks(blocks),
+                most: (*most).into(),
+                does: WorksOn::Breaks,
+            },
+            files::Step::Opens { blocks } => Step::Works {
+                blocks: self.blocks(blocks),
+                most: 1,
+                does: WorksOn::Opens,
+            },
             files::Step::EatItem { items, .. } => Step::EatItem {
                 items: self.items(items),
             },
@@ -1197,6 +1260,7 @@ fn matters(rules: &Rules) -> Matters {
                 | Step::LookAround { .. }
                 | Step::Act { .. }
                 | Step::GoTo { .. }
+                | Step::Works { .. }
                 | Step::Circle { .. }
                 | Step::Adds { .. }
                 | Step::Gives(_)

@@ -201,6 +201,9 @@ impl Creatures {
             if let Some(status) = &harm.gives {
                 self.harm_gives.push((id, status.as_str().into()));
             }
+            if let Some(by) = by.filter(|_| rules.struck.back.is_some()) {
+                self.struck_by.push((id, by.who));
+            }
             self.thinks_soon(id);
             self.write_by(id, now);
         }

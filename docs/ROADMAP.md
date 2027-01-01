@@ -552,6 +552,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-30 | No script hears that a stack was improved or mended by another mod's script or by `/improve`, nor is asked before (`ItemSystem::improve`): a quest "improve an item once" knows only the crafts (`items.on_crafted`) | Written 2027-01-01, not yet built: `items.on_improved`, `items.on_mended` (script API 0.34.0). None is asked before: what a script does to a stack is its own, as `items.take` is, and two that refuse each other would have no end |
 | MS-31 | No script reads how dangerous the world is, hears that it changed or sets it (`danger.rs`, ADR 0108; `/danger` does): no quest of a hard world, no night that a mod makes worse. Nor is it chosen in the form that makes a world: a new one is in the danger that is `first` | Open |
 | MS-32 | No script knows which creature threw what flies (`flights/way.rs`; `projectiles.on_met` and `projectiles.on_striking` have `by` for players alone, `creatures.on_harmed` has who threw), nor is asked before one throws, nor has one throw but by a deed it asks for (`creatures.request_deed`) | Open |
+| MS-33 | No script is asked before a creature breaks or opens a block (`edit/frame/creatures.rs`), nor hears of it; `blocks.on_broken` and `blocks.on_used` are for players. An area (`areas.protect`) keeps them out, and the deed is heard of with `told: true` | Open |
 
 ## Later (measured need first)
 

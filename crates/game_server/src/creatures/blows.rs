@@ -115,6 +115,7 @@ impl Creatures {
         let mut players = Vec::new();
         // Those of the last tick fly, or nothing does in this world.
         self.shots.clear();
+        self.strike_back((kinds, land, harms), &spares, &mut players);
         for Lands { id, by, who } in std::mem::take(&mut self.blows) {
             let Some(attacker) = self.found_at(Other::Creature(id), kinds, land) else {
                 continue;
@@ -188,6 +189,58 @@ impl Creatures {
             }
         }
         players
+    }
+}
+
+impl Creatures {
+    /// Each that was struck since the last call does something back to who did it from near, if its file says so.
+    fn strike_back(
+        &mut self,
+        (kinds, land, harms): (&Kinds, Land<'_>, &TouchRules),
+        spares: &impl Fn(&Met) -> bool,
+        players: &mut Vec<StruckPlayer>,
+    ) {
+        for (id, who) in std::mem::take(&mut self.struck_by) {
+            let (Some(own), Some(met)) = (
+                self.found_at(Other::Creature(id), kinds, land),
+                self.found_at(who, kinds, land),
+            ) else {
+                continue;
+            };
+            let (Some(kind), Some(creature)) =
+                (own.kind.and_then(|kind| kinds.get(kind)), self.all.get(&id))
+            else {
+                continue;
+            };
+            let Some(back) = &kind.rules.struck.back else {
+                continue;
+            };
+            let body = land.bodies.of(Some(&kind.body_in(creature.state.posture)));
+            let is_near = between(&body, own.feet, &met) <= back.within;
+            if !is_near || met.is_nothing || spares(&met) {
+                continue;
+            }
+            let Some(number) = harms.kind(&back.harm) else {
+                continue;
+            };
+            match who {
+                Other::Player(player) => players.push(StruckPlayer {
+                    player,
+                    harm: number,
+                    amount: back.amount,
+                    from: (own.feet, toward(own.feet, met.feet)),
+                    push: 0,
+                }),
+                Other::Creature(other) => {
+                    if let Some(harm) = harms.kinds().get(usize::from(number)) {
+                        let by = (Some(own), DiesOf::Hunted(id));
+                        self.harm_by(other, (harm, back.amount), by, kinds);
+                        // It is no blow: two of a kind would answer each other for ever.
+                        self.struck_by.clear();
+                    }
+                }
+            }
+        }
     }
 }
 
