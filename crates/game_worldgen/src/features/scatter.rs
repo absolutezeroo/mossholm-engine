@@ -123,7 +123,7 @@ impl Scatters {
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
         for name in settings.iter().flat_map(|scatter| &scatter.biomes) {
-            if !biomes.iter().any(|biome| &biome.name == name) {
+            if !biomes.iter().any(|biome| biome.is_named(name)) {
                 return Err(unknown("biome", name));
             }
         }
@@ -134,7 +134,7 @@ impl Scatters {
                     settings
                         .iter()
                         .enumerate()
-                        .filter(|(_, scatter)| scatter.biomes.contains(&biome.name))
+                        .filter(|(_, scatter)| scatter.biomes.iter().any(|name| biome.is_named(name)))
                         .filter(|(_, scatter)| (scatter.on == ScatterBase::Ground) == ground)
                         .filter(|(_, scatter)| sea || scatter.depth.is_none())
                         // At most 64 (validated).

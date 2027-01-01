@@ -79,7 +79,7 @@ pub struct VeinSettings {
     /// out, everywhere.
     #[serde(default)]
     pub region: Option<VeinRegion>,
-    /// Only under these biomes, by name; every one when empty.
+    /// Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty.
     #[serde(default)]
     pub biomes: Vec<String>,
 }
@@ -220,7 +220,7 @@ pub(super) fn validate(
             );
         }
         for (j, name) in vein.biomes.iter().enumerate() {
-            if !biomes.iter().any(|biome| biome.name == *name) {
+            if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {
                     at: at(&format!("biomes[{j}]")),
                     kind: "biome",

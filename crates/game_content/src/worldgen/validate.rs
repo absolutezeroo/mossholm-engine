@@ -9,8 +9,8 @@ use game_voxel::{
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    MAX_BIOME_DEPTH, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings,
-    WorldgenSettings, courses, features, fields, surface, veins,
+    MAX_BIOME_DEPTH, MAX_BIOME_TAGS, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH,
+    NoiseSettings, WorldgenSettings, courses, features, fields, surface, veins,
 };
 use crate::ContentError;
 
@@ -192,6 +192,18 @@ pub fn validate_worldgen(
                 at: at("name"),
                 name: biome.name.clone(),
             });
+        }
+        if biome.tags.len() > MAX_BIOME_TAGS {
+            out_of_range(&mut errors, at("tags"), "at most 16 tags");
+        }
+        let mut tags = BTreeSet::new();
+        for (j, tag) in biome.tags.iter().enumerate() {
+            let (at, name) = (at(&format!("tags[{j}]")), tag.clone());
+            if !is_valid_name(tag) {
+                errors.push(ContentError::InvalidId { at, name });
+            } else if !tags.insert(tag.as_str()) {
+                errors.push(ContentError::DuplicateId { at, name });
+            }
         }
         let c = biome.climate;
         if ![c.temperature, c.humidity, c.erosion]

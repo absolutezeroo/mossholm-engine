@@ -65,6 +65,8 @@ pub use veins::{
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
+/// At most this many tags on one biome.
+pub const MAX_BIOME_TAGS: usize = 16;
 /// The deepest a biome may lie under the sea, in blocks: the world's own height.
 pub const MAX_BIOME_DEPTH: i32 = 1024;
 /// At most this many octaves per noise (cost grows linearly, detail vanishes beyond that).
@@ -78,6 +80,7 @@ pub const MAX_FLOOR_LAYERS: i32 = 32;
 // `&'static str`): changing a constant must change its message too.
 const _: () = assert!(
     MAX_BIOMES == 256
+        && MAX_BIOME_TAGS == 16
         && MAX_BIOME_DEPTH == 1024
         && MAX_OCTAVES == 16
         && MAX_SURFACE_DEPTH == 32
@@ -277,6 +280,10 @@ pub struct SplinePoint {
 pub struct BiomeSettings {
     /// `namespace:path`, unique.
     pub name: String,
+    /// The groups it is in, of any pack: `tags: ["ns:cold"]`. Whatever lists biomes takes `"#ns:cold"`
+    /// for all those of the group; one that no biome is in is refused there. At most 16.
+    #[serde(default)]
+    pub tags: Vec<String>,
     /// Where it is: each column takes the biome whose climate is nearest to its own.
     pub climate: BiomeClimate,
     /// Block right under air, by name.
@@ -291,6 +298,17 @@ pub struct BiomeSettings {
     /// the land biome of that climate goes on under the sea, over shore blocks.
     #[serde(default)]
     pub depth: Option<Span>,
+}
+
+impl BiomeSettings {
+    /// Whether `wanted`, a name or `#` and a tag, is this biome or a group it is in.
+    #[must_use]
+    pub fn is_named(&self, wanted: &str) -> bool {
+        match wanted.strip_prefix('#') {
+            Some(tag) => self.tags.iter().any(|own| own == tag),
+            None => self.name == wanted,
+        }
+    }
 }
 
 /// A biome's own shore: top and filler of its columns whose top block is `depth` below the sea

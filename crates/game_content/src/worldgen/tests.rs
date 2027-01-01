@@ -223,6 +223,86 @@ fn a_biome_box_is_bounded() {
     );
 }
 
+/// Whatever lists biomes takes a tag, and refuses one that none has.
+#[test]
+fn a_list_of_biomes_takes_a_tag() {
+    let mut s = core();
+    s.biomes[0].tags = vec!["ns:open".into()];
+    s.surface[1].biomes = vec!["#ns:open".into()];
+    s.veins[0].biomes = vec!["#ns:open".into()];
+    s.features.scatters[5].biomes = vec!["#ns:open".into()];
+    s.features.placements[0].biome = "#ns:open".into();
+    assert_eq!(validate_worldgen(&s, &registry()), []);
+    s.biomes[0].tags.clear();
+    let errors = validate_worldgen(&s, &registry());
+    for at in [
+        "surface[1].biomes[0]",
+        "veins[0].biomes[0]",
+        "features.scatters[5].biomes[0]",
+        "features.placements[0].biome",
+    ] {
+        let unknown = ContentError::UnknownName {
+            at: at.into(),
+            kind: "biome",
+            name: "#ns:open".into(),
+        };
+        assert!(errors.contains(&unknown), "{at}: {errors:?}");
+    }
+    assert_eq!(errors.len(), 4, "{errors:?}");
+}
+
+#[test]
+fn the_tags_of_a_biome_are_bounded() {
+    let errors = |tags: Vec<String>| {
+        let mut s = core();
+        s.biomes[0].tags = tags;
+        validate_worldgen(&s, &registry())
+    };
+    let sixteen: Vec<String> = (0..16).map(|i| format!("ns:t{i}")).collect();
+    assert_eq!(errors(sixteen.clone()), []);
+    assert_eq!(
+        errors([sixteen, vec!["ns:more".to_owned()]].concat()),
+        [ContentError::OutOfRange {
+            at: "biomes[0].tags".into(),
+            expected: "at most 16 tags",
+        }]
+    );
+    // Its `#` is for the lists.
+    assert_eq!(
+        errors(vec!["#ns:open".to_owned()]),
+        [ContentError::InvalidId {
+            at: "biomes[0].tags[0]".into(),
+            name: "#ns:open".into(),
+        }]
+    );
+    assert_eq!(
+        errors(vec!["ns:open".to_owned(), "ns:open".to_owned()]),
+        [ContentError::DuplicateId {
+            at: "biomes[0].tags[1]".into(),
+            name: "ns:open".into(),
+        }]
+    );
+}
+
+/// What grows on land is anchored otherwise than what grows under the sea: one placement is
+/// one or the other.
+#[test]
+fn a_placement_by_tag_is_on_the_land_or_under_the_sea() {
+    let mut s = core();
+    let sea = s.biomes.iter().position(|b| b.depth.is_some()).unwrap();
+    for i in [0, sea] {
+        s.biomes[i].tags = vec!["ns:both".into()];
+    }
+    s.features.placements[0].biome = "#ns:both".into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::OutOfRange {
+            at: "features.placements[0].biome".into(),
+            expected: "biomes all of the land, or all of the sea",
+        }]
+    );
+}
+
 /// A biome of the sea says how deep it lies; it has no shore, a field may not read it
 /// (the depth depends on the height, which reads the fields), and the land keeps one.
 #[test]
