@@ -302,6 +302,7 @@ pub fn measure(
     if let Some(courses) = generator.courses() {
         let took = started.elapsed().as_millis();
         lines.extend(course_lines(generator, &courses, sea_level));
+        lines.extend(super::journeys::lines(generator, &courses));
         lines.push((
             "courses, time (this machine)".to_owned(),
             format!("{took} ms"),

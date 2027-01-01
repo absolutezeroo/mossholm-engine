@@ -34,6 +34,8 @@ use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::BlockRegistry;
 use game_worldgen::{Overview, WorldGenerator};
 
+#[path = "support/journeys.rs"]
+mod journeys;
 #[path = "support/world_report.rs"]
 mod world_report;
 
