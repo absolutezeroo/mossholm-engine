@@ -264,7 +264,8 @@ fn a_crowd_of_ends_is_bounded() {
         ("two", "(emitters: [(count: 64, life_s: 9)])"),
     ];
     let mut scene = Scene::new(EMPTY, &files);
-    for _ in 0..64 {
+    // Past the places of any warning, 6 of each in those kept for first signs.
+    for _ in 0..90 {
         scene.start(Vec3::ZERO);
     }
     assert_eq!(scene.pool.len(), MOST);

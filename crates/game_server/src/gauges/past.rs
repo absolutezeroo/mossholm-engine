@@ -13,7 +13,8 @@ use super::harm::{BodyRules, Killer};
 /// tells, since some are of another gauge than the one that kills.
 const MOST: usize = 16;
 /// A harm that comes again this long after is counted anew, in ticks: half a minute without it, and what it took
-/// was of something else.
+/// was of something else. No setting: how far back a death goes is one (`death_lines_s`), and this only tells two
+/// harms of one kind apart.
 const APART: u64 = 30 * TICK_HZ as u64;
 /// Parts in a thousandth.
 const PARTS: i64 = TICK_HZ as i64;
@@ -52,16 +53,17 @@ pub(super) struct Past {
 impl Past {
     /// The harm `kind` took `taken` thousandths at `at`.
     pub fn took(&mut self, kind: u16, taken: i32, at: u64) {
-        self.add(kind, i64::from(taken) * PARTS, at);
+        self.add(kind, i64::from(taken) * PARTS, (at, at));
     }
 
-    fn add(&mut self, kind: u16, parts: i64, at: u64) {
+    /// The harm `kind` took `parts` from the first of these moments to the second.
+    fn add(&mut self, kind: u16, parts: i64, (from, at): (u64, u64)) {
         if parts <= 0 {
             return;
         }
         let before = (self.took.iter()).position(|one| one.kind == kind);
         let before = before.map(|place| self.took.remove(place));
-        let more = before.filter(|one| at.saturating_sub(one.at) <= APART);
+        let more = before.filter(|one| from.saturating_sub(one.at) <= APART);
         let parts = parts.saturating_add(more.map_or(0, |one| one.parts));
         if self.took.len() >= MOST {
             self.took.remove(0);
@@ -83,6 +85,12 @@ impl Past {
         self.goes_on.extend(drains);
     }
 
+    /// Nothing is left to take since `now`: those that did stop, until what moves the gauges is worked out again.
+    pub fn stops(&mut self, now: u64) {
+        self.count(now);
+        self.goes_on.clear();
+    }
+
     /// Counts what was taken as time passed until `now`.
     fn count(&mut self, now: u64) {
         let since = std::mem::replace(&mut self.since, now);
@@ -92,7 +100,7 @@ impl Past {
             };
             let end = until.map_or(now, |until| until.min(now));
             let ticks = i64::try_from(end.saturating_sub(since)).unwrap_or_default();
-            self.add(kind, i64::from(takes).saturating_mul(ticks), end);
+            self.add(kind, i64::from(takes).saturating_mul(ticks), (since, end));
         }
     }
 

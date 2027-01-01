@@ -427,7 +427,8 @@ pub struct Drain<'a> {
     pub harm: &'a str,
     /// What it takes in a second, in thousandths, over 0: what is left of it, some being resisted.
     pub takes: i32,
-    /// The tick at which the gauge has nothing left to take, if it goes on so.
+    /// The tick from which it takes nothing more, if all goes on so: the gauge has nothing left, or it is full and gets
+    /// back as much as it loses.
     pub until: Option<u64>,
 }
 
@@ -711,9 +712,12 @@ impl Gauges {
         let mut drains = Vec::new();
         for (number, (gauge, flow, bounds)) in (0..).zip(self.holding(held)) {
             let rate = i64::from(flow.rate);
-            let left = flow.parts_at(now, bounds) - in_parts(bounds).0;
-            // Healed as fast as it is harmed, it never comes to its end.
-            let ticks = (rate < 0).then(|| (left - rate - 1) / -rate);
+            let (value, (min, max)) = (flow.parts_at(now, bounds), in_parts(bounds));
+            let ticks = match rate {
+                ..0 => Some((value - min - rate - 1) / -rate),
+                0 => (value >= max).then_some(0),
+                1.. => Some((max - value + rate - 1) / rate),
+            };
             let until = ticks
                 .and_then(|ticks| u64::try_from(ticks).ok())
                 .and_then(|ticks| now.checked_add(ticks));

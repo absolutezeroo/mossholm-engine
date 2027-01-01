@@ -293,6 +293,8 @@ impl Whole<'_> {
         }
         Gives {
             through,
+            // Of a table alone: `yields_of` says it.
+            says: String::new(),
             yields: merged(all),
         }
     }
@@ -363,9 +365,7 @@ fn merged(all: Vec<Yield>) -> Vec<Yield> {
         let mut found: Vec<(Rest, Yield)> = Vec::new();
         for mut one in all {
             let own = std::mem::take(which(&mut one));
-            let rest: Rest = [&one.ways, &one.tools, &one.biomes, &one.states]
-                .map(BTreeSet::clone)
-                .to_vec();
+            let rest: Rest = [&one.ways, &one.tools, &one.biomes, &one.states].map(BTreeSet::clone);
             let same = (found.iter_mut())
                 .find(|(known, other)| *known == rest && other.items == one.items);
             match same {

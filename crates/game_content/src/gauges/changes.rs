@@ -554,6 +554,6 @@ fn said(says: &GaugeSays) -> Parts {
         )
     }));
     let given = gives.iter();
-    parts.extend(given.map(|new| (format!("gives.{}", new.status), Some(text(&new.when)))));
+    parts.extend(given.map(|new| (format!("gives.{}", new.status), Some(text(new)))));
     parts
 }

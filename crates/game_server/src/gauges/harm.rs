@@ -278,6 +278,7 @@ impl Harmed {
         last.of_mode = !whoever && !took && held.doing().has(Doing::UNHARMED);
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
+            self.past.stops(now);
             self.killer = Some(Killer {
                 harm: Some(kind),
                 by: match source {

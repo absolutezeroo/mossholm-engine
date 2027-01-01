@@ -79,6 +79,7 @@ impl Game {
             dir: "content/m",
             manifest: &manifest,
             files: &STATUSES,
+            changes: &[],
         };
         let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
@@ -209,6 +210,37 @@ fn what_has_nothing_to_do_with_the_death_is_left_out() {
     game.player.harmed.past.protects(shell);
     game.harm("m:blow", 20_000, 3);
     assert_eq!(game.told(3, 30), [harm("blow", 20_000, 0)]);
+}
+
+/// Nothing may have to be worked out for minutes: a harm that goes on meanwhile is one harm.
+#[test]
+fn a_harm_that_goes_on_for_long_is_counted_whole() {
+    let mut past = Past {
+        goes_on: vec![GoesOn {
+            kind: 1,
+            takes: 250,
+            until: None,
+        }],
+        ..Past::default()
+    };
+    past.count(20 * S);
+    past.count(80 * S);
+    let took: Vec<_> = (past.took.iter())
+        .map(|one| (one.parts / PARTS, one.at))
+        .collect();
+    assert_eq!(took, [(20_000, 80 * S)]);
+}
+
+/// Killed by a blow, it waits beside a chunk that is not there: what went on took nothing more.
+#[test]
+fn nothing_is_taken_after_what_killed() {
+    let mut game = Game::new("owner");
+    game.go(Doing::BREATHLESS, 0);
+    game.harm("m:blow", 20_000, S);
+    let told = game.told(5 * S, 30);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told.contains(&harm("blow", 18_000, 4)), "{told:?}");
+    assert!(told.contains(&harm("thirst", 2_000, 4)), "{told:?}");
 }
 
 #[test]

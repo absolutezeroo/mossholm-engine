@@ -187,6 +187,10 @@ fn lying() -> impl Strategy<Value = LyingEvent> {
     })
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the strategy gives names alone"
+)]
 fn death_line() -> impl Strategy<Value = DeathLine> {
     let name = || "[a-z]{1,8}:[a-z_]{1,20}".prop_map(|name| ContentName::new(&name).unwrap());
     let harm = (name(), any::<u32>()).prop_map(|(harm, taken)| DeathPart::Harm { harm, taken });
