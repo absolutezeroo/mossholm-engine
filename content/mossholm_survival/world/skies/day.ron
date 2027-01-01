@@ -27,7 +27,9 @@
         "mossholm_survival:deep_frozen_sea": (precipitation: cold),
         "mossholm_survival:foothills": (cold_above: 115),
         "mossholm_survival:frozen_sea": (precipitation: cold),
+        "mossholm_survival:glacier": (precipitation: cold),
         "mossholm_survival:marsh": (),
+        "mossholm_survival:oasis": (precipitation: nothing),
         "mossholm_survival:snowy_peaks": (precipitation: cold),
     },
     // It rains about a sixth of the time, never twice within 13 minutes.

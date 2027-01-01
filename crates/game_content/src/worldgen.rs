@@ -30,9 +30,10 @@ pub use caves::{
     MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor, column_reach,
 };
 pub use courses::{
-    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR,
-    MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
-    course_heads,
+    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseMeander, CourseMouth, CoursePool,
+    CourseSettings, CourseShore, DEFAULT_NEAR, MAX_COURSE_DEPTH, MAX_COURSE_HEADS,
+    MAX_COURSE_MOUTHS, MAX_COURSE_POOLS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
+    course_heads, course_mouths, course_pools,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,
@@ -276,11 +277,16 @@ impl WorldgenSettings {
             .unwrap_or_default();
         let heads = courses.heads.iter().map(|head| head.depth);
         let depths = courses.depth.iter().map(|point| point.y);
-        let deepest = depths.chain(heads).fold(1.0, f32::max);
+        let pools = courses.pools.iter().map(|pool| pool.depth);
+        let arms = courses.mouths.iter().map(|mouth| mouth.depth);
+        let deepest = depths.chain(heads).chain(pools).chain(arms);
+        let deepest = deepest.fold(1.0, f32::max);
         // The land under a hollow is its bed, which strays from the field.
         let hollow = (low - courses.shore.uneven).floor() as i32;
         let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(hollow);
-        let bank = (high.max(self.sea_level as f32) + courses.bank).ceil() as i32;
+        let rises = courses.mouths.iter().map(|mouth| mouth.rise);
+        let raised = rises.fold(courses.bank, f32::max);
+        let bank = (high.max(self.sea_level as f32) + raised).ceil() as i32;
         (lowest.min(bed), highest.max(bank))
     }
 }

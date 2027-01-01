@@ -36,9 +36,12 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
         ramp: 7,
         fall_from: 4,
         shown_from: 6.0,
+        meander: game_content::worldgen::CourseMeander::default(),
         near: game_content::worldgen::DEFAULT_NEAR,
         shore: CourseShore::default(),
         heads: Vec::new(),
+        pools: Vec::new(),
+        mouths: Vec::new(),
     };
     change(&mut courses);
     WorldgenSettings {

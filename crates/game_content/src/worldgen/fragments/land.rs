@@ -21,7 +21,8 @@ use crate::worldgen::caves::{
     MAX_CAVE_BIOMES, MAX_CAVE_POOLS, MAX_CAVE_TERMS,
 };
 use crate::worldgen::courses::{
-    self, CourseFluid, CourseHead, CourseSettings, CourseShore, MAX_COURSE_HEADS,
+    self, CourseFluid, CourseHead, CourseMeander, CourseMouth, CoursePool, CourseSettings,
+    CourseShore, MAX_COURSE_HEADS, MAX_COURSE_MOUTHS, MAX_COURSE_POOLS,
 };
 use crate::worldgen::{SplinePoint, WorldgenSettings};
 
@@ -116,7 +117,11 @@ macro_rules! course_changes {
             /// Kinds of pools added, each with a name in the pack's namespace; one with the name
             /// of a kind already there replaces it.
             pub heads: Vec<CourseHead>,
-            /// Kinds of pools removed, by name.
+            /// The same of those that no course springs from.
+            pub pools: Vec<CoursePool>,
+            /// The same of the kinds of mouths.
+            pub mouths: Vec<CourseMouth>,
+            /// Kinds of pools and of mouths removed from these lists, by name.
             pub disable: Vec<String>,
         }
 
@@ -134,7 +139,7 @@ macro_rules! course_changes {
 
             /// Writes them, its lists of pools left out.
             fn write_over(self, courses: &mut CourseSettings) {
-                let CourseSettings { supply, heads: _, $($field,)* } = courses;
+                let CourseSettings { supply, heads: _, pools: _, mouths: _, $($field,)* } = courses;
                 if self.supply.is_some() {
                     *supply = self.supply;
                 }
@@ -167,6 +172,7 @@ course_changes! {
     ramp: u32,
     fall_from: u32,
     shown_from: f32,
+    meander: CourseMeander,
     near: u32,
     shore: CourseShore,
 }
@@ -210,9 +216,12 @@ fn blank_courses() -> CourseSettings {
         ramp: courses::default_ramp(),
         fall_from: courses::default_fall_from(),
         shown_from: courses::default_shown_from(),
+        meander: CourseMeander::default(),
         near: courses::default_near(),
         shore: CourseShore::default(),
         heads: Vec::new(),
+        pools: Vec::new(),
+        mouths: Vec::new(),
     }
 }
 
@@ -254,6 +263,14 @@ fn head_key(head: &CourseHead) -> &str {
     &head.name
 }
 
+fn pool_key(pool: &CoursePool) -> &str {
+    &pool.name
+}
+
+fn mouth_key(mouth: &CourseMouth) -> &str {
+    &mouth.name
+}
+
 fn term_key(term: &CaveTerm) -> &str {
     let first = term.noises().into_iter().next();
     first.map_or("", |(_, noise)| noise.salt.as_str())
@@ -273,7 +290,13 @@ pub(super) fn caps(parsed: &WorldgenFragment) -> Vec<(&'static str, usize, usize
     if let Some(courses) = &parsed.courses {
         caps.extend([
             ("courses.heads", courses.heads.len(), MAX_COURSE_HEADS),
-            ("courses.disable", courses.disable.len(), MAX_COURSE_HEADS),
+            ("courses.pools", courses.pools.len(), MAX_COURSE_POOLS),
+            ("courses.mouths", courses.mouths.len(), MAX_COURSE_MOUTHS),
+            (
+                "courses.disable",
+                courses.disable.len(),
+                MAX_COURSE_HEADS + MAX_COURSE_POOLS + MAX_COURSE_MOUTHS,
+            ),
         ]);
     }
     if let Some(caves) = &parsed.caves {
@@ -390,8 +413,28 @@ impl LandChanges {
                 refused.extend(fragment.own("kind of course head", &head.name).err());
             }
         }
+        for (i, pool) in changes.pools.iter().enumerate() {
+            let known =
+                base.is_some_and(|courses| courses.pools.iter().any(|old| old.name == pool.name));
+            if pool.name.is_empty() {
+                refused.push(format!("`courses.pools[{i}]` has no `name`"));
+            } else if !known {
+                refused.extend(fragment.own("kind of pool", &pool.name).err());
+            }
+        }
+        for (i, mouth) in changes.mouths.iter().enumerate() {
+            let known =
+                base.is_some_and(|courses| courses.mouths.iter().any(|old| old.name == mouth.name));
+            if mouth.name.is_empty() {
+                refused.push(format!("`courses.mouths[{i}]` has no `name`"));
+            } else if !known {
+                refused.extend(fragment.own("kind of mouth", &mouth.name).err());
+            }
+        }
         let heads = changes.heads.iter().map(head_key);
-        let names = heads.chain(changes.disable.iter().map(String::as_str));
+        let names = heads.chain(changes.pools.iter().map(pool_key));
+        let names = names.chain(changes.mouths.iter().map(mouth_key));
+        let names = names.chain(changes.disable.iter().map(String::as_str));
         for name in changes.written().into_iter().chain(names) {
             // Without a name, refused above or in `finish`.
             if !name.is_empty() {
@@ -621,23 +664,34 @@ fn merge_courses(
             blank_courses()
         }
     };
-    let mut heads = Vec::new();
+    let (mut heads, mut pools, mut mouths) = (Vec::new(), Vec::new(), Vec::new());
     let mut disabled = Vec::new();
     for (file, mut change) in changes {
         heads.append(&mut change.heads);
+        pools.append(&mut change.pools);
+        mouths.append(&mut change.mouths);
         disabled.extend(change.disable.drain(..).map(|name| (file.clone(), name)));
         change.write_over(&mut courses);
     }
     for (file, name) in disabled {
         // A kind without a name stays as it is.
-        if name.is_empty() || !take_out(&mut courses.heads, &heads, &name, head_key) {
+        let there = !name.is_empty()
+            && [
+                take_out(&mut courses.heads, &heads, &name, head_key),
+                take_out(&mut courses.pools, &pools, &name, pool_key),
+                take_out(&mut courses.mouths, &mouths, &name, mouth_key),
+            ]
+            .contains(&true);
+        if !there {
             errors.push(refusal(
                 &file,
-                format!("`courses.disable` names `{name}`, which no kind of head has"),
+                format!("`courses.disable` names `{name}`, which no kind of pool nor of mouth has"),
             ));
         }
     }
     merge_list(&mut courses.heads, heads, head_key);
+    merge_list(&mut courses.pools, pools, pool_key);
+    merge_list(&mut courses.mouths, mouths, mouth_key);
     Some(courses)
 }
 

@@ -437,9 +437,12 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `ramp` | whole number, 0 or more | `7` | The longest a step of one block is drawn out into sloping fluid, 1 to 7 cells, as far as the fluid's own `drop_off` goes. 1 keeps every step short. |
 | `fall_from` | whole number, 0 or more | `4` | Where the land drops at least so many blocks over 8, the course falls at once, 2 to 64; below, a block at a time. |
 | `shown_from` | number | `6.0` | Seen from afar, where one block column in many is drawn, courses at least this wide show as wide as what is drawn, 1 to 64 blocks; narrower ones may be missed. |
+| `meander` | [CourseMeander](#coursemeander) | allowed | How a slow course winds. Left out, it goes straight from bend to bend. |
 | `near` | whole number, 0 or more | `DEFAULT_NEAR` | How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as what it makes of the land may reach. |
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
+| `pools` | list of [CoursePool](#coursepool) | allowed | Pools that no course springs from, strewn over the land once the courses are found: each where there is room, away from all other fluid. |
+| `mouths` | list of [CourseMouth](#coursemouth) | allowed | What a wide course becomes where it comes to the sea: each mouth takes the first of these kinds (`course_mouths`) that it is wide enough for, whose chance falls to it and that has room there. None, and it ends as wide as it came. |
 
 ## CourseFluid
 
@@ -461,6 +464,16 @@ Written `block(…)`, with text.
 
 A block with the `fluid` trait, by name. Where it would meet a sea of another fluid, a
 course ends against a bank of land, one block before.
+
+## CourseMeander
+
+How a course winds where it does not go down: to one side then to the other, between two places where it would
+have bent anyway. Where it goes down it stays straight.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `reach` | number | allowed | The farthest it strays, 0 to 24 blocks. 0, and it does not. |
+| `width_from` | number | allowed | The least width of a course that winds, 1 to 64 blocks. |
 
 ## CourseShore
 
@@ -494,6 +507,45 @@ A kind of pool that courses spring from, right upstream of where they begin.
 | `lobe_radius` | `(…)` of number, number | allowed | The smallest and the largest radius of a lobe, 0.05 to 1 of the pool's. |
 | `lobe_depth` | number | `0.7` | How deep a lobe is, 0 to 1 of the middle; one block at least. |
 | `core` | number | `0.6` | The radius of its middle, 0.05 to 1 of its own: small, and its lobes are arms. |
+| `where` | text | allowed | A field without `course`: a course may begin so where it is above 0. Left out, anywhere. |
+
+## CoursePool
+
+A kind of pool that no course springs from nor leaves: one at most in each square of `cell` blocks, where
+the land lets it. It stands one block under the lowest of the land it covers.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | `namespace:name`, unique among the pools and the heads: what another pack replaces or removes it by, and what its places are drawn from: renamed, it lies elsewhere. |
+| `priority` | whole number | allowed | -1000 to 1000: where two would be too near each other, the one of the higher priority is there, then the first by name. |
+| `cell` | whole number, 0 or more | refused | The side of the squares, 128 to 1024 blocks, a power of two. |
+| `chance` | number | `1.0` | How many of the squares try to have one, 0 to 1. |
+| `where` | text | allowed | A field without `course`: its middle only lies where it is above 0. Left out, anywhere. |
+| `radius` | `(…)` of number, number | refused | The smallest and the largest, from the middle to the farthest edge, 3 to 64 blocks. The smallest is tried where a larger one has no room. |
+| `depth` | number | refused | In the middle, 1 to 16 blocks. |
+| `uneven` | number | refused | How many blocks the land may rise from the lowest place under the pool and at its edge to the highest, 0 to 64. A wide pool wants flat land, or it lies in a pit. |
+| `lobes` | whole number, 0 or more | `3` | As those of a head (`CourseHead`). |
+| `lobe_radius` | `(…)` of number, number | allowed | As those of a head. |
+| `lobe_depth` | number | `0.7` | As that of a head. |
+| `core` | number | `0.6` | As that of a head. |
+
+## CourseMouth
+
+A kind of mouth: the course parts in several arms, each on a tongue of low land it lays in the sea.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | `namespace:name`, unique among the mouths, the pools and the heads: what another pack replaces or removes it by, and what its arms are drawn from: renamed, they run elsewhere. |
+| `priority` | whole number | allowed | -1000 to 1000: the kinds of a higher priority are tried first, then the first by name. |
+| `chance` | number | `1.0` | How many of the mouths left by the kinds before it may be one, 0 to 1. |
+| `where` | text | allowed | A field without `course`: a mouth may be so where it is above 0. Left out, anywhere. |
+| `width_from` | number | refused | The least width of a course that parts so, 1 to 64 blocks. |
+| `reach` | `(…)` of number, number | refused | How long the arms are, the shortest and the longest, 64 to 512 blocks. The shortest is tried where longer ones have no room. |
+| `arms` | `(…)` of whole number, 0 or more, whole number, 0 or more | refused | How many arms, the fewest and the most, 2 to 7. An arm that does not reach the open sea is left out; with fewer than the fewest the mouth stays whole. |
+| `arm_width` | number | `0.5` | How wide an arm is, 0.2 to 1 of its course; 3 blocks at least. |
+| `depth` | number | refused | In the middle of an arm, 1 to 16 blocks. |
+| `rise` | number | refused | How high the land along the arms stands over the sea, 0 to 4 blocks. |
+| `spread` | number | `0.2` | How far that land goes on each side of an arm, 0.05 to 0.4 of the arm's length. Narrow, and the sea comes in between the arms. |
 
 ## ShapeChange
 

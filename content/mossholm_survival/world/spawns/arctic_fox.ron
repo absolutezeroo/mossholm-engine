@@ -12,6 +12,7 @@
         biomes: [
             "core:snowy_taiga",
             "mossholm_survival:snowy_peaks",
+            "mossholm_survival:glacier",
         ],
         on: ["#pasture", "snow_block"],
     ),

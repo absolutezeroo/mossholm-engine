@@ -44,7 +44,7 @@ fn a_valley_follows_its_course() {
         .unwrap()
         .unwrap();
     let (mut lowered, mut kept) = (0, 0);
-    for i in 0..6000 {
+    for i in 0..6000_i32 {
         let (x, z) = (i * 41 % 24_000 - 12_000, i * 97 % 24_000 - 12_000);
         // Beside a course its banks have the last word.
         if after

@@ -27,6 +27,10 @@ pub const DEFAULT_NEAR: u32 = 512;
 pub const MAX_HEAD_RADIUS: f32 = 64.0;
 /// Kinds of pools at most.
 pub const MAX_COURSE_HEADS: usize = 16;
+/// Kinds of pools that no course springs from, at most.
+pub const MAX_COURSE_POOLS: usize = 16;
+/// Kinds of mouths at most.
+pub const MAX_COURSE_MOUTHS: usize = 8;
 /// Lobes of a pool at most: one for each direction of the compass.
 pub const MAX_HEAD_LOBES: u32 = 8;
 /// How far from a flooded node its fluid lies as the land says, in distances between two nodes:
@@ -110,6 +114,9 @@ pub struct CourseSettings {
     /// wide as what is drawn, 1 to 64 blocks; narrower ones may be missed.
     #[serde(default = "default_shown_from")]
     pub shown_from: f32,
+    /// How a slow course winds. Left out, it goes straight from bend to bend.
+    #[serde(default)]
+    pub meander: CourseMeander,
     /// How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as
     /// what it makes of the land may reach.
     #[serde(default = "default_near")]
@@ -122,6 +129,15 @@ pub struct CourseSettings {
     /// begins by itself.
     #[serde(default)]
     pub heads: Vec<CourseHead>,
+    /// Pools that no course springs from, strewn over the land once the courses are found: each where there
+    /// is room, away from all other fluid.
+    #[serde(default)]
+    pub pools: Vec<CoursePool>,
+    /// What a wide course becomes where it comes to the sea: each mouth takes the first of these kinds
+    /// ([`course_mouths`]) that it is wide enough for, whose chance falls to it and that has room there. None,
+    /// and it ends as wide as it came.
+    #[serde(default)]
+    pub mouths: Vec<CourseMouth>,
 }
 
 /// What the courses, their pools and the hollows hold.
@@ -136,6 +152,26 @@ pub enum CourseFluid {
     /// A block with the `fluid` trait, by name. Where it would meet a sea of another fluid, a
     /// course ends against a bank of land, one block before.
     Block(String),
+}
+
+/// How a course winds where it does not go down: to one side then to the other, between two places where it would
+/// have bent anyway. Where it goes down it stays straight.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CourseMeander {
+    /// The farthest it strays, 0 to 24 blocks. 0, and it does not.
+    pub reach: f32,
+    /// The least width of a course that winds, 1 to 64 blocks.
+    pub width_from: f32,
+}
+
+impl Default for CourseMeander {
+    fn default() -> Self {
+        Self {
+            reach: 0.0,
+            width_from: 1.0,
+        }
+    }
 }
 
 /// The shores of the hollows that fill up. On the smooth slopes of the field `level` they would
@@ -201,6 +237,17 @@ pub fn course_heads(heads: &[CourseHead]) -> Vec<&CourseHead> {
     order
 }
 
+/// The kinds of pools that stand alone in the order they are laid: the highest priority first, then by name.
+#[must_use]
+pub fn course_pools(pools: &[CoursePool]) -> Vec<&CoursePool> {
+    let mut order: Vec<&CoursePool> = pools.iter().collect();
+    order.sort_by(|a, b| {
+        let by_priority = b.priority.cmp(&a.priority);
+        by_priority.then_with(|| a.name.cmp(&b.name))
+    });
+    order
+}
+
 /// A kind of pool that courses spring from, right upstream of where they begin.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -236,6 +283,127 @@ pub struct CourseHead {
     /// The radius of its middle, 0.05 to 1 of its own: small, and its lobes are arms.
     #[serde(default = "default_core")]
     pub core: f32,
+    /// A field without `course`: a course may begin so where it is above 0. Left out, anywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
+}
+
+/// A kind of pool that no course springs from nor leaves: one at most in each square of `cell` blocks, where
+/// the land lets it. It stands one block under the lowest of the land it covers.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoursePool {
+    /// `namespace:name`, unique among the pools and the heads: what another pack replaces or removes it by,
+    /// and what its places are drawn from: renamed, it lies elsewhere.
+    pub name: String,
+    /// -1000 to 1000: where two would be too near each other, the one of the higher priority is there, then
+    /// the first by name.
+    #[serde(default)]
+    pub priority: i32,
+    /// The side of the squares, 128 to 1024 blocks, a power of two.
+    pub cell: u32,
+    /// How many of the squares try to have one, 0 to 1.
+    #[serde(default = "default_chance")]
+    pub chance: f32,
+    /// A field without `course`: its middle only lies where it is above 0. Left out, anywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
+    /// The smallest and the largest, from the middle to the farthest edge, 3 to 64 blocks. The
+    /// smallest is tried where a larger one has no room.
+    pub radius: (f32, f32),
+    /// In the middle, 1 to 16 blocks.
+    pub depth: f32,
+    /// How many blocks the land may rise from the lowest place under the pool and at its edge to the highest,
+    /// 0 to 64. A wide pool wants flat land, or it lies in a pit.
+    pub uneven: f32,
+    /// As those of a head (`CourseHead`).
+    #[serde(default = "default_lobes")]
+    pub lobes: u32,
+    /// As those of a head.
+    #[serde(default = "default_lobe_radius")]
+    pub lobe_radius: (f32, f32),
+    /// As that of a head.
+    #[serde(default = "default_lobe_depth")]
+    pub lobe_depth: f32,
+    /// As that of a head.
+    #[serde(default = "default_core")]
+    pub core: f32,
+}
+
+impl CoursePool {
+    /// The same pool at the beginning of a course: its shape is made and checked as one.
+    #[must_use]
+    pub fn as_head(&self) -> CourseHead {
+        CourseHead {
+            name: self.name.clone(),
+            priority: self.priority,
+            chance: self.chance,
+            radius: self.radius,
+            depth: self.depth,
+            uneven: self.uneven,
+            lobes: self.lobes,
+            lobe_radius: self.lobe_radius,
+            lobe_depth: self.lobe_depth,
+            core: self.core,
+            mask: self.mask.clone(),
+        }
+    }
+}
+
+/// The kinds of mouths in the order they are tried: the highest priority first, then by name.
+#[must_use]
+pub fn course_mouths(mouths: &[CourseMouth]) -> Vec<&CourseMouth> {
+    let mut order: Vec<&CourseMouth> = mouths.iter().collect();
+    order.sort_by(|a, b| {
+        let by_priority = b.priority.cmp(&a.priority);
+        by_priority.then_with(|| a.name.cmp(&b.name))
+    });
+    order
+}
+
+/// A kind of mouth: the course parts in several arms, each on a tongue of low land it lays in the sea.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CourseMouth {
+    /// `namespace:name`, unique among the mouths, the pools and the heads: what another pack replaces or removes
+    /// it by, and what its arms are drawn from: renamed, they run elsewhere.
+    pub name: String,
+    /// -1000 to 1000: the kinds of a higher priority are tried first, then the first by name.
+    #[serde(default)]
+    pub priority: i32,
+    /// How many of the mouths left by the kinds before it may be one, 0 to 1.
+    #[serde(default = "default_chance")]
+    pub chance: f32,
+    /// A field without `course`: a mouth may be so where it is above 0. Left out, anywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
+    /// The least width of a course that parts so, 1 to 64 blocks.
+    pub width_from: f32,
+    /// How long the arms are, the shortest and the longest, 64 to 512 blocks. The shortest is tried where
+    /// longer ones have no room.
+    pub reach: (f32, f32),
+    /// How many arms, the fewest and the most, 2 to 7. An arm that does not reach the open sea is left out; with
+    /// fewer than the fewest the mouth stays whole.
+    pub arms: (u32, u32),
+    /// How wide an arm is, 0.2 to 1 of its course; 3 blocks at least.
+    #[serde(default = "default_arm_width")]
+    pub arm_width: f32,
+    /// In the middle of an arm, 1 to 16 blocks.
+    pub depth: f32,
+    /// How high the land along the arms stands over the sea, 0 to 4 blocks.
+    pub rise: f32,
+    /// How far that land goes on each side of an arm, 0.05 to 0.4 of the arm's length. Narrow, and the sea
+    /// comes in between the arms.
+    #[serde(default = "default_spread")]
+    pub spread: f32,
+}
+
+fn default_arm_width() -> f32 {
+    0.5
+}
+
+fn default_spread() -> f32 {
+    0.2
 }
 
 fn default_chance() -> f32 {
@@ -302,7 +470,8 @@ pub(super) fn validate(
         check_source(errors, "courses.fluid".into(), fluid, registry);
     }
     check_shore(courses, errors);
-    check_heads(&courses.heads, errors);
+    check_pools(courses, errors);
+    check_mouths(courses, errors);
     for (what, points, last) in [
         ("bed", &courses.bed, None),
         ("banks", &courses.banks, Some(0.0)),
@@ -350,6 +519,12 @@ pub(super) fn validate(
     }
     if !(0.0..=1.0).contains(&courses.scatter) {
         refuse("scatter", "0 to 1");
+    }
+    if !(0.0..=24.0).contains(&courses.meander.reach) {
+        refuse("meander.reach", "0 to 24 blocks");
+    }
+    if !(1.0..=MAX_COURSE_WIDTH).contains(&courses.meander.width_from) {
+        refuse("meander.width_from", "1 to 64 blocks");
     }
     if !(64..=1024).contains(&courses.near) {
         refuse("near", "64 to 1024 blocks");
@@ -406,6 +581,37 @@ pub(super) fn validate(
             expected: "at most 48 noise octaves behind its fields",
         });
     }
+    let heads = courses.heads.iter().map(|head| head.mask.as_ref());
+    let pools = courses.pools.iter().map(|pool| pool.mask.as_ref());
+    let heads = heads.enumerate().map(|(i, field)| ("heads", i, field));
+    let pools = pools.enumerate().map(|(i, field)| ("pools", i, field));
+    let mouths = courses.mouths.iter().map(|mouth| mouth.mask.as_ref());
+    let mouths = mouths.enumerate().map(|(i, field)| ("mouths", i, field));
+    for (list, i, field) in heads.chain(pools).chain(mouths) {
+        let Some(field) = field else {
+            continue;
+        };
+        let at = format!("courses.{list}[{i}].where");
+        let refused = match graph.field(field) {
+            None => ContentError::UnknownName {
+                at,
+                kind: "field",
+                name: field.clone(),
+            },
+            Some(node) if graph.rank(node) > 1 => ContentError::OutOfRange {
+                at,
+                expected: "a field without `course`: it says where there is fluid",
+            },
+            Some(node) if graph.octaves_behind(&[node]) > MAX_FIELD_OCTAVES => {
+                ContentError::OutOfRange {
+                    at,
+                    expected: "at most 48 noise octaves behind it",
+                }
+            }
+            Some(_) => continue,
+        };
+        errors.push(refused);
+    }
 }
 
 fn check_shore(courses: &CourseSettings, errors: &mut Vec<ContentError>) {
@@ -441,16 +647,39 @@ fn check_shore(courses: &CourseSettings, errors: &mut Vec<ContentError>) {
     }
 }
 
-fn check_heads(heads: &[CourseHead], errors: &mut Vec<ContentError>) {
-    if heads.len() > MAX_COURSE_HEADS {
-        errors.push(ContentError::OutOfRange {
-            at: "courses.heads".into(),
-            expected: "at most 16 kinds",
-        });
+/// The kinds of pools, those that courses spring from and those that stand alone: one name, one kind.
+fn check_pools(courses: &CourseSettings, errors: &mut Vec<ContentError>) {
+    for (list, count, most) in [
+        ("heads", courses.heads.len(), MAX_COURSE_HEADS),
+        ("pools", courses.pools.len(), MAX_COURSE_POOLS),
+    ] {
+        if count > most {
+            errors.push(ContentError::OutOfRange {
+                at: format!("courses.{list}"),
+                expected: "at most 16 kinds",
+            });
+        }
     }
+    for (i, pool) in courses.pools.iter().enumerate() {
+        if !(pool.cell.is_power_of_two() && (128..=1024).contains(&pool.cell)) {
+            errors.push(ContentError::OutOfRange {
+                at: format!("courses.pools[{i}].cell"),
+                expected: "128, 256, 512 or 1024",
+            });
+        }
+        if pool.name.is_empty() {
+            errors.push(ContentError::InvalidId {
+                at: format!("courses.pools[{i}].name"),
+                name: String::new(),
+            });
+        }
+    }
+    let alone: Vec<CourseHead> = courses.pools.iter().map(CoursePool::as_head).collect();
     let mut names = std::collections::BTreeSet::new();
-    for (i, head) in heads.iter().enumerate() {
-        let at = |what: &str| format!("courses.heads[{i}].{what}");
+    let heads = courses.heads.iter().enumerate().map(|kind| ("heads", kind));
+    let alone = alone.iter().enumerate().map(|kind| ("pools", kind));
+    for (list, (i, head)) in heads.chain(alone) {
+        let at = |what: &str| format!("courses.{list}[{i}].{what}");
         if !head.name.is_empty() {
             if !is_valid_name(&head.name) {
                 errors.push(ContentError::InvalidId {
@@ -499,6 +728,58 @@ fn check_heads(heads: &[CourseHead], errors: &mut Vec<ContentError>) {
         }
         if !(0.05..=1.0).contains(&head.core) {
             refuse("core", "0.05 to 1 of the radius");
+        }
+    }
+}
+
+/// Their names are those of no pool.
+fn check_mouths(courses: &CourseSettings, errors: &mut Vec<ContentError>) {
+    let mut refuse = |at: String, expected| errors.push(ContentError::OutOfRange { at, expected });
+    if courses.mouths.len() > MAX_COURSE_MOUTHS {
+        refuse("courses.mouths".into(), "at most 8 kinds");
+    }
+    for (i, mouth) in courses.mouths.iter().enumerate() {
+        let mut refuse =
+            |what: &str, expected| refuse(format!("courses.mouths[{i}].{what}"), expected);
+        if !(-1000..=1000).contains(&mouth.priority) {
+            refuse("priority", "-1000 to 1000");
+        }
+        if !(0.0..=1.0).contains(&mouth.chance) {
+            refuse("chance", "0 to 1");
+        }
+        if !(1.0..=MAX_COURSE_WIDTH).contains(&mouth.width_from) {
+            refuse("width_from", "1 to 64 blocks");
+        }
+        let (least, most) = mouth.reach;
+        if !(least >= 64.0 && most <= 512.0 && least <= most) {
+            refuse("reach", "64 to 512 blocks, the shortest first");
+        }
+        let (least, most) = mouth.arms;
+        if !(least >= 2 && most <= 7 && least <= most) {
+            refuse("arms", "2 to 7, the fewest first");
+        }
+        if !(0.2..=1.0).contains(&mouth.arm_width) {
+            refuse("arm_width", "0.2 to 1 of the course's width");
+        }
+        if !(1.0..=MAX_COURSE_DEPTH).contains(&mouth.depth) {
+            refuse("depth", "1 to 16 blocks");
+        }
+        if !(0.0..=4.0).contains(&mouth.rise) {
+            refuse("rise", "0 to 4 blocks");
+        }
+        if !(0.05..=0.4).contains(&mouth.spread) {
+            refuse("spread", "0.05 to 0.4 of the length");
+        }
+    }
+    let heads = courses.heads.iter().map(|head| head.name.as_str());
+    let pools = courses.pools.iter().map(|pool| pool.name.as_str());
+    let mut names: std::collections::BTreeSet<&str> = heads.chain(pools).collect();
+    for (i, mouth) in courses.mouths.iter().enumerate() {
+        let (at, name) = (format!("courses.mouths[{i}].name"), mouth.name.clone());
+        if !is_valid_name(&mouth.name) {
+            errors.push(ContentError::InvalidId { at, name });
+        } else if !names.insert(mouth.name.as_str()) {
+            errors.push(ContentError::DuplicateId { at, name });
         }
     }
 }

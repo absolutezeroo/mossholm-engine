@@ -4,9 +4,9 @@ use crate::test_support::shipped_registry;
 use crate::{
     parse_ron,
     worldgen::{
-        CourseFluid, CourseHead, CourseSettings, CourseShore, CourseValue, FieldNode,
-        NoiseSettings, SplinePoint, WorldgenSettings, course_heads, load_worldgen, parse_worldgen,
-        validate_worldgen,
+        CourseFluid, CourseHead, CourseMouth, CoursePool, CourseSettings, CourseShore, CourseValue,
+        FieldNode, NoiseSettings, SplinePoint, WorldgenSettings, course_heads, course_mouths,
+        course_pools, load_worldgen, parse_worldgen, validate_worldgen,
     },
 };
 
@@ -24,7 +24,49 @@ const HEAD: CourseHead = CourseHead {
     lobe_radius: (0.3, 0.55),
     lobe_depth: 0.7,
     core: 0.6,
+    mask: None,
 };
+
+fn fan(name: &str) -> CourseMouth {
+    CourseMouth {
+        name: name.into(),
+        priority: 0,
+        chance: 1.0,
+        mask: None,
+        width_from: 12.0,
+        reach: (160.0, 380.0),
+        arms: (3, 5),
+        arm_width: 0.5,
+        depth: 2.0,
+        rise: 1.5,
+        spread: 0.2,
+    }
+}
+
+/// `fan` with one thing wrong.
+fn bad_fan(c: &mut CourseSettings, change: fn(&mut CourseMouth)) {
+    let mut mouth = fan("t:fan");
+    change(&mut mouth);
+    c.mouths = vec![mouth];
+}
+
+/// A kind that stands alone.
+fn alone(name: &str) -> CoursePool {
+    CoursePool {
+        name: name.into(),
+        priority: 0,
+        cell: 256,
+        chance: 0.5,
+        mask: None,
+        radius: (5.0, 8.0),
+        depth: 2.0,
+        uneven: 4.0,
+        lobes: 3,
+        lobe_radius: (0.3, 0.55),
+        lobe_depth: 0.7,
+        core: 0.6,
+    }
+}
 
 fn block(name: &str) -> CourseFluid {
     CourseFluid::Block(name.into())
@@ -88,6 +130,8 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.catchment", |c| c.catchment = 0.0),
         ("courses.min_length", |c| c.min_length = 70_000),
         ("courses.near", |c| c.near = 63),
+        ("courses.meander.reach", |c| c.meander.reach = 25.0),
+        ("courses.meander.width_from", |c| c.meander.width_from = 0.0),
         ("courses.near", |c| c.near = 2048),
         ("courses.width", |c| c.width.clear()),
         ("courses.width", |c| c.width[1].x = c.width[0].x),
@@ -154,6 +198,63 @@ fn every_mistake_is_refused_at_its_path() {
             c.heads[0].lobe_depth = 1.5;
         }),
         ("courses.heads[0].core", |c| c.heads[0].core = 0.0),
+        ("courses.heads[0].where", |c| {
+            c.heads[0].mask = Some("t:gone".into());
+        }),
+        ("courses.mouths", |c| {
+            c.mouths = (0..9).map(|i| fan(&format!("t:m{i}"))).collect();
+        }),
+        ("courses.mouths[0].name", |c| {
+            c.heads[0].name = "t:fan".into();
+            c.mouths = vec![fan("t:fan")];
+        }),
+        ("courses.mouths[0].width_from", |c| {
+            bad_fan(c, |m| m.width_from = 0.5);
+        }),
+        ("courses.mouths[0].reach", |c| {
+            bad_fan(c, |m| m.reach = (100.0, f32::NAN));
+        }),
+        ("courses.mouths[0].arms", |c| {
+            bad_fan(c, |m| m.arms = (1, 3))
+        }),
+        ("courses.mouths[0].arms", |c| {
+            bad_fan(c, |m| m.arms = (3, 8))
+        }),
+        ("courses.mouths[0].arm_width", |c| {
+            bad_fan(c, |m| m.arm_width = 1.5);
+        }),
+        ("courses.mouths[0].depth", |c| bad_fan(c, |m| m.depth = 0.0)),
+        ("courses.mouths[0].rise", |c| bad_fan(c, |m| m.rise = 5.0)),
+        ("courses.mouths[0].spread", |c| {
+            bad_fan(c, |m| m.spread = 0.5);
+        }),
+        ("courses.mouths[0].where", |c| {
+            bad_fan(c, |m| m.mask = Some("t:gone".into()));
+        }),
+        ("courses.pools", |c| {
+            c.pools = (0..17).map(|i| alone(&format!("t:p{i}"))).collect();
+        }),
+        ("courses.pools[0].name", |c| c.pools = vec![alone("")]),
+        ("courses.pools[0].name", |c| {
+            c.heads[0].name = "t:twice".into();
+            c.pools = vec![alone("t:twice")];
+        }),
+        ("courses.pools[0].cell", |c| {
+            c.pools = vec![CoursePool {
+                cell: 96,
+                ..alone("t:p")
+            }];
+        }),
+        ("courses.pools[1].radius", |c| {
+            c.pools = vec![alone("t:a"), alone("t:b")];
+            c.pools[1].radius = (9.0, 65.0);
+        }),
+        ("courses.pools[0].where", |c| {
+            c.pools = vec![CoursePool {
+                mask: Some("t:gone".into()),
+                ..alone("t:p")
+            }];
+        }),
     ];
     for (path, change) in cases {
         let found = with(change);
@@ -167,7 +268,14 @@ fn every_mistake_is_refused_at_its_path() {
 /// What a pack may ask for beyond what is shipped.
 #[test]
 fn every_shape_and_fluid_a_pack_may_want_holds() {
-    let changes: [fn(&mut CourseSettings); 5] = [
+    let changes: [fn(&mut CourseSettings); 6] = [
+        |c| {
+            // Where there is fluid may be asked of any field but of one that asks where there is.
+            c.heads[0].mask = Some(c.order.clone());
+            c.pools = vec![alone("t:a"), alone("t:b")];
+            c.pools[1].mask = Some(c.level.clone());
+            c.mouths = vec![fan("t:fan")];
+        },
         |c| c.fluid = CourseFluid::Dry,
         |c| c.fluid = block("mossholm_survival:lava"),
         |c| {
@@ -223,6 +331,7 @@ fn what_is_left_out_is_what_it_was() {
     assert_eq!(shipped.fluid, CourseFluid::Sea);
     assert!(shipped.bed.is_empty() && shipped.banks.is_empty());
     assert_eq!((courses.scatter, courses.shown_from), (1.0, 6.0));
+    assert_eq!(courses.meander.reach, 0.0);
     assert_eq!(courses.fluid, CourseFluid::Sea);
     assert!(courses.bed.is_empty() && courses.banks.is_empty());
     assert_eq!(
@@ -266,4 +375,41 @@ fn kinds_are_tried_by_priority_then_as_listed() {
         .map(|head| head.name.as_str())
         .collect();
     assert_eq!(order, ["t:b", "t:d", "t:a", "t:c", "t:e"]);
+}
+
+/// Those that stand alone are laid by priority, then by name: in which order packs come changes nothing.
+#[test]
+fn lone_pools_are_laid_by_priority_then_by_name() {
+    let pools = [("t:c", 0), ("t:a", 0), ("t:b", 7)].map(|(name, priority)| CoursePool {
+        priority,
+        ..alone(name)
+    });
+    let order: Vec<&str> = course_pools(&pools)
+        .into_iter()
+        .map(|pool| pool.name.as_str())
+        .collect();
+    assert_eq!(order, ["t:b", "t:a", "t:c"]);
+    let mouths = [fan("t:z"), fan("t:y")];
+    assert_eq!(course_mouths(&mouths)[0].name, "t:y");
+}
+
+/// What asks where there is fluid cannot say where there is.
+#[test]
+fn no_spring_waits_for_itself() {
+    let mut settings = parse_worldgen(SHIPPED_WORLDGEN).unwrap();
+    let wet = FieldNode::Course(CourseValue::Distance);
+    settings.fields.insert("t:wet".into(), wet);
+    let courses = settings.courses.as_mut().unwrap();
+    courses.heads[0].mask = Some("t:wet".into());
+    courses.pools = vec![CoursePool {
+        mask: Some("t:wet".into()),
+        ..alone("t:p")
+    }];
+    let errors = validate_worldgen(&settings, &shipped_registry());
+    let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    for list in ["heads", "pools"] {
+        let path = format!("courses.{list}[0].where");
+        assert!(errors.iter().any(|e| e.contains(&path)), "{errors:?}");
+    }
+    assert_eq!(errors.len(), 2, "{errors:?}");
 }

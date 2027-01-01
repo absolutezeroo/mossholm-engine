@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 25,
+    version: 27,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -410,9 +410,51 @@
                 spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.05, y: 0.0), (x: 0.1, y: 1.0)]),
             ]),
         ]),
+        // High and cold enough for the snow never to go: where rivers begin in the ice.
+        "mossholm_survival:is_icy": product([
+            spline(of: field("mossholm_survival:course_level"), points: [(x: 60.0, y: 0.0), (x: 65.0, y: 1.0)]),
+            spline(of: field("mossholm_survival:air_temperature"), points: [(x: -0.5, y: 1.0), (x: -0.45, y: 0.0)]),
+        ]),
+        "mossholm_survival:is_glacier": product([
+            spline(of: course(distance), points: [(x: 110.0, y: 1.0), (x: 150.0, y: 0.0)]),
+            field("mossholm_survival:is_icy"),
+        ]),
+        // The top of the ice, 10 over the water it gives, cut by crevasses: narrow and winding, down to what is under it.
+        "mossholm_survival:glacier_top": sum([
+            course(level),
+            product([
+                field("mossholm_survival:is_glacier"),
+                sum([
+                    const(10.0),
+                    spline(
+                        of: noise(salt: Some("mossholm_survival:crevasses"), period: 60.0, octaves: 1, fractal: ridged),
+                        points: [(x: 0.75, y: 0.0), (x: 0.88, y: -12.0)],
+                    ),
+                ]),
+            ]),
+        ]),
+        // The middle of a desert, for the pools of its oases, and the green around any water there.
+        "mossholm_survival:is_deep_desert": sum([field("mossholm_survival:desert_heart"), const(-0.8)]),
+        "mossholm_survival:is_oasis": product([
+            spline(of: course(distance), points: [(x: 60.0, y: 1.0), (x: 70.0, y: 0.0)]),
+            sum([
+                const(48.0),
+                product([const(-1.0), course(distance)]),
+                product([const(12.0), field("mossholm_survival:ground_patches")]),
+            ]),
+        ]),
+        // The last blocks of a large river, and all along its arms.
+        "mossholm_survival:is_delta": product([
+            spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
+            product([
+                spline(of: course(width), points: [(x: 11.0, y: 0.0), (x: 12.0, y: 1.0)]),
+                spline(of: course(mouth), points: [(x: 480.0, y: 1.0), (x: 520.0, y: 0.0)]),
+            ]),
+        ]),
     },
     // What the water makes of the land, once it is known where it runs. A range is so crossed by a valley.
     course_relief: [
+        (slot: height, how: raise, by: "mossholm_survival:glacier_top", mask: Some("mossholm_survival:is_glacier")),
         (slot: height, how: lower, by: "mossholm_survival:valley_ceiling"),
         (slot: amplitude, how: lower, by: "mossholm_survival:valley_overhang"),
     ],
@@ -462,6 +504,8 @@
         banks: [],
         ramp: 7,
         fall_from: 4,
+        // Slow rivers wind: where they go down by nothing, from a width on, as far as `reach` blocks to each side.
+        meander: (reach: 18.0, width_from: 9.0),
         // Rivers at least this wide are drawn wider from very far, not to blink.
         shown_from: 6.0,
         // The shores of the lakes the land holds: `uneven` blocks of a noise make bays and islets.
@@ -482,6 +526,20 @@
         // of its radius) with `lobes` around it, each `lobe_radius` of its radius wide and
         // `lobe_depth` of its depth deep.
         heads: [
+            (
+                // Out of the ice, where it is high and cold.
+                name: "mossholm_survival:ice_mouth",
+                priority: 0,
+                chance: 1.0,
+                where: Some("mossholm_survival:is_icy"),
+                radius: (8.0, 14.0),
+                depth: 3.0,
+                uneven: 6.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
             (
                 name: "mossholm_survival:lake",
                 priority: 0,
@@ -519,6 +577,45 @@
                 core: 0.6,
             ),
         ],
+        // Pools without a river, one at most in each square of `cell` blocks, where `where` is above 0 and the land is
+        // flat enough (`uneven`).
+        pools: [
+            (
+                // What an oasis lives on.
+                name: "mossholm_survival:oasis",
+                cell: 1024,
+                chance: 0.6,
+                where: Some("mossholm_survival:is_deep_desert"),
+                radius: (9.0, 18.0),
+                depth: 3.0,
+                uneven: 6.0,
+            ),
+            (
+                // The dark eyes of a bog.
+                name: "mossholm_survival:bog_pool",
+                cell: 128,
+                chance: 0.6,
+                where: Some("mossholm_survival:is_bog"),
+                radius: (4.0, 9.0),
+                depth: 2.0,
+                uneven: 3.0,
+            ),
+        ],
+        // A large river parts where it meets the sea, each arm on a tongue of low land. Where there is no room for the
+        // fewest arms it ends as it came.
+        mouths: [
+            (
+                name: "mossholm_survival:delta",
+                width_from: 12.0,
+                reach: (160.0, 380.0),
+                arms: (3, 5),
+                arm_width: 0.45,
+                depth: 2.0,
+                // Two blocks over the sea in the middle: grass there, mud along the water.
+                rise: 2.5,
+                spread: 0.2,
+            ),
+        ],
     )),
     // Which blocks cover a column, asked before its biome and the shore.
     surface: [
@@ -531,6 +628,15 @@
             height: Some((0, 511)),
             top: "mossholm_survival:gravel",
             filler: Some("mossholm_survival:gravel"),
+        ),
+        // On a glacier it runs over its heart.
+        (
+            name: "mossholm_survival:glacier_bed",
+            priority: 11,
+            biomes: ["mossholm_survival:glacier"],
+            course: Some((-32.0, 0.0)),
+            top: "mossholm_survival:blue_ice",
+            filler: Some("mossholm_survival:blue_ice"),
         ),
         // The bank of what runs through a wet place, where the reeds stand.
         (
@@ -591,6 +697,13 @@
             height: Some((3, 511)),
             where: Some("mossholm_survival:bare_patches"),
             top: "mossholm_survival:podzol",
+        ),
+        (
+            name: "mossholm_survival:delta_mud",
+            priority: 1,
+            biomes: ["mossholm_survival:delta"],
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:mud",
         ),
         // Half of a marsh is mud, half of a bog the litter of its spruces.
         (
@@ -868,6 +981,47 @@
             filler: "mossholm_survival:peat",
             layers: [(block: "mossholm_survival:peat", thick: 5)],
             shore: Some((block: "mossholm_survival:peat", depth: 3)),
+        ),
+        (
+            // Snow on the ice of ages, which a crevasse shows.
+            name: "mossholm_survival:glacier",
+            tags: ["mossholm_survival:cold"],
+            place: Some((
+                within: ["mossholm_survival:snowy_peaks", "mossholm_survival:alpine_forest"],
+                where: "mossholm_survival:is_glacier",
+                priority: 4,
+            )),
+            top: "mossholm_survival:snow_block",
+            filler: "mossholm_survival:packed_ice",
+            layers: [(block: "mossholm_survival:packed_ice", thick: 14), (block: "mossholm_survival:blue_ice", thick: 6)],
+        ),
+        (
+            // Around a pool of the desert, and along a river that crosses it.
+            name: "mossholm_survival:oasis",
+            tags: ["mossholm_survival:wet", "mossholm_survival:hot"],
+            place: Some((within: ["core:desert"], where: "mossholm_survival:is_oasis", priority: 4)),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:sand", thick: 4)],
+        ),
+        (
+            name: "mossholm_survival:delta",
+            tags: ["mossholm_survival:wet", "mossholm_survival:open"],
+            place: Some((within: ["#mossholm_survival:lowlands"], where: "mossholm_survival:is_delta", priority: 5)),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:mud",
+            layers: [(block: "mossholm_survival:mud", thick: 2), (block: "mossholm_survival:clay", thick: 4)],
+            shore: Some((block: "mossholm_survival:mud", depth: 4)),
+        ),
+        (
+            // Where a river of the jungle ends: mangroves between its arms.
+            name: "mossholm_survival:mangrove_delta",
+            tags: ["mossholm_survival:wet", "mossholm_survival:hot"],
+            place: Some((within: ["core:jungle"], where: "mossholm_survival:is_delta", priority: 5)),
+            top: "mossholm_survival:mud",
+            filler: "mossholm_survival:mud",
+            layers: [(block: "mossholm_survival:mud", thick: 4), (block: "mossholm_survival:clay", thick: 3)],
+            shore: Some((block: "mossholm_survival:mud", depth: 6)),
         ),
         // The seas, by warmth alone: each lies as deep as its `depth` says, in blocks of water over
         // its ground. Down to 2 blocks the coast keeps its land's biome and shore.
@@ -1826,6 +1980,45 @@
                 dither: 6,
             ),
             (
+                // The oasis: its trees close together, as if nothing else would do.
+                biome: "mossholm_survival:oasis",
+                salt: "mossholm_survival:oasis_trees",
+                cell: 8,
+                spread: 3,
+                chance: 0.5,
+                groves: None,
+                max_slope: 3,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [(kind: "mossholm_survival:acacia", weight: 65), (kind: "mossholm_survival:oak", weight: 35)],
+                dither: 6,
+            ),
+            (
+                // The delta: hardly a tree.
+                biome: "mossholm_survival:delta",
+                salt: "mossholm_survival:delta_trees",
+                cell: 16,
+                spread: 5,
+                chance: 0.15,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [(kind: "mossholm_survival:birch", weight: 1)],
+                dither: 6,
+            ),
+            (
+                // But in the jungle: mangroves, on the mud and in the shallow water.
+                biome: "mossholm_survival:mangrove_delta",
+                salt: "mossholm_survival:delta_mangroves",
+                cell: 8,
+                spread: 3,
+                chance: 0.8,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:mud"],
+                above_sea: Some((min: -4, max: 2)),
+                kinds: [(kind: "mossholm_survival:mangrove", weight: 1)],
+            ),
+            (
                 // The savanna: acacias, a few oaks, in clumps where a slow noise rises (an open land, never an even scatter).
                 biome: "core:savanna",
                 salt: "mossholm_survival:savanna_trees",
@@ -2242,6 +2435,19 @@
                 ],
             ),
             (
+                // The garden of an oasis.
+                salt: "mossholm_survival:oasis_plants",
+                biomes: ["mossholm_survival:oasis"],
+                ground: ["mossholm_survival:grass_block"],
+                chance: 0.12,
+                stacks: [
+                    (block: "mossholm_survival:aloe_vera", weight: 3),
+                    (block: "mossholm_survival:bird_of_paradise", weight: 2),
+                    (block: "mossholm_survival:elephant_ear", weight: 2),
+                    (block: "mossholm_survival:desert_marigold", weight: 3),
+                ],
+            ),
+            (
                 // The undergrowth of the jungle, dense.
                 salt: "mossholm_survival:jungle_plants",
                 biomes: ["core:jungle"],
@@ -2287,7 +2493,10 @@
             (
                 // Tall grass in patches.
                 salt: "mossholm_survival:tall_grass",
-                biomes: ["#mossholm_survival:open", "core:jungle", "core:cherry_grove", "mossholm_survival:marsh"],
+                biomes: [
+                    "#mossholm_survival:open", "core:jungle", "core:cherry_grove", "mossholm_survival:marsh",
+                    "mossholm_survival:oasis",
+                ],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:tall_patches", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
@@ -2298,7 +2507,7 @@
             (
                 // Short grass nearly everywhere there is grass, thicker in places.
                 salt: "mossholm_survival:short_grass",
-                biomes: ["#mossholm_survival:open", "core:cherry_grove", "mossholm_survival:marsh"],
+                biomes: ["#mossholm_survival:open", "core:cherry_grove", "mossholm_survival:marsh", "mossholm_survival:oasis"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:grass_patches", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.8, high: 0.4)),

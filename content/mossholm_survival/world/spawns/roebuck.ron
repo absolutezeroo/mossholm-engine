@@ -17,6 +17,7 @@
             "core:cherry_grove",
             "mossholm_survival:flood_plain",
             "mossholm_survival:marsh",
+            "mossholm_survival:delta",
         ],
         on: ["#pasture"],
     ),
