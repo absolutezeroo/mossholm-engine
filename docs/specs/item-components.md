@@ -777,11 +777,13 @@ plan left open or had otherwise:
   would come out of nothing. The ores of the game say it.
 - What `throws_more` sends beside the first is made of nothing and gone where it ends, whatever it flies as: no stack is copied.
 - A level is never lowered by improving: a lower one asked is refused, and 0 takes the improvement away.
-- A recipe that would be refused is not shown in the grid, which does not say why. The book says what a recipe improves.
+- A recipe that would be refused gives way to another that the same things fit, in a grid and in a block that works alone. Where there is none,
+  the grid shows what it would make under a veil (`refused_color` of the look of a slot), and the tooltip says why; the block waits. The book says
+  what a recipe improves.
 - Wherever it is seen, an improved stack has the picture `improved`, and on a body what `worn_improved` says (protocol 84): one raw byte says that it is improved,
   nothing says by what. What is improved by an improvement that no pack has looks as any other.
 - What a creature gives to who shears, milks or kills it is as much more as the tool says, for the entries of its table that say `improved: true`; what it
-  lays or leaves by itself, and what another creature kills, is not. A creature holds nothing, so its blows know no improvement. What a grid says of an item that its recipe can improve no more is open (`MS-29`).
+  lays or leaves by itself, and what another creature kills, is not. A creature holds nothing, so its blows know no improvement.
 
 ```ron
 // rules/improvements/sharpness.ron

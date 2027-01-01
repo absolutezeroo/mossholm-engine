@@ -85,7 +85,8 @@ fn a_door_is_in_the_way_from_both_sides() {
     let east = super::super::way::yaw_to(U, 0);
     for facing in ["east", "west"] {
         for open in [false, true] {
-            let name = format!("mossholm_survival:oak_door[facing={facing},open={open}]");
+            let state = format!("facing={facing},open={open},part=0,powered=false");
+            let name = format!("mossholm_survival:oak_door[{state}]");
             let door = shipped.blocks.id_of(&name).unwrap();
             let mut world = field();
             for part in [0, 1] {

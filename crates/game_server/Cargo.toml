@@ -51,6 +51,8 @@ sysinfo.workspace = true
 # Configuration (ADR 0020): `server.ron` layer and template (serde + ron through game_content),
 # the netcode key in a redacting box.
 serde.workspace = true
+# What loot yields, kept in a file to compare a later version with (`src/loot/yields.rs`); the benchmarks' scenes too.
+ron.workspace = true
 secrecy.workspace = true
 # Startup errors only (`main.rs`, `startup.rs`: files, world generation), never in the tick.
 anyhow.workspace = true
@@ -65,8 +67,6 @@ async-channel.workspace = true
 # In-memory transport and a client for the client + server tests (same process, manual time).
 lightyear = { workspace = true, features = ["client", "crossbeam", "prediction"] }
 proptest.workspace = true
-# The scenes of the benchmarks (`perf/scenes/`), read by their tests.
-ron.workspace = true
 # The shipped packs embedded (`game_content::test_support`), for tests and benches.
 game_content = { workspace = true, features = ["test-support"] }
 # The join tests answer player loads by hand (`ManualPlayerLoads`); the world store's kill tests

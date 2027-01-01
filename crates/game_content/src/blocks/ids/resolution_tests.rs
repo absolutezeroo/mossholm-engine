@@ -433,7 +433,8 @@ fn core_era_pack() -> (BlockRegistry, String) {
     let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
         // The era had no sea.
         .replace("    sea: Some((fluid: \"mossholm_survival:water\")),\n", "")
-        .replace("\"mossholm_survival:", "\"mossholm:");
+        .replace("\"mossholm_survival:", "\"mossholm:")
+        .replace("\"#mossholm_survival:", "\"#mossholm:");
     let mut names: Vec<String> = worldgen
         .split("\"mossholm:")
         .skip(1)
@@ -502,22 +503,12 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
     )
     .unwrap();
     let pack = crate::worldgen::load_worldgen(&worldgen, &content).unwrap();
-    // Block names alone: the land's fields are named by the pack, and no block.
-    let (before, rest) = worldgen.split_once("    fields: {").unwrap();
-    let (land, rest) = rest.split_once("    surface: [").unwrap();
-    let (rules, rest) = rest.split_once("    climate: (").unwrap();
-    let (shape, after) = rest.split_once("    biomes: [").unwrap();
-    // Nor does the field a surface rule asks.
-    let renamed = |text: &str| {
-        text.replace("\"mossholm:", "\"core:")
-            .replace("where: Some(\"core:", "where: Some(\"mossholm:")
-    };
-    let old_text = format!(
-        "{}    fields: {{{land}    surface: [{}    climate: ({shape}    biomes: [{}",
-        renamed(before),
-        renamed(rules),
-        renamed(after)
-    );
+    // Block names alone, by what they are given to: the fields, the biomes and their tags are named by the pack.
+    let old_text = ["block: ", "top: ", "filler: ", "filler: Some("]
+        .iter()
+        .fold(worldgen, |text, of| {
+            text.replace(&format!("{of}\"mossholm:"), &format!("{of}\"core:"))
+        });
     let old = crate::worldgen::load_worldgen(&old_text, &world.registry).unwrap();
     assert_ne!(old, pack, "the names differ as written");
     for (old, new) in [

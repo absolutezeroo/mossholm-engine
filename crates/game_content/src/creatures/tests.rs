@@ -1657,7 +1657,7 @@ fn the_shipped_creatures_come_from_the_land() {
 #[test]
 fn creatures_come_from_a_group_of_biomes() {
     let creatures = load_with(
-        &[("statue.ron", r#"(body: "hen")"#)],
+        &[("statue.ron", r#"(body: "walker")"#)],
         &[(
             "a.ron",
             r##"(creature: "statue", with_land: (one_in: 5), where: (biomes: ["#ns:high"]))"##,

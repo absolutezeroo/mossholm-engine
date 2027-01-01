@@ -21,7 +21,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::{ItemRegistry, JOINS_WITHIN, TAKEN_WITHIN};
 use game_persistence::{
-    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, LyingPlace, MAX_INNER_STACKS, MAX_LYING_STACKS,
+    ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, MAX_INNER_STACKS, MAX_LYING_STACKS,
     PendingLyingLoad, Stack as SavedStack, StoredLying,
 };
 use game_protocol::{FIRST_GRID_SLOT, ItemId, LyingEnd, LyingId, PlayerId};
@@ -41,7 +41,9 @@ use super::system::ItemSystem;
 use super::{HeldStack, Inventory, SelectedSlot, StackData};
 use crate::edit::FrameEdits;
 use crate::gauges::Dead;
-use crate::lying::{Lies, Lying, LyingLimits, LyingRules, LyingSource, Stuck, Taking, step};
+use crate::lying::{
+    Gathered, Lies, Lying, LyingLimits, LyingRules, LyingSource, Stuck, Taking, step,
+};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
@@ -313,6 +315,10 @@ impl Floor<'_> {
             source,
             stuck,
             improved: is_improved(held.data.as_ref(), items),
+            gathered: Gathered {
+                item: taking.gathered,
+                said: None,
+            },
         };
         let id = self.lying.put(lies, true);
         record_place(saves, &lies, now);
@@ -353,14 +359,15 @@ impl Floor<'_> {
     /// Those of `chunk` that may be one stack made one, whatever lies between them.
     fn gather(&mut self, chunk: ChunkPos, items: &ItemRegistry, saves: &mut ChunkSaves) {
         // The last of each kind with room, and what it will be once the joins before are done.
-        let mut last: BTreeMap<(&str, u16, Option<&[u8]>), (LyingId, u32)> = BTreeMap::new();
+        let mut last: BTreeMap<(&str, u16, Option<&[u8]>, Option<bool>), (LyingId, u32)> =
+            BTreeMap::new();
         let mut joins = Vec::new();
         for (_, id) in self.lying.in_chunk(chunk) {
-            let Some((_, held)) = self.held(id) else {
+            let Some((lies, held)) = self.held(id) else {
                 continue;
             };
             let data = held.data.as_ref().map(StackData::bytes);
-            let kind = (held.name.as_str(), held.wear, data);
+            let kind = (held.name.as_str(), held.wear, data, lies.gathered.said);
             let count = u32::from(held.quantity.get());
             let most = max_stack(items, &held.name).map_or(0, u32::from);
             match last.get_mut(&kind) {
@@ -379,8 +386,8 @@ impl Floor<'_> {
         }
     }
 
-    /// `from` goes into `into`, both of one chunk, if they are alike, all of it fits, and no two players still wait for
-    /// what they threw.
+    /// `from` goes into `into`, both of one chunk, if they are alike, all of it fits, a script said the same of both, and no
+    /// two players still wait for what they threw.
     fn join(
         &mut self,
         from: LyingId,
@@ -395,7 +402,8 @@ impl Floor<'_> {
         let Some(sum) = sum.filter(|sum| max_stack(items, &one.name) >= Some(sum.get())) else {
             return false;
         };
-        if from == into || gone.at.0 != stays.at.0 || !one.stacks_with(other) {
+        let alike = one.stacks_with(other) && gone.gathered == stays.gathered;
+        if from == into || gone.at.0 != stays.at.0 || !alike {
             return false;
         }
         let Some(waits) = gone.waits_with(stays, self.now) else {
@@ -577,6 +585,7 @@ impl Floor<'_> {
         let mut stacks = Vec::with_capacity(stored.len());
         for StoredLying { stack, place } in stored {
             // A place that was lost or is another chunk's: it falls from the middle of its own.
+            let said = place.and_then(|place| place.gathered);
             let known = place
                 .map(|place| (LyingBody::still(place.at), place.left))
                 .filter(|(body, _)| body.cell().chunk() == chunk);
@@ -584,6 +593,7 @@ impl Floor<'_> {
                 let left = self.lifetime(&stack.name, self.limits.lifetime);
                 (LyingBody::still(middle(chunk)), left)
             });
+            let taking = self.taking(&stack.name);
             let improved = is_improved(stack.data.clone().map(StackData::new).as_ref(), items);
             let lies = Lies {
                 at: (chunk, stack.slot),
@@ -595,11 +605,15 @@ impl Floor<'_> {
                     .map(|left| self.now.saturating_add(left)),
                 taken_from: 0,
                 thrower: None,
-                within: self.taking(&stack.name).within,
+                within: taking.within,
                 // Not written with it.
                 source: None,
                 stuck: None,
                 improved,
+                gathered: Gathered {
+                    item: taking.gathered,
+                    said,
+                },
             };
             // Its slot is its own in the database, and nothing was put here before the read.
             if self.lying.put(lies, false).is_some() {
@@ -645,8 +659,7 @@ fn saved(lies: &Lies, held: &HeldStack) -> SavedStack {
 }
 
 fn record_place(saves: &mut ChunkSaves, lies: &Lies, now: u64) {
-    let (at, left) = (lies.body.at, lies.left(now));
-    saves.record_lying(lies.at.0, lies.item, LyingPlace { at, left });
+    saves.record_lying(lies.at.0, lies.item, lies.place(now));
 }
 
 /// What `LyingBody::tossed` draws from for the stack `item`: those that leave a place together do not all go

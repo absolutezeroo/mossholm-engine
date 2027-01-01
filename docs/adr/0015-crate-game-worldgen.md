@@ -151,6 +151,14 @@ Chosen options: **1, a, i**.
 - **A deep chunk with a vein is no longer uniform**: more memory, more bytes sent, more to mesh. Those without stay so. What it costs is to be measured (`cargo xtask perf gate`).
 - **Versioning**: optional, so `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 21, and existing worlds keep their own copy, without ore.
 
+**Amendment (2027-01-01, `docs/specs/geography.md`, delivery 1; status Proposed, the owner approved the design and the plan): a climate that reads the land, groups of biomes, layers under the top block.**
+- **The climate reads the general height of the land**, the one without its hills, and how far the sea is. Height so makes the cold, and a region stays in one piece where each hill would have cut it. No new node: the slots of the climate read other fields. A biome asked alone costs more for it (14 octaves, 6 before); the gates of the plan say how much is accepted.
+- **Two reliefs, one way.** The general relief gives the climate, the climate gives the biome, the biome may weigh a local relief of its own. None reads one that comes after it, and the climate may not read a biome (refused at load), so no circle can be written.
+- **A biome says the groups it is in** (`tags`), and every list of biomes on the server takes `"#ns:tag"`. A region of another pack gets what was made for its kind by one word. No file of a tag, as blocks and items have: a world keeps the settings its land was made with, and a tag exists once a biome says it. What names biomes from outside the land (creatures, what is given) reads an old world's biomes with the tags of today.
+- **Layers under the top block** (`layers`), of a biome or of a surface rule, in place of one filler at one depth for the whole world. At most 31 blocks, so that the air that decides a block is never further than the 32 blocks the generator looked at already.
+- **Ruled out**: foothills as a wide band of erosion, which would take 27 % of the land, since a box wins over the points of climate well outside itself; foothills by distance belong to what places find around them (delivery 2). The game's land cut in several files of its own pack: what is in a fragment cannot be changed by another pack's.
+- **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 24, and existing worlds keep their own copy.
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.

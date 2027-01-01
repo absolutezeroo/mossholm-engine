@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:thornback` (ADR 0092): what a thornback leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:monsters"],
     entries: [
         (name: "quill", item: "mossholm_survival:quill", improved: true, count: (2, 5)),
         (name: "leather", item: "mossholm_survival:leather", improved: true, chance: 400),

@@ -645,6 +645,13 @@
     // Creatures strike players: those that defend themselves or their young, and those
     // that hunt them. Off, they still threaten, and still hunt one another.
     creatures_strike_players: true,
+    // Creatures break and open blocks, those whose file says so, outside the protected
+    // areas and the safe place around the spawn point. Off, no block is theirs to change.
+    creatures_change_blocks: true,
+    // Seconds before a death that its player is told of: what harmed it, how much and
+    // when, the last first, and the protections that ended. 0: what it died of alone.
+    // Range: 0 to 600.
+    death_lines_s: 30,
     // Milliseconds a blow may put the others back, to where its player saw them: a
     // client says how late it sees, no more than this counts. Higher is fairer to who
     // strikes on a slow link, and strikes more often who just got behind a wall.

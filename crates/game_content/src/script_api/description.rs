@@ -68,6 +68,11 @@ const TIMES: Field = field("times", Kind::Count, "How many times, from 1 to 1024
 const CRAFT: &str = "Takes what the recipe takes anywhere in it and puts there what it gives: all of \
      it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The \
      kind of place the recipe is made at is not asked for.";
+const TABLE: Field = field(
+    "table",
+    Kind::Text,
+    "The table, a file of `crafting/loot/`, `pack:name`.",
+);
 const AFTER_NAME: Field = Field {
     name: "after",
     of: Type::Optional(Kind::Text),
@@ -1337,6 +1342,74 @@ pub const API: &[Module] = &[
         commands: &[],
     },
     Module {
+        name: "loot",
+        doc: "The tables of what is given at random (`crafting/loot/<name>.ron`), as they are once the packs \
+              changed them. What the file of a block says in its own `drops` is none of them.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "all",
+                doc: "Every table there is, 64 at most, in name order.",
+                takes: &[AFTER_NAME],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "in_group",
+                doc: "The tables of a group, 64 at most, in name order: none for a name that is no group.",
+                takes: &[
+                    field(
+                        "group",
+                        Kind::Text,
+                        "The group, a file of `tags/loot/`, `pack:name`, without a `#`.",
+                    ),
+                    AFTER_NAME,
+                ],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "entries",
+                doc: "What a table says, 64 entries at most, in the order they are read, fewer when they have many \
+                      `choices`: nothing for a name that is no table, an empty list for one that gives nothing or \
+                      past its end. Counts as 8 questions.",
+                takes: &[
+                    TABLE,
+                    Field {
+                        name: "after",
+                        of: Type::Optional(Kind::Count),
+                        doc: "Those after this many: as many as were given before, until none comes.",
+                    },
+                ],
+                gives: Type::OptionalList(Kind::LootEntry),
+            },
+            Read {
+                name: "draw",
+                doc: "What comes out of a table this time, each item once: nothing for a name that is no table, an \
+                      empty list when nothing came. It is only drawn: nobody is given anything until the script gives it, \
+                      and two draws are two chances. No block goes and nobody breaks one: what an entry asks \
+                      of a block's state is not so, the block `itself` is nothing, and the way it goes is `changed`. \
+                      What improves a tool has nothing give more. Counts as 8 questions, and as steps for each \
+                      entry it looks at: past those of an event, the script is stopped as one that ran too long.",
+                takes: &[
+                    TABLE,
+                    Field {
+                        name: "at",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "The cell whose biomes the entries ask about, loaded or not; without it, those that \
+                              ask for a biome do not give.",
+                    },
+                    Field {
+                        name: "tool",
+                        of: Type::Optional(Kind::Item),
+                        doc: "The tool that the entries ask about, as if in hand; without it, none is.",
+                    },
+                ],
+                gives: Type::OptionalList(Kind::LootDrawn),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
         name: "improvements",
         doc: "What stacks may be improved by, as the packs say (`rules/improvements/<name>.ron`). What one \
               carries is `items.improvements` and `containers.improvements`.",
@@ -1389,7 +1462,7 @@ pub const API: &[Module] = &[
                       refused is asked about again 2 seconds later while the player stays on it, and \
                       the reason is said the first time alone. Past 64 of these questions in a tick, \
                       the others wait for the next one. Not asked for what a script gives, nor of a \
-                      block that gathers stacks: it takes one that was refused to everybody.",
+                      block that gathers stacks: `ground.set_gathered` has it leave one there.",
                 fields: &[
                     PLAYER,
                     field("id", Kind::Count, "The stack, as `ground.data` takes it."),
@@ -1532,6 +1605,18 @@ pub const API: &[Module] = &[
                 doc: "Puts items of a stack that lies there into a player's inventory, with what \
                       is on them: all of the count, or none.",
                 takes: &[ID, PLAYER, HOW_MANY],
+            },
+            Command {
+                name: "set_gathered",
+                doc: "Has the blocks that gather what lies leave a stack there, or pick it up again, whatever the \
+                      file of its item says (`gathered` of `lies`). Players pick it up all the same: \
+                      `on_picking_up` refuses them. Kept with the world while it lies there, and gone once it is \
+                      picked up: said again of one thrown again, as `on_thrown` tells of it. It joins no stack of \
+                      which this was not said.",
+                takes: &[
+                    ID,
+                    field("gathered", Kind::Flag, "Whether these blocks pick it up."),
+                ],
             },
             Command {
                 name: "eject_container",

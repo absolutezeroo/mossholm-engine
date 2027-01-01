@@ -31,17 +31,28 @@ fn core() -> WorldgenSettings {
     load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
 }
 
+/// The shipped land without the relief of its regions: no field names a biome, so that one may go, change its
+/// name or go under the sea.
+fn unweighed() -> WorldgenSettings {
+    let mut s = core();
+    for heart in ["desert_heart", "savanna_heart"] {
+        let field = s.fields.get_mut(&format!("mossholm_survival:{heart}"));
+        *field.unwrap() = FieldNode::Const(0.0);
+    }
+    s
+}
+
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
-    assert_eq!(s.biomes.len(), 19);
+    assert_eq!(s.biomes.len(), 23);
     let graph = s.field_graph().unwrap();
     // The land's declared range: what the fields could reach together is past it, what they do
     // reach is not (`game_worldgen`'s `tests/seas.rs`).
-    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 160.0)));
+    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 330.0)));
     assert_eq!(
         graph.octaves(),
-        23,
+        28,
         "a dearer land needs `perf gate` run by hand"
     );
 }
@@ -287,12 +298,19 @@ fn the_tags_of_a_biome_are_bounded() {
 /// A land made before its biomes had groups has those of today, and nothing else of today's.
 #[test]
 fn tags_of_today_change_nothing_else() {
-    let mut old = core();
+    let untagged = || {
+        let mut land = core();
+        for biome in &mut land.biomes {
+            biome.tags.clear();
+        }
+        land
+    };
+    let mut old = untagged();
     old.biomes[0].tags = vec!["ns:open".into(), "ns:old".into()];
     // One that today's land no longer has.
     old.biomes[2].name = "ns:gone".into();
     old.biomes[2].tags = vec!["ns:odd".into()];
-    let mut today = core();
+    let mut today = untagged();
     today.sea_level += 1;
     today.biomes[0].tags = vec!["ns:open".into(), "ns:new".into()];
     today.biomes[1].tags = vec!["ns:new".into()];
@@ -415,9 +433,9 @@ fn a_placement_by_tag_is_on_the_land_or_under_the_sea() {
 #[test]
 fn a_biome_of_the_sea_is_bounded() {
     let refused = |change: &dyn Fn(&mut WorldgenSettings)| {
-        let mut s = core();
+        let mut s = unweighed();
         s.surface.clear();
-        s.biomes.truncate(11);
+        s.biomes.retain(|biome| biome.depth.is_none());
         s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
         s.features = FeatureSettings::default();
         assert_eq!(validate_worldgen(&s, &registry()), []);
@@ -483,7 +501,7 @@ fn non_increasing_spline_is_rejected() {
 
 #[test]
 fn reports_every_error_at_once() {
-    let mut s = core();
+    let mut s = unweighed();
     for (field, change) in [
         ("erosion", (|p, _, _| *p = 0.0) as NoiseChange),
         ("detail", |_, o, _| *o = 0),
@@ -522,9 +540,10 @@ fn reports_every_error_at_once() {
     assert_eq!(
         errors.iter().map(at).collect::<Vec<_>>(),
         [
-            "fields.\"mossholm_survival:humidity\".gain",
-            "fields.\"mossholm_survival:erosion\".period",
+            // What the climate reads first: the height of the land, for its cold.
             "fields.\"mossholm_survival:base_height\".points",
+            "fields.\"mossholm_survival:erosion\".period",
+            "fields.\"mossholm_survival:humidity\".gain",
             "fields.\"mossholm_survival:detail\".octaves",
             "shape.amplitude.range",
             "shape.overhang.y_scale",
@@ -534,7 +553,7 @@ fn reports_every_error_at_once() {
         ]
     );
     assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
-    assert!(matches!(errors[2], ContentError::EmptyTable(_)));
+    assert!(matches!(errors[0], ContentError::EmptyTable(_)));
 }
 
 /// The land and what stands on it fit in the world's height, or the file is
@@ -760,7 +779,7 @@ fn an_unknown_floor_field_is_rejected_with_position() {
 
 #[test]
 fn empty_biome_table_is_rejected() {
-    let mut s = core();
+    let mut s = unweighed();
     s.biomes.clear();
     // What names a biome is reported too without them: the placements, the surface rules, the veins.
     s.features = FeatureSettings::default();

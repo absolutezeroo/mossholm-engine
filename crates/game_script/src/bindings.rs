@@ -15,7 +15,7 @@ pub use mossholm_script::api::types::{
     BlockBox, BlocksSetCommand, BlocksSetDataCommand, Creature, FluidsMoveCommand,
     FluidsPutCommand, FluidsTakeCommand, Given, GroundStack, Improvement, Ingredient, InnerStack,
     ItemKind, ItemTool, ItemsGiveMoreCommand, LabelLine, ListsAllowCommand, ListsCreateCommand,
-    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModsSendCommand,
-    PlayersTellCommand, Pos, ProjectilesLaunchCommand, Recipe, ScreensShowListCommand, Stack,
-    TransactionsOpenCommand, WornStack,
+    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, LootChoice,
+    LootDrawn, LootEntry, ModsSendCommand, PlayersTellCommand, Pos, ProjectilesLaunchCommand,
+    Recipe, ScreensShowListCommand, Stack, TransactionsOpenCommand, WornStack,
 };

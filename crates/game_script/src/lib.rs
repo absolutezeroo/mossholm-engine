@@ -36,13 +36,14 @@ pub use bindings::{
     ItemsGiveMoreCommand, ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent,
     ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent,
     ItemsWearingEvent, ItemsWornEvent, LabelLine, ListsAllowCommand, ListsCreateCommand,
-    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModesChangedEvent,
-    ModsMessageEvent, ModsSendCommand, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    PlayersTellCommand, Pos, ProjectilesLaunchCommand, ProjectilesMetEvent,
-    ProjectilesStrikingEvent, Recipe, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
-    ScreensShowListCommand, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand,
-    WeatherChangedEvent, WornStack,
+    ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, LootChoice,
+    LootDrawn, LootEntry, ModesChangedEvent, ModsMessageEvent, ModsSendCommand,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos,
+    ProjectilesLaunchCommand, ProjectilesMetEvent, ProjectilesStrikingEvent, Recipe,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScreensShowListCommand,
+    ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent,
+    TimersFiredEvent, TransactionsEndedEvent, TransactionsOpenCommand, WeatherChangedEvent,
+    WornStack,
 };
 pub use block_box::box_of;
 pub use event::Event;

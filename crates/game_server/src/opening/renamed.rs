@@ -17,6 +17,7 @@ pub(super) fn rename(client: &mut DbClient, renames: &Renames) -> Result<u64, Db
             NameKind::Creature => KeptName::Creature,
             NameKind::Spawn => KeptName::Spawn,
             NameKind::Gauge => KeptName::Gauge,
+            NameKind::CreatureGauge => KeptName::CreatureGauge,
             NameKind::Status => KeptName::Status,
             NameKind::Mode => KeptName::Mode,
             NameKind::Inventory => KeptName::Inventory,

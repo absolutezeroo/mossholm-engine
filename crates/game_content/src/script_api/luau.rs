@@ -32,6 +32,8 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::ItemKind => "ItemKind",
         Kind::LabelLine => "LabelLine",
         Kind::Recipe => "Recipe",
+        Kind::LootEntry => "LootEntry",
+        Kind::LootDrawn => "LootDrawn",
         Kind::GroundStack => "GroundStack",
         Kind::Creature => "Creature",
         Kind::BlockBox => "{ BlockName | false }",
@@ -142,9 +144,22 @@ pub(super) fn write() -> String {
          export type Given = { item: ItemName, count: number, chance: number }\n\
          export type Recipe = { name: string, at: { string }, takes: { Ingredient }, \
          gives: { Given }, group: string? }\n\
+         --- One of the things of which an entry of a loot table gives one: an `item`, a `table` or the block `itself`, drawn \
+         by `weight`; `conditional` when something must be so for it to be drawn.\n\
+         export type LootChoice = { item: ItemName?, table: string?, itself: boolean, least: number, most: number, \
+         weight: number, conditional: boolean }\n\
+         --- An entry of a loot table, as it is once packs changed it: an `item`, a `table`, the block `itself` or one of \
+         `choices` (empty for the three others), from `least` to `most` of it, `chance` times out of 1000. `conditional` when \
+         something must be so for it to give, a tool or a biome; `improved` when what improves the tool has it give more; after \
+         a `last` that gives, nothing more is read.\n\
+         export type LootEntry = { name: string?, item: ItemName?, table: string?, itself: boolean, \
+         choices: { LootChoice }, least: number, most: number, chance: number, conditional: boolean, improved: boolean, \
+         last: boolean }\n\
+         --- What came out of a loot table.\n\
+         export type LootDrawn = { item: ItemName, count: number }\n\
          --- A stack that lies in the world; its `id` is good while it lies there.\n\
          export type GroundStack = { id: number, at: Pos, item: ItemName, count: number, \
-         wear: number }\n\
+         wear: number, gathered: boolean }\n\
          --- A creature of the world; its `id` is good while it is there.\n\
          export type Creature = { id: number, kind: string, at: Pos }\n\
          --- A row of a list of a screen: its `id`, 1 to 64 bytes, why nobody may choose it, and each column of the list.\n\

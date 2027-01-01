@@ -15,6 +15,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`player/worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
 | [`tags/items/<name>.ron`](item-tags.md) | A named group of items. |
 | [`crafting/loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it; or what a pack changes of the tables of others. |
+| [`tags/loot/<name>.ron`](loot-tags.md) | A group of loot tables, which each joins from its own file, or by a change. |
 | [`crafting/recipes/<name>.ron`](recipes.md) | What is made of what, laid in a grid. |
 | [`crafting/recipe_kinds/<name>.ron`](recipe_kinds.md) | A kind of place where recipes are made. |
 | [`bodies/<name>.ron`](bodies.md) | A body: its size and how it moves. |

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::particles::{
     AtBlocks, AtFluids, Blending, ColoredBy, Effect, EffectPlace, Emitter, Facing, FramesPlayed,
-    ParticleLook, Sway,
+    Matters, ParticleLook, Sway,
 };
 use game_sim::VoxelWorld;
 use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
@@ -28,6 +28,9 @@ use crate::terrain::light::{TerrainLight, pack_light};
 const MOST_SOURCES: usize = 1024;
 /// The most effects contacts and ends start in a frame.
 const MOST_STARTED: usize = 128;
+/// How many particles of a warning that starts may come where the other warnings left no room: enough to be seen, and
+/// few enough for twenty that start at once.
+const FIRST_SIGN: usize = 6;
 /// The longest step, in seconds: past it (a frame that took long) they go slower than time.
 const LONGEST: f32 = 0.1;
 /// The farthest a particle goes without looking for a block, and how often it looks in a frame.
@@ -321,6 +324,8 @@ struct Source {
     wait: f32,
     begun: bool,
     left: f32,
+    /// How many of its first particles may still come where there is no room for more ([`FIRST_SIGN`]).
+    sign: usize,
 }
 
 /// What becomes of a particle at a step.
@@ -446,10 +451,17 @@ impl Pool {
         }
         self.tally.starts(of.own);
         let room = (around.settings).room(MOST_SOURCES, &start.effect, away);
+        // Not for what its own particles start, which comes after it.
+        let signs = start.effect.matters == Matters::Warning && of.own == of.first;
+        let sign = if signs {
+            FIRST_SIGN.div_ceil(start.effect.emitters.len().max(1))
+        } else {
+            0
+        };
         for (i, emitter) in start.effect.emitters.iter().enumerate() {
             let wait = emitter.delay_s.at(self.dice.share());
             if wait <= 0.0 && emitter.per_s <= 0.0 {
-                self.burst(start, of, i, around);
+                self.burst(start, of, i, sign, around);
             } else if self.sources.len() >= room {
                 self.tally.refuse(of.own, Why::Emitters, 1);
             } else {
@@ -460,35 +472,53 @@ impl Pool {
                     wait,
                     begun: false,
                     left: emitter.lasts_s.at(self.dice.share()),
+                    sign,
                 });
             }
         }
     }
 
-    /// Those an emitter gives off at once.
-    fn burst<G: Ground>(&mut self, start: &Start, of: Of, emitter: usize, around: &Around<'_, G>) {
-        if let Some(says) = start.effect.emitters.get(emitter) {
-            let count = says.count.at(self.dice.share());
-            self.give(start, of, emitter, count, around);
-        }
+    /// Those an emitter gives off at once; how many came.
+    fn burst<G: Ground>(
+        &mut self,
+        start: &Start,
+        of: Of,
+        emitter: usize,
+        sign: usize,
+        around: &Around<'_, G>,
+    ) -> usize {
+        let Some(says) = start.effect.emitters.get(emitter) else {
+            return 0;
+        };
+        let count = says.count.at(self.dice.share());
+        self.give(start, of, emitter, (count, sign), around)
     }
 
+    /// Gives `count` of them, of which `sign` may come in the places kept for first signs; how many came.
     fn give<G: Ground>(
         &mut self,
         start: &Start,
         of: Of,
         i: usize,
-        count: f32,
+        (count, sign): (f32, usize),
         around: &Around<'_, G>,
-    ) {
+    ) -> usize {
         let (settings, effect) = (around.settings, &start.effect);
         let count = (self.dice).whole(count * start.amount * settings.share(effect.matters));
         if count == 0 {
-            return;
+            return 0;
         }
         let away = start.place.middle().distance(around.eye);
-        let room = settings.room(settings.most.min(MOST), effect, away);
-        let comes = count.min(room.saturating_sub(self.all.len()));
+        let most = settings.most.min(MOST);
+        let last = settings.room(most, effect, away);
+        // The last places are for the first sign of each warning: those that came first would else take them all.
+        let room = if effect.matters == Matters::Warning {
+            last.saturating_sub(settings.first_signs(most))
+        } else {
+            last
+        };
+        let left = |room: usize| room.saturating_sub(self.all.len());
+        let comes = count.min(left(room)).max(count.min(sign).min(left(last)));
         let before = self.all.len();
         for _ in 0..comes {
             if let Some(one) = self.make(start, of, i, around) {
@@ -499,6 +529,7 @@ impl Pool {
         self.tally.born(of.own, born);
         self.tally.refuse(of.own, Why::Room, count - comes);
         self.tally.refuse(of.own, Why::Nothing, comes - born);
+        born
     }
 
     fn make<G: Ground>(
@@ -664,13 +695,17 @@ impl Pool {
             }
             if !source.begun {
                 source.begun = true;
-                self.burst(&source.start, source.of, source.emitter, around);
+                let (start, of) = (&source.start, source.of);
+                let born = self.burst(start, of, source.emitter, source.sign, around);
+                source.sign = source.sign.saturating_sub(born);
             }
             let says = source.start.effect.emitters.get(source.emitter);
             let per_s = says.map_or(0.0, |says| says.per_s);
             let time = seconds.min(source.left);
             let count = per_s * time;
-            self.give(&source.start, source.of, source.emitter, count, around);
+            let count = (count, source.sign);
+            let born = self.give(&source.start, source.of, source.emitter, count, around);
+            source.sign = source.sign.saturating_sub(born);
             source.left -= seconds;
             per_s > 0.0 && source.left > 0.0
         });

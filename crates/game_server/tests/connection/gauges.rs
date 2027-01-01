@@ -2,7 +2,7 @@
 
 use game_net::IntentChannel;
 use game_persistence::IdentityProvider;
-use game_protocol::{ClientIntent, GaugesNow, MoveInput, WorldToClient};
+use game_protocol::{ClientIntent, DeathPart, GaugesNow, MoveInput, WorldToClient};
 use game_server::{ContentRules, ServerRights, TouchRules};
 use game_sim::{GaugeNames, MoveAbilities, Statuses};
 use lightyear::prelude::MessageSender;
@@ -58,11 +58,28 @@ fn deaths(net: &Net) -> (usize, Option<String>) {
         .messages
         .iter()
         .filter_map(|message| match message {
-            WorldToClient::Died { words } => Some(words.as_ref().map(|words| words.as_str())),
+            WorldToClient::Died { words, .. } => Some(words.as_ref().map(|words| words.as_str())),
             _ => None,
         });
     let count = words.clone().count();
     (count, words.next_back().flatten().map(str::to_owned))
+}
+
+/// Client: the harms of the last death it was told of, each with what it took.
+fn led_to_it(net: &Net) -> Vec<(String, u32)> {
+    let received = net.client.world().resource::<Received>();
+    let lines = (received.messages.iter().rev()).find_map(|message| match message {
+        WorldToClient::Died { lines, .. } => Some(lines.as_slice()),
+        _ => None,
+    });
+    let harms = lines
+        .into_iter()
+        .flatten()
+        .filter_map(|line| match &line.what {
+            DeathPart::Harm { harm, taken } => Some((harm.as_str().to_owned(), *taken)),
+            DeathPart::Ended { .. } => None,
+        });
+    harms.collect()
 }
 
 fn ask_back(net: &mut Net) {
@@ -113,6 +130,10 @@ fn a_player_dies_and_comes_back_when_it_asks() {
     net.step_until(|net| deaths(net).0 > 0 && inert_here(net));
     let words = Some("mossholm_survival.death.burn".to_owned());
     assert_eq!(deaths(&net), (1, words.clone()));
+    assert_eq!(
+        led_to_it(&net),
+        [("mossholm_survival:burn".to_owned(), 20_000)]
+    );
     // What it asks of its body does nothing.
     let (before, _, abilities) = server_player(&mut net);
     assert!(abilities.inert);

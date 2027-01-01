@@ -1,7 +1,7 @@
 # Gauges, harm and statuses: plan
 
 What measures a body (life, breath, hunger, stamina, warmth...), what harms it, and what lasts on
-it for a time. Decision: ADR 0086 (Proposed). What the files of G1 to G3
+it for a time. Decision: ADR 0086. What the files of G1 to G3
 hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `docs/specs/scripting.md`.
 
 ## The files of a pack
@@ -148,6 +148,9 @@ come by `/give` alone until drops and recipes exist (step I5).
   do not feel it, the others no longer see it. The commands still answer. The inventory is kept.
 - Coming back: at the spawn point, placed as a new player is, each gauge at its start but those
   that say `after_death: keep`. One who leaves dead dies again as it enters, without the words.
+- What led to it is told too, 5 lines at most, the last first: each kind of harm with all it took, and the protections that
+  had ended. From the gauge that killed alone, and nothing of one its player may not see. As far back as `death_lines_s` of
+  `server.ron` says (30 seconds; 0 for the words alone). A pack names its harms by `pack.harm.name` in its language files.
 - The client asks; the screen waits half a second before its buttons act, and gives way to the
   pause and the console.
 
@@ -314,7 +317,9 @@ responds(rules: [
 
 | Case | What happens |
 |---|---|
-| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. |
+| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. With `until`, it stays until that holds. |
+| The status itself pushes the gauge back over the mark | The same, all the time it lasts: the content report says so, and `until` ends it |
+| Left, or died, between the mark and `until` | The player comes back without it: `when` alone gives it |
 | Two gauges give one status | Refused as the packs load, both files named |
 | The status is of no pack, or ends by itself | Refused as the packs load |
 | Dead | It goes with the others; nothing is given until the player is back |
@@ -328,6 +333,9 @@ responds(rules: [
 ```ron
 // rules/gauges/food.ron
 gives: [(status: "mymod:weak", when: gauge(name: "mymod:food", under: 6))],
+// The same of a status that feeds: it ends at 9, not at 6 where it would start again at once.
+gives: [(status: "mymod:spared",
+    when: gauge(name: "mymod:food", under: 6), until: gauge(name: "mymod:food", at_least: 9))],
 // assets/animations/player.ron
 status: {"mymod:weak": (clip: "weak", sounds: [(sound: "mymod:sigh", from: "head", every_s: 4)])},
 ```

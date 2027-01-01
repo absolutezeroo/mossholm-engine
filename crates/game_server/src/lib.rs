@@ -192,6 +192,7 @@ pub mod creature_lab {
 /// How what a block gives is drawn, told to whoever writes a pack (ADR 0092).
 pub mod loot_explained {
     pub use crate::loot::explain::{MAX_TIMES, Question, explain};
+    pub use crate::loot::yields::{Yields, changes, yields_of};
 }
 
 /// A world whose chunks around the spawn point cannot be read: refused, then repaired with

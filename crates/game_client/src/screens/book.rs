@@ -242,7 +242,9 @@ fn made_instead(
         });
     }
     let places = &places;
-    let (made, _) = recipes.made_in(&recipes.kinds_of(grid), Grid { columns, places })?;
+    // What is laid from here carries nothing, and any recipe may be made of that.
+    let grid_then = Grid { columns, places };
+    let (made, _) = recipes.made_in(&recipes.kinds_of(grid), grid_then, |_, _| true)?;
     (made != recipe).then_some(made)
 }
 
@@ -517,7 +519,7 @@ pub(super) fn draw(
     }
 }
 
-fn veil(color: Color) -> impl Bundle {
+pub(super) fn veil(color: Color) -> impl Bundle {
     (Pickable::IGNORE, covering(), BackgroundColor(color))
 }
 
@@ -672,7 +674,7 @@ pub(super) fn click(
     let recipe = recipe.recipe;
     // The screen's own modifier, as for its slots.
     let all = keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-    let there = now.0.filter(|made| made.recipe == recipe);
+    let there = now.made.filter(|made| made.recipe == recipe);
     let times = if all {
         u16::MAX
     } else {

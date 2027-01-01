@@ -1,0 +1,8 @@
+// One fish in two hundred had swallowed a bell. This file changes every table of a group (`tags/loot/` of the game) at once: those
+// of the game, and those of any other pack that puts its own in the group, which this one need not know (ADR 0092).
+(
+    changes: ["#mossholm_survival:fish"],
+    entries: [
+        (item: "examples_creatures:porter_bell", chance: 5),
+    ],
+)

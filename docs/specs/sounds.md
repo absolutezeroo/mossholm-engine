@@ -22,6 +22,7 @@ client had started by itself, which is a rule to take away.
 | `blocks/<name>.ron`, `responds`, `sounds` | A sound a block's rule starts, told by the server |
 
 `replaces` in a sound, a set or an ambience takes the place of one of a pack this one depends on.
+`cargo xtask content-report` tells one that leaves out what the other did for who listens: its `warns`, its words.
 
 ### A sound
 

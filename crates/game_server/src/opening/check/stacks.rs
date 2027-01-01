@@ -126,6 +126,14 @@ pub fn check_stacks(
     Ok(check)
 }
 
+/// The stacks of an item past what one may hold, by who holds them.
+struct Past {
+    item: String,
+    inside: Option<String>,
+    most: u16,
+    by_holder: BTreeMap<ItemOwner, Overflow>,
+}
+
 fn read(
     probe: &mut WorldProbe,
     items: &ItemRegistry,
@@ -136,7 +144,8 @@ fn read(
         let id = items.id_of(renames.today(NameKind::Item, name))?;
         items.get(id)
     };
-    let mut found = Vec::new();
+    // By the names of today: those of a world may be two for one item.
+    let mut past: Vec<Past> = Vec::new();
     for largest in probe.largest_stacks()? {
         let Some(item) = named(&largest.item) else {
             continue;
@@ -153,7 +162,20 @@ fn read(
             continue;
         }
         let of = (largest.item.as_str(), largest.inside.as_deref());
-        let mut by_holder: BTreeMap<ItemOwner, Overflow> = BTreeMap::new();
+        let (item, inside) = (today(&largest.item), largest.inside.as_deref().map(today));
+        let known = (past.iter()).position(|past| past.item == item && past.inside == inside);
+        let at = known.unwrap_or(past.len());
+        if known.is_none() {
+            past.push(Past {
+                item,
+                inside,
+                most,
+                by_holder: BTreeMap::new(),
+            });
+        }
+        let Some(Past { by_holder, .. }) = past.get_mut(at) else {
+            continue;
+        };
         for alike in probe.stacks_past(of, most, MOST_PILES)? {
             let more = alike
                 .total
@@ -172,6 +194,15 @@ fn read(
             entry.total += alike.total;
             entry.more += more;
         }
+    }
+    let mut found = Vec::new();
+    for Past {
+        item,
+        inside,
+        most,
+        by_holder,
+    } in past
+    {
         let holders_total = by_holder.len() as u64;
         let more = by_holder.values().map(|held| held.more).sum();
         let mut holders = Vec::new();
@@ -181,8 +212,8 @@ fn read(
         }
         if holders_total > 0 {
             found.push(ItemOverflow {
-                item: today(&largest.item),
-                inside: largest.inside.as_deref().map(today),
+                item,
+                inside,
                 most,
                 holders,
                 holders_total,
@@ -301,8 +332,37 @@ mod tests {
         );
     }
 
+    /// A world that was played with both names has one item under them: it is told once, with all its stacks.
+    #[test]
+    fn an_item_known_by_two_names_is_told_once() {
+        let worlds = TempDir::new("check", "stacks-both-names");
+        world_with(&worlds, &[(1, 33, None)], &[(2, "a:grit", 40)]);
+        let items = packs_named(["bag.ron", "grit.ron"], 16, 250);
+        let renames = [(NameKind::Item, "a:dust".to_owned(), "a:grit".to_owned())];
+        let renames = renames.into_iter().collect();
+        let check = check_stacks(&worlds.0.join("default"), &items, &renames).unwrap();
+        let [grit] = check.items.as_slice() else {
+            panic!("{:?}", check.items);
+        };
+        assert_eq!(
+            (grit.item.as_str(), grit.inside.as_deref()),
+            ("a:grit", None)
+        );
+        assert_eq!((grit.holders_total, grit.more), (1, 4));
+        assert_eq!((grit.holders[0].slots, grit.holders[0].total), (2, 73));
+    }
+
     /// A chest with `a:dust` by `stacks` of (slot, count, data), and a bag in it with one of 200.
     fn world(worlds: &TempDir, stacks: &[(u16, u16, Option<u8>)]) {
+        world_with(worlds, stacks, &[]);
+    }
+
+    /// [`world`], with `others` of (slot, name, count) in the chest.
+    fn world_with(
+        worlds: &TempDir,
+        stacks: &[(u16, u16, Option<u8>)],
+        others: &[(u16, &str, u16)],
+    ) {
         let OpenedStore { mut world, closer } = store(worlds, &content(&[]), None).unwrap();
         let chest = ItemOwner::Block(BlockPos::new(3, 64, -5));
         // A stack is made with an id that was reserved.
@@ -328,6 +388,9 @@ mod tests {
                 let data = Some(vec![data].into());
                 ops.push(ItemOp::SetData { from, data });
             }
+        }
+        for (number, &(slot, name, count)) in (50..).zip(others) {
+            ops.push(create(stack(number, chest, slot, count), name));
         }
         commit(
             &mut world,

@@ -16,6 +16,7 @@ use game_sim::mining_outcome;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 use game_worldgen::splitmix64;
 
+use super::odds::MAX_OUTCOMES;
 use super::{Asked, Came, Drawn, Entry, Given, LootRules, Place, Places, Step, Unmet, What};
 use crate::world::{BlockBiomes, PackWorldgen};
 
@@ -23,6 +24,8 @@ use crate::world::{BlockBiomes, PackWorldgen};
 pub const MAX_TIMES: u32 = 1_000_000;
 /// How many names a line gives of a long list.
 const NAMED: usize = 6;
+/// How many outcomes are listed, of those worked out.
+const LISTED: usize = 12;
 /// How many entries read the first block is told by: a table read many times over says no more.
 const TOLD: usize = 200;
 
@@ -145,14 +148,7 @@ impl Told<'_> {
                     let more = steps - TOLD;
                     let _ = writeln!(text, "  ... and {more} more entries read");
                 }
-                let given: Vec<String> = (drawn.iter())
-                    .map(|(&item, count)| format!("{count} `{}`", self.name(item)))
-                    .collect();
-                let given = if given.is_empty() {
-                    "nothing".to_owned()
-                } else {
-                    given.join(", ")
-                };
+                let given = self.given(&drawn);
                 let _ = writeln!(text, "gives {given} (seed {})", question.seed);
             }
             empty += u32::from(drawn.is_empty());
@@ -162,10 +158,52 @@ impl Told<'_> {
                 sum.1 += 1;
             }
         }
+        self.worked_out(&mut text, &asked, table);
         if question.times > 1 {
             self.sums(&mut text, question.times, &sums, empty);
         }
         Ok(text)
+    }
+
+    /// What every such block has before it, worked out and not drawn.
+    fn worked_out(&self, text: &mut String, asked: &Asked<'_>, table: Option<&str>) {
+        let odds = self.rules.odds(asked, table);
+        let _ = writeln!(text, "worked out, nothing drawn:");
+        for (&item, share) in &odds.items {
+            let _ = writeln!(
+                text,
+                "  {} `{}` a block, at least one from {}",
+                rounded(share.mean),
+                self.name(item),
+                percent(share.any)
+            );
+        }
+        let _ = writeln!(text, "  nothing from {}", percent(odds.nothing));
+        let Some(outcomes) = self.rules.outcomes(asked, table) else {
+            let _ = writeln!(text, "  more than {MAX_OUTCOMES} outcomes: not listed");
+            return;
+        };
+        // One alone is what was said above.
+        for (drawn, often) in outcomes.iter().take(LISTED).filter(|_| outcomes.len() > 1) {
+            let given = self.given(drawn);
+            let _ = writeln!(text, "  {}: {given}", percent(*often));
+        }
+        if let Some(more) = outcomes.len().checked_sub(LISTED).filter(|&more| more > 0) {
+            let _ = writeln!(text, "  ... and {more} rarer outcomes");
+        }
+    }
+
+    /// What came out, in words.
+    fn given(&self, drawn: &Drawn) -> String {
+        let each = drawn
+            .iter()
+            .map(|(&item, count)| format!("{count} `{}`", self.name(item)));
+        let given: Vec<String> = each.collect();
+        if given.is_empty() {
+            "nothing".to_owned()
+        } else {
+            given.join(", ")
+        }
     }
 
     /// What was given over `times` blocks: of each item how many, and in how many of the blocks.
@@ -397,7 +435,7 @@ fn names_at<'n>(
 }
 
 /// The first of `names`, and how many more there are.
-fn some<'n>(names: impl Iterator<Item = &'n str>) -> String {
+pub(super) fn some<'n>(names: impl Iterator<Item = &'n str>) -> String {
     let names: Vec<&str> = names.collect();
     let said = names.get(..NAMED).unwrap_or(&names).join(" or ");
     match names.len().saturating_sub(NAMED) {
@@ -414,6 +452,21 @@ fn chance_of(entry: &Entry) -> String {
         chance / 10,
         chance % 10
     )
+}
+
+/// A mean as one reads it, to the thousandth: `1`, `0.05`.
+pub(super) fn rounded(mean: f64) -> String {
+    let text = format!("{mean:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// A share of 1: `25 %`. What comes, however seldom, never reads as never.
+fn percent(share: f64) -> String {
+    let percent = share * 100.0;
+    if percent > 0.0 && percent < 0.001 {
+        return "under 0.001 %".to_owned();
+    }
+    format!("{} %", rounded(percent))
 }
 
 fn share(part: u32, of: u32) -> String {

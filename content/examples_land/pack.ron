@@ -1,0 +1,10 @@
+// A piece of land of a mod (ADR 0015): a region with its relief, its ground and a plant, which the game's own animals and
+// rules take in by the groups it says it is in (`tags`). An add-on, loaded beside the game only when `packs` of server.ron,
+// or of a world, names it: a world keeps the land it was made with, so it shows in a new world alone.
+(
+    id: "examples_land",
+    version: "0.1.0",
+    api_version: 1,
+    // The game too: its land is the one changed.
+    depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
+)

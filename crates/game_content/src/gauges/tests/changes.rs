@@ -211,7 +211,10 @@ fn two_packs_that_do_not_disagree_both_hold() {
 fn two_packs_that_disagree_are_refused() {
     let light = r#"(status: "game:light", when: still)"#;
     let dark = r#"(status: "game:light", when: sneaking)"#;
+    // The same but for what ends it.
+    let long = r#"(status: "game:light", when: still, until: sneaking)"#;
     let (light, dark) = (format!("gives: [{light}]"), format!("gives: [{dark}]"));
+    let long = format!("gives: [{long}]");
     for (one, other, part) in [
         ("max: 30", "max: 40", "max"),
         ("start: 5", r#"without: ["start"]"#, "start"),
@@ -236,6 +239,7 @@ fn two_packs_that_disagree_are_refused() {
             "changes",
         ),
         (&light, &dark, "gives.game:light"),
+        (&light, &long, "gives.game:light"),
     ] {
         let error = both(one, other).unwrap_err();
         assert!(error.contains("is changed by"), "{one} / {other}: {error}");

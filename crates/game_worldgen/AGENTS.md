@@ -46,7 +46,7 @@ worldmap -- --help`.
   rule for the settings goes in `game_content::worldgen::validate_worldgen`, never here alone:
   `content-report` and the start-up check only run that.
 - The biome chooses the surface layers and the features, never the shape, to stay seamless at
-  borders.
+  borders; but for a field that weighs it and is 0 at its border.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
   breaches the surface.
 - A vein writes a full cube in the place of another and never a column's top block

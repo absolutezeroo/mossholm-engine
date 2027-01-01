@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 use game_voxel::ItemTypeId;
 
 use super::{Ingredient, Recipe, RecipeShape, RecipeTable};
+use crate::improvements::{Carried, ImprovementTable, NotImproved};
 
 /// What lies in one place of a grid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -157,6 +158,30 @@ impl Recipe {
         false
     }
 
+    /// Of what it takes as `fit` says, what it hands on to the first thing it gives: its place, and the ingredient it is.
+    #[must_use]
+    pub fn handed_on(&self, fit: &Fit) -> Option<(usize, &Ingredient)> {
+        let mut each = (fit.taken.iter())
+            .filter_map(|&(place, wanted)| Some((place, self.ingredients.get(wanted)?)));
+        each.find(|(_, wanted)| wanted.keeps_data)
+    }
+
+    /// The improvement that `wanted` of it puts on the first thing it gives, and the level that comes to on what carries
+    /// `carried` and so many `others` that no pack has; `None` when it improves nothing.
+    pub fn improves(
+        &self,
+        wanted: &Ingredient,
+        (carried, others): (&[Carried], usize),
+        table: &ImprovementTable,
+    ) -> Result<Option<Carried>, NotImproved> {
+        let Some((number, level)) = wanted.improves else {
+            return Ok(None);
+        };
+        let &(item, _) = self.gives.first().ok_or(NotImproved::NotForIt)?;
+        let level = table.raised(item, (carried, others), (number, level))?;
+        Ok(Some((number, level)))
+    }
+
     /// How many items its ingredients accept in all: the fewer, the more precise it is.
     fn accepts(&self) -> usize {
         let each = self.ingredients.iter();
@@ -188,33 +213,47 @@ impl Grid<'_> {
 
 impl RecipeTable {
     /// What `grid` makes in a place of one of `kinds`: the recipe's number and how it fits. Of several, one
-    /// with a shape first, then the one that accepts the fewest items, then the first by name.
+    /// that `may` be made of the very stacks laid there first: [`Laid`] does not say what they carry. Then one with a shape,
+    /// then the one that accepts the fewest items, then the first by name. One that may not be made is found only where
+    /// none that may be fits, for its maker to say why.
     #[must_use]
-    pub fn made_in(&self, kinds: &[u16], grid: Grid<'_>) -> Option<(u16, Fit)> {
+    pub fn made_in(
+        &self,
+        kinds: &[u16],
+        grid: Grid<'_>,
+        may: impl Fn(&Recipe, &Fit) -> bool,
+    ) -> Option<(u16, Fit)> {
         let recipes = (0..=u16::MAX).zip(&self.recipes);
         let made_there =
             recipes.filter(|(_, recipe)| recipe.at.iter().any(|kind| kinds.contains(kind)));
-        Self::best(made_there, grid)
+        Self::best(made_there, grid, may)
     }
 
     /// What `grid` makes of the recipes of those `numbers`, chosen as [`Self::made_in`] does.
     #[must_use]
-    pub fn made_among(&self, numbers: &[u16], grid: Grid<'_>) -> Option<(u16, Fit)> {
+    pub fn made_among(
+        &self,
+        numbers: &[u16],
+        grid: Grid<'_>,
+        may: impl Fn(&Recipe, &Fit) -> bool,
+    ) -> Option<(u16, Fit)> {
         let named = numbers.iter();
-        Self::best(
-            named.filter_map(|&number| Some((number, self.get(number)?))),
-            grid,
-        )
+        let named = named.filter_map(|&number| Some((number, self.get(number)?)));
+        Self::best(named, grid, may)
     }
 
     fn best<'a>(
         recipes: impl Iterator<Item = (u16, &'a Recipe)>,
         grid: Grid<'_>,
+        may: impl Fn(&Recipe, &Fit) -> bool,
     ) -> Option<(u16, Fit)> {
         let fitting =
             recipes.filter_map(|(number, recipe)| Some((number, recipe, recipe.fits(grid)?)));
         fitting
-            .min_by_key(|(number, recipe, _)| (recipe.shape.is_none(), recipe.accepts(), *number))
+            .min_by_key(|(number, recipe, fit)| {
+                let (loose, accepts) = (recipe.shape.is_none(), recipe.accepts());
+                (!may(recipe, fit), loose, accepts, *number)
+            })
             .map(|(number, _, fit)| (number, fit))
     }
 }

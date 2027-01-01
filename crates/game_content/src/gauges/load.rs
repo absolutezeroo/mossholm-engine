@@ -265,7 +265,7 @@ pub(super) fn entry_problems(changes: &[&GaugeChange], gives: &[GaugeStatus]) ->
         }
     }
     let tests = changes.iter().filter_map(|change| change.when.as_ref());
-    for when in tests.chain(gives.iter().map(|given| &given.when)) {
+    for when in tests.chain(gives.iter().flat_map(GaugeStatus::tests)) {
         when.walk(1, &mut |test, depth| {
             count += 1;
             deepest = deepest.max(depth);

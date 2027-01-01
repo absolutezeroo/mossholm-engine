@@ -46,7 +46,10 @@ pub enum KeptName {
     Creature,
     /// What gave some land its creatures.
     Spawn,
+    /// What a player has of something.
     Gauge,
+    /// What a creature has of something: its gauges are its file's, and no player has them.
+    CreatureGauge,
     Status,
     Mode,
     /// A set of slots of a player.

@@ -187,7 +187,8 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
   failure, the full error at `debug`;
 - a library's own logs count too: lightyear logs every new UDP address at `info`, an `error`
   per input that corrects a simulated tick and one per pong nobody waits for
-  (`game_net::LIGHTYEAR_LOG_FILTER`, in every binary);
+  (`game_net::LIGHTYEAR_LOG_FILTER`, in every binary). What compiles the scripts wrote gigabytes at `trace` before the
+  first tick, so the server never began: a new library that logs gets its line in `log_writer::filter`;
 - bounding how many messages are read is half of it: bound what one message holds too. An input
   message named the same player hundreds of times, within the limit of 16 messages a frame;
 - what a peer must confirm before a buffer empties is a buffer the peer controls: a reliable

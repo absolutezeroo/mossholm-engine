@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 61] = [
+const KINDS: [Kind; 62] = [
     kind(
         "pack",
         "pack.ron",
@@ -100,6 +100,12 @@ const KINDS: [Kind; 61] = [
         "crafting/loot/<name>.ron",
         "LootFile",
         "What is given at random: blocks, rules and other tables give from it; or what a pack changes of the tables of others.",
+    ),
+    kind(
+        "loot-tags",
+        "tags/loot/<name>.ron",
+        "LootTagFile",
+        "A group of loot tables, which each joins from its own file, or by a change.",
     ),
     kind(
         "recipes",

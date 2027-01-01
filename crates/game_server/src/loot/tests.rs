@@ -7,7 +7,7 @@ use game_content::loot::{LootSource, LootTable, load_loot};
 use game_content::pack::parse_manifest;
 use game_content::pack_rules::{ItemTagSource, load_item_tags};
 use game_content::test_support::{
-    GAME_DIR, GAME_ITEM_TAG_FILES, GAME_LOOT_FILES, GAME_MANIFEST, shipped,
+    GAME_DIR, GAME_ITEM_TAG_FILES, GAME_LOOT_FILES, GAME_LOOT_TAG_FILES, GAME_MANIFEST, shipped,
 };
 
 use super::*;
@@ -30,6 +30,7 @@ fn packs() -> (LoadedPacks, PackLoot) {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_LOOT_FILES,
+        tags: &GAME_LOOT_TAG_FILES,
     };
     let loot = load_loot(&[files], &loaded, tags).unwrap();
     (loaded, loot)
@@ -43,6 +44,11 @@ pub(super) fn land(loaded: &LoadedPacks) -> WorldgenSettings {
 
 fn rules(loaded: &LoadedPacks, loot: &PackLoot) -> LootRules {
     LootRules::new(loot, &loaded.registry, &loaded.items, &land(loaded))
+}
+
+/// What `loot` says, on the shipped blocks and items.
+pub(crate) fn rules_of(loot: &PackLoot) -> LootRules {
+    rules(&shipped(), loot)
 }
 
 /// What the shipped packs say.
@@ -102,7 +108,7 @@ pub(crate) fn rules_with_table(name: &str, one: &str, tool: &str) -> LootRules {
 }
 
 /// An item that is always given, once.
-pub(super) fn item(name: &str) -> LootEntry {
+pub(crate) fn item(name: &str) -> LootEntry {
     LootEntry {
         item: Some(name.to_owned()),
         chance: ALWAYS,

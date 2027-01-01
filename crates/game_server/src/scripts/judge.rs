@@ -28,6 +28,7 @@ use game_sim::{
 use game_voxel::{BlockPos, BlockRegistry, ItemTypeId};
 
 use super::items::{Written, label_bytes};
+use super::known::{LootTables, WorldTables};
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
@@ -53,7 +54,7 @@ use crate::screens::{Lists, PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{WorldDay, WorldWeather};
 use crate::striking::Striking;
-use crate::world::{BlockData, WorldClock};
+use crate::world::{BlockData, ChunkGenerator, WorldClock};
 
 /// How long a player is told why it was refused.
 const WHY_SECONDS: u32 = 4;
@@ -95,6 +96,8 @@ pub(super) struct View {
     /// The kinds of creatures: what a script reads them by.
     creature_kinds: Arc<Kinds>,
     recipes: Arc<RecipeIndex>,
+    loot: Arc<LootTables>,
+    generator: Option<ChunkGenerator>,
     /// What says how the gauges of a player go, for one looked at as it is asked about.
     gauge_rules: Arc<Gauges>,
     players: BTreeMap<u32, Seen>,
@@ -735,6 +738,8 @@ fn lend(view: &mut View, beside: &mut Beside<'_>) -> Option<Looked> {
         creature_kinds,
         remains: BTreeMap::new(),
         recipes: Arc::clone(&view.recipes),
+        loot: Arc::clone(&view.loot),
+        generator: view.generator.clone(),
         modes: Arc::clone(&view.modes),
     })
 }
@@ -842,12 +847,14 @@ pub(super) fn look(
         Option<Res<'_, Items>>,
         Option<Res<'_, WornItems>>,
     ),
-    (scripted, data, networks, kinds, recipes): (
+    (scripted, data, networks, kinds, recipes, tables, generator): (
         Option<Res<'_, BlockScripts>>,
         Option<Res<'_, BlockData>>,
         Option<Res<'_, Networks>>,
         Option<Res<'_, Kinds>>,
         Option<Res<'_, Recipes>>,
+        Option<Res<'_, WorldTables>>,
+        Option<Res<'_, ChunkGenerator>>,
     ),
     (rules, names, modes): (
         Option<Res<'_, GaugeRules>>,
@@ -902,6 +909,8 @@ pub(super) fn look(
         view.recipes = recipes.map_or_else(Arc::default, |recipes| {
             Arc::new(RecipeIndex::of(&recipes.0))
         });
+        view.loot = tables.map_or_else(Arc::default, |tables| Arc::clone(&tables.0));
+        view.generator = generator.as_deref().cloned();
     }
     if view.now != clock.ticks() {
         view.written = Written::default();

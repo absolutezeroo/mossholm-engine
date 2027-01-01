@@ -470,9 +470,10 @@ pub(crate) fn apply_world_messages(
             WorldToClient::Gauges(now) => {
                 news.tell(move |told: &mut ToldGauges| told.0 = Some(now));
             }
-            WorldToClient::Died { words } => {
+            WorldToClient::Died { words, lines } => {
                 let words = words.map(|words| words.as_str().to_owned());
-                news.tell(move |died: &mut Died| died.0 = words);
+                let lines = lines.as_slice().to_vec();
+                news.tell(move |died: &mut Died| *died = Died { words, lines });
             }
             WorldToClient::Lying { events } => {
                 news.tell(move |told: &mut LyingTold| told.0.extend_from_slice(events.as_slice()));

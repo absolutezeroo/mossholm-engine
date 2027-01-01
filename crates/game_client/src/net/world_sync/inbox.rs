@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use bevy::prelude::*;
-use game_protocol::{ChunkPayload, CommandOutcome, WorldToClient};
+use game_protocol::{ChunkPayload, CommandOutcome, DeathPart, WorldToClient};
 use game_voxel::ChunkPos;
 use lightyear::prelude::client::Disconnect;
 
@@ -141,7 +141,14 @@ fn memory_of(message: &WorldToClient) -> usize {
         WorldToClient::EmotesOffered { emotes } => (emotes.as_slice().iter())
             .map(|emote| size_of_val(emote) + emote.as_str().len())
             .sum(),
-        WorldToClient::Died { words } => words.as_ref().map_or(0, |words| words.as_str().len()),
+        WorldToClient::Died { words, lines } => {
+            let names = lines.as_slice().iter().map(|line| match &line.what {
+                DeathPart::Harm { harm: name, .. } | DeathPart::Ended { status: name } => {
+                    size_of_val(line) + name.as_str().len()
+                }
+            });
+            words.as_ref().map_or(0, |words| words.as_str().len()) + names.sum::<usize>()
+        }
     };
     size_of::<Received>() + pointed
 }

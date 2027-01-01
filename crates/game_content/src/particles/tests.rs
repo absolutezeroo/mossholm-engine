@@ -324,3 +324,42 @@ fn a_picture_holds_its_images_side_by_side() {
     assert!(picture_problem(65, 65, 1).is_some());
     assert!(picture_problem(0, 0, 1).is_some());
 }
+
+/// What the content report says once `new`, of another pack, takes the place of `old`.
+fn replaced_notes(old: &str, new: &str) -> Vec<String> {
+    let new = new.replacen('(', r#"(replaces: "a:one", "#, 1);
+    load(&[
+        (A, &[("one.ron", old)], &[]),
+        (B, &[("own.ron", &new)], &[]),
+    ])
+    .unwrap()
+    .notes()
+}
+
+/// A pulse at once replaced by smoke that comes late is told, however few particles it gives; another warning as good,
+/// drawn otherwise, is not.
+#[test]
+fn a_warning_seen_later_or_less_is_told() {
+    let pulse = "(matters: warning, emitters: [(count: 20, life_s: 0.5)])";
+    let ring = "(matters: warning, emitters: [(count: 1, life_s: 0.4, size: 2.0)])";
+    assert!(replaced_notes(pulse, ring).is_empty());
+    let late = "(matters: warning, emitters: [(count: 30, delay_s: 0.8, life_s: 1.0)])";
+    assert_eq!(
+        replaced_notes(pulse, late),
+        [
+            "effect `b:own` takes the place of the warning `a:one`, and is seen after 0.80 s, not 0.00"
+        ]
+    );
+    // It is there at once, but shows nothing before half its life.
+    let fades = "(matters: warning, emitters: [(drawn: soft, life_s: 2.0, opacity_over_life: [(0, 0), (1, 0.5)])])";
+    assert!(replaced_notes(pulse, fades)[0].ends_with("is seen after 1.00 s, not 0.00"));
+    let less = "(seen_from: 8, emitters: [(count: (0, 1), life_s: 0.1)])";
+    assert_eq!(
+        replaced_notes(pulse, less),
+        [
+            "effect `b:own` takes the place of the warning `a:one`, and is no `warning`: it gives way when there are too many particles, is never seen, lasts 0.10 s, not 0.50, is seen from 8 blocks, not 32"
+        ]
+    );
+    // What is no warning may become anything.
+    assert!(replaced_notes("(emitters: [(count: 9)])", less).is_empty());
+}

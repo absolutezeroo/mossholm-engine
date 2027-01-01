@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:sheep` (ADR 0092): what a sheep leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:animals"],
     entries: [
         // A hunter eats it.
         (name: "mutton", item: "mossholm_survival:mutton", improved: true, count: (1, 2), when: (by: [broken, changed])),

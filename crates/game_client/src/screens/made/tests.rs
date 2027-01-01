@@ -68,7 +68,7 @@ fn app(id: &str, mirror: InventoryMirror) -> App {
 }
 
 fn now(app: &App) -> Option<(ItemTypeId, u16)> {
-    let made = app.world().resource::<MadeNow>().0;
+    let made = app.world().resource::<MadeNow>().made;
     made.map(|made| (made.item, made.count))
 }
 
@@ -121,7 +121,7 @@ fn a_worn_tool_is_shown_mended() {
         InventoryMirror::with(1, stacks.collect::<Vec<_>>())
     };
     let mut app = app("mossholm_survival:inventory", laid(uses));
-    let made = app.world().resource::<MadeNow>().0.unwrap();
+    let made = app.world().resource::<MadeNow>().made.unwrap();
     assert_eq!((made.item, made.count, made.times), (pick, 1, 1));
     assert_eq!(made.wear, uses - uses.div_ceil(4));
     // One that has all its uses is not mended.
@@ -170,7 +170,18 @@ fn what_a_recipe_improves_is_shown_as_it_will_be() {
         takes_ms: None,
         chances: Vec::new(),
     };
-    let recipes = RecipeTable::new(shipped.kinds().to_vec(), vec![recipe], &loaded.items);
+    // The same things into another, whose name comes after.
+    let other = Recipe {
+        name: "t:melted".to_owned(),
+        ingredients: vec![one(pick), one(kind("amethyst_block"))],
+        gives: vec![(kind("stick"), 1)],
+        ..recipe.clone()
+    };
+    let table = |recipes| {
+        let recipes = RecipeTable::new(shipped.kinds().to_vec(), recipes, &loaded.items);
+        Recipes(recipes.unwrap())
+    };
+    let (alone, both) = (table(vec![recipe.clone()]), table(vec![recipe, other]));
     let laid = |improved: &[Improved]| {
         let whole = holding(&[("wooden_pickaxe", 1), ("amethyst_block", 1)]);
         let stacks = whole.iter().map(|(slot, stack)| {
@@ -188,8 +199,8 @@ fn what_a_recipe_improves_is_shown_as_it_will_be() {
     };
     let on = |number, level| Improved { number, level };
     let mut app = app("mossholm_survival:inventory", laid(&[]));
-    app.insert_resource(Items(loaded.items))
-        .insert_resource(Recipes(recipes.unwrap()));
+    app.insert_resource(Items(loaded.items.clone()))
+        .insert_resource(alone);
     for (has, then) in [
         (vec![], Some(vec![on(Some(0), 1)])),
         (
@@ -201,11 +212,54 @@ fn what_a_recipe_improves_is_shown_as_it_will_be() {
     ] {
         app.insert_resource(laid(&has));
         app.update();
-        let made = app.world().resource::<MadeNow>().0;
+        let made = app.world().resource::<MadeNow>().made;
         let mirror = app.world().resource::<InventoryMirror>();
         let told = made.and_then(|made| made.label(mirror));
         let told = told.map(|label| label.improved.as_slice().to_vec());
         assert_eq!(told, then, "{has:?}");
+    }
+
+    // What is not made is shown with the reason, and its picture is asked for.
+    let texts = Texts::default();
+    let most = (
+        vec![on(Some(0), 2)],
+        "It has this already, as high as this goes: Keen",
+    );
+    let full = (
+        vec![on(None, 1); 16],
+        "It carries as many improvements as one may",
+    );
+    for (has, why) in [&most, &full] {
+        app.insert_resource(laid(has));
+        app.update();
+        let now = *app.world().resource::<MadeNow>();
+        assert_eq!(now.made, None);
+        let refused = now.refused.unwrap();
+        assert_eq!(
+            (refused.would.item, now.shown()),
+            (pick, Some(refused.would))
+        );
+        let line = refused.words(&loaded.items, &texts);
+        let words = line.iter().map(|span| match span {
+            Span::Words { words, role } if role.as_deref() == Some("warning") => words.as_str(),
+            _ => "not a warning",
+        });
+        assert_eq!(words.collect::<String>(), *why);
+        assert!(
+            app.world()
+                .resource::<WantedIcons>()
+                .iter()
+                .any(|item| item == pick)
+        );
+    }
+
+    // With another recipe that fits, that one is made of what can be improved no more, and of nothing else.
+    app.insert_resource(both);
+    for (has, item) in [(&vec![], pick), (&most.0, kind("stick"))] {
+        app.insert_resource(laid(has));
+        app.update();
+        let now = *app.world().resource::<MadeNow>();
+        assert_eq!((now.made.unwrap().item, now.refused), (item, None));
     }
 }
 

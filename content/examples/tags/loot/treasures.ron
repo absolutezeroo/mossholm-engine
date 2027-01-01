@@ -1,0 +1,3 @@
+// Group of loot tables `examples:treasures` (ADR 0092): `scripts/treasure.luau` draws from each table in it. Another pack puts its
+// own there with `tags: ["examples:treasures"]`, and changes them all with `changes: ["#examples:treasures"]`.
+(description: "What the command /treasure draws from.")

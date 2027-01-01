@@ -167,6 +167,70 @@ impl ScriptWorld for Flat {
             .collect()
     }
 
+    fn all_tables(&self, after: Option<&str>) -> Vec<String> {
+        let all = ["ns:chest", "ns:nest"].into_iter();
+        all.filter(|name| after.is_none_or(|after| *name > after))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn tables_in_group(&self, group: &str, after: Option<&str>) -> Vec<String> {
+        let all = self.all_tables(after);
+        if group == "ns:found" { all } else { Vec::new() }
+    }
+
+    fn table_entries(&self, table: &str, after: u32) -> Option<Vec<LootEntry>> {
+        let choice = |item: Option<&str>, table: Option<&str>| LootChoice {
+            item: item.map(str::to_owned),
+            table: table.map(str::to_owned),
+            itself: false,
+            least: 2,
+            most: 3,
+            weight: 5,
+            conditional: table.is_some(),
+        };
+        let entry = |name: Option<&str>, choices: Vec<LootChoice>| LootEntry {
+            name: name.map(str::to_owned),
+            item: choices.is_empty().then(|| "ns:item".to_owned()),
+            table: None,
+            itself: false,
+            choices,
+            least: 1,
+            most: 4,
+            chance: 250,
+            conditional: false,
+            improved: true,
+            last: name.is_none(),
+        };
+        let several = vec![
+            choice(Some("ns:other"), None),
+            choice(None, Some("ns:nest")),
+        ];
+        let all = [entry(Some("first"), Vec::new()), entry(None, several)];
+        let after = usize::try_from(after).unwrap_or(usize::MAX);
+        (table == "ns:chest").then(|| all.into_iter().skip(after).collect())
+    }
+
+    fn draw_table(
+        &self,
+        table: &str,
+        at: Option<(i32, i32, i32)>,
+        tool: Option<&str>,
+    ) -> Option<(Vec<LootDrawn>, u32)> {
+        let drawn = |item: &str, count| LootDrawn {
+            item: item.to_owned(),
+            count,
+        };
+        let there = at.map(|(x, _, _)| drawn("ns:item", x.unsigned_abs()));
+        let with = tool.map(|tool| drawn(tool, 1));
+        match table {
+            "ns:chest" => Some((there.into_iter().chain(with).collect(), 2)),
+            // One that looks at as many entries as a pack may have it do.
+            "ns:endless" => Some((Vec::new(), 100_000)),
+            _ => None,
+        }
+    }
+
     fn creature(&self, id: u32) -> Option<crate::Creature> {
         (id == 5).then(|| crate::Creature {
             id,
@@ -211,6 +275,7 @@ impl ScriptWorld for Flat {
                 item: "ns:item".to_owned(),
                 count: 3,
                 wear: 0,
+                gathered: true,
             })
             .into_iter()
             .collect()
@@ -2100,12 +2165,84 @@ fn a_script_reads_recipes_and_asks_them_made() {
 }
 
 #[test]
+fn a_script_reads_loot_tables_and_draws_from_one() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(e)
+            local all = loot.all()
+            assert(#all == 2 and all[1] == "ns:chest" and #loot.all("ns:chest") == 1)
+            assert(#loot.in_group("ns:found") == 2 and #loot.in_group("ns:found", "ns:nest") == 0)
+            assert(#loot.in_group("ns:none") == 0)
+            local first, second = unpack(loot.entries("ns:chest"))
+            print(first.name, first.item, first.table, first.itself, #first.choices)
+            print(first.least, first.most, first.chance, first.conditional, first.improved, first.last)
+            print(second.name, second.item, #second.choices, second.last)
+            local one, other = second.choices[1], second.choices[2]
+            print(one.item, one.table, one.itself, one.least, one.most, one.weight, one.conditional)
+            print(other.item, other.table, other.conditional)
+            assert(#loot.entries("ns:chest", 1) == 1 and #loot.entries("ns:chest", 64) == 0)
+            assert(loot.entries("ns:none") == nil and loot.draw("ns:none") == nil)
+            assert(#loot.draw("ns:chest") == 0)
+            local drawn = loot.draw("ns:chest", { x = 9, y = 0, z = 0 }, "ns:other")
+            print(#drawn, drawn[1].item, drawn[1].count, drawn[2].item, drawn[2].count)
+            assert(#loot.draw("ns:chest", nil, "ns:other") == 1)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert_eq!(
+        printed(&tick),
+        [
+            "first\tns:item\tnil\tfalse\t0",
+            "1\t4\t250\tfalse\ttrue\tfalse",
+            "nil\tnil\t2\ttrue",
+            "ns:other\tnil\tfalse\t2\t3\t5\tfalse",
+            "nil\tns:nest\ttrue",
+            "2\tns:item\t9\tns:other\t1",
+        ]
+    );
+    for source in [
+        "loot.in_group()",
+        "loot.entries()",
+        "loot.entries('ns:chest', -1)",
+        "loot.entries('ns:chest', 0.5)",
+        "loot.draw()",
+        "loot.draw('ns:chest', 3)",
+        "loot.draw('ns:chest', nil, {})",
+    ] {
+        failure_of(source);
+    }
+    // Each counts as several questions, of those that one event may ask.
+    for source in ["loot.draw('ns:chest')", "loot.entries('ns:chest')"] {
+        let why = failure_of(&format!("for _ = 1, 40 do {source} end"));
+        assert!(why.contains("more questions"), "{why}");
+    }
+}
+
+/// What a draw looks at is spent of the steps of its tick, and of those of its event.
+#[test]
+fn a_draw_costs_what_it_looks_at() {
+    let steps = |source: &str| {
+        let mut host = loaded(&format!("blocks.on_broken(function() {source} end)"));
+        host.push(broken(7));
+        let tick = run(&mut host);
+        (tick.steps, tick.failures.len())
+    };
+    let (small, failed) = steps("loot.draw('ns:chest')");
+    let (large, failed_too) = steps("loot.draw('ns:endless')");
+    assert_eq!((failed, failed_too), (0, 0));
+    assert!(large > small + 1_900_000, "{small}, then {large}");
+    let (_, failed) = steps("loot.draw('ns:endless') loot.draw('ns:endless')");
+    assert_eq!(failed, 1);
+}
+
+#[test]
 fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
     let mut host = loaded(
         r#"blocks.on_broken(function(e)
             local at, to = { x = 1, y = 2, z = 3 }, { x = 4, y = 5, z = 6 }
             local found = ground.stacks(at, to)[1]
-            print(found.id, found.at.y, found.item, found.count, found.wear)
+            print(found.id, found.at.y, found.item, found.count, found.wear, found.gathered)
             print(#ground.stacks(at, to, found.id), ground.stack(found.id), ground.data(found.id))
             ground.drop(at, "ns:item", 2)
             ground.take(found.id, 1)
@@ -2113,12 +2250,13 @@ fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
             ground.give(found.id, e.player, 1)
             ground.eject_container(at, 2, 1, to)
             ground.eject_player(e.player, 3, 1, to)
+            ground.set_gathered(found.id, false)
         end)"#,
     );
     host.push(broken(7));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
-    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0", "0\tnil\tnil"]);
+    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0\ttrue", "0\tnil\tnil"]);
     let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
     assert!(matches!(asked[0], Command::GroundDrop(of) if of.count == 2 && of.data.is_none()));
     assert!(matches!(asked[1], Command::GroundTake(of) if (of.id, of.count) == (7, 1)));
@@ -2126,6 +2264,7 @@ fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
     assert!(matches!(asked[3], Command::GroundGive(of) if of.player == 7));
     assert!(matches!(asked[4], Command::GroundEjectContainer(of) if (of.slot, of.to.z) == (2, 6)));
     assert!(matches!(asked[5], Command::GroundEjectPlayer(of) if (of.slot, of.to.y) == (3, 5)));
+    assert!(matches!(asked[6], Command::GroundSetGathered(of) if of.id == 7 && !of.gathered));
 }
 
 #[test]

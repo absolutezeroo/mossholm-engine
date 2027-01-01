@@ -8,12 +8,13 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, creatures, fluids, gauges, ground, improvements, items, modes,
-    mods, networks, players, recipes, screens, statuses, storage, time, timers, types, weather,
+    blocks, commands, containers, creatures, fluids, gauges, ground, improvements, items, loot,
+    modes, mods, networks, players, recipes, screens, statuses, storage, time, timers, types,
+    weather,
 };
 use crate::bindings::{
     BlockBox, Command, Creature, GroundStack, Hook, Improvement, InnerStack, ItemKind, LabelLine,
-    Mod, ModImports, ModPre, Pos, Recipe, Stack, WornStack,
+    LootDrawn, LootEntry, Mod, ModImports, ModPre, Pos, Recipe, Stack, WornStack,
 };
 use crate::block_box::{self, box_of};
 use crate::event::Event;
@@ -226,6 +227,28 @@ pub trait ScriptWorld: 'static {
     /// The same of those made at the kind of place `kind`.
     fn recipes_at(&self, _kind: &str, _after: Option<&str>) -> Vec<String> {
         Vec::new()
+    }
+    /// The loot tables, by name: 64 at most, those after `after`.
+    fn all_tables(&self, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same of those of the group `group`.
+    fn tables_in_group(&self, _group: &str, _after: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+    /// The entries of the table `table` past the first `after`, 64 at most and fewer when they have many choices.
+    fn table_entries(&self, _table: &str, _after: u32) -> Option<Vec<LootEntry>> {
+        None
+    }
+    /// What comes out of the table `table` this time, in the biomes of `at` and with `tool` in hand, and how many entries
+    /// were looked at for it.
+    fn draw_table(
+        &self,
+        _table: &str,
+        _at: Option<(i32, i32, i32)>,
+        _tool: Option<&str>,
+    ) -> Option<(Vec<LootDrawn>, u32)> {
+        None
     }
     /// The stack that lies in the world under `id`.
     fn ground_stack(&self, _id: u32) -> Option<GroundStack> {
@@ -445,6 +468,7 @@ fn bounded(command: &Command) -> bool {
         Command::GroundTake(_)
         | Command::GroundStore(_)
         | Command::GroundGive(_)
+        | Command::GroundSetGathered(_)
         | Command::GroundEjectContainer(_)
         | Command::GroundEjectPlayer(_) => true,
         Command::FluidsPut(put) => name(&put.fluid),
@@ -473,6 +497,8 @@ pub(crate) struct State<W> {
     world: Option<W>,
     memory: StoreLimits,
     reads: u32,
+    /// The steps of what the host did for it beside its questions.
+    worked: u64,
     /// The limits the host holds it to.
     limits: Limits,
     /// What the other scripts show, lent for the length of one call.
@@ -516,6 +542,10 @@ impl<W> State<W> {
 
 /// The questions reading a structure counts as. The guest counts the same (`MORE_FOR_A_STRUCTURE`).
 const STRUCTURE_QUESTIONS: u32 = 8;
+/// Those that reading or drawing a loot table counts as. The guest counts the same (`MORE_FOR_A_TABLE`).
+const TABLE_QUESTIONS: u32 = 8;
+/// The steps that each entry looked at in a draw counts as: one table may ask for tens of thousands of them.
+const ENTRY_STEPS: u64 = 20;
 
 /// Whether `command` opens a transaction.
 pub(crate) fn opens(command: &Command) -> bool {
@@ -836,6 +866,48 @@ impl<W: ScriptWorld> recipes::Host for State<W> {
     }
 }
 
+impl<W: ScriptWorld> loot::Host for State<W> {
+    fn all(&mut self, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.all_tables(after.as_deref()))
+    }
+
+    fn in_group(&mut self, group: String, after: Option<String>) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.tables_in_group(&group, after.as_deref()))
+    }
+
+    fn entries(
+        &mut self,
+        table: String,
+        after: Option<u32>,
+    ) -> wasmtime::Result<Option<Vec<LootEntry>>> {
+        // Each may hold as many choices as a page has entries: more than one question.
+        self.reads = self.reads.saturating_add(TABLE_QUESTIONS - 1);
+        Ok(self.read()?.table_entries(&table, after.unwrap_or(0)))
+    }
+
+    fn draw(
+        &mut self,
+        table: String,
+        at: Option<Pos>,
+        tool: Option<String>,
+    ) -> wasmtime::Result<Option<Vec<LootDrawn>>> {
+        self.reads = self.reads.saturating_add(TABLE_QUESTIONS - 1);
+        let at = at.map(|at| (at.x, at.y, at.z));
+        let found = self.read()?.draw_table(&table, at, tool.as_deref());
+        let Some((drawn, looked)) = found else {
+            return Ok(None);
+        };
+        // It reads the tables that one names too, as often as the packs say.
+        self.worked = (self.worked).saturating_add(u64::from(looked) * ENTRY_STEPS);
+        if self.worked > self.limits.event_steps {
+            return Err(wasmtime::Error::msg(
+                "more entries of loot tables than one event may look at",
+            ));
+        }
+        Ok(Some(drawn))
+    }
+}
+
 impl<W: ScriptWorld> improvements::Host for State<W> {
     fn all(&mut self, after: Option<String>) -> wasmtime::Result<Vec<String>> {
         Ok(self.read()?.all_improvements(after.as_deref()))
@@ -1147,6 +1219,7 @@ impl<W: ScriptWorld> Script<W> {
                 .memories(1)
                 .build(),
             reads: 0,
+            worked: 0,
             limits: *limits,
             others: None,
             pack: Pack::default(),
@@ -1212,6 +1285,7 @@ impl<W: ScriptWorld> Script<W> {
         std::mem::swap(&mut state.pack, pack);
         std::mem::swap(&mut state.timers, timers);
         state.reads = 0;
+        state.worked = 0;
         state.lines.clear();
         // The world is inside the store during the call: a panic that unwound past here would
         // lose it with the script.
@@ -1222,6 +1296,7 @@ impl<W: ScriptWorld> Script<W> {
         let left = self.store.get_fuel().unwrap_or(0);
         let state = self.store.data_mut();
         let spent = limits.event_steps.saturating_sub(left)
+            + state.worked
             + u64::from(state.reads) * crate::limits::READ_STEPS;
         let world = state.world.take();
         // Given back, so that the host changes it without copying it.

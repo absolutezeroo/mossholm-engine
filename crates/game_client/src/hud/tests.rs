@@ -433,9 +433,15 @@ fn the_shipped_displays_show_the_shipped_gauges() {
     let survival: Vec<_> = (huds.0.iter())
         .filter(|hud| hud.pack == "mossholm_survival")
         .collect();
-    // Breath, hunger, life.
-    assert_eq!(survival.len(), 3);
+    // Breath, hunger, life; and what the elder has left, which a script says on a screen: of no gauge.
+    let (scripted, survival): (Vec<_>, Vec<_>) =
+        (survival.into_iter()).partition(|hud| hud.shows.is_some());
+    assert_eq!((survival.len(), scripted.len()), (3, 1));
     let none = ServerScreens::default();
+    // This world has none of its screens.
+    for hud in scripted {
+        assert!(shown(hud, &table, &none).is_none(), "{}", hud.id);
+    }
     for hud in survival {
         assert!(shown(hud, &table, &none).is_some(), "{}", hud.id);
     }

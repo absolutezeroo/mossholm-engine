@@ -1,5 +1,7 @@
-// Whoever has it in hand mines faster and reaches further, for as long: `rules/statuses/deft.ron` (ADR 0086).
+// Whoever has it in hand mines faster and reaches further, for as long: `rules/statuses/deft.ron` (ADR 0086). Left by a
+// death, it waits for somebody: no block that gathers what lies has it.
 (
     stack: (max: 1),
     held: (gives: ["examples:deft"]),
+    lies: (gathered: false),
 )

@@ -182,6 +182,23 @@ impl PackWorldgen {
         self.packs.former.renamed(today)
     }
 
+    /// The mode that a setting names `asked`, whole or by what follows its pack where one alone has it, by a name it had
+    /// before too: who keeps the server need not write it again the day a pack gives the name up.
+    fn mode_asked(&self, asked: &str) -> Option<u8> {
+        let modes = &self.content.modes;
+        modes.named(asked).or_else(|| {
+            let is_asked = |former: &str| {
+                let short = former.split_once(':').map(|(_, short)| short);
+                former == asked || short == Some(asked)
+            };
+            let mut found = (self.content.renames.iter())
+                .filter(|&(kind, former, _)| kind == NameKind::Mode && is_asked(former))
+                .filter_map(|(.., today)| modes.named(today));
+            let first = found.next()?;
+            found.all(|other| other == first).then_some(first)
+        })
+    }
+
     /// `land`, that of a world, its biomes in the groups they are in today: one made before a pack put them
     /// there keeps its own file for good.
     fn biomes_today(&self, land: &WorldgenSettings) -> WorldgenSettings {
@@ -454,7 +471,7 @@ pub fn open_existing_world(
 fn mode_of_a_new_world(request: &WorldRequest<'_>) -> Result<Option<String>, WorldFolderError> {
     let modes = &request.pack.content.modes;
     let number = match &request.mode.value {
-        Some(mode) => Some(modes.named(mode).ok_or_else(|| {
+        Some(mode) => Some(request.pack.mode_asked(mode).ok_or_else(|| {
             let modes = modes.iter().map(|(name, _)| name.to_owned()).collect();
             WorldFolderError::NoSuchMode {
                 mode: mode.clone(),

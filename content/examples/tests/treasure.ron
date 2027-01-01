@@ -1,0 +1,26 @@
+// What is drawn from a table, kept, then given at once. What comes is the same at each run.
+[
+    Joined(1),
+    Joined(2),
+    Typed(player: 1, name: "treasure", args: "odds"),
+    Asks(["players.tell"]),
+    Typed(player: 1, name: "treasure", args: "take"),
+    Asks(["players.tell"]),
+    Typed(player: 1, name: "treasure"),
+    // Once each.
+    Typed(player: 1, name: "treasure"),
+    Asks(["players.tell", "players.tell"]),
+    // No room: nothing is given, and the treasure waits. Coins, and a ticket or a ring.
+    Fails("no room for them"),
+    Typed(player: 1, name: "treasure", args: "take"),
+    Asks(["transactions.open", "items.give", "items.give", "players.tell"]),
+    Typed(player: 1, name: "treasure", args: "take"),
+    Asks(["transactions.open", "items.give", "items.give", "players.tell"]),
+    Typed(player: 1, name: "treasure", args: "take"),
+    Asks(["players.tell"]),
+    // A charm too, to who holds a key as it is found.
+    Holds(player: 2, slot: 1, item: "examples:key"),
+    Typed(player: 2, name: "treasure"),
+    Typed(player: 2, name: "treasure", args: "take"),
+    Asks(["players.tell", "transactions.open", "items.give", "items.give", "items.give", "players.tell"]),
+]

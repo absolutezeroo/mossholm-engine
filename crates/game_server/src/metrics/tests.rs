@@ -452,7 +452,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
 /// So do the stacks that lie in the world, and those of them that move (ADR 0091).
 #[test]
 fn the_stacks_that_lie_are_counted() {
-    use crate::lying::{Lies, Lying};
+    use crate::lying::{Gathered, Lies, Lying};
     use game_sim::LyingBody;
     use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -478,6 +478,7 @@ fn the_stacks_that_lie_are_counted() {
         within: SUB_BLOCK_UNITS,
         stuck: None,
         improved: false,
+        gathered: Gathered::default(),
     };
     lying.put(lies, false).expect("a free slot");
     app.insert_resource(lying);

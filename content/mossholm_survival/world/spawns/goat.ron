@@ -11,8 +11,7 @@
     where: (
         biomes: [
             "core:plains",
-            "core:mountains",
-            "core:cherry_grove",
+            "#mossholm_survival:heights",
         ],
         on: ["#pasture", "#rock"],
     ),

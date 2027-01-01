@@ -4,7 +4,7 @@ use crate::pack::parse_manifest;
 use crate::pack_rules::{ItemTagSource, load_item_tags};
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_ITEM_TAG_FILES,
-    GAME_LOOT_FILES, GAME_MANIFEST, shipped,
+    GAME_LOOT_FILES, GAME_LOOT_TAG_FILES, GAME_MANIFEST, shipped,
 };
 
 mod changes;
@@ -70,6 +70,7 @@ fn load(files: Files<'_>) -> Result<PackLoot, String> {
         dir: "content/m",
         manifest: &manifest,
         files: files.loot,
+        tags: &[],
     };
     load_loot(&[tables], &loaded, tags).map_err(told)
 }
@@ -435,6 +436,7 @@ fn the_shipped_loot_loads() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_LOOT_FILES,
+        tags: &GAME_LOOT_TAG_FILES,
     };
     let loot = load_loot(&[tables], &loaded, tags).unwrap();
     let creatures = crate::test_support::shipped_creatures();

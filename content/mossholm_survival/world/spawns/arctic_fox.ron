@@ -11,6 +11,7 @@
     where: (
         biomes: [
             "core:snowy_taiga",
+            "mossholm_survival:snowy_peaks",
         ],
         on: ["#pasture", "snow_block"],
     ),

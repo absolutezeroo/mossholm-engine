@@ -46,9 +46,10 @@ impl FieldSampler {
     }
 }
 
-/// Registers a program of few operations runs on: clearing them all costs, for a single column
-/// above all.
-const FEW_REGISTERS: usize = 24;
+/// Registers a program of few operations runs on, and one of more: clearing them all costs, for a single
+/// column above all.
+const FEW_REGISTERS: usize = 40;
+const MORE_REGISTERS: usize = 128;
 
 /// The operations `OUT` nodes of a graph need.
 pub(crate) struct Program<const OUT: usize> {
@@ -171,10 +172,10 @@ impl<const OUT: usize> Program<OUT> {
 
     /// The outputs in each of the block columns `(xs[i], zs[i])`.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
-        if self.operations.len() <= FEW_REGISTERS {
-            self.run_on::<N, FEW_REGISTERS>(xs, zs)
-        } else {
-            self.run_on::<N, MAX_FIELD_NODES>(xs, zs)
+        match self.operations.len() {
+            count if count <= FEW_REGISTERS => self.run_on::<N, FEW_REGISTERS>(xs, zs),
+            count if count <= MORE_REGISTERS => self.run_on::<N, MORE_REGISTERS>(xs, zs),
+            _ => self.run_on::<N, MAX_FIELD_NODES>(xs, zs),
         }
     }
 

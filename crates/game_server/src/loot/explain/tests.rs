@@ -118,7 +118,7 @@ fn a_table_is_told_inside_what_names_it_and_the_last_says_what_it_leaves() {
     };
     let text = told(vec![shared], vec![last, item(LAMP)], &of(GEM)).unwrap();
     let expected = format!(
-        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. table `ns:shared`: gives 2\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\ngives 2 `{GEM}` (seed 7)\n"
+        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. table `ns:shared`: gives 2\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\n    1. `{GEM}`: gives 1\n       it is the `last`: 1 after it not read\ngives 2 `{GEM}` (seed 7)\nworked out, nothing drawn:\n  2 `{GEM}` a block, at least one from 100 %\n  nothing from 0 %\n"
     );
     assert_eq!(text, expected);
 }
@@ -169,6 +169,21 @@ fn a_chance_is_told_with_its_unit_and_over_many_blocks() {
     assert!((9_280..=9_720).contains(&empty), "{text}");
 }
 
+/// Two entries of one time in two: what is worked out is told beside what was drawn, each outcome with how often.
+#[test]
+fn what_is_worked_out_is_told_with_each_outcome() {
+    let half = || LootEntry {
+        chance: 500,
+        ..item(LAMP)
+    };
+    let text = told(vec![half(), half()], Vec::new(), &of(GEM)).unwrap();
+    let (_, worked) = text.split_once("worked out, nothing drawn:\n").unwrap();
+    let expected = format!(
+        "  1 `{LAMP}` a block, at least one from 75 %\n  nothing from 25 %\n  50 %: 1 `{LAMP}`\n  25 %: nothing\n  25 %: 2 `{LAMP}`\n"
+    );
+    assert_eq!(worked, expected);
+}
+
 /// What was drawn among the choices is told, with those that were not among them; over many blocks each comes as
 /// often as it weighs, and never none.
 #[test]
@@ -183,7 +198,7 @@ fn the_one_chosen_is_told_with_what_it_weighs() {
     let entries = vec![one_of(vec![washed, choice(LAMP, 1)])];
     let text = told(entries, Vec::new(), &of(GEM)).unwrap();
     let expected = format!(
-        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. one of 2: gives 1\n    1. `{PICK}`: passed over: only washed\n    2. `{LAMP}`: the one: drew 0 of 1, it weighs 1\n    2. `{LAMP}`: gives 1\ngives 1 `{LAMP}` (seed 7)\n"
+        "{GEM}, unsupported, nothing in hand, in no biome\nits `drops`:\n  1. one of 2: gives 1\n    1. `{PICK}`: passed over: only washed\n    2. `{LAMP}`: the one: drew 0 of 1, it weighs 1\n    2. `{LAMP}`: gives 1\ngives 1 `{LAMP}` (seed 7)\nworked out, nothing drawn:\n  1 `{LAMP}` a block, at least one from 100 %\n  nothing from 0 %\n"
     );
     assert_eq!(text, expected);
 

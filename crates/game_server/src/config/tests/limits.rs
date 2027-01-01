@@ -292,6 +292,13 @@ fn the_settings_of_lying_stacks_reach_their_limits() {
     assert_eq!(ever.lying_limits().lifetime, None);
 }
 
+#[test]
+fn how_long_before_a_death_is_told_reaches_its_limit() {
+    let of = |text: Option<&str>| config(text, &[]).death_recap().ticks;
+    assert_eq!(of(None), 900);
+    assert_eq!(of(Some("(death_lines_s: 0)")), 0);
+}
+
 /// The nearest tick, and none when a blow is to strike the others where they are.
 #[test]
 fn how_far_a_blow_puts_the_others_back_reaches_its_limit() {

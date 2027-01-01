@@ -23,6 +23,8 @@ pub(crate) struct Taking {
     pub thrower_after: u64,
     /// How far around a player's box, in units; half as much above and below.
     pub within: i32,
+    /// Whether blocks that gather pick it up.
+    pub gathered: bool,
 }
 
 impl Taking {
@@ -41,6 +43,7 @@ impl Taking {
             after,
             thrower_after: after.saturating_add(more),
             within: rules.taken_within.unwrap_or(TAKEN_WITHIN),
+            gathered: rules.gathered.unwrap_or(true),
         }
     }
 }

@@ -96,6 +96,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.lying_limits())
         .insert_resource(config.creature_limits())
         .insert_resource(config.strike_limits())
+        .insert_resource(config.death_recap())
         .insert_resource(config.flight_limits())
         .insert_resource(config.works_limits())
         .insert_resource(config.movers_limits())
@@ -788,6 +789,8 @@ pub fn insert_loot(
         (Some(blocks), Some(items)) => LootRules::new(loot, blocks, items, worldgen),
         _ => return,
     };
+    let tables = crate::scripts::known::LootTables::new(loot, rules.clone());
+    world.insert_resource(crate::scripts::known::WorldTables(Arc::new(tables)));
     world.insert_resource(rules);
 }
 
@@ -1349,6 +1352,18 @@ mod tests {
         let files = &changed.changed[table];
         assert_eq!(files.len(), 1);
         assert!(files[0].ends_with("crafting/loot/lost_bells.ron"));
+        // Those of a group at once, and a table of its own in one of the game's.
+        for table in &changed.groups["mossholm_survival:fish"] {
+            let files = &changed.changed[table];
+            assert!(
+                files[0].ends_with("crafting/loot/swallowed_bells.ron"),
+                "{table}"
+            );
+        }
+        assert_eq!(changed.groups["mossholm_survival:fish"].len(), 3);
+        assert!(
+            changed.groups["mossholm_survival:animals"].contains("examples_creatures:pack_donkey")
+        );
     }
 
     /// Looks are resolved with what the world's packs add to the game's character, and with nothing of
@@ -1595,6 +1610,7 @@ mod tests {
                 "examples_bank",
                 "examples_creatures",
                 "examples_hands",
+                "examples_land",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1614,6 +1630,7 @@ mod tests {
                 "examples_bank",
                 "examples_creatures",
                 "examples_hands",
+                "examples_land",
                 "examples_worn"
             ]
         );

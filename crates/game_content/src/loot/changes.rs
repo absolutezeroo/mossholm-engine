@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::groups::{self, Groups};
 use super::{
     LootFile, LootTable, MAX_LOOT_CHANGED_ENTRIES, MAX_LOOT_CHANGES, Written, pack_of, problem,
 };
@@ -36,18 +37,20 @@ struct Changes<'a> {
 pub(super) fn all_made<'a>(
     written: &'a BTreeMap<String, Written<'a>>,
     broken: &BTreeSet<String>,
+    groups: &'a Groups,
     needs: &Needs<'_>,
     errors: &mut Vec<ContentError>,
 ) -> Made {
-    let mut changes = Changes::of_files(written, broken, needs, errors);
+    let mut changes = Changes::of_files(written, broken, groups, needs, errors);
     changes.refuse_clashes(needs, errors);
-    changes.made(written, errors)
+    changes.made(written, needs, errors)
 }
 
 impl<'a> Changes<'a> {
     fn of_files(
         written: &'a BTreeMap<String, Written<'a>>,
         broken: &BTreeSet<String>,
+        groups: &'a Groups,
         needs: &Needs<'_>,
         errors: &mut Vec<ContentError>,
     ) -> Self {
@@ -64,10 +67,24 @@ impl<'a> Changes<'a> {
         for (at, &one) in all.iter().enumerate() {
             let changes = one.says.changes.iter().map(|table| ("changes", table));
             let replaces = one.says.replaces.iter().map(|table| ("replaces", table));
+            // Once each, one that is named and in a group too.
+            let mut tables: BTreeSet<&'a str> = BTreeSet::new();
             // More are refused with the file.
             for (field, table) in changes.chain(replaces).take(MAX_LOOT_ENTRIES) {
-                match may_change(one, table, written, broken) {
-                    Ok(true) => of.entry(table.as_str()).or_default().push(at),
+                let may = match table.strip_prefix('#') {
+                    Some(group) => members(one, group, groups).map(|members| {
+                        tables.extend(members.iter().map(String::as_str));
+                        // A file that is not read may be of the group, and have what this one speaks of.
+                        broken.is_empty()
+                    }),
+                    None => may_change(one, table, written, broken).inspect(|&may| {
+                        if may {
+                            tables.insert(table);
+                        }
+                    }),
+                };
+                match may {
+                    Ok(true) => {}
                     Ok(false) => {
                         unsure.insert(at);
                     }
@@ -76,6 +93,9 @@ impl<'a> Changes<'a> {
                         unsure.insert(at);
                     }
                 }
+            }
+            for table in tables {
+                of.entry(table).or_default().push(at);
             }
         }
         for (table, places) in &mut of {
@@ -134,6 +154,7 @@ impl<'a> Changes<'a> {
     fn made(
         &self,
         written: &'a BTreeMap<String, Written<'a>>,
+        needs: &Needs<'_>,
         errors: &mut Vec<ContentError>,
     ) -> Made {
         let mut made = Made::default();
@@ -149,7 +170,10 @@ impl<'a> Changes<'a> {
                 let Some(&change) = self.all.get(at) else {
                     continue;
                 };
-                table.change(at, &change.says, &mut found);
+                let pack = change.pack.id.as_str();
+                let is_known = pack == pack_of(name)
+                    || (needs.get(pack)).is_some_and(|needs| needs.contains(pack_of(name)));
+                table.change((at, is_known), &change.says, &mut found);
                 files.push(change.file.clone());
                 let count = table.len();
                 if count > MAX_LOOT_CHANGED_ENTRIES {
@@ -213,9 +237,19 @@ struct Found<'a> {
     twice: BTreeMap<(usize, &'a str), &'a str>,
 }
 
+/// The tables of the group `group`, which the file `one` names; else why it may not.
+fn members<'a>(
+    one: &Written<'_>,
+    group: &str,
+    groups: &'a Groups,
+) -> Result<&'a BTreeSet<String>, String> {
+    may_name(one.pack, "group of tables", group)?;
+    groups.get(group).ok_or_else(|| groups::unknown(group))
+}
+
 /// Whether the file `one` changes the table `table`: not when that one's file is not read, which is told with it.
 /// Else why it may not.
-fn may_change(
+pub(super) fn may_change(
     one: &Written<'_>,
     table: &str,
     written: &BTreeMap<String, Written<'_>>,
@@ -305,8 +339,9 @@ impl<'a> Changing<'a> {
         }
     }
 
-    /// Makes of it what the file `says`, the one at `at`; what came of the names it speaks of goes in `found`.
-    fn change(&mut self, at: usize, says: &'a LootFile, found: &mut Found<'a>) {
+    /// Makes of it what the file `says`, the one at `at`; what came of the names it speaks of goes in `found`. `is_known`:
+    /// whether who wrote that file may know this table, whose pack its own needs.
+    fn change(&mut self, (at, is_known): (usize, bool), says: &'a LootFile, found: &mut Found<'a>) {
         if !says.replaces.is_empty() {
             self.own.clone_from(&says.entries);
             self.added.clear();
@@ -340,17 +375,32 @@ impl<'a> Changing<'a> {
                 continue;
             };
             // Another file added the very same: it is there once.
-            if self.added.iter().flatten().any(|other| other == entry) {
+            if self.adds(entry) {
                 continue;
             }
-            if self.named(name).is_some() {
+            if self.named(name).is_none() {
+                new.push(entry.clone());
+            } else if is_known {
                 found.twice.insert((at, name), self.name);
             } else {
-                new.push(entry.clone());
+                // Two packs that know nothing of each other chose one name: nobody's mistake, and both give. The name
+                // stays that of the table's own.
+                let nameless = LootEntry {
+                    name: None,
+                    ..entry.clone()
+                };
+                if !self.adds(&nameless) {
+                    new.push(nameless);
+                }
             }
         }
         self.added.push(new);
         self.names.extend(names(&says.entries));
+    }
+
+    /// Whether another file added the very same.
+    fn adds(&self, entry: &LootEntry) -> bool {
+        self.added.iter().flatten().any(|other| other == entry)
     }
 
     /// The entry of this name, if there is one.

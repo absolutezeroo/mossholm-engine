@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:hen` (ADR 0092): what a hen leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:animals"],
     entries: [
         // A hunter eats it.
         (name: "chicken", item: "mossholm_survival:chicken", improved: true, when: (by: [broken, changed])),

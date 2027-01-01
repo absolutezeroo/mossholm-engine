@@ -19,6 +19,8 @@ use game_voxel::{BlockId, BlockRegistry, ItemTypeId, registry::BlockType};
 use crate::world::BlockBiomes;
 
 pub mod explain;
+mod odds;
+pub mod yields;
 
 /// How deep a table may name another as it is read: the content's loader holds them far under it.
 const MAX_DEPTH: u32 = 16;
@@ -315,6 +317,37 @@ impl LootRules {
         drawn: &mut Drawn,
     ) {
         self.draw_told(asked, table, draw, drawn, &mut |_| {});
+    }
+
+    /// [`draw`](Self::draw), and how many entries and choices were looked at for it: what the work of it is counted by,
+    /// for who may ask for it again and again.
+    pub(crate) fn draw_counted(
+        &self,
+        asked: &Asked<'_>,
+        table: &str,
+        draw: &mut impl FnMut(u32) -> u32,
+        drawn: &mut Drawn,
+    ) -> u32 {
+        let mut looked = 0_u32;
+        self.draw_told(asked, Some(table), draw, drawn, &mut |step| {
+            looked = looked.saturating_add(self.looked_at(step));
+        });
+        looked
+    }
+
+    /// How many entries and choices `step` is the end of looking at: every choice is, for one that is drawn among them.
+    fn looked_at(&self, Step { at, came }: Step<'_>) -> u32 {
+        let list = |list: usize| self.lists.get(list).map_or(&[][..], Vec::as_slice);
+        let count = match came {
+            Came::Barred(_) | Came::Missed { .. } => 1,
+            Came::Chosen { .. } => list(at.list).len(),
+            Came::Gave { .. } => match list(at.list).get(at.entry).map(|entry| entry.what) {
+                Some(What::OneOf(choices)) => 1 + list(choices).len(),
+                _ => 1,
+            },
+            Came::Stopped { .. } => 0,
+        };
+        u32::try_from(count).unwrap_or(u32::MAX)
     }
 
     /// [`draw`](Self::draw), each entry read being told to `tell`: it changes nothing to what comes out.

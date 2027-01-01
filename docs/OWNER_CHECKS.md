@@ -10,6 +10,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 2. **New world.** The choice of the game and of its packs; then the world in the list.
 3. **Land.** Walk or fly over plains, forests, mountains and a cherry grove: size of the biomes, how
    thick the forests are, the shape of the trees and their leaves.
+3b. **The mountains** (`docs/specs/geography.md`, delivery 1), neither built nor tested yet; in a new world. From a lowland, walk
+    up to a snowy peak: foothills, a meadow in flower or a wood of spruces, patches of snow, then snow; it is colder as one goes up, and never
+    sand beside snow. A range seen from 300 blocks: its outline is a mountain's, not a heap of hills. Steep sides are bare rock, and a
+    river up there has gravel under it, never snow. Ibex, marmots and goats live there; iron shows near the surface. Snow falls where it lies.
+3c. **The lowlands**: dunes in the desert, that end where it does; flat-topped steps in the savanna; eyes down in an oak wood, a
+    birch wood and a dark one, each has its own floor. Boulders here and there, none that floats.
+3d. **A world made before**: its land is as it was up to the last chunk, and ibex still come in its mountains.
+3e. **From afar**: fly towards a mountain: its colours and its snow line do not change as the full chunks replace the far view.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
@@ -162,7 +170,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     then go. Their pictures are the agent's (`life`, `breath`).
 11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
-    bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
+    bubble. The death screen: its red, its words, what led to it (hold your breath too long while poisoned, then fall: three lines,
+    the last first, do they add up?), Respawn, Main menu, in the window then in a small one, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
     Is each as hard as you want it (`rules/harms/`, `rules/gauges/life.ron`, the blocks)? In creative, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
@@ -527,7 +536,7 @@ foot, each at its own time, too often or too seldom (`fidgets` of `assets/creatu
 11zzzz. **What improves an item** (ADR 0107), neither built nor tested yet: a world with the pack `examples_hands` and cheats, in survival.
     `/give mossholm_survival:iron_sword`, then `/improve examples_hands:honed`: its tooltip has a green line, "Honed 1"; again, 2, then 3, then it is refused.
     `/improve examples_hands:searing` is refused beside it; `/improve examples_hands:honed 0` takes it away. In a grid, a sword and a copper ingot: the same sword,
-    its wear kept, one level more, told on the tooltip before it is taken; at level 3 the grid shows nothing: is that clear enough? A blow on a cow takes that much more.
+    its wear kept, one level more, told on the tooltip before it is taken; at level 3 it is shown veiled, its tooltip says why, a click does nothing: does the veil read as "not possible"? A blow on a cow takes that much more.
     `/give examples_hands:auger`, `/improve examples_hands:bountiful 2`: twice the coal of an ore; its picture turns blue, in the slot, in the hand and for a second player.
     `/improve examples_hands:brisk 3` on another auger: it mines faster, once the server has said so (a moment after it is in hand). `/improve examples_hands:forked` on a bow: two
     more arrows, one on each side, that cannot be picked up. `/lasting` with ingots: the item lasts longer; `/fortune` with gold ingots: one drawn at random. Are the colours and the words of the lines right?
@@ -736,6 +745,9 @@ foot, each at its own time, too often or too seldom (`fidgets` of `assets/creatu
     that the other has just bought: a refusal, once, and the screen says why.
 15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
     `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
+
+15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
+    gives by chance: do the odds read well? The death screen is 11q.
 
 ## Stopping (5 minutes)
 

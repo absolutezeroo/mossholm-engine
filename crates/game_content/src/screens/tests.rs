@@ -370,6 +370,11 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
         ),
         (
             "side: 20",
+            r#"side: 20, refused_color: "dark""#,
+            "color `dark`",
+        ),
+        (
+            "side: 20",
             "side: 20, tip_facts: [Uses, Cooldown, Uses]",
             "tip_facts: each at most once",
         ),

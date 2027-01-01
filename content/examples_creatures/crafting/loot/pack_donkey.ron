@@ -1,5 +1,7 @@
 // Loot table `examples_creatures:pack_donkey` (ADR 0092): what a donkey leaves, and its saddle.
 (
+    // Of the game's group: what a pack adds to all the animals, it adds to this one too.
+    tags: ["mossholm_survival:animals"],
     entries: [
         (name: "leather", item: "mossholm_survival:leather", count: (1, 2)),
         (name: "pack_saddle", item: "examples_creatures:pack_saddle"),

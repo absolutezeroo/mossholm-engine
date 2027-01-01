@@ -1,0 +1,14 @@
+// Loot table `examples:treasure` (ADR 0092): what `scripts/treasure.luau` draws from. No block gives from it.
+(
+    tags: ["examples:treasures"],
+    entries: [
+        (name: "coins", item: "examples:coin", count: (5, 12)),
+        // To who holds a key as it is drawn: the script says what is in the hand.
+        (name: "locked", item: "examples:charm", when: (tool: "examples:key")),
+        // One of the two, a ticket four times out of five.
+        (name: "find", one_of: [
+            (item: "examples:ticket", weight: 4),
+            (item: "examples:ring"),
+        ]),
+    ],
+)

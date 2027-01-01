@@ -16,6 +16,8 @@
     Asks(["items.set_data", "items.set_label", "players.tell"]),
     TakenOff(player: 1, to_slot: Some(1)),
     Threw(player: 1, at: (0, 0, 0), item: "examples:ring", id: 2, from_slot: Some(1)),
+    // Nor does a block have it.
+    Asks(["ground.set_gathered"]),
     PickingUp(player: 2, at: (0, 0, 0), item: "examples:ring", id: 2, refused: true),
     PickingUp(player: 1, at: (0, 0, 0), item: "examples:ring", id: 2, refused: false),
     // Not one that is gone since.

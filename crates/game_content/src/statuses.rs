@@ -16,6 +16,8 @@ use crate::changed_files::{Changeable, Said};
 use crate::gauges::{thousandths, thousandths_or_none};
 use crate::{ContentError, ParseError, parse_ron_borrowed};
 
+mod swings;
+
 /// The most statuses a set of packs may have.
 pub const MAX_PACK_STATUSES: usize = 256;
 /// The most bytes one status file may have, checked before it is parsed.

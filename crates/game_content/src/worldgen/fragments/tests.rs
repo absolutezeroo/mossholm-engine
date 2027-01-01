@@ -500,7 +500,7 @@ const MASSIF: &str = r#"(
         (slot: height, how: raise, by: "mymod:massif", mask: Some("mymod:where")),
         (slot: amplitude, how: scale, by: "mymod:where"),
     ],
-    ranges: (height: Some((-160, 220))),
+    ranges: (height: Some((-160, 360))),
 )"#;
 
 /// Another mod's: a plain added everywhere and a ceiling.
@@ -522,7 +522,7 @@ fn packs_shape_the_land_together_whatever_their_order() {
     let other = merge_worldgen(&base, &[plain, massif], &registry()).unwrap();
     assert_eq!(one.shape, other.shape);
     assert_eq!(one.fields, other.fields);
-    assert_eq!(one.shape.height.range, (-160.0, 220.0));
+    assert_eq!(one.shape.height.range, (-160.0, 360.0));
     assert_eq!(one.shape.amplitude.range, base.shape.amplitude.range);
     // Scale, add, raise, lower, from the inside out: the last one is outermost.
     let FieldNode::Min(lowered) = &one.shape.height.value else {
@@ -672,4 +672,35 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
         &refused(&[taken]),
         "the surface rule (that no pack loaded before has to replace) `mymod:cap` is not in the pack's namespace",
     );
+}
+
+/// The example of a land (`content/examples_land`): its region joins the game's, in the groups it says, and moves
+/// nothing of the others, whatever other pack is there.
+#[test]
+fn the_example_land_joins_the_game() {
+    let base = base();
+    let land = source(
+        "examples_land",
+        "examples_land/world/worldgen/red_hills.ron",
+        include_str!("../../../../../content/examples_land/world/worldgen/red_hills.ron"),
+    );
+    let glade = source("mymod", "mymod/world/worldgen/glade.ron", GLADE);
+    for fragments in [&[land][..], &[land, glade], &[glade, land]] {
+        let merged = merge_worldgen(&base, fragments, &registry()).unwrap();
+        assert_eq!(merged.biomes[..base.biomes.len()], base.biomes);
+        let hot = merged.biomes.iter();
+        let hot: Vec<&str> = hot
+            .filter(|biome| biome.is_named("#mossholm_survival:hot"))
+            .map(|biome| biome.name.as_str())
+            .collect();
+        assert!(hot.contains(&"examples_land:red_hills"), "{hot:?}");
+        assert!(hot.contains(&"core:desert"), "{hot:?}");
+        assert_eq!(merged.surface.len(), base.surface.len() + 1);
+        assert_eq!(
+            merged.features.scatters.len(),
+            base.features.scatters.len() + 1
+        );
+        assert_ne!(merged.shape.height.value, base.shape.height.value);
+        assert_eq!(merged.shape.height.range, base.shape.height.range);
+    }
 }

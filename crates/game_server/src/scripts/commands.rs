@@ -221,6 +221,7 @@ impl<'a> About<'a> {
                 .player(give.player)
                 .count(give.count)
                 .heavy(),
+            Command::GroundSetGathered(_) => Self::stacks("ground.set_gathered").heavy(),
             Command::GroundEjectContainer(eject) => Self::stacks("ground.eject_container")
                 .at(eject.at)
                 .count(eject.count)

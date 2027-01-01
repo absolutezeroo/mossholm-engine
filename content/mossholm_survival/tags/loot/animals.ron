@@ -1,0 +1,4 @@
+// Group of loot tables `mossholm_survival:animals` (ADR 0092): what an animal of the land leaves as it dies. A table of any pack joins it with
+// `tags: [...]` in its own file, and a file of `crafting/loot/` changes all of them at once with
+// `changes: ["#mossholm_survival:animals"]`.
+(description: "What the animals of the land leave as they die.")

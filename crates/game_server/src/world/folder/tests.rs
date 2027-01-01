@@ -689,11 +689,13 @@ fn a_world_keeps_its_mode_when_it_is_renamed() {
         pack.content.modes = ModeTable::new(named, Some(0)).unwrap();
         let renamed = [(NameKind::Mode, "a:free".to_owned(), today.to_owned())];
         pack.content.renames = renamed.into_iter().collect();
-        for asked in [None, Some(short)] {
+        // A setting that says the former name still is no other mode.
+        for asked in [None, Some(short), Some("free"), Some("a:free")] {
             let meta = open(&pack, asked).unwrap().meta;
-            assert_eq!(meta.mode.as_deref(), Some(today));
+            assert_eq!(meta.mode.as_deref(), Some(today), "{asked:?}");
             assert_eq!(meta.mode_among(&pack.content.modes), Some(1));
         }
+        assert!(open(&pack, Some("plain")).is_err());
     }
     assert_eq!(fs::read_to_string(world_file(&temp.0)).unwrap(), written);
 }
@@ -1053,16 +1055,18 @@ fn a_world_whose_fragments_no_longer_load_names_their_packs() {
         &registry,
         &FRAGMENT.replace(
             "ground: [\"mossholm_survival:grass_block\"]",
-            "ground: [\"mossholm_survival:coarse_dirt\"]",
+            "ground: [\"mossholm_survival:amethyst_block\"]",
         ),
     );
     assert!(modded.merged.is_ok());
+    let base = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
+    assert!(!base.contains("amethyst_block"), "take another one");
     let temp = TempDir::new("world", "fragments-gone");
     drop(open(&temp.0, &default_seed(3), &modded, &registry).unwrap());
     let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .copied()
-        .filter(|(name, _)| *name != "coarse_dirt.ron")
+        .filter(|(name, _)| *name != "amethyst_block.ron")
         .collect();
     let without = game_content::test_support::shipped_with(&files)
         .unwrap()

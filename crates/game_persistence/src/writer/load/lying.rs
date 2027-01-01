@@ -53,8 +53,8 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
     let mut tx = connection.begin().await?;
     let stacks = stacks_of(&mut tx, (LYING, chunk.get()), MAX_LYING_STACKS).await?;
     // At most one row a stack, whose number is bounded above.
-    let rows: Vec<(i64, i64, i64, i64, Option<i64>)> = sqlx::query_as(
-        "SELECT lying.item_id, lying.x, lying.y, lying.z, lying.ticks_left \
+    let rows: Vec<(i64, i64, i64, i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT lying.item_id, lying.x, lying.y, lying.z, lying.ticks_left, lying.gathered \
          FROM item JOIN lying ON lying.item_id = item.item_id \
          WHERE item.owner_kind = ?1 AND item.owner_id = ?2",
     )
@@ -65,7 +65,9 @@ pub(super) async fn load(connection: &mut SqliteConnection, chunk: ChunkKey) -> 
     tx.commit().await?;
     let mut places: BTreeMap<u64, LyingRow> = rows
         .into_iter()
-        .filter_map(|(item, x, y, z, left)| Some((u64::try_from(item).ok()?, (x, y, z, left))))
+        .filter_map(|(item, x, y, z, left, gathered)| {
+            Some((u64::try_from(item).ok()?, (x, y, z, left, gathered)))
+        })
         .collect();
     Ok(stacks
         .into_iter()

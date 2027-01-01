@@ -7,8 +7,8 @@
 
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction};
-use game_protocol::BoundedText;
-use game_sim::{Bodies, BodyState, MoveAbilities, PrevSimPos, SimPos, SimVel, Tick};
+use game_protocol::{BoundedList, BoundedText, DeathLine, MAX_DEATH_LINES};
+use game_sim::{Bodies, BodyState, MoveAbilities, PrevSimPos, SimPos, SimVel, TICK_HZ, Tick};
 use game_voxel::{Aabb, SubBlockPos};
 
 use super::{GaugeRules, PlayerGauges};
@@ -19,20 +19,51 @@ use crate::world::{SpawnPoint, WorldClock};
 /// The key of what is said of a death.
 pub(crate) type DeathWords = BoundedText<{ game_protocol::MAX_DEATH_WORDS_BYTES }>;
 
+/// What harmed who died lately, the last first.
+pub(super) type DeathLines = BoundedList<DeathLine, MAX_DEATH_LINES>;
+
+/// How long before a death what harmed its player is said of it (`death_lines_s` of `server.ron`).
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DeathRecap {
+    /// In ticks; 0: nothing of it is.
+    pub ticks: u64,
+}
+
+/// Default and range of `death_lines_s`.
+pub(crate) const DEFAULT_DEATH_LINES_S: u32 = 30;
+pub(crate) const DEATH_LINES_S_RANGE: std::ops::RangeInclusive<u32> = 0..=600;
+
+impl DeathRecap {
+    pub(crate) fn of_seconds(seconds: u32) -> Self {
+        Self {
+            ticks: u64::from(seconds) * u64::from(TICK_HZ),
+        }
+    }
+}
+
+impl Default for DeathRecap {
+    fn default() -> Self {
+        Self::of_seconds(DEFAULT_DEATH_LINES_S)
+    }
+}
+
 /// On a player that died, until it comes back.
 #[derive(Component, Debug, Default)]
 pub(crate) struct Dead {
     /// What is said of it; without it, the client's own words.
     pub(super) words: Option<DeathWords>,
+    /// What led to it; empty for one who entered dead, and where its player may not see what killed it.
+    pub(super) lines: DeathLines,
     pub(super) told: bool,
     asked_back: bool,
 }
 
 impl Dead {
-    pub(super) fn by(words: Option<&str>) -> Self {
+    pub(super) fn by(words: Option<&str>, lines: DeathLines) -> Self {
         Self {
             // The loader bounds a key: none is cut.
             words: words.map(BoundedText::truncated),
+            lines,
             ..Self::default()
         }
     }

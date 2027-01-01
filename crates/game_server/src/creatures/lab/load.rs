@@ -28,7 +28,7 @@ use crate::creatures::ways::{TICKS_AT_ONCE, snapshot};
 use crate::creatures::{
     CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NEAR_EVERY, Over, floor_near,
 };
-use crate::lying::{Lies, Lying};
+use crate::lying::{Gathered, Lies, Lying};
 use crate::world::PackWorldgen;
 
 /// How many times a scene is played: one run alone says little of a machine that does something else.
@@ -443,6 +443,7 @@ impl Eaten {
             within: 0,
             stuck: None,
             improved: false,
+            gathered: Gathered::default(),
         };
         self.lying.put(lies, false);
     }

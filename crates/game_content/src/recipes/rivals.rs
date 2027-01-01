@@ -90,7 +90,7 @@ impl RecipeTable {
         if one.1.fits(grid).is_none() || other.1.fits(grid).is_none() {
             return None;
         }
-        let (made, _) = self.made_among(&[one.0, other.0], grid)?;
+        let (made, _) = self.made_among(&[one.0, other.0], grid, |_, _| true)?;
         let ((made, winner), (lost, loser)) = if made == one.0 {
             (one, other)
         } else {
@@ -99,7 +99,9 @@ impl RecipeTable {
         Some(Rivals {
             made,
             lost,
-            never: hides(winner, loser),
+            // Of what it can improve no more, the other is made.
+            never: hides(winner, loser)
+                && (winner.ingredients.iter()).all(|taken| taken.improves.is_none()),
             columns,
             places,
         })

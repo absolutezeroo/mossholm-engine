@@ -75,7 +75,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`,
-  `content/examples_hands/item_changes/hardier_wood.ron`, the `former_names` of `content/examples_hands/pack.ron`
+  `content/examples_hands/item_changes/hardier_wood.ron`, the former names of `content/examples_hands/pack.ron`
 - **Holes**: `MS-36`
 
 ### What flies
@@ -111,7 +111,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   thrown, statuses to who holds or wears it and to who is struck. Mining, reach and the pace of blows are the status's. In the code: 16 on one stack, 95
   percent of the uses spared, ten times more of what a block or a creature gives and 8 more thrown, for all a stack carries together; 45 degrees between two thrown;
   a level never goes down by improving; the uses that consuming or a recipe takes are not spared.
-- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`). Nothing
+- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`), or
+  one that takes the same things and is made once that can be no more. Nothing
   changes an improvement of another pack, and what the `drops` of a block or the table of a creature do not say is `improved` comes out no more.
 - **Scripts**: read with `items.improvements` and `containers.improvements`, asked with `items.improve` and `containers.improve`, made with what the
   same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (what improves it, to which level), asked before with
@@ -121,15 +122,17 @@ What is written here was read in the two references and in the code on 2026-12-3
   `improvements.fitting`, `improvements.levels` and `improvements.excludes`.
 - **Shown**: its name is `<pack>.improvement.<name>` of the language files; its line on a tooltip is where `tip_facts` says (`Improvements`); the picture
   `improved` of an item's look, in slots, in hands, on the ground and in the air, and `worn_improved` on the body of who wears it. The others are told
-  that it is improved, never by what.
+  that it is improved, never by what. In a grid whose recipe can improve the thing no more, what it would make is veiled (`refused_color` of the
+  look of a slot) and its tooltip says why, in the engine's words (`mossholm.recipes.not_improved.*`). A block that works alone says nothing on its
+  screen of what it waits for.
 - **Kept**: by name, among the stack's data: one whose pack is gone stays, does nothing and is told as such; one whose `levels` were lowered
-  counts as the highest there is. A renamed one is another.
+  counts as the highest there is. A renamed one is followed (`former_names`).
 - **Server**: `stack_data_bytes` bounds what scripts and `/improve` put there, not what a recipe does (16 names at most); `/improve` is a cheat.
 - **Example**: `content/examples_hands/rules/improvements/honed.ron`, `content/examples_hands/crafting/recipes/honed_sword.ron`,
   `content/examples_hands/scripts/lasting.luau`, `content/examples_hands/tests/lasting.ron`,
   `content/examples_hands/scripts/fortune.luau`, `content/examples_hands/tests/fortune.ron`,
   `content/examples_worn/rules/improvements/plated.ron`, `content/examples_worn/assets/items/gloves.ron`
-- **Holes**: `MS-07`, `MS-29`
+- **Holes**: `MS-07`
 
 ### What is worn
 
@@ -147,7 +150,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Containers, and stacks lying in the world
 
 - **Files**: `lying`
-- **Data**: the `container` component, `holds` and `lies` of an item: whether a worn one supplies what is thrown (`supplies`), how long it stays, what it survives, how long after a throw
+- **Data**: the `container` component, `holds` and `lies` of an item: whether a worn one supplies what is thrown (`supplies`), how long it stays, what it survives, whether blocks gather it (`gathered`), how long after a throw
   and from how far it is picked up, how it falls, floats, bounces and slides, and how near two alike join. In the code: how many go or
   are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
@@ -155,39 +158,47 @@ What is written here was read in the two references and in the code on 2026-12-3
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
   `ground.on_thrown` and `ground.on_picked_up`, whose event says where the stack came from when that is sure;
   `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
-  refused is asked about again (2 s), and how many are in a tick (64). A refusal is no lock: a block that gathers stacks takes
-  them past `ground.on_picking_up`, and `containers.on_taking` cannot read what is kept on the stack it is about. Nor is
-  anybody asked of what a death leaves.
+  refused is asked about again (2 s), and how many are in a tick (64). No script is asked about the blocks that gather
+  stacks, by decision: they do it with nobody near, for as long as something lies there. They are told which to leave, all those
+  of an item (in its file, see the data) or one (`ground.set_gathered`). Once in a container a stack is anybody's:
+  `containers.on_taking` cannot read what is kept on the one it is about. Nor is anybody asked of what a death leaves.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
-- **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved.
+- **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved; that no block gathers it is.
 - **Server**: `lying_per_chunk`, `lying_lifetime_s`, `death_drop_lifetime_s`, `moves_per_tick`; a mode says who `picks_up` and `throws`.
-- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples_hands/items/stake.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
+- **Example**: `content/examples/blocks/strongbox.ron`, `content/examples/items/coin.ron`, `content/examples/items/charm.ron`, `content/examples_hands/items/stake.ron`, `content/examples/scripts/gatherer.luau`, `content/examples/tests/gatherer.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/harvest.luau`,
   `content/examples_creatures/scripts/porter.luau`
-- **Holes**: `MS-08`, `MS-19`
+- **Holes**: `MS-08`
 
 ### Drops and recipes
 
-- **Files**: `loot`, `recipes`, `recipe_kinds`
+- **Files**: `loot`, `loot-tags`, `recipes`, `recipe_kinds`
 - **Data**: every table, recipe and kind of place, with chances, tools and conditions.
 - **Other packs**: add recipes, replace or remove one with `replaces`. Of a table of a pack they depend on, add entries, put one
   in the place of another or take it away by its `name` (`changes`, with `instead` and `without`), replace or empty the whole (`replaces`),
-  all in a file of `crafting/loot/`. Tables are named there one by one: there is no group of them. Two that say one thing of a table
-  otherwise, or both add a `last`, are refused, unless one depends on the other. An entry without a `name`, and one
-  choice of a `one_of`, are only changed with all that is around them. The `drops` of a block are its own file's: no other pack
+  all in a file of `crafting/loot/`. Tables are named there one by one, or by a group, `"#pack:name"`
+  (`tags/loot/`), which reaches every table in it, those of packs that the file knows nothing of too. A table joins a group from its own
+  file or by one that changes it. Two that say one thing of a table otherwise, or both add a `last`, are refused, unless one
+  depends on the other. An entry without a `name`, and one choice of a `one_of`, are only changed with all that is around them. The `drops` of a block are its own file's: no other pack
   changes them (`MS-07`), but for the table they may name, or by a script.
-- **Scripts**: `recipes`; made by `items.craft` and `containers.craft`; asked before a player makes one with `items.on_crafting`,
-  where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
+- **Scripts**: `recipes`; `loot` lists the tables and those of a group, tells what one says as packs changed it, and draws from
+  one, for what no block nor creature gives: the script gives what is drawn itself. Recipes are made by `items.craft` and
+  `containers.craft`; asked before a player makes one with `items.on_crafting`, where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
   What a block gives is changed with `items.on_block_gives`, what a creature leaves with `items.on_creature_gives`, both by
-  `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script reads a table, nor
-  draws from one.
+  `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script changes a
+  table, nor reads what the file of a block says it gives or what an entry asks, only that it asks something.
 - **Shown**: the screen of a kind of place is the pack's.
-- **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
-- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
+- **Kept**: a recipe is read again at each start; what was made of one that is gone stays. No world keeps the name of a recipe, a
+  table or a group, so `former_names` has none: after a rename, a file of another pack that names the old one is refused at the
+  start, with its line, and a script gets nothing for it.
+- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw with its exact odds, and with
+  `--against` tells what two versions give otherwise. `cargo xtask content-report` tells recipes that give back
+  more than they take, what no file gives, and, `--against` an older report, what an update leaves nobody able to have.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
   `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
-  `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
-- **Holes**: `MS-16`
+  `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`, `content/examples/scripts/treasure.luau`,
+  `content/examples/tests/treasure.ron`
+- **Holes**: none
 
 ### The player's body and character
 
@@ -207,7 +218,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Gauges, harms and statuses
 
 - **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `status-changes`, `harm-looks`, `status-looks`; its displays are with the screens
-- **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
+- **Data**: bounds, what moves a gauge, its ends, the statuses it gives and what ends each (`until`, which the content report
+  asks for where one goes on and off by itself), kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
   end, a status it gives, and what moves it, by the `name` of the change; a change without a name only goes with all the others).
@@ -218,9 +230,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   rules of a harm.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
-- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
+- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs. What a death says: the words of its
+  harm, and what led to it, in the look `death` (its list `harms`, left out if a pack wants), each harm by the text `pack.harm.name`.
 - **Kept**: a value without its gauge stays saved, unused; one whose gauge or status was renamed follows it (`former_names`).
-- **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
+- **Server**: `creatures_strike_players`, `strike_rewind_ms`, `death_lines_s`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
   `content/examples_creatures/rules/gauge_changes`, `content/examples_hands/rules/status_changes`
@@ -275,10 +288,11 @@ What is written here was read in the two references and in the code on 2026-12-3
   that are not `moving` come one at a time, one that is cut short (it sets off, or is told to do something) is gone in a fifth of a second whatever its `fade_ms`,
   each stands from a point of its own of its `idle`, so that a herd never breathes as one, and a larger one goes farther in a step. A fidget has no sound nor particle of its own, and no script hears of
   one or asks for it (`MS-38`).
-- **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, and
+- **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, what it
+  has of a renamed gauge of its own stays (`creature_gauges`), and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
-- **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come; `assets/creature_changes/curious.ron`: a fidget more for the game's donkeys), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
+- **Example**: the game's own boss (`content/mossholm_survival/creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `content/mossholm_survival/scripts/elder.luau`), `content/examples_creatures` (its changes of creatures: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come; `content/examples_creatures/assets/creature_changes/curious.ron`: a fidget more for the game's donkeys), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
 - **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`, `MS-38`
 
 ### Small life
@@ -315,7 +329,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `sounds.play`, `particles.emit`
 - **Shown**: it is nothing but a look.
 - **Kept**: nothing is saved.
-- **Server**: only what is near a player is told to it.
+- **Server**: only what is near a player is told to it. `cargo xtask content-report` checks them as the client does, and tells a sound
+  without its words and what warns less than what it replaces.
 - **Example**: none: the examples use those of the game pack
 - **Holes**: `MS-11`
 
@@ -326,14 +341,17 @@ What is written here was read in the two references and in the code on 2026-12-3
   top block, one filler or `layers` (8 of them, 31 blocks in all).
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
-  is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one (`MS-37`).
+  is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one, and a biome of
+  the caves has no groups: what lives or is found in caves names each of them (`MS-37`).
+  A biome that a field weighs (`biome(name: ..)`: the dunes of the desert, the terraces of the savanna and their neighbours) is taken away with
+  that field written over, or the land is refused.
 - **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
   loaded chunk with `blocks.set`.
 - **Shown**: tints of the biomes, by packs.
 - **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
-- **Example**: none: no example has a fragment
-- **Holes**: `MS-11`, `MS-37`
+- **Example**: `content/examples_land`
+- **Holes**: `MS-37`
 
 ### Screens and menus
 

@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v85 — 2027-01-01
+
+- What a player died of (ADR 0086). `WorldToClient::Died` ends with a count, 5 at most, of lines, the last thing first: one raw byte of variant, 0 a harm, its name then a varint of 32 bits, what it took in thousandths, or 1 a protection that ended, the name of its status; then a varint of 16 bits, how many seconds before. None when the gauge that killed is not its player's to see, nor for one who entered the world dead.
+- Goldens, for the owner's review: `world_to_client__golden_wire_format` (the two lines of `Died`); `PROTOCOL_VERSION` 85: the LAN token request's and announcement's version byte becomes `55` (`tests/lan_golden.rs`).
+
 ## v84 — 2027-01-01
 
 - What is improved looks so wherever it is (ADR 0107). A stack that lies ends, after the way it points, with one raw byte, 0 or 1: whether something improves it, and nothing of by what. A `Lying` message carries 24 events at most, 25 until then.

@@ -5,11 +5,12 @@ mod wire;
 
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
-    ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, FlightEnd,
-    FlightEvent, FlightId, Flying, GaugeNow, GaugesNow, ItemBroke, LyingEnd, LyingEvent, LyingId,
-    LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_FLIGHT_EVENTS,
-    MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, Points,
-    SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
+    ChunkPayload, ContentName, DayTime, DeathLine, DeathPart, EffectName, EmoteName, EncodedChunk,
+    FallenColumn, FlightEnd, FlightEvent, FlightId, Flying, GaugeNow, GaugesNow, ItemBroke,
+    LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    MAX_DEATH_LINES, MAX_FALLEN_COLUMNS, MAX_FLIGHT_EVENTS, MAX_LYING_EVENTS, MAX_PUSHED_CELLS,
+    MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, Points, SkyMask, SoundName, SoundStarted,
+    StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{
     BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, ItemTypeId, SubBlockPos,
@@ -186,6 +187,17 @@ fn lying() -> impl Strategy<Value = LyingEvent> {
     })
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the strategy gives names alone"
+)]
+fn death_line() -> impl Strategy<Value = DeathLine> {
+    let name = || "[a-z]{1,8}:[a-z_]{1,20}".prop_map(|name| ContentName::new(&name).unwrap());
+    let harm = (name(), any::<u32>()).prop_map(|(harm, taken)| DeathPart::Harm { harm, taken });
+    let what = prop_oneof![harm, name().prop_map(|status| DeathPart::Ended { status })];
+    (what, any::<u16>()).prop_map(|(what, ago_s)| DeathLine { what, ago_s })
+}
+
 fn flight() -> impl Strategy<Value = FlightEvent> {
     let point = || any::<[i32; 3]>().prop_map(|[x, y, z]| SubBlockPos { x, y, z });
     let of = (
@@ -317,9 +329,14 @@ fn message() -> impl Strategy<Value = WorldToClient> {
                 events: BoundedList::new(events).expect("at most the bound"),
             }
         }),
-        proptest::option::of("[a-z0-9_.]{0,160}").prop_map(|words| WorldToClient::Died {
-            words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
-        }),
+        (
+            proptest::option::of("[a-z0-9_.]{0,160}"),
+            proptest::collection::vec(death_line(), 0..=MAX_DEATH_LINES)
+        )
+            .prop_map(|(words, lines)| WorldToClient::Died {
+                words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
+                lines: BoundedList::new(lines).expect("at most the bound"),
+            }),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -646,6 +663,15 @@ fn unknown_variants_are_rejected() {
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 7, 1, 0]).is_err());
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 3]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 4]).is_err());
+    // A death of six lines, one of a third part, one by a harm that is no name.
+    assert!(postcard::from_bytes::<WorldToClient>(&[22, 0, 1, 1, 3, 97, 58, 98, 0]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[22, 0, 1, 2, 3, 97, 58, 98, 0]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[22, 0, 1, 1, 3, 97, 98, 98, 0]).is_err());
+    let six: Vec<u8> = [22, 0, 6]
+        .into_iter()
+        .chain([1, 3, 97, 58, 98, 0].repeat(6))
+        .collect();
+    assert!(postcard::from_bytes::<WorldToClient>(&six).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -941,12 +967,34 @@ fn golden_wire_format() {
             }),
         ),
         (
-            "died, in the words of a.b",
+            "died, in the words of a.b, of 5.5 by a:c just now, a:d over for 3 s",
             WorldToClient::Died {
                 words: Some(BoundedText::new("a.b").unwrap()),
+                lines: BoundedList::new(vec![
+                    DeathLine {
+                        what: DeathPart::Harm {
+                            harm: ContentName::new("a:c").unwrap(),
+                            taken: 5_500,
+                        },
+                        ago_s: 0,
+                    },
+                    DeathLine {
+                        what: DeathPart::Ended {
+                            status: ContentName::new("a:d").unwrap(),
+                        },
+                        ago_s: 3,
+                    },
+                ])
+                .unwrap(),
             },
         ),
-        ("died, in no words", WorldToClient::Died { words: None }),
+        (
+            "died, in no words",
+            WorldToClient::Died {
+                words: None,
+                lines: BoundedList::default(),
+            },
+        ),
         (
             "12 of the item 3 lie at 1.5 2 0, named 7",
             WorldToClient::Lying {

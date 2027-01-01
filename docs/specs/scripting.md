@@ -791,11 +791,10 @@ Cases, each settled:
 - **Many made at once** (Shift): asked once, with how many times it would be made. One refusal keeps them all: what the
   recipe takes stays in the grid. Laying it there is not asked, for it makes nothing.
 - **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves.
-- **A block that gathers** takes a stack that was refused to every player (hole MS-19). From its container anybody takes
+- **A block that gathers** asks nobody, and takes a stack that was refused to every player unless it is told to leave it
+  ("What no block gathers" below). From its container anybody takes
   it out: `containers.on_taking` says the item and the slot, but `containers` answers nothing while an edit is decided, so
-  that a script cannot read whose the stack is there. So **a refusal keeps no stack for its owner**: a script that must do
-  so makes it useless to the others, as one that refuses to have it worn (`content/examples/scripts/bound.luau`), or
-  refuses every taking of that item from a container.
+  that a script cannot read whose the stack is there. So a refusal alone keeps no stack for its owner.
 - **A grid that closes** on an inventory with no room throws what is left in it: asked as any throw, its `from_slot` being
   the slot of the grid. Refused, the stack stays there as where nothing may lie: it is the player's still, saved with the
   rest, comes back as soon as a slot is free, and a grid opened meanwhile gives back what is laid in it. It is asked about
@@ -811,6 +810,42 @@ Cases, each settled:
   neither the players' edits nor the blows on creatures without a judge. A question for which nothing is left is no
   refusal: it is asked at the next tick.
 - **Two scripts that disagree**: the refusal wins, whichever is loaded first.
+
+### What no block gathers
+
+Written 2027-01-01, neither compiled nor tested; API 0.36.0 (hole MS-19 of `docs/MODDING_SURFACE.md`). `ground.set_gathered(id,
+false)` has the blocks that gather what lies leave that stack there, and `true` has them pick it up again;
+`ground.stack(id).gathered` says what they do. An item says it of all its stacks with `lies: (gathered: false)`, over which a
+script's word is the stronger. Cases, each settled:
+
+- **For how long**: while it lies there, a restart and a chunk that goes included. Picked up, it is forgotten: a script says it
+  again in `ground.on_thrown` (`content/examples/scripts/keeper.luau`).
+- **Before the script is heard**: a stack is left alone for half a second once it lies there (`taken_after_s`), and a script
+  hears of a throw at the next tick. An item with no such wait may be gathered first.
+- **Beside one like it**: two stacks become one only when the same was said of both, so that nothing is gathered with what should
+  not be, nor kept with what should.
+- **With the rest of a transaction**: said with what moves the stack, or not at all.
+- **Players and creatures** do as ever: `ground.on_picking_up` is for the first.
+
+### What a loot table gives
+
+Written 2027-01-01, neither compiled nor tested; API 0.37.0 (hole MS-16 of `docs/MODDING_SURFACE.md`). `loot.draw(table, at,
+tool)` tells what comes out of a table this time; `loot.all`, `loot.in_group` and `loot.entries` read the tables as they are once the
+packs changed them (`content/examples/scripts/treasure.luau`). Cases, each settled:
+
+- **Nothing is made**: what is drawn is a list, and the script gives it with the commands there are, in a transaction if it is to be
+  whole. Drawing and not giving costs nobody anything; two draws are two chances.
+- **Without a block**: `itself` gives nothing, what asks for a state or for a way other than `changed` does not hold. `at` is for the
+  biomes alone, and its cell need not be loaded; without it, or without `tool`, what asks for them does not hold.
+- **While something is decided** it answers too: in `items.on_block_gives`, a table may say what `items.give_more` adds.
+- **Chance**: the server's own, which no client knows. `cargo xtask mod-test` draws the same at each run, in no biome: an example
+  that wants certain things has entries that always give.
+- **Cost**: `entries` and `draw` count as 8 questions each, and a draw as 20 steps more for each entry or choice it looks at, in the
+  tables that one names too. A page is 64 names, or 64 entries and 256 choices: the next is asked for with how many came so far.
+- **Improvements** of the tool change nothing of a draw, which is told an item and not a stack.
+- **One chance, not several**: what was drawn and could not be given is lost, and another draw is another chance. A script that lets a
+  player try again keeps the draw in `storage` first, and gives what it kept, as `treasure.luau` does.
+- **A group** is a file of `tags/loot/`: a script that draws from each table of its own gives other packs a place to add theirs.
 
 ### What a block gives
 

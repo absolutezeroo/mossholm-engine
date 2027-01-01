@@ -51,6 +51,7 @@ async fn a_world(db: &Database) {
             "INSERT INTO player_cooldown (player, name, left_ticks, lasts_ticks) VALUES (1, 'm:old', 2, 3)",
             "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
              VALUES (1, 5, 'm:old', 0, 0, 0, 0, 0, 0)",
+            "INSERT INTO creature_gauge (creature, gauge, value) VALUES (1, 'm:old', 7000)",
             "INSERT INTO creature_status (creature, status, times) VALUES (1, 'm:old', 1)",
             "INSERT INTO creature_land (spawn, piece) VALUES ('m:old', 5)",
             "INSERT INTO creature_lack (spawn, region, lack, gone, since) VALUES ('m:old', 5, 10, 1, 0)",
@@ -70,17 +71,19 @@ const ALL_NAMES: &str = "\
     UNION ALL SELECT 'fluid ' || fluid FROM block_fluid UNION ALL SELECT 'cooldown ' || name FROM player_cooldown UNION ALL SELECT 'creature ' || kind FROM creature \
     UNION ALL SELECT 'creature status ' || status FROM creature_status UNION ALL SELECT 'land ' || spawn FROM creature_land \
     UNION ALL SELECT 'lack ' || spawn FROM creature_lack UNION ALL SELECT 'gauge ' || gauge FROM player_gauge \
+    UNION ALL SELECT 'creature gauge ' || gauge FROM creature_gauge \
     UNION ALL SELECT 'status ' || status FROM player_status \
     UNION ALL SELECT 'mode ' || mode FROM player_mode WHERE mode IS NOT NULL \
     UNION ALL SELECT 'holds ' || holds FROM player_mode UNION ALL SELECT 'aside ' || name FROM player_inventory \
     UNION ALL SELECT key || ' ' || value FROM world_meta WHERE key IN ('danger', 'content_hash')";
 
-const KINDS: [KeptName; 9] = [
+const KINDS: [KeptName; 10] = [
     KeptName::Fluid,
     KeptName::Item,
     KeptName::Creature,
     KeptName::Spawn,
     KeptName::Gauge,
+    KeptName::CreatureGauge,
     KeptName::Status,
     KeptName::Mode,
     KeptName::Inventory,
@@ -99,8 +102,8 @@ fn a_name_is_written_as_it_is_today_wherever_it_is() {
         else {
             panic!("another answer");
         };
-        // Two stacks, and one row of each of the thirteen other places.
-        assert_eq!(changed, 15);
+        // Two stacks, and one row of each of the fourteen other places.
+        assert_eq!(changed, 16);
         // What is no name of a pack is left as it is, as is the history.
         let expected = before.iter().map(|name| match name.as_str() {
             "content_hash m:old" => name.clone(),
@@ -153,6 +156,7 @@ fn what_is_known_under_both_names_stays_once() {
                 "INSERT INTO player_gauge (player, gauge, value) VALUES (1, 'm:new', 5000), (2, 'm:old', 9000)",
                 "INSERT INTO player_status (player, status, times) VALUES (1, 'm:new', 1)",
                 "INSERT INTO player_cooldown (player, name, left_ticks, lasts_ticks) VALUES (1, 'm:new', 1, 1)",
+                "INSERT INTO creature_gauge (creature, gauge, value) VALUES (1, 'm:new', 3000)",
                 "INSERT INTO creature_status (creature, status, times) VALUES (1, 'm:new', 4)",
                 "INSERT INTO creature_land (spawn, piece) VALUES ('m:new', 5), ('m:old', 6)",
                 "INSERT INTO creature_lack (spawn, region, lack, gone, since) VALUES ('m:new', 5, 20, 2, 0)",
@@ -174,6 +178,7 @@ fn what_is_known_under_both_names_stays_once() {
         assert_eq!(gauges, [(1, new.clone(), 5000), (2, new.clone(), 9000)]);
         for (sql, expected) in [
             ("SELECT times FROM player_status", vec![1]),
+            ("SELECT value FROM creature_gauge", vec![3000]),
             ("SELECT times FROM creature_status", vec![4]),
             ("SELECT left_ticks FROM player_cooldown", vec![1]),
             ("SELECT piece FROM creature_land ORDER BY piece", vec![5, 6]),
@@ -259,6 +264,31 @@ fn what_stacks_carry_is_found_by_its_bytes_and_written_otherwise() {
                 bytes(b"\xFF")
             ]
         );
+    });
+}
+
+/// More stacks than are read at once: none is passed over, nor told twice.
+#[test]
+fn every_stack_that_carries_it_is_found() {
+    let temp = TempDir::new("rename-pages");
+    block_on(async {
+        let db = open(&temp).await;
+        rows(
+            &db,
+            &[
+                "INSERT INTO player (id, created_ms) VALUES (1, 0)",
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) \
+                 INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot, data) \
+                 SELECT i, 'm:a', 1, 2, i, 0, CASE i % 2 WHEN 0 THEN X'036D3A61' ELSE X'036D3A62' END FROM n",
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) \
+                 INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
+                 SELECT i / 100, i % 100, 0, 'm:a', 1, X'036D3A61' FROM n",
+            ],
+        )
+        .await;
+        let found = db.carrying(&[b"\x03m:a".to_vec()]).await.unwrap();
+        let by: BTreeSet<CarriedBy> = found.iter().map(|one| one.by).collect();
+        assert_eq!((found.len(), by.len()), (1_250 + 2_500, 1_250 + 2_500));
     });
 }
 

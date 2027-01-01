@@ -1,5 +1,6 @@
 // Loot table `mossholm_survival:trout` (ADR 0092): what a trout leaves where it dies (`gives` of its file in `creatures/`).
 (
+    tags: ["mossholm_survival:fish"],
     entries: [
         // What catches it in the water eats it.
         (name: "trout", item: "mossholm_survival:trout", when: (by: [broken, changed])),

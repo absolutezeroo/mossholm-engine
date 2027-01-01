@@ -67,6 +67,7 @@ pub struct PackRules {
     pub recipes: Files,
     pub recipe_kinds: Files,
     pub loot: Files,
+    pub loot_tags: Files,
     pub scripts: Files,
 }
 
@@ -97,6 +98,7 @@ impl PackRules {
             recipes: read("crafting/recipes")?,
             recipe_kinds: read("crafting/recipe_kinds")?,
             loot: read("crafting/loot")?,
+            loot_tags: read("tags/loot")?,
             scripts: read("scripts")?,
         })
     }
@@ -278,6 +280,7 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
             dir: &pack.dir,
             manifest,
             files: &pack.loot,
+            tags: &pack.loot_tags,
         })
         .collect();
     let loot =

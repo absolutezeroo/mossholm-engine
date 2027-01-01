@@ -22,7 +22,10 @@ pub enum NameKind {
     Improvement,
     Creature,
     Spawn,
+    /// A gauge of players.
     Gauge,
+    /// A gauge of creatures, which their files have.
+    CreatureGauge,
     Status,
     Mode,
     /// A set of slots that modes name (`inventory` of their files).
@@ -31,13 +34,14 @@ pub enum NameKind {
 }
 
 impl NameKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Block,
         Self::Item,
         Self::Improvement,
         Self::Creature,
         Self::Spawn,
         Self::Gauge,
+        Self::CreatureGauge,
         Self::Status,
         Self::Mode,
         Self::Inventory,
@@ -54,6 +58,7 @@ impl NameKind {
             Self::Creature => "creatures",
             Self::Spawn => "spawns",
             Self::Gauge => "gauges",
+            Self::CreatureGauge => "creature_gauges",
             Self::Status => "statuses",
             Self::Mode => "modes",
             Self::Inventory => "inventories",
@@ -82,6 +87,10 @@ pub struct FormerNames {
     /// Gauges: what each player has of them.
     #[serde(deserialize_with = "unique_names")]
     pub gauges: BTreeMap<String, String>,
+    /// Gauges of creatures (`gauges` of their files): what each creature that lives in the world has of them. One that a
+    /// creature of the pack has still cannot be given up.
+    #[serde(deserialize_with = "unique_names")]
+    pub creature_gauges: BTreeMap<String, String>,
     /// Statuses: those that last on players and creatures.
     #[serde(deserialize_with = "unique_names")]
     pub statuses: BTreeMap<String, String>,
@@ -110,6 +119,7 @@ impl FormerNames {
             NameKind::Creature => &self.creatures,
             NameKind::Spawn => &self.spawns,
             NameKind::Gauge => &self.gauges,
+            NameKind::CreatureGauge => &self.creature_gauges,
             NameKind::Status => &self.statuses,
             NameKind::Mode => &self.modes,
             NameKind::Inventory => &self.inventories,

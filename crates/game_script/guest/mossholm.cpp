@@ -2402,6 +2402,22 @@ int recipes_list(lua_State* L, void (*fill)(mod_string_t*, mod_string_t*, mod_li
     return 1;
 }
 
+// A page of all the names of one kind.
+int names_after(lua_State* L, void (*fill)(mod_string_t*, mod_list_string_t*)) {
+    reading(L);
+    bool pages = !lua_isnoneornil(L, 1);
+    mod_string_t after = pages ? borrowed(L, 1) : mod_string_t{};
+    mod_list_string_t found{};
+    fill(pages ? &after : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int recipes_giving(lua_State* L) {
     return recipes_list(L, mossholm_script_api_recipes_giving);
 }
@@ -2414,21 +2430,115 @@ int recipes_at(lua_State* L) {
     return recipes_list(L, mossholm_script_api_recipes_at);
 }
 
-// ---- Improvements ---------------------------------------------------------------------------
+// ---- Loot -----------------------------------------------------------------------------------
 
-int improvements_all(lua_State* L) {
+// The questions a table counts as beside its own: `TABLE_QUESTIONS` of the host's `script.rs`, less one.
+constexpr uint32_t MORE_FOR_A_TABLE = 7;
+
+int loot_all(lua_State* L) {
+    return names_after(L, mossholm_script_api_loot_all);
+}
+
+int loot_in_group(lua_State* L) {
+    return recipes_list(L, mossholm_script_api_loot_in_group);
+}
+
+void set_number(lua_State* L, double value, const char* field) {
+    lua_pushnumber(L, value);
+    lua_setfield(L, -2, field);
+}
+
+void set_flag(lua_State* L, bool value, const char* field) {
+    lua_pushboolean(L, value);
+    lua_setfield(L, -2, field);
+}
+
+// What an entry and a choice both say, in the table on top: of two types of the same fields.
+template <typename Gives>
+void push_gives(lua_State* L, Gives* gives) {
+    if (gives->item.is_some)
+        push_word_field(L, &gives->item.val, "item");
+    if (gives->table.is_some)
+        push_word_field(L, &gives->table.val, "table");
+    set_flag(L, gives->itself, "itself");
+    set_number(L, gives->least, "least");
+    set_number(L, gives->most, "most");
+    set_flag(L, gives->conditional, "conditional");
+}
+
+int loot_entries(lua_State* L) {
     reading(L);
-    bool pages = !lua_isnoneornil(L, 1);
-    mod_string_t after = pages ? borrowed(L, 1) : mod_string_t{};
-    mod_list_string_t found{};
-    mossholm_script_api_improvements_all(pages ? &after : nullptr, &found);
+    question(L, MORE_FOR_A_TABLE);
+    mod_string_t table = borrowed(L, 1);
+    bool pages = !lua_isnoneornil(L, 2);
+    uint32_t after = 0;
+    if (pages)
+        after = static_cast<uint32_t>(whole(L, 2, 0, UINT32_MAX, "a number of entries"));
+    mossholm_script_api_loot_list_loot_entry_t found{};
+    if (!mossholm_script_api_loot_entries(&table, pages ? &after : nullptr, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
     lua_createtable(L, static_cast<int>(found.len), 0);
     for (size_t i = 0; i < found.len; i++) {
-        push_name(L, &found.ptr[i]);
+        auto* entry = &found.ptr[i];
+        lua_createtable(L, 0, 11);
+        if (entry->name.is_some)
+            push_word_field(L, &entry->name.val, "name");
+        push_gives(L, entry);
+        set_number(L, entry->chance, "chance");
+        set_flag(L, entry->improved, "improved");
+        set_flag(L, entry->last, "last");
+        lua_createtable(L, static_cast<int>(entry->choices.len), 0);
+        for (size_t j = 0; j < entry->choices.len; j++) {
+            auto* choice = &entry->choices.ptr[j];
+            lua_createtable(L, 0, 7);
+            push_gives(L, choice);
+            set_number(L, choice->weight, "weight");
+            lua_setreadonly(L, -1, true);
+            lua_rawseti(L, -2, static_cast<int>(j) + 1);
+        }
+        std::free(entry->choices.ptr);
+        lua_setreadonly(L, -1, true);
+        lua_setfield(L, -2, "choices");
+        lua_setreadonly(L, -1, true);
         lua_rawseti(L, -2, static_cast<int>(i) + 1);
     }
     std::free(found.ptr);
     return 1;
+}
+
+int loot_draw(lua_State* L) {
+    reading(L);
+    question(L, MORE_FOR_A_TABLE);
+    mod_string_t table = borrowed(L, 1);
+    bool placed = !lua_isnoneornil(L, 2);
+    mossholm_script_api_loot_pos_t at{};
+    if (placed)
+        at = position(L, 2);
+    bool held = !lua_isnoneornil(L, 3);
+    mod_string_t tool = held ? borrowed(L, 3) : mod_string_t{};
+    mossholm_script_api_loot_list_loot_drawn_t found{};
+    if (!mossholm_script_api_loot_draw(&table, placed ? &at : nullptr, held ? &tool : nullptr,
+                                       &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        lua_createtable(L, 0, 2);
+        push_word_field(L, &found.ptr[i].item, "item");
+        set_number(L, found.ptr[i].count, "count");
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+// ---- Improvements ---------------------------------------------------------------------------
+
+int improvements_all(lua_State* L) {
+    return names_after(L, mossholm_script_api_improvements_all);
 }
 
 int improvements_fitting(lua_State* L) {
@@ -2751,9 +2861,9 @@ uint32_t how_many(lua_State* L, int index) {
     return static_cast<uint32_t>(whole(L, index, 1, 65535, "a count"));
 }
 
-// `{ id, at, item, count, wear }`, its name given back.
+// `{ id, at, item, count, wear, gathered }`, its name given back.
 void push_ground(lua_State* L, mossholm_script_api_types_ground_stack_t* stack) {
-    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 6);
     lua_pushnumber(L, stack->id);
     lua_setfield(L, -2, "id");
     push_position(L, stack->at);
@@ -2763,6 +2873,8 @@ void push_ground(lua_State* L, mossholm_script_api_types_ground_stack_t* stack) 
     lua_setfield(L, -2, "count");
     lua_pushnumber(L, stack->wear);
     lua_setfield(L, -2, "wear");
+    lua_pushboolean(L, stack->gathered);
+    lua_setfield(L, -2, "gathered");
     lua_setreadonly(L, -1, true);
 }
 
@@ -2841,6 +2953,15 @@ int ground_give(lua_State* L) {
     out.val.ground_give.id = stack_id(L, 1);
     out.val.ground_give.player = player(L, 2);
     out.val.ground_give.count = how_many(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_set_gathered(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_SET_GATHERED);
+    out.val.ground_set_gathered.id = stack_id(L, 1);
+    luaL_checktype(L, 2, LUA_TBOOLEAN);
+    out.val.ground_set_gathered.gathered = lua_toboolean(L, 2);
     asked.push_back(out);
     return 0;
 }
@@ -3024,6 +3145,12 @@ const std::vector<Module>& modules() {
           {"giving", recipes_giving},
           {"taking", recipes_taking},
           {"at", recipes_at}}},
+        {"loot",
+         {},
+         {{"all", loot_all},
+          {"in_group", loot_in_group},
+          {"entries", loot_entries},
+          {"draw", loot_draw}}},
         {"improvements",
          {},
          {{"all", improvements_all},
@@ -3043,6 +3170,7 @@ const std::vector<Module>& modules() {
           {"take", ground_take},
           {"store", ground_store},
           {"give", ground_give},
+          {"set_gathered", ground_set_gathered},
           {"eject_container", ground_eject_container},
           {"eject_player", ground_eject_player}}},
         {"storage",

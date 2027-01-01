@@ -11,7 +11,7 @@
     where: (
         biomes: [
             "core:dark_forest",
-            "core:mountains",
+            "#mossholm_survival:heights",
             "core:taiga",
             "core:snowy_taiga",
         ],

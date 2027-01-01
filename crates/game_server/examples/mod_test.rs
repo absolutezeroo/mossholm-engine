@@ -16,6 +16,7 @@
 //! screens (their columns are not looked at), and a status, held from when a script gives it until one takes it: what they give, take or move is
 //! where it was. A transaction is made and its end heard, unless a step said that it fails: then
 //! nothing of its call is made. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
+//! A loot table gives the same each time a scenario is played, as if in no biome.
 //! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,12 +40,13 @@ use game_script::{
     ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
     ItemsDrawingEvent, ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent,
     ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent,
-    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos,
-    ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
+    ItemsWornEvent, Limits, LootDrawn, LootEntry, ModesChangedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
-use game_server::known;
+use game_server::known::{self, LootTables};
+use game_voxel::BlockRegistry;
 use serde::Deserialize;
 
 /// The most ticks one step may take to be heard.
@@ -558,6 +560,9 @@ struct Played {
     scripted: BTreeMap<String, ScriptedBlock>,
     /// The items of the packs, with what may improve them.
     items: ItemRegistry,
+    /// The blocks there are, which a table is drawn on.
+    types: Option<BlockRegistry>,
+    loot: LootTables,
 }
 
 /// The type of the block `name`, without its state.
@@ -1093,6 +1098,29 @@ impl ScriptWorld for Played {
         known::improvement_excludes(&self.items, one, other)
     }
 
+    fn all_tables(&self, after: Option<&str>) -> Vec<String> {
+        self.loot.all(after)
+    }
+
+    fn tables_in_group(&self, group: &str, after: Option<&str>) -> Vec<String> {
+        self.loot.in_group(group, after)
+    }
+
+    fn table_entries(&self, table: &str, after: u32) -> Option<Vec<LootEntry>> {
+        self.loot.entries(table, after)
+    }
+
+    /// In no biome: there is no land.
+    fn draw_table(
+        &self,
+        table: &str,
+        _: Option<(i32, i32, i32)>,
+        tool: Option<&str>,
+    ) -> Option<(Vec<LootDrawn>, u32)> {
+        let content = (self.types.as_ref()?, &self.items);
+        self.loot.draw(table, content, (None, None), tool)
+    }
+
     fn improvements(&self, player: u32, slot: u32) -> Vec<Improvement> {
         let improved = self.carried(player, slot).map(|stack| &stack.improved);
         (improved.into_iter().flatten())
@@ -1111,6 +1139,7 @@ impl ScriptWorld for Played {
             item: stack.item.clone(),
             count: stack.count,
             wear: 0,
+            gathered: true,
         })
     }
 
@@ -1258,6 +1287,7 @@ fn name(command: &Command) -> &'static str {
         Command::GroundTake(_) => "ground.take",
         Command::GroundStore(_) => "ground.store",
         Command::GroundGive(_) => "ground.give",
+        Command::GroundSetGathered(_) => "ground.set_gathered",
         Command::GroundEjectContainer(_) => "ground.eject_container",
         Command::GroundEjectPlayer(_) => "ground.eject_player",
         Command::ItemsSetData(_) => "items.set_data",
@@ -1414,11 +1444,17 @@ fn settle(
     bail!("the scripts had not heard everything after {MAX_TICKS} ticks")
 }
 
-fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> anyhow::Result<()> {
+fn play(
+    guest: &Guest,
+    (registry, pack): (&BlockRegistry, &game_server::PackWorldgen),
+    steps: Vec<Step>,
+) -> anyhow::Result<()> {
     let mut host = load(guest, &pack.content.scripts)?;
     let mut world = Played {
         scripted: pack.rules.scripted.clone(),
         items: pack.content.items.clone(),
+        loot: LootTables::of_packs(registry, pack),
+        types: Some(registry.clone()),
         modes: pack.content.modes.clone(),
         screen_defs: pack.content.screens.defs.clone(),
         ..Played::default()
@@ -2202,7 +2238,7 @@ fn main() -> anyhow::Result<()> {
         game: None,
         add_ons: BTreeSet::from([id.clone()]),
     };
-    let (_, pack) = game_server::load_content(&content_dir, &choice)
+    let (registry, pack) = game_server::load_content(&content_dir, &choice)
         .with_context(|| format!("loading the content in {}", content_dir.display()))?;
     if !pack.packs.ids.contains(&id) {
         bail!("no pack `{id}` in {}", content_dir.display());
@@ -2227,7 +2263,7 @@ fn main() -> anyhow::Result<()> {
         let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
         let played = ron::from_str::<Vec<Step>>(&text)
             .map_err(anyhow::Error::from)
-            .and_then(|steps| play(&guest, &pack, steps));
+            .and_then(|steps| play(&guest, (&registry, &pack), steps));
         match played {
             Ok(()) => println!("{}: passed", path.display()),
             Err(error) => {

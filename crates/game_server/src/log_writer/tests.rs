@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use bevy::log::tracing::subscriber;
 use bevy::log::tracing_subscriber::layer::SubscriberExt as _;
 use bevy::log::tracing_subscriber::{EnvFilter, Registry, fmt};
-use bevy::log::{error, info, warn};
+use bevy::log::{error, info, trace, warn};
 
 use super::repeated::{LINES, PERIOD, Repeated};
 use super::{Bounded, FAILURES_FULL, Kind, LINES_FULL, LogQueue, Room, filter, panic_text};
@@ -145,6 +145,35 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
             "a packet nobody can read",
             "ours"
         ]
+    );
+}
+
+/// Failed before: with `trace`, what compiles the scripts wrote gigabytes before the first tick, and the server never began.
+#[test]
+fn what_compiles_the_scripts_is_not_written_unless_asked_for() {
+    let written = |configured: &str| {
+        let out = Written::default();
+        let queue = LogQueue::start(out.clone(), 16, Room::UNLIMITED).unwrap();
+        let layer = fmt::Layer::default()
+            .with_ansi(false)
+            .without_time()
+            .with_target(false)
+            .with_level(false)
+            .with_writer(queue.clone());
+        let filter = EnvFilter::builder().parse_lossy(filter(configured));
+        subscriber::with_default(Registry::default().with(filter).with(layer), || {
+            trace!(target: "cranelift_codegen::egraph", "an instruction");
+            trace!(target: "wasmtime_environ::compile", "a type");
+            warn!(target: "wasmtime::runtime", "what went wrong");
+            trace!(target: "game_server::session", "ours");
+        });
+        assert!(queue.flush(PATIENCE));
+        out.lines()
+    };
+    assert_eq!(written("trace"), ["what went wrong", "ours"]);
+    assert_eq!(
+        written("trace,cranelift=trace"),
+        ["an instruction", "what went wrong", "ours"]
     );
 }
 

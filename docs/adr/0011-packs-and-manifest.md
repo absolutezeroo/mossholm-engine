@@ -112,7 +112,7 @@ one among three on 2026-12-30.
 | `blocks/`, `items/`, `creatures/`, `bodies/`, `screens/`, `families/`, `scripts/`, `tests/` | as before |
 | `assets/` | what is seen and heard: as before, and `models/`, `skins/` |
 | `crafting/` | `recipes/`, `recipe_kinds/`, `loot/` |
-| `tags/` | `blocks/`, `items/`, `creatures/` (were `block_tags/`, `item_tags/`, `creature_tags/`) |
+| `tags/` | `blocks/`, `items/`, `creatures/` (were `block_tags/`, `item_tags/`, `creature_tags/`), `loot/` |
 | `player/` | `characters/`, `emotes/`, `wardrobes/`, `worn_slots/`, `hand.ron` |
 | `rules/` | `gauges/`, `statuses/`, `harms/`, `modes/` |
 | `world/` | `worldgen.ron`, `worldgen/`, `skies/`, `spawns/`, `structures/` |

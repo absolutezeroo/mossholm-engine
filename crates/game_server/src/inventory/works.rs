@@ -342,7 +342,7 @@ impl Workshop<'_> {
         self.working.fuel.is_some() && work.burning == 0
     }
 
-    /// The recipe that what lies in the input makes.
+    /// The recipe that what lies in the input makes: of several, one that what is there lets be made.
     fn made(&self, held: &Inventory) -> Option<(&Recipe, Fit)> {
         let laid = self.bench.laid(held)?;
         let first = laid.iter().flatten().next()?;
@@ -351,7 +351,8 @@ impl Workshop<'_> {
             columns: self.working.columns,
             places: &laid,
         };
-        let (number, fit) = self.recipes.made_among(numbers, grid)?;
+        let may = |recipe: &Recipe, fit: &Fit| self.bench.may_hand_on(held, (recipe, fit));
+        let (number, fit) = self.recipes.made_among(numbers, grid, may)?;
         Some((self.recipes.get(number)?, fit))
     }
 

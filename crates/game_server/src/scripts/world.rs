@@ -13,7 +13,7 @@ use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
     BlockBox, Command, Creature, Given, GroundStack, Improvement, Ingredient, InnerStack, ItemKind,
-    Pos, ScriptWorld, Stack, WornStack, box_of,
+    LootDrawn, LootEntry, Pos, ScriptWorld, Stack, WornStack, box_of,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -29,13 +29,13 @@ use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::reservoirs::Reservoir;
 use crate::screens::Lists;
-use crate::world::{BlockData, BlockFluids, ChunkMessages};
+use crate::world::{BlockData, BlockFluids, ChunkGenerator, ChunkMessages};
 
 use super::block_data::BlockWrites;
 use super::commands::About;
 use super::containers::{BlockSlots, ScriptContainers};
 use super::creatures::ScriptCreatures;
-use super::known;
+use super::known::{self, LootTables};
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
@@ -205,6 +205,9 @@ pub(super) struct Looked {
     pub remains: BTreeMap<CreatureId, StackData>,
     pub creature_kinds: Arc<Kinds>,
     pub recipes: Arc<RecipeIndex>,
+    pub loot: Arc<LootTables>,
+    /// What knows the biomes of a cell.
+    pub generator: Option<ChunkGenerator>,
     /// The modes there are, which [`Seen::mode`] is numbered by.
     pub modes: Arc<ModeTable>,
 }
@@ -310,6 +313,7 @@ fn lying(lain: &Lain<'_>) -> GroundStack {
         item: lain.item.to_owned(),
         count: lain.count.into(),
         wear: lain.wear.into(),
+        gathered: lain.gathered,
     }
 }
 
@@ -750,6 +754,28 @@ impl ScriptWorld for Looked {
         let kind = self.recipes.table.kind(kind);
         let found = kind.and_then(|kind| self.recipes.at.get(&kind));
         self.recipes.page(found, after)
+    }
+
+    fn all_tables(&self, after: Option<&str>) -> Vec<String> {
+        self.loot.all(after)
+    }
+
+    fn tables_in_group(&self, group: &str, after: Option<&str>) -> Vec<String> {
+        self.loot.in_group(group, after)
+    }
+
+    fn table_entries(&self, table: &str, after: u32) -> Option<Vec<LootEntry>> {
+        self.loot.entries(table, after)
+    }
+
+    fn draw_table(
+        &self,
+        table: &str,
+        at: Option<(i32, i32, i32)>,
+        tool: Option<&str>,
+    ) -> Option<(Vec<LootDrawn>, u32)> {
+        let place = (at, self.generator.as_ref());
+        (self.loot).draw(table, (&self.blocks, &self.items), place, tool)
     }
 
     fn ground_stack(&self, id: u32) -> Option<GroundStack> {

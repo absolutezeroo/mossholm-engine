@@ -209,9 +209,13 @@ impl Load {
             let shown = taken.get(name).unwrap_or(name);
             Some((name.clone(), Arc::clone(effects.get(shown)?)))
         });
+        let replaced = (taken.iter()).filter_map(|(old, new)| {
+            Some((Arc::clone(effects.get(old)?), Arc::clone(effects.get(new)?)))
+        });
         let particles = Particles {
             effects: by_name.collect(),
             blocks: self.blocks,
+            replaced: replaced.collect(),
         };
         let images: usize = particles
             .pictures()

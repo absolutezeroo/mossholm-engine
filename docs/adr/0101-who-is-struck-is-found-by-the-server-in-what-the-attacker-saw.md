@@ -97,7 +97,7 @@ Chosen: **1**.
 - Pro: nothing told to lie about. Con: it does not know the drawing's delay, a setting of the client, and a round trip can be made longer by the client
   anyway. The bound protects as much in both cases.
 
-### Amendment (2026-12-29, pending the owner's approval)
+### Amendment (2026-12-29, accepted 2027-01-01)
 
 `players_harm_players` is kept in the world's database (`world_meta`), not in `world.ron`: that file is written once, when the world is made, and an operator
 may change this one any day. Off in a new world; `/pvp on` and `/pvp off` change it (right `mossholm.pvp`, an admin's, no cheat), in the tick's

@@ -236,12 +236,22 @@ struct Change {
     harm: Option<Box<str>>,
 }
 
-/// A status its player has as long as `when` holds.
+/// A status its player has as long as `when` holds, and then until `until` does.
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Given {
     /// `pack:name`.
     status: Box<str>,
     when: Test,
+    /// Without it, as soon as `when` no longer holds.
+    until: Option<Test>,
+}
+
+impl Given {
+    /// Whether its player has it now, who `had` it until now or not.
+    fn holds(&self, had: bool, doing: Doing, values: &[i64]) -> bool {
+        let stays = || (self.until.as_ref()).is_some_and(|until| !until.holds(doing, values));
+        self.when.holds(doing, values) || (had && stays())
+    }
 }
 
 impl Change {
@@ -340,6 +350,8 @@ pub struct GaugesHeld {
     /// Whether each status the gauges give is held, in the order of [`Gauges::given`]; empty until worked
     /// out.
     given: Vec<bool>,
+    /// The tick all of it was last worked out at.
+    worked_out: Option<u64>,
     /// When they are to be worked out again if nothing else changes.
     due: Option<u64>,
     /// What else decides how they go ([`Gauges::set_sway`]).
@@ -406,6 +418,20 @@ pub struct Pull<'a> {
     pub stopped: Option<Stopped>,
 }
 
+/// A harm that takes from a gauge as time passes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Drain<'a> {
+    /// The gauge's number.
+    pub gauge: usize,
+    /// The kind of harm it is, `pack:name`.
+    pub harm: &'a str,
+    /// What it takes in a second, in thousandths, over 0: what is left of it, some being resisted.
+    pub takes: i32,
+    /// The tick from which it takes nothing more, if all goes on so: the gauge has nothing left, or it is full and gets
+    /// back as much as it loses.
+    pub until: Option<u64>,
+}
+
 /// Where what moves a gauge comes from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PulledBy {
@@ -437,6 +463,12 @@ impl GaugesHeld {
     #[must_use]
     pub const fn doing(&self) -> Doing {
         self.doing
+    }
+
+    /// The tick at which what moves the gauges was last worked out: it is the same until another.
+    #[must_use]
+    pub const fn worked_out(&self) -> Option<u64> {
+        self.worked_out
     }
 
     /// Between which values the gauge `number` is, what moves its highest one counted.
@@ -476,6 +508,10 @@ impl Gauges {
                             Some(Given {
                                 status: given.status.as_str().into(),
                                 when: Test::new(&given.when, &table)?,
+                                until: match &given.until {
+                                    None => None,
+                                    Some(until) => Some(Test::new(until, &table)?),
+                                },
                             })
                         })
                         .collect(),
@@ -507,6 +543,7 @@ impl Gauges {
             entering: true,
             doing: Doing::default(),
             given: Vec::new(),
+            worked_out: None,
             // At once: the rates are not worked out yet.
             due: Some(now),
             sway: Sway::default(),
@@ -643,10 +680,15 @@ impl Gauges {
                 changed = true;
             }
         }
+        let had = std::mem::take(&mut held.given);
+        // None was had before the first time.
+        let had = had.into_iter().chain(std::iter::repeat(false));
         held.given = (self.0.iter())
             .flat_map(|gauge| gauge.gives.iter().map(move |given| (gauge, given)))
-            .map(|(gauge, given)| !gauge.keeps(doing) && given.when.holds(doing, &values))
+            .zip(had)
+            .map(|((gauge, given), had)| !gauge.keeps(doing) && given.holds(had, doing, &values))
             .collect();
+        held.worked_out = Some(now);
         held.due = self.next_change(held, now);
         changed
     }
@@ -660,6 +702,36 @@ impl Gauges {
         let values = self.values(held, now);
         let pulls = gauge.pulls(held.doing, &values, number, &held.sway);
         pulls.collect()
+    }
+
+    /// The harms that take from the gauges of the player who holds `held` as time passes, as of `now`, when what
+    /// moves them was just worked out. Those of one kind on one gauge are told one by one.
+    #[must_use]
+    pub fn drains<'a>(&'a self, held: &'a GaugesHeld, now: u64) -> Vec<Drain<'a>> {
+        let values = self.values(held, now);
+        let mut drains = Vec::new();
+        for (number, (gauge, flow, bounds)) in (0..).zip(self.holding(held)) {
+            let rate = i64::from(flow.rate);
+            let (value, (min, max)) = (flow.parts_at(now, bounds), in_parts(bounds));
+            let ticks = match rate {
+                ..0 => Some((value - min - rate - 1) / -rate),
+                0 => (value >= max).then_some(0),
+                1.. => Some((max - value + rate - 1) / rate),
+            };
+            let until = ticks
+                .and_then(|ticks| u64::try_from(ticks).ok())
+                .and_then(|ticks| now.checked_add(ticks));
+            let harms = gauge.pulls(held.doing, &values, number, &held.sway);
+            drains.extend(harms.filter(|pull| pull.comes < 0).filter_map(|pull| {
+                Some(Drain {
+                    gauge: number,
+                    harm: pull.harm?,
+                    takes: pull.comes.saturating_neg(),
+                    until,
+                })
+            }));
+        }
+        drains
     }
 
     /// The statuses the gauges give, each with whether the player who holds `held` has it since the last
@@ -696,8 +768,15 @@ impl Gauges {
         self.killer(held, now).is_some()
     }
 
-    /// The number of the first gauge that kills and is at its lowest value.
-    fn killer(&self, held: &GaugesHeld, now: u64) -> Option<usize> {
+    /// Whether its player is told of the gauge `number`.
+    #[must_use]
+    pub fn is_told(&self, number: usize) -> bool {
+        self.0.get(number).is_some_and(|gauge| gauge.told)
+    }
+
+    /// The number of the first gauge that kills and is at its lowest value at `now`.
+    #[must_use]
+    pub fn killer(&self, held: &GaugesHeld, now: u64) -> Option<usize> {
         self.holding(held).position(|(gauge, flow, bounds)| {
             gauge.kills && flow.parts_at(now, bounds) <= in_parts(bounds).0
         })
@@ -758,6 +837,8 @@ impl Gauges {
     /// unless it is kept.
     pub fn come_back(&self, held: &mut GaugesHeld, now: u64) {
         self.stop(held, now);
+        // None of what they gave is carried over.
+        held.given.fill(false);
         for (gauge, flow) in self.0.iter().zip(&mut held.flows) {
             if !gauge.kept {
                 *flow = Flow::at_rest(gauge.first, now);
@@ -772,7 +853,7 @@ impl Gauges {
         let changes = self.0.iter().flat_map(|gauge| &gauge.changes);
         let given = self.0.iter().flat_map(|gauge| &gauge.gives);
         let tests = (changes.filter_map(|change| change.when.as_ref()))
-            .chain(given.map(|given| &given.when));
+            .chain(given.flat_map(|given| std::iter::once(&given.when).chain(&given.until)));
         for when in tests {
             when.marks(&mut |number, mark| {
                 let crossed = (held.flows.get(number))

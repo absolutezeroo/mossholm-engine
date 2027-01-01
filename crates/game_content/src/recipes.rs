@@ -17,6 +17,7 @@ use crate::screens::MAX_GRID_SIDE;
 mod fits;
 mod grids;
 mod load;
+mod loops;
 mod pours;
 mod rivals;
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod worked;
 
 pub use fits::{Fit, Grid, Laid};
 pub use load::{RecipeSource, load_recipes};
+pub use loops::{Gain, Gains, MAX_LOOP, MAX_LOOP_STEPS};
 pub use pours::{MAX_POURED_FLUIDS, MAX_WASHED_BLOCKS, PouredFluid, PoursTable, Vessel};
 pub use rivals::Rivals;
 pub use worked::{InHand, MAX_WORKED_BLOCKS, MAX_WORKED_SET, Makes, Work, WorkedTable};
@@ -121,7 +123,8 @@ pub struct IngredientFile {
     pub mends: u16,
     /// The improvement put on what is given, with all that is kept of it: `(with: "mymod:keen")` for one level more
     /// than it has, `(with: "mymod:keen", level: 2)` for that level where it has less. For one that `keeps_data`. What
-    /// it cannot be on, or not that high, or not beside what is there, is not made.
+    /// it cannot be on, or not that high, or not beside what is there, is not made: another recipe that the same things fit
+    /// is then made instead.
     #[serde(default)]
     pub improves: Option<ImprovesFile>,
 }

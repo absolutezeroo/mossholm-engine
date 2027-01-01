@@ -273,7 +273,7 @@ impl<'a> Builder<'a> {
             return None;
         }
         if self.nodes.len() == MAX_FIELD_NODES {
-            self.refuse("fields".into(), "at most 128 nodes in all");
+            self.refuse("fields".into(), "at most 256 nodes in all");
             return None;
         }
         self.nodes.push(node);
