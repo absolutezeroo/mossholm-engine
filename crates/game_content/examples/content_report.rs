@@ -91,7 +91,7 @@ another pack weakens, and what the language files miss or hold for nothing.
   --against FILE  a report written with --out: list what changed since, risks first marked";
 
 fn main() -> ExitCode {
-    match run() {
+    match run(std::env::args().skip(1)) {
         Ok(true) => ExitCode::SUCCESS,
         // The report is printed and each failed check is listed on stderr.
         Ok(false) => ExitCode::FAILURE,
@@ -110,10 +110,9 @@ struct Check {
 
 /// Prints the report and the checks; `Ok(false)` when a check failed, `Err` when there is no
 /// report to print (bad arguments, blocks that do not load, an unreadable folder).
-fn run() -> Result<bool, String> {
+fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let (mut out, mut against, mut game) = (None, None, None);
-    let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         if flag == "--help" || flag == "-h" {
             eprintln!("{USAGE}");
@@ -141,6 +140,8 @@ fn run() -> Result<bool, String> {
 
     // Before anything reads the screens: they show these.
     let worn_slots = settle_worn_slots(&packs, &mut loaded);
+    // Before the statuses and the recipes, which name them.
+    let improvements = settle_improved(&packs, &mut loaded);
     let character = read_character(&content, &packs, &loaded);
 
     // Appearances are client files: every pack's, checked together.
@@ -164,7 +165,9 @@ fn run() -> Result<bool, String> {
     );
     let emotes = read_emotes(&packs, &loaded);
     let statuses = read_statuses(&packs, &loaded);
-    let recipes = read_recipes(&packs, &loaded);
+    let recipes = (improvements.as_ref())
+        .map_err(|_| "not read: an improvement is wrong".to_owned())
+        .and_then(|_| read_recipes(&packs, &loaded));
     let making = read_making(&content, &packs, &loaded, recipes.as_ref().ok());
     let mut checks = vec![
         Check {
@@ -175,6 +178,10 @@ fn run() -> Result<bool, String> {
         Check {
             name: "slots to wear in",
             result: worn_slots,
+        },
+        Check {
+            name: "improvements",
+            result: improvements,
         },
         Check {
             name: "statuses",
@@ -819,6 +826,26 @@ fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<S
     Ok(format!("ok, {} of them", slots.count()))
 }
 
+/// The packs' improvements and the items they are on, as a server reads them, and how many there are (ADR 0107).
+fn settle_improved(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<String, String> {
+    let files = read_folders(packs, "rules/improvements")?;
+    let mut sources = Vec::with_capacity(packs.len());
+    for (pack, files) in packs.iter().zip(&files) {
+        sources.push(game_content::improvements::ImprovementSource {
+            dir: &pack.texts.dir,
+            manifest: manifest_of(pack, loaded)?,
+            files,
+        });
+    }
+    let read = game_content::improvements::read_improvements(&sources);
+    loaded.rules.improvements = read.map_err(|e| e.to_string())?;
+    let tags = read_item_tags(packs, loaded)
+        .map_err(|_| "not read: a tag of items is wrong".to_owned())?;
+    game_content::pack_rules::settle_improvements(loaded, &tags).map_err(|e| e.to_string())?;
+    let count = loaded.rules.improvements.iter().len();
+    Ok(format!("ok, {count} of them"))
+}
+
 /// The packs' statuses, as a server reads them, and how many there are (ADR 0086).
 fn read_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackStatuses, String> {
     let harms = check_harms(packs, loaded).map_err(|_| "not read: a harm is wrong".to_owned())?;
@@ -1334,4 +1361,16 @@ fn check_fragments(
         0 => "ok".to_owned(),
         n => format!("ok, {n} fragment(s) merged"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a server starts with passes here: each check reads the packs by itself, and one that is not told of a new
+    /// kind of file refuses what the game accepts.
+    #[test]
+    fn the_shipped_packs_pass_every_check() {
+        assert_eq!(run(std::iter::empty()), Ok(true));
+    }
 }

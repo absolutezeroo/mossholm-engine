@@ -15,6 +15,12 @@ workspace = true
 # tests and benches (dev-dependencies only).
 test-support = []
 
+# `test = true`: the shipped packs pass its checks in the ordinary test run (`cargo nextest run --workspace`), which a
+# server's start alone does not show.
+[[example]]
+name = "content_report"
+test = true
+
 [dependencies]
 game_voxel.workspace = true
 serde.workspace = true
