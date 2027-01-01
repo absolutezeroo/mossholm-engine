@@ -64,6 +64,15 @@ def rod(image, foot, length, row, broken=None):
     return image
 
 
+def bar(image, foot, steps, letters, tones):
+    """A bar at 45 degrees from its foot (lower left), one text of `letters` a step, over `steps` steps in turn."""
+    for i in range(steps):
+        for k, letter in enumerate(letters[i % len(letters)]):
+            if letter != ".":
+                image.putpixel((foot[0] + i + k, foot[1] - i), rgba(tones[letter]))
+    return image
+
+
 def transposed(image):
     """The same picture with its rows as columns. What is lit from the upper left still is."""
     return image.transpose(Image.Transpose.TRANSPOSE)

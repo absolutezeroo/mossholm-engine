@@ -1,2 +1,2 @@
-// What the item `mossholm_survival:quill` looks like in the hand (ADR 0023). Its picture is ours (tools/item_pictures/quill.py).
+// What the item `mossholm_survival:quill` looks like in the hand (ADR 0023). Its picture is ours (tools/pixel_art/art/quill.py).
 (picture: "assets/textures/items/quill.png")

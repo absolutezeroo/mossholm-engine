@@ -494,7 +494,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 ## The player (10 minutes)
 
 **Pictures drawn again** (`tools/pixel_art/`): the wooden hammer, the bow at rest and as it is pulled, the arrow, the antler
-and its bow, the three fish raw and cooked; the auger of `examples_hands`, plain and improved. In the inventory beside the other tools, then in the hand, in first and third
+and its bow, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
