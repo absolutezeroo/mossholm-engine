@@ -7,11 +7,11 @@
         layout: (width: Px(228), height: Px(18)),
         children: [
             (
-                kind: Image(texture: "gr_hunger_empty"),
+                kind: Image(texture: "lm_hunger_empty"),
                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
             ),
             (
-                kind: Image(texture: "gr_hunger", fill: (value: "hunger", toward: Left)),
+                kind: Image(texture: "lm_hunger", fill: (value: "hunger", toward: Left)),
                 layout: (at: (x: 0, y: 0), from: TopRight, width: Px(198), height: Px(18)),
             ),
         ],

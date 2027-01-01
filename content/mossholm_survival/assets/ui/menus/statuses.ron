@@ -12,7 +12,7 @@
                     (
                         kind: Panel,
                         layout: (width: Px(214), padding: 8, gap: 8),
-                        frame: (background: "142e2bf9", border: "8eae68", border_width: 1, radius: 0),
+                        frame: (background: "102934fa", border: "60be9e", border_width: 1, radius: 0),
                         children: [
                             (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                             (
@@ -23,11 +23,11 @@
                                         kind: Panel,
                                         layout: (gap: 6),
                                         children: [
-                                            (kind: Text(value: "name", size: 14, color: "bbf6ab")),
+                                            (kind: Text(value: "name", size: 14, color: "9af4c9")),
                                             (kind: Text(value: "times", size: 14, color: "faint_text")),
                                         ],
                                     ),
-                                    (kind: Text(value: "time", size: 13, color: "ffe0a2")),
+                                    (kind: Text(value: "time", size: 13, color: "ffdc91")),
                                 ],
                             ),
                         ],
@@ -41,7 +41,7 @@
                     (
                         kind: Panel,
                         layout: (width: Px(214), padding: 8, gap: 8),
-                        frame: (background: "392629f5", border: "cc785f", border_width: 1, radius: 0),
+                        frame: (background: "381e2bfa", border: "d67961", border_width: 1, radius: 0),
                         children: [
                             (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
                             (
@@ -56,7 +56,7 @@
                                             (kind: Text(value: "times", size: 14, color: "faint_text")),
                                         ],
                                     ),
-                                    (kind: Text(value: "time", size: 13, color: "ffe0a2")),
+                                    (kind: Text(value: "time", size: 13, color: "ffdc91")),
                                 ],
                             ),
                         ],
@@ -77,10 +77,10 @@
                     (
                         kind: Panel,
                         layout: (width: Px(76), padding: 4, gap: 6, center: true),
-                        frame: (background: "142e2bf9", border: "8eae68", border_width: 1, radius: 0),
+                        frame: (background: "102934fa", border: "60be9e", border_width: 1, radius: 0),
                         children: [
                             (kind: Icon(blinks_s: 10), layout: (width: Px(20), height: Px(20))),
-                            (kind: Text(value: "time", size: 13, color: "ffe0a2")),
+                            (kind: Text(value: "time", size: 13, color: "ffdc91")),
                         ],
                     ),
                 ],
@@ -92,10 +92,10 @@
                     (
                         kind: Panel,
                         layout: (width: Px(76), padding: 4, gap: 6, center: true),
-                        frame: (background: "392629f5", border: "cc785f", border_width: 1, radius: 0),
+                        frame: (background: "381e2bfa", border: "d67961", border_width: 1, radius: 0),
                         children: [
                             (kind: Icon(blinks_s: 10), layout: (width: Px(20), height: Px(20))),
-                            (kind: Text(value: "time", size: 13, color: "ffe0a2")),
+                            (kind: Text(value: "time", size: 13, color: "ffdc91")),
                         ],
                     ),
                 ],

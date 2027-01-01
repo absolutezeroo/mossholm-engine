@@ -14,9 +14,9 @@
                         layout: (padding: 14, gap: 12, center: true),
                         children: [
                             (kind: Image(texture: "gv_info"), layout: (width: Px(22), height: Px(22))),
-                            (kind: Text(value: "notice", size: 17, color: "e2f5eb"), layout: (grow: true)),
+                            (kind: Text(value: "notice", size: 17, color: "effffb"), layout: (grow: true)),
                         ],
-                        image: "mh_info",
+                        image: "lm_notice",
                         slice: 8,
                     ),
                 ],

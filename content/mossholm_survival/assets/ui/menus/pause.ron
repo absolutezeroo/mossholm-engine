@@ -17,10 +17,10 @@
                     padding: 22,
                     responsive: [(when: (max_height: 520), gap: 8, padding: 18)],
                 ),
-                image: "mh_shell",
+                image: "lm_pause",
                 slice: 12,
                 children: [
-                    (kind: Text(text: "mossholm.pause.title", size: 30, color: "ffedc8"), layout: (margin: (bottom: 0))),
+                    (kind: Text(text: "mossholm.pause.title", size: 30, color: "ffdd9c"), layout: (margin: (bottom: 0))),
                     (kind: Image(texture: "mh_flourish"), layout: (width: Px(320), height: Px(15))),
                     (
                         style: "action",
