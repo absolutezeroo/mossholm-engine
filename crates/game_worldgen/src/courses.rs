@@ -40,7 +40,7 @@ use crate::hash;
 use crate::noise::Noise2d;
 use crate::spline::Spline;
 use basins::Basins;
-use channel::{Channels, Profile};
+use channel::{Channels, Profile, Winding};
 use flood::{Flood, Outlets};
 use heads::Heads;
 use near::Near;
@@ -374,6 +374,12 @@ impl CoursePlan {
                 bed: shares(&courses.bed),
                 banks: shares(&courses.banks),
                 shown_from: courses.shown_from,
+                winding: (courses.meander.reach > 0.0).then(|| Winding {
+                    // Neither the nodes' draws nor the pools'.
+                    seed: hash::splitmix64(seed ^ !hash::salt(&courses.salt)),
+                    reach: courses.meander.reach,
+                    width_from: courses.meander.width_from,
+                }),
             },
             near: courses.near,
             is_read: graph.reads_fluid(),
@@ -456,6 +462,9 @@ impl CoursePlan {
             })
             .collect();
         let blend = self.profile.blend;
+        // What is laid beside a course is as far from it where it winds.
+        let winding = self.profile.winding.map_or(0.0, |winding| winding.reach);
+        let apart = blend + winding;
         let heights = |places: &[(i32, i32)]| self.heights(places);
         let sway = |x, z| self.sway.sample(x, z);
         let basins = Basins::new(&hollows, self.grid, blend, &self.shore, heights, sway);
@@ -467,7 +476,7 @@ impl CoursePlan {
             salt: hash::splitmix64(self.salt),
             grid: self.grid,
             sea_level: self.sea_level,
-            apart: blend,
+            apart,
         };
         let pools = heads.pools(&reaches, &basins, |places| self.ground(places));
         let mut courses = Courses {
@@ -504,7 +513,7 @@ impl CoursePlan {
         let coast = mouths::Coast {
             seed: self.seed,
             courses: &courses,
-            apart: blend,
+            apart,
             sea: &sea,
         };
         let fans = mouths::fans(&self.mouths, &coast);
@@ -513,7 +522,7 @@ impl CoursePlan {
             &self.strewn,
             self.seed,
             &courses,
-            blend,
+            apart,
             self.sea_level,
             |places| self.shaped(near.as_ref(), places),
         );

@@ -1659,7 +1659,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_content::worldgen::courses`, `courses`
   - used by: `courses`, `courses::channel`, `courses::heads`
 - **`courses::channel`** `crates/game_worldgen/src/courses/channel.rs`: The courses as block columns see them (`docs/specs/worldgen.md` step R3): for any column of the world, whether a course runs over it, how high it stands there, how deep it is, and what it makes of the land around.
-  - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`, `courses::basins`, `courses::heads`, `courses::mouths`, `spline`
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`, `courses::basins`, `courses::heads`, `courses::mouths`, `hash`, `spline`
   - used by: `column`, `courses`
 - **`courses::flood`** `crates/game_worldgen/src/courses/flood.rs`: The pass on its grid, in whole numbers: the sea told from ponds, the flood that gives each node the one it drains to, and what follows from that order.
   - used by: `courses`
@@ -1714,7 +1714,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_content::worldgen`, `game_content::worldgen::surface`, `(crate root)`
   - used by: `(crate root)`, `biome`, `build`
 - **`hash`** `crates/game_worldgen/src/hash.rs`: Seeded integer hashing: splitmix64, written here so its output never changes under us.
-  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `courses`, `courses::heads`, `courses::mouths`, `courses::strewn`, `features`, `features::anchors`, `features::crowns` and 11 more
+  - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `courses`, `courses::channel`, `courses::heads`, `courses::mouths`, `courses::strewn`, `features`, `features::anchors` and 12 more
 - **`noise`** `crates/game_worldgen/src/noise.rs`: Façade over the noise library (`fastnoise-lite` 1.1.1): the only module that names it, so swapping libraries touches this file and the golden hashes, nothing else.
   - uses: `game_content::worldgen`, `game_content::worldgen::fields`, `hash`
   - used by: `caves`, `caves::pools`, `courses`, `density`, `features`, `features::scatter`, `fields`, `veins`

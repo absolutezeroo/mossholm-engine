@@ -437,6 +437,7 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `ramp` | whole number, 0 or more | `7` | The longest a step of one block is drawn out into sloping fluid, 1 to 7 cells, as far as the fluid's own `drop_off` goes. 1 keeps every step short. |
 | `fall_from` | whole number, 0 or more | `4` | Where the land drops at least so many blocks over 8, the course falls at once, 2 to 64; below, a block at a time. |
 | `shown_from` | number | `6.0` | Seen from afar, where one block column in many is drawn, courses at least this wide show as wide as what is drawn, 1 to 64 blocks; narrower ones may be missed. |
+| `meander` | [CourseMeander](#coursemeander) | allowed | How a slow course winds. Left out, it goes straight from bend to bend. |
 | `near` | whole number, 0 or more | `DEFAULT_NEAR` | How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as what it makes of the land may reach. |
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
@@ -463,6 +464,16 @@ Written `block(…)`, with text.
 
 A block with the `fluid` trait, by name. Where it would meet a sea of another fluid, a
 course ends against a bank of land, one block before.
+
+## CourseMeander
+
+How a course winds where it does not go down: to one side then to the other, between two places where it would
+have bent anyway. Where it goes down it stays straight.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `reach` | number | allowed | The farthest it strays, 0 to 24 blocks. 0, and it does not. |
+| `width_from` | number | allowed | The least width of a course that winds, 1 to 64 blocks. |
 
 ## CourseShore
 

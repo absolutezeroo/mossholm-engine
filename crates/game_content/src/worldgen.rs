@@ -30,10 +30,10 @@ pub use caves::{
     MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor, column_reach,
 };
 pub use courses::{
-    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseMouth, CoursePool, CourseSettings,
-    CourseShore, DEFAULT_NEAR, MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_MOUTHS,
-    MAX_COURSE_POOLS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
-    course_mouths, course_pools,
+    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseMeander, CourseMouth, CoursePool,
+    CourseSettings, CourseShore, DEFAULT_NEAR, MAX_COURSE_DEPTH, MAX_COURSE_HEADS,
+    MAX_COURSE_MOUTHS, MAX_COURSE_POOLS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
+    course_heads, course_mouths, course_pools,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,

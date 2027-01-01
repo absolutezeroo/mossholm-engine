@@ -114,6 +114,9 @@ pub struct CourseSettings {
     /// wide as what is drawn, 1 to 64 blocks; narrower ones may be missed.
     #[serde(default = "default_shown_from")]
     pub shown_from: f32,
+    /// How a slow course winds. Left out, it goes straight from bend to bend.
+    #[serde(default)]
+    pub meander: CourseMeander,
     /// How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as
     /// what it makes of the land may reach.
     #[serde(default = "default_near")]
@@ -149,6 +152,26 @@ pub enum CourseFluid {
     /// A block with the `fluid` trait, by name. Where it would meet a sea of another fluid, a
     /// course ends against a bank of land, one block before.
     Block(String),
+}
+
+/// How a course winds where it does not go down: to one side then to the other, between two places where it would
+/// have bent anyway. Where it goes down it stays straight.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CourseMeander {
+    /// The farthest it strays, 0 to 24 blocks. 0, and it does not.
+    pub reach: f32,
+    /// The least width of a course that winds, 1 to 64 blocks.
+    pub width_from: f32,
+}
+
+impl Default for CourseMeander {
+    fn default() -> Self {
+        Self {
+            reach: 0.0,
+            width_from: 1.0,
+        }
+    }
 }
 
 /// The shores of the hollows that fill up. On the smooth slopes of the field `level` they would
@@ -496,6 +519,12 @@ pub(super) fn validate(
     }
     if !(0.0..=1.0).contains(&courses.scatter) {
         refuse("scatter", "0 to 1");
+    }
+    if !(0.0..=24.0).contains(&courses.meander.reach) {
+        refuse("meander.reach", "0 to 24 blocks");
+    }
+    if !(1.0..=MAX_COURSE_WIDTH).contains(&courses.meander.width_from) {
+        refuse("meander.width_from", "1 to 64 blocks");
     }
     if !(64..=1024).contains(&courses.near) {
         refuse("near", "64 to 1024 blocks");

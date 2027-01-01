@@ -5,6 +5,8 @@
 //! - **Bends.** The nodes of a course are the corners of a smooth line: from the middle of one
 //!   reach to the middle of the next, a curve that the node between pulls. What joins at a node
 //!   leaves it by one line, so branches meet without a corner.
+//! - **Meanders.** Where a reach goes down by nothing two more corners stand between its nodes, one on each
+//!   side of it, when the settings ask (`meander`). A reach with steps stays straight: they are cut across it.
 //! - **Steps.** A reach goes down in whole blocks, where the land under it does: a block at a
 //!   time on a slope, all at once where it breaks. Each step is a straight cut across the
 //!   reach's longer axis, whatever its direction: a ragged edge would need rocks all along
@@ -32,6 +34,7 @@ use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::{Basins, Shore, Tile};
 use super::{Arm, Courses, Fan, LEVEL_PARTS, Pool, Reach};
+use crate::hash;
 use crate::spline::Spline;
 
 /// Side of a cell of the index, in blocks: chunk columns do not cross it.
@@ -63,6 +66,47 @@ pub(crate) struct Profile {
     pub(crate) banks: Option<Spline>,
     /// Courses narrower than this never show wider than they are ([`Local::land`]'s `shown`).
     pub(crate) shown_from: f32,
+    /// `None`, and every reach is straight.
+    pub(crate) winding: Option<Winding>,
+}
+
+/// How the reaches that go down by nothing wind.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Winding {
+    pub(crate) seed: u64,
+    /// The farthest they stray, in blocks.
+    pub(crate) reach: f32,
+    pub(crate) width_from: f32,
+}
+
+impl Winding {
+    /// The two corners that bend `reach`, in blocks; `None` where it stays straight.
+    fn corners(&self, reach: &Reach) -> Option<[(i32, i32); 2]> {
+        let (from, to) = (&reach.from, &reach.to);
+        if from.width < self.width_from || whole(from.level) != whole(to.level) {
+            return None;
+        }
+        let by = ((to.x - from.x) as f32, (to.z - from.z) as f32);
+        let length = (by.0 * by.0 + by.1 * by.1).sqrt();
+        // A short one would turn back on itself.
+        let most = self.reach.min(0.3 * length);
+        if most < 1.0 {
+            return None;
+        }
+        let draw = hash::column(self.seed, self.seed, from.x, from.z);
+        let part = |bits: u64| (bits & 0xFFFF) as f32 / 65_536.0;
+        let side = if draw >> 63 == 0 { most } else { -most };
+        let aside = [draw, draw >> 16].map(|bits| side * (0.5 + 0.5 * part(bits)));
+        let corner = |along: f32, aside: f32| {
+            let whole = |v: f32| (v + 0.5).floor() as i32;
+            let (x, z) = (by.0 / length, by.1 / length);
+            (
+                from.x + whole(by.0 * along - z * aside),
+                from.z + whole(by.1 * along + x * aside),
+            )
+        };
+        Some([corner(1.0 / 3.0, aside[0]), corner(2.0 / 3.0, -aside[1])])
+    }
 }
 
 impl Profile {
@@ -187,7 +231,7 @@ impl Channels {
         heights: impl Fn(&[(i32, i32)]) -> Vec<f32>,
     ) -> Self {
         let reaches = courses.reaches();
-        let mut bends = bends(reaches, &depth);
+        let mut bends = bends(reaches, &depth, profile.winding.as_ref());
         let (mut runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, heights);
         let from: BTreeMap<u32, &Reach> = reaches.iter().map(|r| (r.from.node, r)).collect();
         for pool in courses.pools().iter().chain(courses.lone_pools()) {
@@ -548,8 +592,8 @@ fn lower(found: Option<(i32, i32)>, beside: &Beside) -> Option<(i32, i32)> {
 }
 
 /// A bend around each node of the courses for each reach that comes to it, and one where each
-/// course begins.
-fn bends(reaches: &[Reach], depth: impl Fn(f32) -> f32) -> Vec<Bend> {
+/// course begins; two more in each reach that winds.
+fn bends(reaches: &[Reach], depth: impl Fn(f32) -> f32, winding: Option<&Winding>) -> Vec<Bend> {
     let from: BTreeMap<u32, u32> = reaches
         .iter()
         .zip(0..)
@@ -559,24 +603,46 @@ fn bends(reaches: &[Reach], depth: impl Fn(f32) -> f32) -> Vec<Bend> {
     // In half blocks: a middle is whole.
     let twice = |stop: &super::Stop| (2 * stop.x, 2 * stop.z);
     let middle = |a: (i32, i32), b: (i32, i32)| ((a.0 + b.0) / 2, (a.1 + b.1) / 2);
+    let corners = |reach: &Reach| {
+        let corners = winding?.corners(reach)?;
+        Some(corners.map(|(x, z)| (2 * x, 2 * z)))
+    };
+    // Where the line of a reach leaves the bend around its first node, and where it comes to that of its last.
+    let halves = |reach: &Reach| {
+        let (start, end) = (twice(&reach.from), twice(&reach.to));
+        match corners(reach) {
+            Some([first, last]) => [middle(start, first), middle(last, end)],
+            None => [middle(start, end); 2],
+        }
+    };
     let mut bends = Vec::with_capacity(reaches.len() + reaches.len() / 4);
     for (reach, i) in reaches.iter().zip(0..) {
         let (start, end) = (twice(&reach.from), twice(&reach.to));
-        let half = middle(start, end);
+        let [first_half, half] = halves(reach);
         let (width, deep) = (reach.from.width, depth(reach.from.catchment));
         if !joined.contains(&reach.from.node) {
             bends.push(Bend {
-                points: [start, middle(start, half), half],
+                points: [start, middle(start, first_half), first_half],
                 width: [width; 2],
                 depth: [deep; 2],
                 runs: [NONE, i],
             });
         }
+        if let Some([first, last]) = corners(reach) {
+            let between = middle(first, last);
+            let winds = [[first_half, first, between], [between, last, half]];
+            bends.extend(winds.map(|points| Bend {
+                points,
+                width: [width; 2],
+                depth: [deep; 2],
+                runs: [i; 2],
+            }));
+        }
         let next = from.get(&reach.to.node).copied();
         bends.push(
             match next.and_then(|n| Some((n, reaches.get(n as usize)?))) {
                 Some((n, below)) => Bend {
-                    points: [half, end, middle(end, twice(&below.to))],
+                    points: [half, end, halves(below)[0]],
                     width: [width, below.from.width],
                     depth: [deep, depth(below.from.catchment)],
                     runs: [i, n],

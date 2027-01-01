@@ -12,6 +12,7 @@ const PROFILE: Profile = Profile {
     bed: None,
     banks: None,
     shown_from: 6.0,
+    winding: None,
 };
 
 fn stop(node: u32, (x, z): (i32, i32), level: i32, width: f32) -> Stop {
@@ -263,5 +264,85 @@ fn the_banks_end_at_the_blend() {
     assert_eq!(
         [0.0, 0.9, 1.0].map(|away| cliff.near(away)),
         [1.0, 1.0, 0.0]
+    );
+}
+
+/// Slow courses one after the other, then one that goes down.
+fn slow() -> Courses {
+    let places = [(0, 300), (10, 232), (-6, 170), (4, 104), (0, 40), (12, -24)];
+    let stops: Vec<Stop> = places
+        .into_iter()
+        .zip([3, 3, 3, 3, 6, 6])
+        .zip(1..)
+        .map(|((at, level), node)| stop(node, at, level, 8.0))
+        .collect();
+    let mut stops = stops;
+    stops[0].outlet = true;
+    Courses::of(
+        stops
+            .windows(2)
+            .map(|pair| Reach {
+                from: pair[1],
+                to: pair[0],
+            })
+            .collect(),
+    )
+}
+
+/// It strays to both sides, never farther than it may, at one level all along; where it goes down it is straight, and
+/// what does not ask for it is as it was.
+#[test]
+fn a_meander_keeps_its_level_and_to_its_reach() {
+    const REACH: f32 = 16.0;
+    let of = |reach: Option<f32>| {
+        let winding = reach.map(|reach| Winding {
+            seed: 7,
+            reach,
+            width_from: 4.0,
+        });
+        let profile = Profile { winding, ..PROFILE };
+        Channels::new(slow(), profile, |_| 3.0, ground)
+    };
+    let (winding, straight) = (of(Some(REACH)), of(None));
+    let courses = slow();
+    let line = |at: (i32, i32)| {
+        let reaches = courses.reaches().iter();
+        let lines = reaches.map(|reach| {
+            let (from, to) = (&reach.from, &reach.to);
+            crate::courses::heads::away(at, (from.x, from.z), (to.x, to.z))
+        });
+        lines.fold(f32::INFINITY, f32::min)
+    };
+    let wet = |channels: &Channels, x: i32, z: i32| {
+        let local = channels.around((x, z), (x, z), 0.0);
+        local.and_then(|local| local.course(x, z))
+    };
+    let mut strayed = 0;
+    for z in -40..=310 {
+        let mut row = 0;
+        for x in -60..=60 {
+            let (here, was) = (wet(&winding, x, z), wet(&straight, x, z));
+            if let Some((level, _)) = here {
+                row += 1;
+                let far = line((x, z));
+                assert!(far <= REACH + 5.5, "({x}, {z}) is {far} from its line");
+                strayed += usize::from(far > 8.0);
+                // Flat up to where it goes down, above `z` = 104.
+                if z > 110 {
+                    assert_eq!(level, 3, "({x}, {z})");
+                }
+            }
+            // The reach that goes down, away from its ends.
+            if (70..=74).contains(&z) {
+                assert_eq!(here.is_some(), was.is_some(), "({x}, {z})");
+            }
+        }
+        if (-20..=298).contains(&z) {
+            assert!(row >= 5, "broken at z = {z}: {row}");
+        }
+    }
+    assert!(
+        strayed > 200,
+        "{strayed} columns away from the straight line"
     );
 }

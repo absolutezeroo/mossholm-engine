@@ -21,8 +21,8 @@ use crate::worldgen::caves::{
     MAX_CAVE_BIOMES, MAX_CAVE_POOLS, MAX_CAVE_TERMS,
 };
 use crate::worldgen::courses::{
-    self, CourseFluid, CourseHead, CourseMouth, CoursePool, CourseSettings, CourseShore,
-    MAX_COURSE_HEADS, MAX_COURSE_MOUTHS, MAX_COURSE_POOLS,
+    self, CourseFluid, CourseHead, CourseMeander, CourseMouth, CoursePool, CourseSettings,
+    CourseShore, MAX_COURSE_HEADS, MAX_COURSE_MOUTHS, MAX_COURSE_POOLS,
 };
 use crate::worldgen::{SplinePoint, WorldgenSettings};
 
@@ -172,6 +172,7 @@ course_changes! {
     ramp: u32,
     fall_from: u32,
     shown_from: f32,
+    meander: CourseMeander,
     near: u32,
     shore: CourseShore,
 }
@@ -215,6 +216,7 @@ fn blank_courses() -> CourseSettings {
         ramp: courses::default_ramp(),
         fall_from: courses::default_fall_from(),
         shown_from: courses::default_shown_from(),
+        meander: CourseMeander::default(),
         near: courses::default_near(),
         shore: CourseShore::default(),
         heads: Vec::new(),

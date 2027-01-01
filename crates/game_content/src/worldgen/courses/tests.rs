@@ -130,6 +130,8 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.catchment", |c| c.catchment = 0.0),
         ("courses.min_length", |c| c.min_length = 70_000),
         ("courses.near", |c| c.near = 63),
+        ("courses.meander.reach", |c| c.meander.reach = 25.0),
+        ("courses.meander.width_from", |c| c.meander.width_from = 0.0),
         ("courses.near", |c| c.near = 2048),
         ("courses.width", |c| c.width.clear()),
         ("courses.width", |c| c.width[1].x = c.width[0].x),
@@ -329,6 +331,7 @@ fn what_is_left_out_is_what_it_was() {
     assert_eq!(shipped.fluid, CourseFluid::Sea);
     assert!(shipped.bed.is_empty() && shipped.banks.is_empty());
     assert_eq!((courses.scatter, courses.shown_from), (1.0, 6.0));
+    assert_eq!(courses.meander.reach, 0.0);
     assert_eq!(courses.fluid, CourseFluid::Sea);
     assert!(courses.bed.is_empty() && courses.banks.is_empty());
     assert_eq!(
@@ -402,7 +405,7 @@ fn no_spring_waits_for_itself() {
         mask: Some("t:wet".into()),
         ..alone("t:p")
     }];
-    let errors = validate_worldgen(&settings, &registry());
+    let errors = validate_worldgen(&settings, &shipped_registry());
     let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
     for list in ["heads", "pools"] {
         let path = format!("courses.{list}[0].where");

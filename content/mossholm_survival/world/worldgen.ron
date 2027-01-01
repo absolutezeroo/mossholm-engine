@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 26,
+    version: 27,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -504,6 +504,8 @@
         banks: [],
         ramp: 7,
         fall_from: 4,
+        // Slow rivers wind: where they go down by nothing, from a width on, as far as `reach` blocks to each side.
+        meander: (reach: 18.0, width_from: 9.0),
         // Rivers at least this wide are drawn wider from very far, not to blink.
         shown_from: 6.0,
         // The shores of the lakes the land holds: `uneven` blocks of a noise make bays and islets.
