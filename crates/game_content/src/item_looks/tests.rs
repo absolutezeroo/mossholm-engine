@@ -175,9 +175,12 @@ fn what_is_never_seen_is_told() {
             .iter()
             .map(|(name, drawn)| ((*name).to_owned(), look(drawn.clone())));
         let mut told = check_item_looks(&looks.collect(), &items);
+        // The whole of a name: that of another item may begin with it.
+        let asked =
+            [tool.name.as_str(), block.name.as_str(), "mod:gone"].map(|name| format!("`{name}`"));
         told.retain(|line| {
             let (Ok(line) | Err(line)) = line;
-            line.contains(&tool.name) || line.contains(&block.name) || line.contains("mod:gone")
+            asked.iter().any(|name| line.contains(name))
         });
         told
     };

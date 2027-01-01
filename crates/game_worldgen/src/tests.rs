@@ -262,10 +262,11 @@ fn the_layers_of_a_biome_lie_under_its_top() {
     let (sand, dirt) = (id("sand"), id("dirt"));
     // Around the surface of a few places well inside the biome, then those of the test above.
     let inside = (0..2_000)
-        .map(|i| generator.estimate(i * 37 - 30_000, i * -53 + 40_000))
-        .zip(0..)
-        .filter(|(at, _)| at.biome == Biome(0) && at.surface > generator.sea_level + 8)
-        .map(|(at, i): (_, i32)| BlockPos::new(i * 37 - 30_000, at.surface, i * -53 + 40_000))
+        // Never past the world's border, where all is air.
+        .map(|i| (i * 31 - 30_000, i * -29 + 30_000))
+        .map(|(x, z)| (generator.estimate(x, z), x, z))
+        .filter(|(at, ..)| at.biome == Biome(0) && at.surface > generator.sea_level + 8)
+        .map(|(at, x, z)| BlockPos::new(x, at.surface, z))
         .map(|at| at.split().0)
         .take(3);
     let others = [ChunkPos::new(-31, 0, 7), ChunkPos::new(3, 1, -9)];

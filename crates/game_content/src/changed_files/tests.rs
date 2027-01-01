@@ -302,6 +302,10 @@ fn two_files_that_disagree_are_refused_unless_one_needs_the_other() {
         blows.iter().map(|blow| blow.speed).collect::<Vec<_>>()
     };
     assert_eq!(blows("(speed: 4)", "( speed: 4, )"), [1, 4]);
+    assert_eq!(
+        blows("(speed: 4, steps: 2)", "(speed: 4, steps: 2,),"),
+        [1, 4]
+    );
     assert_eq!(blows("(speed: 1)", "(speed: 1)"), [1, 1]);
     assert_eq!(blows("(speed: 4), (speed: 4)", "(speed: 4)"), [1, 4, 4]);
     assert_eq!(blows("(speed: 4)", "(speed: 4), (speed: 4)"), [1, 4, 4]);

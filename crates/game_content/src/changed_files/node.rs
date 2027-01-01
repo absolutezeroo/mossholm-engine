@@ -72,15 +72,17 @@ impl<'t> Node<'t> {
                 let fields = parse_ron_borrowed::<Fields<'t>>(text);
                 return fields.map_or_else(|_| Self::value(from), |fields| fields.node(from));
             }
-            Some(b'{') => parse_ron_borrowed::<Entries<'t>>(text)
-                .ok()
-                .map(|Entries(entries)| {
-                    let entry = |(name, value): (&'t RawValue, &'t RawValue)| {
-                        let text = name.trim().get_ron();
-                        (Piece { text, file }, Self::read(value, file))
-                    };
-                    Holds::Map(entries.into_iter().map(entry).collect())
-                }),
+            Some(b'{') => {
+                parse_ron_borrowed::<RawEntries<'t>>(text)
+                    .ok()
+                    .map(|RawEntries(entries)| {
+                        let entry = |(name, value): (&'t RawValue, &'t RawValue)| {
+                            let text = name.trim().get_ron();
+                            (Piece { text, file }, Self::read(value, file))
+                        };
+                        Holds::Map(entries.into_iter().map(entry).collect())
+                    })
+            }
             Some(b'[') => parse_ron_borrowed::<Vec<&'t RawValue>>(text)
                 .ok()
                 .map(|all| Holds::List(all.into_iter().map(|one| Self::read(one, file)).collect())),
@@ -410,17 +412,27 @@ impl<'t> Node<'t> {
         quoted(name.from.text)
     }
 
-    /// It as text, the same for two that are written alike but for spaces, or for the way a number is.
+    /// It as text, the same for two that are written alike but for spaces, a comma after the last entry, or the way a number
+    /// is.
     fn text(&self) -> String {
         if let Ok(number) = self.from.text.parse::<f64>() {
             return number.to_string();
         }
         let mut inside = false;
-        let is_kept = |letter: &char| {
-            inside ^= *letter == '"';
-            inside || !letter.is_whitespace()
-        };
-        self.from.text.chars().filter(is_kept).collect()
+        let mut text = String::with_capacity(self.from.text.len());
+        for letter in self.from.text.chars() {
+            inside ^= letter == '"';
+            if !inside {
+                if letter.is_whitespace() {
+                    continue;
+                }
+                if matches!(letter, ')' | ']' | '}') && text.ends_with(',') {
+                    text.pop();
+                }
+            }
+            text.push(letter);
+        }
+        text
     }
 }
 
@@ -492,25 +504,25 @@ impl<'de: 't, 't> Deserialize<'de> for Fields<'t> {
 }
 
 /// The entries of a map, none of them read.
-struct Entries<'t>(Vec<(&'t RawValue, &'t RawValue)>);
+struct RawEntries<'t>(Vec<(&'t RawValue, &'t RawValue)>);
 
-impl<'de: 't, 't> Deserialize<'de> for Entries<'t> {
+impl<'de: 't, 't> Deserialize<'de> for RawEntries<'t> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct Each;
 
         impl<'de> Visitor<'de> for Each {
-            type Value = Entries<'de>;
+            type Value = RawEntries<'de>;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str("`{name: value, ..}`")
             }
 
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Entries<'de>, A::Error> {
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawEntries<'de>, A::Error> {
                 let mut entries = Vec::new();
                 while let Some(entry) = map.next_entry()? {
                     entries.push(entry);
                 }
-                Ok(Entries(entries))
+                Ok(RawEntries(entries))
             }
         }
 

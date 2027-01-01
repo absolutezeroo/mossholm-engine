@@ -75,7 +75,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`,
-  `content/examples_hands/item_changes/hardier_wood.ron`, the `former_names` of `content/examples_hands/pack.ron`
+  `content/examples_hands/item_changes/hardier_wood.ron`, the former names of `content/examples_hands/pack.ron`
 - **Holes**: `MS-36`
 
 ### What flies
@@ -150,7 +150,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Containers, and stacks lying in the world
 
 - **Files**: `lying`
-- **Data**: the `container` component, `holds` and `lies` of an item: whether a worn one supplies what is thrown (`supplies`), how long it stays, what it survives, how long after a throw
+- **Data**: the `container` component, `holds` and `lies` of an item: whether a worn one supplies what is thrown (`supplies`), how long it stays, what it survives, whether blocks gather it (`gathered`), how long after a throw
   and from how far it is picked up, how it falls, floats, bounces and slides, and how near two alike join. In the code: how many go or
   are read again in a tick.
 - **Other packs**: say again how stacks lie, item by item or for all.
@@ -160,7 +160,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
   refused is asked about again (2 s), and how many are in a tick (64). No script is asked about the blocks that gather
   stacks, by decision: they do it with nobody near, for as long as something lies there. They are told which to leave, all those
-  of an item (`gathered` of `lies`) or one (`ground.set_gathered`). Once in a container a stack is anybody's:
+  of an item (in its file, see the data) or one (`ground.set_gathered`). Once in a container a stack is anybody's:
   `containers.on_taking` cannot read what is kept on the one it is about. Nor is anybody asked of what a death leaves.
 - **Shown**: the turn, the height and the sounds of what lies, by packs.
 - **Kept**: stacks belong to the cell or the chunk, not to the pack. The `source` of one is not saved; that no block gathers it is.
@@ -186,7 +186,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `containers.craft`; asked before a player makes one with `items.on_crafting`, where `items.refuse` keeps it from being made, and heard with `items.on_crafted` once it is.
   What a block gives is changed with `items.on_block_gives`, what a creature leaves with `items.on_creature_gives`, both by
   `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script changes a
-  table, nor reads the `drops` of a block or what an entry asks, only that it asks something.
+  table, nor reads what the file of a block says it gives or what an entry asks, only that it asks something.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays. No world keeps the name of a recipe, a
   table or a group, so `former_names` has none: after a rename, a file of another pack that names the old one is refused at the
@@ -288,7 +288,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   has of a renamed gauge of its own stays (`creature_gauges`), and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
-- **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
+- **Example**: the game's own boss (`content/mossholm_survival/creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `content/mossholm_survival/scripts/elder.luau`), `content/examples_creatures` (its changes of creatures: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
 - **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`
 
 ### Small life

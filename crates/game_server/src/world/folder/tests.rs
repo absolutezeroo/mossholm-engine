@@ -1055,16 +1055,18 @@ fn a_world_whose_fragments_no_longer_load_names_their_packs() {
         &registry,
         &FRAGMENT.replace(
             "ground: [\"mossholm_survival:grass_block\"]",
-            "ground: [\"mossholm_survival:coarse_dirt\"]",
+            "ground: [\"mossholm_survival:amethyst_block\"]",
         ),
     );
     assert!(modded.merged.is_ok());
+    let base = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
+    assert!(!base.contains("amethyst_block"), "take another one");
     let temp = TempDir::new("world", "fragments-gone");
     drop(open(&temp.0, &default_seed(3), &modded, &registry).unwrap());
     let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .copied()
-        .filter(|(name, _)| *name != "coarse_dirt.ron")
+        .filter(|(name, _)| *name != "amethyst_block.ron")
         .collect();
     let without = game_content::test_support::shipped_with(&files)
         .unwrap()

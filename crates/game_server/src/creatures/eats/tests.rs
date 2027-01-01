@@ -45,7 +45,7 @@ fn one_that_breaks_a_block_waits_for_it() {
         r#"(body: "cow", gauges: {"hunger": (max: 100, start: 10, changes: [])},
             does: [
                 (name: "dig", rank: 1, when: gauge(name: "hunger", under: 30), again_s: 3600,
-                    do: go_to(blocks: ["oak_planks"], within: 8, beside: true),
+                    do: go_to(blocks: ["oak_planks"], within: 6, beside: true),
                     then: [breaks(blocks: ["oak_planks"], most: 2), adds(gauge: "hunger", amount: 30)]),
                 (name: "wait", do: stand(s: 1)),
             ])"#,
@@ -56,8 +56,12 @@ fn one_that_breaks_a_block_waits_for_it() {
             .blocks
             .id_of("mossholm_survival:oak_planks")
             .unwrap();
-        for y in 0..3 {
-            world.set_block(BlockPos::new(4, y, 0), planks);
+        // All around it: it looks at places drawn, and one that finds none rests as long as one that is done.
+        let is_wall = |x: i32, z: i32| x.abs().max(z.abs()) == 4;
+        for (x, z) in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
+            for y in (0..3).filter(|_| is_wall(x, z)) {
+                world.set_block(BlockPos::new(x, y, z), planks);
+            }
         }
         let mut creatures = Creatures::default();
         let id = shipped.put(&mut creatures, &world, "digger", 0, 0);
@@ -83,7 +87,10 @@ fn one_that_breaks_a_block_waits_for_it() {
             panic!("{asked:?}");
         };
         assert_eq!((work.by, work.does), (id, crate::edit::WorksOn::Breaks));
-        let cells = [0, 1].map(|y| (BlockPos::new(4, y, 0), planks));
+        // As high as it is, in the column it came to.
+        let (at, _) = work.cells[0];
+        assert!(is_wall(at.x, at.z), "{at:?}");
+        let cells = [0, 1].map(|y| (BlockPos::new(at.x, y, at.z), planks));
         assert_eq!(work.cells, cells);
         gauge((&creatures, &shipped.kinds), id, HUNGER).unwrap()
     };

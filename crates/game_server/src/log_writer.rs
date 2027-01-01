@@ -126,13 +126,19 @@ fn install(out: impl Write + Send + 'static, room: Room) -> io::Result<LogQueue>
     Ok(queue)
 }
 
+/// What compiles and runs the mods' scripts tells each rewriting of each instruction at `trace`: gigabytes, before the
+/// first tick, on the thread that starts the server. A more precise directive of the `log_filter` setting
+/// (`cranelift=trace`) brings it back, a plain level does not.
+const SCRIPT_RUNTIME_LOG_FILTER: &str = "cranelift=info,wasmtime=info";
+
 /// For `LogPlugin::filter`: Bevy's default directives, the network library's
-/// (`game_net::LIGHTYEAR_LOG_FILTER`), then `configured` (the `log_filter` setting). For one
+/// (`game_net::LIGHTYEAR_LOG_FILTER`), the script runtime's, then `configured` (the `log_filter` setting). For one
 /// target the later directive wins.
 pub fn filter(configured: &str) -> String {
     [
         LogPlugin::default().filter.as_str(),
         game_net::LIGHTYEAR_LOG_FILTER,
+        SCRIPT_RUNTIME_LOG_FILTER,
         configured,
     ]
     .join(",")

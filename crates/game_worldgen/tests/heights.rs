@@ -134,14 +134,14 @@ fn far_climates_hardly_touch() {
 /// beside or under it.
 #[test]
 fn rivers_of_the_heights_stand_still() {
-    /// Reaches looked at of each kind, no two nearer than `APART` blocks.
+    /// Reaches looked at of each kind, no two of one nearer than `APART` blocks.
     const REACHES: usize = 12;
     const APART: i32 = 2_000;
     let world = world();
     let courses = world.generator.courses().unwrap();
     let most = |of: &dyn Fn(&Reach) -> i32| {
         let mut reaches: Vec<Reach> = courses.reaches().to_vec();
-        reaches.sort_by_key(|reach| (-of(reach), reach.from.node));
+        reaches.sort_by_cached_key(|reach| (-of(reach), reach.from.node));
         let mut chosen: Vec<Reach> = Vec::new();
         for reach in reaches {
             let near = |other: &Reach| {
@@ -154,14 +154,17 @@ fn rivers_of_the_heights_stand_still() {
         }
         chosen
     };
+    let uplift = world.field("uplift");
+    let raised_by = |reach: &Reach| uplift.at(reach.from.x, reach.from.z);
     let highest = most(&|reach| reach.from.level);
+    // Not the same: the middle of a wide land is as high, and no uplift made it so.
+    let raised = most(&|reach| (raised_by(reach) * LEVEL_PARTS as f32) as i32);
     let falling = most(&|reach| reach.from.level - reach.to.level);
     let level = |parts: i32| parts.div_euclid(LEVEL_PARTS);
-    let uplift = world.field("uplift");
-    let raised = |reach: &&Reach| uplift.at(reach.from.x, reach.from.z) > 20.0;
-    let raised = highest.iter().filter(raised).count();
-    assert!(raised > REACHES / 2, "{raised} on the raised land");
-    for (place, reaches) in [("high", highest), ("falling", falling)] {
+    let uplifts: Vec<f32> = raised.iter().map(raised_by).collect();
+    let count = uplifts.iter().filter(|&&by| by > 20.0).count();
+    assert!(count > REACHES / 2, "raised by {uplifts:?}");
+    for (place, reaches) in [("high", highest), ("raised", raised), ("falling", falling)] {
         let mut wet = 0;
         for reach in reaches {
             let mut cells = Cells::of(&world.generator, &world.registry);
