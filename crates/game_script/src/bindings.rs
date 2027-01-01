@@ -16,5 +16,6 @@ pub use mossholm_script::api::types::{
     FluidsPutCommand, FluidsTakeCommand, Given, GroundStack, Ingredient, InnerStack,
     ItemsGiveMoreCommand, LabelLine, ListsAllowCommand, ListsCreateCommand, ListsDropCommand,
     ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, ModsSendCommand, PlayersTellCommand,
-    Pos, Recipe, ScreensShowListCommand, Stack, TransactionsOpenCommand, WornStack,
+    Pos, ProjectilesLaunchCommand, Recipe, ScreensShowListCommand, Stack, TransactionsOpenCommand,
+    WornStack,
 };

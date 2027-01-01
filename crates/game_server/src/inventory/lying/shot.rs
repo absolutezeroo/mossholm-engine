@@ -238,7 +238,7 @@ impl ItemSystem<'_, '_> {
         let (chunk, slot) = aloft.at;
         floor.lying.landed(aloft.at);
         let to = body.cell().chunk();
-        let mut there = Some((chunk, slot)).filter(|_| to == chunk);
+        let mut there = (to == chunk).then_some((chunk, slot));
         if there.is_none() && world.chunk(to).is_some() {
             let place = floor.slot(to, items, &mut self.saves);
             there = place.and_then(|place| {
