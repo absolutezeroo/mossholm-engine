@@ -1,5 +1,6 @@
-"""The pictures of the items of the pack `examples_hands`, 32 x 32 each: `assets/textures/items/<name>.png`. As every
-picture held in a hand, each has its grip at the lower left and its head at the upper right.
+"""The pictures of the items of the pack `examples_hands`, 32 x 32 each, but the augers
+(`tools/pixel_art/art/auger.py`): `assets/textures/items/<name>.png`. As every picture held in a
+hand, each has its grip at the lower left and its head at the upper right.
 
 Ours, drawn pixel by pixel from the rules below with palettes of our own; nothing is copied.
 Usage: python tools/item_pictures/hands.py
@@ -14,8 +15,6 @@ WOOD = ("#3f2a18", "#7a5230", "#9c6d42")
 STEEL = ("#2b3138", "#7f8b96", "#b9c4cc")
 BRASS = ("#5c4312", "#b98a2e", "#ecca74")
 RUBBER = ("#5a1f1f", "#a83a34", "#d9695c")
-GLOW = ("#2a2f5c", "#6f7fd8", "#c3ccff")
-GLOW_THREAD = ("#4a2a66", "#a974e0", "#e6ccff")
 THREAD = ("#6f7280", "#c9ccd6", "#f2f3f7")
 
 
@@ -27,29 +26,6 @@ def along(x, y):
     """How far the pixel (from the upper left) is along the diagonal from the grip to the head, 0 to 31, and how far
     it is to its upper left side, in halves of a pixel."""
     return (x + SIDE - 1 - y) / 2, x - (SIDE - 1 - y)
-
-
-def auger(x, y):
-    """A handle across, a shaft, and a bit whose thread turns around it."""
-    far, side = along(x, y)
-    if 3 <= far <= 6 and abs(side) <= 12:
-        return WOOD, -side
-    if 5 < far <= 17 and abs(side) <= 2:
-        return STEEL, -side
-    if 17 < far <= 29:
-        wide = 7 if int(far) % 4 < 2 else 3
-        if abs(side) <= min(wide, (30 - far) * 2):
-            return (BRASS if wide == 7 else STEEL), -side
-    return None
-
-
-def auger_improved(x, y):
-    """The same, of a brighter metal: what an auger that carries an improvement looks like."""
-    here = auger(x, y)
-    if here is None:
-        return None
-    of, lit = here
-    return {STEEL: GLOW, BRASS: GLOW_THREAD}.get(of, of), lit
 
 
 def stake(x, y):
@@ -100,7 +76,7 @@ def snare_wand(x, y):
     return None
 
 
-ITEMS = {"auger": auger, "auger_improved": auger_improved, "stake": stake, "javelin": javelin,
+ITEMS = {"stake": stake, "javelin": javelin,
          "bouncer": bouncer, "buckler": buckler, "snare_wand": snare_wand}
 
 

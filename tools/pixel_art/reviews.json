@@ -1,0 +1,34 @@
+{
+  "arrow": {
+    "notes": "Broad head with a lit edge and a dark one, two feathers each with its shade; reads at slot size.",
+    "picture": "853cf3a140ee95d9fc50b193f4317aee9cbb4f6c54354c017e097b7a19f2e42f"
+  },
+  "auger": {
+    "notes": "The bar was cut by the edge and the thread was loose bits: whole bar, two turns that slant round the shaft.",
+    "picture": "0198e367bfe3887e1873c63cbc2857f379fb72e1210466985ea67595b0963cf8"
+  },
+  "auger_improved": {
+    "notes": "The same drawing in two brighter ramps; told from the plain one at slot size.",
+    "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
+  },
+  "bow": {
+    "notes": "The string was lost on pale ground: darker. Recurved tips, leather grip, one light along the limbs.",
+    "picture": "5efe9e6ec49a3caf7f6594763d43d2a1bd96915b42f302060dbaa5ffe6d6e910"
+  },
+  "bow_pulled_1": {
+    "notes": "The string was made of stairs: runs of 2 and 1 now. The feathers hung loose: against the shaft, and clear of the string.",
+    "picture": "671ca97f65ec908757d9db6cb08e11f6aaa10e39709ce292ffd39c7dbbc8b6db"
+  },
+  "bow_pulled_2": {
+    "notes": "Bits of outline hung under the limbs, and the feathers thickened the string where they met: both removed. Runs of 2.",
+    "picture": "7c283aa6252724b0de331cb7a0d2ec1d0a22cef60f3327654556a119439ebfb0"
+  },
+  "bow_pulled_3": {
+    "notes": "Bits of outline hung under the limbs: removed. The string goes by runs of 4, limbs bent the most.",
+    "picture": "c6500d16f4131e3da65f615235a3d10a5540f7259c69689dd39624f18fa29657"
+  },
+  "wooden_hammer": {
+    "notes": "First head was short and fat and read as a stump, its handle's end floated, then its grooves did not show: longer barrel, lit end with rings, deeper grooves with a lit lip.",
+    "picture": "cc79960f4d08e1d2f05867348a833f8c31d942b24a4d3ff9724258501f9336bb"
+  }
+}
