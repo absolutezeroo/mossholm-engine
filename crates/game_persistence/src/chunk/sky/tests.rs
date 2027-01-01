@@ -16,7 +16,7 @@ fn mask(rows: [u32; 32]) -> ColumnMask {
 }
 
 fn at(x: i32, y: i32, z: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, y, z)).unwrap()
+    ChunkKey::main(ChunkPos::new(x, y, z)).unwrap()
 }
 
 fn row(columns: u32, generated: u32) -> SkyRow {
@@ -83,7 +83,7 @@ fn a_column_runs_from_its_chunk_to_the_worlds_top() {
     let (first, last) = column_from(at(3, -5, -7));
     assert_eq!(first, at(3, -5, -7).get());
     assert_eq!(last, at(3, 15, -7).get());
-    assert!(ChunkKey::of(ChunkPos::new(3, 16, -7)).is_none());
+    assert!(ChunkKey::main(ChunkPos::new(3, 16, -7)).is_none());
     // Every key between is a chunk of that column.
     for raw in first..=last {
         let pos = ChunkKey::from_raw(raw).unwrap().pos();

@@ -1338,8 +1338,8 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`chunk::fluid`** `crates/game_persistence/src/chunk/fluid.rs`: What the blocks that keep a fluid hold (ADR 0098, migration `20261228120000_block_fluid`): one row a cell.
   - uses: `game_voxel::spatial::coords`, `chunk::key`
   - used by: `batch`, `database::chunks`, `writer::load`, `game_server::world::block_fluid`, `game_server::world::save::record`, `game_server::world::save::rows`
-- **`chunk::key`** `crates/game_persistence/src/chunk/key.rs`: `ChunkKey`: a chunk's row key, its position packed into one non-negative integer.
-  - uses: `game_voxel::spatial::coords`, `error`
+- **`chunk::key`** `crates/game_persistence/src/chunk/key.rs`: `ChunkKey` and `ColumnKey`: a chunk's and a chunk column's row keys, the realm and the position packed into one non-negative integer.
+  - uses: `game_voxel::spatial::coords`, `error`, `realm`
   - used by: `chunk::batch`, `chunk::data`, `chunk::fluid`, `chunk::sky`, `chunk::surface`, `chunk::timed`, `chunk::work`, `creature`, `database::chunks`, `database::creatures`, `database::items`, `database::rewrite` and 24 more
 - **`chunk::sky`** `crates/game_persistence/src/chunk/sky.rs`: A chunk's stored sky columns (ADR 0042, amendment of the open sky; migration `20261220120000_chunk_sky`): `SkyRow`, written by a tick (`SkyWrite` in `crate::TickBatch::sky`) and read for a chunk column by `crate::ChunkLoads::load_sky`.
   - uses: `game_voxel::chunk::columns`, `game_voxel::spatial::coords`, `chunk::key`, `error`
@@ -1393,7 +1393,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a commit, a backup, or a world's creation or deletion where a test process can die exactly, to check that what is left is whole whatever the moment (after a tick: a whole prefix of the ticks).
   - used by: `database::rewrite`, `database::tick`, `kill_harness`, `probe::backup`, `game_server::world::folder`, `game_server::world::label`, `game_server::world::store`, `game_server::world::store::copying`
 - **`item`** `crates/game_persistence/src/item.rs`: Items in the world database (ADR 0024): the stacks each owner holds and what a tick did to them (`ItemOp`, `item/batch.rs`).
-  - uses: `game_voxel::names`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::item`, `game_protocol::player`, `chunk::key`, `error`
+  - uses: `game_voxel::names`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::item`, `game_protocol::player`, `chunk::key`, `error`, `realm`
   - used by: `database::items`, `database::rename`, `item::batch`, `item::load`, `item::lying`, `item::owed`, `player::mode`, `probe::stacks`, `writer::load::container`, `writer::load::lying`, `writer::load::player`, `game_server::inventory` and 26 more
 - **`item::batch`** `crates/game_persistence/src/item/batch.rs`: What one server tick did to items (the item part of `crate::TickBatch`, ADR 0024): the operations in the order the server applied them.
   - uses: `game_voxel::names`, `game_protocol::item`, `item`
@@ -1446,6 +1446,8 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `game_server::opening::check`, `game_server::opening::missing_content`, `game_server::opening::missing_content::backup`, `game_server::opening::missing_content::error`, `game_server::opening::new_land`, `game_server::opening::spawn_repair`, `game_server::world::folder`, `game_server::world::label`, `game_server::world::store`, `game_server::world::store::copying`
 - **`probe::stacks`** `crates/game_persistence/src/probe/stacks.rs`: How large the stacks of a world are and who holds them, for a check of what other packs would make of them: read only, by item, never a stack's data.
   - uses: `game_protocol::item`, `error`, `item`, `probe`
+- **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
+  - used by: `chunk::key`, `item`, `writer::load::player`
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
   - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `creature`, `error`, `item::owed`, `meta`, `mod_data`
   - used by: `database`, `database::rename`, `database::rewrite`, `error`, `probe`, `writer`, `game_server::cheats`, `game_server::inventory::ids`, `game_server::opening::check`, `game_server::opening::database`, `game_server::opening::missing_content::removal`, `game_server::opening::prefill` and 9 more
@@ -1469,7 +1471,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`writer::load::manual`** `crates/game_persistence/src/writer/load/manual.rs`: Player loads answered by hand (feature `test-support`, for other crates' tests): a `PlayerLoads` whose requests a test takes and answers itself, so that a join can be held loading for as many ticks as wanted, answered with any outcome, or given up.
   - uses: `player`, `writer::load`, `writer::load::player`
 - **`writer::load::player`** `crates/game_persistence/src/writer/load/player.rs`: Player loads (step S4c-3 of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design"): an identity's player, session and saved state, read on the chunk readers' queue (the reader lane), never on the writer, so a join never waits behind queued writes.
-  - uses: `game_protocol::player`, `error`, `item`, `item::load`, `permission`, `player`, `player::cooldown`, `player::gauge`, `player::mode`, `player::status`, `writer::load`
+  - uses: `game_protocol::player`, `error`, `item`, `item::load`, `permission`, `player`, `player::cooldown`, `player::gauge`, `player::mode`, `player::status`, `realm`, `writer::load`
   - used by: `writer::load`, `writer::load::container`, `writer::load::creatures`, `writer::load::lying`, `writer::load::manual`, `game_server::joining::join`, `game_server::joining::join::steps`, `game_server::world::database`
 
 ## game_script

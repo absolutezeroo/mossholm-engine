@@ -38,7 +38,7 @@ const KEYS: usize = 10_000;
     reason = "a small index; positions near the origin are in the world"
 )]
 fn key(index: usize) -> ChunkKey {
-    ChunkKey::of(position(i32::try_from(index).expect("small"))).expect("in the world")
+    ChunkKey::main(position(i32::try_from(index).expect("small"))).expect("in the world")
 }
 
 /// The worst case of an edited chunk: 16 block kinds at random over the whole chunk (4 bits a

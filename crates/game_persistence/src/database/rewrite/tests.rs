@@ -456,7 +456,7 @@ fn a_rewrite_deletes_the_stored_surface_of_its_chunk_columns() {
         let columns: Vec<ColumnKey> = [0, 1, 5]
             .into_iter()
             .map(|x| ColumnKey::of_chunk(key(x)))
-            .chain(ColumnKey::of(40, 40))
+            .chain(ColumnKey::main(40, 40))
             .collect();
         commit(
             &db,
@@ -500,7 +500,7 @@ fn a_rewrite_deletes_the_stored_surface_of_its_chunk_columns() {
         db.rewrite(&rewrite).await.unwrap();
         let mut kept = vec![
             ColumnKey::of_chunk(key(1)).get(),
-            ColumnKey::of(40, 40).unwrap().get(),
+            ColumnKey::main(40, 40).unwrap().get(),
         ];
         kept.sort_unstable();
         assert_eq!(surface_columns(&db).await, kept);

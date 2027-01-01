@@ -23,6 +23,7 @@ pub use data::{CellWrite, MAX_CELL_DATA_LEN, StoredCellData};
 pub(crate) use fluid::fluid_from_db;
 pub use fluid::{FluidRecord, FluidWrite, MAX_FLUID_NAME_LEN, StoredFluids};
 pub use key::{ChunkKey, ColumnKey};
+pub(crate) use key::{PACKED_BITS, packed, unpacked};
 pub(crate) use sky::{MASK_BYTES, column_from, mask_from_db, mask_to_db};
 pub use sky::{SkyRow, SkyWrite};
 pub(crate) use surface::{MAX_SURFACE_BYTES, check_entries, entries_from_db, entries_to_db};

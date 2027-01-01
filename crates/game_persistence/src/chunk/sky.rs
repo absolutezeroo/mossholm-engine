@@ -49,11 +49,11 @@ pub(crate) fn mask_from_db(bytes: &[u8]) -> Result<ColumnMask, DbError> {
 }
 
 /// The keys of chunk `chunk`'s column from it up to the world's top, as an inclusive range of
-/// stored values (`ChunkKey`'s `y` is its lowest field, so they are consecutive).
+/// stored values (a `ChunkKey`'s `y` is its lowest field, so they are consecutive).
 pub(crate) fn column_from(chunk: ChunkKey) -> (i64, i64) {
     let pos = chunk.pos();
     let top = ChunkPos::new(pos.x, top_layer(), pos.z);
-    let last = ChunkKey::of(top).map_or(chunk.get(), ChunkKey::get);
+    let last = ChunkKey::of(chunk.realm(), top).map_or(chunk.get(), ChunkKey::get);
     (chunk.get(), last.max(chunk.get()))
 }
 

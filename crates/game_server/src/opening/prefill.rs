@@ -58,7 +58,7 @@ pub fn prefill_world(
     // Never overwrite a saved chunk: look every one up first (start-up, blocking).
     let mut missing = Vec::new();
     for &pos in &wanted {
-        let key = ChunkKey::of(pos).context("a cylinder chunk outside the world")?;
+        let key = ChunkKey::main(pos).context("a cylinder chunk outside the world")?;
         let saved = world
             .loads
             .0

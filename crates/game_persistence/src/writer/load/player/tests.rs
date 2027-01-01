@@ -154,6 +154,20 @@ fn a_player_load_answers_absent_found_or_corrupt() {
             ..
         })
     ));
+    // In a realm of its own: its place says nothing of the main one. Out of it, it is found again.
+    execute(&temp, "UPDATE player_state SET realm = 1 WHERE player = 1");
+    assert!(matches!(
+        load(&player_loads, dev(7)),
+        Err(DbError::Corrupt {
+            table: "player_state",
+            ..
+        })
+    ));
+    execute(&temp, "UPDATE player_state SET realm = 0 WHERE player = 1");
+    assert!(matches!(
+        load(&player_loads, dev(7)),
+        Ok(PlayerLookup::Found(_))
+    ));
     // A session the column accepts but no `u32` holds: corrupt too.
     execute(
         &temp,

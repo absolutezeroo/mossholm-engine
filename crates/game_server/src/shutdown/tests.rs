@@ -73,7 +73,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
     let (mut app, writer) = app_with_database(&temp, settings);
     // Another connection holds the write lock: the writer stalls on the tick below.
     let lock = WriteLock::hold(&temp.db());
-    let chunk = ChunkKey::of(ChunkPos::new(0, 0, 0)).unwrap();
+    let chunk = ChunkKey::main(ChunkPos::new(0, 0, 0)).unwrap();
     app.world_mut()
         .resource_mut::<WorldDatabase>()
         .0
@@ -135,7 +135,7 @@ fn the_loop_runs_one_update_per_tick() {
 /// A uniform checkpoint of chunk `x` at `revision`.
 fn checkpoint(x: i32, revision: u32) -> Checkpoint {
     Checkpoint {
-        chunk: ChunkKey::of(ChunkPos::new(x, 0, 0)).unwrap(),
+        chunk: ChunkKey::main(ChunkPos::new(x, 0, 0)).unwrap(),
         revision: ChunkRevision(revision),
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
         parts: None,

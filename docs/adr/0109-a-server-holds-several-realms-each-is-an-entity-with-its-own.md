@@ -130,8 +130,8 @@ Each leaves a game that plays as before or better, and is merged alone. R2 is mo
 
 | Step | What | What a player sees |
 |---|---|---|
-| R1 | `RealmId`, the keys, the migration (`realm`, its lands, `player_way`); the server always says "main" | nothing |
-| R2 | State moves to the main realm's entity, one domain a commit, from the lowest of `domain_order.txt` up; `Single<..>` stands for `Res<..>` until the domain handles several. Same tests before and after, no reference moves, the next waits for a green run | nothing |
+| R1 (written) | `RealmId`, the keys, the migration (`realm`, its lands, `player_way`); the server always says "main" | nothing |
+| R2 | State moves to the main realm's entity, one domain a commit, from the lowest of `domain_order.txt` up; a parameter of ours, that fails aloud, stands for `Res<..>` until the domain handles several. Same tests before and after, no reference moves, the next waits for a green run | nothing |
 | R3 | Players carry their realm: interest, sends, commands, saves. Two realms in the tests alone | nothing |
 | R4 | Realm files: generation (`land`, `flat`, `empty`), sky, spawns, rules; the shared column cache; an example pack | nothing yet |
 | R5 | The passage and the ways back; the client changes realm; `/realm` takes a player there and back | a second land, by command |

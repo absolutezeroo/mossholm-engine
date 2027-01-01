@@ -62,7 +62,7 @@ fn id(registry: &game_voxel::BlockRegistry, key: &str) -> BlockId {
 
 fn edit(pos: ChunkPos, revision: u32, index: u16, block: u16) -> JournalEdit {
     JournalEdit {
-        chunk: ChunkKey::of(pos).unwrap(),
+        chunk: ChunkKey::main(pos).unwrap(),
         revision: ChunkRevision(revision),
         local: LocalPos::from_index(index).unwrap(),
         block: BlockId(block),
@@ -176,7 +176,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         .unwrap()
     };
     let mixed_edit = |revision, local: LocalPos, block, second| JournalEdit {
-        chunk: ChunkKey::of(pos).unwrap(),
+        chunk: ChunkKey::main(pos).unwrap(),
         revision: ChunkRevision(revision),
         local,
         block,
@@ -483,7 +483,7 @@ fn a_sky_answer_is_retried_ignored_or_carried() {
         acquired(Some(Err(corrupt))),
         Acquired::Generated { sky, .. } if sky.rows.is_empty()
     ));
-    let read = vec![(ChunkKey::of(above).unwrap(), row)];
+    let read = vec![(ChunkKey::main(above).unwrap(), row)];
     assert!(matches!(
         acquired(Some(Ok(read))),
         Acquired::Generated { sky, .. } if sky.rows == vec![(above, row)]

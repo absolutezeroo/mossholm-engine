@@ -31,7 +31,7 @@ fn entry(index: u16, height: i16, block: u16) -> SurfaceEntry {
 }
 
 fn column(x: i32, z: i32) -> ColumnKey {
-    ColumnKey::of(x, z).unwrap()
+    ColumnKey::main(x, z).unwrap()
 }
 
 fn write(x: i32, z: i32, entries: Vec<SurfaceEntry>) -> SurfaceWrite {

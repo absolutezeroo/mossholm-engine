@@ -67,7 +67,7 @@ fn an_edited_saved_chunk_is_left_intact() {
     let worlds = TempDir::new("prefill", "edited");
     let (mut store, generator) = open(&worlds);
     let centre = spawn_feet(&generator).block().chunk();
-    let key = ChunkKey::of(centre).unwrap();
+    let key = ChunkKey::main(centre).unwrap();
     store
         .world
         .database
@@ -119,7 +119,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
         .0
         .call_blocking(Request::CommitTick(TickBatch {
             edits: vec![JournalEdit {
-                chunk: ChunkKey::of(beside).unwrap(),
+                chunk: ChunkKey::main(beside).unwrap(),
                 revision: ChunkRevision(1),
                 local: LocalPos::new(0, 0, 0).unwrap(),
                 block: BlockId(5),
@@ -131,7 +131,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
         .unwrap();
     assert!(prefill_world(&mut store.world, generator, 1, 0, 2).is_err());
     // Nothing written: the spawn chunk is still absent.
-    let key = ChunkKey::of(centre).unwrap();
+    let key = ChunkKey::main(centre).unwrap();
     assert_eq!(store.world.loads.0.load_blocking(key).unwrap(), None);
     store.closer.close().unwrap();
 }

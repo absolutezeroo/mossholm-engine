@@ -145,7 +145,7 @@ fn a_checkpoint_carries_every_layer_to_the_database_and_back() {
         ))
         .unwrap();
     let stored = loads
-        .load_blocking(ChunkKey::of(pos).unwrap())
+        .load_blocking(ChunkKey::main(pos).unwrap())
         .unwrap()
         .unwrap();
     let (cells, _) =
@@ -168,8 +168,8 @@ fn a_surface_row_is_confirmed_by_the_request_carrying_its_latest_row() {
     use game_persistence::{ColumnKey, SurfaceWrite};
 
     let messages = messages_with(chunk_x(0), 1, 0);
-    let column = ColumnKey::of(0, 0).unwrap();
-    let other = ColumnKey::of(1, 0).unwrap();
+    let column = ColumnKey::main(0, 0).unwrap();
+    let other = ColumnKey::main(1, 0).unwrap();
     let write = |column| SurfaceWrite::new(column, Vec::new()).unwrap();
     let mut saves = ChunkSaves::default();
     saves.record_surface([write(column)]);
@@ -234,7 +234,7 @@ fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
         Some(Request::CommitTick(batch)) => assert_eq!(
             batch.sky,
             vec![SkyWrite {
-                chunk: ChunkKey::of(pos).unwrap(),
+                chunk: ChunkKey::main(pos).unwrap(),
                 row: Some(row),
             }]
         ),
@@ -311,7 +311,7 @@ fn rows_of_timed_cells_ride_the_batch() {
         seed: 56,
     };
     let write = |record| TimedWrite {
-        chunk: ChunkKey::of(pos).unwrap(),
+        chunk: ChunkKey::main(pos).unwrap(),
         local,
         record,
     };
@@ -342,7 +342,7 @@ fn rows_of_timed_cells_ride_the_batch() {
     let batch = send(&mut saves, 7);
     assert_eq!(batch.timed, [write(Some(row))]);
     let release = TimedRelease {
-        chunk: ChunkKey::of(left).unwrap(),
+        chunk: ChunkKey::main(left).unwrap(),
         at: Some(9),
     };
     assert_eq!(batch.released, [release]);
@@ -375,7 +375,7 @@ fn the_last_write_of_a_creature_stands_for_those_before_it() {
     use game_persistence::{ChunkKey, CreatureKey, CreatureRecord, CreatureWrite};
 
     let chunk = |x| ChunkPos::new(x, 0, 0);
-    let key = |x| ChunkKey::of(chunk(x)).unwrap();
+    let key = |x| ChunkKey::main(chunk(x)).unwrap();
     let goes = |from: Vec<i32>, to: i32| CreatureWrite {
         key: CreatureKey::new(1).unwrap(),
         from: from.into_iter().map(key).collect(),

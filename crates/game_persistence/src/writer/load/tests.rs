@@ -624,7 +624,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
             std::thread::sleep(Duration::from_millis(1));
         }
     };
-    let [here, beside] = [-3, -2].map(|x| ChunkKey::of(ChunkPos::new(x, 1, 2)).unwrap());
+    let [here, beside] = [-3, -2].map(|x| ChunkKey::main(ChunkPos::new(x, 1, 2)).unwrap());
     let key = |key| CreatureKey::new(key).unwrap();
     let record = |x, saved, gauges: &[(&str, i32)]| CreatureRecord {
         kind: "ns:walker".to_owned(),
@@ -737,7 +737,7 @@ fn whom_a_creature_trusts_is_read_with_it() {
         writer,
         ..
     } = open_world(&temp, DbSettings::default());
-    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let here = ChunkKey::main(ChunkPos::new(1, 0, 0)).unwrap();
     let trust = |player, value| StoredTrust {
         player: PlayerId::new(player).unwrap(),
         value,
@@ -868,7 +868,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
         gathered: left.map(|_| false),
     };
     let write = |chunk, item, place| LyingWrite {
-        chunk: ChunkKey::of(chunk).unwrap(),
+        chunk: ChunkKey::main(chunk).unwrap(),
         item,
         place,
     };
@@ -883,7 +883,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     commit(&mut client, batch);
     let load = |chunk| {
         let mut pending = loads
-            .try_load_lying(ChunkKey::of(chunk).unwrap())
+            .try_load_lying(ChunkKey::main(chunk).unwrap())
             .expect("queued");
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -943,7 +943,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     assert_eq!(found(here), []);
     assert_eq!(found(beside), [(ids[0], 0, Some(at(9, Some(60))))]);
     let chunks = client.lying_chunks_blocking().unwrap();
-    assert_eq!(chunks, [ChunkKey::of(beside).unwrap()]);
+    assert_eq!(chunks, [ChunkKey::main(beside).unwrap()]);
     drop(client);
     writer.shutdown().unwrap();
 }
@@ -958,7 +958,7 @@ fn what_lasts_on_a_creature_is_read_with_it() {
         writer,
         ..
     } = open_world(&temp, DbSettings::default());
-    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let here = ChunkKey::main(ChunkPos::new(1, 0, 0)).unwrap();
     let status = |status: &str, times, left| StoredStatus {
         status: status.to_owned(),
         times,
@@ -1058,7 +1058,7 @@ fn the_traits_of_a_creature_are_those_of_its_birth() {
         writer,
         ..
     } = open_world(&temp, DbSettings::default());
-    let here = ChunkKey::of(ChunkPos::new(1, 0, 0)).unwrap();
+    let here = ChunkKey::main(ChunkPos::new(1, 0, 0)).unwrap();
     let read = |name: &str, value| StoredTrait {
         name: name.to_owned(),
         value,

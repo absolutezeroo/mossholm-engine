@@ -87,7 +87,7 @@ fn committed(id: u64, saved: &[(ChunkPos, u32)]) -> Reply {
             saved
                 .iter()
                 .map(|&(pos, revision)| SavedChunk {
-                    chunk: ChunkKey::of(pos).unwrap(),
+                    chunk: ChunkKey::main(pos).unwrap(),
                     revision: ChunkRevision(revision),
                 })
                 .collect(),
@@ -333,7 +333,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         work: _,
         held: _,
     } = loads
-        .load_blocking(ChunkKey::of(pos).unwrap())
+        .load_blocking(ChunkKey::main(pos).unwrap())
         .unwrap()
         .unwrap();
     assert_eq!(revision, ChunkRevision(2));

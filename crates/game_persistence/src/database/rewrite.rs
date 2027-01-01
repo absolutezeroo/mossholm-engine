@@ -89,7 +89,7 @@ where
         ..ChunkKeyPage::default()
     };
     for value in raw {
-        match ChunkKey::from_raw(value) {
+        match ChunkKey::main_from_raw(value) {
             Some(key) => page.keys.push(key),
             None => page.invalid.push(value),
         }

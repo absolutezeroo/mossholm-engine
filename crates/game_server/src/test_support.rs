@@ -303,7 +303,7 @@ pub(crate) fn uniform_checkpoint(
     block: BlockId,
 ) -> Checkpoint {
     Checkpoint {
-        chunk: ChunkKey::of(pos).unwrap(),
+        chunk: ChunkKey::main(pos).unwrap(),
         revision,
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(block)).unwrap(),
         parts: None,

@@ -43,7 +43,7 @@ fn a_client_edit_is_saved_in_the_world_database() {
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
 
     let stored = loads
-        .load_blocking(ChunkKey::of(chunk).unwrap())
+        .load_blocking(ChunkKey::main(chunk).unwrap())
         .unwrap()
         .unwrap();
     let storage = stored.blob.decode().unwrap();
@@ -295,10 +295,10 @@ fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
         .0
         .clone();
     let rows = loads
-        .load_sky_blocking(ChunkKey::of(chunk).unwrap())
+        .load_sky_blocking(ChunkKey::main(chunk).unwrap())
         .unwrap();
     let (key, row) = rows.first().copied().expect("the chunk's sky row");
-    assert_eq!(key, ChunkKey::of(chunk).unwrap());
+    assert_eq!(key, ChunkKey::main(chunk).unwrap());
     let (_, local) = block.split();
     assert!(!row.columns.contains(local.x(), local.z()), "opened now");
     assert!(
@@ -542,7 +542,7 @@ fn the_players_are_told_once_when_the_world_stops_saving() {
 
     // A tick the database refuses halts its journal: the next real one halts the saves.
     let twice = Checkpoint {
-        chunk: ChunkKey::of(ChunkPos::new(0, 0, 0)).unwrap(),
+        chunk: ChunkKey::main(ChunkPos::new(0, 0, 0)).unwrap(),
         revision: ChunkRevision(1),
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
         parts: None,

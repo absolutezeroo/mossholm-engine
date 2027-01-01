@@ -297,7 +297,7 @@ pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
         None => Some(None),
     };
     Some(Checkpoint {
-        chunk: ChunkKey::of(*pos)?,
+        chunk: ChunkKey::main(*pos)?,
         revision: *revision,
         blob: ChunkBlob::from_payload(payload)?,
         parts: layer(parts)?,

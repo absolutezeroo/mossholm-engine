@@ -351,7 +351,7 @@ fn stacks_batch(
     chunk: ChunkPos,
     stacks: &[(SubBlockPos, &LaidStack)],
 ) -> anyhow::Result<TickBatch> {
-    let key = ChunkKey::of(chunk).with_context(|| format!("{chunk:?} is out of the world"))?;
+    let key = ChunkKey::main(chunk).with_context(|| format!("{chunk:?} is out of the world"))?;
     let mut batch = TickBatch::default();
     for (slot, &(at, stack)) in (0_u16..).zip(stacks) {
         let item = if let Some(item) = world.item_ids.allocate() {

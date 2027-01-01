@@ -140,7 +140,7 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
     tick_until(&mut app, |app| loaded(app).is_empty());
     for &pos in &wanted {
         let stored = loads
-            .load_blocking(ChunkKey::of(pos).unwrap())
+            .load_blocking(ChunkKey::main(pos).unwrap())
             .unwrap()
             .unwrap_or_else(|| panic!("{pos:?} unloaded but not saved"));
         assert_eq!(stored.blob.decode().unwrap(), uniform_at(pos), "{pos:?}");

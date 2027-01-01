@@ -80,7 +80,7 @@ impl Population {
     fn region(&self, at: BlockPos) -> Option<ColumnKey> {
         let chunk = at.chunk();
         let first = |along: i32| along.div_euclid(self.side) * self.side;
-        ColumnKey::of(first(chunk.x), first(chunk.z))
+        ColumnKey::main(first(chunk.x), first(chunk.z))
     }
 
     /// What is left of `was` at the time `now`; `beside`: whether some may come over from a region beside.
@@ -147,7 +147,7 @@ impl Lacks {
         let side = says.side;
         let beside = [(side, 0), (-side, 0), (0, side), (0, -side)];
         (beside.into_iter())
-            .filter_map(|(x, z)| ColumnKey::of(region.x() + x, region.z() + z))
+            .filter_map(|(x, z)| ColumnKey::main(region.x() + x, region.z() + z))
             .any(|other| {
                 self.get(file, other).is_none_or(|was| {
                     let from_farther =

@@ -279,6 +279,7 @@ domain unconfirmed
 crate game_persistence
 
 domain error
+domain realm
 domain chunk
 domain failpoints
 domain item

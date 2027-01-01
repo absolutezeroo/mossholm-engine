@@ -214,14 +214,14 @@ pub(crate) async fn acquire(
 ) -> Acquire {
     let started = Instant::now();
     let begun = now();
-    let lookup = match (&loads, ChunkKey::of(pos)) {
+    let lookup = match (&loads, ChunkKey::main(pos)) {
         (Some(loads), Some(key)) => Some(loads.load(key).await),
         // No database, or a chunk outside the world (never saved, never generated anyway).
         _ => None,
     };
     // Answered lookups only (found or not): a failure is counted as a failed load.
     let lookup_wait = matches!(lookup, Some(Ok(_))).then(|| started.elapsed());
-    let sky = match (loads, ChunkKey::of(pos)) {
+    let sky = match (loads, ChunkKey::main(pos)) {
         (Some(loads), Some(key)) => Some(loads.load_sky(key).await),
         _ => None,
     };
@@ -242,7 +242,7 @@ pub(crate) fn acquire_blocking(
     generator: &ChunkGenerator,
     saved: &SavedBlocks,
 ) -> Acquired {
-    let (lookup, sky) = match (loads, ChunkKey::of(pos)) {
+    let (lookup, sky) = match (loads, ChunkKey::main(pos)) {
         (Some(loads), Some(key)) => (
             Some(loads.load_blocking(key)),
             Some(loads.load_sky_blocking(key)),

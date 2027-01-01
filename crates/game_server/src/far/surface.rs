@@ -379,7 +379,7 @@ impl ServerSurface {
         self.columns.retain(|&(x, z), edited| {
             unwritten.contains(&(x, z))
                 || !matches!(edited.row, Row::Known(_))
-                || ColumnKey::of(x, z).is_some_and(&unconfirmed)
+                || ColumnKey::main(x, z).is_some_and(&unconfirmed)
         });
     }
 
@@ -439,7 +439,7 @@ impl ServerSurface {
                 }),
                 Row::Loading(task) => check_ready(task).map(|answer| match answer {
                     Ok(rows) => {
-                        let key = ColumnKey::of(column.0, column.1);
+                        let key = ColumnKey::main(column.0, column.1);
                         Row::Known(
                             rows.into_iter()
                                 .filter(|(row, _)| Some(*row) == key)
@@ -499,7 +499,7 @@ impl ServerSurface {
                 .iter()
                 .map(|(&index, &top)| SurfaceEntry { index, top })
                 .collect();
-            let Some(key) = ColumnKey::of(column.0, column.1) else {
+            let Some(key) = ColumnKey::main(column.0, column.1) else {
                 continue;
             };
             match SurfaceWrite::new(key, entries) {

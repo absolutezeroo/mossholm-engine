@@ -70,7 +70,7 @@ chunk_loads` and `--bench chunk_commits`.
   unreadable one is `Corrupt`, never 0: every stored time would be in the future. What is counted
   from it (`day_anchor`, ADR 0080; `weather`, ADR 0081) goes in the same transaction, through `TickBatch::meta`, which
   takes those keys, `players_harm_players` (ADR 0101) and `danger` (ADR 0108) alone.
-- Chunk keys only through `ChunkKey`, chunk bytes only through `ChunkBlob` (`from_payload` keeps
+- Chunk keys only through `ChunkKey` (the main realm's layout never changes, ADR 0109), chunk bytes only through `ChunkBlob` (`from_payload` keeps
   the wire's bytes: no second compression). A row that cannot be read is quarantined by the
   caller, never regenerated over; journal rows that do not fit are `Corrupt`, never "absent". A
   corrupt player load refuses the login, never spawns afresh. A damaged sky or timed-cell row

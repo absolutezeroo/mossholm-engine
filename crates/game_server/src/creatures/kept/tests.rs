@@ -43,7 +43,7 @@ fn stored(rows: &[(CreatureKey, ChunkPos, CreatureRecord)]) -> StoredCreatures {
 fn opened(rows: &[(CreatureKey, ChunkPos, CreatureRecord)], clock: u64) -> Creatures {
     let index = CreatureIndex {
         chunks: (rows.iter())
-            .filter_map(|(_, chunk, _)| ChunkKey::of(*chunk))
+            .filter_map(|(_, chunk, _)| ChunkKey::main(*chunk))
             .collect(),
         last: rows.iter().map(|(key, ..)| key.get()).max().unwrap_or(0),
         ..CreatureIndex::default()
@@ -247,7 +247,7 @@ fn a_row_follows_its_creature() {
     let [write] = &writes[..] else {
         panic!("{writes:?}");
     };
-    assert_eq!(write.from, [ChunkKey::of(from).unwrap()]);
+    assert_eq!(write.from, [ChunkKey::main(from).unwrap()]);
     let (chunk, record) = write.now.as_ref().unwrap();
     assert_eq!((chunk.pos(), record.at), (to, feet(-1, 0, 0)));
 }

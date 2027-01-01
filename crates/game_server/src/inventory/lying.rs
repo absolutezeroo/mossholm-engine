@@ -857,7 +857,7 @@ impl Reads {
                     }
                     Ok(Err(_)) => Some(again),
                 },
-                None | Some(Reading::Again(_)) => match (loads, ChunkKey::of(chunk)) {
+                None | Some(Reading::Again(_)) => match (loads, ChunkKey::main(chunk)) {
                     (Some(loads), Some(key)) => {
                         Some(loads.0.try_load_lying(key).map_or(again, Reading::Waits))
                     }
