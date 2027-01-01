@@ -216,14 +216,19 @@ impl ScriptWorld for Flat {
         table: &str,
         at: Option<(i32, i32, i32)>,
         tool: Option<&str>,
-    ) -> Option<Vec<LootDrawn>> {
+    ) -> Option<(Vec<LootDrawn>, u32)> {
         let drawn = |item: &str, count| LootDrawn {
             item: item.to_owned(),
             count,
         };
         let there = at.map(|(x, _, _)| drawn("ns:item", x.unsigned_abs()));
         let with = tool.map(|tool| drawn(tool, 1));
-        (table == "ns:chest").then(|| there.into_iter().chain(with).collect())
+        match table {
+            "ns:chest" => Some((there.into_iter().chain(with).collect(), 2)),
+            // One that looks at as many entries as a pack may have it do.
+            "ns:endless" => Some((Vec::new(), 100_000)),
+            _ => None,
+        }
     }
 
     fn creature(&self, id: u32) -> Option<crate::Creature> {
@@ -2212,6 +2217,23 @@ fn a_script_reads_loot_tables_and_draws_from_one() {
         let why = failure_of(&format!("for _ = 1, 40 do {source} end"));
         assert!(why.contains("more questions"), "{why}");
     }
+}
+
+/// What a draw looks at is spent of the steps of its tick, and of those of its event.
+#[test]
+fn a_draw_costs_what_it_looks_at() {
+    let steps = |source: &str| {
+        let mut host = loaded(&format!("blocks.on_broken(function() {source} end)"));
+        host.push(broken(7));
+        let tick = run(&mut host);
+        (tick.steps, tick.failures.len())
+    };
+    let (small, failed) = steps("loot.draw('ns:chest')");
+    let (large, failed_too) = steps("loot.draw('ns:endless')");
+    assert_eq!((failed, failed_too), (0, 0));
+    assert!(large > small + 1_900_000, "{small}, then {large}");
+    let (_, failed) = steps("loot.draw('ns:endless') loot.draw('ns:endless')");
+    assert_eq!(failed, 1);
 }
 
 #[test]

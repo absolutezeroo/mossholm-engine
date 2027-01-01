@@ -18,6 +18,9 @@ use super::PAGE;
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::world::{BlockBiomes, ChunkGenerator, PackWorldgen};
 
+/// The choices that one page of entries holds at most, unless one entry has more: a script writes a table for each.
+const CHOICES: usize = 256;
+
 /// The tables of a world's packs.
 #[derive(Default)]
 pub struct LootTables {
@@ -75,15 +78,23 @@ impl LootTables {
         page(self.groups.get(group).into_iter().flatten(), after)
     }
 
-    /// The entries of `table` past the first `after`.
+    /// The entries of `table` past the first `after`: one at least where any is left.
     #[must_use]
     pub fn entries(&self, table: &str, after: u32) -> Option<Vec<LootEntry>> {
         let entries = self.tables.get(table)?.entries.iter();
         let after = usize::try_from(after).unwrap_or(usize::MAX);
-        Some(entries.skip(after).take(PAGE).map(entry).collect())
+        let mut choices = 0;
+        let held = entries.skip(after).take(PAGE).take_while(|said| {
+            let is_first = choices == 0;
+            // One that has none counts too, so that the first is the first alone.
+            choices += said.one_of.len().max(1);
+            is_first || choices <= CHOICES
+        });
+        Some(held.map(entry).collect())
     }
 
-    /// What comes out of `table` this time, in the biomes that `land` has at the cell `at` and with `tool` in hand.
+    /// What comes out of `table` this time, in the biomes that `land` has at the cell `at` and with `tool` in hand, and how
+    /// many entries were looked at for it.
     #[must_use]
     pub fn draw(
         &self,
@@ -91,7 +102,7 @@ impl LootTables {
         (registry, items): (&BlockRegistry, &ItemRegistry),
         (at, land): (Option<(i32, i32, i32)>, Option<&ChunkGenerator>),
         tool: Option<&str>,
-    ) -> Option<Vec<LootDrawn>> {
+    ) -> Option<(Vec<LootDrawn>, u32)> {
         if !self.tables.contains_key(table) {
             return None;
         }
@@ -114,14 +125,13 @@ impl LootTables {
         };
         let mut drawn = Drawn::new();
         let mut number = |under: u32| self.number(under);
-        self.rules
-            .draw(&asked, Some(table), &mut number, &mut drawn);
+        let looked = (self.rules).draw_counted(&asked, table, &mut number, &mut drawn);
         let named = drawn.into_iter().filter(|&(_, count)| count > 0);
         let named = named.filter_map(|(item, count)| {
             let item = items.get(item)?.name.clone();
             Some(LootDrawn { item, count })
         });
-        Some(named.collect())
+        Some((named.collect(), looked))
     }
 
     /// A number under `under`, a new one at each call.
@@ -225,6 +235,7 @@ mod tests {
     }
 
     type LootEntry = Said;
+    type LootChoice = SaidChoice;
 
     #[test]
     fn tables_are_listed_by_name_and_by_group() {
@@ -262,7 +273,7 @@ mod tests {
         let (tables, loaded) = (tables(), shipped());
         let content = (&loaded.registry, &loaded.items);
         let draw = |table, tool| {
-            let drawn = tables.draw(table, content, (None, None), tool)?;
+            let (drawn, _) = tables.draw(table, content, (None, None), tool)?;
             Some(Vec::from_iter(
                 drawn.into_iter().map(|one| (one.item, one.count)),
             ))
@@ -274,6 +285,62 @@ mod tests {
         assert_eq!(draw("ns:chest", Some("ns:none")), stones(3));
         assert_eq!(draw("ns:more", None), Some(Vec::new()));
         assert_eq!(draw("ns:none", None), None);
+    }
+
+    /// What a draw looks at is counted, every choice of each thing it chooses too, as are the tables it reads in turn.
+    #[test]
+    fn a_draw_is_counted_by_what_it_looks_at() {
+        let choice = || LootChoice {
+            item: Some(STONE.to_owned()),
+            weight: 1,
+            ..LootChoice::default()
+        };
+        let several = LootEntry {
+            item: None,
+            one_of: vec![choice(), choice(), choice()],
+            count: LootCount { least: 5, most: 5 },
+            ..item(STONE)
+        };
+        let again = LootEntry {
+            item: None,
+            table: Some("ns:several".to_owned()),
+            count: LootCount { least: 2, most: 2 },
+            ..item(STONE)
+        };
+        let entries = |one| LootTable { entries: vec![one] };
+        let loot = PackLoot {
+            tables: BTreeMap::from([
+                ("ns:again".to_owned(), entries(again)),
+                ("ns:several".to_owned(), entries(several)),
+            ]),
+            ..PackLoot::default()
+        };
+        let (tables, loaded) = (LootTables::new(&loot, rules_of(&loot)), shipped());
+        let content = (&loaded.registry, &loaded.items);
+        let looked = |table| tables.draw(table, content, (None, None), None).unwrap().1;
+        // The entry and its three choices, then for each of five the three and the one that gives.
+        assert_eq!(looked("ns:several"), 4 + 5 * 4);
+        assert_eq!(looked("ns:again"), 1 + 2 * 24);
+    }
+
+    /// A page ends before it holds more choices than a script has the steps to read, and the next goes on from there.
+    #[test]
+    fn a_page_of_entries_is_bounded_by_their_choices() {
+        let several = LootEntry {
+            item: None,
+            one_of: vec![LootChoice::default(); 64],
+            ..item(STONE)
+        };
+        let table = LootTable {
+            entries: vec![several; 10],
+        };
+        let loot = PackLoot {
+            tables: BTreeMap::from([("ns:many".to_owned(), table)]),
+            ..PackLoot::default()
+        };
+        let tables = LootTables::certain(&loot, LootRules::default());
+        let held = |after| tables.entries("ns:many", after).unwrap().len();
+        assert_eq!((held(0), held(4), held(8), held(10)), (4, 4, 2, 0));
     }
 
     /// A chance is a new one at each draw.
@@ -295,7 +362,7 @@ mod tests {
         let content = (&loaded.registry, &loaded.items);
         let came = (0..200).filter(|_| {
             let drawn = tables.draw("ns:coin", content, (None, None), None);
-            !drawn.unwrap().is_empty()
+            !drawn.unwrap().0.is_empty()
         });
         assert!((50..150).contains(&came.count()));
     }

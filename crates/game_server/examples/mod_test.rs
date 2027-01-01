@@ -1116,7 +1116,7 @@ impl ScriptWorld for Played {
         table: &str,
         _: Option<(i32, i32, i32)>,
         tool: Option<&str>,
-    ) -> Option<Vec<LootDrawn>> {
+    ) -> Option<(Vec<LootDrawn>, u32)> {
         let content = (self.types.as_ref()?, &self.items);
         self.loot.draw(table, content, (None, None), tool)
     }

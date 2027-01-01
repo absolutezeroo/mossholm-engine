@@ -327,7 +327,6 @@ const HERD: Mod<'static> = Mod {
     groups: &[("beasts.ron", r#"(description: "What walks.")"#)],
 };
 
-/// A change of a group is one of each of its tables, those of a pack that its own knows nothing of too, and of no other.
 /// A table that gives nothing is read as often as one that does: how often is bounded too.
 #[test]
 fn a_table_that_was_emptied_is_not_read_without_end() {
@@ -350,6 +349,7 @@ fn a_table_that_was_emptied_is_not_read_without_end() {
     assert!(error.contains("it may give 1000000 items"), "{error}");
 }
 
+/// A change of a group is one of each of its tables, those of a pack that its own knows nothing of too, and of no other.
 #[test]
 fn a_change_of_a_group_reaches_every_table_in_it() {
     let tooth = r##"(changes: ["#herd:beasts", "herd:ox"], entries: [(name: "tooth", item: "one:gem", chance: 5)])"##;
@@ -414,9 +414,10 @@ fn a_name_that_a_strangers_table_has_already_refuses_nobody() {
 #[test]
 fn a_change_puts_tables_in_a_group() {
     let joins = r#"(changes: ["base:pods"], tags: ["one:greens"])"#;
+    let its = [("joins.ron", joins)];
     let one = Mod {
         groups: &[("greens.ron", "()")],
-        ..changing("one", &["base"], &[("joins.ron", joins)])
+        ..changing("one", &["base"], &its)
     };
     let adds = [(
         "x.ron",

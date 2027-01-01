@@ -188,7 +188,9 @@ What is written here was read in the two references and in the code on 2026-12-3
   `items.give_more`, which may add data and a tooltip, and `items.give_less`. No script changes a
   table, nor reads the `drops` of a block or what an entry asks, only that it asks something.
 - **Shown**: the screen of a kind of place is the pack's.
-- **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
+- **Kept**: a recipe is read again at each start; what was made of one that is gone stays. No world keeps the name of a recipe, a
+  table or a group, so `former_names` has none: after a rename, a file of another pack that names the old one is refused at the
+  start, with its line, and a script gets nothing for it.
 - **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw with its exact odds, and with
   `--against` tells what two versions give otherwise. `cargo xtask content-report` tells recipes that give back
   more than they take, what no file gives, and, `--against` an older report, what an update leaves nobody able to have.

@@ -773,7 +773,7 @@ impl ScriptWorld for Looked {
         table: &str,
         at: Option<(i32, i32, i32)>,
         tool: Option<&str>,
-    ) -> Option<Vec<LootDrawn>> {
+    ) -> Option<(Vec<LootDrawn>, u32)> {
         let place = (at, self.generator.as_ref());
         (self.loot).draw(table, (&self.blocks, &self.items), place, tool)
     }

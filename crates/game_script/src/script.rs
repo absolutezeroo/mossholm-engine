@@ -236,17 +236,18 @@ pub trait ScriptWorld: 'static {
     fn tables_in_group(&self, _group: &str, _after: Option<&str>) -> Vec<String> {
         Vec::new()
     }
-    /// The entries of the table `table`, 64 at most, past the first `after`.
+    /// The entries of the table `table` past the first `after`, 64 at most and fewer when they have many choices.
     fn table_entries(&self, _table: &str, _after: u32) -> Option<Vec<LootEntry>> {
         None
     }
-    /// What comes out of the table `table` this time, in the biomes of `at` and with `tool` in hand.
+    /// What comes out of the table `table` this time, in the biomes of `at` and with `tool` in hand, and how many entries
+    /// were looked at for it.
     fn draw_table(
         &self,
         _table: &str,
         _at: Option<(i32, i32, i32)>,
         _tool: Option<&str>,
-    ) -> Option<Vec<LootDrawn>> {
+    ) -> Option<(Vec<LootDrawn>, u32)> {
         None
     }
     /// The stack that lies in the world under `id`.
@@ -496,6 +497,8 @@ pub(crate) struct State<W> {
     world: Option<W>,
     memory: StoreLimits,
     reads: u32,
+    /// The steps of what the host did for it beside its questions.
+    worked: u64,
     /// The limits the host holds it to.
     limits: Limits,
     /// What the other scripts show, lent for the length of one call.
@@ -541,6 +544,8 @@ impl<W> State<W> {
 const STRUCTURE_QUESTIONS: u32 = 8;
 /// Those that reading or drawing a loot table counts as. The guest counts the same (`MORE_FOR_A_TABLE`).
 const TABLE_QUESTIONS: u32 = 8;
+/// The steps that each entry looked at in a draw counts as: one table may ask for tens of thousands of them.
+const ENTRY_STEPS: u64 = 20;
 
 /// Whether `command` opens a transaction.
 pub(crate) fn opens(command: &Command) -> bool {
@@ -886,10 +891,20 @@ impl<W: ScriptWorld> loot::Host for State<W> {
         at: Option<Pos>,
         tool: Option<String>,
     ) -> wasmtime::Result<Option<Vec<LootDrawn>>> {
-        // It reads the tables that one names too.
         self.reads = self.reads.saturating_add(TABLE_QUESTIONS - 1);
         let at = at.map(|at| (at.x, at.y, at.z));
-        Ok(self.read()?.draw_table(&table, at, tool.as_deref()))
+        let found = self.read()?.draw_table(&table, at, tool.as_deref());
+        let Some((drawn, looked)) = found else {
+            return Ok(None);
+        };
+        // It reads the tables that one names too, as often as the packs say.
+        self.worked = (self.worked).saturating_add(u64::from(looked) * ENTRY_STEPS);
+        if self.worked > self.limits.event_steps {
+            return Err(wasmtime::Error::msg(
+                "more entries of loot tables than one event may look at",
+            ));
+        }
+        Ok(Some(drawn))
     }
 }
 
@@ -1204,6 +1219,7 @@ impl<W: ScriptWorld> Script<W> {
                 .memories(1)
                 .build(),
             reads: 0,
+            worked: 0,
             limits: *limits,
             others: None,
             pack: Pack::default(),
@@ -1269,6 +1285,7 @@ impl<W: ScriptWorld> Script<W> {
         std::mem::swap(&mut state.pack, pack);
         std::mem::swap(&mut state.timers, timers);
         state.reads = 0;
+        state.worked = 0;
         state.lines.clear();
         // The world is inside the store during the call: a panic that unwound past here would
         // lose it with the script.
@@ -1279,6 +1296,7 @@ impl<W: ScriptWorld> Script<W> {
         let left = self.store.get_fuel().unwrap_or(0);
         let state = self.store.data_mut();
         let spent = limits.event_steps.saturating_sub(left)
+            + state.worked
             + u64::from(state.reads) * crate::limits::READ_STEPS;
         let world = state.world.take();
         // Given back, so that the host changes it without copying it.

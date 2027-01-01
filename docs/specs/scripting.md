@@ -840,7 +840,11 @@ packs changed them (`content/examples/scripts/treasure.luau`). Cases, each settl
 - **While something is decided** it answers too: in `items.on_block_gives`, a table may say what `items.give_more` adds.
 - **Chance**: the server's own, which no client knows. `cargo xtask mod-test` draws the same at each run, in no biome: an example
   that wants certain things has entries that always give.
-- **Cost**: `entries` and `draw` count as 8 questions each; 64 entries or names a page.
+- **Cost**: `entries` and `draw` count as 8 questions each, and a draw as 20 steps more for each entry or choice it looks at, in the
+  tables that one names too. A page is 64 names, or 64 entries and 256 choices: the next is asked for with how many came so far.
+- **Improvements** of the tool change nothing of a draw, which is told an item and not a stack.
+- **One chance, not several**: what was drawn and could not be given is lost, and another draw is another chance. A script that lets a
+  player try again keeps the draw in `storage` first, and gives what it kept, as `treasure.luau` does.
 - **A group** is a file of `tags/loot/`: a script that draws from each table of its own gives other packs a place to add theirs.
 
 ### What a block gives

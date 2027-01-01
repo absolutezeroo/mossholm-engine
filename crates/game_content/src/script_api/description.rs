@@ -1369,14 +1369,15 @@ pub const API: &[Module] = &[
             },
             Read {
                 name: "entries",
-                doc: "What a table says, 64 entries at most, in the order they are read: nothing for a name that is no \
-                      table, an empty list for one that gives nothing or past its end. Counts as 8 questions.",
+                doc: "What a table says, 64 entries at most, in the order they are read, fewer when they have many \
+                      `choices`: nothing for a name that is no table, an empty list for one that gives nothing or \
+                      past its end. Counts as 8 questions.",
                 takes: &[
                     TABLE,
                     Field {
                         name: "after",
                         of: Type::Optional(Kind::Count),
-                        doc: "Those after this many: 64 for the second page.",
+                        doc: "Those after this many: as many as were given before, until none comes.",
                     },
                 ],
                 gives: Type::OptionalList(Kind::LootEntry),
@@ -1387,7 +1388,8 @@ pub const API: &[Module] = &[
                       empty list when nothing came. It is only drawn: nobody is given anything until the script gives it, \
                       and two draws are two chances. No block goes and nobody breaks one: what an entry asks \
                       of a block's state is not so, the block `itself` is nothing, and the way it goes is `changed`. \
-                      Counts as 8 questions.",
+                      What improves a tool has nothing give more. Counts as 8 questions, and as steps for each \
+                      entry it looks at: past those of an event, the script is stopped as one that ran too long.",
                 takes: &[
                     TABLE,
                     Field {
