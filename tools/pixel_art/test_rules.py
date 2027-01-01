@@ -122,6 +122,17 @@ class Alike(unittest.TestCase):
         close = [(one, other) for k, one in enumerate(names) for other in names[k + 1:] if alike.alike(made[one], made[other]) >= alike.SAME]
         self.assertEqual(close, [])
 
+    def test_a_relief_joins_itself_and_goes_from_light_to_dark_by_a_tone(self):
+        import relief
+        hump, _, joint = relief.lumps(relief.seeds(3, 4))
+        light = relief.lit(relief.soft(np.minimum(joint, 1.5) + 4 * hump, 0.5))
+        across = np.abs(light - np.roll(light, 1, 1)).mean(axis=0)
+        self.assertLess(across[0], 1.6 * across.mean())
+        at = np.array(relief.toned(light, GREY[:5], (10, 20, 40, 20, 10)).cells)
+        steps = np.abs(at - np.roll(at, 1, 1))
+        self.assertLess((steps > 2).mean(), 0.06)
+        self.assertEqual(sorted(np.unique(at)), [0, 1, 2, 3, 4])
+
     def test_a_vein_runs_on_through_the_next_block(self):
         from art.rocks import VEINS
         for rock, veins in VEINS.items():

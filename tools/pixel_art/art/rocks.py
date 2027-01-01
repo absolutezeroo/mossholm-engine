@@ -1,153 +1,191 @@
-"""The rocks and the ores in them. What parts two rocks is how they were made: stone lies in beds; andesite is fine, with small pale
-laths strewn in it; diorite and granite are crystals one against the other, black and white in one, of three colours in the other;
-calcite parts along slanting planes; tuff is ash, with what fell in it.
+"""The rocks and the ores in them. Each rock is a relief that light falls on (`relief.py`), made as the rock was: stone is low beds one over
+the other; andesite a fine paste that parts along slanting cracks, pale where the light takes their lips; diorite and granite are
+crystals one against the other, small and pale in one, large and red with flecks of quartz and mica in the other; calcite is smooth
+slanting swellings; tuff is ash pressed into slanting lenses.
 
-And the minerals: coal lies in flat angular seams; iron is streaks of rust, paler in their middle; copper runs in crooked veins from block
-to block, green where air got in; gold grows in ferns and threads. In each rock they lie otherwise."""
+The first ones were flat patches of tone laid side by side. The owner saw at once that Faithful's were better: they had relief.
+
+And the minerals: coal lies in flat angular seams; iron is slipped bands of rust; copper runs in crooked veins from block to block, green
+where air got in; gold is torn leaves and wires. In each rock they lie otherwise."""
+import numpy as np
+
 import ore
-import stone
+import relief as R
 from picture import Picture
 
 BLOCKS = "content/mossholm_survival/assets/textures/blocks/"
 
 
+def _bend(much, wide, seed=1):
+    return much * R.rough(seed, wide), much * R.rough(seed + 1, wide)
+
+
+def _own(points, tones, seed):
+    """What the matter of each crystal is, lighter or darker of itself."""
+    return np.random.default_rng(seed).choice(tones, len(points))
+
+
 def _stone():
-    tile = stone.strata(("#67686a", "#757677", "#838485", "#909191"), seed=21, strokes=120, long=(4, 11))
-    for x, y, long in ((4, 6, 5), (19, 13, 6), (9, 22, 5), (25, 27, 4)):
-        for i in range(long):
-            tile.put(x + i, y + (i * 2 // long), 0)
-    return tile
+    beds = R.lenses(30, 320, (1.5, 3.6), (0.7, 1.3), 0, (0, 0.5 * R.rough(120, 5, 2))) + 0.3 * R.rough(80, 1.5, 0.7)
+    return R.toned(R.lit(beds, 0, 0.8, 1.1, 1.0), ("#67676a", "#747476", "#7f8081", "#8f8f8f"), (7, 29, 48, 16))
+
+
+# Where andesite parts: each a broken line that climbs to the right, none as long as the block, or it is counted.
+PARTS = (((2, 6), (7, 5), (11, 3)), ((13, 11), (19, 9), (26, 7)), ((-5, 14), (1, 13), (6, 11)), ((7, 20), (13, 18), (18, 17)), ((21, 17), (26, 15), (31, 14)),
+         ((17, 26), (23, 24), (30, 22)), ((-2, 27), (4, 26), (9, 24)), ((8, 32), (13, 31), (18, 29)), ((22, 33), (27, 32), (30, 31)), ((20, 2), (23, 1), (27, 1)),
+         ((9, 13), (11, 14), (13, 14)))
 
 
 def _andesite():
-    tile = stone.strata(("#74767a", "#7e8083", "#87898b", "#909293", "#a5a6a3", "#b4b5b0"), seed=8, strokes=170, long=(2, 5))
-    return stone.laths(tile, 30, 8, pale=5, dark=0)
+    paste = 0.75 * R.lenses(14, 170, (1.8, 4.5), (0.7, 1.3), -14)
+    return R.toned(R.lit(paste - 2.6 * R.cracks(PARTS, 0.7, _bend(0.35, 3)), 0, 0.9, 0.8),
+                   ("#66676a", "#737477", "#7f8083", "#8b8c8f", "#9b9c9b", "#b0b0a4"), (4, 16, 35, 30, 10, 5))
 
 
 def _diorite():
-    return stone.crystals(("#7e7f83", "#96979a", "#b3b3b4", "#c4c4c3", "#d2d2cf", "#dfdedb"), ((4, 44, 5), (3, 26, None), (2, 14, None), (0, 16, 1)), 11, seed=4)
+    points = R.seeds(5, 7, 8, 0.42)
+    hump, which, joint = R.lumps(points, bend=_bend(0.9, 1.6))
+    own = _own(points, (-0.8, -0.2, -0.2, 0.2, 0.3, 0.4), 3)[which]
+    return R.toned(R.lit(R.soft(1.1 * np.minimum(joint, 2) + 3.2 * hump, 0.45), R.soft(own, 0.5), 0.9, 1.0),
+                   ("#7c7d7f", "#919294", "#a6a5a6", "#bebfc1", "#d0cfce", "#e8e8e7"), (3, 11, 23, 22, 24, 17))
 
 
 def _granite():
-    return stone.crystals(("#5f4540", "#82574a", "#96664f", "#a57058", "#b17d66", "#c19a8a"), ((3, 40, 4), (2, 30, 3), (5, 13, None), (0, 11, 1)), 10, seed=6, lean=0.25)
+    points = R.seeds(9, 4, 5, 0.42)
+    hump, which, joint = R.lumps(points, turn=-20, flat=1.2, bend=_bend(1.1, 2.2))
+    own = _own(points, (-0.3, -0.1, 0.0, 0.1, 0.3), 2)[which]
+    tile = R.toned(R.lit(R.soft(1.5 * np.minimum(joint, 1.7) + 4.5 * hump, 0.4) + 0.1 * R.rough(6, 0.8), own, 0.9, 0.75),
+                   ("#4f362e", "#66483c", "#815747", "#936352", "#a16d59", "#af7d6a", "#c6a396"), (3, 7, 17, 26, 31, 15, 1))
+    # Quartz and mica: two pixels at most, strewn evenly.
+    for k, (x, y) in enumerate(R.seeds(31, 4, 5, 0.45)):
+        x, y = int(x), int(y)
+        if k % 5 in (0, 2):
+            tile.put(x, y, 6)
+            tile.put(x + 1, y, max(5, tile.get(x + 1, y)))
+        elif k % 5 == 1:
+            tile.put(x, y, 1)
+            tile.put(x, y + 1, 2)
+    return tile
 
 
 def _calcite():
-    return stone.cleaved(("#bdbfbd", "#cbccc9", "#d6d7d3", "#dfdfdb", "#e7e7e2", "#f0efea"),
-                         ((7, 6, 8, 5, 4), (22, 11, 9, 4, 2), (12, 20, 8, 5, 4), (28, 24, 6, 5, 2), (3, 28, 7, 3, 2), (19, 29, 6, 3, 4), (29, 3, 5, 3, 4)),
-                         ((3, 9, 9, 3, 1), (17, 16, 10, 3, 1), (8, 26, 8, 3, 1), (24, 30, 7, 2, 1), (20, 7, 6, 3, 5), (9, 17, 7, 3, 5), (26, 21, 6, 2, 5)), seed=3)
+    hump, _, joint = R.lumps(R.seeds(12, 3, 4, 0.42), turn=-32, flat=1.5, bend=_bend(1.3, 2.5))
+    planes = R.soft(0.6 * np.minimum(joint, 3) + 7 * hump, 0.9) + 0.45 * R.lenses(4, 60, (2, 4), (0.9, 1.8), -32)
+    return R.toned(R.lit(planes, 0, 0.9, 0.5), ("#b2b4b3", "#c6c8c5", "#d8d9d4", "#e7e6df", "#f1f2ee", "#fdfdfb"), (5, 15, 26, 30, 17, 7))
 
 
 def _tuff():
-    return stone.ash(("#484a45", "#5b5d56", "#6b6d65", "#797b72", "#8a8b80", "#9b9b91"), 5,
-                     ((4, 5, ("oooo", "ooo."), 4), (18, 3, (".oo", "ooo", "oo."), 4), (11, 13, ("ooo", ".oo"), 3), (24, 14, ("oooo", "oooo", ".oo."), 4), (2, 20, ("oo", "oo"), 4),
-                      (14, 24, (".ooo", "oooo", "oo.."), 4), (26, 26, ("ooo", "oo."), 3), (20, 19, ("oo",), 4), (8, 29, ("oo",), 4)))
+    pressed = R.lenses(19, 190, (1.9, 3.9), (1.0, 1.7), -30) + 0.3 * R.rough(3, 1.2, 1)
+    return R.toned(R.lit(pressed, 0.2 * R.rough(8, 2), 1.0, 1.0), ("#4b4e46", "#5c5d53", "#696d6b", "#82817a", "#9c9e93"), (11, 29, 34, 21, 5))
 
 
 ROCKS = {"stone": _stone, "andesite": _andesite, "diorite": _diorite, "granite": _granite, "calcite": _calcite, "tuff": _tuff}
 
-# k: its edge, dark, where it goes under the rock; then to what shines.
-COAL = dict(k="#17171b", a="#222329", b="#31333a", e="#5d6370")
+# Their forms: `#` the mineral, `g` what the air made of it.
 COAL_LUMPS = {
     "seam": """
-...kkkk...kk..
-.kkkaaakkkaak.
-kkaabbaaaabbakk
-kaabeaabaaaaaak
-.kkaaaabb.kaak.
-....kkaak..kk..""",
+...####...##..
+.############.
+###############
+###############
+.########.####.
+....#####..##..""",
     "wedge": """
-..kkkk...
-kkkabaakk
-kaabbeaak
-.kaaaaak.
-..kak....""",
+..####...
+#########
+#########
+.#######.
+..###....""",
     "slab": """
-kkkkkk...
-kabeaakkk
-.kaaabaak
-....kkk..""",
+######...
+#########
+.########
+....###..""",
     "chip": """
-.kk.
-kabk
-.kak""",
+.##.
+####
+.###""",
 }
-IRON = dict(r="#6e4331", b="#9a6444", c="#c08a63", d="#dcb28c")
-# Bands that slip past one another, dark under and never all round: with an edge on every side a lump is a potato, or an eye.
+# Bands that slip past one another: whole round lumps are potatoes.
 IRON_LUMPS = {
     "streak": """
-...bccdcb......
-bcddccbbbccb...
-.rbbrr.bcddccb.
-....bccbbrrbbr.
-.....rrbr......""",
+...######......
+############...
+.#####.#######.
+....##########.
+.....####......""",
     "patch": """
-..bccb...
-bcddcbb..
-.rrbccdcb
-.bccbbrr.
-..rbbr...""",
+..####...
+#######..
+.########
+.#######.
+..####...""",
     "smear": """
-..bcdcb.
-bccbbrr.
-.rrbccb.""",
+..#####.
+#######.
+.######.""",
     "stain": """
-bcdb.
-.rbcb""",
+####.
+.####""",
 }
-# In a rock of its own colour: darker at its edge, yellower where it shines.
-IRON_IN_RED = dict(r="#43261f", b="#7a4427", c="#cf9350", d="#f0cb8c")
-COPPER = dict(k="#7c3f27", b="#bb6138", c="#e08a58", p="#35705c", q="#5aa888")
-COPPER_IN_RED = dict(k="#4a1f16", b="#d4703f", c="#f8b184", p="#2c6654", q="#63bd98")
 COPPER_LUMPS = {
     "pocket": """
-...bbc....
-.kbccbbq..
-kbbkbbqqpp
-..k..kkq..""",
+...###....
+.######g..
+######gggg
+..#..##g..""",
     "knot": """
-.bcb..
-kbbkqp
-..k.q.""",
+.###..
+####gg
+..#.g.""",
     "green": """
-.pq.
-pqqp
-.p..""",
+.gg.
+gggg
+.g..""",
 }
-GOLD = dict(k="#8a5e1c", b="#c98f22", c="#efbf3c", e="#fdeb9a")
 # Torn leaves of metal, and the wires from one to the next: with arms all round they are stars.
 GOLD_LUMPS = {
     "fern": """
-..cc.......
-.cecb......
-ceecbk.....
-.bbk.bb....
-..k...cbb..
-......ceecb
-.....bccbk.
-......bk...""",
+..##.......
+.####......
+######.....
+.###.##....
+..#...###..
+......#####
+.....#####.
+......##...""",
     "spray": """
-.bcc..
-cceeb.
-.cbkbb
-..k..c""",
+.###..
+#####.
+.#####
+..#..#""",
     "leaf": """
-...cc
-.ceeb
-bccbk
-.bk..""",
+...##
+.####
+#####
+.##..""",
     "thread": """
-cb.....
-.bb....
-..kcc..
-...cebb
-....k.c""",
+##.....
+.##....
+..###..
+...####
+....#.#""",
     "dust": """
-cb
-.k""",
+##
+.#""",
 }
-MINERALS = {"coal": (COAL_LUMPS, COAL), "iron": (IRON_LUMPS, IRON), "copper": (COPPER_LUMPS, COPPER), "gold": (GOLD_LUMPS, GOLD)}
-TONES_IN = {("granite", "iron"): IRON_IN_RED, ("granite", "copper"): COPPER_IN_RED}
+# Of each: its forms, its tones, the darkest first, so much of each, and its facets: how many across the block, and how much each has a light of its own.
+MINERALS = {
+    "coal": (COAL_LUMPS, ("#141418", "#1d1e23", "#292a31", "#3a3c45", "#5a5e6b"), (22, 32, 26, 14, 6), (11, 0.9)),
+    "iron": (IRON_LUMPS, ("#6d4a3a", "#946650", "#b98768", "#d3a583", "#ecc9aa"), (12, 24, 30, 22, 12), (9, 0.5)),
+    "copper": (COPPER_LUMPS, ("#75402d", "#a9583a", "#cf7049", "#e78f63", "#f9bd93"), (14, 26, 30, 20, 10), (10, 0.5)),
+    "gold": (GOLD_LUMPS, ("#8f5f1a", "#c8891f", "#edb932", "#fbdc55", "#fff6b8"), (12, 24, 30, 22, 12), (12, 0.7)),
+}
+GREEN = ("#2f6351", "#468d74", "#6cba9a")
+# Black in a white rock is a hole: a little lighter there.
+PALE_COAL = ("#1d1e22", "#292b31", "#383a43", "#4c4f5a", "#6d727f")
+# In a rock of its own colour: darker where it is in the shade, paler where it shines.
+TONES_IN = {("diorite", "coal"): PALE_COAL, ("calcite", "coal"): PALE_COAL, ("granite", "iron"): ("#4a2c20", "#7d5232", "#bd8a55", "#e0b57e", "#f7dcb0"), ("granite", "copper"): ("#4a2218", "#94452a", "#dc7444", "#f79a6c", "#ffcfa8")}
 # Where each lies, in each rock: along the beds of stone, calcite and tuff, anyhow between the crystals of the others.
 PLACES = {
     "stone": {"coal": (("seam", 2, 2), ("slab", 20, 9), ("wedge", 4, 14), ("seam", 16, 19), ("chip", 29, 15), ("slab", 3, 26)),
@@ -158,7 +196,7 @@ PLACES = {
                  "iron": (("patch", 2, 3), ("streak", 16, 2), ("smear", 8, 12), ("patch", 21, 13), ("streak", 2, 19), ("smear", 18, 25), ("stain", 12, 28)),
                  "copper": (("knot", 22, 4), ("pocket", 3, 14), ("knot", 20, 25)),
                  "gold": (("spray", 4, 3), ("~fern", 18, 2), ("thread", 10, 11), ("~leaf", 24, 14), ("fern", 2, 17), ("~spray", 16, 22), ("dust", 27, 24), ("~leaf", 7, 27))},
-    "diorite": {"coal": (("slab", 3, 2), ("seam", 15, 5), ("wedge", 1, 12), ("chip", 13, 14), ("seam", 11, 21), ("slab", 26, 15), ("chip", 4, 26)),
+    "diorite": {"coal": (("slab", 3, 2), ("seam", 15, 5), ("wedge", 1, 12), ("chip", 13, 14), ("slab", 11, 21), ("slab", 26, 15), ("chip", 4, 26)),
                 "iron": (("smear", 4, 1), ("streak", 14, 5), ("patch", 1, 10), ("smear", 22, 15), ("patch", 11, 16), ("streak", 18, 23), ("stain", 3, 25)),
                 "copper": (("pocket", 4, 3), ("knot", 16, 12), ("pocket", 21, 23)),
                 "gold": (("leaf", 2, 3), ("~spray", 14, 1), ("fern", 21, 8), ("~thread", 7, 13), ("spray", 15, 17), ("~fern", 2, 21), ("leaf", 20, 25), ("~dust", 29, 21))},
@@ -166,7 +204,7 @@ PLACES = {
                 "iron": (("streak", 15, 1), ("patch", 2, 6), ("stain", 12, 12), ("streak", 17, 14), ("smear", 3, 17), ("patch", 20, 23), ("smear", 4, 26)),
                 "copper": (("knot", 3, 4), ("pocket", 20, 14), ("knot", 8, 24)),
                 "gold": (("fern", 20, 1), ("~spray", 7, 4), ("leaf", 2, 12), ("~fern", 11, 13), ("dust", 26, 13), ("~spray", 22, 20), ("thread", 3, 21), ("~leaf", 12, 26))},
-    "calcite": {"coal": (("wedge", 7, 1), ("slab", 21, 5), ("seam", 0, 11), ("wedge", 18, 15), ("chip", 28, 22), ("seam", 8, 23)),
+    "calcite": {"coal": (("wedge", 7, 1), ("slab", 21, 5), ("~slab", 1, 11), ("~wedge", 17, 15), ("chip", 28, 20), ("slab", 8, 23), ("chip", 24, 27), ("chip", 12, 10)),
                 "iron": (("patch", 8, 1), ("smear", 22, 3), ("streak", 1, 10), ("patch", 19, 12), ("smear", 10, 19), ("streak", 17, 23), ("stain", 4, 26)),
                 "copper": (("pocket", 4, 5), ("knot", 24, 23), ("green", 5, 27)),
                 "gold": (("spray", 9, 2), ("~leaf", 21, 2), ("fern", 1, 9), ("~spray", 17, 11), ("thread", 25, 17), ("~leaf", 6, 20), ("fern", 15, 22), ("~dust", 29, 27))},
@@ -193,9 +231,15 @@ VEINS = {
 
 
 def _ore(rock, mineral):
-    lumps, tones = MINERALS[mineral]
-    tones = TONES_IN.get((rock, mineral), tones)
-    return lambda: ore.set_in(ROCKS[rock](), lumps, tones, PLACES[rock][mineral], VEINS[rock] if mineral == "copper" else ())
+    lumps, tones, shares, facets = MINERALS[mineral]
+
+    def draw():
+        held = {}
+        for path in VEINS[rock] if mineral == "copper" else ():
+            held = {**ore.vein(path), **held}
+        held = {**held, **ore.form(lumps, PLACES[rock][mineral])}
+        return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, 1 + list(ROCKS).index(rock), GREEN)
+    return draw
 
 
 def _name(rock, mineral):
