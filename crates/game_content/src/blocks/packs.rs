@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
+use super::components::{Covers, Named};
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockDrops, BlockEntry, Component, build_registry, parse_block_files, validate};
 use crate::block_names::TaggedBlocks;
@@ -34,7 +35,7 @@ use crate::items::{
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::projectiles::{FlightTable, LoadedProjectiles, ProjectilePack, load_projectiles};
-use crate::screens::{ScreenDefs, load_definitions};
+use crate::screens::{ScreenDef, ScreenDefs, load_definitions};
 use crate::skies::{LoadedSkies, PackSkies, SkyPack, load_skies};
 use crate::{
     ContentError, LoadError,
@@ -314,151 +315,163 @@ pub fn block_tags<S: AsRef<str>>(
     }
 }
 
-/// Loads `packs` together (module doc). The engine pack ([`ENGINE_PACK_ID`]) must be among them
-/// and define `mossholm:air`; every other pack depends on it. Ids:
-/// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set
-/// of packs always gives the same content ids whatever order they are passed in. Every error of
-/// every pack is reported at once.
-pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPacks, LoadError> {
-    let manifests = parse_manifests(packs.iter().map(|pack| (pack.dir, pack.manifest)))?;
-    let order = load_order(&manifests).map_err(LoadError::Invalid)?;
-    let mut errors: Vec<ContentError> = Vec::new();
-    let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
-    let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
-    let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
-    let mut item_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
-    let mut projectile_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
-    let mut body_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
-    let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
-    let mut gauge_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
-    let mut mode_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
-    let mut hand: Option<StrikesRules> = None;
-    let mut sources = BTreeMap::new();
-    let mut screens = BTreeMap::new();
-    let mut accepts = BTreeMap::new();
-    for index in order {
-        let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
-            continue;
-        };
-        let (blocks, found) = parse_block_files(manifest, pack.dir, pack.block_files);
+/// One pack of a set: its files, and what those that need no other pack say.
+struct ReadPack<'a, S> {
+    files: &'a PackSource<'a, S>,
+    manifest: &'a PackManifest,
+    blocks: Vec<BlockEntry>,
+    tags: Vec<TagDecl>,
+    /// How a bare hand strikes, where the pack says it.
+    hand: Option<StrikesRules>,
+    /// Its screens, by full name.
+    screens: Vec<(String, ScreenDef)>,
+}
+
+impl<'a, S: AsRef<str>> ReadPack<'a, S> {
+    /// Reads the pack alone; what is wrong goes in `errors`, in the order of the files here.
+    fn of(
+        files: &'a PackSource<'a, S>,
+        manifest: &'a PackManifest,
+        errors: &mut Vec<ContentError>,
+    ) -> Self {
+        let (blocks, found) = parse_block_files(manifest, files.dir, files.block_files);
         errors.extend(found);
-        let (tags, found) = parse_tag_files(manifest, pack.dir, pack.tag_files);
+        let (tags, found) = parse_tag_files(manifest, files.dir, files.tag_files);
         errors.extend(found);
-        declared.push(tags);
-        dirs.push(pack.dir);
-        item_files.push([pack.item_files, pack.item_change_files]);
-        projectile_files.push(pack.projectile_files);
-        body_files.push([pack.body_files, pack.body_change_files]);
-        sky_files.push(pack.sky_files);
-        gauge_files.push([pack.gauge_files, pack.gauge_change_files]);
-        mode_files.push([pack.mode_files, pack.mode_change_files]);
-        let struck = load_hand(pack.dir, manifest, pack.hand_files, &mut errors);
-        hand = hand.or(struck);
-        for (stem, mut screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
+        let hand = load_hand(files.dir, manifest, files.hand_files, errors);
+        let mut screens = Vec::with_capacity(files.screen_files.len());
+        for (stem, screen) in load_definitions(files.dir, files.screen_files, errors) {
             let name = format!("{}:{stem}", manifest.id);
             if name.len() > MAX_BLOCK_NAME_LEN {
                 errors.push(ContentError::Screen {
-                    at: format!("{}/screens/{stem}.ron", pack.dir),
+                    at: format!("{}/screens/{stem}.ron", files.dir),
                     message: format!("`{name}` is past {MAX_BLOCK_NAME_LEN} bytes"),
                 });
             }
-            let accepted = screen.take_accepted();
-            if !accepted.is_empty() {
-                accepts.insert(name.clone(), accepted);
-            }
-            screens.insert(name, screen);
+            screens.push((name, screen));
         }
         errors.extend(validate(manifest, &blocks));
         // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
         if manifest.id == ENGINE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
             errors.push(ContentError::MissingAir);
         }
-        for block in &blocks {
-            let inside = block
-                .file
-                .strip_prefix(pack.dir)
-                .and_then(|rest| rest.strip_prefix('/'))
-                .unwrap_or(&block.file);
-            sources.insert(block.name.clone(), format!("{}/{inside}", manifest.id));
-        }
-        loaded.push((manifest.clone(), blocks));
-    }
-    let pack_tags: Vec<PackTags<'_>> = loaded
-        .iter()
-        .zip(&declared)
-        .zip(&dirs)
-        .map(|(((manifest, blocks), tags), dir)| PackTags {
+        Self {
+            files,
             manifest,
-            dir,
             blocks,
             tags,
+            hand,
+            screens,
+        }
+    }
+
+    /// The file of each of its blocks, from the pack's id on, by the block's name.
+    fn sources(&self) -> impl Iterator<Item = (String, String)> {
+        self.blocks.iter().map(|block| {
+            let inside = (block.file.strip_prefix(self.files.dir))
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(&block.file);
+            (block.name.clone(), format!("{}/{inside}", self.manifest.id))
+        })
+    }
+}
+
+/// What is wrong of the blocks that the components of `blocks` name, block by block; `known` is the block of a name.
+fn name_problems<'a>(
+    blocks: &[&'a BlockEntry],
+    known: impl Fn(&str) -> Option<Named<'a>> + Copy,
+    (tags, covers): (&BTreeMap<String, BlockTag>, &Covers),
+) -> Vec<ContentError> {
+    let turned = super::components::Turned::of(blocks.iter().copied());
+    let losses = super::components::losses(blocks.iter().copied());
+    let values = super::components::TagValues::of(tags, known);
+    let mut errors = Vec::new();
+    for &block in blocks {
+        errors.extend(super::components::fluid_name_problems(
+            block, known, &turned,
+        ));
+        errors.extend(super::components::becomes_name_problems(
+            block, known, &losses,
+        ));
+        errors.extend(super::components::push_name_problems(block, known));
+        errors.extend(super::components::responds_name_problems(
+            block, known, &values,
+        ));
+        errors.extend(super::components::timed_name_problems(
+            block, known, &values,
+        ));
+        errors.extend(super::components::spread_name_problems(
+            block, known, &values, covers,
+        ));
+    }
+    errors
+}
+
+/// Loads `packs` together (module doc). The engine pack ([`ENGINE_PACK_ID`]) must be among them
+/// and define `mossholm:air`; every other pack depends on it. Ids:
+/// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set
+/// of packs always gives the same content ids whatever order they are passed in. Every error of
+/// every pack is reported at once.
+///
+/// The packs are one list, in load order, that each kind of files is read from: a kind more is a step more, never a
+/// list beside it.
+pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPacks, LoadError> {
+    let manifests = parse_manifests(packs.iter().map(|pack| (pack.dir, pack.manifest)))?;
+    let order = load_order(&manifests).map_err(LoadError::Invalid)?;
+    let mut errors: Vec<ContentError> = Vec::new();
+    let mut read: Vec<ReadPack<'_, S>> = (order.into_iter())
+        .filter_map(|index| Some((packs.get(index)?, manifests.get(index)?)))
+        .map(|(files, manifest)| ReadPack::of(files, manifest, &mut errors))
+        .collect();
+    // The first pack that says it.
+    let hand = read.iter_mut().find_map(|pack| pack.hand.take());
+    let mut screens = BTreeMap::new();
+    let mut accepts = BTreeMap::new();
+    for pack in &mut read {
+        for (name, mut screen) in std::mem::take(&mut pack.screens) {
+            let accepted = screen.take_accepted();
+            if !accepted.is_empty() {
+                accepts.insert(name.clone(), accepted);
+            }
+            screens.insert(name, screen);
+        }
+    }
+    let blocks: Vec<&BlockEntry> = read.iter().flat_map(|pack| &pack.blocks).collect();
+    let pack_tags: Vec<PackTags<'_>> = (read.iter())
+        .map(|pack| PackTags {
+            manifest: pack.manifest,
+            dir: pack.files.dir,
+            blocks: &pack.blocks,
+            tags: &pack.tags,
         })
         .collect();
     let (tags, found) = resolve_tags(&pack_tags);
     errors.extend(found);
     errors.extend(check_tag_readers(&pack_tags, &tags));
-    let named: BTreeMap<&str, super::components::Named<'_>> = loaded
-        .iter()
-        .flat_map(|(_, blocks)| blocks)
-        .map(|block| (block.name.as_str(), super::components::Named::of(block)))
+    let named: BTreeMap<&str, Named<'_>> = (blocks.iter())
+        .map(|&block| (block.name.as_str(), Named::of(block)))
         .collect();
-    let turned = super::components::Turned::of(loaded.iter().flat_map(|(_, blocks)| blocks));
-    let losses = super::components::losses(loaded.iter().flat_map(|(_, blocks)| blocks));
-    let tag_values = super::components::TagValues::of(&tags, |name| named.get(name).copied());
-    let covers = super::components::Covers::of(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
-        &tags,
+    let covers = Covers::of(blocks.iter().copied(), &tags, |name| {
+        named.get(name).copied()
+    });
+    errors.extend(name_problems(
+        &blocks,
         |name| named.get(name).copied(),
-    );
-    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
-        errors.extend(super::components::fluid_name_problems(
-            block,
-            |name| named.get(name).copied(),
-            &turned,
-        ));
-        errors.extend(super::components::becomes_name_problems(
-            block,
-            |name| named.get(name).copied(),
-            &losses,
-        ));
-        errors.extend(super::components::push_name_problems(block, |name| {
-            named.get(name).copied()
-        }));
-        errors.extend(super::components::responds_name_problems(
-            block,
-            |name| named.get(name).copied(),
-            &tag_values,
-        ));
-        errors.extend(super::components::timed_name_problems(
-            block,
-            |name| named.get(name).copied(),
-            &tag_values,
-        ));
-        errors.extend(super::components::spread_name_problems(
-            block,
-            |name| named.get(name).copied(),
-            &tag_values,
-            &covers,
-        ));
-    }
-    let item_packs: Vec<ItemPack<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&item_files)
-        .map(
-            |(((manifest, blocks), dir), &[item_files, item_changes])| ItemPack {
-                dir,
-                manifest,
-                blocks: (blocks.iter())
-                    .map(|block| ItemBlock {
-                        name: &block.name,
-                        makes_item: block.makes_item(),
-                    })
-                    .collect(),
-                item_files,
-                item_changes,
-            },
-        )
+        (&tags, &covers),
+    ));
+    let item_packs: Vec<ItemPack<'_, S>> = (read.iter())
+        .map(|pack| ItemPack {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            blocks: (pack.blocks.iter())
+                .map(|block| ItemBlock {
+                    name: &block.name,
+                    makes_item: block.makes_item(),
+                })
+                .collect(),
+            item_files: pack.files.item_files,
+            item_changes: pack.files.item_change_files,
+        })
         .collect();
     let tagged: TaggedBlocks<'_> = (tags.iter())
         .map(|(name, tag)| (name.as_str(), &tag.members))
@@ -469,14 +482,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         joins: item_joins,
         changes: item_changes,
     } = load_items(&item_packs, &tagged, &mut errors);
-    let projectile_packs: Vec<ProjectilePack<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&projectile_files)
-        .map(|(((manifest, _), dir), files)| ProjectilePack {
-            dir,
-            manifest,
-            files,
+    let projectile_packs: Vec<ProjectilePack<'_, S>> = (read.iter())
+        .map(|pack| ProjectilePack {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            files: pack.files.projectile_files,
         })
         .collect();
     let known: BTreeSet<&str> = named.keys().copied().collect();
@@ -486,7 +496,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     } = load_projectiles(&projectile_packs, (&known, &tagged), &mut errors);
     fly_as(&mut items, (&item_rules.thrown, &flights), &mut errors);
     item_rules.striking.hand = hand;
-    for (manifest, _) in &loaded {
+    for manifest in read.iter().map(|pack| pack.manifest) {
         if let Some(stem) = &manifest.inventory_screen
             && !screens.contains_key(&format!("{}:{stem}", manifest.id))
         {
@@ -497,20 +507,17 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         }
     }
     let shown = shown::shown(
-        loaded.iter().flat_map(|(_, blocks)| blocks),
+        blocks.iter().copied(),
         (&items, &item_rules.holders, &item_changes),
         &screens,
         &mut errors,
     );
-    let body_packs: Vec<BodySource<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&body_files)
-        .map(|(((manifest, _), dir), [files, changes])| BodySource {
-            dir,
-            manifest,
-            files,
-            changes,
+    let body_packs: Vec<BodySource<'_, S>> = (read.iter())
+        .map(|pack| BodySource {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            files: pack.files.body_files,
+            changes: pack.files.body_change_files,
         })
         .collect();
     let LoadedBodies {
@@ -518,45 +525,39 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         noises,
         changed_by,
     } = or_told(load_bodies(&body_packs), &mut errors)?;
-    let sky_packs: Vec<SkyPack<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&sky_files)
-        .map(|(((manifest, _), dir), files)| SkyPack {
-            dir,
-            manifest,
-            files,
+    let sky_packs: Vec<SkyPack<'_, S>> = (read.iter())
+        .map(|pack| SkyPack {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            files: pack.files.sky_files,
         })
         .collect();
     let LoadedSkies { skies, daylight } = or_told(load_skies(&sky_packs), &mut errors)?;
-    let gauge_packs: Vec<GaugeSource<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&gauge_files)
-        .map(|(((manifest, _), dir), &[files, changes])| GaugeSource {
-            dir,
-            manifest,
-            files,
-            changes,
+    let gauge_packs: Vec<GaugeSource<'_, S>> = (read.iter())
+        .map(|pack| GaugeSource {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            files: pack.files.gauge_files,
+            changes: pack.files.gauge_change_files,
         })
         .collect();
     let LoadedGauges {
         gauges,
         changed_by: gauge_changes,
     } = or_told(load_gauges(&gauge_packs), &mut errors)?;
-    let mode_packs: Vec<ModeSource<'_, S>> = loaded
-        .iter()
-        .zip(&dirs)
-        .zip(&mode_files)
-        .map(|(((manifest, _), dir), &[files, changes])| ModeSource {
-            dir,
-            manifest,
-            files,
-            changes,
+    let mode_packs: Vec<ModeSource<'_, S>> = (read.iter())
+        .map(|pack| ModeSource {
+            dir: pack.files.dir,
+            manifest: pack.manifest,
+            files: pack.files.mode_files,
+            changes: pack.files.mode_change_files,
         })
         .collect();
     let modes = or_told(load_modes(&mode_packs, &screens), &mut errors)?;
-    let registry = build_registry(errors, &loaded, &tags)
+    let pack_blocks: Vec<(&PackManifest, &[BlockEntry])> = (read.iter())
+        .map(|pack| (pack.manifest, pack.blocks.as_slice()))
+        .collect();
+    let registry = build_registry(errors, &pack_blocks, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
     let hand = item_rules.striking.hand.as_ref().map(StrikesRules::told);
@@ -569,7 +570,6 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             error,
         }])
     })?;
-    let blocks: Vec<&BlockEntry> = loaded.iter().flat_map(|(_, blocks)| blocks).collect();
     let mut rules = ServerRules::of(
         &blocks,
         (&registry, &tags, &covers),
@@ -599,8 +599,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         rules,
         drops,
         item_joins,
-        manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
-        sources,
+        manifests: read.iter().map(|pack| pack.manifest.clone()).collect(),
+        sources: read.iter().flat_map(|pack| pack.sources()).collect(),
         tags,
     })
 }

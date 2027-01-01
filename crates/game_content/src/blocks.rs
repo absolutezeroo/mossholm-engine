@@ -326,7 +326,7 @@ fn build_engine_registry_after(
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
         errors.push(ContentError::MissingAir);
     }
-    build_registry(errors, &[(pack.clone(), blocks.to_vec())], &BTreeMap::new())
+    build_registry(errors, &[(pack, blocks)], &BTreeMap::new())
 }
 
 /// The former names (`aliases` and `former_ids`) of `types` that another of them has today or
@@ -367,17 +367,17 @@ fn contested_aliases(types: &[BlockTypeDef], told: &[ContentError]) -> Vec<Conte
 /// `HashMap` order).
 fn build_registry(
     mut errors: Vec<ContentError>,
-    packs: &[(PackManifest, Vec<BlockEntry>)],
+    packs: &[(&PackManifest, &[BlockEntry])],
     tags: &BTreeMap<String, BlockTag>,
 ) -> Result<BlockRegistry, LoadError> {
     let mut sorted: Vec<(&PackManifest, &BlockEntry)> = Vec::new();
     if let Some(air) = packs
         .iter()
-        .find_map(|(pack, blocks)| Some((pack, blocks.iter().find(|b| b.name == AIR_NAME)?)))
+        .find_map(|&(pack, blocks)| Some((pack, blocks.iter().find(|b| b.name == AIR_NAME)?)))
     {
         sorted.push(air);
     }
-    for (pack, blocks) in packs {
+    for &(pack, blocks) in packs {
         let mut own: Vec<&BlockEntry> = blocks.iter().filter(|b| b.name != AIR_NAME).collect();
         own.sort_by(|a, b| a.name.cmp(&b.name));
         sorted.extend(own.into_iter().map(|block| (pack, block)));

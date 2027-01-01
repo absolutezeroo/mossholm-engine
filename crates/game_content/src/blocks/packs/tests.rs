@@ -791,6 +791,57 @@ fn every_mistake_of_a_block_says_where_it_is_written() {
     );
 }
 
+/// What is wrong is told in one order, whoever passes the packs in which: what each pack says alone, in load order, then
+/// each kind of files across the packs. The client and the report show it as it comes.
+#[test]
+fn the_errors_of_every_kind_of_file_keep_their_order() {
+    let (a, b) = (game("a", ON_ENGINE), game("b", ON_ENGINE));
+    let broken: &[(&str, &str)] = &[("bad.ron", "(")];
+    let pack = |dir, manifest| PackSource {
+        block_files: broken,
+        tag_files: broken,
+        item_files: broken,
+        projectile_files: broken,
+        body_files: broken,
+        screen_files: broken,
+        sky_files: broken,
+        gauge_files: broken,
+        mode_files: broken,
+        hand_files: &[("player/hand.ron", "(")],
+        ..source(dir, manifest, &[])
+    };
+    let told = invalid(load_packs(&[
+        pack("content/b", b.as_str()),
+        pack("content/a", a.as_str()),
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+    ]));
+    let told: Vec<String> = told.iter().map(ToString::to_string).collect();
+
+    let alone = [
+        "blocks/bad.ron",
+        "tags/blocks/bad.ron",
+        "player/hand.ron",
+        "screens/bad.ron",
+    ];
+    let together = [
+        "items/bad.ron",
+        "projectiles/bad.ron",
+        "bodies/bad.ron",
+        "world/skies/bad.ron",
+        "rules/gauges/bad.ron",
+        "rules/modes/bad.ron",
+    ];
+    let packs = ["content/a", "content/b"];
+    let of_each = (packs.iter()).flat_map(|dir| alone.map(|file| format!("{dir}/{file}:")));
+    let of_all = (together.iter()).flat_map(|file| packs.map(|dir| format!("{dir}/{file}:")));
+    let expected: Vec<String> = of_each.chain(of_all).collect();
+    let places: Vec<Option<usize>> = (expected.iter())
+        .map(|file| told.iter().position(|told| told.starts_with(file)))
+        .collect();
+    assert!(places.iter().all(Option::is_some), "{places:?} {told:#?}");
+    assert!(places.is_sorted(), "{places:?} {told:#?}");
+}
+
 /// What the blocks and the items of a pack show on screens: each is found in the screens of every pack, and what is not
 /// is told at its file, all of it at once: containers, works, what holds stacks, then what opens.
 #[test]
