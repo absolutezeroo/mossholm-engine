@@ -555,6 +555,11 @@ game: a house of cobblestone, calm, or a net? A piston of each kind turned to th
 side? A circuit: is the twisted wire whole at its turns and up a wall, is a repeater that is on told from one that is off, which way does it point? The block of signal beside lava and magma: taken
 for them? Gates and plates stand on the new polished stone. To go back: revert "Draw cobblestone, the pistons and what carries a signal".
 
+**What stands in a house is ours** (`tools/pixel_art/art/home.py`), chosen by the owner in Python (`target/pixel_art/home_before_after.png`): the bench, a chest in the place of a barrel, books, the
+door, the ladder, the torch, glass, wool, the cobweb. In the game: a door open and shut, from both sides: are the hinges where it turns? Its window: does one see through? A large window, then one with
+a corner inside: is the edge whole, is it enough to know that there is glass? A long shelf: do the books go on from block to block? Tanks wear the glass. A room of wool: calm? The flame has a tip
+now: does it stand right on a leaning torch? To go back: revert "Draw what stands in a house".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

@@ -376,6 +376,29 @@ class Workshop(unittest.TestCase):
             dark, lit = (np.asarray(PICTURES[name].draw().convert("RGBA"), int) for name in (off, on))
             self.assertGreater(lit[..., 0][lit[..., 3] > 0].mean(), dark[..., 0][dark[..., 3] > 0].mean() + 8, on)
 
+    def test_glass_goes_on_where_it_is_said_to(self):
+        from art.home import JOINED, PICTURES
+        strip = np.asarray(PICTURES["glass"].draw())[..., 3] > 0
+        self.assertEqual((len(JOINED), len(set(JOINED)), strip.shape), (47, 47, (47 * 32, 32)))
+        for k, joined in enumerate(JOINED):
+            tile = strip[32 * k:32 * k + 32]
+            for side, line in (("n", tile[0]), ("s", tile[31]), ("w", tile[:, 0]), ("e", tile[:, 31])):
+                self.assertEqual(line[1:-1].all(), side not in joined.split(), joined)
+
+    def test_a_door_seen_from_behind_has_its_holes_mirrored(self):
+        from art.home import PICTURES
+        front, back = (np.asarray(PICTURES[name].draw())[..., 3] for name in ("oak_door_top", "oak_door_top_back"))
+        self.assertTrue(np.array_equal(front[:, ::-1], back))
+        self.assertTrue((front == 0).any())
+
+    def test_books_go_on_in_the_next_block(self):
+        from art.home import PICTURES
+        strip = np.asarray(PICTURES["bookshelf"].draw().convert("RGB"), int)
+        left, middle, right, alone = (strip[32 * k:32 * k + 32] for k in range(4))
+        self.assertTrue(np.array_equal(left[:, 3:], middle[:, 3:]))
+        self.assertTrue(np.array_equal(right[:, :29], middle[:, :29]))
+        self.assertTrue(np.array_equal(alone[:, :29], left[:, :29]))
+
     def test_fewer_colours_keep_those_seen_most(self):
         import workshop
         pixels = np.zeros((4, 4, 4), np.uint8)

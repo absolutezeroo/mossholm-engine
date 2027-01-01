@@ -23,9 +23,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/block/`):
 
 - `amethyst_block.png`
-- `barrel_bottom.png`
-- `barrel_side.png`
-- `barrel_top.png`
 - `bedrock.png`
 - `brain_coral.png`
 - `brain_coral_block.png`
@@ -35,9 +32,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `bubble_coral_fan.png`
 - `coal_block.png`
 - `copper_block.png`
-- `crafting_table_front.png`
-- `crafting_table_side.png`
-- `crafting_table_top.png`
 - `crying_obsidian.png`
 - `dripstone_block.png`
 - `fire_coral.png`
@@ -53,9 +47,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
-- `torch.png`
-
-Used unmodified under another name: `wool.png` (Faithful `white_wool.png`).
 
 Used unmodified (animation strips; their `.mossmeta` files are ours):
 
@@ -87,23 +78,14 @@ Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours)
 
 Modified (converted from a palette to RGBA, the same colours and alpha):
 
-- `cobweb.png` (Faithful `cobweb.png`)
 - `red_sandstone_top.png`, `red_sandstone_bottom.png`, `sandstone_top.png`,
   `sandstone_bottom.png` (Faithful's of the same names)
-- `ladder.png` (Faithful `ladder.png`)
-- `oak_door_bottom.png`, `oak_door_top.png` (Faithful's of the same names)
 - `slime_block.png` (Faithful `slime_block.png`)
-
-Modified (mirrored left to right, converted from a palette to RGBA):
-
-- `oak_door_bottom_back.png` (Faithful `oak_door_bottom.png`)
-- `oak_door_top_back.png` (Faithful `oak_door_top.png`)
 
 Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
 `.mossmeta` files are ours):
 
-- `glass.png` (Faithful's `optifine/ctm/glass/glass/`)
-- `bookshelf.png`, `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
+- `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
   the same names)
 
 Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
@@ -234,6 +216,11 @@ And by `tools/pixel_art/art/machines.py`:
 - `redstone_block.png`, `redstone_lamp.png`, `redstone_lamp_on.png`, `redstone_torch.png`, `redstone_torch_off.png`
 - `redstone_dust_dot.png`, `redstone_dust_line0.png`, `redstone_dust_line1.png`
 - `repeater.png`, `repeater_on.png`, `comparator.png`, `comparator_on.png`
+
+And by `tools/pixel_art/art/home.py`:
+- `crafting_table_front.png`, `crafting_table_side.png`, `crafting_table_top.png`, `barrel_side.png`, `barrel_top.png`, `barrel_bottom.png`
+- `oak_door_top.png`, `oak_door_bottom.png`, `oak_door_top_back.png`, `oak_door_bottom_back.png`
+- `ladder.png`, `torch.png`, `wool.png`, `cobweb.png`, `bookshelf.png`, `glass.png`
 
 ## Creatures
 

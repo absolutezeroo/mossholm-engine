@@ -98,6 +98,27 @@
       "notes": "The same drawing in two brighter ramps; told from the plain one at slot size.",
       "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
     },
+    "barrel_bottom": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "a53a02061ffba2c597a41a092c504e2c0195988340580c90798b7fffdfcfa643",
+      "rounds": 1,
+      "rules": 3
+    },
+    "barrel_side": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "f66cdcedb84f7c020a79f91a99b5c5a528a1be78580caf902d69a2378edf4301",
+      "rounds": 1,
+      "rules": 3
+    },
+    "barrel_top": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "bd4ab63c9ca3b5be6aaa4c0534518274b94b2ab5c5aeeefcdc7f98c01b08a911",
+      "rounds": 1,
+      "rules": 3
+    },
     "beef": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
@@ -137,6 +158,13 @@
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
       "picture": "846588cbaa09f3980cdf1d350fd3f99a3590fe47227ce875ff08d6104bc15e0d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "bookshelf": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "589fc74a8a0a4deeb2ffacb380b7c33c71e49d58e38ce97fe810fcd76b52f4e6",
       "rounds": 1,
       "rules": 3
     },
@@ -291,6 +319,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "cobweb": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "d9a11b8513970904abdf1294f08014de4868ac23aadd959665d58be9da6f7840",
+      "rounds": 1,
+      "rules": 3
+    },
     "comparator": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
@@ -405,6 +440,27 @@
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "ddf0bbdf6e903dcfce305e95bdbf8580b3b3b4923506965cd7af64693822cd22",
       "rounds": 1,
+      "rules": 3
+    },
+    "crafting_table_front": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "f296b0adbe862ded344d249e476623293ecf4a931c0907c70bfdf1f5ef6fbea6",
+      "rounds": 1,
+      "rules": 3
+    },
+    "crafting_table_side": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "48f6113bc371900c12397337652212bbdfe0e9c61732109e2649e4ebdb933601",
+      "rounds": 1,
+      "rules": 3
+    },
+    "crafting_table_top": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "c3b1aa51b6be5dbf162fae63841f73b6baee4ff5ec0aacb28783801bc74395b7",
+      "rounds": 2,
       "rules": 3
     },
     "dark_oak_leaves": {
@@ -525,6 +581,13 @@
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
       "picture": "ae8bb00b1d7c7a8889113911491fea13507d8992d82d274b405b6d9d959845fc",
+      "rounds": 1,
+      "rules": 3
+    },
+    "glass": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "35251396534fc60e6e44325a88997c542c8692eab4dba1f593a42708db069c72",
       "rounds": 1,
       "rules": 3
     },
@@ -764,6 +827,13 @@
       "notes": "Thin and dull before: the gold of the ingot, a light along the stem, two thick teeth.",
       "picture": "25e540199c1419d220737e460d1065ffd1d3a9d31812a105b6b7787b71bc03fd"
     },
+    "ladder": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "f9437173ecd983ddf4b063b526fcc3353783845f9bc95b3f7c0a41a1672af967",
+      "rounds": 1,
+      "rules": 3
+    },
     "lava_bucket": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
       "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
@@ -846,6 +916,34 @@
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "159a5cad38b729d7bc6b5429ac6f8d20a3f0236145bf8a53ea8a1cef23d0e5e9",
       "rounds": 2,
+      "rules": 3
+    },
+    "oak_door_bottom": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "2251e3d8f34be2f0f42069d075df5c54ebbf08fce6af9c0b6bf97d8965f364b9",
+      "rounds": 1,
+      "rules": 3
+    },
+    "oak_door_bottom_back": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "4743db6c537bb3d83351662c379f1d2952fc35381e0cb7bdde909200ff160e5c",
+      "rounds": 1,
+      "rules": 3
+    },
+    "oak_door_top": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "2b24eb922494bd9b17e2c722b674cadc322c8c229109072434eb875e2ce3f125",
+      "rounds": 1,
+      "rules": 3
+    },
+    "oak_door_top_back": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "e4216e987e47a8d8694fd7784ca2d15b4bd0b42b7d6d02b6390b269736ffc58d",
+      "rounds": 1,
       "rules": 3
     },
     "oak_leaves": {
@@ -1359,6 +1457,13 @@
       "notes": "Was 16 pixels wide. Short strokes of straw, the shade of the band on the brim.",
       "picture": "0d033393c9653ea34e95a92669ba652bf38da451195c4264cda359f7ed8d0458"
     },
+    "torch": {
+      "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "fe1d8495f457224aba8bb4a3335a8fd4a8893e2d9585bf0ab7283be797b9a1e4",
+      "rounds": 2,
+      "rules": 3
+    },
     "trout": {
       "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
       "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
@@ -1450,6 +1555,13 @@
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "d9784d51aedffc4fac7e13d27d9375c119b64389f1500ab2016a09ab63fb9b83",
+      "rounds": 1,
+      "rules": 3
+    },
+    "wool": {
+      "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
+      "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
+      "picture": "71bcd43c80a2f0f47354bb351436e80148d98e2deaf5773dd70c757e98deba2a",
       "rounds": 1,
       "rules": 3
     }

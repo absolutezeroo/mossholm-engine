@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:torch` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's textures (CREDITS.md).
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the textures are.
 //
 // A stick whose four sides are sheets with holes (`model`, ADR 0076), its ends apart. Leaning out of a
 // wall, or straight off a floor or a ceiling: written standing, `turn` lays it along its front.

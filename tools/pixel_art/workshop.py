@@ -19,11 +19,15 @@ TONES = {
     "stone": ("#35363a", "#47484b", "#5a5b5e", "#6c6d6f", "#7e7f80", "#908f8f", "#a3a29f", "#b9b8b3"),
     "pale": ("#6b6c70", "#7d7e82", "#8f9093", "#9d9ea0", "#a8a9aa", "#b3b3b2", "#c1c0bd", "#d2d1cc"),
     "wood": ("#3b2612", "#5a3d1e", "#7d5a30", "#8a6538", "#966f3f", "#a47c48", "#b58e58", "#cba86f"),
+    # The oak of `art/woods.py`, its joints darker; and the old wood of what holds things.
+    "oak": ("#4a361b", "#6b5029", "#7f6034", "#8e6e42", "#9c7c4b", "#a98a55", "#b89e6c", "#c8b283"),
+    "old wood": ("#2c1e10", "#432e18", "#5a4023", "#6d4f2c", "#7e5d36", "#8f6d42", "#a27f51", "#b99767"),
     "iron": ("#1b1d21", "#2f3237", "#484c52", "#6a6f75", "#8c9299", "#b3b9be", "#d5dadd", "#ffffff"),
     "dark": ("#121316", "#1d1f23", "#292c31", "#363a40", "#454a51", "#585e66", "#737a83", "#98a0a8"),
     "copper": ("#2e110b", "#54200f", "#7b3320", "#954127", "#b04f2e", "#cf6a40", "#e88d60", "#ffc6a2"),
     "cold": ("#1c0b08", "#2e110b", "#411910", "#542216", "#6a2c1b", "#803721", "#9a4a30", "#b9684a"),
     "hot": ("#8c2a0c", "#b83c10", "#e05a16", "#f57a26", "#ff9a3e", "#ffbc62", "#ffdd97", "#fff6d8"),
+    "flame": ("#a8480c", "#d8690f", "#f58a14", "#fda91f", "#ffc938", "#ffe062", "#fff3a0", "#fffde6"),
     "ember": ("#4d1207", "#6c1c09", "#8e290b", "#b0370d", "#d24a10", "#ec6218", "#ff7e28", "#ffa550"),
     "slime": ("#1f5a2a", "#2f7a38", "#439a48", "#5ab85a", "#74cf70", "#93e28b", "#bcf3b0", "#f0ffe8"),
     "void": ("#08090b", "#0e0f12", "#15171a", "#1e2024", "#282b30", "#34383e", "#454a51", "#5b616a"),
@@ -110,9 +114,22 @@ class Work:
                 self.corner(x, y, long)
         return self
 
-    def image(self, turn=0):
-        """The picture, once its light is laid. `turn`: how many quarters of a turn it makes first, to the left."""
-        height, tone, matter, takes, there = (np.rot90(v, turn) for v in (self.height, self.tone, self.matter, self.takes, self.there))
+    def hung(self, rows, letters, x, y):
+        """A small thing drawn by hand, one letter a pixel (`letters`: its matter and tone), and its shade on what is behind it."""
+        here = np.zeros_like(self.there)
+        for j, row in enumerate(rows):
+            for i, letter in enumerate(row):
+                here[y + j, x + i] = letter != "."
+        self.add(np.roll(np.roll(here, 1, 0), 1, 1) & ~here, -1.7)
+        for j, row in enumerate(rows):
+            for i, letter in enumerate(row):
+                if letter != ".":
+                    self.lay(within(x + i, y + j, x + i, y + j), *letters[letter], self.height[y + j, x + i])
+        return self
+
+    def image(self, turn=0, mirrored=False):
+        """The picture, once its light is laid. `turn`: how many quarters of a turn it makes first, to the left; `mirrored`: seen from behind."""
+        height, tone, matter, takes, there = (np.rot90(v[:, ::-1] if mirrored else v, turn) for v in (self.height, self.tone, self.matter, self.takes, self.there))
         wide = np.pad(height, 1, mode="edge")
         left, right, over, under = wide[1:-1, :-2], wide[1:-1, 2:], wide[:-2, 1:-1], wide[2:, 1:-1]
         step = lambda difference: np.clip(difference, 0, 1.6)
@@ -170,15 +187,16 @@ def cobbles(seed, stones, turn=0, tone=3.25, much=1.9, goes_on=False):
     return np.rot90(tone + much * (light - light.mean()) / light.std(), -turn)
 
 
-def boards(work, x0, y0, x1, y1, joints, seed, height, tone=4.4):
-    """Planks laid level, with their grain. `joints`: the rows between them."""
+def boards(work, x0, y0, x1, y1, joints, seed, height, tone=4.4, matter="wood", upright=False):
+    """Planks laid level, or `upright`, with their grain. `joints`: the rows, or the columns, between them."""
     here = within(x0, y0, x1, y1)
-    work.plate(x0, y0, x1, y1, "wood", tone, height)
-    own = np.random.default_rng(seed).uniform(-0.45, 0.45, len(joints) + 1)[np.searchsorted(joints, Y)]
-    for grain in (own, 0.55 * uneven(seed, 5, 0.55), 0.35 * uneven(seed + 1, 3, 0.5)):
+    work.plate(x0, y0, x1, y1, matter, tone, height)
+    own = np.random.default_rng(seed).uniform(-0.45, 0.45, len(joints) + 1)[np.searchsorted(joints, X if upright else Y)]
+    way = (lambda long, high: (high, long)) if upright else (lambda long, high: (long, high))
+    for grain in (own, 0.55 * uneven(seed, *way(5, 0.55)), 0.35 * uneven(seed + 1, *way(3, 0.5))):
         work.add(here, grain)
-    for y in joints:
-        work.plate(x0, y, x1, y, "wood", 1.2, height - 0.8)
+    for at in joints:
+        work.plate(*((at, y0, at, y1) if upright else (x0, at, x1, at)), matter, 1.2, height - 0.8)
     return work
 
 
