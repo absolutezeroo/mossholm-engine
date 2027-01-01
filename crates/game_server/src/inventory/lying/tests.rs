@@ -11,7 +11,7 @@ use game_content::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST,
 };
 use game_content::{items::ItemTags, pack_rules::load_holders};
-use game_persistence::{PlayerSession, StoredStack};
+use game_persistence::{LyingPlace, PlayerSession, StoredStack};
 use game_protocol::{Container, ItemId, MoveInput, Seen, SlotAction, SlotRef};
 use game_sim::Items;
 use game_voxel::BlockRegistry;
@@ -373,6 +373,71 @@ fn two_of_different_sources_that_become_one_have_none() {
     assert_eq!(sources(&app), [None]);
 }
 
+/// A script said of one that no block gathers it: it is apart from one like it of which nobody said anything.
+#[test]
+fn two_of_which_a_script_said_otherwise_stay_apart() {
+    let mut app = game();
+    let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
+    throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
+    ticks(&mut app, 40);
+    let (_, first) = (app.world().resource::<Lying>().in_chunk(HERE).next()).unwrap();
+    let says = move |mut system: ItemSystem<'_, '_>| {
+        let mut changes = Changes::default();
+        assert!(system.say_gathered(&mut changes, 999, false).is_err());
+        system.say_gathered(&mut changes, first.0, false).unwrap();
+        system.commit(&mut changes).unwrap();
+    };
+    app.world_mut().run_system_once(says).unwrap();
+    throw(&mut app, thrower, (0, 5), still(5 * U + U / 4)).unwrap();
+    ticks(&mut app, 40);
+    let mut all = lying(&app);
+    all.sort();
+    let of = |count| (HERE, BLOCK.to_owned(), count);
+    assert_eq!(all, [of(4), of(5)]);
+    // What is written of each.
+    let lying = app.world().resource::<Lying>();
+    let said = |id| lying.get(id).unwrap().place(0).gathered;
+    let all = lying.in_chunk(HERE).map(|(_, id)| said(id));
+    assert_eq!(all.collect::<Vec<_>>(), [Some(false), None]);
+}
+
+/// Read again, one keeps what a script said of it, over what its pack says of every other.
+#[test]
+fn one_read_again_keeps_what_a_script_said_of_it() {
+    let mut app = game();
+    packs_say(&mut app, "(gathered: Some(false))");
+    let stored = |slot: u16, said| StoredLying {
+        stack: StoredStack {
+            item: ItemId::new(u64::from(slot) + 7).unwrap(),
+            name: BLOCK.to_owned(),
+            quantity: NonZeroU16::new(5).unwrap(),
+            slot,
+            wear: 0,
+            data: None,
+            inside: Vec::new(),
+        },
+        place: Some(LyingPlace {
+            at: still(5 * U).at,
+            left: None,
+            gathered: said,
+        }),
+    };
+    let stored = vec![
+        stored(0, None),
+        stored(1, Some(true)),
+        stored(2, Some(false)),
+    ];
+    let reads = move |mut ground: Ground<'_>| {
+        let mut floor = ground.open().unwrap();
+        floor.found(HERE, stored.clone(), &ITEMS);
+    };
+    app.world_mut().run_system_once(reads).unwrap();
+    let lying = app.world().resource::<Lying>();
+    let is = |(_, id)| lying.get(id).unwrap().gathered.is_so();
+    let all: Vec<bool> = lying.in_chunk(HERE).map(is).collect();
+    assert_eq!(all, [false, true, false]);
+}
+
 /// Where one came from is not saved: read again, after a restart or once its chunk is back, nothing says it.
 #[test]
 fn one_read_again_has_no_source() {
@@ -687,6 +752,7 @@ fn an_item_that_says_nothing_is_picked_up_as_ever() {
         after: TAKEN_AFTER,
         thrower_after: TAKEN_BACK_AFTER,
         within: U,
+        gathered: true,
     };
     let rules = LyingRules::default();
     assert_eq!(rules.taking(BLOCK), says_nothing);

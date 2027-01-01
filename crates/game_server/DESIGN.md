@@ -971,6 +971,11 @@ none. It is said by whoever has it lie: `Floor::thrown`, `Floor::take_all` (a co
 none. A closing grid throws as a player does, then takes the source back (`Floor::not_thrown`). A new way to have a
 stack lie passes `None` unless its source is one of the five.
 
+**What no block gathers** (`Lies::gathered`): what the file of its item says, and what a script said of this one, which alone is
+saved (`lying.gathered`, `NULL` without). `lying_for` passes over those left alone, without asking for a later turn: saying
+otherwise stirs the cell (`Lying::say_gathered`), which wakes the blocks around. `Floor::join` keeps apart two of which a script
+did not say the same.
+
 **Picked up into a holder** (`inside::gather`): `pick_up` first fills the holders that `collects` and accept it, carried
 or worn, those with some of it before the others, within `inner_stacks`; the rest goes to the inventory. Such an operation
 names the ground and the holder, not the player: `ChunkSaves::record_inside` keeps the player unconfirmed until the

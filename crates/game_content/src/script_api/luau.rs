@@ -144,7 +144,7 @@ pub(super) fn write() -> String {
          gives: { Given }, group: string? }\n\
          --- A stack that lies in the world; its `id` is good while it lies there.\n\
          export type GroundStack = { id: number, at: Pos, item: ItemName, count: number, \
-         wear: number }\n\
+         wear: number, gathered: boolean }\n\
          --- A creature of the world; its `id` is good while it is there.\n\
          export type Creature = { id: number, kind: string, at: Pos }\n\
          --- A row of a list of a screen: its `id`, 1 to 64 bytes, why nobody may choose it, and each column of the list.\n\

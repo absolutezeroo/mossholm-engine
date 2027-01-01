@@ -2751,9 +2751,9 @@ uint32_t how_many(lua_State* L, int index) {
     return static_cast<uint32_t>(whole(L, index, 1, 65535, "a count"));
 }
 
-// `{ id, at, item, count, wear }`, its name given back.
+// `{ id, at, item, count, wear, gathered }`, its name given back.
 void push_ground(lua_State* L, mossholm_script_api_types_ground_stack_t* stack) {
-    lua_createtable(L, 0, 5);
+    lua_createtable(L, 0, 6);
     lua_pushnumber(L, stack->id);
     lua_setfield(L, -2, "id");
     push_position(L, stack->at);
@@ -2763,6 +2763,8 @@ void push_ground(lua_State* L, mossholm_script_api_types_ground_stack_t* stack) 
     lua_setfield(L, -2, "count");
     lua_pushnumber(L, stack->wear);
     lua_setfield(L, -2, "wear");
+    lua_pushboolean(L, stack->gathered);
+    lua_setfield(L, -2, "gathered");
     lua_setreadonly(L, -1, true);
 }
 
@@ -2841,6 +2843,15 @@ int ground_give(lua_State* L) {
     out.val.ground_give.id = stack_id(L, 1);
     out.val.ground_give.player = player(L, 2);
     out.val.ground_give.count = how_many(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int ground_set_gathered(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GROUND_SET_GATHERED);
+    out.val.ground_set_gathered.id = stack_id(L, 1);
+    luaL_checktype(L, 2, LUA_TBOOLEAN);
+    out.val.ground_set_gathered.gathered = lua_toboolean(L, 2);
     asked.push_back(out);
     return 0;
 }
@@ -3043,6 +3054,7 @@ const std::vector<Module>& modules() {
           {"take", ground_take},
           {"store", ground_store},
           {"give", ground_give},
+          {"set_gathered", ground_set_gathered},
           {"eject_container", ground_eject_container},
           {"eject_player", ground_eject_player}}},
         {"storage",

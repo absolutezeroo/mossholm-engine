@@ -310,6 +310,7 @@ fn lying(lain: &Lain<'_>) -> GroundStack {
         item: lain.item.to_owned(),
         count: lain.count.into(),
         wear: lain.wear.into(),
+        gathered: lain.gathered,
     }
 }
 

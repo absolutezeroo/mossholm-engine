@@ -80,3 +80,12 @@ An item's `lies` has a `motion` (weight, how much of it is out of a fluid or tha
 parameter of `step_lying`, so it is hashed and sent with the item's type (content hash 42); the rest of the section stays the server's. Each value is bounded
 so that a stack still comes to rest, which is what keeps one at rest free: no more than 80 percent of it out of a fluid, no more than 90 of its speed kept at
 a bounce, and no bounce for what is only held against a block.
+
+### Amendment (2027-01-01, pending the owner's approval): a stack may be left alone by blocks
+
+Scripts are asked before a player picks a stack up, not before a block does: a block gathers with nobody near, for as long as
+something lies in its box, and a question each time would be paid by a server with no player about (ADR 0029). So the blocks are
+told instead of the scripts asked: `lies: (gathered: false)` says it of every stack of an item, `ground.set_gathered` of one. The
+second is a column of `lying` (migration `20270101120000_lying_gathered`), since a stack kept for somebody must stay so after a
+restart; it is not on the stack itself, where it would keep apart in an inventory two stacks that are alike. An older build
+refuses the world, as after any migration.

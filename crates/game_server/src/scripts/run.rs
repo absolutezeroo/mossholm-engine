@@ -713,6 +713,7 @@ pub(super) fn run_scripts(
                 | Command::GroundTake(_)
                 | Command::GroundStore(_)
                 | Command::GroundGive(_)
+                | Command::GroundSetGathered(_)
                 | Command::GroundEjectContainer(_)
                 | Command::GroundEjectPlayer(_)) => {
                     let mut hands = Hands {

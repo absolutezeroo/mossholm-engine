@@ -74,7 +74,7 @@ impl ItemSystem<'_, '_> {
             let Some(count) = NonZeroU16::new(held.quantity.get().min(moving.count)) else {
                 continue;
             };
-            if !moving.takes(&held.name) {
+            if !moving.takes(&held.name) || !lies.gathered.is_so() {
                 continue;
             }
             // As for a player: what was thrown is first seen to fly.

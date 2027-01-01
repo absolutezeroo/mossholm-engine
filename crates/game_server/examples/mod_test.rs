@@ -1111,6 +1111,7 @@ impl ScriptWorld for Played {
             item: stack.item.clone(),
             count: stack.count,
             wear: 0,
+            gathered: true,
         })
     }
 
@@ -1258,6 +1259,7 @@ fn name(command: &Command) -> &'static str {
         Command::GroundTake(_) => "ground.take",
         Command::GroundStore(_) => "ground.store",
         Command::GroundGive(_) => "ground.give",
+        Command::GroundSetGathered(_) => "ground.set_gathered",
         Command::GroundEjectContainer(_) => "ground.eject_container",
         Command::GroundEjectPlayer(_) => "ground.eject_player",
         Command::ItemsSetData(_) => "items.set_data",

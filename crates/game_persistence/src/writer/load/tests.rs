@@ -865,6 +865,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     let at = |x, left| LyingPlace {
         at: SubBlockPos::new(x, 5, -6),
         left,
+        gathered: left.map(|_| false),
     };
     let write = |chunk, item, place| LyingWrite {
         chunk: ChunkKey::of(chunk).unwrap(),

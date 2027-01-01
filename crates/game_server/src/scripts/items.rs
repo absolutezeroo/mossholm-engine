@@ -294,6 +294,9 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                     .give_lying(changes, give.id, (player, to), give.count)
                     .map_err(str::to_owned)
             }
+            Command::GroundSetGathered(set) => (self.inventories)
+                .say_gathered(changes, set.id, set.gathered)
+                .map_err(str::to_owned),
             Command::GroundEjectContainer(eject) => {
                 let what = (from_one(eject.slot)?, eject.count);
                 let to = self.open_cell(eject.to)?;

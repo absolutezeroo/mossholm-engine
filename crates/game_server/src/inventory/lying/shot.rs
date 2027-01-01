@@ -230,7 +230,11 @@ impl ItemSystem<'_, '_> {
                 apply_across(&mut sides, &op);
                 floor.lying.flies(aloft.at, aloft.item);
                 let left = floor.lifetime_in(aloft.at);
-                let place = LyingPlace { at: from, left };
+                let place = LyingPlace {
+                    at: from,
+                    left,
+                    gathered: None,
+                };
                 self.saves.record_lying(chunk, aloft.item, place);
             }
             _ => apply(stacks, &op),

@@ -445,6 +445,7 @@ fn bounded(command: &Command) -> bool {
         Command::GroundTake(_)
         | Command::GroundStore(_)
         | Command::GroundGive(_)
+        | Command::GroundSetGathered(_)
         | Command::GroundEjectContainer(_)
         | Command::GroundEjectPlayer(_) => true,
         Command::FluidsPut(put) => name(&put.fluid),

@@ -151,7 +151,8 @@ writes is left out and said in the log. A rewrite of a chunk keeps them. Tests `
 ## Probe, backups and rewrites
 
 **Stacks lying in the world** (ADR 0091; `src/item/lying.rs`, `src/writer/load/lying.rs`, migration
-`20261227180000_lying_stacks`). `ItemOwner::Lying` is `owner_kind` 3, `owner_id` the chunk's key. Where each lies and
+`20261227180000_lying_stacks`, then `20270101120000_lying_gathered`: whether blocks gather it, `NULL` when nobody said it of
+this stack). `ItemOwner::Lying` is `owner_kind` 3, `owner_id` the chunk's key. Where each lies and
 how many ticks it has left is a row of `lying`, written by `TickBatch::lying` after the tick's operations and only for a
 stack that still lies in the chunk the write names. The writer deletes it when the stack is picked up; one destroyed
 takes its row with it (`ON DELETE CASCADE`). `lying_chunks_blocking` names the chunks that have some, once at the

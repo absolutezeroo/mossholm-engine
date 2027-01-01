@@ -13,7 +13,7 @@ use proptest::prelude::*;
 use super::updates::MAX_SENSED_PER_CHUNK;
 use super::*;
 use crate::edit::test_game::{FLOW, Game, START, at, body};
-use crate::lying::Lies;
+use crate::lying::{Gathered, Lies};
 
 /// A block that is nothing in the way, with these components.
 macro_rules! open {
@@ -189,6 +189,7 @@ fn lay(game: &mut Game, pos: BlockPos, name: &str, count: u16) -> LyingId {
         within: SUB_BLOCK_UNITS,
         stuck: None,
         improved: false,
+        gathered: Gathered::default(),
     };
     game.lying.put(lies, true).unwrap()
 }

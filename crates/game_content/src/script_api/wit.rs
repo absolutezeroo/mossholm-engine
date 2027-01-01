@@ -207,7 +207,8 @@ pub(super) fn write() -> String {
          \x20   /// A stack that lies in the world.\n\
          \x20   record ground-stack {{\n        /// Good while it lies there.\n        id: u32,\n        \
          /// The cell its middle is in.\n        at: pos,\n        item: item-name,\n        \
-         count: u32,\n        wear: u32,\n    }}\n\
+         count: u32,\n        wear: u32,\n        \
+         /// Whether blocks that gather pick it up.\n        gathered: bool,\n    }}\n\
          \x20   /// A creature of the world.\n\
          \x20   record creature {{\n        /// Good while it is there.\n        id: u32,\n        \
          /// Its kind, `pack:name`.\n        kind: string,\n        \

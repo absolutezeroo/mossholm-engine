@@ -21,7 +21,7 @@ use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_persistence::{DbClient, DbError};
+use game_persistence::{DbClient, DbError, LyingPlace};
 use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId, Points};
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
@@ -129,6 +129,31 @@ impl LyingSource {
     }
 }
 
+/// Whether blocks that gather pick a stack up: players do whatever it says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Gathered {
+    /// What the file of its item says.
+    pub item: bool,
+    /// What a script said of this one, which is saved with it: stronger.
+    pub said: Option<bool>,
+}
+
+impl Gathered {
+    pub fn is_so(self) -> bool {
+        self.said.unwrap_or(self.item)
+    }
+}
+
+/// Of an item whose pack says nothing.
+impl Default for Gathered {
+    fn default() -> Self {
+        Self {
+            item: true,
+            said: None,
+        }
+    }
+}
+
 /// One stack that lies somewhere. Times are of the `WorldClock`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Lies {
@@ -152,6 +177,7 @@ pub(crate) struct Lies {
     pub stuck: Option<Stuck>,
     /// Whether something improves it (ADR 0107), for how it is drawn: what it carries never changes while it lies.
     pub improved: bool,
+    pub gathered: Gathered,
 }
 
 /// What a stack that flew is stuck in: it stays while that block stops anything.
@@ -163,6 +189,15 @@ pub(crate) struct Stuck {
 }
 
 impl Lies {
+    /// What the world keeps of where it lies, at `now`.
+    pub fn place(&self, now: u64) -> LyingPlace {
+        LyingPlace {
+            at: self.body.at,
+            left: self.left(now),
+            gathered: self.gathered.said,
+        }
+    }
+
     /// The ticks it still lies there at `now`, if it goes by itself.
     pub fn left(&self, now: u64) -> Option<u64> {
         self.until.map(|until| until.saturating_sub(now))
@@ -448,6 +483,15 @@ impl Lying {
         if let Some(lies) = self.stacks.get_mut(&id) {
             lies.source = None;
         }
+    }
+
+    /// Blocks that gather pick it up, or not, from now on: those that watch where it lies look again.
+    pub(crate) fn say_gathered(&mut self, id: LyingId, gathered: bool) -> Option<&Lies> {
+        let lies = self.stacks.get_mut(&id)?;
+        lies.gathered.said = Some(gathered);
+        let cell = lies.body.cell();
+        self.stir(cell);
+        self.stacks.get(&id)
     }
 
     /// Another, which came from `source`, joined it: it is `count` items, goes no sooner than `until`, and is

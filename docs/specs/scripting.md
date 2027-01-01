@@ -791,11 +791,10 @@ Cases, each settled:
 - **Many made at once** (Shift): asked once, with how many times it would be made. One refusal keeps them all: what the
   recipe takes stays in the grid. Laying it there is not asked, for it makes nothing.
 - **Not asked**: what a script makes, moves or gives; a block that works, gathers or throws by itself; what a death leaves.
-- **A block that gathers** takes a stack that was refused to every player (hole MS-19). From its container anybody takes
+- **A block that gathers** asks nobody, and takes a stack that was refused to every player unless it is told to leave it
+  ("What no block gathers" below). From its container anybody takes
   it out: `containers.on_taking` says the item and the slot, but `containers` answers nothing while an edit is decided, so
-  that a script cannot read whose the stack is there. So **a refusal keeps no stack for its owner**: a script that must do
-  so makes it useless to the others, as one that refuses to have it worn (`content/examples/scripts/bound.luau`), or
-  refuses every taking of that item from a container.
+  that a script cannot read whose the stack is there. So a refusal alone keeps no stack for its owner.
 - **A grid that closes** on an inventory with no room throws what is left in it: asked as any throw, its `from_slot` being
   the slot of the grid. Refused, the stack stays there as where nothing may lie: it is the player's still, saved with the
   rest, comes back as soon as a slot is free, and a grid opened meanwhile gives back what is laid in it. It is asked about
@@ -811,6 +810,22 @@ Cases, each settled:
   neither the players' edits nor the blows on creatures without a judge. A question for which nothing is left is no
   refusal: it is asked at the next tick.
 - **Two scripts that disagree**: the refusal wins, whichever is loaded first.
+
+### What no block gathers
+
+Written 2027-01-01, neither compiled nor tested; API 0.36.0 (hole MS-19 of `docs/MODDING_SURFACE.md`). `ground.set_gathered(id,
+false)` has the blocks that gather what lies leave that stack there, and `true` has them pick it up again;
+`ground.stack(id).gathered` says what they do. An item says it of all its stacks with `lies: (gathered: false)`, over which a
+script's word is the stronger. Cases, each settled:
+
+- **For how long**: while it lies there, a restart and a chunk that goes included. Picked up, it is forgotten: a script says it
+  again in `ground.on_thrown` (`content/examples/scripts/keeper.luau`).
+- **Before the script is heard**: a stack is left alone for half a second once it lies there (`taken_after_s`), and a script
+  hears of a throw at the next tick. An item with no such wait may be gathered first.
+- **Beside one like it**: two stacks become one only when the same was said of both, so that nothing is gathered with what should
+  not be, nor kept with what should.
+- **With the rest of a transaction**: said with what moves the stack, or not at all.
+- **Players and creatures** do as ever: `ground.on_picking_up` is for the first.
 
 ### What a block gives
 

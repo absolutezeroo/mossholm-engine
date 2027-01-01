@@ -72,6 +72,20 @@ fn an_item_says_when_and_from_how_far_it_is_picked_up() {
     );
 }
 
+/// What blocks that gather do of it: nothing said leaves it to the reader, which has them pick it up.
+#[test]
+fn an_item_says_whether_blocks_gather_it() {
+    let loaded = with_items(&[
+        ("leaf.ron", "(lies: ())"),
+        ("seal.ron", "(lies: (gathered: false))"),
+    ])
+    .unwrap();
+    let says: Vec<_> = (loaded.rules.lying.iter())
+        .map(|(name, rules)| (name, rules.gathered))
+        .collect();
+    assert_eq!(says, [("mymod:leaf", None), ("mymod:seal", Some(false))]);
+}
+
 /// The clients draw its way: they are told how it moves, and nothing else of the section.
 #[test]
 fn an_item_says_how_its_stacks_move_and_near_what_they_join() {

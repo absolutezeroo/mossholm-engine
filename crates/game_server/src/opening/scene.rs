@@ -375,7 +375,11 @@ fn stacks_batch(
         batch.lying.push(LyingWrite {
             chunk: key,
             item,
-            place: LyingPlace { at, left: None },
+            place: LyingPlace {
+                at,
+                left: None,
+                gathered: None,
+            },
         });
     }
     Ok(batch)

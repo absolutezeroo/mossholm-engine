@@ -17,8 +17,9 @@ use proptest::prelude::*;
 use super::*;
 use crate::edit::EditHolds;
 use crate::inventory::lying::{LyingStacks, lie};
+use crate::inventory::system::Changes;
 use crate::inventory::{InventoryLimits, ItemIds};
-use crate::lying::{Lying, LyingLimits};
+use crate::lying::{Lying, LyingLimits, LyingRules};
 use crate::mechanisms::{BlockContainers, PackWorks};
 use crate::protected::{Area, AreaRules};
 use crate::screens::PackScreens;
@@ -359,6 +360,51 @@ fn what_lies_in_its_box_is_picked_up_once_it_may_be() {
     assert_eq!(shop.lies(), []);
     // Nothing is under it to throw into.
     assert_eq!(shop.waiting(), 0);
+}
+
+/// What a script says of one stack: no block takes it until the script says otherwise, and what is beside it goes all the same.
+#[test]
+fn what_a_script_keeps_from_blocks_is_left_there() {
+    let mut shop = Shop::new(&["belt"]);
+    shop.lay(10, "ore", 3);
+    let says = |shop: &mut Shop, gathered: bool| {
+        let lying = shop.app.world().resource::<Lying>();
+        let (_, id) = lying.in_chunk(cell(0).chunk()).next().unwrap();
+        let says = move |mut system: ItemSystem<'_, '_>| {
+            let mut changes = Changes::default();
+            system.say_gathered(&mut changes, id.0, gathered).unwrap();
+            system.commit(&mut changes).unwrap();
+        };
+        shop.app.world_mut().run_system_once(says).unwrap();
+    };
+    says(&mut shop, false);
+    shop.lay(10, "gem", 2);
+    shop.goes(EVERY * 10);
+    assert_eq!(shop.holds(10), [(0, "gem", 2)]);
+    assert_eq!(shop.lies().len(), 1);
+    assert_eq!(shop.waiting(), 0, "it asks for no turn");
+    says(&mut shop, true);
+    shop.goes(EVERY * 4);
+    assert_eq!(shop.holds(10), [(0, "gem", 2), (1, "ore", 3)]);
+    assert_eq!(shop.lies(), []);
+}
+
+/// What the file of an item says of all its stacks.
+#[test]
+fn an_item_may_say_that_no_block_gathers_it() {
+    let mut shop = Shop::new(&["belt"]);
+    let says = game_content::items::LyingItems::of([(
+        "mossholm:ore".to_owned(),
+        ron::from_str("(gathered: Some(false))").unwrap(),
+    )]);
+    shop.app
+        .insert_resource(LyingRules::new(Arc::default(), &says));
+    shop.lay(10, "ore", 3);
+    shop.lay(10, "gem", 2);
+    shop.goes(EVERY * 10);
+    assert_eq!(shop.holds(10), [(0, "gem", 2)]);
+    assert_eq!(shop.lies().len(), 1);
+    assert_eq!(shop.total(), 5);
 }
 
 #[test]

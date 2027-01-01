@@ -145,7 +145,11 @@ fn of_chunks() -> Vec<Kind> {
         Kind {
             name: "lying",
             record: |saves| {
-                let place = LyingPlace { at: AT, left: None };
+                let place = LyingPlace {
+                    at: AT,
+                    left: None,
+                    gathered: None,
+                };
                 saves.record_lying(here(), ItemId::new(1).unwrap(), place);
             },
             rows: |batch| batch.lying.len(),

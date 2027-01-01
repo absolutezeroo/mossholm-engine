@@ -12,7 +12,7 @@ use game_sim::LyingBody;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
 
 use super::moved::middle_of;
-use super::{Floor, LyingStacks, saved, tossing};
+use super::{Floor, LyingStacks, record_place, saved, tossing};
 use crate::inventory::actions::{Sides, apply, apply_across};
 use crate::inventory::movers::parted;
 use crate::inventory::moves::{Receiver, pour};
@@ -46,6 +46,8 @@ pub(in crate::inventory) enum LyingChange {
         left: u16,
         destroyed: bool,
     },
+    /// Blocks that gather pick it up, or not.
+    Gathered { id: LyingId, gathered: bool },
 }
 
 /// The stacks that lie, lent to scripts' reads for the length of their calls.
@@ -62,6 +64,8 @@ pub(crate) struct Lain<'a> {
     pub(crate) item: &'a str,
     pub(crate) count: u16,
     pub(crate) wear: u16,
+    /// Whether blocks that gather pick it up.
+    pub(crate) gathered: bool,
 }
 
 impl GroundView {
@@ -79,6 +83,7 @@ impl GroundView {
             item: &held.name,
             count: held.quantity.get(),
             wear: held.wear,
+            gathered: lies.gathered.is_so(),
         })
     }
 
@@ -242,6 +247,21 @@ impl ItemSystem<'_, '_> {
     ) -> Result<(), &'static str> {
         let lies = self.destroyed(changes, id, count)?;
         left(changes, id, &lies, lies.body.at, true);
+        Ok(())
+    }
+
+    /// Blocks that gather pick the stack `id` up from now on, or leave it there, whatever its item says; kept with the world
+    /// for as long as it lies.
+    pub(crate) fn say_gathered(
+        &mut self,
+        changes: &mut Changes,
+        id: u32,
+        gathered: bool,
+    ) -> Result<(), &'static str> {
+        let floor = self.ground.open().ok_or(GONE)?;
+        found(&floor, changes, id)?;
+        let id = LyingId(id);
+        changes.lying.push(LyingChange::Gathered { id, gathered });
         Ok(())
     }
 
@@ -520,6 +540,11 @@ impl Floor<'_> {
                         self.lying.remove(id, LyingEnd::Destroyed);
                     } else {
                         self.lying.take(id, to, left);
+                    }
+                }
+                LyingChange::Gathered { id, gathered } => {
+                    if let Some(lies) = self.lying.say_gathered(id, gathered) {
+                        record_place(saves, lies, self.now);
                     }
                 }
             }

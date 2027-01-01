@@ -57,11 +57,12 @@ const CREATURE_DATA: i64 = 20_261_230_120_000;
 const CREATURE_STATUSES: i64 = 20_261_231_120_000;
 const CREATURE_TRAITS: i64 = 20_261_231_180_000;
 const CREATURE_LACK: i64 = 20_261_231_210_000;
+const LYING_GATHERED: i64 = 20_270_101_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 33] = [
+const MIGRATIONS: [(i64, &str); 34] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -193,6 +194,10 @@ const MIGRATIONS: [(i64, &str); 33] = [
     (
         CREATURE_LACK,
         "caeb7ee1611731658a1437636f6b4f3940ba56e4819480ce61c00ed5a6eb8420e7444d6717f7d4622f282efbceb73276",
+    ),
+    (
+        LYING_GATHERED,
+        "3aa4d882c99b64070589c7e6d98c55e7903142d1c86c17c4defcea432dcb0c917536c7244e55cd492d2acd0927085dc8",
     ),
 ];
 
@@ -371,6 +376,10 @@ const ROWS: [(i64, &[&str]); 26] = [
             "INSERT INTO creature_lack (spawn, region, lack, gone, since) \
            VALUES ('ns:walkers', 2199026401279, 2500, 4, 35)",
         ],
+    ),
+    (
+        LYING_GATHERED,
+        &["UPDATE lying SET gathered = 0 WHERE item_id = 3"],
     ),
 ];
 
@@ -611,6 +620,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             place: Some(LyingPlace {
                 at: SubBlockPos::new(4096, 8192, 12288),
                 left: Some(900),
+                gathered: has(LYING_GATHERED).then_some(false),
             }),
         });
     }

@@ -63,13 +63,13 @@ pub(super) async fn write_lying(
     writes: &[LyingWrite],
 ) -> Result<(), DbError> {
     for write in writes {
-        let (x, y, z, left) = place_to_db(write.place);
+        let (x, y, z, left, gathered) = place_to_db(write.place);
         sqlx::query(
-            "INSERT INTO lying (item_id, x, y, z, ticks_left) \
-             SELECT item_id, ?2, ?3, ?4, ?5 FROM item WHERE item_id = ?1 AND owner_kind = ?6 \
+            "INSERT INTO lying (item_id, x, y, z, ticks_left, gathered) \
+             SELECT item_id, ?2, ?3, ?4, ?5, ?8 FROM item WHERE item_id = ?1 AND owner_kind = ?6 \
              AND owner_id = ?7 \
              ON CONFLICT (item_id) DO UPDATE SET x = excluded.x, y = excluded.y, \
-             z = excluded.z, ticks_left = excluded.ticks_left",
+             z = excluded.z, ticks_left = excluded.ticks_left, gathered = excluded.gathered",
         )
         .bind(id(write.item)?)
         .bind(x)
@@ -78,6 +78,7 @@ pub(super) async fn write_lying(
         .bind(left)
         .bind(LYING)
         .bind(write.chunk.get())
+        .bind(gathered)
         .execute(&mut **tx)
         .await?;
     }

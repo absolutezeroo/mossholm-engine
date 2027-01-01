@@ -1389,7 +1389,7 @@ pub const API: &[Module] = &[
                       refused is asked about again 2 seconds later while the player stays on it, and \
                       the reason is said the first time alone. Past 64 of these questions in a tick, \
                       the others wait for the next one. Not asked for what a script gives, nor of a \
-                      block that gathers stacks: it takes one that was refused to everybody.",
+                      block that gathers stacks: `ground.set_gathered` has it leave one there.",
                 fields: &[
                     PLAYER,
                     field("id", Kind::Count, "The stack, as `ground.data` takes it."),
@@ -1532,6 +1532,18 @@ pub const API: &[Module] = &[
                 doc: "Puts items of a stack that lies there into a player's inventory, with what \
                       is on them: all of the count, or none.",
                 takes: &[ID, PLAYER, HOW_MANY],
+            },
+            Command {
+                name: "set_gathered",
+                doc: "Has the blocks that gather what lies leave a stack there, or pick it up again, whatever the \
+                      file of its item says (`gathered` of `lies`). Players pick it up all the same: \
+                      `on_picking_up` refuses them. Kept with the world while it lies there, and gone once it is \
+                      picked up: said again of one thrown again, as `on_thrown` tells of it. It joins no stack of \
+                      which this was not said.",
+                takes: &[
+                    ID,
+                    field("gathered", Kind::Flag, "Whether these blocks pick it up."),
+                ],
             },
             Command {
                 name: "eject_container",

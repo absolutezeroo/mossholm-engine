@@ -211,6 +211,7 @@ impl ScriptWorld for Flat {
                 item: "ns:item".to_owned(),
                 count: 3,
                 wear: 0,
+                gathered: true,
             })
             .into_iter()
             .collect()
@@ -2105,7 +2106,7 @@ fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
         r#"blocks.on_broken(function(e)
             local at, to = { x = 1, y = 2, z = 3 }, { x = 4, y = 5, z = 6 }
             local found = ground.stacks(at, to)[1]
-            print(found.id, found.at.y, found.item, found.count, found.wear)
+            print(found.id, found.at.y, found.item, found.count, found.wear, found.gathered)
             print(#ground.stacks(at, to, found.id), ground.stack(found.id), ground.data(found.id))
             ground.drop(at, "ns:item", 2)
             ground.take(found.id, 1)
@@ -2113,12 +2114,13 @@ fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
             ground.give(found.id, e.player, 1)
             ground.eject_container(at, 2, 1, to)
             ground.eject_player(e.player, 3, 1, to)
+            ground.set_gathered(found.id, false)
         end)"#,
     );
     host.push(broken(7));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
-    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0", "0\tnil\tnil"]);
+    assert_eq!(printed(&tick), ["7\t2\tns:item\t3\t0\ttrue", "0\tnil\tnil"]);
     let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
     assert!(matches!(asked[0], Command::GroundDrop(of) if of.count == 2 && of.data.is_none()));
     assert!(matches!(asked[1], Command::GroundTake(of) if (of.id, of.count) == (7, 1)));
@@ -2126,6 +2128,7 @@ fn a_script_reads_what_lies_on_the_ground_and_asks_to_move_it() {
     assert!(matches!(asked[3], Command::GroundGive(of) if of.player == 7));
     assert!(matches!(asked[4], Command::GroundEjectContainer(of) if (of.slot, of.to.z) == (2, 6)));
     assert!(matches!(asked[5], Command::GroundEjectPlayer(of) if (of.slot, of.to.y) == (3, 5)));
+    assert!(matches!(asked[6], Command::GroundSetGathered(of) if of.id == 7 && !of.gathered));
 }
 
 #[test]

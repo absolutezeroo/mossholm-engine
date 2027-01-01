@@ -43,6 +43,7 @@ pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
         within: SUB_BLOCK_UNITS,
         stuck: None,
         improved: false,
+        gathered: Gathered::default(),
     }
 }
 

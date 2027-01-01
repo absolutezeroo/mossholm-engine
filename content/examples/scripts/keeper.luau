@@ -6,9 +6,7 @@ local RING, CHARM = "examples:ring", "examples:charm"
 local LEARNT = { ["mossholm_survival:golden_pickaxe"] = true }
 
 -- A ring lies there for its owner (`bound.luau`), however far it is thrown and whoever walks by first. Asked again two
--- seconds later while somebody stays on it; what is said, once. It is no lock: a block that gathers what lies takes the
--- ring, nobody being asked, and `containers.on_taking` cannot read whose it is as it comes out of a chest. What keeps it
--- its owner's is that nobody else can wear it.
+-- seconds later while somebody stays on it; what is said, once. Blocks ask nobody, so they are told apart, below.
 ground.on_picking_up(function(event)
     if event.item ~= RING then
         return
@@ -16,6 +14,15 @@ ground.on_picking_up(function(event)
     local kept = ground.data(event.id)
     if kept and kept.owner ~= event.player then
         ground.refuse("It is bound to somebody else.")
+    end
+end)
+
+-- No block gathers a ring that is somebody's: out of a container anybody would have it. One that nobody wore is gathered as
+-- anything else. Said at each throw: it is forgotten once the ring is picked up.
+ground.on_thrown(function(event)
+    local kept = event.item == RING and ground.data(event.id)
+    if kept and kept.owner then
+        ground.set_gathered(event.id, false)
     end
 end)
 
