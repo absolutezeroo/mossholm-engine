@@ -10,7 +10,8 @@ to read: it fails for nothing it finds. What must hold is checked where it was (
 | R1 | The comparison of two revisions, printed and written in `target/quality/diff.json` (CQ-09) | written 2026-12-30 |
 | R2 | The ways that domains lead round to one another, against those of before (CQ-08) | written 2026-12-30 |
 | R3 | The ten changes below read, false alarms and misses noted, the limits set by them (CQ-10) | done 2026-12-30 |
-| R4 | What of it fails the CI | nothing, proposed 2026-12-30: see the end |
+| R4 | What of it fails the CI | nothing, agreed by the owner on 2027-01-01: see the end |
+| R5 | What grew over a week, blocks deep in one another, what each signal asks (CQ-13 of `CODE_QUALITY_AND_MAINTAINABILITY.md`) | written 2027-01-01 |
 
 ## What is compared
 
@@ -33,11 +34,26 @@ counted by kind, those that a command writes are named as generated.
 - **Unknown** is written as such: a function inside a macro, a signature the scan cannot end, functions of one name whose
   number changed (`#[cfg]` variants), a domain that may be another one renamed. The tests inside `proptest!` are read.
 
+- **Depth** is how many `if`, `else`, `while`, `for`, `loop` and `match` the deepest line of a function is in. An `else if` is no
+  deeper than its `if`, and what a condition holds is over before its block opens.
+
+## What it asks
+
+| Level | What it means |
+|---|---|
+| INFO | true, and perhaps of no interest: a long function that is touched, a long file, a flat list that grows |
+| REVIEW | look, then mend it or say why it stays in the message of the commit |
+| IMPORTANT | signals that meet: two kinds about one function, a function that grows as its module first names another domain, or three signals of several kinds in one file |
+
+None fails the command. Those that ask the most come first.
+
 ## What it points at
 
 | Signal | When |
 |---|---|
-| long function | shipped, goes past 200 lines, or had more and gets 30 or more; from 400, any new branch; new or moved, more than 200 |
+| long function | shipped, goes past 200 lines, or had more and gets 30 or more; from 400, any new branch; new, more than 200. INFO: moved, or touched and still long |
+| long function, over a week | shipped, 150 lines or more, 30 more than at its shortest in the last 7 days, and the change takes it past a multiple of 30. REVIEW past 200 lines or with more branches than it had then, else INFO |
+| deep nesting | shipped, gets to 6 blocks in one another, or deeper |
 | long file | shipped, goes past 1,200 lines, or had more and gets 100 or more; with its longest function and its tests |
 | wide struct | shipped, gets to 15 named fields, or had them and gets 5 or more: everything moved into one value |
 | number in the code | a constant with a number comes in the shipped code of `game_server` or `game_sim`, under a name and value that were not there: perhaps a pack should say it (`docs/MODDING_SURFACE.md`). Not one named `DEFAULT_`, `MAX_`, `MIN_` or `MOST_`: a setting or a bound |
@@ -46,6 +62,10 @@ counted by kind, those that a command writes are named as generated.
 | ways round | a group of domains that all lead to one another is new, grew, or joins two; with the shortest way |
 
 Long functions that lost 30 lines or more are told too: a change meant to cut one shows that it did.
+
+**The week is read in git**, one commit a day before the one compared from, for the files of the functions the change makes longer.
+Nothing is kept in a file: thirty branches would write it, and it would be written again to go green. A function is followed by its
+file and its name; its past stops where it had others, or where two had its name. With less than seven days of history, it is said.
 
 A group that was there stays listed and is no alarm, nor is a long file that was not touched. Two domains that name each
 other are the business of `deps-check`; the report only recalls it.
@@ -73,19 +93,27 @@ found the same.
 | `e670413ca` | links between domains cut and listed | 1 of 1: a file of 4 lines more | none seen; it says which group the cut opened |
 
 17 of the 25 signals deserved no look, all of them a little more of what was already large. The limits above are what
-came of it, with the long functions followed more closely from 400 lines and those cut told. Two things stay as they
-are: a function that grows by less than 30 lines at each change is told only from 400, and a short test that is renamed
-is told gone.
+came of it, with the long functions followed more closely from 400 lines and those cut told. One thing stays as it
+is: a short test that is renamed is told gone. The other, a function that grew by less than 30 lines at each change, is R5's.
 
 What broke in `4070990b3`, a file of content that no longer loaded, is nothing the shape of the code could tell: that is
 what the tests are for.
 
+## The week, on twenty-two changes
+
+Read on 2027-01-01: the ten above and twelve since. `load_packs` had grown by 248 lines in 31 commits that told nothing; `0afcf20` now
+tells it. The first rule told a function at each change for as long as the week remembered it: eleven signals more on `d57008bf1`
+alone. Told once every thirty lines, it is two there, and ten in all on the twelve changes measured again. Whether each deserved a look was judged
+for `begin_step`, `kind`, `load_packs` and `load_items` only.
+
+Lengths and depths were compared with those of a parser (tree-sitter) for the 26,063 functions of `48f194875`: every length is the same,
+and three depths differ, where a `match` is inside a condition.
+
 ## What may fail the CI
 
 Nothing, for now. A signal may only if it is a rule: the same answer each time, and wrong each time it says no. A long
-function is none. The nearest to one is a new way round between domains, which these ten changes made once, as a pair
-that `deps-check` judges already; and most of the domains of `game_client` and `game_server` are in one group each, where
-a new way round changes nothing that can be seen. It is worth asking again once these groups are cut.
+function is none. The nearest to one is a new way round between domains. In the crates whose domains have an order
+(`domain_order.txt`), `deps-check` refuses it already; the others are CQ-19's.
 
 An exception to such a rule is written with its reason, who asked for it, what it covers and when to look at it again, in
 a change of its own: never in the one that breaks the rule.

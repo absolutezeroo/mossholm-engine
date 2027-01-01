@@ -3,14 +3,14 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::compare::{Changed, Comparison, Known, Measured, NewLink, View, got_shorter};
+use super::compare::{Changed, Comparison, Known, Level, Measured, NewLink, View, got_shorter};
 use super::cycles::{Change, Cycle, Group};
 use super::revision::Dependency;
 use super::scan;
 use crate::json::Json;
 
 /// The version of the file.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// Lines of a list that are printed: the file has them all.
 const PRINTED: usize = 20;
 /// Domains of a group that was there, and functions beside a link, that are printed by name.
@@ -114,6 +114,14 @@ impl Report {
     }
 }
 
+fn level(level: Level) -> &'static str {
+    match level {
+        Level::Info => "INFO",
+        Level::Review => "REVIEW",
+        Level::Important => "IMPORTANT",
+    }
+}
+
 /// A title, then its lines, the first [`PRINTED`] of them; nothing without any.
 fn list(
     f: &mut fmt::Formatter<'_>,
@@ -159,7 +167,11 @@ impl fmt::Display for Report {
             } else {
                 " (likely the same function)"
             };
-            format!("{}: {}: {}{likely}", signal.at, signal.kind, signal.what)
+            let level = level(signal.level);
+            format!(
+                "{level:<9} {}: {}: {}{likely}",
+                signal.at, signal.kind, signal.what
+            )
         });
         list(f, "To look at, no verdict", signals)?;
         let shorter = got_shorter(&comparison.functions);
@@ -344,6 +356,8 @@ impl Report {
         let signals = comparison.signals.iter().map(|signal| {
             object([
                 ("kind", text(signal.kind)),
+                ("level", text(level(signal.level))),
+                ("of", text(&signal.of)),
                 ("at", text(&signal.at)),
                 ("what", text(&signal.what)),
                 ("sure", Json::Bool(signal.sure)),
@@ -403,6 +417,7 @@ fn function_json(changed: &Changed) -> Json {
                 ("line", number(side.line)),
                 ("lines", number(side.lines)),
                 ("branches", number(side.branches)),
+                ("depth", number(side.depth)),
                 ("test", Json::Bool(side.test)),
             ])
         })

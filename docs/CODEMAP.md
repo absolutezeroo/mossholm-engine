@@ -266,7 +266,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `all`, `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `modding_surface`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 44 more
+  - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 45 more
 - **`all`** `crates/xtask/src/all.rs`: `cargo xtask all`: what follows a change, in one command: the lint, every generated file written again, the checks that read text, the tests and the content report.
   - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `engine_names`, `env_check`, `families`, `grow`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `quality`, `script_api`, `sync_skills`
   - used by: `(crate root)`
@@ -444,11 +444,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `json`, `perf::history`, `qa`, `qa::kept`
   - used by: `qa`
 - **`quality`** `crates/xtask/src/quality.rs`: `cargo xtask quality diff`: what a change does to the shape of the code, against the revision it started from (`docs/specs/quality-report.md`).
-  - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`
+  - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`, `quality::week`
   - used by: `(crate root)`, `all`, `quality::revision`
 - **`quality::compare`** `crates/xtask/src/quality/compare.rs`: What changed between two revisions, function by function, and what of it is worth a look.
   - uses: `codemap::model`, `deps_check::domains`, `quality::revision`, `quality::scan`
-  - used by: `quality`, `quality::report`
+  - used by: `quality`, `quality::report`, `quality::week`
 - **`quality::cycles`** `crates/xtask/src/quality/cycles.rs`: The domains of a crate that lead back to one another, directly or through others, against those that did before.
   - uses: `deps_check::domains`
   - used by: `quality`, `quality::report`
@@ -460,7 +460,10 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `quality`, `quality::compare`, `quality::report`
 - **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, the fields of its structs, and its constants that are a number.
   - uses: `codemap::source`
-  - used by: `quality::compare`, `quality::report`, `quality::revision`
+  - used by: `quality::compare`, `quality::report`, `quality::revision`, `quality::week`
+- **`quality::week`** `crates/xtask/src/quality/week.rs`: How much the functions that a change makes longer have grown in the last days.
+  - uses: `(crate root)`, `quality::compare`, `quality::scan`
+  - used by: `quality`
 - **`script_api`** `crates/xtask/src/script_api.rs`: `cargo xtask script-api --check`: writes the WIT package, the Luau definition file and the reference of the script API, or checks them, through `game_content`'s `script_api` example (this crate is std only).
   - uses: `(crate root)`
   - used by: `(crate root)`, `all`, `ci`

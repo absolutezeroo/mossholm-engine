@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
 
 /// Changes when the same text would be read otherwise: two reports are compared only at the same one.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Words that are no operand and no macro's name: `return !(a)` calls nothing.
 const KEYWORDS: &[&str] = &[
@@ -37,6 +37,8 @@ pub struct Function {
     /// `if`, `while`, `for`, match arms, `&&`, `||` and `?`, but for those in a macro's arguments. A count of
     /// words: it says nothing of how hard the code is to follow.
     pub branches: usize,
+    /// How many `if`, `else`, `while`, `for`, `loop` and `match` its deepest line is in.
+    pub depth: usize,
     /// Under `#[cfg(test)]`, or a test.
     pub for_tests: bool,
     /// A test itself.
@@ -46,6 +48,12 @@ pub struct Function {
 impl Function {
     pub fn lines(&self) -> usize {
         self.last - self.first + 1
+    }
+
+    /// Its name with what it is written in, in its file.
+    pub fn within(&self) -> String {
+        let steps = self.inside.iter().chain([&self.name]);
+        steps.map(String::as_str).collect::<Vec<_>>().join("::")
     }
 }
 
@@ -214,6 +222,7 @@ impl<'a> Reader<'a> {
                             code: self.code(start..close + 1),
                             body: self.hash(at + 2..close + 1),
                             branches: self.branches(open + 1..close),
+                            depth: self.depth(open + 1..close),
                             for_tests: for_tests || marked,
                             test,
                         };
@@ -370,6 +379,61 @@ impl<'a> Reader<'a> {
             at += 1;
         }
         count
+    }
+
+    /// How deep the blocks of `range` that run or not, or many times, are in one another. An `else if` is no deeper
+    /// than its `if`; closures, plain blocks and the values of a struct do not count.
+    fn depth(&self, range: std::ops::Range<usize>) -> usize {
+        /// What a bracket holds.
+        #[derive(Default)]
+        struct Inside {
+            counted: bool,
+            /// A word was read whose block is still to open.
+            waits: bool,
+            /// Between that word and its block, in a pattern: the braces are those of a value.
+            pattern: bool,
+        }
+        let mut open = vec![Inside::default()];
+        let (mut depth, mut deepest) = (0_usize, 0);
+        let mut at = range.start;
+        while at < range.end {
+            if let Some(open) = self.macro_call(at) {
+                at = self.closing(open) + 1;
+                continue;
+            }
+            let Some(here) = open.last_mut() else {
+                break;
+            };
+            match self.text(at) {
+                "if" | "while" | "loop" | "match" => (here.waits, here.pattern) = (true, false),
+                "for" if self.text(at + 1) != "<" => (here.waits, here.pattern) = (true, true),
+                // Not that of a `let`.
+                "else" if self.text(at.wrapping_sub(1)) == "}" => here.waits = true,
+                "let" if here.waits => here.pattern = true,
+                "=" | "in" => here.pattern = false,
+                // The `if` of an arm opens nothing.
+                "=>" | ";" => (here.waits, here.pattern) = (false, false),
+                "(" | "[" => open.push(Inside::default()),
+                "{" => {
+                    let counted = here.waits && !here.pattern;
+                    if counted {
+                        here.waits = false;
+                        depth += 1;
+                        deepest = deepest.max(depth);
+                    }
+                    open.push(Inside {
+                        counted,
+                        ..Inside::default()
+                    });
+                }
+                ")" | "]" | "}" => {
+                    depth -= usize::from(open.pop().is_some_and(|closed| closed.counted));
+                }
+                _ => {}
+            }
+            at += 1;
+        }
+        deepest
     }
 
     /// Whether what ends at `at` is a value, which an operator may follow.
@@ -608,6 +672,33 @@ mod tests {
             }\n";
         // `if`, `&&`, `||`, `?`, `for`, `while`, the guard and the two arms.
         assert_eq!(read(text), [one("f", 8, 9, false)]);
+    }
+
+    #[test]
+    fn blocks_are_counted_as_deep_as_they_are() {
+        let deep = |body: &str| scan(&format!("fn f() {{ {body} }}")).functions[0].depth;
+        for (body, depth) in [
+            ("a(); { b(); }", 0),
+            ("if a { b(); }", 1),
+            ("if a { b(); } else if c { d(); } else { e(); }", 1),
+            ("if a { b(); } else { if c { d(); } }", 2),
+            ("for x in y { while z { loop { match m { A => {} } } } }", 4),
+            ("match m { A if n => { b(); } B => { if c {} } }", 2),
+            // What is in a condition is over before its block opens.
+            ("if x.any(|y| { y.z }) { a(); }", 1),
+            ("if x.any(|y| { if y {} true }) { a(); }", 1),
+            // Braces that are values.
+            ("if let P { x, .. } = p && let Q { y } = q { if x {} }", 2),
+            ("for P { x } in all { a(P { x }); }", 1),
+            ("let Some(x) = y else { if z {} return; };", 1),
+            ("let x = if a { P { y } } else { b };", 1),
+            // After what is no loop.
+            ("impl A for B {} if c { d(); }", 1),
+            ("let f: Box<dyn for<'a> Fn(&'a u8)> = g; { h(); }", 0),
+            ("vec![if a { if b {} }]; c();", 0),
+        ] {
+            assert_eq!(deep(body), depth, "{body}");
+        }
     }
 
     /// Comments and layout change how long a function is, and nothing else that is read of it.

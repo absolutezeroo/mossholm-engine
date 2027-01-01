@@ -6,6 +6,7 @@
 |---|---|
 | CQ-11 | The three failures mended, to be confirmed by a run; the rivers of the heights are told below. `tools/ci/errors.py` marks what the run before had already |
 | CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
+| CQ-13 | Written: `quality/week.rs`, the depth of blocks, the three levels. Its tests wait for a run |
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
 | Others | Not begun |
 
@@ -351,7 +352,7 @@ Five parts, each an addition to something that is there.
 | Level | Meaning | What it asks | Examples |
 |---|---|---|---|
 | INFO | True, and maybe of no interest | Nothing | A flat list that grew; a long function that was touched, with its length; a file past 1,200 |
-| REVIEW | Look, then say yes or no | One sentence in the commit message if it stays | Past 200 lines; 30 lines more in 7 days, for a function past 200 or with more branches; nesting of 6; a copied run; a new link between domains |
+| REVIEW | Look, then say yes or no | One sentence in the commit message if it stays | Past 200 lines; 30 lines more in 7 days, for a function past 200 or with more branches, once every 30 lines; nesting of 6; a copied run; a new link between domains |
 | IMPORTANT | Two REVIEW signals at one place, or a finding of a reviewer with its consequence | Mended or answered before the merge | Past 200 lines with a new domain named from it |
 | BLOCKING | A rule is broken, the same answer every time | Mended, or an exception in a change of its own | `deps-check`, Clippy, formats, generated files |
 
@@ -538,7 +539,8 @@ Size: S one file or two; M one module and its tests; L several.
 - Solution: `quality diff` also reads one commit a day of the last seven, the changed files only, and compares each function that the change
   touches with its shortest length there. Adds nesting, and the levels of section 8.
 - Touches: `crates/xtask/src/quality/`, `quality-report.md`. Depends on: nothing. Size: M.
-- Done when: on `5103cb8` it names `load_packs`; on `d57008bf1` it gives no more than three signals it did not give; the whole report stays
+- Done when: on `0afcf20` it asks about `load_packs` (`5103cb8` was written here first: it adds six lines, and takes it past no step);
+  on `d57008bf1` it gives no more than three signals it did not give; the whole report stays
   under 10 seconds more on the owner's machine; without seven days of history it says so.
 - Check: `cargo nextest run -p xtask --locked`; `cargo xtask quality diff --base 5103cb8^ --head 5103cb8`. Performance: none in the game.
 

@@ -3,13 +3,14 @@
 //! What must hold is checked elsewhere (`deps-check`, clippy, the tests), and stays there.
 //!
 //! It reads the two revisions ([`revision`]) with one text scan ([`scan`]), compares their functions
-//! ([`compare`]) and the ways their domains lead round ([`cycles`]), and prints the lot ([`report`]).
+//! ([`compare`]), what grew over the last days ([`week`]) and the ways their domains lead round ([`cycles`]), and prints the lot ([`report`]).
 
 mod compare;
 mod cycles;
 mod report;
 mod revision;
 mod scan;
+mod week;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -25,8 +26,8 @@ use revision::{Dependency, Revision};
 const FOLDER: &str = "target/quality";
 
 pub const USAGE: &str = "quality diff [--base REVISION] [--head REVISION]
-  What a change does to the shape of the code: functions and files that get long, structs that
-  get wide, the same code twice, new links between domains and the ways round they close, what
+  What a change does to the shape of the code: functions and files that get long, in this
+  change or little by little over seven days, blocks deep in one another, structs that get wide, the same code twice, new links between domains and the ways round they close, what
   to test. To read: it fails for nothing it finds. Everything is in target/quality/diff.json.
   --base REVISION    what it goes to (default origin/mossholm/foundation); compared from the
                      last commit they share
@@ -93,6 +94,10 @@ fn diff(options: &Options) -> Result<()> {
         None => Revision::working_tree()?,
     };
     let before = Revision::committed(&from, Some(&after))?;
+    let mut comparison = compare::compare(&before, &after);
+    let days = week::read(&from, &week::files(&comparison))?;
+    week::tell(&mut comparison, &days);
+    comparison.rank();
     let (cycles, opened) = cycles::compare(&domains_of(&before), &domains_of(&after));
     let gone = |one: &Revision, other: &Revision| -> Vec<Dependency> {
         let gone = one.dependencies.difference(&other.dependencies);
@@ -101,7 +106,7 @@ fn diff(options: &Options) -> Result<()> {
     let report = Report {
         base: options.base.clone(),
         head: head.unwrap_or("the working tree").to_owned(),
-        comparison: compare::compare(&before, &after),
+        comparison,
         cycles,
         opened,
         new_dependencies: gone(&after, &before),
