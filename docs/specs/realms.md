@@ -8,6 +8,7 @@ The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-
 R1 does not begin before both hold:
 
 1. **`VoxelWorld` is no slower.** The change of 2027-01-01 (one entry a chunk, a hash table) is judged by `cargo xtask perf gate`, machine idle, against the runs of the same machine before it (`perf/history/4fe4c3b50f7a82a6.jsonl`, `f31fec5a1`): `sim-players-flat` 1.12 ms, `sim-players-shapes` 1.19 ms, `sim-players-fluid` 2.21 ms for 1,000 players in 32,768 chunks. No more than 5 % over on any of the three (the two runs before it differ by 1 %). Otherwise it is corrected or taken back first.
+   **Met on 2027-01-02**, three runs at `71a65c04c`: 737, 736 and 734 µs (34 % less), 901, 908 and 897 (24 % less), 1562, 1565 and 1554 (29 % less).
 2. **The CI is green on that commit, and on three pushes in a row.** The red runs of 2027-01-01 that were read (ten, from 13:52 to 15:40 UTC) failed by the same tests on Linux and Windows each time: real faults, since mended, none that comes and goes.
 
 During R2, a red run stops the next domain until it is explained.
@@ -36,7 +37,7 @@ During R2, a red run stops the next domain until it is explained.
 |---|---|---|
 | Hour, sky, weather | One sky a world; `PackSkies` holds several; hour and weather are functions of the clock | `sky`, step R4 |
 | Gravity, speed, flight, thin air | `body`, `gauges`, `cannot` and `allows` of a status (ADR 0086), which the client predicts | `statuses`: given on arrival, taken on leaving. No new mechanism |
-| What players may do | A mode (ADR 0099), chosen or the world's | `mode`: in force while there; the player's own choice stays saved beneath and comes back |
+| What players may do | A mode (ADR 0099), chosen or the world's | `mode`: in force while there; the player's own choice stays saved beneath and comes back (below) |
 | Danger | One for the world (`danger.rs`, `world_meta`) | `danger` |
 | Players against players | One for the world (`between_players.rs`) | `players_harm` |
 | What death takes | `on_death` of `world.ron`, never changed | `on_death` |
@@ -44,6 +45,13 @@ During R2, a red run stops the next domain until it is explained.
 | How blocks act (a fluid that boils away, a fire that does not catch) | Nothing says it by place | Not reserved: it waits for a use somebody can name |
 
 One rule makes this cheap: **whoever reads such a value asks its realm, never the world.** The realm answers what its file says, else the world's. R2 moves `WorldDanger`, `PlayersHarmPlayers` and `on_death` to the main realm's entity with the rest, so the later steps only fill in values.
+
+**What a realm lends** (the owner, 2027-01-02): it may give what a player lacks elsewhere, such as flight.
+
+- It lends rules of a mode and statuses, never a right: `Rights` (commands, capabilities, roles) does not know realms. That line exists already: a mode gives no command (ADR 0099).
+- `server.ron` has the last word: `realm_modes_never` names the rules no realm may lend (`fly`, `noclip`, `free_blocks`, `catalogue`...), and `max_fly_speed` holds there as elsewhere. It is applied after the realm, so nothing goes around it.
+- **Nothing lent is saved as the player's.** The mode in force is worked out from the realm and the player's own; a status given by a realm says so, and goes on leaving, on joining elsewhere, and when the realm ends. A crash or a realm taken by force cannot leave it behind.
+- What was made with it does not come out either: a realm whose mode gives things for nothing (`catalogue`, `free_items`, `free_blocks`) must have an `inventory` of its own, or it is refused as the packs load.
 
 ### Instances: one player's, a group's, a script's
 
@@ -93,10 +101,25 @@ What exists for it: `ModeSwitch::change` does most of the second stage already, 
 | Value | Stacks in chests and on the ground |
 |---|---|
 | `destroy` | Gone, each told to `item_events` |
-| `hold(days: n)` | Moved to an owner "left in realm r", given back by a script or a command until then, then gone |
-| `way_back` | Laid at the way back of the last player who left; what would pass the limit of stacks there is held |
+| `hold(days: n)` | Kept by the engine for each player, their share (below), until they take it or `n` days of the world's clock have passed |
+| `way_back(days: n)` | The same, but given without being asked once the player is out, as far as they have room; the rest is held |
 
-"Give back to whoever owned it" is not offered: a chest does not know who filled it, and who threw a stack is forgotten at a restart. A script that wants it notes it itself. The blocks go in all cases. `server.ron` may forbid `destroy`. R1 has nothing to reserve for it: a new `owner_kind` comes with its own migration.
+Nothing is ever laid on the ground at somebody's feet: **the last one out gets their own share and no more.**
+
+**Whose is what.** A chest does not know who filled it, and the ledger cannot tell either: two stacks that merge become one. So a realm that holds or gives back keeps a count, by player and type of item: what left the player's slots for a chest or the ground there, less what they took, never under zero. It is written in
+the transaction of the move. At the end:
+- each type found is shared by these counts, in proportion when less is left than was brought, the odd ones in the order of the players' numbers;
+- a stack with data of its own (a named tool, a bag) never merges with another: it goes to the last player who held that very one;
+- what nobody brought (the treasure nobody took) is no player's. The file says `unclaimed: destroy`, the default, or `members`: held in common for those listed, out of which only a script or an operator gives.
+
+The count is bounded by what there is, so it can neither make an item nor give one twice.
+
+**Who does what.** Packs show what waits and ask for it (`held.list`, `held.give`, heard as `held.on_added` and `held.on_expired`). The engine owns the stacks (`ItemOwner::Held`), and alone moves them: each withdrawal is an `ItemOp::Move` or `Split` in the tick's transaction, which checks the stack as it was (INV-08), so asking twice
+gives once. Expiry goes through the same queue, after the withdrawals of its tick.
+
+**Without any pack**: `/held` lists one's own and `/held take` takes them, for everybody; `/held <player>` shows, gives or lengthens, for operators (`mossholm.held`). They are the engine's, so a pack that is broken or gone keeps nobody from their things.
+
+`server.ron` may forbid `destroy`. R1 has nothing to reserve for it: a new `owner_kind` comes with its own migration.
 
 Creatures and thrown stacks stay in their realm in the first delivery. Reserved: a passage is of a `Traveller`, whose only kind is the player; a creature (its row, its gauges) and a stack (its one item row) each have one row that names its place, so their passage is one update in the tick's transaction.
 
@@ -125,7 +148,8 @@ Measured or read in the code, not guessed:
 | Chunks generated | about 2,550 a second (200 explorers, 2026-12-25) | 25,600 chunks: 10 s if all open at once |
 
 So:
-- **The column cache is one for the server**, keyed by realm and column, at the size `worldgen_column_cache` gives today. Settings and compiled land are shared by realms of the same file (`Arc`); only the seed differs. A far generator is made when a tile is asked for.
+- **The column cache is one for the server**, keyed by realm and column, at the size `worldgen_column_cache` gives today. It is watched: for each realm the columns it holds, its hits, its misses, and how many columns of others it drove out, in `ServerMetrics`, `/realms` and the metrics file (the eight that hold most, the others together). Each active realm is sure of half an equal part, the rest goes to who used it last, so a crowd exploring one land does not empty
+  the others; one that holds over half while others miss is told in the log. Settings and compiled land are shared by realms of the same file (`Arc`); only the seed differs. A far generator is made when a tile is asked for.
 - **One budget**: `realm_memory_mib` bounds what realms other than the main one may hold, counted from loaded chunks. Past it, no new realm opens; who is inside one is never refused their land.
 - **One pool, one queue**: `generation_max_tasks` stays the server's. Keys become (realm, chunk). The queue already merges players by distance; since every arrival is near, a storm of openings would pass before those who explore, so openings take at most a quarter of the places.
 - `realms_open_most`, `realms_opening_at_once` and `realms_made_per_hour`, for the server and for each pack.
@@ -152,12 +176,11 @@ With the bots (ADR 0030) and a new behaviour, `delver`, that asks for a realm, w
 | `instances-steady` | 100 bots, each in its own small realm, 3 min | tick p99 under 16 ms, and at most 20 % over `crowd-100` with the same acts; memory at most 600 MiB over an empty server |
 | `instances-land` | the same, each with a land generator and a full view | nothing refused to who is inside; the memory budget refuses the next one |
 | `instances-storm` | 100 openings in 10 s, while 20 explore the main realm | no tick over 33 ms; entering takes under 15 s for 95 of 100; the explorers' view delivered as without the storm |
-| `instances-churn` | 30 min: enter, build, leave, end | memory at the end within 10 % of that at 5 min; no row left of an ended realm; the database queue never full |
+| `instances-churn` | 30 min: enter, build, leave, end, some by four who share a chest | each gets their share and no item is made or lost; memory at the end within 10 % of that at 5 min; no row left of an ended realm; the database queue never full |
 | `instances-killed` | the server killed at a random moment of the storm and of the churn | `world-check` clean; each item once; each player somewhere they can stand |
 
 The bounds for memory and for entering are goals set before any measure: R3 measures the cost of a loop over realms and of an opening, and they are set again then, with the reason.
 
 ## Left open
 
-1. Whether a realm's `mode` may give rights a player lacks elsewhere (flight), or only take some. Proposed: as `/gamemode` would, so a pack can; a server may forbid it.
-2. Whether `hold` shows players what waits for them by a screen of the engine or of packs. Proposed: packs.
+Nothing that changes the format. Decided on 2027-01-02: what a realm may lend, and who shows what is held.

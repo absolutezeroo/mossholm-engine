@@ -74,9 +74,11 @@ Checked by computation on the bounds of today's world: no two layouts meet. If t
 
 - `world/realms/<name>.ron`: its generation, its sky, how far it goes, where one arrives, `kept: true` (one for the world) or `false` (made on demand, ended afterwards).
 - **Made on demand, it has a key**: the same file and key give the same realm. `player/12` is one player's, `party/7` a group's; the engine knows no groups, a script does.
-- **`on_end` is required when `kept` is false**: `destroy`, `hold(days)` or `way_back`, for the stacks left inside. No default, so no loss by omission; `server.ron` may forbid `destroy`.
+- **`on_end` is required when `kept` is false**: `destroy`, `hold(days)` or `way_back(days)`, for the stacks left inside. No default, so no loss by omission; `server.ron` may forbid `destroy`. The last two give each player **their own share**, counted as they leave and take things there; the last one out gets nothing of the others'.
+- What is held belongs to the engine, which alone gives, expires and accounts for it, each item once (INV-08). Packs show it; `/held` works without them.
 - **`comes_back`** after a death: `main` by default, `arrival` or `way_back`; what cannot be used falls to the main spawn.
 - Its rules, each optional, the world's without it: `mode`, `inventory`, `statuses`, `danger`, `players_harm`, `on_death`. All exist today for a player or for the world; whoever reads one asks the realm.
+- **A realm lends, it does not give**: rules of play such as flight, never a right nor a command, never past what `server.ron` forbids, and never saved as the player's, so it goes with the realm whatever way one leaves. One that gives things for nothing must have an inventory of its own.
 - Generation: `land` (a `worldgen.ron` of its own beside it), `flat`, `empty`, later `plan`; the last three cost no cache. A fragment of `world/worldgen/` says which realm it changes. Sky: the name of a file of `world/skies/`; `PackSkies` already holds several. Creatures: `world/spawns/` gets `realms`.
 - **A file that names no realm is for the main one**, so the packs of today change nothing elsewhere.
 - What generates a realm is copied into the world when it is made, as `world.ron` does for the main one. Its seed comes from the world's, its name and its number.
@@ -99,7 +101,7 @@ Checked by computation on the bounds of today's world: no two layouts meet. If t
 - A realm of `kept: false` may have no courses: finding them takes about 0.6 s of one core for each seed (ADR 0016). Its size is bounded by its file.
 - It is saved as any other while it lasts, so a crash loses nothing. Empty for long enough, it is marked as ending: its stacks go where `on_end` says, each told to the item audit, then its rows are deleted by ranges, some a tick. A player saved in it returns by their way back.
 - `server.ron` bounds how many are open, opening at once and made an hour, for how long an empty one stays, and the memory of all but the main one. Past it no new realm opens; who is in one is never refused their land.
-- **The generator's column caches become one for the server.** Left one a realm, a hundred lands would hold 15.6 GiB of them (160 MiB each, by the sizes in the code).
+- **The generator's column caches become one for the server**, with a part sure for each active realm, and its sharing out shown realm by realm. Left one a realm, a hundred lands would hold 15.6 GiB of them (160 MiB each, by the sizes in the code).
 
 ### 7. Passing from one to another
 
@@ -173,8 +175,6 @@ Each leaves a game that plays as before or better, and is merged alone. R2 is mo
 
 ## Open points and references
 
-For the owner, in `docs/specs/realms.md`, "Left open": whether a realm's mode may give a right that a player lacks elsewhere, and who shows what an ended realm holds for them. Neither changes the format.
-
-Not measured: the time to open a realm, and the cost of a loop over realms in each system. Both are measured in R3 before R4 begins.
+None for the owner. Not measured: the time to open a realm, and the cost of a loop over realms in each system. Both are measured in R3 before R4 begins.
 
 Related: ADR 0006 and 0024 (saves), 0009 (block table), 0014 (streaming), 0016 (courses), 0020 (`world.ron`), 0029 (cost), 0032 (interest), 0050 and 0104 (scripts), 0052 (clock), 0072 (add-on packs), 0080 (sky), 0088 (containers), 0096 (creatures).
