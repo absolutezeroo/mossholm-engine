@@ -399,6 +399,19 @@ class Workshop(unittest.TestCase):
         self.assertTrue(np.array_equal(right[:, :29], middle[:, :29]))
         self.assertTrue(np.array_equal(alone[:, :29], left[:, :29]))
 
+    def test_a_ledge_is_at_the_top_of_a_wall_of_sandstone_alone(self):
+        from art.quarry import PICTURES
+        for name in ("sandstone", "red_sandstone"):
+            strip = np.asarray(PICTURES[name].draw().convert("RGB"), int)
+            low, middle, top, alone = (strip[32 * k:32 * k + 32] for k in range(4))
+            self.assertTrue(np.array_equal(low, middle) and np.array_equal(top, alone), name)
+            self.assertTrue(np.array_equal(top[6:], middle[6:]), name)
+            self.assertLess(top[5].mean(), top[:5].mean() - 20, name)
+
+    def test_what_is_seen_through_says_how_much(self):
+        from art.quarry import PICTURES
+        self.assertEqual(set(np.unique(np.asarray(PICTURES["slime_block"].draw())[..., 3])), {180})
+
     def test_fewer_colours_keep_those_seen_most(self):
         import workshop
         pixels = np.zeros((4, 4, 4), np.uint8)

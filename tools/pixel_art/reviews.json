@@ -29,6 +29,13 @@
       "rounds": 2,
       "rules": 3
     },
+    "amethyst_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "c6cbeaef5ff3435d97efd26c90d53a6876c9abadf33c2d4b2b713491af4833c9",
+      "rounds": 1,
+      "rules": 3
+    },
     "andesite": {
       "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
       "picture": "771c8fca3cf4a908ffbbf27c3898c8f70772f61bde6b5db4caad55cda30eda47",
@@ -117,6 +124,13 @@
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
       "picture": "bd4ab63c9ca3b5be6aaa4c0534518274b94b2ab5c5aeeefcdc7f98c01b08a911",
       "rounds": 1,
+      "rules": 3
+    },
+    "bedrock": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "9cdc2aa8195ae6d53fa7fda4eb593b2528f7bb7b086a5ce175e8f860d2055d47",
+      "rounds": 2,
       "rules": 3
     },
     "beef": {
@@ -299,6 +313,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "coal_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "b333111a809017c6a4e1252be00ee58d45f249d15b8e3bd0f47d9ff4932c61f7",
+      "rounds": 1,
+      "rules": 3
+    },
     "coal_ore": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
       "picture": "00369e23e3cfe94af451f51ee02f56502f970629ab1215ca8b576835c8abea1c",
@@ -401,6 +422,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "copper_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "fc961af79aeb7e752cfbdc7f76493a43302f98a719943f4c51016b81a3974e9b",
+      "rounds": 1,
+      "rules": 3
+    },
     "copper_hoe": {
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
@@ -461,6 +489,13 @@
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
       "picture": "c3b1aa51b6be5dbf162fae63841f73b6baee4ff5ec0aacb28783801bc74395b7",
       "rounds": 2,
+      "rules": 3
+    },
+    "crying_obsidian": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "765e0d359bf64944e86928a08fe34babfafba55853cc0a187ff108f08f946add",
+      "rounds": 1,
       "rules": 3
     },
     "dark_oak_leaves": {
@@ -535,6 +570,34 @@
       "rounds": 1,
       "rules": 3
     },
+    "dripstone_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "3907c7064d1c63dccf44ab32c8c7444e30d8943501113e6c8bd06bf30890e284",
+      "rounds": 1,
+      "rules": 3
+    },
+    "dripstone_spike_base": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "f3d97d385d75d44de6c400a95d0355ac85a15f06880a1c881e59103bcc4e3d89",
+      "rounds": 1,
+      "rules": 3
+    },
+    "dripstone_spike_middle": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "4e9d3779d71afda9b571fc076d3e7e0cf2d6308e74334a4925df0d8f046d8874",
+      "rounds": 1,
+      "rules": 3
+    },
+    "dripstone_spike_tip": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "7af655e4c1c7de84e5b029535902b91116f2b169868f7ca6131e80f700c4a233",
+      "rounds": 1,
+      "rules": 3
+    },
     "dropper_front": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
@@ -601,6 +664,13 @@
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
       "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
+    },
+    "gold_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "d349d504ef96fd0137e194f6eae2f69694601e8e5debc65e99130346f69d8c4b",
+      "rounds": 1,
+      "rules": 3
     },
     "gold_ingot": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
@@ -750,6 +820,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "iron_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "49bf08ce43b86967f6f5ec0c6fddb9707ccfd09e7194b788a2c23eaa2584656d",
+      "rounds": 1,
+      "rules": 3
+    },
     "iron_hoe": {
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
@@ -855,6 +932,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "magma_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "403a79daf8da757e088062c703199dd2bf9815bfff2d2513a911fd911cd588cb",
+      "rounds": 2,
+      "rules": 3
+    },
     "mangrove_leaves": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
       "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
@@ -895,6 +979,13 @@
       "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
       "picture": "359723ba16a3e9caaa9290aede0f5a931f0c5abd02e83f86d01cf3cb8f2e1983",
       "rounds": 1,
+      "rules": 3
+    },
+    "mossy_cobblestone": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "e0dcd38831f1ce80927c90e30182fbd09ba187f4764c5a898870dbc77b2930a3",
+      "rounds": 2,
       "rules": 3
     },
     "mud": {
@@ -1006,6 +1097,13 @@
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
       "picture": "cee23d9a5fb87e855487cccf1e66d568783a59b66f18a1d2a3e7f5f4113d7082",
+      "rounds": 1,
+      "rules": 3
+    },
+    "obsidian": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "7afd133be29b99a393dd8e6095e60a526957864d34d2ea751235d5340d90fc36",
       "rounds": 1,
       "rules": 3
     },
@@ -1220,6 +1318,27 @@
       "rounds": 1,
       "rules": 3
     },
+    "red_sandstone": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "e96d559195982e30e80fa6930b8f70f91550781a24f0f09ce07c4091d9539a24",
+      "rounds": 1,
+      "rules": 3
+    },
+    "red_sandstone_bottom": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "4b71a493d831f0ac518af3b24fe60ca8a2b844cfb6b883f182b72986d3f037b0",
+      "rounds": 1,
+      "rules": 3
+    },
+    "red_sandstone_top": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "c16fbd885959b1c347cff9025f693d1dd45eb589d361d4a75b5b40f5187cc328",
+      "rounds": 1,
+      "rules": 3
+    },
     "redstone_block": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
@@ -1317,6 +1436,27 @@
       "rounds": 2,
       "rules": 3
     },
+    "sandstone": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "936d288030a356e7aaddc8062443ac6be128ea1bbbb152a4ceb0b6a62700d3ef",
+      "rounds": 1,
+      "rules": 3
+    },
+    "sandstone_bottom": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "dfab5f67e70ab5ec767f032f7f49a5a2a8730cc7dd8027ae5dfb923fe259f576",
+      "rounds": 1,
+      "rules": 3
+    },
+    "sandstone_top": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "f8eddd437a6d02943bea480b3522786a9253fa84407ca699abc3f7922c468cc1",
+      "rounds": 1,
+      "rules": 3
+    },
     "sardine": {
       "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
       "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
@@ -1342,6 +1482,13 @@
     "sky_feather": {
       "notes": "Was 16 pixels wide. A white rib, a lit side and a dark one, two notches in the barbs.",
       "picture": "626dc372432157c6f8da7610520918034cd3fd7866ca82a23e021b931ba14460"
+    },
+    "slime_block": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "6c147feeca9dd5d2ef3e010dce4b26234d4ef67345b70df6ca76c431ffd937bd",
+      "rounds": 1,
+      "rules": 3
     },
     "slot_back": {
       "notes": "The shape of the new wings, flat and faint, with an edge so that it is known.",
@@ -1443,6 +1590,27 @@
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "6d786afab614caa1394abb9c8c0fb62aef80b99e1304a07e10b26b601367a92c",
+      "rounds": 1,
+      "rules": 3
+    },
+    "stone_spike_base": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "2ab2a057b4ab25b17bd21c543c65e866fe4e0096640418a6087eab17d94fc778",
+      "rounds": 1,
+      "rules": 3
+    },
+    "stone_spike_middle": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "cd21c50e9148b6dbe720ff6fbab84fa9357a035fb7b7bce6e8b1f2fb69b9531d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "stone_spike_tip": {
+      "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
+      "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
+      "picture": "be8e464d6d53a4b0048a066ab50d68f0fe64d37c24b30b4dc784318f857e2741",
       "rounds": 1,
       "rules": 3
     },

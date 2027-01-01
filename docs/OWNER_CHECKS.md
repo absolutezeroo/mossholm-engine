@@ -566,6 +566,10 @@ door, the ladder, the torch, glass, wool, the cobweb. In the game: a door open a
 a corner inside: is the edge whole, is it enough to know that there is glass? A long shelf: do the books go on from block to block? Tanks wear the glass. A room of wool: calm? The flame has a tip
 now: does it stand right on a leaning torch? To go back: revert "Draw what stands in a house".
 
+**What is quarried, and the blocks minerals are kept in, are ours** (`tools/pixel_art/art/quarry.py`), chosen by the owner in Python (`target/pixel_art/quarry_proposals.png`). In the game: a cliff of
+sandstone of each colour: stone, or boards? Its ledge is at the top of each wall, once. Magma: does it breathe without a jump? Spikes, standing and hanging: round, lit from one side? Slime, seen
+through as before, its core inside? Copper is also the traces of the gates and the pipes: still clean on them? To go back: revert "Draw what is quarried and what minerals are kept in".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

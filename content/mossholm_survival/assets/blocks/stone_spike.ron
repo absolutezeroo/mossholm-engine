@@ -3,7 +3,7 @@
 // assets/textures/blocks/. Drawn as its part's boxes, each part with its own side texture
 // (`parts`, ADR 0022 amendment of 2026-12-21), the ledges between steps with stone. The side
 // textures are the dripstone spike's with the values of stone.png, grey like the rock it grows
-// from (tools/speleothem_textures/build.py; credits in CREDITS.md).
+// from (tools/pixel_art/art/quarry.py).
 (
     textures: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_middle"),
     parts: (

@@ -22,28 +22,18 @@ Block textures from the **Faithful 32x** resource pack by the Faithful Resource 
 Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/block/`):
 
-- `amethyst_block.png`
-- `bedrock.png`
 - `brain_coral.png`
 - `brain_coral_block.png`
 - `brain_coral_fan.png`
 - `bubble_coral.png`
 - `bubble_coral_block.png`
 - `bubble_coral_fan.png`
-- `coal_block.png`
-- `copper_block.png`
-- `crying_obsidian.png`
-- `dripstone_block.png`
 - `fire_coral.png`
 - `fire_coral_block.png`
 - `fire_coral_fan.png`
-- `gold_block.png`
 - `horn_coral.png`
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
-- `iron_block.png`
-- `mossy_cobblestone.png`
-- `obsidian.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
@@ -52,22 +42,9 @@ Used unmodified (animation strips; their `.mossmeta` files are ours):
 
 - `kelp.png` (Faithful `kelp.png`)
 - `kelp_plant.png` (Faithful `kelp_plant.png`)
-- `magma_block.png` (Faithful `magma.png`)
 - `seagrass.png` (Faithful `seagrass.png`)
 - `tall_seagrass_bottom.png` (Faithful `tall_seagrass_bottom.png`)
 - `tall_seagrass_top.png` (Faithful `tall_seagrass_top.png`)
-
-Modified (built by `tools/speleothem_textures/build.py` from Faithful 32x's
-`pointed_dripstone_up_base.png`, `pointed_dripstone_up_middle.png` and
-`pointed_dripstone_up_tip.png`: each row's span stretched over the speleothem's boxes, opaque;
-the `stone_spike_*` ones also recoloured with the values of Faithful's `stone.png`):
-
-- `dripstone_spike_base.png`
-- `dripstone_spike_middle.png`
-- `dripstone_spike_tip.png`
-- `stone_spike_base.png`
-- `stone_spike_middle.png`
-- `stone_spike_tip.png`
 
 Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours):
 
@@ -75,18 +52,6 @@ Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours)
 - `lava_flow.png` (Faithful `lava_flow.png`: a quarter of each frame, 32 × 32 from row 12)
 - `water_flow.png` (Faithful `water_flow.png`: the upper left quarter of each frame)
 - `water_still.png` (Faithful `water_still.png`)
-
-Modified (converted from a palette to RGBA, the same colours and alpha):
-
-- `red_sandstone_top.png`, `red_sandstone_bottom.png`, `sandstone_top.png`,
-  `sandstone_bottom.png` (Faithful's of the same names)
-- `slime_block.png` (Faithful `slime_block.png`)
-
-Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
-`.mossmeta` files are ours):
-
-- `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
-  the same names)
 
 Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 `assets/textures/gui/`, for the preview screen and the menus):
@@ -221,6 +186,13 @@ And by `tools/pixel_art/art/home.py`:
 - `crafting_table_front.png`, `crafting_table_side.png`, `crafting_table_top.png`, `barrel_side.png`, `barrel_top.png`, `barrel_bottom.png`
 - `oak_door_top.png`, `oak_door_bottom.png`, `oak_door_top_back.png`, `oak_door_bottom_back.png`
 - `ladder.png`, `torch.png`, `wool.png`, `cobweb.png`, `bookshelf.png`, `glass.png`
+
+And by `tools/pixel_art/art/quarry.py`:
+- `mossy_cobblestone.png`, `obsidian.png`, `crying_obsidian.png`, `bedrock.png`, `magma_block.png`, `slime_block.png`
+- `sandstone.png`, `sandstone_top.png`, `sandstone_bottom.png`, `red_sandstone.png`, `red_sandstone_top.png`, `red_sandstone_bottom.png`
+- `dripstone_block.png`, `dripstone_spike_base.png`, `dripstone_spike_middle.png`, `dripstone_spike_tip.png`
+- `stone_spike_base.png`, `stone_spike_middle.png`, `stone_spike_tip.png`
+- `iron_block.png`, `gold_block.png`, `copper_block.png`, `coal_block.png`, `amethyst_block.png`
 
 ## Creatures
 
