@@ -25,6 +25,7 @@ use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::{BlockId, BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
 
+use super::brings::Brings;
 use super::herd::{GATHERS_EVERY, Herd};
 use super::over::Over;
 use super::rules::{Deed, Moves, Rests, Rules, Step, Test, Worth};
@@ -227,10 +228,12 @@ pub(super) struct Mind {
     /// The stack it is to have one of, whether it had it once that is known, and the last it went to without having any: another
     /// is tried first.
     eats: Option<LyingId>,
+    /// Those it has come around it.
+    brings: Vec<Brings>,
     /// What it asks of the blocks against it, each as it saw it.
     works: Option<(Vec<(BlockPos, BlockId)>, WorksOn)>,
     /// The number of what it asked for last, and what came of it.
-    asked: u32,
+    awaits: u32,
     answer: Option<bool>,
     sought: Option<LyingId>,
 }
@@ -273,6 +276,8 @@ pub(super) struct Thought {
     pub gives: Vec<Box<str>>,
     /// The one it has young with now, if they still may.
     pub breeds: Option<CreatureId>,
+    /// Those that are to come around it.
+    pub brings: Vec<Brings>,
     /// The stack that lies beside it, of which it asks for one.
     pub eats: Option<LyingId>,
     /// The cells of what it breaks or uses.
@@ -403,8 +408,9 @@ impl Mind {
             gives: Vec::new(),
             breeds: None,
             eats: None,
+            brings: Vec::new(),
             works: None,
-            asked: 0,
+            awaits: 0,
             answer: None,
             sought: None,
         }
@@ -541,6 +547,7 @@ impl Mind {
             gives: std::mem::take(&mut self.gives),
             breeds: self.breeds.take(),
             eats: self.eats.take(),
+            brings: std::mem::take(&mut self.brings),
             works: self.works.take(),
         }
     }
@@ -721,12 +728,12 @@ impl Mind {
     /// The number of what it asked for and waits for: one of a stack beside it, or something of a block.
     pub fn waits_for_answer(&self) -> Option<u32> {
         let waits = self.doing.is_some_and(|doing| doing.act == Act::Asks);
-        (waits && self.answer.is_none()).then_some(self.asked)
+        (waits && self.answer.is_none()).then_some(self.awaits)
     }
 
     /// It asks for something more, and has no answer yet.
     fn asks_again(&mut self) {
-        self.asked = self.asked.wrapping_add(1);
+        self.awaits = self.awaits.wrapping_add(1);
         self.answer = None;
     }
 

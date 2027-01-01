@@ -8,14 +8,15 @@ use game_voxel::light::MAX_LIGHT_LEVEL;
 use serde::de::DeserializeOwned;
 
 use super::{
-    BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, Breeds, CIRCLE_HIGH_RANGE,
-    CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE, CREATURE_REACH_RANGE,
-    CREATURE_THROW_RANGE, Clings, Creature, CreatureCall, CreatureFile, CreatureGroup,
-    CreatureHome, CreatureSenses, CreatureSource, CreatureStatus, CreatureStrike, CreatureTagFile,
-    CreatureTest, CreatureThrows, CreatureTrait, CreatureWays, DEED_S_RANGE, DEEP_RANGE,
-    DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE, GROWS_S_RANGE,
-    Grows, HARMED_S_RANGE, Heeds, MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW,
-    MAX_CREATURE_BREAKS, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
+    BORN_RANGE, BREEDS_MOST_RANGE, BREEDS_WITHIN_RANGE, BRINGS_AWAY_RANGE, Breeds,
+    CIRCLE_HIGH_RANGE, CIRCLE_RADIUS_RANGE, CLINGS_UP_RANGE, CREATURE_BLOW_EVERY_S_RANGE,
+    CREATURE_REACH_RANGE, CREATURE_THROW_RANGE, Clings, Creature, CreatureCall, CreatureFile,
+    CreatureGroup, CreatureHome, CreatureSenses, CreatureSource, CreatureStatus, CreatureStrike,
+    CreatureTagFile, CreatureTest, CreatureThrows, CreatureTrait, CreatureWays, DEED_S_RANGE,
+    DEEP_RANGE, DROPS_RANGE, Deed, FLIES_RANGE, Feeling, GROUP_MOST_RANGE, GROUP_WITHIN_RANGE,
+    GROWS_S_RANGE, Grows, HARMED_S_RANGE, Heeds, LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE,
+    MAX_ACT_NAME_BYTES, MAX_CALLS, MAX_CREATURE_BLOW, MAX_CREATURE_BREAKS, MAX_CREATURE_BRINGS,
+    MAX_CREATURE_BROUGHT, MAX_CREATURE_FILE_BYTES, MAX_CREATURE_GAUGES, MAX_CREATURE_NAME_BYTES,
     MAX_CREATURE_NAMES, MAX_CREATURE_RESISTS, MAX_CREATURE_SHOTS, MAX_CREATURE_STATUSES,
     MAX_CREATURE_STRIKES, MAX_CREATURE_TESTS, MAX_CREATURES, MAX_DEEDS, MAX_FEELINGS, MAX_SHOWS,
     MAX_STEP_BLOWS, MAX_STEPS, MAX_TAKEN_ITEMS, MAX_TAKES, MAX_TAKES_GAUGES, MAX_TRAIT_NAME_BYTES,
@@ -1621,6 +1622,42 @@ impl Checks<'_> {
                 }
             }
             Step::Opens { blocks } => self.blocks_of(&format!("{at}.blocks"), blocks, known),
+            Step::Brings {
+                creature,
+                count: (least, greatest),
+                most,
+                away,
+                leaves,
+            } => {
+                if self.whole(&format!("{at}.creature"), creature)
+                    && !known.kinds.contains(&*creature)
+                {
+                    self.refuse(format!(
+                        "`{at}.creature`: no pack has the creature `{creature}`"
+                    ));
+                }
+                if *least == 0 || least > greatest || *greatest > MAX_CREATURE_BRINGS {
+                    self.refuse(format!(
+                        "`{at}.count` is ({least}, {greatest}), expected 1 to {MAX_CREATURE_BRINGS}, the least first"
+                    ));
+                }
+                if !(1..=MAX_CREATURE_BROUGHT).contains(most) {
+                    self.refuse(format!(
+                        "`{at}.most` is {most}, expected 1 to {MAX_CREATURE_BROUGHT}"
+                    ));
+                }
+                self.span(&format!("{at}.away"), *away, BRINGS_AWAY_RANGE);
+                self.within(
+                    &format!("{at}.leaves.beyond"),
+                    leaves.beyond,
+                    LEAVES_BEYOND_RANGE,
+                );
+                self.within(
+                    &format!("{at}.leaves.after_s"),
+                    leaves.after_s,
+                    LEAVES_AFTER_S_RANGE,
+                );
+            }
             Step::EatItem {
                 items,
                 within,

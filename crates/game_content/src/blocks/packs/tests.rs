@@ -27,6 +27,7 @@ fn source<'a>(
         block_files,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -35,6 +36,7 @@ fn source<'a>(
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }
 }
@@ -831,6 +833,7 @@ fn every_screen_that_is_named_wrong_is_told_in_order() {
             source("content/mossholm", ENGINE, ENGINE_FILES),
             PackSource {
                 item_files: items,
+                item_change_files: &[],
                 screen_files: &screens,
                 ..source("content/m", &manifest, &blocks)
             },

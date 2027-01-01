@@ -147,6 +147,7 @@ domain condition
 domain config
 domain describe
 domain named
+domain renamed
 domain pack
 domain program
 domain script_api
@@ -154,6 +155,7 @@ domain seconds
 domain texture_meta
 domain changes
 domain checks
+domain changed_files
 domain bodies
 domain client_options
 domain emotes

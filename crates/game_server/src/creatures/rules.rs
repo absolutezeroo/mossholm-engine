@@ -15,9 +15,10 @@ use game_protocol::ActName;
 use game_sim::{HOUR, TICK_HZ};
 use game_voxel::{BlockRegistry, ItemTypeId, SUB_BLOCK_UNITS, registry::BlockType};
 
+use super::brings::Brings;
 use super::senses::reach;
 use super::way::Ground;
-use super::{KindId, Perils};
+use super::{KindId, Passing, Perils};
 use crate::edit::WorksOn;
 
 /// What one that sleeps plays, and one that hides.
@@ -333,6 +334,8 @@ pub(super) enum Step {
         most: usize,
         does: WorksOn,
     },
+    /// Has others come around it.
+    Brings(Brings),
     /// To the nearest that lies of these, beside it: `eat_item` is this, then the next.
     ToItem {
         items: BTreeSet<ItemTypeId>,
@@ -386,6 +389,7 @@ impl Step {
                 does: WorksOn::Opens,
                 ..
             } => "opens",
+            Self::Brings(_) => "brings",
             Self::ToItem { .. } | Self::EatItem { .. } => "eat_item",
         }
     }
@@ -412,6 +416,7 @@ impl Step {
             | Self::Gives(_)
             | Self::Breed
             | Self::Works { .. }
+            | Self::Brings(_)
             | Self::EatItem { .. }
             | Self::Call(_) => None,
         }
@@ -1182,6 +1187,19 @@ impl Maker<'_> {
                 most: 1,
                 does: WorksOn::Opens,
             },
+            files::Step::Brings {
+                creature,
+                count,
+                most,
+                away,
+                leaves,
+            } => Step::Brings(Brings {
+                kind: *self.kinds.get(&**creature)?,
+                count: *count,
+                most: (*most).into(),
+                away: *away,
+                passing: Passing::new(leaves.beyond, ticks(leaves.after_s)),
+            }),
             files::Step::EatItem { items, .. } => Step::EatItem {
                 items: self.items(items),
             },
@@ -1261,6 +1279,7 @@ fn matters(rules: &Rules) -> Matters {
                 | Step::Act { .. }
                 | Step::GoTo { .. }
                 | Step::Works { .. }
+                | Step::Brings(_)
                 | Step::Circle { .. }
                 | Step::Adds { .. }
                 | Step::Gives(_)

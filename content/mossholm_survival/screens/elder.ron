@@ -1,0 +1,7 @@
+// What `scripts/elder.luau` writes over the game of those who fight the elder: `assets/ui/hud/elder.ron` is how it looks.
+// `max` is the life of `creatures/elder.ron`.
+(
+    values: [
+        (name: "life", kind: Number(min: 0, max: 120)),
+    ],
+)

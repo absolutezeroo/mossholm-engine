@@ -18,6 +18,7 @@ fn of(loaded: &crate::blocks::LoadedPacks, files: &[(&str, &str)]) -> String {
         dir: MOD_DIR,
         manifest: &manifest,
         files,
+        changes: &[],
     };
     match load_statuses(&[source], loaded, &PackHarms::default()) {
         Ok(_) => String::new(),

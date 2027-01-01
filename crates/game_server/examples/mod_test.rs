@@ -6,7 +6,7 @@
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Crafted`, `Improved`, `Mended`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
 //! `Putting`, `Taking`, `Wearing`, `TakingOff`, `Crafting`, `Throwing`, `PickingUp`, `Drawing`, `Releasing`, and `Striking` for what flies, each with whether it is `refused`), of what a player has in hand
-//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) or a creature leaves (`Dies`, the same) and of `Asks`: what the scripts asked since the last one, by name, in
+//! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) or a creature leaves as it dies (`Dies`, the same), of the creatures that are there (`Creature`, each with what it has of its gauges, and `Harmed`) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
 //!
@@ -32,7 +32,8 @@ use game_protocol::FIRST_WORN_SLOT;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksPlacedEvent,
     BlocksPlacingEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
-    ContainersPuttingEvent, ContainersTakingEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
+    ContainersPuttingEvent, ContainersTakingEvent, Creature, CreaturesCameEvent,
+    CreaturesDiedEvent, CreaturesHarmedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack, ItemKind,
     ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
@@ -313,7 +314,25 @@ enum Step {
         item: String,
         uses: u32,
     },
-    /// A creature dies and leaves `gives`: what the scripts make of it is `wanted` and `carried`, as `Gives` says it.
+    /// A creature stands in a cell from now on, and has so much of its gauges: one that was not there comes, as `wild`.
+    Creature {
+        id: u32,
+        kind: String,
+        at: (i32, i32, i32),
+        #[serde(default)]
+        gauges: BTreeMap<String, f64>,
+    },
+    /// A harm took from a creature that is there, and it lives: what it has left is for a `Creature` before to say.
+    Harmed {
+        id: u32,
+        harm: String,
+        /// Whose it was, a player or a creature.
+        #[serde(default)]
+        by: Option<u32>,
+        #[serde(default)]
+        by_creature: Option<u32>,
+    },
+    /// A creature dies and is no more, and leaves `gives`: what the scripts make of it is `wanted` and `carried`, as `Gives` says it.
     Dies {
         id: u32,
         kind: String,
@@ -530,6 +549,8 @@ struct Played {
     screens: BTreeMap<u32, Shown>,
     sources: BTreeMap<SourceName, Source>,
     statuses: BTreeSet<(u32, String)>,
+    /// The creatures that are there, by id, each with what it has of its gauges.
+    creatures: BTreeMap<u32, (Creature, BTreeMap<String, f64>)>,
     /// The modes there are, and the number of the one each player was put in.
     modes: ModeTable,
     mode_of: BTreeMap<u32, u8>,
@@ -911,6 +932,36 @@ fn change(
 }
 
 impl ScriptWorld for Played {
+    fn creature(&self, id: u32) -> Option<Creature> {
+        self.creatures
+            .get(&id)
+            .map(|(creature, _)| creature.clone())
+    }
+
+    fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
+        self.creatures.get(&id)?.1.get(gauge).copied()
+    }
+
+    fn creatures_around(
+        &self,
+        (x, y, z): (i32, i32, i32),
+        within: u32,
+        kind: Option<&str>,
+        after: Option<u32>,
+    ) -> Vec<Creature> {
+        let is_near = |at: &Pos| {
+            [(at.x, x), (at.y, y), (at.z, z)]
+                .into_iter()
+                .all(|(one, other)| one.abs_diff(other) <= within)
+        };
+        (self.creatures.values().map(|(creature, _)| creature))
+            .filter(|one| after.is_none_or(|after| one.id > after))
+            .filter(|one| kind.is_none_or(|kind| one.kind == kind) && is_near(&one.at))
+            .take(64)
+            .cloned()
+            .collect()
+    }
+
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
         self.blocks.get(&at).cloned()
     }
@@ -1959,6 +2010,47 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 world = given(&mut host, world, items, event, (wanted, carried))
                     .with_context(|| format!("step {number}"))?;
             }
+            Step::Creature {
+                id,
+                kind,
+                at: cell,
+                gauges,
+            } => {
+                let at = at(cell);
+                let one = Creature {
+                    id,
+                    kind: kind.clone(),
+                    at,
+                };
+                if world.creatures.insert(id, (one, gauges)).is_none() {
+                    host.push(Event::CreaturesCame(CreaturesCameEvent {
+                        id,
+                        kind,
+                        at,
+                        how: "wild".to_owned(),
+                        was: None,
+                    }));
+                }
+            }
+            Step::Harmed {
+                id,
+                harm,
+                by,
+                by_creature,
+            } => {
+                world.players.extend(by);
+                let Some((one, _)) = world.creatures.get(&id) else {
+                    bail!("step {number}: no creature {id} is there");
+                };
+                host.push(Event::CreaturesHarmed(CreaturesHarmedEvent {
+                    id,
+                    kind: one.kind.clone(),
+                    at: one.at,
+                    harm,
+                    by,
+                    by_creature,
+                }));
+            }
             Step::Dies {
                 id,
                 kind,
@@ -1973,16 +2065,25 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 world.players.extend(by);
                 let event = Event::ItemsCreatureGives(ItemsCreatureGivesEvent {
                     id,
-                    kind,
+                    kind: kind.clone(),
                     at: at(cell),
                     by,
-                    item,
+                    item: item.clone(),
                     by_creature,
                     gives: stacks(gives),
                 });
                 let items = &pack.content.items;
                 world = given(&mut host, world, items, event, (wanted, carried))
                     .with_context(|| format!("step {number}"))?;
+                world.creatures.remove(&id);
+                host.push(Event::CreaturesDied(CreaturesDiedEvent {
+                    id,
+                    kind,
+                    at: at(cell),
+                    by,
+                    item,
+                    by_creature,
+                }));
             }
             Step::Threw {
                 player,

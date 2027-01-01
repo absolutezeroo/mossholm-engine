@@ -1,0 +1,29 @@
+// What the elder looks like. Its model and its clips are written by `tools/creature_models/creatures.py`,
+// which also says the strides: how far it goes in one turn of its legs, in blocks.
+(
+    model: "assets/models/creatures/elder.glb",
+    plays: {
+        idle: (clip: "idle"),
+        walk: (clip: "walk", stride: 2.14),
+        run: (clip: "run", stride: 3.67),
+    },
+    // What its deeds play while it rests, by the names its file in `creatures/` gives them.
+    acts: {
+        // Over its steps too: it strikes on the run.
+        "ram": (clip: "ram", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:elder_snorts", from: "head")]),
+        "stomp": (clip: "stomp", fade_ms: 90, sounds: [(sound: "mossholm_survival:elder_snorts", from: "head")]),
+        // Its breath is seen as it calls.
+        "bellow": (clip: "bellow", fade_ms: 200, sounds: [(sound: "mossholm_survival:elder_bellows", from: "head", at_s: 0.7)], particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, -0.06, -1.25), at_s: 0.8, every_s: 0.3)]),
+        "graze": (clip: "graze", sounds: [(sound: "mossholm_survival:chews", from: "head", at_s: 0.6, every_s: 2.9)]),
+        "lie": (clip: "lie", fade_ms: 700),
+        "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    head: (bone: "head"),
+    // What its calls sound like, by the names its file in `creatures/` gives them.
+    calls: {
+        "bellow": [(sound: "mossholm_survival:elder_bellows", from: "head")],
+        "summons": [(sound: "mossholm_survival:elder_bellows", from: "head")],
+        "snort": [(sound: "mossholm_survival:elder_snorts", from: "head")],
+    },
+    steps: (loud: 1.5, pitch: 0.6, each: 1.8),
+)

@@ -1104,6 +1104,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         block_files: &BLOCKS,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -1112,6 +1113,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }])
     .unwrap();

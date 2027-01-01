@@ -12,11 +12,10 @@ pub fn load_holders(loaded: &LoadedPacks, tags: &ItemTags) -> Result<HolderItems
     let mut holders = loaded.rules.holders.clone();
     let mut taken = BTreeMap::new();
     for (name, rules) in &holders.written {
-        let (pack, stem) = name.split_once(':').unwrap_or(("", name));
         let mut look_up = |field: &str, names: &[String]| -> BTreeSet<String> {
-            let (items, problems) = named(names, loaded.manifest(pack), &loaded.items, tags);
+            let (items, problems) = named(names, loaded.item_pack(name), &loaded.items, tags);
             errors.extend(problems.into_iter().map(|problem| ContentError::Item {
-                at: format!("{pack}/items/{stem}.ron"),
+                at: loaded.item_at(name),
                 error: ItemError::BadHolder {
                     name: name.clone(),
                     problem: format!("`{field}`: {problem}"),

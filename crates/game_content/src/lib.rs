@@ -48,6 +48,7 @@ mod block_names;
 pub mod blocks;
 pub mod bodies;
 pub mod catalogue;
+mod changed_files;
 mod changes;
 mod checks;
 pub mod client_options;
@@ -79,6 +80,7 @@ pub mod particles;
 mod program;
 pub mod projectiles;
 pub mod recipes;
+pub mod renamed;
 pub mod report;
 pub mod screens;
 pub mod script_api;
@@ -201,6 +203,14 @@ pub enum ContentError {
         "pack `{pack}`: `first_mode: \"{name}\"` must name a file of its `rules/modes/`, in a game pack"
     )]
     FirstMode { pack: String, name: String },
+    /// A former name that is none, or cannot be followed: `field` is that of `former_names`.
+    #[error("pack `{pack}`: `former_names`, `{field}`, `{former}`: {message}")]
+    FormerName {
+        pack: String,
+        field: &'static str,
+        former: String,
+        message: String,
+    },
     #[error("pack `{0}`: `on_death` is a game pack's to propose")]
     OnDeath(String),
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]

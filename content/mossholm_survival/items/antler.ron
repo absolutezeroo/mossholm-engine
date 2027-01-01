@@ -1,0 +1,4 @@
+// The item `mossholm_survival:antler`: two of them on the elder alone (`crafting/loot/elder.ron`). It is what the best bow is made of.
+(
+    stack: (max: 16),
+)

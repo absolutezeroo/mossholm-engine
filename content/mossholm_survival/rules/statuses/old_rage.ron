@@ -1,0 +1,6 @@
+// What an old beast that has little left finds again (ADR 0086): faster, harder, sooner. The elder gives it to itself (`creatures/elder.ron`).
+(
+    lasts_s: 4,
+    body: (walk: 12),
+    hands: (strike: 35, recover: 20),
+)

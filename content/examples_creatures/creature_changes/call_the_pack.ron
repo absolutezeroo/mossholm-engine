@@ -1,0 +1,12 @@
+// The game's wolves, struck, howl, and others come out of the land: a step that has creatures come, which only pass. No more than three are around
+// the one that calls. What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:wolf"],
+    changes: (
+        does: [
+            (name: "call_the_pack", rank: 33, when: harmed_within(3), do: look_around(s: 1), then: [
+                brings(creature: "mossholm_survival:wolf", count: (1, 2), most: 3, away: (12, 24)),
+            ], again_s: (300, 600)),
+        ],
+    ),
+)

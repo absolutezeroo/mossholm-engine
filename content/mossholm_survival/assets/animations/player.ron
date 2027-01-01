@@ -43,6 +43,7 @@
     draw: [
         (clip: "aim", first_person: "aim_fp", fade_ms: 120),
         (clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120, with: item("mossholm_survival:bow")),
+        (clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120, with: item("mossholm_survival:antler_bow")),
     ],
     emote: {
         "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true, particles: [(effect: "mossholm_survival:confetti", from: "hand_r", at_s: 0.4), (effect: "mossholm_survival:confetti", from: "hand_l", at_s: 0.4)]),

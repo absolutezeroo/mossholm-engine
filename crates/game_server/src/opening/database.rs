@@ -119,6 +119,9 @@ pub struct DatabaseReport {
     /// renamed block, a property added, removed or changed, a row sharing a
     /// state), in id order.
     pub resolutions: Vec<Resolution>,
+    /// How many rows of the world's database had a name that the packs gave up (`former_names`), and have the one of
+    /// today since this start. Not those of its block table, which are never written again.
+    pub renamed: u64,
     /// The content hash of the world's registry, stored in `world_meta`.
     pub content_hash: ContentHash,
     /// That hash against the one stored when the world was last opened.
@@ -264,13 +267,14 @@ pub enum WorldDatabaseError {
 ///
 /// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]), then the
 ///    world's clock: one that cannot be read refuses the world before anything but the migrations is written;
-/// 2. the world's ids: its name table read, resolved against `content`
+/// 2. the names that packs gave up written as they are today (`renamed.rs`), before anything is read by its name;
+/// 3. the world's ids: its name table read, resolved against `content`
 ///    ([`game_content::blocks::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
-/// 3. the content hash of the resulting registry compared with the stored one and stored, and
+/// 4. the content hash of the resulting registry compared with the stored one and stored, and
 ///    with the one the world was made with, stored once; the same for what keeps its generated
 ///    fluid at rest;
-/// 4. the world marked as started ([`crate::world::STARTED_FILE`]).
+/// 5. the world marked as started ([`crate::world::STARTED_FILE`]).
 ///
 /// A world started before whose database is gone is refused before anything is made
 /// ([`LostDatabase`]). Blocking, start-up only. On an error the writer is joined and the lock
@@ -309,6 +313,8 @@ pub fn open_world_database(
     client
         .release_timed_blocking(clock.ticks())
         .map_err(request)?;
+    // Before anything is read by its name.
+    let renamed = super::renamed::rename(&mut client, &carried.renames).map_err(request)?;
     let table = client.block_names_blocking().map_err(request)?;
     let blocks = game_content::blocks::assign_block_ids(content, &table).map_err(|source| {
         WorldDatabaseError::Table {
@@ -435,6 +441,7 @@ pub fn open_world_database(
                 new_blocks,
                 placeholders: blocks.placeholders,
                 resolutions: blocks.resolutions,
+                renamed,
                 content_hash,
                 content: judged.change,
                 content_as_made: judged.content_as_made,
@@ -467,6 +474,12 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     );
     if !report.new_blocks.is_empty() && !report.created {
         info!(blocks = ?report.new_blocks, "new blocks added to the world's block table");
+    }
+    if report.renamed > 0 {
+        info!(
+            rows = report.renamed,
+            "names that the packs gave up: what the world keeps under them has those of today"
+        );
     }
     if let Some(why) = &report.day_unread {
         warn!("the world's `day_anchor` cannot be read ({why}): it begins a new day");

@@ -82,7 +82,10 @@ pub use probe::{
     AlikeStacks, BACKUP_DATABASE, Backup, BackupCounts, BackupError, LargestStack, TMP_SUFFIX,
     WorldProbe, latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
-pub use request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, Outcome, Reply, Request, RequestId, Rewrite};
+pub use request::{
+    Carried, CarriedBy, ChunkKeyPage, KeptName, MAX_CHUNK_KEYS_PAGE, Outcome, Rename, Renaming,
+    Reply, Request, RequestId, Rewrite,
+};
 pub use settings::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_COMMIT_RETRY_MS,
     DEFAULT_JOURNAL_SIZE_LIMIT_MIB, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings,

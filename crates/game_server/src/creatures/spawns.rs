@@ -662,7 +662,7 @@ impl Creatures {
     }
 
     /// How many of `kind` are within `far` blocks of `at`.
-    fn count_near(&self, kind: KindId, at: SubBlockPos, far: f32) -> usize {
+    pub(super) fn count_near(&self, kind: KindId, at: SubBlockPos, far: f32) -> usize {
         self.chunks_from(corners(at.block(), far.ceil() as i32))
             .filter_map(|(_, there)| there.get(&kind))
             .flatten()

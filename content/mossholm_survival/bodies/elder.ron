@@ -1,0 +1,12 @@
+// The elder's body (ADR 0055): its antlers go over what stops it.
+(
+    width: 1.5,
+    height: 3.0,
+    eyes: 2.8,
+    reach: 2.0,
+    // A player who sprints does not get away from it in the open.
+    walk: (speed: 1.9, sprint: 3.2, sneak: 0.5),
+    air: (half_life_ms: 200),
+    jump: (height: 1.6),
+    can: (climb: false, fly: false, noclip: false),
+)

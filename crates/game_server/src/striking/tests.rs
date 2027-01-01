@@ -80,6 +80,7 @@ impl Game {
             dir: GAME_DIR,
             manifest: &manifest,
             files: &files,
+            changes: &[],
         };
         let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &blocks);

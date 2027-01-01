@@ -18,7 +18,7 @@
 //! One that is young becomes another kind as its time comes ([`grown`]). What they give, dead or alive, is drawn from the
 //! packs' tables ([`yields`]).
 //!
-//! Some eat what lies on the ground ([`eats`]).
+//! Some eat what lies on the ground ([`eats`]), and some have others come around them ([`brings`]).
 //!
 //! What harms one takes from the gauges of its kind, and it dies of it ([`harmed`]): falls, blocks and fluids too ([`suffers`]). They strike one another, and the
 //! players ([`blows`]).
@@ -30,6 +30,7 @@
 
 mod blows;
 mod breeds;
+mod brings;
 mod calls;
 mod eats;
 mod grown;
@@ -87,6 +88,7 @@ use crate::trail::Trail;
 use crate::world::{ChunkSaves, WorldClock};
 pub(crate) use blows::Shot;
 use blows::{KILL_KNOWN, Lands};
+use brings::Brings;
 use calls::{Called, Calls, Noise};
 pub(crate) use eats::eat_lying;
 use harmed::DiesOf;
@@ -349,6 +351,8 @@ struct Made {
     blow: Option<(usize, Other)>,
     /// The one it is to have young with.
     breeds: Option<CreatureId>,
+    /// Those that are to come around it.
+    brings: Vec<Brings>,
 }
 
 /// Every creature of the world.
@@ -416,6 +420,8 @@ pub struct Creatures {
     yields: Vec<Yield>,
     /// Those that ask for one of a stack that lies beside them.
     eats: Vec<(CreatureId, LyingId)>,
+    /// Those that have others come, until their turn.
+    brings: Vec<(CreatureId, Brings)>,
     /// What they ask of the blocks, until the edits take it.
     works: Vec<Work>,
     /// Those whose body was stepped in the tick: where each was before, or that it came to rest.
@@ -1031,18 +1037,26 @@ impl Creatures {
             .take(most)
             .copied()
             .collect();
-        let (mut calls, mut births) = (Vec::new(), Vec::new());
+        let (mut calls, mut births, mut brought) = (Vec::new(), Vec::new(), Vec::new());
         for &(at, id) in &due {
             self.thinks.remove(&(at, id));
-            let Some(Made { call, blow, breeds }) = self.think(id, kinds, land, over) else {
+            let Some(made) = self.think(id, kinds, land, over) else {
                 continue;
             };
+            let Made {
+                call,
+                blow,
+                breeds,
+                brings,
+            } = made;
             calls.extend(call.map(|(call, about)| Calls { id, call, about }));
             (self.blows).extend(blow.map(|(by, who)| Lands { id, by, who }));
             births.extend(breeds.map(|with| (id, with)));
+            brought.extend(brings.into_iter().map(|brings| (id, brings)));
         }
         self.make_calls(calls, kinds);
         self.births(births, kinds, (land, over));
+        self.others_come(brought, kinds, land);
         for (_, id) in due {
             self.grows(id, kinds, (land, over));
         }
@@ -1113,6 +1127,7 @@ impl Creatures {
             gives,
             breeds,
             eats,
+            brings,
             works,
         } = creature.mind.think(&ask, creature.input, moves, about);
         let from = creature.state.pos;
@@ -1173,7 +1188,12 @@ impl Creatures {
                 does,
             });
         }
-        Some(Made { call, blow, breeds })
+        Some(Made {
+            call,
+            blow,
+            breeds,
+            brings,
+        })
     }
 
     /// Works out what is seen of `id`, and whether it may have young, without waiting for its next thought.

@@ -71,6 +71,15 @@ World database (`src/opening/database.rs`; `src/world/database.rs` has what the 
 
 A database that is gone (`src/world/started.rs`, audit A09): `world.sqlite` is made by the first start, so a folder without it is a world never started or a world that lost everything, and SQLite makes an empty file for both. The first open that succeeds writes `world.started` (`STARTED_FILE`, a file of its own: `world.ron` is written once at creation, and the database is what may be missing), after a WAL checkpoint, so the mark never reaches the disk before the database; a world of an older build gets it at its next open, a failure to write it is a `warn`. `refuse_lost_database(dir)` looks at the files only and answers `LostDatabase` when `world.sqlite` is absent or empty while the mark, a `-wal` or a `-shm` is there: `content_status` (the single player's list shows the world unreadable with the text), `check_missing_content`, `check_world` and `open_world_database` all ask it before anything is made. The text says to put that same file back, how to put a backup in its place (`HOW_TO_RESTORE`: never beside the lost file's `-wal`, which SQLite would read as the backup's own), or which files to delete to start the world again from its seed. A creation interrupted before the mark (an empty file, or a database without a table) is a world never started: the next start goes on with it. Tests: `src/world/started/tests.rs`, `game_persistence`'s `a_creation_stopped_before_its_first_table_gives_no_probe`, the game's `a_world_whose_database_is_gone_is_listed_with_what_to_do`.
 
+### Names that packs gave up
+
+`src/opening/renamed.rs` (ADR 0023): right after the clock is read, and before anything is read by its name, the world is written
+with the names of today (`Renames` of the content; `game_persistence` `Request::Rename`). Improvements are among what stacks carry,
+whose form only `src/inventory/` knows: the stacks that have the bytes of a former one are read, rewritten and given back in the
+same request. `DatabaseReport::renamed` counts the rows, logged when there are any. `world.ron` names a mode and is never written
+again: `PackWorldgen::mode_today` follows it at each opening. Tests `src/opening/renamed/tests.rs`,
+`world::folder::tests::a_world_keeps_its_mode_when_it_is_renamed`.
+
 ### A scene laid by hand
 
 `src/opening/scene.rs` writes a world for the benchmarks (`crates/game/examples/bench_world.rs`, `cargo xtask bench-world`): a `Scene` read from `perf/scenes/*.ron` (stations, each a pattern of characters copied many times; a character is a block or a stack of items that lies there for ever; its `centre` is so many chunks from the spawn's, the shipped ones wholly north of it) replaces the generated chunks around the spawn, saved at revision 1, so that they come as chunks somebody built in and what moves in them begins (`SavedBlocks::owes`). The server never calls it. Tests `scene/tests.rs` (`the_machines_never_stop` and one like it for each other scene: the lamps, pistons, water and items of its first copy still work after hundreds of ticks).
@@ -806,6 +815,8 @@ A strike that `throws` is an attack that stops at its `reach` once nothing is be
 
 Blocks: the steps `breaks` and `opens` find what stands against the body (`Around::against`) and wait for an answer, as `eat_item` does (`Act::Asks`). `wake_creatures`, once the edits of a frame are done, gives the answers
 and takes what is asked (`CreatureWorks`); `settle_edits` of the next frame does it before the mechanisms (`edit/frame/creatures.rs`), 32 creatures a frame, so what falls or goes for it does in that frame.
+
+Others: the step `brings` notes who is to come (`src/creatures/brings.rs`); once all have thought, as for births, eight callers a tick are answered, and each of those comes to a place around it that no player sees, or else on the first that fits, and only pass.
 
 Who struck one whose file says `back` is noted in `struck_by`, and answered by the next `land_blows`, where both are then (`strike_back`): a player with the blows that strike players, so by the danger of the world and the
 places that spare; another creature at once, with no answer to the answer. `statuses` of a file are asked at each thought (`Mind::has`), once a second at the least, and given or renewed by `end_due_statuses`; the content holds

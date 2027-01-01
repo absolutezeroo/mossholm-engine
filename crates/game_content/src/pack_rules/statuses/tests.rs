@@ -29,6 +29,7 @@ fn load_beside(
         block_files: &crate::test_support::ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -37,6 +38,7 @@ fn load_beside(
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -58,6 +60,7 @@ fn load_beside(
         dir: "content/m",
         manifest: &manifest,
         files,
+        changes: &[],
     };
     load_statuses(&[source], &loaded, &harms).map_err(|error| match error {
         LoadError::Invalid(errors) => {
@@ -197,6 +200,7 @@ fn the_shipped_statuses_load() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_STATUS_FILES,
+        changes: &[],
     };
     let statuses = load_statuses(&[source], &loaded, &harms).unwrap();
     assert_eq!(statuses.iter().len(), GAME_STATUS_FILES.len());
@@ -224,6 +228,7 @@ fn a_fluid_gives_a_status_of_a_second_at_least() {
             dir: GAME_DIR,
             manifest: &manifest,
             files: &files,
+            changes: &[],
         };
         load_statuses(&[source], &loaded, &PackHarms::default())
             .map_err(|error| format!("{error:?}"))
@@ -292,4 +297,109 @@ fn a_status_changes_the_hands_within_bounds() {
     }
     let error = load(&[], &[("firm.ron", "(resists_push: 101)")]).unwrap_err();
     assert!(error.contains("`resists_push: 101`"), "{error}");
+}
+
+/// A pack that depends on `m` changes its statuses: one field, an entry by its gauge, one more; and what it comes to is
+/// judged as any status, with who changed it in the message.
+#[test]
+fn a_pack_changes_the_statuses_of_another() {
+    const CHANGER: &str = r#"(id: "changer", version: "0.1.0", api_version: 1,
+        depends: [(id: "mossholm", version: "*"), (id: "m", version: "*")])"#;
+    let numb = r#"(lasts_s: 2, gauges: [(gauge: "m:life", each_s: -0.5, harm: "m:cold")],
+        body: (walk: -20, jump: 100), cannot: [sprint], resists: {"m:cold": 50}, then: "m:tired")"#;
+    let engine = PackSource {
+        dir: crate::test_support::ENGINE_DIR,
+        manifest: crate::test_support::ENGINE_MANIFEST,
+        block_files: &crate::test_support::ENGINE_BLOCK_FILES,
+        tag_files: &[],
+        item_files: &[],
+        item_change_files: &[],
+        projectile_files: &[],
+        body_files: &[],
+        body_change_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+        gauge_change_files: &[],
+        mode_files: &[],
+        mode_change_files: &[],
+        hand_files: &[],
+    };
+    let m = PackSource {
+        dir: "content/m",
+        manifest: MANIFEST,
+        block_files: &[],
+        gauge_files: &[("life.ron", "(max: 20)")],
+        ..engine
+    };
+    let changer = PackSource {
+        dir: "content/changer",
+        manifest: CHANGER,
+        gauge_files: &[("glow.ron", "(max: 5)")],
+        ..m
+    };
+    let loaded = load_packs(&[engine, m, changer]).unwrap();
+    let (m, changer) = (
+        loaded.manifest("m").unwrap(),
+        loaded.manifest("changer").unwrap(),
+    );
+    let harms = HarmSource {
+        dir: "content/m",
+        manifest: m,
+        files: &[COLD],
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let change = |says: &str| {
+        let text = format!(r#"(statuses: ["m:numb"], changes: ({says}))"#);
+        let own = StatusSource {
+            dir: "content/m",
+            manifest: m,
+            files: &[("numb.ron", numb), ("tired.ron", "()")],
+            changes: &[],
+        };
+        let changing = StatusSource {
+            dir: "content/changer",
+            manifest: changer,
+            files: &[("bright.ron", "()")],
+            changes: &[("numb.ron", &*text)],
+        };
+        load_statuses(&[changing, own], &loaded, &harms).map_err(|error| error.to_string())
+    };
+    let statuses = change(
+        r#"without: ["resists.m:cold"], lasts_s: 9, body: (walk: -40), cannot: [jump],
+        gauges: [(gauge: "m:life", each_s: -1), (gauge: "changer:glow", each_s: 1)],
+        then: "changer:bright""#,
+    )
+    .unwrap();
+    let all: BTreeMap<&str, &StatusRules> = statuses.iter().collect();
+    let numb = all["m:numb"];
+    assert_eq!(numb.lasts_s, Some(9_000));
+    assert_eq!((numb.body.walk, numb.body.jump), (-40, 100));
+    assert_eq!(numb.cannot, [Cannot::Sprint, Cannot::Jump]);
+    assert!(numb.resists.is_empty());
+    assert_eq!(numb.then.as_deref(), Some("changer:bright"));
+    let moved: Vec<_> = (numb.gauges.iter())
+        .map(|moved| (moved.gauge.as_str(), moved.each_s, moved.harm.as_deref()))
+        .collect();
+    let expected = [
+        ("m:life", -1_000, Some("m:cold")),
+        ("changer:glow", 1_000, None),
+    ];
+    assert_eq!(moved, expected);
+
+    for (says, why) in [
+        // Nothing follows what is never over.
+        (r#"without: ["lasts_s"]"#, "nothing follows it"),
+        (r#"then: "changer:gone""#, "no loaded pack has the status"),
+        (r#"gauges: [(gauge: "m:life", each_s: 0)]"#, "not 0"),
+    ] {
+        let wrong = change(says).unwrap_err();
+        let at = "statuses/numb.ron, changed by content/changer/rules/status_changes/numb.ron: ";
+        assert!(wrong.contains(at) && wrong.contains(why), "{says}: {wrong}");
+    }
+    let wrong = change("lasts: 3").unwrap_err();
+    assert!(
+        wrong.contains("changer/rules/status_changes/numb.ron:1:"),
+        "{wrong}"
+    );
 }

@@ -11,6 +11,7 @@ mod harms;
 mod holders;
 mod improved;
 mod item_tags;
+mod renamed;
 mod statuses;
 mod structures;
 mod thrown;
@@ -19,6 +20,7 @@ pub use harms::{HarmSource, load_harms};
 pub use holders::load_holders;
 pub use improved::settle_improvements;
 pub use item_tags::{ItemTagSource, load_item_tags};
+pub use renamed::load_renames;
 pub use statuses::{StatusSource, load_statuses};
 pub use structures::{StructureSource, load_structures};
 pub use thrown::settle_thrown;
@@ -31,6 +33,7 @@ use crate::improvements::{ImprovementSource, read_improvements};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
 use crate::pack::PackManifest;
 use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
+use crate::renamed::Renames;
 use crate::scripts::{PackScript, ScriptSource, load_scripts};
 use crate::skies::PackSkies;
 use crate::slot_rules::load_slot_rules;
@@ -51,6 +54,7 @@ pub struct PackRules {
     pub worn_slots: Files,
     pub harms: Files,
     pub statuses: Files,
+    pub status_changes: Files,
     pub dangers: Files,
     pub improvements: Files,
     pub structures: Files,
@@ -80,6 +84,7 @@ impl PackRules {
             worn_slots: read("player/worn_slots")?,
             harms: read("rules/harms")?,
             statuses: read("rules/statuses")?,
+            status_changes: read("rules/status_changes")?,
             dangers: read("rules/dangers")?,
             improvements: read("rules/improvements")?,
             structures: read("world/structures")?,
@@ -107,6 +112,8 @@ pub struct Settled {
     pub loot: PackLoot,
     /// In load order.
     pub scripts: Vec<PackScript>,
+    /// The names that were others, for the worlds there are.
+    pub renames: Renames,
 }
 
 /// Why packs that load are refused all the same: what was being read, then what is wrong.
@@ -177,6 +184,7 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
             dir: &pack.dir,
             manifest,
             files: &pack.statuses,
+            changes: &pack.status_changes,
         })
         .collect();
     loaded.rules.statuses = load_statuses(&sources, loaded, &loaded.rules.harms)
@@ -239,6 +247,9 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
     ))
     .map_err(doing("loading what the packs' creatures throw"))?;
 
+    let renames = load_renames(loaded, &creatures)
+        .map_err(doing("loading the names the packs' things had before"))?;
+
     loaded.rules.holders = load_holders(loaded, &tags).map_err(doing(
         "loading what goes into the packs' items that hold stacks",
     ))?;
@@ -292,6 +303,7 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         recipes,
         loot,
         scripts,
+        renames,
     })
 }
 

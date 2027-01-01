@@ -1,0 +1,9 @@
+(
+    files: ["wild_barks_1", "wild_barks_2", "wild_barks_3"],
+    volume: (0.48, 0.56),
+    pitch: (0.48, 0.54),
+    heard_from: 48,
+    at_once: 2,
+    category: creatures,
+    says: "mossholm_survival.heard.elder_snorts",
+)

@@ -6,4 +6,5 @@
     ),
     drawn: (full_s: 1, gives: ["mossholm_survival:aiming"]),
     throws: (takes: "#mossholm_survival:arrows", speed: 50, spread: 1),
+    tags: ["mossholm_survival:bows"],
 )

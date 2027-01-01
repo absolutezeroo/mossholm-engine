@@ -60,7 +60,7 @@ pub(crate) use given::Draws;
 pub use ids::ItemIds;
 #[cfg(test)]
 pub(crate) use improved::tests::{improve, improving};
-pub(crate) use improved::{Betters, Improves, kept};
+pub(crate) use improved::{Betters, Improves, improvement_bytes, improvements_renamed, kept};
 pub(crate) use inside::{Holders, most_inside};
 #[cfg(test)]
 pub(crate) use lying::LyingStacks;

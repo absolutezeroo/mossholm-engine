@@ -1,0 +1,2 @@
+// What the item `mossholm_survival:antler` looks like in the hand (ADR 0023). Its picture is ours (tools/pixel_art/art/antler.py).
+(picture: "assets/textures/items/antler.png")

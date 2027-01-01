@@ -1,2 +1,2 @@
-// What `examples_worn:satchel` looks like in the hand. Its picture is ours (tools/item_pictures/satchel.py).
+// What `examples_worn:satchel` looks like in the hand. Its picture is ours (tools/pixel_art/art/worn.py).
 (picture: "assets/textures/items/satchel.png")

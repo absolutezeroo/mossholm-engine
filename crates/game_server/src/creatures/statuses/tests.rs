@@ -73,6 +73,7 @@ pub(in crate::creatures) fn bodies_with(change: impl FnOnce(&mut ServerRules)) -
         dir: GAME_DIR,
         manifest,
         files: &files,
+        changes: &[],
     };
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let names = GaugeNames(loaded.gauges.table());

@@ -13,6 +13,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Items](#items): Item tags
 - [Loot](#loot)
 - [Recipes](#recipes)
+- [Files that other packs change](#files-that-other-packs-change)
 - [Modes and catalogue](#modes-and-catalogue)
 - [Block appearances](#block-appearances)
 - [Block families](#block-families)
@@ -44,6 +45,16 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 ### What packs say together
 
 `src/pack_rules.rs`, `src/pack_rules/`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
+
+### Former names
+
+`src/renamed.rs`, `src/pack_rules/renamed.rs` (ADR 0023). `former_names` of `pack.ron` says what the pack's things were called, for
+each kind of thing that a world keeps by name (`NameKind`); `load_renames`, a step of `settle`, holds them against all that the packs
+have and adds what follows of itself: the names under each of the pack's `former_ids`, and for the item of a block the `aliases` of
+that block. What comes out (`Renames`) has no name of today among the former ones, so no order matters. The server rewrites the
+world with it once (`game_server` `opening/renamed.rs`); nothing else looks a former name up, but who reads a file that is never
+written again (`world.ron`) or a world that is not opened (`world-check`). A new thing that a world keeps by name is a `NameKind`
+more: the `match`es then ask for the rest. Tests `src/pack_rules/renamed/tests.rs`.
 
 ### Shipped packs and test support
 
@@ -304,6 +315,28 @@ and still says otherwise. Two files clash when a field, as `Says::said` writes i
 depends on the other's. All of it happens in `load_bodies`, before `PackBodies`, which holds the bodies as they come out and nothing of who
 changed them: the snapshot and the hash keep their layout, and packs without changes their bytes. `LoadedPacks::body_changes` has the files
 that made each changed body, for the server to name when `game_sim` refuses it. Tests: `src/bodies/load/tests/changes.rs`.
+
+## Files that other packs change
+
+`item_changes/`, `rules/status_changes/` and `rules/mode_changes/` (`src/changed_files.rs`): what a pack changes of the items, the
+statuses and the modes of those it depends on. One reader for all of them: a kind is a `Changeable`, which says its folder, the
+lists whose entries have a name and what may be written shortly. A new kind asks for that, for the type that says whom such a file
+names, and for its loader to read what `changed` gives in place of the file.
+
+What a file says is cut into fields, lists and maps, each piece still as it is written (`changed_files/node.rs`, over `ron`'s
+`RawValue`), and laid over the file it changes; the loader then parses the result as any file of that kind, with every rule it has.
+So any field may be changed, one written tomorrow too, and none is known here. The pieces keep the file they come from: a mistake in
+the result is told at its line, in the file that has it.
+
+Files are taken a pack after those it depends on, and two that disagree are refused (`src/changes.rs`, shared with creatures, their
+looks and gauges). `without` goes first. A list is added to; where its entries have a name (`Changeable::named`), one of a name that is
+there is changed. What a change names is held against its own pack as it is read, and what the file comes to against the packs of
+them all (`Changed::pack`): for an item, `LoadedPacks::item_pack`, which whoever looks an item's names up later asks, never
+`manifest`. Any mistake in a file of changes leaves everything unchanged, so that it is told alone. Nothing of it is hashed nor sent:
+it is done before either. Gauges, bodies and creatures have readers of their own, older, for what they do beside: a change taken by
+`instead`, one that holds for what is `based_on` it, groups.
+Tests: `src/changed_files/tests.rs`, `src/items/tests/changes.rs`, `a_pack_changes_the_statuses_of_another`,
+`a_pack_changes_the_modes_of_another`.
 
 ## Modes and catalogue
 

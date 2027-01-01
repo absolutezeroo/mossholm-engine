@@ -1,0 +1,6 @@
+// Shown to nobody: the beast that has it is no player. A player whom a command or a mod gives it to reads its name.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.old_rage",
+    icon: "status_swiftness",
+)

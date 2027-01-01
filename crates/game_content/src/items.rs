@@ -6,6 +6,7 @@
 //! order, the same for a server and its clients (it travels in the registry snapshot) and never
 //! stored: a save writes the name.
 
+mod changes;
 mod consumed;
 mod cooldown;
 mod fuel;
@@ -33,6 +34,8 @@ use game_voxel::{
 use crate::improvements::ImprovementTable;
 use crate::projectiles::FlightTable;
 
+pub use changes::ItemChanges;
+pub(crate) use changes::item_at;
 pub use consumed::{
     CONSUMED_MS, Consumed, ConsumedGauge, ConsumedItems, ConsumedRules, ConsumedStatus,
     ConsumedUnder, MAX_CONSUMED_ENTRIES,
@@ -259,6 +262,9 @@ pub enum ItemError {
     BadLies { name: String, problem: String },
     #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]
     FileTooLarge,
+    /// A file of `item_changes/` is wrong.
+    #[error("{0}")]
+    BadChange(String),
 }
 
 /// The rules one item type obeys, whoever made it: a pack's files or a server's snapshot.

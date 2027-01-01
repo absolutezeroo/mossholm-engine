@@ -154,9 +154,8 @@ pub fn settle(loaded: &mut LoadedPacks, slots: &WornSlots) -> Result<(), LoadErr
                 places.insert(item.to_owned(), numbers);
             }
             None => {
-                let (pack, stem) = item.split_once(':').unwrap_or(("", item));
                 errors.push(ContentError::Item {
-                    at: format!("{pack}/items/{stem}.ron"),
+                    at: loaded.item_at(item),
                     error: ItemError::BadWorn {
                         name: item.to_owned(),
                         problem: format!(

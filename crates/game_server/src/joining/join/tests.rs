@@ -755,6 +755,7 @@ fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &files,
+        changes: &[],
     };
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let comes_back = |status: Option<&str>| {

@@ -1,0 +1,154 @@
+{
+  "antler": {
+    "notes": "Five tines with worn pale points, a rose at the root, light along the beam; the old one was thin and flat.",
+    "picture": "e532a7d9cbeb4fed75941140ff309e234cbbcc546417e733f842cfb56e707970"
+  },
+  "antler_bow": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "2686d8450d2658d326538bc4b4608c71ace0275fd6f76f9ad8b5418eacaf9403"
+  },
+  "antler_bow_pulled_1": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "d9868098b4df35054f55a98de058d141a8e52edcfbae65adc9f470fa6415812a"
+  },
+  "antler_bow_pulled_2": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "fc0720fc12394b3abbedb0bab982c0bb4d29a3964d1d6a84ae816edfc056a4b2"
+  },
+  "antler_bow_pulled_3": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "c37e95f8059f0a65eb165b7a5745cf1394621032f627e25dfc1409f7daa7fe7d"
+  },
+  "arrow": {
+    "notes": "The lit edge of the shaft was too dark beside the other handles: one tone paler.",
+    "picture": "32a9b509497124ae87d0ed34380d9290d69e85427bcf9ebe5223cf99e66a8073"
+  },
+  "auger": {
+    "notes": "The bar was cut by the edge and the thread was loose bits: whole bar, two turns that slant round the shaft.",
+    "picture": "0198e367bfe3887e1873c63cbc2857f379fb72e1210466985ea67595b0963cf8"
+  },
+  "auger_improved": {
+    "notes": "The same drawing in two brighter ramps; told from the plain one at slot size.",
+    "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
+  },
+  "bouncer": {
+    "notes": "Was two flat tones and a grey bar: a round light, a seam that bends with the ball.",
+    "picture": "235800355b0816a107c569e2ce1eb96ad556b6f9102fdfd9ac82bd4e76a923b4"
+  },
+  "bow": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string.",
+    "picture": "be96e4474dfccaeb86f961b6730aed5e870fe5e2edd22da10e1fa7694b51f7e4"
+  },
+  "bow_pulled_1": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. The string goes by runs of 2 and 1.",
+    "picture": "e66048645966066bc9c7150f5427e2475e69c2af6561c6847739435861001274"
+  },
+  "bow_pulled_2": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 2.",
+    "picture": "0a2fc81e54c3bf68f0bfe37c9a7d880775b99575fae244d15052e032339db129"
+  },
+  "bow_pulled_3": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 4.",
+    "picture": "f545bbdaa6b976e8ce4b204fdccb0ee51b0baaf913d32be5aefb272a5c394573"
+  },
+  "buckler": {
+    "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
+    "picture": "4c21d188384def5c327969f650134d76cd83ee91c9c64eecac5029364f1426ee"
+  },
+  "cooked_salmon": {
+    "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
+    "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
+  },
+  "cooked_sardine": {
+    "notes": "Marks shortened to stay in the body; told from the two others by size and a greyer brown.",
+    "picture": "39868aecc861eb459764d6fea3c7b484bdb4e101d67a4827e748b60eef69a4fa"
+  },
+  "cooked_trout": {
+    "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
+    "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+  },
+  "gloves": {
+    "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
+    "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
+  },
+  "javelin": {
+    "notes": "The point was a flat lump: two planes and a white ridge. A cord where it is held, the shaft of the other tools.",
+    "picture": "1fab002eea364b1c92cd48cf49bbe6a7288d3f74a5ab82130d0f6f748641cc4f"
+  },
+  "key": {
+    "notes": "Thin and dull before: the gold of the ingot, a light along the stem, two thick teeth.",
+    "picture": "25e540199c1419d220737e460d1065ffd1d3a9d31812a105b6b7787b71bc03fd"
+  },
+  "pack_saddle": {
+    "notes": "The wicker was a grid of bricks: slanted weave, a rim. The blanket bends, with its fringe.",
+    "picture": "37418e750da792849a956663c1adfea65982248e6ff1f0478735dddf71ff174b"
+  },
+  "porter_bell": {
+    "notes": "Was three flat bands: a curve, a light that follows it, a lip and a turned handle.",
+    "picture": "cb85cb408e1bdc31d3dc31619777425f83649950039f7706fac0a9147c56b316"
+  },
+  "quill": {
+    "notes": "Bands of pale and dark, each with its lit edge and its shade; thinner at both ends than the old one.",
+    "picture": "0d2bf89c6bf883c579e32e4f3548abf22b6a4d2ff54417b786c2ce49a2ebeaff"
+  },
+  "quiver": {
+    "notes": "First one too thin, its mouth beside its body; then the arrows came from behind: drawn whole, arrows out of the mouth.",
+    "picture": "f312e7f715cd2572d4edf4a188dc6ba0ac00b1502da182a23e091ad49234c86e"
+  },
+  "ring": {
+    "notes": "A band with a lit and a dark side, a cut gem with facets; told at slot size.",
+    "picture": "2bbc67139737168523f2c1f3f08e8191ea3b620294eeca7960bfdb93fa80ede2"
+  },
+  "salmon": {
+    "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
+    "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+  },
+  "sardine": {
+    "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
+    "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
+  },
+  "satchel": {
+    "notes": "Was flat: light on the upper left of the flap, a shadow under it, a strap with two sides.",
+    "picture": "7d6ba246fd1a41848f19d62fa9a9520f9b51ee19de4c88ee459c208f0022be51"
+  },
+  "sky_feather": {
+    "notes": "Was 16 pixels wide. A white rib, a lit side and a dark one, two notches in the barbs.",
+    "picture": "626dc372432157c6f8da7610520918034cd3fd7866ca82a23e021b931ba14460"
+  },
+  "slot_back": {
+    "notes": "The shape of the new wings, flat and faint, with an edge so that it is known.",
+    "picture": "92ec99e844db63a5bfbdcd9f66c336ec3799d7a4b0d7ad087521db822e241d81"
+  },
+  "slot_hands": {
+    "notes": "The shape of the new gloves, flat and faint, with an edge so that it is known.",
+    "picture": "f84d32ee5933833e8e0e9f98b5bacb005ebb482b6ed0ecb6d96ac97a97c90414"
+  },
+  "slot_head": {
+    "notes": "The shape of the new hat, flat and faint, with an edge so that it is known.",
+    "picture": "d419c1feaf84dbf8a1b44de99436201c25970bb55fa7e44e40c2186978aa67f9"
+  },
+  "snare_wand": {
+    "notes": "Thread wound two ways in place of regular stripes, and one end that hangs, so that it is no ball.",
+    "picture": "db82d9b54eb0cbc792eaf04b6ecafa25695068665a6834e19fe9ddbe8a02dcd8"
+  },
+  "stake": {
+    "notes": "First one was speckled and its point straight on one side: longer grain, a point that tapers on both, pale where cut.",
+    "picture": "e2b652ca671d3ff9947be5509a9f8c745e99bc0ef8c836f5a742482a6a3faf1f"
+  },
+  "straw_hat": {
+    "notes": "Was 16 pixels wide. Short strokes of straw, the shade of the band on the brim.",
+    "picture": "0d033393c9653ea34e95a92669ba652bf38da451195c4264cda359f7ed8d0458"
+  },
+  "trout": {
+    "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
+    "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+  },
+  "wings": {
+    "notes": "Was 16 pixels wide and cut. Rows of feathers that bend, the right wing in the shade.",
+    "picture": "10475eab3811000f919d41e9da7ec129af79ffdd2fa47ed95393528bda3a9e13"
+  },
+  "wooden_hammer": {
+    "notes": "Head drawn again three times (a stump, then no grooves). The handle now has the very tones of the other tools' handles.",
+    "picture": "474d63666106a62cfe8712ab1525d820538fc09f9651e2db9e29fd8e2cde0ead"
+  }
+}

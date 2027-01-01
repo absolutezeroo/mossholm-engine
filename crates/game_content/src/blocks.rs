@@ -504,6 +504,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             block_files,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -512,6 +513,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         };
         positions::placed(error, &[source], std::slice::from_ref(&pack))

@@ -13,6 +13,7 @@ fn load_as(manifest: &str, files: &[(&str, &str)]) -> Result<ModeTable, String> 
         dir: "content/mymod",
         manifest: &manifest,
         files,
+        changes: &[],
     };
     let bag = crate::test_support::shipped().screens;
     let bag: ScreenDef = bag.iter().next().unwrap().1.clone();
@@ -260,4 +261,60 @@ fn a_rule_is_asked_by_the_name_of_its_field() {
     }
     assert_eq!(ModeRule::named("fly"), None);
     assert_eq!(ModeRule::named(""), None);
+}
+
+/// A pack changes the mode of another, a rule at a time, but for what is read before any pack is chosen.
+#[test]
+fn a_pack_changes_the_modes_of_another() {
+    const CHANGER: &str = r#"(id: "changer", version: "0.1.0", api_version: 1,
+        depends: [(id: "mymod", version: "*")])"#;
+    let (own, changer) = (
+        parse_manifest(MOD).unwrap(),
+        parse_manifest(CHANGER).unwrap(),
+    );
+    let change = |says: &str| {
+        let text = format!(r#"(modes: ["mymod:build"], changes: ({says}))"#);
+        let sources = [
+            ModeSource {
+                dir: "content/mymod",
+                manifest: &own,
+                files: &[
+                    ("build.ron", "(fly: may, max_fly_speed: 2, drops: false)"),
+                    ("plain.ron", "()"),
+                ],
+                changes: &[],
+            },
+            ModeSource {
+                dir: "content/changer",
+                manifest: &changer,
+                files: &[],
+                changes: &[("build.ron", &*text)],
+            },
+        ];
+        load_modes(&sources, &BTreeMap::<String, ScreenDef>::new()).map_err(|e| e.to_string())
+    };
+    let modes = change(r#"more_reach: 2, drops: true, inventory: "changer:own""#).unwrap();
+    let build = modes.get(modes.named("build").unwrap()).unwrap().1;
+    let expected = ModeRules {
+        fly: Flight::May,
+        max_fly_speed: 2,
+        more_reach: Some(2 * game_voxel::SUB_BLOCK_UNITS),
+        inventory: Some("changer:own".to_owned()),
+        ..ModeRules::default()
+    };
+    assert_eq!(build, &expected);
+    let plain = modes.get(modes.named("plain").unwrap()).unwrap().1;
+    assert_eq!(plain, &ModeRules::default());
+
+    for (says, why) in [
+        (r#"without: ["fly"]"#, "for a mode that flies"),
+        (r#"inventory_screen: "changer:gone""#, "has the screen"),
+        ("proposes_cheats: true", "before any pack is chosen"),
+    ] {
+        let wrong = change(says).unwrap_err();
+        assert!(
+            wrong.contains("changer/rules/mode_changes/build.ron") && wrong.contains(why),
+            "{says}: {wrong}"
+        );
+    }
 }

@@ -557,7 +557,7 @@ impl WorldMeta {
         if let Some(requested) = &mode.value
             && mode.origin != ConfigOrigin::Default
         {
-            let named = (self.mode.as_deref()).map(|mode| pack.packs.former.renamed(mode));
+            let named = (self.mode.as_deref()).map(|mode| pack.mode_today(mode));
             let own = first_mode(named.as_deref(), self.allow_cheats, &pack.content.modes);
             if own.is_none() || pack.content.modes.named(requested) != own {
                 mismatches.push(Mismatch::Mode {

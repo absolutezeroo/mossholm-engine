@@ -7,11 +7,14 @@
 
 use std::collections::BTreeMap;
 
+use ron::value::RawValue;
 use serde::Deserialize;
 
 use game_voxel::SUB_BLOCK_UNITS;
 
+use crate::changed_files::{Changeable, Said};
 use crate::gauges::{thousandths, thousandths_or_none};
+use crate::{ContentError, ParseError, parse_ron_borrowed};
 
 mod swings;
 
@@ -80,6 +83,63 @@ pub struct StatusRules {
     #[serde(default)]
     pub then: Option<String>,
 }
+
+/// Contents of a `rules/status_changes/<name>.ron` file: what this pack changes of the statuses of the packs it depends on.
+///
+/// ```ron
+/// // content/mymod/rules/status_changes/harsher.ron
+/// (
+///     statuses: ["other:poison"],
+///     changes: (
+///         without: ["then", "resists.other:cold"],
+///         lasts_s: 20,
+///         gauges: [(gauge: "other:life", each_s: -1)],
+///         cannot: [sprint],
+///     ),
+/// )
+/// ```
+///
+/// A list is added to: what it says joins what is there. In `gauges`, the entry of a `gauge` that is there is changed, a
+/// field at a time, and another is added; each says its `gauge`. To have another list in place of one, take that away
+/// (`without`) and say the new one.
+///
+/// Two files may change one status, as long as they do not say one thing of it otherwise: that is refused, unless the pack
+/// of one depends on the pack of the other, and then has the last word. What the status comes to is held to the rules of
+/// any status.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StatusChangeFile<'a> {
+    /// Which it changes, 1 to 64 names: a status of a pack that this one depends on, `pack:name`. One of this pack says it in
+    /// its own file.
+    statuses: Vec<String>,
+    /// What changes, in the words of a status's own file: each field said here, inside `body` and `hands` too, takes the
+    /// place of that status's, and what is left out stays as it is. Before anything else, `without` takes away what it
+    /// lists: `then` for a whole field, `body.walk` for one inside another, `gauges.pack:name` for an entry of a list. One of
+    /// the statuses it changes has it at least.
+    #[serde(borrow)]
+    changes: &'a RawValue,
+}
+
+fn read_change(text: &str) -> Result<Said<'_>, ParseError> {
+    let StatusChangeFile { statuses, changes } = parse_ron_borrowed(text)?;
+    Ok((statuses, changes))
+}
+
+/// How statuses are changed.
+pub(crate) const STATUS_FILES: Changeable = Changeable {
+    what: "status",
+    folder: "rules/status_changes",
+    whom: "statuses",
+    read: read_change,
+    most_bytes: MAX_STATUS_FILE_BYTES,
+    named: &[("gauges", "gauge")],
+    short: &[],
+    kept: &[],
+    problem: |at, message| ContentError::Status {
+        at: at.to_owned(),
+        message,
+    },
+};
 
 /// What happens when a status is given to a player who has it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]

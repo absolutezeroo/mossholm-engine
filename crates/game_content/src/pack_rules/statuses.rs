@@ -1,23 +1,25 @@
-//! Reads the statuses of a set of packs (`rules/statuses/<name>.ron`, ADR 0086), every error collected, those
-//! of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has
+//! Reads the statuses of a set of packs (`rules/statuses/<name>.ron`, ADR 0086), with what packs change of those of others
+//! (`rules/status_changes/<name>.ron`), every error collected, those of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has
 //! included.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::blocks::{BodyDeed, LoadedPacks};
+use crate::changed_files::{ChangeSource, Changed, Own, changed};
+use crate::checks::named_files;
 use crate::gauges::may_name;
 use crate::harms::PackHarms;
 use crate::statuses::{
     Again, Allows, Cannot, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES,
     MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses,
-    StatusBody, StatusHands, StatusRules,
+    STATUS_FILES, StatusBody, StatusHands, StatusRules,
 };
-use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
+use crate::{ContentError, LoadError, pack::PackManifest, parse_ron_with};
 
 #[cfg(test)]
 mod tests;
 
-/// One pack's `rules/statuses/` folder as the caller read it.
+/// One pack's `rules/statuses/` and `rules/status_changes/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct StatusSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -25,19 +27,22 @@ pub struct StatusSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `rules/status_changes/`, the same way.
+    pub changes: &'a [(S, S)],
 }
 
 /// The least a status that a fluid gives lasts, in milliseconds.
 const LEAST_OF_A_FLUID_MS: i32 = 1000;
 
-/// A status as its file says it.
+/// A status as its file says it, and those that changed it.
 struct Written<'a> {
     file: String,
+    /// Whose names it may say.
     pack: &'a PackManifest,
     rules: StatusRules,
 }
 
-/// Every status of `packs`, whose other files are `loaded` and `harms`.
+/// Every status of `packs`, as they change it, whose other files are `loaded` and `harms`.
 pub fn load_statuses<S: AsRef<str>>(
     packs: &[StatusSource<'_, S>],
     loaded: &LoadedPacks,
@@ -47,27 +52,35 @@ pub fn load_statuses<S: AsRef<str>>(
     let mut written: BTreeMap<String, Written<'_>> = BTreeMap::new();
     // Statuses whose file is there but is not read: what names them is not at fault.
     let mut broken: BTreeSet<String> = BTreeSet::new();
+    let mut own: BTreeMap<String, Own<'_>> = BTreeMap::new();
     for pack in packs {
-        for (file_name, text) in pack.files {
-            let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/rules/statuses/{file_name}", pack.dir);
-            let Some(stem) = file_stem(file_name, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
-                continue;
-            };
-            let name = format!("{}:{stem}", pack.manifest.id);
-            match read(&file, text, &name) {
-                Ok(rules) => {
-                    let pack = pack.manifest;
-                    written.insert(name, Written { file, pack, rules });
-                }
-                Err(error) => {
-                    errors.push(error);
-                    broken.insert(name);
-                }
+        let folder = format!("{}/rules/statuses", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.files, &mut errors) {
+            let pack = pack.manifest;
+            own.insert(format!("{}:{stem}", pack.id), Own { file, pack, text });
+        }
+    }
+    let sources: Vec<ChangeSource<'_, S>> = (packs.iter())
+        .map(|pack| ChangeSource {
+            dir: pack.dir,
+            manifest: pack.manifest,
+            files: pack.changes,
+        })
+        .collect();
+    let changed = changed(&STATUS_FILES, &sources, &own, &mut errors);
+    for (name, own) in &own {
+        let change = changed.get(name);
+        match read(own, name, change) {
+            Ok(rules) => {
+                let (file, pack) = match change {
+                    Some(change) => (change.at.clone(), &change.pack),
+                    None => (own.file.clone(), own.pack),
+                };
+                written.insert(name.clone(), Written { file, pack, rules });
+            }
+            Err(error) => {
+                errors.push(error);
+                broken.insert(name.clone());
             }
         }
     }
@@ -265,7 +278,16 @@ fn problem(at: &str, message: String) -> ContentError {
     }
 }
 
-fn read(file: &str, text: &str, name: &str) -> Result<StatusRules, ContentError> {
+/// The status `name`, whose own file is `own`, as `change` has it if a pack changes it.
+fn read(
+    own: &Own<'_>,
+    name: &str,
+    change: Option<&Changed<'_>>,
+) -> Result<StatusRules, ContentError> {
+    let (file, text) = match change {
+        Some(change) => (change.at.as_str(), change.text()),
+        None => (own.file.as_str(), own.text),
+    };
     if text.len() > MAX_STATUS_FILE_BYTES {
         let message = format!("{} bytes, at most {MAX_STATUS_FILE_BYTES}", text.len());
         return Err(problem(file, message));
@@ -280,6 +302,9 @@ fn read(file: &str, text: &str, name: &str) -> Result<StatusRules, ContentError>
     // `implicit_some`: the file writes `lasts_s: 10`, not `Some(10)`.
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    if let Some(change) = change {
+        return change.parse(&options);
+    }
     parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,

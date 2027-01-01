@@ -832,6 +832,10 @@ impl Mind {
                 self.works = Some((cells, *does));
                 Begun::Acts(Act::Asks, now + ANSWERED)
             }
+            Step::Brings(brings) => {
+                self.brings.push(*brings);
+                Begun::Done
+            }
             Step::Breed => {
                 let mate = self.inner.find(&Whom::Mate, ask).map(|known| known.met);
                 let beside = mate.filter(|met| apart(met.feet, at) <= BREEDS_WITHIN);

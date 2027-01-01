@@ -38,6 +38,7 @@ static CONTENT: LazyLock<LoadedPacks> = LazyLock::new(|| {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -46,6 +47,7 @@ static CONTENT: LazyLock<LoadedPacks> = LazyLock::new(|| {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
