@@ -9,6 +9,7 @@ use game_voxel::registry::is_valid_name;
 
 use super::shape::ShapeSettings;
 use super::{ClimateFields, CourseValue, FieldNode, Fractal, MAX_FIELD_OCTAVES, NoiseBasis};
+use super::{ShapeChange, ShapeName};
 use crate::ContentError;
 use crate::worldgen::{BiomeSettings, CourseSettings, NoiseSettings, SplinePoint};
 
@@ -21,6 +22,8 @@ pub struct KnownCourses<'a> {
     /// `None`: there is none anywhere, and a field reads what there is far from all.
     pub courses: Option<&'a CourseSettings>,
     pub sea_level: i32,
+    /// What changes the shape once they are found.
+    pub relief: &'a [ShapeChange],
 }
 
 /// A resolved node: it reads nodes of smaller index only.
@@ -97,10 +100,14 @@ pub struct Slots {
     pub temperature: usize,
     pub humidity: usize,
     pub erosion: usize,
-    /// Already kept within its range.
+    /// Already kept within its range. What the courses are found on.
     pub height: usize,
     /// Already kept within its range.
     pub amplitude: usize,
+    /// [`Self::height`] and [`Self::amplitude`] once the courses changed them, in the same ranges: what a
+    /// column has.
+    pub land_height: usize,
+    pub land_amplitude: usize,
 }
 
 /// The fields of a pack, checked and resolved. See the module doc.
@@ -155,14 +162,25 @@ impl FieldGraph {
         }
         let height = builder.slot("height", &shape.height, (-512.0, 512.0), "from -512 to 512");
         let amplitude = builder.slot("amplitude", &shape.amplitude, (0.0, 128.0), "from 0 to 128");
-        let (true, Some(temperature), Some(humidity), Some(erosion), Some(height), Some(amplitude)) = (
-            builder.errors.is_empty(),
-            temperature,
-            humidity,
-            erosion,
-            height,
-            amplitude,
-        ) else {
+        let changed = |builder: &mut Builder<'_>, name, slot: Option<usize>, range| {
+            builder.changed(name, slot?, range)
+        };
+        let of = ShapeName::Height;
+        let land_height = changed(&mut builder, of, height, shape.height.range);
+        let of = ShapeName::Amplitude;
+        let land_amplitude = changed(&mut builder, of, amplitude, shape.amplitude.range);
+        let slots = || {
+            Some(Slots {
+                temperature: temperature?,
+                humidity: humidity?,
+                erosion: erosion?,
+                height: height?,
+                amplitude: amplitude?,
+                land_height: land_height?,
+                land_amplitude: land_amplitude?,
+            })
+        };
+        let (true, Some(slots)) = (builder.errors.is_empty(), slots()) else {
             return Err(builder.errors);
         };
         let mut ranks: Vec<u8> = Vec::with_capacity(builder.nodes.len());
@@ -178,7 +196,7 @@ impl FieldGraph {
         }
         // The fluid runs over the land that the shape gives.
         let wet = |slot: usize| ranks.get(slot).is_some_and(|&rank| rank > 1);
-        let refused: Vec<ContentError> = [("height", height), ("amplitude", amplitude)]
+        let refused: Vec<ContentError> = [("height", slots.height), ("amplitude", slots.amplitude)]
             .into_iter()
             .filter(|&(_, slot)| wet(slot))
             .map(|(name, _)| ContentError::OutOfRange {
@@ -194,13 +212,7 @@ impl FieldGraph {
             bounds: builder.bounds,
             ranks,
             names: builder.names,
-            slots: Slots {
-                temperature,
-                humidity,
-                erosion,
-                height,
-                amplitude,
-            },
+            slots,
         };
         if graph.octaves() > MAX_FIELD_OCTAVES {
             return Err(vec![ContentError::OutOfRange {
@@ -259,7 +271,13 @@ impl FieldGraph {
     /// The noise octaves a block column costs: those of the distinct noises behind the slots.
     pub fn octaves(&self) -> u32 {
         let s = self.slots;
-        self.octaves_behind(&[s.temperature, s.humidity, s.erosion, s.height, s.amplitude])
+        self.octaves_behind(&[
+            s.temperature,
+            s.humidity,
+            s.erosion,
+            s.land_height,
+            s.land_amplitude,
+        ])
     }
 
     /// The noise octaves the nodes `outputs` cost, each distinct noise once.

@@ -10,9 +10,9 @@ use game_voxel::{
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
     BiomeClimate, BiomePlace, BiomeSettings, FieldGraph, GroundLayer, MAX_BIOME_DEPTH,
-    MAX_BIOME_TAGS, MAX_BIOMES, MAX_FIELD_OCTAVES, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS,
-    MAX_OCTAVES, MAX_PLACES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biome_places,
-    courses, features, fields, surface, veins,
+    MAX_BIOME_TAGS, MAX_BIOMES, MAX_COURSE_RELIEF, MAX_FIELD_OCTAVES, MAX_FLOOR_LAYERS,
+    MAX_GROUND_LAYERS, MAX_OCTAVES, MAX_PLACES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings,
+    biome_places, courses, features, fields, surface, veins,
 };
 use crate::ContentError;
 
@@ -271,6 +271,9 @@ pub fn validate_worldgen(
                 );
             }
         }
+    }
+    if settings.course_relief.len() > MAX_COURSE_RELIEF {
+        out_of_range(&mut errors, "course_relief".into(), "at most 64 changes");
     }
     let places = biome_places(&settings.biomes);
     if places.len() > MAX_PLACES {
