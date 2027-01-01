@@ -62,6 +62,8 @@ pub struct Arm {
     pub depth: f32,
     /// The line its land is laid along, in blocks from where the fan parts.
     land: Box<[Piece]>,
+    /// The least and the most of that line along x, then along z: what is far from them is far from it.
+    span: [(f32, f32); 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -247,6 +249,7 @@ impl Arm {
             width,
             depth,
             land: Box::default(),
+            span: [(0.0, 0.0); 2],
         };
         let mut left = (length - (1.0 + SWAY) * spread - PAST).max(0.0);
         let own = |p: (i32, i32)| ((p.0 - start.0) as f32, (p.1 - start.1) as f32);
@@ -263,6 +266,14 @@ impl Arm {
                 break;
             }
         }
+        let span = |axis: fn((f32, f32)) -> f32| {
+            let ends = land.iter().map(|piece| (axis(piece.from), axis(piece.by)));
+            ends.fold((0.0_f32, 0.0_f32), |(low, high), (from, by)| {
+                (low.min(from.min(from + by)), high.max(from.max(from + by)))
+            })
+        };
+        // Every arm starts where the fan parts: 0 is on the line.
+        arm.span = [span(|p| p.0), span(|p| p.1)];
         arm.land = land.into();
         arm
     }
@@ -348,8 +359,16 @@ impl Fan {
     /// [`Self::reach`], however deep the sea is: a chunk asks only the fans that reach it.
     pub(super) fn over(&self, x: i32, z: i32) -> f32 {
         let p = ((x - self.x) as f32 + 0.5, (z - self.z) as f32 + 0.5);
+        // Past that nothing is felt, and a block more than any rounding: an arm as far is not measured.
+        let felt = self.land_to() + TALUS;
+        let far = felt + 1.0;
+        let outside = |at: f32, (low, high): (f32, f32)| at < low - far || at > high + far;
+        let near = self.arms.iter().filter(|arm| {
+            let [across, along] = arm.span;
+            !outside(p.0, across) && !outside(p.1, along)
+        });
         let mut nearest = f32::INFINITY;
-        for piece in self.arms.iter().flat_map(|arm| &arm.land) {
+        for piece in near.flat_map(|arm| &arm.land) {
             let to = (p.0 - piece.from.0, p.1 - piece.from.1);
             let by = piece.by;
             let length2 = (by.0 * by.0 + by.1 * by.1).max(f32::MIN_POSITIVE);
@@ -358,7 +377,7 @@ impl Fan {
             nearest = nearest.min(away.0 * away.0 + away.1 * away.1);
         }
         let away = nearest.sqrt();
-        if away > self.land_to() + TALUS {
+        if away > felt {
             return f32::NEG_INFINITY;
         }
         let inside = self.spread * (1.0 + SWAY * self.sway(x, z)) - away;

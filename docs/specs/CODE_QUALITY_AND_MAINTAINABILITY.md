@@ -15,11 +15,12 @@
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | CQ-20 | Written: `commands/own.rs`, for 19 commands and those of mods, where the plan counted thirteen files: `/particle`, `/sound` and `/creature` asked through `/pour`'s `feet`. Its tests pass (the owner's run of `game_server`) |
 | CQ-21 | Written: `ReadPack` in `blocks/packs.rs`, one list of the packs in load order. Its tests pass (the owner's run of `game_content`) |
-| CQ-22 | Written, and not as planned: the registry has the first id of each state already (`states`, its canonical ids), so the tables are gone rather than shared. `BlockRegistry::state_at` reads it. `responses.rs` had a fourth, in other words. Waits for a run |
-| CQ-23 | Written: `edit/read_so_far.rs`, the place of a reader, which gives what is new and moves on in one call. The six readers use it; `poured` counts the last records and stays. Waits for a run. `bench-world` was not played: one look-up for another, no allocation |
-| CQ-24 | Written: `once_in_its_session` and `named_once` in `database/players.rs`. Each refusal had its test; one more holds the four messages. Waits for a run |
-| CQ-25 | Written: `type_connects` and `state_shapes` name what they read. `scope` and `problem` keep every component. Waits for a run |
-| CQ-27 | Read, then written (end of F-09). Eight of the nine pairs are one; `ItemSystem` stays whole. Waits for a run |
+| CQ-22 | Written, and not as planned: the registry has the first id of each state already (`states`, its canonical ids), so the tables are gone rather than shared. `BlockRegistry::state_at` reads it. `responses.rs` had a fourth, in other words. Its tests pass (the owner's run of 2027-01-02) |
+| CQ-23 | Written: `edit/read_so_far.rs`, the place of a reader, which gives what is new and moves on in one call. The six readers use it; `poured` counts the last records and stays. Its tests pass (the owner's run of 2027-01-02). `bench-world` was not played: one look-up for another, no allocation |
+| CQ-24 | Written: `once_in_its_session` and `named_once` in `database/players.rs`. Each refusal had its test; one more holds the four messages. Its tests pass (the owner's run of 2027-01-02) |
+| CQ-25 | Written: `type_connects` and `state_shapes` name what they read. `scope` and `problem` keep every component. Its tests pass (the owner's run of 2027-01-02) |
+| CQ-27 | Read, then written (end of F-09). Eight of the nine pairs are one; `ItemSystem` stays whole. Its tests pass (the owner's run of 2027-01-02) |
+| CQ-28, CQ-29 | Left out with the owner on 2027-01-02: nobody asked for the first, and the second waits for it |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand

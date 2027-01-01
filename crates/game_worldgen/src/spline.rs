@@ -76,6 +76,34 @@ impl Spline {
         y_last
     }
 
+    /// Between what the curve stays where its `x` is from `low` to `high`.
+    pub(crate) fn between(&self, (low, high): (f32, f32)) -> (f32, f32) {
+        let ends = (self.sample(low), self.sample(high));
+        let wider = |all: (f32, f32), y: f32| (all.0.min(y), all.1.max(y));
+        // What it passes through there, and the control points it stays between.
+        let mut passed = wider((ends.0, ends.0), ends.1);
+        let mut kept = passed;
+        for pair in self.points.windows(2) {
+            let &[(x0, y0), (x1, y1)] = pair else {
+                continue;
+            };
+            if x0 <= high && x1 >= low {
+                kept = wider(wider(kept, y0), y1);
+                for (x, y) in [(x0, y0), (x1, y1)] {
+                    if low <= x && x <= high {
+                        passed = wider(passed, y);
+                    }
+                }
+            }
+        }
+        // Between two points it only goes up or down, but for the rounding.
+        let slack = 1e-5 * (1.0 + kept.0.abs().max(kept.1.abs()));
+        (
+            (passed.0 - slack).max(kept.0),
+            (passed.1 + slack).min(kept.1),
+        )
+    }
+
     /// Control points are strictly increasing in `x` and finite.
     #[cfg(test)]
     pub(crate) fn is_valid(&self) -> bool {
@@ -104,6 +132,31 @@ mod tests {
             (0.5, 30.0),
             (1.0, 35.0),
         ])
+    }
+
+    /// From anywhere to anywhere: every value there, and no more than what the curve passes through.
+    #[test]
+    fn an_interval_holds_the_curve() {
+        let s = rising();
+        for low in xs().step_by(97) {
+            for high in xs().step_by(113).filter(|&high| high >= low) {
+                let (least, most) = s.between((low, high));
+                let inside = xs().filter(|&x| low <= x && x <= high).map(|x| s.sample(x));
+                let (mut lowest, mut highest) = (s.sample(low), s.sample(high));
+                for y in inside {
+                    assert!((least..=most).contains(&y), "{low} to {high}: {y}");
+                    (lowest, highest) = (lowest.min(y), highest.max(y));
+                }
+                // The places tried are 1/1024 apart, where it climbs by 0.2 at most.
+                assert!(
+                    least > lowest - 0.5 && most < highest + 0.5,
+                    "{low} to {high}"
+                );
+            }
+        }
+        // To the bit where it is flat: what it multiplies is then left out.
+        assert_eq!(s.between((-0.05, 0.1)), (0.0, 0.0));
+        assert_eq!(s.between((2.0, 3.0)), (35.0, 35.0));
     }
 
     #[test]

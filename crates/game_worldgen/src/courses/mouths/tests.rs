@@ -118,6 +118,33 @@ fn a_fan_ends_where_it_says() {
     }
 }
 
+/// The arms left out because they are far change nothing of the land.
+#[test]
+fn an_arm_left_out_was_not_felt() {
+    let courses = pass::courses(1, &land(&[kind()]));
+    let mut raised = 0;
+    for fan in courses.fans() {
+        let mut whole = fan.clone();
+        for arm in &mut whole.arms {
+            arm.span = [(f32::NEG_INFINITY, f32::INFINITY); 2];
+        }
+        let (low, high) = fan.reach();
+        for (x, z) in (low.1..=high.1)
+            .step_by(5)
+            .flat_map(|z| (low.0..=high.0).step_by(5).map(move |x| (x, z)))
+        {
+            let over = fan.over(x, z);
+            assert_eq!(
+                over.to_bits(),
+                whole.over(x, z).to_bits(),
+                "({x}, {z}): {fan:?}"
+            );
+            raised += usize::from(over > 0.0);
+        }
+    }
+    assert!(raised > 100, "{raised}");
+}
+
 /// Land comes out of the sea along the arms, no higher than it says, and none is under water that was not.
 #[test]
 fn a_fan_gains_on_the_sea() {

@@ -25,6 +25,11 @@ pub(crate) trait Surface {
     fn land_is_of(&self, x: i32, z: i32, biomes: &[bool]) -> bool {
         biomes.get(usize::from(self.land_biome(x, z).0)) == Some(&true)
     }
+    /// Which biomes [`Self::land_biome`] may give from `from` to `to`, by biome index: never one too few. `None`
+    /// where it is not known.
+    fn land_biomes_in(&self, _from: (i32, i32), _to: (i32, i32)) -> Option<Box<[bool]>> {
+        None
+    }
     /// The biome of block column `(x, z)`, the sea's where it lies under it: its 2D height too.
     fn biome(&self, x: i32, z: i32) -> Biome;
     /// The climate of block column `(x, z)` (2D noises: the fits).
@@ -53,7 +58,19 @@ impl Features {
     ) -> Box<[Anchor]> {
         let mut found = Vec::new();
         let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
-        for placement in &self.placements {
+        // Most placements are of biomes far from here: they are left out before any of their cells is asked its climate.
+        let dithers = self.placements.iter().map(|placement| placement.dither);
+        let far = dithers.max().unwrap_or(0);
+        let last = CHUNK_SIZE - 1 + far;
+        let around = surface.land_biomes_in((x0 - far, z0 - far), (x0 + last, z0 + last));
+        let may_grow = |placement: &&Placement| {
+            let Some(around) = around.as_ref().filter(|_| !placement.under) else {
+                return true;
+            };
+            let mut both = placement.biomes.iter().zip(around);
+            both.any(|(&grows, &may_be)| grows && may_be)
+        };
+        for placement in self.placements.iter().filter(may_grow) {
             let cells = CHUNK_SIZE / placement.cell;
             for (i, j) in (0..cells).flat_map(|j| (0..cells).map(move |i| (i, j))) {
                 let (ox, oz) = (x0 + i * placement.cell, z0 + j * placement.cell);

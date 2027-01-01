@@ -387,7 +387,7 @@ fn the_text_is_there_for_what_is_seen() {
         .init_resource::<Shown>()
         .init_resource::<HasText>()
         .add_systems(Update, |seen: Seen<'_>, mut has: ResMut<'_, HasText>| {
-            has.0 = seen.has_text()
+            has.0 = seen.has_text();
         });
     let has_text = |app: &mut App| {
         app.update();

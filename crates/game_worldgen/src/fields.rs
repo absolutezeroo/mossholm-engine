@@ -20,6 +20,8 @@ use game_content::worldgen::{
 use crate::noise::Noise2d;
 use crate::spline::Spline;
 
+mod bounds;
+
 /// Registers a program of few operations runs on, and one of more: clearing them all costs, for a single
 /// column above all.
 const FEW_REGISTERS: usize = 40;
