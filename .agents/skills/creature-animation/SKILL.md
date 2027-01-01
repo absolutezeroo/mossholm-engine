@@ -46,6 +46,11 @@ bellies out of the ground) → `validation` (read back from the `.glb`) → `pre
 - Anything solved must be continuous: a step in the solver (a loop that adds 0.02 until it fits) is a tremor on the screen. Look for the
   least by halves (`foot_ik._least`).
 - Close keys where a foot lands and leaves: between two keys the game goes straight, and a knee does not.
+- The game goes from how it stands to an act by the shortest way, each frame anew, over an `idle` that breathes. A joint a half turn away
+  goes by one side, then by the other, and the leg is seen to jump: no act turns one by more than 166 degrees from any moment of `idle`
+  (`half_turn`), and what lies folds by 158 at most (`clips.FOLDS`).
+- One that rests touches the ground (`hangs_in_the_air`): mammals on their belly (`clips.settled`), birds that perch on their feet
+  (`clearance.perched`, then `clips.planted`).
 - Legs as thick as they are long (a mouse, a pig) do not bend: their hips glide under the body (`foot_ik.glides`).
 - A fidget begins and ends at rest, and is played over the rest (`fade_ms`). `moving: true` is for what holds only ears, lids or a tail.
 - No fault is excused by a word that would hide others: `EXCUSED` in `stage.py` names what, of which animal, and why.

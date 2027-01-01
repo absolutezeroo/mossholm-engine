@@ -3,35 +3,39 @@
   "pictures": {
     "arctic_fox": {
       "motion": {
-        "digest": "68f139f2055d0c1fca0aae89f5b8ce82e785fa9c707a47663d033a3d2b868fb7",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "52b3e74f447c3d5f3aebb05f7eb64cbe69ce824092985abb99fd745134ad9d33",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "dac606d76edd5b7fe758cab594036a566d220142f06544b19ae91198aedea96c"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "dac606d76edd5b7fe758cab594036a566d220142f06544b19ae91198aedea96c",
+      "rules": 3
     },
     "arctic_fox_cub": {
       "motion": {
-        "digest": "d544e7a04ae25844e56874a52a2a3186d7de4425ffac0084a33b3949f6429181",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "816179100375f1594bd6655ff61451c91e7d542892004bd7d141cba6056f5544",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "685fc01dc9994caccb718a65d09098be9454ea5e35f58bd283ad0ab050566c67"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "685fc01dc9994caccb718a65d09098be9454ea5e35f58bd283ad0ab050566c67",
+      "rules": 3
     },
     "badger": {
       "motion": {
-        "digest": "6f91e57b3fb7f7c37d8c66066677406d1ec44b908e2f8c28b08516aa6b630036",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "70d0c2ba806ece72ea457960f18a116d12a1838c9c55dd1e6b10b34d95330e79",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "033e2c490486645f5507ad9306e6ff2d731d203b11fbe97920c2666996b6c3dd"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "033e2c490486645f5507ad9306e6ff2d731d203b11fbe97920c2666996b6c3dd",
+      "rules": 3
     },
     "badger_cub": {
       "motion": {
-        "digest": "f7ea2b6c101256f8fddc7dc63ccde816a54e0c27d6b1443042794707d13b5ef7",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "369b4d16f49ff082319efdd25756b13aee84eb46ecc6ceb39a51fc0cbc902ad6",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "8e680ac9bf380b5f1136eb5752ffcf62cfa765c6fe95fdb84e49c78a92c14348"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "8e680ac9bf380b5f1136eb5752ffcf62cfa765c6fe95fdb84e49c78a92c14348",
+      "rules": 3
     },
     "bat": {
       "motion": {
@@ -43,27 +47,30 @@
     },
     "bear": {
       "motion": {
-        "digest": "1452728a8926d6b3f4e05371dce7c5eb12ad87b18790e1f50077131c1f471cfd",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "f1ff7d570368a68e4a31268ddeef16f7b40f06efe669f3deda6f16ab66ed6b1b",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "e2b8456698857e7432fef747f0d63219554b9268aeb66b21833f1fea1074fab1"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "e2b8456698857e7432fef747f0d63219554b9268aeb66b21833f1fea1074fab1",
+      "rules": 3
     },
     "bear_cub": {
       "motion": {
-        "digest": "a2d051a36570dad1f44445363d89a2025ea0cd1a216f3ccdb8e042c0a6d09864",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "900e143d91e7e2845897b0ee2af9641e61cb46b26a73dfa43506b4a1bbb9d2c9",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "5a54761580b4d399a30e454a009f0d49eaa108ff28f63f693d47f5e8b8604e59"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "5a54761580b4d399a30e454a009f0d49eaa108ff28f63f693d47f5e8b8604e59",
+      "rules": 3
     },
     "beaver": {
       "motion": {
-        "digest": "664e077b1c863ce40b43734a05adaf9bdf1dcd257ac688450bdfc8725501574d",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "84377c7f176fbcac85e718ef3c22197f91b55224456ac599617f967accc4caeb",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "8ac58b1ea60fb12d01326d6c1dfd76a33207fc6eea57c1d4071a87bd2c82681d"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "8ac58b1ea60fb12d01326d6c1dfd76a33207fc6eea57c1d4071a87bd2c82681d",
+      "rules": 3
     },
     "bee": {
       "motion": {
@@ -75,43 +82,48 @@
     },
     "boar": {
       "motion": {
-        "digest": "833dfd55871ef8f21e11b47fe8987626f89cf8107ee6c40d5e83873d21deb11f",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "2c0a1c703db69fdb531e57a5df920f82febeeb9d65fb99e2adf7f8eca42b1999",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "57bde7c9b6e68e8b71173e7e7979f0219af6224555bf281b1e2003b7b3c0f48d"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "57bde7c9b6e68e8b71173e7e7979f0219af6224555bf281b1e2003b7b3c0f48d",
+      "rules": 3
     },
     "boarlet": {
       "motion": {
-        "digest": "dc7b487989ce33f1e1d9aa40efcda5da6f38f8b15bbe80a36cc7da87effcfcca",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "ecfc46115006307e03196ce0dfc51e8b3041573580fe69595062e63c06e2581e",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "88f7895c10285b812f879ab675aa7ce776e51aded6bcb985bc1814796072e7d5"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "88f7895c10285b812f879ab675aa7ce776e51aded6bcb985bc1814796072e7d5",
+      "rules": 3
     },
     "bramblehound": {
       "motion": {
-        "digest": "1e7e1721e074d5d6c9f3feabaaa2c20142fb9850520802064866009b0ed281c9",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "7d80d75f723354f24972bf4a019b640d93ba75e8ab8f030cd8b8f1a349d45072",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "e73b1ffd95dbc3d97fe182312d50ab394d1ae81252740d63df31c3e8603d593e"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "e73b1ffd95dbc3d97fe182312d50ab394d1ae81252740d63df31c3e8603d593e",
+      "rules": 3
     },
     "bull": {
       "motion": {
-        "digest": "d06846b5987b8c3d3befc89d6f5982b15921a4ce205f08b762c2d896c3b19740",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "540418e089e07bb030d2ada81281c160c4eb0702ca3a117b6e2fd97093576884",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "99b68a3736365332eb24580083b220a0fc3495eecf1da261aa8ac8abea80efa0"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "99b68a3736365332eb24580083b220a0fc3495eecf1da261aa8ac8abea80efa0",
+      "rules": 3
     },
     "calf": {
       "motion": {
-        "digest": "91f469fc9e1af0e469afcc3e55605fd14576cb5197070b1c7496a85625a7adb3",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "ccd1c9cba481f60f109674a817627e39c65f3a72df4b38848e78ec44df7a9b18",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "fc346b47435872c373be3e7a00c40b416c4328ca66bdf3ad13439f18d9123382"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "fc346b47435872c373be3e7a00c40b416c4328ca66bdf3ad13439f18d9123382",
+      "rules": 3
     },
     "cave_fish": {
       "motion": {
@@ -123,19 +135,21 @@
     },
     "chick": {
       "motion": {
-        "digest": "8024e4fa94e7bf9cd49126ba5991880d72ab400fff9a395ad07b9557247561fa",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "73af5f6cff38cd5b77a1f5664528e68229c5dc9290aa1c1fa6f5bca937d8f767",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "acd81d24b362232eb5dbc71017a904af4ae0a41ffd5cdc9f0e059f770289fa27"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "acd81d24b362232eb5dbc71017a904af4ae0a41ffd5cdc9f0e059f770289fa27",
+      "rules": 3
     },
     "cow": {
       "motion": {
-        "digest": "f1cd1dfff31eca8bdb3be0b4e77b3a065de7463445253f48d1e7dab028624bf2",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "543a1e1c89e3d9207b23ec50134b4657b7e77376f06365eb54cd0701eb1267eb",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "795bc9393050454daee99f072e5b099bd6c0ff3e27a68d6a58b474867535b115"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "795bc9393050454daee99f072e5b099bd6c0ff3e27a68d6a58b474867535b115",
+      "rules": 3
     },
     "crab": {
       "motion": {
@@ -147,92 +161,102 @@
     },
     "crow": {
       "motion": {
-        "digest": "6d6e5390f219a094bd24fb21e90a1704eaaf6bf761b6b26511a205c3c072b367",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "0576c21a9ce726407b27e39eff5b9e0502b0affef46c58aae2a093659e96beb0",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "256ef6ea5acab5f0d55d2bc2cf16580e9d86c4b5bc27209a306a6821e4adfb57"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "256ef6ea5acab5f0d55d2bc2cf16580e9d86c4b5bc27209a306a6821e4adfb57",
+      "rules": 3
     },
     "doe": {
       "motion": {
-        "digest": "d89c2ceb6d3c2533d545bd1bc2392865ea527bf2b5cb90e39a2c92e5a098fb60",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "df0fc959d169c92b1cce448cc9344b6e3e0224876603cdeaa71c99110690f36a",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "ea04a28cc20d25155fd1a8a51778b9c190d6939c88ca938ad017822d48e8669c"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "ea04a28cc20d25155fd1a8a51778b9c190d6939c88ca938ad017822d48e8669c",
+      "rules": 3
     },
     "donkey": {
       "motion": {
-        "digest": "c6b3af8239a205a2cd61757bfdd8388c5fe1e3975b5dd755b8bc1e9200a5ac94",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "c6f03912aa8a4d34ac377c5c4edf9e0fb0e2ba13d53ed704444d49289c1b9e40",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "961c2cb5922f513b8145fcb1a9907f460d8c044b898a44d3fc01aa92439da692"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "961c2cb5922f513b8145fcb1a9907f460d8c044b898a44d3fc01aa92439da692",
+      "rules": 3
     },
     "donkey_foal": {
       "motion": {
-        "digest": "3dccaadea677bd589866de3678dc0b49dc60485081c51b251c63ce7aa53fc36b",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "4254fab8cd85520da4460d30c7ef95f70dd523947d67f6eb4daccb397d5a460f",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "0da12592e72692ee473a06070cc36a4d2d342d349424bd60fca300b9256d274e"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "0da12592e72692ee473a06070cc36a4d2d342d349424bd60fca300b9256d274e",
+      "rules": 3
     },
     "duck": {
       "motion": {
-        "digest": "1bf66421d4a5e613e1f35d9025a4c138c875984628765618f0ab874812c01a06",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "db918d373f710e90dbabc4279be7e85c1b9316b397344da85ee807b2b0435609",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "e09b223e253ed359e3dcc112269ba431ad99f34bcd725b9cb183498bf37b1f9f"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "e09b223e253ed359e3dcc112269ba431ad99f34bcd725b9cb183498bf37b1f9f",
+      "rules": 3
     },
     "eagle": {
       "motion": {
-        "digest": "0e8ade911befaad93045dce4f4f1258da906229ba200155aa79b3ff79385ab30",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "8ee89385821447f526aef830b10fcab01e54e38cdd2bca3233b94990fbb9db6d",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "5e4e2801554ebe61dffa02c86c2db2d8aae4b12bd206d73d04a54868bd25d8ba"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "5e4e2801554ebe61dffa02c86c2db2d8aae4b12bd206d73d04a54868bd25d8ba",
+      "rules": 3
     },
     "elder": {
       "motion": {
-        "digest": "989b8b10a64c7043b728596da493fb9d1aecf04de48e0a9cf7dac868e2c95bac",
-        "notes": "Its body file gave it another pace (2.1 and 2.9), so its stride was made again: a heavy walk, a canter that lifts the front then the back, all feet hold, its head stays level under the antlers."
+        "digest": "c56f060775abe9d4efbcbd06b65ed5f5c1ce31bed1210b3bd98b87a043e7356e",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was: moss on the back, scars on the flank, pale tips on the antlers; only its strides changed, with the speed of its body.",
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
       "picture": "ef0b6fb2f831d811b0c35dd7f2757f1b31884e0e3644126fc9f7dd2741c9b4f8",
-      "rules": 2
+      "rules": 3
     },
     "fawn": {
       "motion": {
-        "digest": "6939e026d001a1b6a0c9ca38006e13313f59c147a84a3afe1600d99de77fc768",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "43066a4559088aed401b59fb6479c460aac90edda57591c5bbfaaedc1efd6234",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "b6b004e5d9a3163264b53167fd0193382ac6018fc5319013caae24273997a185"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "b6b004e5d9a3163264b53167fd0193382ac6018fc5319013caae24273997a185",
+      "rules": 3
     },
     "foal": {
       "motion": {
-        "digest": "d947d51713326acc626c80315d005bd82a3db577444321ab2e7bfa4ab1d011af",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "fd927a34bd26ff31b5e6138fd15d250a29e2e586bdb121d1107996fc007686e4",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "19868687bb05a444042e489462ae4709544f350c7f288dfeae7476c190ddb351"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "19868687bb05a444042e489462ae4709544f350c7f288dfeae7476c190ddb351",
+      "rules": 3
     },
     "fox": {
       "motion": {
-        "digest": "2e91f5b6f8814afffcfd7dfa8a80ae74889c951d38566ea0266e5a1743c200b5",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "89630fa8129410e35cb0b2186a4048816b8e4f9ac8878a23434d95aef9faa303",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "433546b84e8bc58eb031d9e9d6af46ab988bc5f1a0f4951fea6cc2e1e0592960"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "433546b84e8bc58eb031d9e9d6af46ab988bc5f1a0f4951fea6cc2e1e0592960",
+      "rules": 3
     },
     "fox_cub": {
       "motion": {
-        "digest": "a11a6a5b68a9e0042ad2d65c51f4f82c82011b77754b9cd912bec6668abc7815",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "b8e52197da70ab402796ead5403cc8f7903c779c6eabf4f13964fbe4028f1018",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "a5f8ec85ddc37909f9eff735484d4fc5af5d65a5b2d3cc234ec1f77898aea4cf"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "a5f8ec85ddc37909f9eff735484d4fc5af5d65a5b2d3cc234ec1f77898aea4cf",
+      "rules": 3
     },
     "frog": {
       "motion": {
@@ -244,75 +268,84 @@
     },
     "goat": {
       "motion": {
-        "digest": "16bdd5f2f5e9e272960645f3db7f13f644fd9b416d11a59f91ecc61a066625f1",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "5fefe1ea541d23cf33cd55529b3fcdeb7657521f986f730731d5891a39d2cb56",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "f86a90e770ff187a2b4ed37091cdaa31210338c22037650486e313f719552423"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "f86a90e770ff187a2b4ed37091cdaa31210338c22037650486e313f719552423",
+      "rules": 3
     },
     "gull": {
       "motion": {
-        "digest": "3ffed270f77c6b0a9b2e77591428eca5c565a0ba790ac362fba31d80362f6bc0",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "d2cf95a83012f887ce0058c716c681d37e027639c14874edcc31a8ac1068766d",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "d8613556270f48248a3f960e1651e8884bb1e99208ad6ea73bcdfa11634eb710"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "d8613556270f48248a3f960e1651e8884bb1e99208ad6ea73bcdfa11634eb710",
+      "rules": 3
     },
     "hedgehog": {
       "motion": {
-        "digest": "64ec8d01c170e0b2e730e822fa79bf43919aab1ff787c99414b5742ab7b0f59c",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "bdc071d72bafafe9463ec9fb7403be787c324907fe7efac55960d34bf771c062",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "1bd6c50c0b92650d6cb196a81181f18727a1c3da543b7975450fd4038fa193ad"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "1bd6c50c0b92650d6cb196a81181f18727a1c3da543b7975450fd4038fa193ad",
+      "rules": 3
     },
     "hen": {
       "motion": {
-        "digest": "e2f94b963cfeb2771902973f0220e1ebf05bf7cb75fbe091c639d14b7fc8ca3e",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "d11c569a44e108aa87e2390a941906c1ca34833413b4061f4f409664a1bb5129",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "b7924dea0dc35a39edfe7e8cf6345cdf37d477cad31a5f4e22bf7e26b4607d37"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "b7924dea0dc35a39edfe7e8cf6345cdf37d477cad31a5f4e22bf7e26b4607d37",
+      "rules": 3
     },
     "heron": {
       "motion": {
-        "digest": "ccceb23f96c6d9d5ad89b557ef5311b82efb54a3928aae803d18a3f9c52413af",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "9afcb179d3275051ffe7b0f2969ff918e79d836e4275ae66fb1451e4abed697e",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "6aa9538412b4b6365afb632ffd4e6a1dd54f32bc4e5ac3b7aae5b91316f536f9"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "6aa9538412b4b6365afb632ffd4e6a1dd54f32bc4e5ac3b7aae5b91316f536f9",
+      "rules": 3
     },
     "horse": {
       "motion": {
-        "digest": "66c620150caf8b3399d913ad6cece3c565dca00db21d373a5f46c9fa81ee307e",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "7681bb23df44b0d2118bf01c5d254075bc23218d0d09751f932841367fd9d763",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "3daed7961664dfca5576239848c354a84e0b3b926a0598b5b2d97e6e5d56e956"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "3daed7961664dfca5576239848c354a84e0b3b926a0598b5b2d97e6e5d56e956",
+      "rules": 3
     },
     "ibex": {
       "motion": {
-        "digest": "1c36825fc076d3a0e362fd68cf6c0d8c2eac9c3831c8098ad0bc6a8672f008f7",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "12663a980cfb99513c2e846e59be56f5e4b60472afb21889bc93e29b1eb1254a",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "d946f6028d4afadd32fbe8c900b4075c3b2c07568c448548e444423e4f1c2550"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "d946f6028d4afadd32fbe8c900b4075c3b2c07568c448548e444423e4f1c2550",
+      "rules": 3
     },
     "ibex_doe": {
       "motion": {
-        "digest": "7118505a7fe1666dee5be3081f70184af9ae08680b644c875e001f8196fe235a",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "150ff160e86a24590735b324ee33b78ca8a5c800aac9a0e492ec3379e9c8f9a8",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "411bf626b3966dd9e24b9c4da4732f696d146ff29a75b2ffe73d4ce5c854fc36"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "411bf626b3966dd9e24b9c4da4732f696d146ff29a75b2ffe73d4ce5c854fc36",
+      "rules": 3
     },
     "ibex_kid": {
       "motion": {
-        "digest": "392cf53583bbb884a3cc649cbcc9a2bc72de0c04acc00de54a7ea697b7ddd004",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "9621be4e76a4a395903aa5602f585e86ef8673e546850732c3ab141ca9fe9c64",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "ab85c94eb1b7d92fbc9f349d1d161c8ff55c94d3dde742fe660503705e6284de"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "ab85c94eb1b7d92fbc9f349d1d161c8ff55c94d3dde742fe660503705e6284de",
+      "rules": 3
     },
     "jellyfish": {
       "motion": {
@@ -324,251 +357,282 @@
     },
     "kid": {
       "motion": {
-        "digest": "9084a1b0304fd537229aff417ca06056cc2b4b9fd954e6d6e39e0b61ebcde5c3",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "4a74b627e3860ca213781a7200695e181b0d5cc899113537d28c62612f4e0b47",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "9dc031f31d46b5c3225d75b923b2fdeaf488fd8d702c88ca50011357c59a7bd8"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "9dc031f31d46b5c3225d75b923b2fdeaf488fd8d702c88ca50011357c59a7bd8",
+      "rules": 3
     },
     "kit": {
       "motion": {
-        "digest": "f90b2b7d70131cdd1a33df438699fa1a0c9b9be021e8cd64c8b72d579dad7a5d",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "fb4ddb8811e2d62fb682b9af1cfcf4862edee3dbd2898324780d32102f8b98ba",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "3085d8f794ee354d7aad1b49bf11d6aa2193dea58fa912b00f85a88940f40aa0"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "3085d8f794ee354d7aad1b49bf11d6aa2193dea58fa912b00f85a88940f40aa0",
+      "rules": 3
     },
     "lamb": {
       "motion": {
-        "digest": "14418d9e3ad49a70015e52e598f99a5df060a22f1ccc888742a9aa341c04e235",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "84dcae2fe47ce061a3739b67820d78e32098173b9ff5d3da67d30a5b2b61fe09",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "55c6e3b0194e90059403e1b6cba84d45d9fd1091f42bd3c97f45d633795dc6c5"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "55c6e3b0194e90059403e1b6cba84d45d9fd1091f42bd3c97f45d633795dc6c5",
+      "rules": 3
     },
     "lynx": {
       "motion": {
-        "digest": "c6fc7a117d824c676d95bdcb59fb273eb30fadd55a4695f4e8227827b327f641",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "a7c9dd9fd9769711bac791e2d5d17bd5b97108f70ec772bddf98fd0ec5a587ff",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "96c0cd19feb2facf55a9f7fcf583e51c2a2f32ea1d983aa5446deefc585df0f9"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "96c0cd19feb2facf55a9f7fcf583e51c2a2f32ea1d983aa5446deefc585df0f9",
+      "rules": 3
     },
     "lynx_kitten": {
       "motion": {
-        "digest": "34d2d460420bf53f2dbf16fb713be14c4a9481f80d4218203b86f44fffe9b1e3",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "053723422c89dc629ef82ea1057adee610be9948534c00b15484f028a7cc7e44",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "f114f140b687067d43258054393e9f82fc047ef0966ce954b6059ad7fdc8f5c5"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "f114f140b687067d43258054393e9f82fc047ef0966ce954b6059ad7fdc8f5c5",
+      "rules": 3
     },
     "marmot": {
       "motion": {
-        "digest": "2254d845220cacb26b06a2f9e61ed038f057b2bf2f72a728196037a3bb5638ab",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "9b113a6cf88fb1f0aaeec6e8b2be14bad6b1ba623845810f6f5331943dbece3d",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "60523d17c41fe150e28d397d555d9636937d1c434c3c09835a0d1df604820ac3"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "60523d17c41fe150e28d397d555d9636937d1c434c3c09835a0d1df604820ac3",
+      "rules": 3
     },
     "marmot_pup": {
       "motion": {
-        "digest": "3fc64bd115112e9ebe5c1a6194ce7e970bb703253e3acac6395e3a890d4171ad",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "274746ca1969f095747d400e89f1adf79d7c3b257227b0a980cde2eb42e39c99",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "a905f0fd4627be84707075d45e818ab212bf701d3bb27701b12b0d87ff6e66b0"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "a905f0fd4627be84707075d45e818ab212bf701d3bb27701b12b0d87ff6e66b0",
+      "rules": 3
     },
     "moose": {
       "motion": {
-        "digest": "74a8f5e90c3e8323cc94dd932ddb33d89000f71e752c29fb17beaf564109b7b7",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "d6162d0a357f9266128363d7fe8ab6c3b1b5aa5628a0f77bdf602b1aba0fa75c",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "5b348921a9bfc041d5e5f4d3ecb9678f98758cccfe3b9dcdd12697492a938da2"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "5b348921a9bfc041d5e5f4d3ecb9678f98758cccfe3b9dcdd12697492a938da2",
+      "rules": 3
     },
     "moose_calf": {
       "motion": {
-        "digest": "6a6823688271f6904b6fea6255b32f869296d1886cd7f84bd1bca450d641f77d",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "a61123b2764e6784f044be325c010b2156585bf412027156d57b7a7cac115595",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "85c853be0bec7f92751a99faf7c97304a3a9bc8c2d7dad266299da2b637c98ac"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "85c853be0bec7f92751a99faf7c97304a3a9bc8c2d7dad266299da2b637c98ac",
+      "rules": 3
     },
     "moose_cow": {
       "motion": {
-        "digest": "90b4a0fbc06835179433bdaeaeab49866848e3d49785eec9cb5a3f481a0c3306",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "02ce68de83e6f88f04ed8d3b2c208721a888eedcf2c555b8e29cc44a8ad3966e",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "ca230d22919c87feee7357d78ff8d6dd2c4a0a652a0a316b3370c58313a0443c"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "ca230d22919c87feee7357d78ff8d6dd2c4a0a652a0a316b3370c58313a0443c",
+      "rules": 3
     },
     "mouse": {
       "motion": {
-        "digest": "5a0b95dabff0b210b76aba5f1c960ec31b700b18eb8b98ffe8619a9116bcb99b",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "fd0dcafe80c82f25c0b8c631218c145f00fd54f150888fb9b3b2df9e16745035",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "62af7839b754e67db4ed6fe6e029acab60b676f7d521bf9e99106f381b6fedd9"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "62af7839b754e67db4ed6fe6e029acab60b676f7d521bf9e99106f381b6fedd9",
+      "rules": 3
     },
     "otter": {
       "motion": {
-        "digest": "751259522290c2f31e384c051dfe4ae293fa7e09d5b4b1ac3e9a8cfc724a1519",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "bf34473ce4be52efa0e07b3c4279c95bf5e680c0b87a36419c60b3c2be251b3a",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "54a5b5c301ab5d5014be275cc9ae971f23da31f74f8b9a5ca72419ec5ab8a540"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "54a5b5c301ab5d5014be275cc9ae971f23da31f74f8b9a5ca72419ec5ab8a540",
+      "rules": 3
     },
     "owl": {
       "motion": {
-        "digest": "93ea856ae903b83cdc36d76ff6dfa8d3c475385ada7d63ffcfb74514f44469db",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "dc85b5d80f44eab85e8cf74c23d7887a8395b878051497335c1b18a78d330a8f",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "63ed2507f9b1d9bcae2b8e8988cf455a9139210cbd05538b6122a33a4d0fc5fa"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "63ed2507f9b1d9bcae2b8e8988cf455a9139210cbd05538b6122a33a4d0fc5fa",
+      "rules": 3
     },
     "pack_donkey": {
       "motion": {
-        "digest": "3ca1ae15514621c590d69d6eff445bc43c860d594d0853f2fa4a348ba296636d",
-        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+        "digest": "2a5b1f70178375fb5c86e8eb5abd12cbda167eb39879194660174365b77737f1",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "6b50e9d7b2a006b4e5ca85c8e11148f238f66fc9ef7761c499292cf911a5311e"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "6b50e9d7b2a006b4e5ca85c8e11148f238f66fc9ef7761c499292cf911a5311e",
+      "rules": 3
     },
     "pig": {
       "motion": {
-        "digest": "64dadc64a42cb34483d27126e9ba100cd50880a1b23638cb80b140cba0e3f259",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "a83b43ad3bab9a7b7f9fce91852dd6bcce9fdd3078dd0ffbd11377a8c52ec838",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "97623f4e4d5bde06fb90d3b1bb47f113bcdd568b8c24b7278afb62299759da88"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "97623f4e4d5bde06fb90d3b1bb47f113bcdd568b8c24b7278afb62299759da88",
+      "rules": 3
     },
     "piglet": {
       "motion": {
-        "digest": "0f6ef53b2db3ab9a8c128ae7a0d54ea468240313a4dff27a18b335d89175ce03",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "8b588fea47c1b12321f3b622135166187c29a61ebbed39a84e11f9a79768225f",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "b8cd534528388de494180865c53da886d8c78c1868119389f3dc0e3320ca2541"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "b8cd534528388de494180865c53da886d8c78c1868119389f3dc0e3320ca2541",
+      "rules": 3
     },
     "polar_bear": {
       "motion": {
-        "digest": "e2fafe714ee33961e1126b33f3c2a8ab00f229ead6b931bd7a43967b40ae2742",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "57ff93be6f4861756be63aaf19327df379a81ba97ad5ddcd082237becbb2f9fb",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "0225750eba0de25ce9730f3965ce025eb5210863c2bd52f911e7d1cd2751b183"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "0225750eba0de25ce9730f3965ce025eb5210863c2bd52f911e7d1cd2751b183",
+      "rules": 3
     },
     "polar_cub": {
       "motion": {
-        "digest": "dc43049d20c7c4633badcf6a2b90b08effabc60fe97440f435b1f250e11583fa",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "0b1112045fec7bbc6bff8dd253e974ca36666bb7694c1cbaa2f0ac07ee1c54bc",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "173828b0f4288a4a65efdacf331c454392e27a6d184d8ccf1e13181275ad9a57"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "173828b0f4288a4a65efdacf331c454392e27a6d184d8ccf1e13181275ad9a57",
+      "rules": 3
     },
     "rabbit": {
       "motion": {
-        "digest": "86884118ce1be096b607c6748586a49f37c344692778f2ebd6ce549ab98cff6f",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "ea09b2fe9dedc6cb23f0acebcea5977cbf8cb60a11b7df1da5138a993119986b",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "96bc3fe78b49d2b062e5e9bd1c7770cd740c7f24cffc830327751dd9939f34ff"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "96bc3fe78b49d2b062e5e9bd1c7770cd740c7f24cffc830327751dd9939f34ff",
+      "rules": 3
     },
     "raccoon": {
       "motion": {
-        "digest": "8ccaa4ea0e4ae35b6a61c6c4d7fa7bdb02f16c5e8b248dad9317c74d53cb56eb",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "89800dab2c3f9564a28fc0df4d309774d87c5c3f5a5cdacc4d961fde3e83663e",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "48dab8c812cfef7649cd1c32d8720950ee89dec66d7747277259e11685d75867"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "48dab8c812cfef7649cd1c32d8720950ee89dec66d7747277259e11685d75867",
+      "rules": 3
     },
     "raccoon_kit": {
       "motion": {
-        "digest": "63410e2ddfed422303964ce19afde7f43a511d678dc4963b35e550e2f2507a7d",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "fe12bb7625e213efb2d7070f4771cc04e04c94b9d3ebe665fdbc958ecb686056",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "4e3458510221961e5f16f34e441a9ec5460584ee31779a8603c9af7a8947bcb5"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "4e3458510221961e5f16f34e441a9ec5460584ee31779a8603c9af7a8947bcb5",
+      "rules": 3
     },
     "ram": {
       "motion": {
-        "digest": "97e8ee3ed86be75b062b2c53a2d3cb1bca97a98e192efdc39f914a7a0d574d4a",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "8d45e8bdb20a6f3c03facb62ea36b8c3405136ae048f2cc154ce453d1352a50d",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "e5c248ccd7490a56d6d45ee25ddc5313a8d20ba355085e631a31480008d61bcd"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "e5c248ccd7490a56d6d45ee25ddc5313a8d20ba355085e631a31480008d61bcd",
+      "rules": 3
     },
     "ram_shorn": {
       "motion": {
-        "digest": "e3e344b954623c7964c6c31e264b8a22124df1078905f1a9d82fc124d04bddd4",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "8041103244517b9d03ebcb3209ad493bbba1a8c8210f16677accb18a13585293",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "8a251bee18b16f1ba67a2a3d464e13109be4f4471d824acf1c2a4e22ecd1644b"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "8a251bee18b16f1ba67a2a3d464e13109be4f4471d824acf1c2a4e22ecd1644b",
+      "rules": 3
     },
     "rat": {
       "motion": {
-        "digest": "6c731285365013aa7bdf75085dc734573c519902fd9c7f16b28e9ce0990f7e85",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "1456e68f832404c3854ddd3a42988b35a6c241049aa8aa765f8bf890ad3a60d9",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "c86adc9c62d0a8b97584378fba08ebd1b78382901e7c08d1aff8986c63fe4961"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "c86adc9c62d0a8b97584378fba08ebd1b78382901e7c08d1aff8986c63fe4961",
+      "rules": 3
     },
     "reindeer": {
       "motion": {
-        "digest": "994f45c03af19086679de6877d4634f381fab27d3056e9b778a479dde8b5e1f6",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "fd686a493186cefa02b8f64bee1bb8d77a9a71be119c28cb6daba742faf45df6",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "7b2bfb95d8ecd77a45c4eb1e1895231d2ef33dd85a67f8036701b03bce010473"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "7b2bfb95d8ecd77a45c4eb1e1895231d2ef33dd85a67f8036701b03bce010473",
+      "rules": 3
     },
     "reindeer_calf": {
       "motion": {
-        "digest": "03eea2dbe725a291be89a8d95e4b97014a5fe99583d25aa7438a2826f4acd7e2",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "d8d3ab856ca48a48fd1c79aacec1cb24d4fe7c044e6b5d645cf40fd78d8d5594",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "704683a2ffd621134ca74d80dbb0fc48c404930b9942ac28917bf802196b991a"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "704683a2ffd621134ca74d80dbb0fc48c404930b9942ac28917bf802196b991a",
+      "rules": 3
     },
     "roe": {
       "motion": {
-        "digest": "b9b90ea31d931cf196558581f5e3124878d48a16a9b8d277ea2b56f411c05f6b",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "eb79ffa409c8a5f1c94598ea22e8f88a446c00e8c05fe80ca838940ddedb9315",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "c8830cf03ae2113ef112a020f18aea219e6d1e97fa310d9401161da382b015fa"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "c8830cf03ae2113ef112a020f18aea219e6d1e97fa310d9401161da382b015fa",
+      "rules": 3
     },
     "roe_fawn": {
       "motion": {
-        "digest": "3b7f34e77e46879839ffaf98c801173494f1ff16af2bda86a1e0225bb68036aa",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "3df3224d95868c2b635e47af86ea2c0d04b9e4199a2f7142972d6ad139621e38",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "85cb32e785f1f1e755f3ec5190fbd6e56b234af17a1232dd45df106a6c639651"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "85cb32e785f1f1e755f3ec5190fbd6e56b234af17a1232dd45df106a6c639651",
+      "rules": 3
     },
     "roebuck": {
       "motion": {
-        "digest": "b813151b79b38ebbb5b987e823629e5eda1ed8cb0eab83bcb214ad9614ba2ba2",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "91bc8b96fe11777d00a6b7475b98485b4aab945d0bd3ff1b2f59ee0061b933e5",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "f059ed227a653fd8d61fcac4270aa0cf16e21d1e814a500316a4c19f789efe6b"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "f059ed227a653fd8d61fcac4270aa0cf16e21d1e814a500316a4c19f789efe6b",
+      "rules": 3
     },
     "rooster": {
       "motion": {
-        "digest": "540f390d7f8b30f4c2b1e019bd251a4c83439abc203576603438c80d07c8f187",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "d69fbb5ff93d33c0726a6bc044636935e6bf74117c0f434ed3974b8c3b68bc71",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "928473847edd6195ccb0c4d6e234bb4e77f0640d6cd5a6605581a3a6931be143"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "928473847edd6195ccb0c4d6e234bb4e77f0640d6cd5a6605581a3a6931be143",
+      "rules": 3
     },
     "salamander": {
       "motion": {
-        "digest": "52dd23f007468328537c7494e4a2a22391e159dfcaf2f519f48fa447b3abd928",
-        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+        "digest": "94ba19d0a17f972047a5b63fbdfea96f5a38e22dc24e7a96eba1e37820c064e8",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "0083da886d5aa16e338c433cfd76325243fc82a79751d95de17e4f09dc6ae49e"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "0083da886d5aa16e338c433cfd76325243fc82a79751d95de17e4f09dc6ae49e",
+      "rules": 3
     },
     "salmon": {
       "motion": {
@@ -588,11 +652,12 @@
     },
     "sea_turtle": {
       "motion": {
-        "digest": "38a170a8c685a82d35ea3774792fa75cacae078ea3ce71c52f97c48aca5134ed",
-        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+        "digest": "9b2cd7383a20efd52b8fd450b38ce646bf0c3b6e65138231916741af659952aa",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "27817e601d657d2c566b0e3ee8afb003344ce62b1354fa8bcfb9255fbe2c81b5"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "27817e601d657d2c566b0e3ee8afb003344ce62b1354fa8bcfb9255fbe2c81b5",
+      "rules": 3
     },
     "seal": {
       "motion": {
@@ -604,75 +669,84 @@
     },
     "sheep": {
       "motion": {
-        "digest": "91a4c27b981f6bf9f9554c45eeb73ad6bd66f34bb0d26fce3280116d983a0e76",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "b089f52a3b796a1492810147468ad4e67cd4bfcb1fcb8fcf2c8765d21c125898",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "ad7bf4c6549f54c748e584c19286d8970e4ba5f583ef9ee3b2d2db5d647a6d2a"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "ad7bf4c6549f54c748e584c19286d8970e4ba5f583ef9ee3b2d2db5d647a6d2a",
+      "rules": 3
     },
     "sheep_shorn": {
       "motion": {
-        "digest": "7f31703c2d7a9d15d69a3568990a98094fbf76276f86af3178d804e0e8a1bb5e",
-        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+        "digest": "f7ae45d280c5f9b1b8ff0552c90c02b22f8eae4e1cec4ed8f897e51fc5191c4c",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "6b0eef1177226be29ba61d44bd2f1f0f67c5bb2f11ea42ad558e89b95f0fce62"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "6b0eef1177226be29ba61d44bd2f1f0f67c5bb2f11ea42ad558e89b95f0fce62",
+      "rules": 3
     },
     "snowy_owl": {
       "motion": {
-        "digest": "125dc885cd45df8c8213b66101161216fa9e58d2626d639eda6b0e6c5550c73d",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "43b109c91ba2f827c4f0372f9e86b7b4f0352c4b52a1b6062e100c6fc63904ac",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "288353045ee110bd19ca56677ed8a4da2d582182c2277ef7428b2a2eff16b05f"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "288353045ee110bd19ca56677ed8a4da2d582182c2277ef7428b2a2eff16b05f",
+      "rules": 3
     },
     "songbird": {
       "motion": {
-        "digest": "eac42f50e4fe7a558544f4b20cb6db3e3d0b5e131919c5ca2e827347f97e1a60",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "a59ee619de5d3e07fb24644c739190bf358223e77b8b01ab895b228826379ee8",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "5873bcc7e1ff84f08f7b341aff0c673fcb6416431c1a3edd4ae98ac237281408"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "5873bcc7e1ff84f08f7b341aff0c673fcb6416431c1a3edd4ae98ac237281408",
+      "rules": 3
     },
     "spider": {
       "motion": {
-        "digest": "d94863749915eeb5e4b2c4a3887fc98c56bb2d4509d56a2c061f35da66a92623",
-        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+        "digest": "dea97b756c7b3b2294d733c933f924a9f8e118581e5992873716bed077113dcc",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "97e8611bbc04b18956c2de04fd4a314983d8652a9fd4abdfe55cd84f145191b1"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "97e8611bbc04b18956c2de04fd4a314983d8652a9fd4abdfe55cd84f145191b1",
+      "rules": 3
     },
     "squirrel": {
       "motion": {
-        "digest": "0585b539a969d44901b5d00e56f6d144b35f74e3d13219ec9748e3fc66295291",
-        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+        "digest": "02b9ad121ff98cd795d36da8dd4c6e4405fe550f9d283ea73786c8cab2666840",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "e0d001ce7c638afd8c7ab899b8fd419a85a5b03a92896d22531be4e19e4c18bf"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "e0d001ce7c638afd8c7ab899b8fd419a85a5b03a92896d22531be4e19e4c18bf",
+      "rules": 3
     },
     "stag": {
       "motion": {
-        "digest": "20adec91abc6389453bb244ea26f698c04ffce755b9f778a538dc69f688faefd",
-        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+        "digest": "b3ac3574ae650a0015b3adca26d6bbb0a52aca7a2903c99afb99cc40906d8480",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "895e676a2eb6e33483dad1336d02e0f411d3c04786fd539d21d4e149387c531f"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "895e676a2eb6e33483dad1336d02e0f411d3c04786fd539d21d4e149387c531f",
+      "rules": 3
     },
     "stonehide": {
       "motion": {
-        "digest": "f40ed9b925e0e424f7a35ced59d9a5655d15a8328dc6b9ecd72bde02f1163906",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "6fc3f31b3a83d9cb467aba3b29306569a4f49c64a1121ae5630886553a8653b7",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "6c66f7b0e15dd4f32cc24f94f4f28f56ea12e0e5ba102237d2a3e3fa2b8dda8c"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "6c66f7b0e15dd4f32cc24f94f4f28f56ea12e0e5ba102237d2a3e3fa2b8dda8c",
+      "rules": 3
     },
     "thornback": {
       "motion": {
-        "digest": "cd8cba64bc89a3d0504ece0eeeea3ae7468af65dba20a14de95ccc4e3ee8eeef",
-        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+        "digest": "2e289e02de8f40928e6524c1b57257211d0a1229011684abbce3c24991901b8b",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "b4eded87a516b59d76b23db5591c448c34729dd6a077032c91697453f59ef37b"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "b4eded87a516b59d76b23db5591c448c34729dd6a077032c91697453f59ef37b",
+      "rules": 3
     },
     "trout": {
       "motion": {
@@ -684,27 +758,30 @@
     },
     "wolf": {
       "motion": {
-        "digest": "2029f98b64e42c80ef6d91f63afcd0a26e1bd2c3d304d134a135d417c23ccce9",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "050addb6c8e28994d99437980e9fc63faafd846f92b83bb58f5ed8013cf61a88",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "339addddc0cc5c96c88d73f63dc51d91a38198af8c0f0cff98e75b1e585cdad8"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "339addddc0cc5c96c88d73f63dc51d91a38198af8c0f0cff98e75b1e585cdad8",
+      "rules": 3
     },
     "wolf_pup": {
       "motion": {
-        "digest": "323d03afce7a24d926dace9f5c85871634b7066b9fb62524a6c1ab6673c143a9",
-        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+        "digest": "e9ba0caab75d609243b27222eb87a479afcb92a1c1fe021d013c6d1ecdb1fd20",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "78cc3fa6eee7373d882b2cd9e1e20ea964e32ce1bc9213461118a3a1a2f07abb"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "78cc3fa6eee7373d882b2cd9e1e20ea964e32ce1bc9213461118a3a1a2f07abb",
+      "rules": 3
     },
     "woodpecker": {
       "motion": {
-        "digest": "de9d686e0b994e47080eda66138d985cd0c4f8093fbc20860a3f149f6757ad01",
-        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+        "digest": "491ed9cb47571d4fdf7ecce4b2caf6f16aa8b54cd2f8bac3023bd4e950766fc3",
+        "notes": "Gaits as before. What lies folds its lower legs by 158 degrees at most and no longer jumps from side to side as it lies down; long legs show their forelegs folded before the chest, as a horse does. Birds that perch rest on their feet, which hung in the air; a spider and a turtle touch the ground."
       },
-      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-      "picture": "2177473b5bdd67037a1d0d68f7e88b8d99d7458b00a86cdd2de2cf8918e43a99"
+      "notes": "Coats and shapes are those of before, seen side by side with what the pack held; only how they lie, sleep or touch the ground changed, see the motion notes.",
+      "picture": "2177473b5bdd67037a1d0d68f7e88b8d99d7458b00a86cdd2de2cf8918e43a99",
+      "rules": 3
     }
   }
 }

@@ -286,7 +286,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: model, clips, sounds, coats and particles, by packs; how far it goes in a turn of its legs (`stride`), and what it does by itself now and then, how often and
   over what (`fidgets` of its look: a clip of its model or of another with the same bones). In the code: the first comes anywhen within its longest wait, those
   that are not `moving` come one at a time, one that is cut short (it sets off, or is told to do something) is gone in a fifth of a second whatever its `fade_ms`,
-  each stands from a point of its own of its `idle`, so that a herd never breathes as one, and a larger one goes farther in a step. A fidget has no sound nor particle of its own, and no script hears of
+  each stands from a point of its own of its `idle`, so that a herd never breathes as one, and a larger one goes farther in a step. An act is
+  reached by the shortest way from `idle`: in a pack's own model, a joint of an act a half turn from how it stands jumps from side to side, so keep it under 166 degrees. A fidget has no sound nor particle of its own, and no script hears of
   one or asks for it (`MS-38`).
 - **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, what it
   has of a renamed gauge of its own stays (`creature_gauges`), and

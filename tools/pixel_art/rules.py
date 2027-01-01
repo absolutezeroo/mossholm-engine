@@ -47,6 +47,8 @@ RULES = {
     "foot_slides": Rule(BLOCKS, ("motion",), "a foot that is down stays where it is"),
     "loop_jumps": Rule(BLOCKS, ("motion",), "a clip that is played again begins where it ended"),
     "joint_snaps": Rule(BLOCKS, ("motion",), "a joint that fast is elsewhere, and is not seen to move"),
+    "hangs_in_the_air": Rule(BLOCKS, ("motion",), "one that rests has its weight on the ground, and its shadow under it"),
+    "half_turn": Rule(BLOCKS, ("motion",), "the shortest way to a pose a half turn away changes side as the animal breathes"),
     "hurried_legs": Rule(BLOCKS, ("motion",), "an animal's legs have a pace of their own, by their length"),
     "walks_on_air": Rule(BLOCKS, ("motion",), "in a walk one foot is always down"),
 }

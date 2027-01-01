@@ -22,6 +22,7 @@ pixel was computed, and nobody had looked at the result.
 5. `studio.py install NAME --seen CODE --notes "..."`: the code is drawn on the sheet only, and changes with any pixel.
    The notes say what you saw and mended, and answer each warning by its name. Never read the code another way than by opening the sheet.
    A family is looked at together: `studio.py together NAME...` has one code for all, and shows what the pack had; `install NAME...` takes it.
+   A block texture is named in the pack's `CREDITS.md` by its whole file name, one by one: the CI looks for it (`dist --check`).
 6. `studio.py check`, then show the owner a before and after: the last word is theirs.
 
 ## What to ask of the sheet

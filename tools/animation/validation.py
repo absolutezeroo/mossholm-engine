@@ -1,6 +1,7 @@
 """What is measured of a clip, on the model as the game draws it: read back from the `.glb`, so that a fault of the solver shows too.
 
 The feet are looked at where they are in the world: in the model, and as far on as the body went."""
+import math
 import os
 import sys
 
@@ -20,6 +21,9 @@ NEAR = 0.0025        # blocks from the ground: it is down
 FASTEST = {False: 4.2, True: 7.5}   # strides a second of an animal with legs of 10 units; small ones go quicker
 # No ground is under these.
 ALOFT = {"fly", "glide", "swim", "tread", "float", "dabble", "hide", "hang", "climb", "cling", "slap", "claw", "drum"}
+HALF_TURN = 166.0    # degrees from how it stands to any moment of an act: the game goes there by the shortest way, which near a half turn is now one side, now the other
+RESTS = {"idle", "lie", "sleep", "curl"}   # where it stays, and its weight is on the ground
+HANGS = 0.03         # blocks between the ground and the lowest of one that rests, as it breathes in: past it, it is seen to hang over its shadow
 ENDS = 0.5           # degrees between the end of a loop and its beginning
 
 
@@ -69,14 +73,16 @@ def measures(model, clip, stride=None, every=None, free=()):
                     # The first moment and the last are those of a foot that comes or goes.
                     part = world[a + 1:b][:, (0, 2)]
                     slides = max(slides, float(np.abs(part - part.mean(axis=0)).max()))
-    below = {}
+    below, high = {}, 0.0
     everything = vertices(model)
     for p in places[:: 4]:
+        least = math.inf
         for joint, points in everything:
             low, part = float((points @ p[joint].T)[:, 1].min()), model.nodes[joint]["name"]
-            below[part] = max(below.get(part, 0.0), -low)
+            below[part], least = max(below.get(part, 0.0), -low), min(least, low)
             if low < lowest - 1e-6:
                 lowest, what = low, part
+        high = max(high, least) if everything else 0.0
     spins = {}
     for (node, path), (times, values) in model.clips[clip][1].items():
         if path != "rotation" or len(times) < 3:
@@ -87,9 +93,36 @@ def measures(model, clip, stride=None, every=None, free=()):
         out.setdefault("ends", 0.0)
         out["ends"] = max(out["ends"], float(np.degrees(2 * np.arccos(min(1.0, abs(q[0] @ q[-1]))))))
     worst = max(spins, key=spins.get) if spins else ""
-    out.update({"deep": -lowest, "what": what, "below": below, "slides": slides, "seconds": long, "spin": spins.get(worst, 0.0), "spins": worst, "contacts": contacts, "paths": paths,
+    out.update({"deep": -lowest, "what": what, "high": high, "below": below, "slides": slides, "seconds": long, "spin": spins.get(worst, 0.0), "spins": worst, "contacts": contacts, "paths": paths,
                 "air": float(np.mean([not any(d[k] for d in contacts.values()) for k in range(n)])) if contacts else 0.0})
     return out
+
+
+def turned(model, clip, stands="idle", samples=48):
+    """(degrees, joint): the farthest a joint of `clip` is from any way it has as the animal stands."""
+    if stands not in model.clips or clip == stands:
+        return 0.0, ""
+    (rest, still), (long, tracks) = model.clips[stands], model.clips[clip]
+    worst = 0.0, ""
+    for key, track in tracks.items():
+        if key[1] != "rotation" or key not in still:
+            continue
+        a, b = (_turns(*t, np.linspace(0.0, s, samples)) for t, s in ((still[key], rest), (track, long)))
+        far = float(np.degrees(2 * np.arccos(min(1.0, np.abs(a @ b.T).min()))))
+        worst = max(worst, (far, model.nodes[key[0]]["name"]))
+    return worst
+
+
+def _turns(times, values, at):
+    """The quaternions of a track at the moments `at`."""
+    q = values / np.linalg.norm(values, axis=1)[:, None]
+    if len(q) == 1:
+        return np.repeat(q, len(at), axis=0)
+    i = np.clip(np.searchsorted(times, at, side="right") - 1, 0, len(q) - 2)
+    part = np.clip((at - times[i]) / np.maximum(times[i + 1] - times[i], 1e-9), 0, 1)[:, None]
+    after = np.where((q[i] * q[i + 1]).sum(axis=1)[:, None] < 0, -q[i + 1], q[i + 1])
+    out = q[i] + (after - q[i]) * part
+    return out / np.linalg.norm(out, axis=1)[:, None]
 
 
 def spans(on):
@@ -131,12 +164,16 @@ def faults(name, m, stride=None, runs=False, long=10.0, gait=None, digs=False):
         for part, deep in m.get("below", {m["what"]: m["deep"]}).items():
             if deep > (DEEPEST if stride else ACTS):
                 found.append(Fault("into_the_ground", f"{name}: goes {deep:.3f} blocks into the ground (`{part}`)", deep, part))
+    if name in RESTS and m.get("high", 0.0) > HANGS:
+        found.append(Fault("hangs_in_the_air", f"{name}: rests {m['high']:.3f} blocks over the ground", m["high"]))
     if m["slides"] > SLIDES and name not in ALOFT:
         found.append(Fault("foot_slides", f"{name}: a foot slides {m['slides']:.3f} blocks while it is down", m["slides"]))
     if m.get("ends", 0.0) > ENDS:
         found.append(Fault("loop_jumps", f"{name}: its end is {m['ends']:.1f} degrees from its beginning", m["ends"]))
     if not stride and name not in ALOFT and m["spin"] > RAKES.get(name, SNAPS):
         found.append(Fault("joint_snaps", f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second", m["spin"], m["spins"]))
+    if not stride and m.get("turned", 0.0) > HALF_TURN:
+        found.append(Fault("half_turn", f"{name}: `{m['turns']}` is {m['turned']:.0f} degrees from how it stands: it goes there by one side, then by the other", m["turned"], m["turns"]))
     if stride:
         most = FASTEST[runs] * (long / 10) ** -0.5
         if 1 / m["seconds"] > most:

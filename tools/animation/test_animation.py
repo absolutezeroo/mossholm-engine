@@ -3,6 +3,7 @@ import math
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -185,6 +186,24 @@ class Validation(unittest.TestCase):
 
     def test_an_act_that_snaps_is_found(self):
         self.assertIn("snaps", self.faults("ram", None, spin=2500.0))
+
+    def test_one_that_rests_over_the_ground_is_found(self):
+        self.assertIn("over the ground", self.faults("lie", None, high=0.11))
+        self.assertEqual(self.faults("pounce", None, high=0.4), "")
+
+    def test_an_act_a_half_turn_from_how_it_stands_is_found(self):
+        self.assertIn("by the other", self.faults("lie", None, turned=179.0, turns="hind_low_r"))
+        self.assertEqual(self.faults("lie", None, turned=160.0, turns="hind_low_r"), "")
+
+    def test_the_farthest_is_looked_for_in_all_the_ways_it_stands(self):
+        about = lambda *deg: np.array([[math.sin(math.radians(d / 2)), 0, 0, math.cos(math.radians(d / 2))] for d in deg])
+        model = SimpleNamespace(nodes=[{"name": "knee"}], clips={
+            "idle": (2.0, {(0, "rotation"): (np.array([0.0, 1.0, 2.0]), about(0, 14, 0))}),
+            "lie": (4.0, {(0, "rotation"): (np.array([0.0]), about(-160))})})
+        far, joint = validation.turned(model, "lie")
+        self.assertEqual(joint, "knee")
+        self.assertAlmostEqual(far, 174, delta=0.5)
+        self.assertEqual(validation.turned(model, "idle"), (0.0, ""))
 
     def test_what_has_no_ground_under_it_is_not_judged_on_it(self):
         self.assertEqual(self.faults("fly", None, deep=0.5, slides=0.5), "")

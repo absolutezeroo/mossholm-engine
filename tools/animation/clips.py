@@ -9,6 +9,7 @@ from . import behaviors, body_motion, clearance, foot_ik, foot_lock, gaits, seco
 from .skeleton import Rig, quaternion, turn
 
 KEYS = 32   # of a stride
+FOLDS = 158.0    # degrees a joint folds from how it stands, at most: well under a half turn, where the shortest way there changes side as the animal breathes
 SEESAW = 0.11   # how much higher one end of a back goes than the other, of its length
 
 
@@ -204,13 +205,26 @@ def planted(rig, tracks, length, free=()):
     return finished({**{b: said for b, said in tracks.items() if b not in legs}, **{b: said for b, said in held.items() if b in legs}})
 
 
-def settled(rig, tracks, length, asleep=False):
-    """One that lies: on its belly, its legs folded under it, none of it in the ground; one that `curls` keeps its legs as they are, drawn in."""
+def _folds(stands, low):
+    """How far the joint `low` may fold, in degrees: `stands` is how its animal stands."""
+    said = stands.get(low, {})
+    bent = [r[0] for _, r in said.get("rotation", ())] + [2 * math.degrees(math.atan2(q[0], q[3])) for _, q in said.get("quat", ())]
+    return max(((b + 180) % 360 - 180 for b in bent), default=0.0) - FOLDS
+
+
+def settled(rig, tracks, length, asleep=False, stands=None):
+    """One that lies: on its belly, its legs folded under it, none of it in the ground; one that `curls` keeps its legs as they are, drawn in.
+    `stands`: how it stands, from where its joints fold by no more than `FOLDS`."""
+    stands = stands or {}
     if rig.beast.gait.get("curls"):
         for leg in rig.legs:
             thigh = leg.bones()[0]
             tracks = {**tracks, thigh: {**tracks.get(thigh, {"rotation": [(0.0, (0.0, 0.0, 0.0)), (length, (0.0, 0.0, 0.0))]}),
                                         "position": [(0.0, (0.0, 1.0 * leg.long, 0.0)), (length, (0.0, 1.0 * leg.long, 0.0))]}}
+            bend, low = leg.bones()[1:3]
+            most = _folds(stands, low)
+            tracks = {**tracks, **{b: {**tracks[b], "rotation": [(t, (max(x, part * most), y, z)) for t, (x, y, z) in tracks[b]["rotation"]]}
+                                   for b, part in ((bend, 0.5), (low, 1.0)) if b in tracks}}
         return tracks
     tracks = clearance.laid(rig, tracks, length, asleep)
     legs = {b for leg in rig.legs for b in leg.bones()}
@@ -221,9 +235,10 @@ def settled(rig, tracks, length, asleep=False):
         if thigh not in tracks:
             continue
         aside = tracks[thigh]["rotation"][0][1][2]
+        most = _folds(stands, low)
         hangs, best = places[leg.parent], None
         for first in range(50, 131, 5):
-            for second in range(-174, -79, 6):
+            for second in np.arange(math.ceil(most), -79, 6):
                 # Its foot lies flat along the ground, or nearly.
                 turned = {thigh: turn(first, 0, aside), bend: turn(second / 2), low: turn(second), foot: turn(-50)}
                 at = rig.places({**pose, **{b: (r, None) for b, r in turned.items()}})
@@ -231,7 +246,7 @@ def settled(rig, tracks, length, asleep=False):
                 ring = np.abs((hangs[:3, :3] @ turned[thigh])[1])
                 top = at[thigh][1, 3] - ring[0] * leg.half[0] - ring[2] * leg.half[1]
                 sunk = max(0.0, 0.1 - min(sole, top, foot_ik.knee(leg, hangs, turned)))
-                cost = (round(sunk, 1), abs(first - 86) + 0.5 * abs(second + 164))
+                cost = (round(sunk, 1), abs(first - 86) + 0.5 * abs(second - max(most, -164)))
                 if best is None or cost < best[0]:
                     best = cost, first, second, sunk
         _, first, second, sunk = best

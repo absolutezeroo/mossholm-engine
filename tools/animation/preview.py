@@ -151,6 +151,7 @@ def measured(model, strides, gaits, long, free):
     for clip in model.clips:
         every = validation.walked(model, clip)
         m = validation.measures(model, clip, strides.get(clip), every, free.get(clip, ()))
+        m["turned"], m["turns"] = validation.turned(model, clip)
         gait = gaits.get(clip)
         wrong += validation.faults(clip, m, strides.get(clip), clip == "run", long, gait and gait.name)
         numbers[clip] = m, every[1]

@@ -29,6 +29,8 @@ from animation import preview, skeleton  # noqa: E402
 SCRAPES = {"paw": ("front_r",), "maul": ("front_r", "front_l"), "stomp": ("front_r", "front_l"), "rear": ("front_r", "front_l"), "scratch": ("leg_r", "leg_l")}
 # What is measured and is right of this animal: which rule, why, how far, of which part.
 EXCUSED = {name: (Excuse("into_the_ground", "the beard goes in the grass as the animal eats", most=0.1, at="beard"),) for name in ("goat", "ibex")}
+# It turns over in one plane, and stops short of a half turn on the same side all along.
+EXCUSED["otter"] = (Excuse("half_turn", "it lies on its back in the water, turned over by one side only", most=179.0, at="body"),)
 # These never come to the ground: what is under them is water or air.
 FLOATS = {"bat", "bee", "salmon", "trout", "sardine", "cave_fish", "jellyfish"}
 
@@ -50,7 +52,7 @@ def built(name):
             model.clips[clip] = long, {**rest, **tracks}
     legs = skeleton.Rig(beast).legs
     numbers, wrong = preview.measured(model, beast.moves.strides, beast.moves.gaits, legs[0].long if legs else 10.0, SCRAPES)
-    wrong = [f for f in wrong if not (name in FLOATS and f.rule in ("into_the_ground", "foot_slides"))]
+    wrong = [f for f in wrong if not (name in FLOATS and f.rule in ("into_the_ground", "foot_slides", "hangs_in_the_air"))]
     return beast, model, numbers, gallery.told(wrong, EXCUSED.get(name, ())), seen
 
 

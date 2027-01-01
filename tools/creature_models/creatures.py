@@ -579,16 +579,23 @@ def moves(beast, joint):
     made, own, fidgets, used = motion.lively(beast, down, before)
     rig, out = skeleton.Rig(beast), []
     for name, length, loops, tracks in made:
-        if name in STANDS and used:
-            tracks = motion.planted(rig, tracks, length, STANDS[name])
-        if name in ("lie", "sleep", "curl") and used and not beast.gait.get("frog"):
-            tracks = motion.settled(rig, tracks, length, name == "sleep")
+        rests = name in ("lie", "sleep", "curl")
+        # A bird that perches rests on its feet, its body let down between its knees.
+        perches = rests and bool(beast.gait.get("flight")) and not beast.gait["flight"].get("hangs")
+        if perches and used:
+            tracks = clearance.perched(rig, tracks, length, name == "sleep")
+        if (name in STANDS or perches) and used:
+            tracks = motion.planted(rig, tracks, length, STANDS.get(name, ()))
+        if rests and not perches and used and not beast.gait.get("frog"):
+            tracks = motion.settled(rig, tracks, length, name == "sleep", next((t for n, _, _, t in made if n == "idle"), None))
         if (not used or beast.gait.get("frog")) and name not in used and not beast.gait.get("digs") and name not in ("hide", "fly", "swim", "tread", "dabble", "climb", "cling", "drum", "hang", "glide"):
             tracks = clearance.over(rig, tracks, length)
         if used and name in ("rear", "paw", "stretch", "sniff", "graze", "maul", "stomp", "volley", "flick") or name == "idle":
             tracks = clearance.tails(rig, tracks, length)
             if name in ("graze", "sniff", "volley", "maul"):
                 tracks = clearance.heads(rig, tracks, length)
+        if (beast.gait.get("spider") or beast.gait.get("turtle")) and name in ("idle", "walk", "run", "graze"):
+            tracks = clearance.lowered(rig, tracks, length)
         if name == "sleep":
             tracks = {**tracks, **{b: {"position": [(0, at), (length, at)]} for b, at in beast.blinks.items()}}
         out.append((name, length, loops, tracks))

@@ -90,13 +90,31 @@ def heads(rig, tracks, length):
     return turned(rig, tracks, length, nod, boxes, 1, 60, 0.0)
 
 
+def lowered(rig, tracks, length):
+    """One whose legs are not led to the ground, a spider, a turtle: its body lower all along, until what is lowest of it touches."""
+    return raised(rig, tracks, length, corners(rig, rig.order), down=True)
+
+
+def raised(rig, tracks, length, boxes, down=False):
+    """`tracks` with its body higher all along, by what it takes for none of `boxes` to be in the ground; `down`: or lower."""
+    low = min(lowest(rig.places(posed(tracks, t)), boxes) for t in moments(length, tracks))
+    if low >= OVER and not down:
+        return tracks
+    body = tracks.get("body", {})
+    keys = body.get("position", [(0.0, (0.0, 0.0, 0.0)), (length, (0.0, 0.0, 0.0))])
+    return {**tracks, "body": {**body, "position": [(t, (v[0], v[1] + OVER - low, v[2])) for t, v in keys]}}
+
+
+def perched(rig, tracks, length, asleep=False):
+    """One that rests on its feet: its tail carried over the ground, its body as low as its wings let it, its head as `rested` has it."""
+    tracks = rested(rig, tails(rig, tracks, length), length, asleep)
+    legs = {b for leg in rig.legs for b in leg.bones()}
+    return raised(rig, tracks, length, corners(rig, [b for b in rig.order if b not in legs]))
+
+
 def laid(rig, tracks, length, asleep=False):
     """One that lies, on its belly, its tail and its head on the ground beside it."""
-    low = min(lowest(rig.places(posed(tracks, t)), body_of(rig)) for t in moments(length, tracks))
-    if low < OVER:
-        body = tracks.get("body", {})
-        keys = body.get("position", [(0.0, (0.0, 0.0, 0.0)), (length, (0.0, 0.0, 0.0))])
-        tracks = {**tracks, "body": {**body, "position": [(t, (v[0], v[1] + OVER - low, v[2])) for t, v in keys]}}
+    tracks = raised(rig, tracks, length, body_of(rig))
     tracks = tails(rig, tracks, length)
     tracks = rested(rig, tracks, length, asleep)
     return over(rig, tracks, length, without={b for leg in rig.legs for b in leg.bones()} | set(TAILS))
