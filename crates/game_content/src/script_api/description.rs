@@ -94,6 +94,11 @@ const IMPROVE: &str = "Improves the stack in a slot: one level more than it has,
      has excludes it, or when it has as high a level already. Made with every command about \
      items and fluids of its handler or not at all, as `set_data`: what is taken for it is \
      taken only if it is done.";
+const MEND: &str = "Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same \
+     stack, with what mods keep on it. Refused when it has all its uses, or when its item never \
+     wears. Made with every command about items and fluids of its handler or not at all, as \
+     `set_data`: what is taken for it is taken only if it is done.";
+const USES: Field = field("uses", Kind::Count, "How many, 1 to 65535.");
 const IMPROVEMENT: Field = field("name", Kind::Text, "The improvement, `pack:name`.");
 const LEVEL: Field = Field {
     name: "level",
@@ -824,6 +829,11 @@ pub const API: &[Module] = &[
                 takes: &[PLAYER, SLOT, IMPROVEMENT, LEVEL],
             },
             Command {
+                name: "mend",
+                doc: MEND,
+                takes: &[PLAYER, SLOT, USES],
+            },
+            Command {
                 name: "craft",
                 doc: CRAFT,
                 takes: &[PLAYER, RECIPE, TIMES],
@@ -1048,6 +1058,11 @@ pub const API: &[Module] = &[
                 name: "improve",
                 doc: IMPROVE,
                 takes: &[AT, SLOT, IMPROVEMENT, LEVEL],
+            },
+            Command {
+                name: "mend",
+                doc: MEND,
+                takes: &[AT, SLOT, USES],
             },
             Command {
                 name: "craft",

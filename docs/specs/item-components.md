@@ -177,8 +177,8 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
   and one of what mends it, in any order. So the book shows it, blocks that work may do it, and another pack
   `replaces` it. Two of the same kind are joined by naming the item itself: the first worn one is mended, the other
   is used up. A recipe may also say it by hand: `(item: "ns:pick", keeps_data: true, mends: 25)`.
-- `/repair [percent]`, a cheat, mends what is in the hand. To come: `items.mend(player, slot, uses)` and
-  `containers.mend(at, slot, uses)` for the scripts.
+- `/repair [percent]`, a cheat, mends what is in the hand; `items.mend(player, slot, uses)` and `containers.mend(at, slot, uses)`
+  are the scripts' (written 2027-01-01), made with what the same handler takes for it, or not at all.
 - A new operation, `ItemOp::Mend { from, wear, to }`, checked against the wear it expects as `Wear` is.
 
 | Case | What happens |

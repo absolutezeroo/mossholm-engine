@@ -15,7 +15,9 @@ use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
 use super::broken::ItemsBroken;
-use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData};
+use super::{
+    Changes, Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot, StackData,
+};
 use crate::edit::{
     AskingHand, BlockStock, FrameEdits, Gives, InUse, ToolStock, UseStock, WorkCost, Worked,
 };
@@ -442,6 +444,43 @@ fn a_tool_loses_a_use_at_a_time_and_waits_worn_out_to_be_mended() {
     assert_eq!(give(&mut app, player, BLOCK, 1), Ok(1));
     wear(&mut app, player, BLOCK, 0);
     assert_eq!(recorded(&app).len(), before + 1, "the give alone");
+}
+
+/// With what is taken for it, or not at all; never more uses than it lost.
+#[test]
+fn a_script_mends_what_wears_and_has_lost_uses() {
+    let (mut app, player) = app(3);
+    assert_eq!(give(&mut app, player, AXE, 2), Ok(2));
+    assert_eq!(give(&mut app, player, BLOCK, 5), Ok(5));
+    for _ in 0..4 {
+        wear(&mut app, player, AXE, 0);
+    }
+    // One block of the third slot, then the uses.
+    let mut mend = |slot: u16, uses: u32| {
+        app.world_mut()
+            .run_system_once(move |mut system: ItemSystem<'_, '_>| {
+                let mut changes = Changes::default();
+                system.take_slot(&mut changes, player, 2, 1)?;
+                system.mend(&mut changes, player, slot, uses)?;
+                system.commit(&mut changes)
+            })
+            .unwrap()
+    };
+    assert_eq!(mend(0, 3), Ok(()));
+    assert_eq!(mend(0, 65_535), Ok(()));
+    assert_eq!(mend(0, 1), Err("it has all its uses"));
+    assert_eq!(mend(1, 1), Err("it has all its uses"));
+    assert_eq!(mend(2, 1), Err("it never wears"));
+    assert_eq!(mend(9, 1), Err("the slot is empty"));
+    assert_eq!(worn(&app, player), [(0, 0), (1, 0), (2, 0)]);
+    assert_eq!(held(&app, player)[2].2, 3, "two were paid, no more");
+    let mended: Vec<_> = (recorded(&app).iter())
+        .filter_map(|op| match *op {
+            ItemOp::Mend { wear, to, .. } => Some((wear, to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(mended, [(4, 1), (1, 0)]);
 }
 
 /// The engine pack and a pack `m` of these item files.

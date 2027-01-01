@@ -422,6 +422,7 @@ fn bounded(command: &Command) -> bool {
         Command::FluidsTake(take) => name(&take.fluid),
         Command::FluidsMove(_) => true,
         // Slots and counts are the server's to judge.
+        Command::ItemsMend(_) | Command::ContainersMend(_) => true,
         Command::ItemsPutInside(_)
         | Command::ItemsTakeInside(_)
         | Command::ContainersPutInside(_)
@@ -493,7 +494,7 @@ pub(crate) fn opens(command: &Command) -> bool {
 }
 
 /// Whether `command` makes the server take its call's commands together: it opens a transaction,
-/// or writes what mods keep on stacks or blocks. None is made of an action being decided.
+/// or writes what mods keep on stacks or blocks, or mends one. None is made of an action being decided.
 #[must_use]
 pub fn made_together(command: &Command) -> bool {
     match command {
@@ -503,6 +504,8 @@ pub fn made_together(command: &Command) -> bool {
         }
         // What improves a stack is kept with the data: what is taken for it goes with it.
         Command::ItemsImprove(_) | Command::ContainersImprove(_) => true,
+        // What is taken to mend goes with it too.
+        Command::ItemsMend(_) | Command::ContainersMend(_) => true,
         // A tooltip is kept with the data.
         Command::ItemsSetLabel(_) | Command::ContainersSetLabel(_) | Command::BlocksSetLabel(_) => {
             true

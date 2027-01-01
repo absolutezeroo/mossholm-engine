@@ -65,6 +65,19 @@ pub(crate) enum NotMended {
     Whole,
 }
 
+impl NotMended {
+    /// In words, for a script.
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::NotSaving => "the world saves nothing now",
+            Self::NoInventory => "the player is gone",
+            Self::Nothing => "the slot is empty",
+            Self::NeverWears => "it never wears",
+            Self::Whole => "it has all its uses",
+        }
+    }
+}
+
 /// Why a stack was not improved.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum NotBettered {
@@ -532,37 +545,57 @@ impl ItemSystem<'_, '_> {
         if !self.saves.accepts_edits() {
             return Err(NotMended::NotSaving);
         }
+        let items = self.items.as_ref().ok_or(NotMended::NeverWears)?;
         let (session, mut inventory) =
             (self.players.get_mut(player)).map_err(|_| NotMended::NoInventory)?;
-        let held = inventory.get(slot).ok_or(NotMended::Nothing)?;
-        let max = (self.items.as_ref())
-            .and_then(|items| items.get(items.id_of(&held.name)?)?.uses())
-            // Stacked before its type had uses: wear is of one.
-            .filter(|_| held.quantity == NonZeroU16::MIN)
-            .ok_or(NotMended::NeverWears)?;
-        if held.wear == 0 {
-            return Err(NotMended::Whole);
-        }
-        let name = held.name.clone();
-        let op = ItemOp::Mend {
-            from: SavedStack {
-                item: held.item,
-                at: ItemSlot {
-                    owner: ItemOwner::Player(session.player),
-                    slot,
-                },
-                quantity: held.quantity,
-            },
-            wear: held.wear,
-            to: mended(held.wear, max, percent),
+        let at = ItemSlot {
+            owner: ItemOwner::Player(session.player),
+            slot,
         };
+        let (op, uses) = mend_at(&inventory, at, items, |wear, max| {
+            mended(wear, max, percent)
+        })?;
         if !self.saves.record_item_op(op.clone()) {
             return Err(NotMended::NotSaving);
         }
         actions::apply(&mut inventory, &op);
         inventory.revision = inventory.revision.wrapping_add(1);
-        let left = inventory.get(slot).map_or(0, |held| held.wear);
-        Ok((name, max.saturating_sub(left)))
+        let name = (inventory.get(slot)).map_or_else(String::new, |held| held.name.clone());
+        Ok((name, uses))
+    }
+
+    /// Gives back `uses` uses to what is in `slot` of `player`, with what else `changes` does, all of it or nothing.
+    pub(crate) fn mend(
+        &self,
+        changes: &mut Changes,
+        player: Entity,
+        slot: u16,
+        uses: u32,
+    ) -> Result<(), &'static str> {
+        let (owner, inventory) = self.copy(changes, player)?;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(owner),
+            slot,
+        };
+        let items = self.items.as_ref().ok_or("the server has no items")?;
+        let op = mend_by(inventory, at, items, uses)?;
+        changes.ops.push(op);
+        Ok(())
+    }
+
+    /// The same of the stack of a container in `slot`, as [`Self::set_data_in`].
+    pub(crate) fn mend_in(
+        &self,
+        changes: &mut Changes,
+        in_: ContainerSlots<'_>,
+        slot: u16,
+        uses: u32,
+    ) -> Result<(), &'static str> {
+        let at = container_slot(&in_, slot)?;
+        let items = self.items.as_ref().ok_or("the server has no items")?;
+        let op = mend_by(in_.inventory, at, items, uses)?;
+        changes.ops.push(op);
+        Ok(())
     }
 
     /// What `held` carries comes to.
@@ -1527,6 +1560,47 @@ fn write_data(
     };
     actions::apply(inventory, &op);
     Ok(Some(op))
+}
+
+/// What mends the stack at `at`, `to` giving the uses it will have lost of those it has lost and of the most it takes;
+/// and the uses it has then.
+fn mend_at(
+    inventory: &Inventory,
+    at: ItemSlot,
+    items: &ItemRegistry,
+    to: impl FnOnce(u16, u16) -> u16,
+) -> Result<(ItemOp, u16), NotMended> {
+    let from = stack_at(inventory, at).map_err(|_| NotMended::Nothing)?;
+    let held = inventory.get(at.slot).ok_or(NotMended::Nothing)?;
+    let max = (items.id_of(&held.name))
+        .and_then(|id| items.get(id)?.uses())
+        // Stacked before its type had uses: wear is of one.
+        .filter(|_| held.quantity == NonZeroU16::MIN)
+        .ok_or(NotMended::NeverWears)?;
+    if held.wear == 0 {
+        return Err(NotMended::Whole);
+    }
+    let to = to(held.wear, max);
+    let wear = held.wear;
+    Ok((ItemOp::Mend { from, wear, to }, max.saturating_sub(to)))
+}
+
+/// Gives back `uses` uses to the stack at `at`: the operation, done on `inventory`.
+fn mend_by(
+    inventory: &mut Inventory,
+    at: ItemSlot,
+    items: &ItemRegistry,
+    uses: u32,
+) -> Result<ItemOp, &'static str> {
+    let back = u16::try_from(uses).unwrap_or(u16::MAX);
+    if back == 0 {
+        return Err("no uses to give back");
+    }
+    // A pack may have lowered the most it takes since: it never has more than that left to give back.
+    let to = |wear: u16, max: u16| wear.min(max).saturating_sub(back);
+    let (op, _) = mend_at(inventory, at, items, to).map_err(NotMended::why)?;
+    actions::apply(inventory, &op);
+    Ok(op)
 }
 
 /// What gives the stack at `at` the improvement `name` at a level, one more than it has for none, 0 taking it away, within

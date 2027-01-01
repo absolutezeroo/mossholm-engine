@@ -1495,6 +1495,15 @@ int items_improve(lua_State* L) {
     return 0;
 }
 
+int items_mend(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_MEND);
+    out.val.items_mend.player = player(L, 1);
+    out.val.items_mend.slot = slot_number(L, 2);
+    out.val.items_mend.uses = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a number of uses"));
+    asked.push_back(out);
+    return 0;
+}
+
 int items_take(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_TAKE);
     out.val.items_take.player = player(L, 1);
@@ -2079,6 +2088,15 @@ int containers_improve(lua_State* L) {
     out.val.containers_improve.at = position(L, 1);
     out.val.containers_improve.slot = slot_number(L, 2);
     out.val.containers_improve.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_mend(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_MEND);
+    out.val.containers_mend.at = position(L, 1);
+    out.val.containers_mend.slot = slot_number(L, 2);
+    out.val.containers_mend.uses = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a number of uses"));
     asked.push_back(out);
     return 0;
 }
@@ -2821,6 +2839,7 @@ const std::vector<Module>& modules() {
           {"set_data", items_set_data},
           {"improvements", items_improvements},
           {"improve", items_improve},
+          {"mend", items_mend},
           {"craft", items_craft},
           {"set_label", items_set_label},
           {"worn", items_worn},
@@ -2848,6 +2867,7 @@ const std::vector<Module>& modules() {
           {"set_data", containers_set_data},
           {"improvements", containers_improvements},
           {"improve", containers_improve},
+          {"mend", containers_mend},
           {"craft", containers_craft},
           {"set_label", containers_set_label},
           {"inside", containers_inside},

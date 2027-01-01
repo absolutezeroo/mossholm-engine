@@ -62,7 +62,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed`, `items.on_released` (with its power) and `items.on_crafted`, data with `items.set_data`.
-  None reads what an item's file says, its tools and where it is placed (`MS-20`).
+  They mend with `items.mend` and `containers.mend`. None reads what an item's file says, its tools and where it is placed (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Joined**: two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each

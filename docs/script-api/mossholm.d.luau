@@ -943,6 +943,8 @@ declare items: {
 	set_data: (player: Player, slot: number, value: Value?) -> (),
 	--- Improves the stack in a slot: one level more than it has, or the level said, 0 taking the improvement away. Refused when the improvement is not for that item, when what it has excludes it, or when it has as high a level already. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
 	improve: (player: Player, slot: number, name: string, level: number?) -> (),
+	--- Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same stack, with what mods keep on it. Refused when it has all its uses, or when its item never wears. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
+	mend: (player: Player, slot: number, uses: number) -> (),
 	--- Takes what the recipe takes anywhere in it and puts there what it gives: all of it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The kind of place the recipe is made at is not asked for.
 	craft: (player: Player, recipe: string, times: number) -> (),
 	--- Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.
@@ -997,6 +999,8 @@ declare containers: {
 	set_data: (at: Pos, slot: number, value: Value?) -> (),
 	--- Improves the stack in a slot: one level more than it has, or the level said, 0 taking the improvement away. Refused when the improvement is not for that item, when what it has excludes it, or when it has as high a level already. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
 	improve: (at: Pos, slot: number, name: string, level: number?) -> (),
+	--- Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same stack, with what mods keep on it. Refused when it has all its uses, or when its item never wears. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
+	mend: (at: Pos, slot: number, uses: number) -> (),
 	--- Takes what the recipe takes anywhere in it and puts there what it gives: all of it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The kind of place the recipe is made at is not asked for.
 	craft: (at: Pos, recipe: string, times: number) -> (),
 	--- Shows lines and a bar on the tooltip of the stack in a slot: what this mod shows there, kept with its data and replaced whole; `nil` lines and no bar take it away. Stacks whose tooltips differ do not stack.

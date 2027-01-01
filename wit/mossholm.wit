@@ -510,6 +510,15 @@ interface types {
         /// The level, from 0 to 100; none for one more.
         level: option<u32>,
     }
+    /// Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same stack, with what mods keep on it. Refused when it has all its uses, or when its item never wears. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
+    record items-mend-command {
+        /// The player.
+        player: player,
+        /// The slot, from 1.
+        slot: u32,
+        /// How many, 1 to 65535.
+        uses: u32,
+    }
     /// Takes what the recipe takes anywhere in it and puts there what it gives: all of it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The kind of place the recipe is made at is not asked for.
     record items-craft-command {
         /// The player.
@@ -687,6 +696,15 @@ interface types {
         name: string,
         /// The level, from 0 to 100; none for one more.
         level: option<u32>,
+    }
+    /// Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same stack, with what mods keep on it. Refused when it has all its uses, or when its item never wears. Made with every command about items and fluids of its handler or not at all, as `set_data`: what is taken for it is taken only if it is done.
+    record containers-mend-command {
+        /// The block's cell.
+        at: pos,
+        /// The slot, from 1.
+        slot: u32,
+        /// How many, 1 to 65535.
+        uses: u32,
     }
     /// Takes what the recipe takes anywhere in it and puts there what it gives: all of it, or nothing. Stacks with data are left alone, but by an ingredient that keeps data. The kind of place the recipe is made at is not asked for.
     record containers-craft-command {
@@ -1655,6 +1673,7 @@ interface types {
         items-take-slot(items-take-slot-command),
         items-set-data(items-set-data-command),
         items-improve(items-improve-command),
+        items-mend(items-mend-command),
         items-craft(items-craft-command),
         items-set-label(items-set-label-command),
         items-put-inside(items-put-inside-command),
@@ -1668,6 +1687,7 @@ interface types {
         containers-take-slot(containers-take-slot-command),
         containers-set-data(containers-set-data-command),
         containers-improve(containers-improve-command),
+        containers-mend(containers-mend-command),
         containers-craft(containers-craft-command),
         containers-set-label(containers-set-label-command),
         containers-put-inside(containers-put-inside-command),

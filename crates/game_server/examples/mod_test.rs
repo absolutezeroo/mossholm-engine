@@ -1122,6 +1122,8 @@ fn name(command: &Command) -> &'static str {
         Command::ContainersSetData(_) => "containers.set_data",
         Command::ItemsImprove(_) => "items.improve",
         Command::ContainersImprove(_) => "containers.improve",
+        Command::ItemsMend(_) => "items.mend",
+        Command::ContainersMend(_) => "containers.mend",
         Command::BlocksSetData(_) => "blocks.set_data",
         Command::BlocksSetLabel(_) => "blocks.set_label",
         Command::ItemsSetLabel(_) => "items.set_label",

@@ -548,7 +548,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-27 | No script is asked before a player draws or throws an item, nor before a flight strikes (`flights/shoot.rs`, `flights/way.rs`): no quiver that only its owner shoots from, no flight that a mod lets through. `creatures.on_harming` is not asked for a flight either. What is thrown carries no data that a script reads where it ends | Open |
 | MS-28 | An improved stack looks as any other where it lies, flies or is worn, and a creature neither strikes nor yields by what an item carries (`creatures/yields.rs` gives `more: 0`): no better wool from improved shears, no glow on an improved helmet (`inventory/improved.rs`, ADR 0107) | Open |
 | MS-29 | No script lists the improvements there are, nor reads what one is on, its levels or what it excludes: a mod's table that offers one at random knows only those it names itself, and learns that one does not go on an item by being refused (`server.on_refused`). A grid that would be refused shows nothing and does not say why, and a block that works alone waits without a word on what its recipe can improve no more, no other recipe being tried | Open |
-| MS-30 | No script hears that a stack was improved by another mod's script or by `/improve`, nor is asked before (`ItemSystem::improve`): a quest "improve an item once" knows only the crafts (`items.on_crafted`) | Open |
+| MS-30 | No script hears that a stack was improved or mended by another mod's script or by `/improve`, nor is asked before (`ItemSystem::improve`): a quest "improve an item once" knows only the crafts (`items.on_crafted`) | Open |
 
 ## Later (measured need first)
 

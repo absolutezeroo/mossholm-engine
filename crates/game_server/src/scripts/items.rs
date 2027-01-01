@@ -140,6 +140,20 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                     })
                     .map_err(str::to_owned)
             }
+            Command::ItemsMend(mend) => {
+                let player = (self.present.entity(mend.player)).ok_or("the player left")?;
+                let slot = from_one(mend.slot)?;
+                (self.inventories.mend(changes, player, slot, mend.uses)).map_err(str::to_owned)
+            }
+            Command::ContainersMend(mend) => {
+                let slot = from_one(mend.slot)?;
+                let inventories = &*self.inventories;
+                (self.containers)
+                    .with(cell(mend.at), self.world, changes, |in_, changes| {
+                        inventories.mend_in(changes, in_, slot, mend.uses)
+                    })
+                    .map_err(str::to_owned)
+            }
             Command::ContainersGive(give) => {
                 let kind = self.kind(&give.item)?;
                 let label = label_bytes(&give.lines, give.bar)?;

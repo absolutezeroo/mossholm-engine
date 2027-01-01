@@ -687,6 +687,8 @@ pub(super) fn run_scripts(
                 | Command::ItemsSetData(_)
                 | Command::ItemsImprove(_)
                 | Command::ContainersImprove(_)
+                | Command::ItemsMend(_)
+                | Command::ContainersMend(_)
                 | Command::ItemsSetLabel(_)
                 | Command::ContainersSetLabel(_)
                 | Command::ContainersGive(_)

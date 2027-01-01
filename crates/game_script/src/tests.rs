@@ -3294,6 +3294,36 @@ fn a_script_reads_what_improves_a_stack_and_asks_for_more() {
 }
 
 #[test]
+fn a_script_asks_to_mend_a_stack() {
+    let mut host = loaded(
+        "blocks.on_broken(function(event)
+            items.mend(event.player, 3, 20)
+            containers.mend({ x = 1, y = 2, z = 3 }, 2, 65535)
+        end)",
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert!(
+        matches!(
+            asked[..],
+            [Command::ItemsMend(one), Command::ContainersMend(other)]
+                if (one.player, one.slot, one.uses) == (7, 3, 20) && (other.slot, other.uses) == (2, 65535)
+        ),
+        "{asked:?}"
+    );
+    for source in [
+        "items.mend(event.player, 3)",
+        "items.mend(event.player, 3, 0)",
+        "items.mend(event.player, 3, 65536)",
+        "items.mend(event.player, 3, 1.5)",
+    ] {
+        failure_of(source);
+    }
+}
+
+#[test]
 fn a_script_reads_and_moves_what_a_stack_holds() {
     let mut host = loaded(
         r#"blocks.on_broken(function(event)

@@ -49,6 +49,10 @@ const COMMANDS: &[(&str, &str)] = &[
         "player=7 name=ns:a stacks holds=7 together",
     ),
     (
+        "items.mend(p, 1, 2)",
+        "player=7 count=2 stacks holds=7 together",
+    ),
+    (
         r#"items.craft(p, "ns:a", 2)"#,
         "player=7 name=ns:a count=2 cost=16 stacks holds=7",
     ),
@@ -79,6 +83,10 @@ const COMMANDS: &[(&str, &str)] = &[
     (
         r#"containers.improve(at, 1, "ns:a")"#,
         "at=1,2,3 name=ns:a stacks together",
+    ),
+    (
+        "containers.mend(at, 1, 2)",
+        "at=1,2,3 count=2 stacks together",
     ),
     (
         r#"containers.craft(at, "ns:a", 2)"#,
