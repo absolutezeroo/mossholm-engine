@@ -29,7 +29,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::creature::CreatureIndex;
 use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
-use crate::request::Envelope;
+use crate::request::{Carried, Envelope, Renaming};
 use crate::{
     ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, OwedChunk, Reply, Request,
     RequestId, SendError,
@@ -250,6 +250,23 @@ impl DbClient {
         match self.call_blocking(Request::ReleaseTimed { at })? {
             Outcome::ReleasedTimed => Ok(()),
             other => Err(unexpected("ReleasedTimed", &other)),
+        }
+    }
+
+    /// What each stack carries that has one of `all` in it, each stack once (start-up).
+    pub fn carrying_blocking(&mut self, all: Vec<Vec<u8>>) -> Result<Vec<Carried>, DbError> {
+        match self.call_blocking(Request::Carrying(all))? {
+            Outcome::Carrying(carried) => Ok(carried),
+            other => Err(unexpected("Carrying", &other)),
+        }
+    }
+
+    /// Writes names, and what carries some, otherwise, all or none: how many rows changed (start-up, before anything is
+    /// read by its name).
+    pub fn rename_blocking(&mut self, renaming: Renaming) -> Result<u64, DbError> {
+        match self.call_blocking(Request::Rename(renaming))? {
+            Outcome::Renamed(changed) => Ok(changed),
+            other => Err(unexpected("Renamed", &other)),
         }
     }
 

@@ -44,8 +44,10 @@ fn main() -> anyhow::Result<()> {
     let check = game_server::missing_content::check_world(&world, &content)
         .with_context(|| format!("checking {}", world.display()))?;
     print!("{}", check.to_text());
-    let stacks = game_server::missing_content::check_stacks(&world, &worldgen.content.items)
-        .with_context(|| format!("reading the stacks of {}", world.display()))?;
+    let content = &worldgen.content;
+    let stacks =
+        game_server::missing_content::check_stacks(&world, &content.items, &content.renames)
+            .with_context(|| format!("reading the stacks of {}", world.display()))?;
     print!("{}", stacks.to_text());
     if check.needs_action() {
         bail!("{}: action needed", world.display());

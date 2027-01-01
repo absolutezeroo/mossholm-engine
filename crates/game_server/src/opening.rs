@@ -9,6 +9,7 @@ mod database;
 pub(crate) mod missing_content;
 mod new_land;
 mod prefill;
+mod renamed;
 #[cfg(any(test, feature = "load_test"))]
 mod scatter;
 mod scene;

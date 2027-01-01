@@ -21,6 +21,7 @@ mod items;
 mod mod_data;
 mod permissions;
 mod players;
+mod rename;
 pub(crate) mod rewrite;
 mod tick;
 
@@ -151,6 +152,8 @@ impl Database {
                 self.chunk_keys(after, limit).await.map(Outcome::ChunkKeys)
             }
             Request::Rewrite(rewrite) => self.rewrite(&rewrite).await.map(Outcome::Rewritten),
+            Request::Carrying(all) => self.carrying(&all).await.map(Outcome::Carrying),
+            Request::Rename(renaming) => self.rename(&renaming).await.map(Outcome::Renamed),
             Request::ModData => mod_data::load(&self.writer).await.map(Outcome::ModData),
             Request::ReserveItemIds { count } => items::reserve(&self.writer, count)
                 .await

@@ -46,6 +46,16 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 
 `src/pack_rules.rs`, `src/pack_rules/`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
 
+### Former names
+
+`src/renamed.rs`, `src/pack_rules/renamed.rs` (ADR 0023). `former_names` of `pack.ron` says what the pack's things were called, for
+each kind of thing that a world keeps by name (`NameKind`); `load_renames`, a step of `settle`, holds them against all that the packs
+have and adds what follows of itself: the names under each of the pack's `former_ids`, and for the item of a block the `aliases` of
+that block. What comes out (`Renames`) has no name of today among the former ones, so no order matters. The server rewrites the
+world with it once (`game_server` `opening/renamed.rs`); nothing else looks a former name up, but who reads a file that is never
+written again (`world.ron`) or a world that is not opened (`world-check`). A new thing that a world keeps by name is a `NameKind`
+more: the `match`es then ask for the rest. Tests `src/pack_rules/renamed/tests.rs`.
+
 ### Shipped packs and test support
 
 The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` (game pack, ADR 0039) are tested as is: they must always load. `test_support` (feature `test-support`, dev-dependencies only) reads them from the repository for the tests, benches and examples of every crate, each folder once per process: `ENGINE_DIR` and `ENGINE_MANIFEST` the engine pack (also the manifest of synthetic registries: `load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)`, names `mossholm:x`), `ENGINE_BLOCK_FILES` (air), `GAME_PACK_ID`, `GAME_DIR`, `GAME_MANIFEST`, `GAME_BLOCK_FILES`, `GAME_APPEARANCE_FILES`, `GAME_ITEM_FILES`, `GAME_FAMILY_FILES`, `GAME_TEXTURE_FILES` and `GAME_TEXTURE_META_FILES` are the folders' files, so a block added to a pack changes no Rust file (audit 2, MODULARITE-05); `shipped()`, `shipped_registry()`, `shipped_with(game block files)` and `game_looks()` load them as the server does. Only test code names the game pack. Tests that pin ids (worldgen golden hashes) build their own registry, so adding a block never moves them.

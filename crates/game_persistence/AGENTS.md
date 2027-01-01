@@ -57,7 +57,8 @@ chunk_loads` and `--bench chunk_commits`.
 ## Tick commits and the journal (INV-28, INV-29)
 
 - Chunk, sky, surface, timed-cell, player and permission rows are written only through
-  `Request::CommitTick(TickBatch)` (and, before the app runs, `Request::Rewrite`, ADR 0037): one
+  `Request::CommitTick(TickBatch)` (and, before the app runs, `Request::Rewrite`, ADR 0037, and `Request::Rename` for the names
+  that packs gave up, ADR 0023: a new column that holds a name of a pack gets its line there): one
   transaction per tick, the batch checked first
   (`DbError::InvalidBatch`). Any failure rolls the whole tick back; one of the disk or of a lock is
   tried again, the same batch, for `commit_retry` (never after a failed sync); any other, or one
@@ -111,4 +112,4 @@ chunk_loads` and `--bench chunk_commits`.
 | Chunk and player loads | `src/writer/load.rs`, `src/writer/load/` | Chunks; Players and permissions |
 | Items: operations, ledger, id blocks | `src/item.rs`, `src/item/`, `src/database/items.rs` | Items |
 | Players, identities, roles, grants | `src/player.rs`, `src/permission.rs`, `src/database/players.rs`, `src/database/permissions.rs` | Players and permissions |
-| Probe, backups, content-removal rewrites | `src/probe.rs`, `src/probe/backup.rs`, `src/database/rewrite.rs` | Probe, backups and rewrites |
+| Probe, backups, content-removal rewrites, renames | `src/probe.rs`, `src/probe/backup.rs`, `src/database/rewrite.rs`, `src/database/rename.rs` | Probe, backups and rewrites |

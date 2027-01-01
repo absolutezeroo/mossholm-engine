@@ -629,6 +629,48 @@ fn the_mode_players_start_in_is_chosen_once() {
     assert_eq!(gone.mode_among(&ModeTable::default()), None);
 }
 
+/// The mode a world was made with is found under the name it has today, asked for or not, its file left as it was; so is one
+/// whose pack was renamed as well.
+#[test]
+fn a_world_keeps_its_mode_when_it_is_renamed() {
+    let temp = TempDir::new("world", "mode-renamed");
+    let (registry, mut pack) = shipped_content();
+    pack.content.modes = modes();
+    let open = |pack: &PackWorldgen, mode: Option<&str>| {
+        open_or_create(&WorldRequest {
+            worlds_dir: &temp.0,
+            name: NAME,
+            display_name: None,
+            existing_only: false,
+            seed: &default_seed(1),
+            allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
+            on_death: &Sourced::new(None, ConfigOrigin::Default),
+            mode: &Sourced::new(mode.map(str::to_owned), ConfigOrigin::file("server.ron")),
+            pack,
+            registry: &registry,
+            now_utc: NOW.to_owned(),
+        })
+    };
+    drop(open(&pack, Some("a:free")).unwrap());
+    let written = fs::read_to_string(world_file(&temp.0)).unwrap();
+
+    for (today, short) in [("a:unbound", "unbound"), ("b:open", "open")] {
+        let named = vec![
+            ("a:plain".to_owned(), ModeRules::default()),
+            (today.to_owned(), ModeRules::default()),
+        ];
+        pack.content.modes = ModeTable::new(named, Some(0)).unwrap();
+        let renamed = [(NameKind::Mode, "a:free".to_owned(), today.to_owned())];
+        pack.content.renames = renamed.into_iter().collect();
+        for asked in [None, Some(short)] {
+            let meta = open(&pack, asked).unwrap().meta;
+            assert_eq!(meta.mode.as_deref(), Some(today));
+            assert_eq!(meta.mode_among(&pack.content.modes), Some(1));
+        }
+    }
+    assert_eq!(fs::read_to_string(world_file(&temp.0)).unwrap(), written);
+}
+
 /// ADR 0039: a world made before the engine/game split (`world.ron` format 1 or 2,
 /// no `game_pack`) is refused by its own mismatch, which says to delete it, and is left as it
 /// is; the list says the same.
