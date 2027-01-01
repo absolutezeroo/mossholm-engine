@@ -264,9 +264,24 @@ models of `tools/plants/flora.py`:
 
 ## Blocks
 
-Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`: `<wood>_planks.png`, `<wood>_log_side.png`
-and `<wood>_log_top.png` of the eight woods; by `art/rocks.py`: `stone.png`, `andesite.png`, `diorite.png`, `granite.png`, `calcite.png`
-and `tuff.png`, and the coal, iron, copper and gold ore of each.
+Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pixel_art/art/woods.py`, each by its name, which
+`cargo xtask dist --check` looks for:
+- `acacia_planks.png`, `acacia_log_side.png`, `acacia_log_top.png`
+- `birch_planks.png`, `birch_log_side.png`, `birch_log_top.png`
+- `cherry_planks.png`, `cherry_log_side.png`, `cherry_log_top.png`
+- `dark_oak_planks.png`, `dark_oak_log_side.png`, `dark_oak_log_top.png`
+- `jungle_planks.png`, `jungle_log_side.png`, `jungle_log_top.png`
+- `mangrove_planks.png`, `mangrove_log_side.png`, `mangrove_log_top.png`
+- `oak_planks.png`, `oak_log_side.png`, `oak_log_top.png`
+- `spruce_planks.png`, `spruce_log_side.png`, `spruce_log_top.png`
+
+And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it:
+- `stone.png`, `coal_ore.png`, `iron_ore.png`, `copper_ore.png`, `gold_ore.png`
+- `andesite.png`, `andesite_coal_ore.png`, `andesite_iron_ore.png`, `andesite_copper_ore.png`, `andesite_gold_ore.png`
+- `diorite.png`, `diorite_coal_ore.png`, `diorite_iron_ore.png`, `diorite_copper_ore.png`, `diorite_gold_ore.png`
+- `granite.png`, `granite_coal_ore.png`, `granite_iron_ore.png`, `granite_copper_ore.png`, `granite_gold_ore.png`
+- `calcite.png`, `calcite_coal_ore.png`, `calcite_iron_ore.png`, `calcite_copper_ore.png`, `calcite_gold_ore.png`
+- `tuff.png`, `tuff_coal_ore.png`, `tuff_iron_ore.png`, `tuff_copper_ore.png`, `tuff_gold_ore.png`
 
 ## Creatures
 

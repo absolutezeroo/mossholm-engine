@@ -162,8 +162,11 @@ fn rivers_of_the_heights_stand_still() {
     let falling = most(&|reach| reach.from.level - reach.to.level);
     let level = |parts: i32| parts.div_euclid(LEVEL_PARTS);
     let uplifts: Vec<f32> = raised.iter().map(raised_by).collect();
-    let count = uplifts.iter().filter(|&&by| by > 20.0).count();
-    assert!(count > REACHES / 2, "raised by {uplifts:?}");
+    // Not by how much: courses go round the crests, and few begin in the middle of a massif.
+    assert!(
+        uplifts.len() == REACHES && uplifts.iter().all(|&by| by > 0.0),
+        "raised by {uplifts:?}"
+    );
     for (place, reaches) in [("high", highest), ("raised", raised), ("falling", falling)] {
         let mut wet = 0;
         for reach in reaches {

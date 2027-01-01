@@ -4,16 +4,17 @@
 
 | Item | State |
 |---|---|
-| CQ-11 | Two of the three failures mended; the rivers of the heights wait for the owner (below). `tools/ci/errors.py` marks what the run before had already |
-| CQ-12 | (a) in `AGENTS.md`. (b) and (c) written as a patch of `ci.yml`, which the protection of that file leaves to the owner to apply |
-| CQ-14 | In `cargo xtask all`. Its part in the CI is in the same patch |
+| CQ-11 | The three failures mended, to be confirmed by a run; the rivers of the heights are told below. `tools/ci/errors.py` marks what the run before had already |
+| CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
+| CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
 | Others | Not begun |
 
-**The rivers of the heights.** `rivers_of_the_heights_stand_still` asks that more than half of the twelve most raised reaches stand
-on over 20 blocks of `uplift`, before it looks at any cell. They stand on 22.4, 13.6, 8.9, then 8.4 down to 2.8. The land does as its plan
+**The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
+on over 20 blocks of `uplift`, before it looked at any cell. They stand on 22.4, 13.6, 8.9, then 8.4 down to 2.8. The land does as its plan
 says: `course_order` gives the crests 65 blocks and the raised land 40, so that rivers go round them, and a massif is whole (40) only where
-erosion is under -0.7. The 20 was a guess: the commit that wrote it, `48f194875`, left the run to judge it. So the test stops at its
-premise, and what it is for, no source beside a dry cell, is not checked on the raised land.
+erosion is under -0.7. The 20 was a guess: the commit that wrote it, `48f194875`, left the run to judge it. So the test stopped at its
+premise, and what it is for, no source beside a dry cell, was not checked on the raised land. By the owner's choice of 2027-01-01 it asks
+only that the twelve stand on raised land, and then looks at their cells. Higher rivers are a matter of the land (`geography.md`, delivery 2).
 
 It goes on from two pages that stay as they are until then: the plan and its first fifteen extractions
 (`docs/design/architecture/MOSSHOLM_CODE_QUALITY.md`, CQ-01 to CQ-10) and the report it gave
