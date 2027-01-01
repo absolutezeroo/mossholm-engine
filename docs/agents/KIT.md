@@ -52,7 +52,7 @@ Hooks only see the Edit/Write tools: a Bash command can bypass `protect-files`. 
 An instruction in AGENTS.md remains a **recommendation**: the model may not follow it. What can be checked mechanically is:
 
 - **Lints** (`[workspace.lints]`, blocking in CI) and the `clippy.toml` of the crates that must be deterministic (no clock, no hashed collection).
-- **`cargo xtask ci`** and `.github/workflows/ci.yml`: the checks of the table in `AGENTS.md`. The local one also lints and tests the builds with `debug_remote` and `load_test`; the one on GitHub also runs `protocol-check` and tests on Linux and Windows.
+- **`cargo xtask ci`** and `.github/workflows/ci.yml`: the checks listed in `docs/COMMANDS.md`, "Full CI locally". The local one also lints and tests the builds with `debug_remote` and `load_test`; the one on GitHub also runs `protocol-check` and tests on Linux and Windows.
 - **Hooks and permissions**: the table above.
 - **By review only** (skill `server-authority-review`, subagent `reviewer`, the owner): the business validation of client messages, item transactions, no blocking in the tick. `docs/INVARIANTS.md` says for each rule how it is checked.
 
@@ -60,7 +60,7 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 
 - **Skills**: edit only `.agents/skills/`, then `cargo xtask sync-skills`. CI fails if the copies diverge.
 - **A correction asked of an agent twice**: add a precise line to the relevant `AGENTS.md`. Better, turn it into a lint, a test, a hook or a `deny` rule.
-- **Size**: `AGENTS.md` is loaded in every context (Codex caps the chain of files at 32 KiB by default, which the root file and the longest crate files together pass by a few KiB: raise `project_doc_max_bytes` in its configuration). Rules and pointers only; no capitals nor repeated "IMPORTANT", which push the model to over-apply a rule.
+- **Size**: `AGENTS.md` is loaded in every context (Codex caps the chain of files at 32 KiB by default). The root file stays under 24 KiB: what a command does in full goes to `docs/COMMANDS.md`. With the longest crate file (`game_client`, 21 KiB on 2027-01-01) the chain still passes the cap, and what is past it is not read: raise `project_doc_max_bytes` in its configuration. Rules and pointers only; no capitals nor repeated "IMPORTANT", which push the model to over-apply a rule.
 - **Measure** the effect of a change of the instructions with `docs/agents/EVALS.md`.
 
 ## What the research says, and why the instructions are short

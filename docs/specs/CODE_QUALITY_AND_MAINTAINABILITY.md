@@ -8,6 +8,7 @@
 | CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
 | CQ-13 | Written: `quality/week.rs`, the depth of blocks, the three levels. Its tests wait for a run |
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
+| CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
